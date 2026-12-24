@@ -208,6 +208,55 @@ describe('canvas rename closure', () => {
     expect(lease.document.recovery?.proposal).toBe(failed.proposal)
     expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: moved, x: 50 })
   })
+  it.each([
+    ['right after the rename', 0],
+    ['at the end of the wait', 10_000],
+  ])('goes on editing after one failed read %s', async (_when, failsAt) => {
+    const { host, file, lease, rename } = await setup()
+    const document = lease.document,
+      flush = vi.fn(async () => true)
+    draw(document, 40)
+    document.writes = { flush }
+    const load = vi.spyOn(document, 'load')
+    const fail = () => load.mockRejectedValueOnce(new Error('Sample read failure'))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      if (!failsAt) fail()
+      await rename()
+      await canvasDocuments(host).flush(file)
+      if (failsAt) {
+        await vi.advanceTimersByTimeAsync(failsAt - 1)
+        fail()
+      }
+      await vi.advanceTimersByTimeAsync(2)
+      await canvasDocuments(host).flush(file)
+      expect(document.error).toContain('Sample read failure')
+      await vi.advanceTimersByTimeAsync(11_000)
+      await canvasDocuments(host).flush(file)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(document.referencesPending).toBe(false)
+    expect(document.error).toBeNull()
+    expect(flush).toHaveBeenCalledTimes(1)
+  })
+  it('stops trying to read a canvas nobody has open any more', async () => {
+    const { host, file, lease, rename } = await setup()
+    const load = vi.spyOn(lease.document, 'load').mockRejectedValue(new Error('Sample failure'))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await rename()
+      await vi.advanceTimersByTimeAsync(11_000)
+      await canvasDocuments(host).flush(file)
+      lease.release()
+      load.mockClear()
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(load).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('still refuses an outside edit that comes with a late rewrite', async () => {
     const canvas = await setup()
     const { app, host, file, lease } = canvas

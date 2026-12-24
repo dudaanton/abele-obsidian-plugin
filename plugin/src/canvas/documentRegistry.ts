@@ -83,6 +83,8 @@ export class CanvasDocument {
     if (this.referenceRewriteSafe) this.expiredRenames.push(...this.referenceRenames)
     this.referenceRenames = []
     this.referenceRewriteSafe = true
+    // The file has just been read, so an earlier failure to read it is over.
+    this.error = null
     this.notify()
   }
   get draftPath(): string | null {
@@ -442,7 +444,11 @@ export class CanvasDocumentRegistry {
     window.clearTimeout(this.rewriteTimers.get(file))
     const timer = window.setTimeout(() => {
       void this.reload(file, () => this.rewriteTimers.get(file) === timer).finally(() => {
-        if (this.rewriteTimers.get(file) === timer) this.rewriteTimers.delete(file)
+        if (this.rewriteTimers.get(file) !== timer) return
+        this.rewriteTimers.delete(file)
+        // The file could not be read: the wait would otherwise never end by itself.
+        if (document.referencesPending && this.documents.get(file) === document)
+          this.awaitRewrite(document)
       })
     }, REFERENCE_REWRITE_WAIT)
     this.rewriteTimers.set(file, timer)
