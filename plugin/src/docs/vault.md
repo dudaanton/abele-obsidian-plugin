@@ -648,7 +648,7 @@ holds the message — compaction and closing the chat included.
 message's ancestry on the displayed branch and linked internal records. Message IDs are
 fresh, including the first-message rewind key. The metadata carries the source agent and
 sparse overrides, provider/model, custom prompts, tool discovery and interceptor choices;
-creation date is new and the title adds `(копия)`. No format field is added for provenance:
+creation date is new and the title adds `(copy)` in the interface language of that moment. No format field is added for provenance:
 `anchor` is a discussion anchor, not a clone-source link, and is not reused.
 Queue, pending approvals, recap/summary, discussion anchors/comments, durable selection
 identity/bindings and revision proposals are not copied. Message parts, attachments,

@@ -197,7 +197,7 @@ describe('clone into a new chat tab', () => {
     expect(source.messages.value.at(-1)!.id).toBe('later')
     expect(clone.messageComments.value).toEqual([])
     const saved = parseChat(await app.vault.read(clone.currentChatFile.value!))
-    expect(saved.metadata?.title).toBe('Sample (копия)')
+    expect(saved.metadata?.title).toBe('Sample (copy)')
     expect(saved.messages[0].id).not.toBe('root') // no shared rewind identity
     expect(await app.vault.read(file)).toBe(before)
     expect(stream).not.toHaveBeenCalled()

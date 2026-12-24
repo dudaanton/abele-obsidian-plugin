@@ -367,6 +367,7 @@ export const chat = {
   'discussion.wholeNote': 'Вся заметка',
   'discussion.characters': '{count} символов',
   'discussion.tooLong': 'слишком длинная, прочитает по запросу',
+  'chat.copyTitle': '{title} (копия)',
   'discussion.instructionsTools': 'Инструкции и инструменты',
   'discussion.editSelection': 'Может переписать выделенные слова',
   'discussion.askFirst': 'сначала спросит',

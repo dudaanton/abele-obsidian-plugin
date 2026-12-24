@@ -270,7 +270,7 @@ and a dot when something there waits for approval or was refused.
 the menu, creates a separate chat file and opens it in a new chat tab. It copies the current
 branch from the beginning through that message, including its reasoning, tool results,
 pictures and other attachments, but not sibling branches or later messages. Its title is
-**<original title> (копия)**. The original conversation and its draft stay unchanged.
+**<original title> (copy)**, with the last word in the interface language. The original conversation and its draft stay unchanged.
 Wait for the current turn to finish or stop it before making the copy; unsent drafts cannot
 be copied this way. While copying, the new tab shows **Creating chat copy…** and has no
 editable controls. Any draft delivered to that tab is kept when the copy finishes. Text and

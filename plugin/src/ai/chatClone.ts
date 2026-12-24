@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid'
+import { t } from '@/i18n'
 import type { ChatSnapshot } from './ChatLog'
 import { getPathToLeaf, backfillChatMessageIds } from './chatTree'
 import { projectBranchCuts } from './chatBranchCuts'
@@ -67,7 +68,7 @@ export function cloneChatPath(source: ChatSnapshot, messageId: string): ChatSnap
   const setup = source.metadata
   const metadata: ChatMetadata = copyChatData({
     type: 'abele-chat',
-    title: `${setup.title || 'Chat'} (копия)`,
+    title: t('chat.copyTitle', { title: setup.title || 'Chat' }),
     created: new Date().toISOString().slice(0, 10),
     providerId: setup.providerId,
     modelId: setup.modelId,

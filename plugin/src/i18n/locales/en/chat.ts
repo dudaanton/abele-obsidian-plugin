@@ -362,6 +362,7 @@ export const chat = {
   'discussion.wholeNote': 'Whole note',
   'discussion.characters': '{count} characters',
   'discussion.tooLong': 'too long, read on request',
+  'chat.copyTitle': '{title} (copy)',
   'discussion.instructionsTools': 'Instructions and tools',
   'discussion.editSelection': 'May rewrite the selected words',
   'discussion.askFirst': 'asking first',

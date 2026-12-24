@@ -366,6 +366,7 @@ export const chat = {
   'discussion.wholeNote': 'Visa piezīme',
   'discussion.characters': 'Rakstzīmes: {count}',
   'discussion.tooLong': 'pārāk gara, lasīs pēc pieprasījuma',
+  'chat.copyTitle': '{title} (kopija)',
   'discussion.instructionsTools': 'Instrukcijas un rīki',
   'discussion.editSelection': 'Var pārrakstīt atlasītos vārdus',
   'discussion.askFirst': 'vispirms pajautājot',

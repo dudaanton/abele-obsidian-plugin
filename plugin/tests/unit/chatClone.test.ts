@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cloneChatPath } from '@/ai/chatClone'
 import type { ChatSnapshot } from '@/ai/ChatLog'
 import { EMPTY_USAGE } from '@/ai/client'
+import { initializeLocale } from '../helpers/i18n'
 
 function sample(): ChatSnapshot {
   return {
@@ -147,10 +148,29 @@ describe('a new conversation from a message', () => {
     expect(source.messages[4].replyTo![0].messageId).toBe('answer')
   })
 
+  it('ends the title in the interface language and leaves the original title alone', () => {
+    try {
+      for (const [language, title] of [
+        ['ru', 'Sample conversation (копия)'],
+        ['de', 'Sample conversation (Kopie)'],
+        ['es', 'Sample conversation (copia)'],
+        ['lv', 'Sample conversation (kopija)'],
+        ['en', 'Sample conversation (copy)'],
+      ]) {
+        initializeLocale(language)
+        const source = sample()
+        expect(cloneChatPath(source, 'tool')!.metadata.title).toBe(title)
+        expect(source.metadata.title).toBe('Sample conversation')
+      }
+    } finally {
+      initializeLocale('en')
+    }
+  })
+
   it('keeps chat setup, but drops original discussion, queue, approvals, selection identity and summaries', () => {
     const clone = cloneChatPath(sample(), 'tool')!
     expect(clone.metadata).toMatchObject({
-      title: 'Sample conversation (копия)',
+      title: 'Sample conversation (copy)',
       providerId: 'sample-provider',
       modelId: 'sample-model',
       agentId: 'sample-agent',

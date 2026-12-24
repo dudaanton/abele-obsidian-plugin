@@ -1108,5 +1108,8 @@
   },
   "chat.accessMissing": {
     "englishHash": "a804deaa4ca0d0b18fa6ec5b714d674d9761daf8e29405601fa3a03ee11d5ccf"
+  },
+  "chat.copyTitle": {
+    "englishHash": "2cf5b2e39849f056d7afc05ac9095333e951a29e622858d0e3b4e18dc6151e72"
   }
 }

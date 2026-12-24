@@ -48,7 +48,7 @@ describe.skipIf(!available)('new chat from the message menu', () => {
     expect(result).toEqual({
       differentTab: true,
       differentFile: true,
-      title: 'Sample conversation (копия)',
+      title: 'Sample conversation (copy)',
       contents: [
         'Explain how a small garden changes with the seasons.',
         'In spring the garden starts growing. In summer it flowers. Autumn brings seeds, and winter gives the soil time to rest.',
