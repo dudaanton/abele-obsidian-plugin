@@ -32,6 +32,8 @@ export class InkStore {
   private readonly written = new Map<string, string>()
   /** The file each page was last read from or written to: one moved is not one deleted. */
   private readonly files = new Map<number, TFile>()
+  /** Where the callouts still to be taken out are, their pages' files being gone already. */
+  private readonly undropped = new Map<number, string>()
 
   constructor(
     private readonly app: App,
@@ -110,9 +112,13 @@ export class InkStore {
       if (existing instanceof TFile) {
         await this.app.fileManager.trashFile(existing)
         this.written.set(path, '')
+        this.undropped.set(index, path)
       }
       landed(null)
-      if (existing instanceof TFile) await this.dropCallout(path)
+      // Asked again after a failure, when there is no file left to tell of the callout.
+      const callout = this.undropped.get(index)
+      if (callout !== undefined) await this.dropCallout(callout)
+      this.undropped.delete(index)
       return
     }
     let text = inkSvg(out)
@@ -132,6 +138,7 @@ export class InkStore {
     this.written.set(path, text)
     landed(out)
     await this.addCallout(index, path)
+    this.undropped.delete(index)
   }
 
   /** Whether the page's file is still in the vault under another path, as while its book moves. */

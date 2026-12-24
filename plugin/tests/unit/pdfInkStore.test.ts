@@ -3,7 +3,7 @@
  * beside the book, the page's callout in the book's note, its own writes not taken for another
  * device's, and the folder following the book when it is renamed.
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { TFile, TFolder, type App } from 'obsidian'
 import { buildFakeVault, type FakeApp } from '../helpers/fakeVault'
 import { InkStore, moveInk } from '@/reader/ink/inkStore'
@@ -96,6 +96,29 @@ describe("a PDF's ink in the vault", () => {
     expect(note).not.toContain('[!ink]')
     expect(note).toContain('type: book-highlights')
     expect(await store.changed(INK)).toBeUndefined()
+  })
+
+  it('takes the callout out on the next try when the note could not be written', async () => {
+    await store.write(3, page())
+    const failing = vi.spyOn(app.vault, 'process').mockRejectedValueOnce(new Error('Sample lock'))
+    const empty = { ...page(), strokes: [] as InkPage['strokes'] }
+    const base = page().strokes
+    let held: readonly InkPage['strokes'][number][] = base
+    const landed = (now: InkPage | null) => void (held = now?.strokes ?? [])
+    await expect(store.write(3, empty, base, landed)).rejects.toThrow('Sample lock')
+    expect(await text(INK)).toBeNull()
+    expect(await text(NOTE)).toContain('[!ink]')
+    await store.write(3, undefined, held, landed)
+    expect(await text(NOTE)).not.toContain('[!ink]')
+    failing.mockRestore()
+  })
+
+  it('leaves the callout of a picture that has not arrived here yet', async () => {
+    await store.write(3, page())
+    const other = new InkStore(app as unknown as App, book, where)
+    await app.vault.delete(app.vault.getAbstractFileByPath(INK) as TFile)
+    await other.write(3, { ...page(), strokes: [] })
+    expect(await text(NOTE)).toContain('[!ink]')
   })
 })
 
