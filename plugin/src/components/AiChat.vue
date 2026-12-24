@@ -692,7 +692,6 @@ const interceptorError = computed(() => session.value?.interceptor.error.value ?
 const replyReviews = computed(() => session.value?.interceptor.replyReviews.value ?? {})
 /** A script deciding about a message: the composer offers stop, which keeps the message back. */
 const interceptorWorking = computed(() => session.value?.interceptor.working?.value ?? false)
-const draftMessage = computed(() => session.value?.getDraftMessage() ?? null)
 /** The finished answer the interceptor is reading: muted, a turning glyph by its time, Stop on. */
 const answerCheck = computed(() => session.value?.answerCheck?.value ?? null)
 

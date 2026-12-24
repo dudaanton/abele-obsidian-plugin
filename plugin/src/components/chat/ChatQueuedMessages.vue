@@ -8,7 +8,7 @@
       <template v-else>
         <Icon icon="clock" size="xs" :interactive="false" class="abele-ai-chat__queued-icon" />
         <!-- Words and attachments each cut themselves off: a name inside the cut words
-                 would lie past the row's end, unseen. -->
+             would lie past the row's end, unseen. -->
         <span class="abele-ai-chat__queued-line">
           <span class="abele-ai-chat__queued-text">{{ q.content }}</span>
           <span v-if="q.attachments?.length" class="abele-ai-chat__queued-files">
