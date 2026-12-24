@@ -717,6 +717,13 @@ async function commitInCell(move?: { row: number; column: number }) {
  *  saved is saved. Returns why something could not be. */
 async function leave(): Promise<string | undefined> {
   leaving = true
+  try {
+    return await saveTyped()
+  } finally {
+    leaving = false
+  }
+}
+async function saveTyped(): Promise<string | undefined> {
   let failed = ''
   const note = () => (failed ||= error.value)
   if (busy.value) {

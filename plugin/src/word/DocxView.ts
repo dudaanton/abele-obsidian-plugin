@@ -1,6 +1,14 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
-import { FileView, Notice, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
+import {
+  FileView,
+  Notice,
+  Platform,
+  TFile,
+  type Plugin,
+  type Tasks,
+  type WorkspaceLeaf,
+} from 'obsidian'
 import { h, nextTick, shallowReactive, type VNode } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { applyWordEdit, type WordEdit } from './edit'
@@ -46,6 +54,8 @@ export class DocxView extends FileView {
   private externalChange = false
   /** The file is being let go: what was typed is on its way to it, and nothing reloads the page. */
   private closing = false
+  /** Let go of for good, not only saved because the app may be about to go. */
+  private unloading = false
   private vue: KitMount | null = null
   private page: WordPageHandle | null = null
   /** Why a change the page keeps nothing of was not saved while the file was being closed. */
@@ -73,6 +83,19 @@ export class DocxView extends FileView {
         if (file instanceof TFile) void this.onDocumentModified(file)
       })
     )
+    this.registerEvent(this.app.workspace.on('quit', (tasks) => this.onQuit(tasks)))
+  }
+  /** Quitting saves what is typed, as closing the tab does; the page works on if the app stays. */
+  onQuit(tasks: Tasks): void {
+    if (!this.document || this.closing) return
+    tasks.add(async () => {
+      const token = this.token
+      await this.saveBeforeClosing()
+      if (token !== this.token || this.unloading) return
+      this.closing = false
+      this.lost = ''
+      if (this.externalChange && this.file) void this.onDocumentModified(this.file)
+    })
   }
   /** Reloads the page for a change from outside; the page's own save, told of late, is not one. */
   async onDocumentModified(file: TFile): Promise<void> {
@@ -121,6 +144,7 @@ export class DocxView extends FileView {
     this.abort = new AbortController()
     this.saving = false
     this.closing = false
+    this.unloading = false
     this.controls?.unmount()
     this.controls = null
     this.closeDialog = null
@@ -160,6 +184,7 @@ export class DocxView extends FileView {
     }
   }
   async onUnloadFile(): Promise<void> {
+    this.unloading = true
     await this.saveBeforeClosing()
     ++this.token
     this.abort.abort()

@@ -212,6 +212,38 @@ it('leaves the focus where it went when a cell is left unchanged', async () => {
   outside.remove()
 })
 
+describe('quitting with a workbook open', () => {
+  const quit = async (view: XlsxView) => {
+    const work: Promise<unknown>[] = []
+    view.onQuit({ add: (task: () => Promise<unknown>) => void work.push(task()) } as never)
+    await Promise.all(work)
+  }
+
+  it('saves the open cell and what is written in the editor under the bar', async () => {
+    const { view, type, cells, contentEl } = await opened()
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    await flushPromises()
+    const area = contentEl.querySelector('textarea')!
+    area.value = 'Sample title'
+    area.dispatchEvent(new Event('input'))
+    await type('B1', '11')
+    await quit(view)
+    expect((await cells()).get('A1')?.value).toBe('Sample title')
+    expect((await cells()).get('B1')?.value).toBe(11)
+  })
+
+  it('goes on saving a workbook that stayed open', async () => {
+    const { view, type, cells, field, press } = await opened()
+    await type('A1', '1')
+    await quit(view)
+    await flushPromises()
+    await type('B1', '2')
+    press(field()!, 'Enter')
+    await vi.waitFor(async () => expect((await cells()).get('B1')?.value).toBe(2))
+    expect((await cells()).get('A1')?.value).toBe(1)
+  })
+})
+
 describe('closing a workbook', () => {
   it('saves the open cell', async () => {
     const { view, type, cells, contentEl } = await opened()

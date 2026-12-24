@@ -1,6 +1,14 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
-import { FileView, Notice, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
+import {
+  FileView,
+  Notice,
+  Platform,
+  TFile,
+  type Plugin,
+  type Tasks,
+  type WorkspaceLeaf,
+} from 'obsidian'
 import { h } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { readOfficeBytes } from '@/ooxml/vaultAdapter'
@@ -12,6 +20,16 @@ import { applyCalculatedEdit } from './calculation'
 import { loadWorkbookBytes, writeWorkbookChange, yieldWorkbookTask } from './vaultAdapter'
 import './workbook.css'
 export const XLSX_VIEW_TYPE = 'abele-workbook'
+interface Grid {
+  leave(): Promise<string | undefined>
+}
+/** The open cell and an edit still being saved reach the file before the sheet that would show
+ *  them goes; what could not be saved is said. */
+async function saveTyped(grid: Grid | null): Promise<string | undefined> {
+  const failed = await grid?.leave()
+  if (failed) new Notice(t('streamC.7e1efe342c6d71de', { v1: failed }))
+  return failed
+}
 export class XlsxView extends FileView {
   workbook: Workbook | null = null
   sheetName = ''
@@ -25,7 +43,11 @@ export class XlsxView extends FileView {
   private saving = false
   /** The file is being let go: what was typed is on its way to it, and nothing draws it again. */
   private closing = false
-  private grid: { leave(): Promise<string | undefined> } | null = null
+  /** Let go of for good, not only saved because the app may be about to go. */
+  private unloading = false
+  /** The file was written and the grid not drawn again from it. */
+  private behind = false
+  private grid: Grid | null = null
   constructor(leaf: WorkspaceLeaf) {
     super(leaf)
     this.registerEvent(
@@ -33,6 +55,21 @@ export class XlsxView extends FileView {
         if (file instanceof TFile) void this.onWorkbookModified(file)
       })
     )
+    this.registerEvent(this.app.workspace.on('quit', (tasks) => this.onQuit(tasks)))
+  }
+  /** Quitting saves what is typed, as closing the tab does; the grid works on if the app stays. */
+  onQuit(tasks: Tasks): void {
+    if (!this.workbook || this.closing) return
+    tasks.add(async () => {
+      const token = this.token
+      this.closing = true
+      const failed = await saveTyped(this.grid)
+      if (token !== this.token || this.unloading) return
+      this.closing = false
+      // Drawn from the file again, unless words that are not in it would go with the grid.
+      if (!failed && this.file && (this.behind || this.externalChange))
+        await this.onLoadFile(this.file)
+    })
   }
   async onWorkbookModified(file: TFile): Promise<void> {
     if (file.path !== this.file?.path || this.saving || this.closing) return
@@ -80,6 +117,8 @@ export class XlsxView extends FileView {
     this.loadedPath = file.path
     this.editing = false
     this.closing = false
+    this.unloading = false
+    this.behind = false
     this.externalChange = false
     this.vue?.unmount()
     this.vue = null
@@ -135,6 +174,7 @@ export class XlsxView extends FileView {
           // Written, but no longer what this tab shows: another file is, or nothing.
           if (this.file !== file || this.workbook !== book) return
           if (this.closing) {
+            this.behind = true
             current = await loadWorkbookBytes(updated)
             return
           }
@@ -148,7 +188,7 @@ export class XlsxView extends FileView {
           h(WorkbookGrid, {
             ...props,
             ref: (grid: unknown) => {
-              this.grid = grid as { leave(): Promise<string | undefined> } | null
+              this.grid = grid as Grid | null
             },
           }),
       })
@@ -158,11 +198,9 @@ export class XlsxView extends FileView {
     }
   }
   async onUnloadFile(): Promise<void> {
-    // The open cell and an edit still being saved reach the file before it is let go of; what
-    // could not be saved is said, as the sheet that would show it is going.
+    this.unloading = true
     this.closing = true
-    const failed = await this.grid?.leave()
-    if (failed) new Notice(t('streamC.7e1efe342c6d71de', { v1: failed }))
+    await saveTyped(this.grid)
     ++this.token
     this.vue?.unmount()
     this.vue = null

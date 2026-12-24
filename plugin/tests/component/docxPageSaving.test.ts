@@ -180,6 +180,32 @@ it('does not write over an outside change on closing, and says the text was not 
   expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*changed/)])
 })
 
+/** Obsidian quitting: it waits for what the views ask it to. */
+async function quit(view: DocxView) {
+  const work: Promise<unknown>[] = []
+  view.onQuit({ add: (task: () => Promise<unknown>) => void work.push(task()) } as never)
+  await Promise.all(work)
+}
+
+it('saves what is typed in an open paragraph when the app quits', async () => {
+  const { app, file, view } = await opened()
+  await type(view, 'Sample original draft')
+  await quit(view)
+  expect(await bodyText(app, file)).toBe('Sample original draft')
+})
+
+it('goes on saving a page that stayed open though the app was about to quit', async () => {
+  const { app, file, view, edit } = await opened()
+  await type(view, 'Sample original draft')
+  await quit(view)
+  await edit({ operation: 'insert', paragraph: 1, text: ' more' })
+  expect(await bodyText(app, file)).toBe('Sample original draft more')
+  const changed = sampleDocx(paragraph('Sample outside change'))
+  await app.vault.modifyBinary(file, changed.buffer as ArrayBuffer)
+  await view.onDocumentModified(file)
+  expect(view.document?.paragraphs[0].text).toBe('Sample outside change')
+})
+
 it('writes nothing on closing a page nothing was typed in', async () => {
   const { app, view } = await opened()
   const write = vi.spyOn(app.vault, 'modifyBinary')
