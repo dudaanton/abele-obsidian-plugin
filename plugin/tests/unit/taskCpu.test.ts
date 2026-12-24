@@ -2,6 +2,9 @@
 import { expect, it } from 'vitest'
 import { TaskCpu } from '../helpers/taskCpu'
 
+// Burn CPU without allocating a fresh usage sample on every iteration.
+const scratch = new Uint8Array(64 * 1024)
+
 function spend(milliseconds: number): void {
   const usage = (
     process as NodeJS.Process & {
@@ -10,6 +13,7 @@ function spend(milliseconds: number): void {
   ).threadCpuUsage.bind(process)
   const start = usage()
   for (;;) {
+    for (let i = 0; i < 32; i++) scratch.fill(i)
     const now = usage()
     if (now.user + now.system - start.user - start.system >= milliseconds * 1000) return
   }
@@ -106,4 +110,37 @@ it('renews the allowance for message-port callbacks used by cooperative scan yie
   expect(monitor.tasks).toBeGreaterThanOrEqual(6)
   expect(monitor.totalMs).toBeGreaterThanOrEqual(60)
   expect(monitor.longestMs).toBeLessThan(50)
+})
+
+it('bounds every task separately and never deducts suspended time from CPU', async () => {
+  const monitor = new TaskCpu()
+  const start = performance.now()
+  spend(65)
+  const end = performance.now()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  spend(55)
+  monitor.stop()
+  const collection = { startTime: start, duration: end - start }
+  expect(monitor.longestOutsideGc([collection, collection])).toBeGreaterThanOrEqual(50)
+
+  const stalled = new TaskCpu()
+  const parked = performance.now()
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80)
+  const pause = { startTime: parked, duration: performance.now() - parked }
+  spend(55)
+  stalled.stop()
+  expect(stalled.longestOutsideGc([pause])).toBeGreaterThanOrEqual(50)
+})
+
+it('excludes only the union of collection pauses inside a task', () => {
+  const monitor = new TaskCpu()
+  const start = performance.now()
+  spend(65)
+  const end = performance.now()
+  monitor.stop()
+  expect(monitor.longestMs).toBeGreaterThanOrEqual(50)
+  const collection = { startTime: start, duration: end - start }
+  expect(monitor.longestOutsideGc([collection])).toBeLessThan(50)
+  const short = { startTime: start, duration: 10 }
+  expect(monitor.longestOutsideGc([short, short])).toBeGreaterThanOrEqual(50)
 })
