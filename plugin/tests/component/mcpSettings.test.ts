@@ -262,6 +262,36 @@ describe('adding one', () => {
     }
   )
 
+  it.each([true, false])(
+    'allows a waiting address when its token is typed again, ticked first: %s',
+    async (ticked) => {
+      const url = 'https://mcp.example/mcp'
+      const keyId = mcpKeyId('a')
+      secrets().set(keyId, 'old-value')
+      AbeleConfig.getInstance().ai.mcpServers = [
+        createMcpServer({
+          id: 'a',
+          name: 'Context',
+          url,
+          keyId,
+          unconfirmedAddresses: [{ keyId, origin: 'https://mcp.example' }],
+        }),
+      ]
+      const view = mountTab()
+      const send = () => keyFor(keyId, url, AbeleConfig.getInstance())
+
+      await view.find('.abele-card').trigger('click')
+      await buttonNamed(view, 'Save').trigger('click')
+      expect(send).toThrow(/was not sent/)
+
+      await view.find('.abele-card').trigger('click')
+      await field(view, 'Token').find('input').setValue('new-value')
+      if (ticked) await field(view, 'Token').find('[aria-label="Save the token"]').trigger('click')
+      await buttonNamed(view, 'Save').trigger('click')
+      expect(send()).toBe('new-value')
+    }
+  )
+
   it('does not fetch with a saved token at an unsaved replacement address', async () => {
     const saved = createMcpServer({
       id: 'sample',

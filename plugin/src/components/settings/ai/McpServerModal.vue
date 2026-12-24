@@ -162,7 +162,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
-  /** `token`: a new one to store, `null` to forget the stored one, absent to leave it. */
+  /** `token`: one entered here to store, `null` to forget the stored one, absent to leave it. */
   (e: 'save', server: McpServer, token?: string | null): void
   (e: 'delete'): void
 }>()
@@ -241,7 +241,9 @@ async function fetchTools(): Promise<void> {
 
 const onSave = () => {
   const typed = token.value.trim()
-  emit('save', current(), typed ? typed : forgetToken.value ? null : undefined)
+  // A token ticked in this dialog was typed beside this address just as well.
+  const entered = typed || (forgetToken.value ? null : draftToken.value || undefined)
+  emit('save', current(), entered)
   emit('close')
 }
 
