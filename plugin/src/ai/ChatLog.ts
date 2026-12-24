@@ -1233,6 +1233,11 @@ export class ChatLogWriter {
       if (!this.pageChanged(ours)) {
         // A log only grows, so a file with more records was changed since and its version stands.
         // One that lost rows is an older one; one that is only shorter may be written anew.
+        // A call never goes back to waiting for its result, however much was added since.
+        if (withoutResult(theirs, ours)) {
+          mine.add(ours.id)
+          continue
+        }
         if (!lost && disk.records >= this.records) continue
         if (lost && continues(theirs, ours)) continue
         if (!lost || !continues(ours, theirs)) return null

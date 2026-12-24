@@ -754,6 +754,28 @@ describe('a file changed under an open chat, with nothing more said in it', () =
   })
 })
 
+describe('a call whose result is gone from its file', () => {
+  it('keeps the result, though other rows were added there since', async () => {
+    const { session, file } = await open(serializeChat(conversation(2)))
+    asks = [[{ type: 'toolCall', id: 'call-1', name: 'script_sample', arguments: {} }]]
+    await session.sendMessage('first')
+    await session.approveToolCall()
+    await session.save()
+    // Another device put its own rows where the record of the result was.
+    const lines = (await app.vault.read(file)).trimEnd().split('\n')
+    const at = lines.findIndex((line) => /^{"k":"msg".*"toolResult":"sample result"/.test(line))
+    expect(at).toBeGreaterThan(0)
+    lines.splice(at, 1, ...turn(3).map((m) => JSON.stringify({ k: 'msg', ...m })))
+    await app.vault.modify(file, lines.join('\n') + '\n')
+    file.stat = { ...file.stat, mtime: file.stat.mtime + 1 }
+    app.emit('vault', 'modify', file)
+    await session.sendMessage('second')
+    const again = await afterReload(session)
+    const row = again.allMessages.value.find((m) => m.toolCallId === 'call-1')
+    expect(row?.toolResult).toBe('sample result')
+  })
+})
+
 describe('a line nobody can read', () => {
   const withTornLine = (padding: number) =>
     serializeChat(conversation(2, padding)) + '{"k":"msg","id":"cut\n'
