@@ -284,3 +284,15 @@ describe('ReplacementAction', () => {
     }
   })
 })
+
+describe('plain replacement text', () => {
+  it('goes into the note exactly as written, dollar signs included', () => {
+    for (const value of ['$$x$$', '$&', "$'", '$1']) {
+      expect(
+        action({ type: 'replace-in-content', oldValue: 'formula', value }).applyContentReplacement(
+          'a formula here'
+        )
+      ).toBe(`a ${value} here`)
+    }
+  })
+})

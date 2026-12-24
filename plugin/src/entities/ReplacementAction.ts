@@ -142,7 +142,8 @@ export class ReplacementAction {
         return content
       }
     } else {
-      return content.replaceAll(this.oldValue, this.value)
+      // A function, so that a dollar sign in the text stays a dollar sign.
+      return content.replaceAll(this.oldValue, () => this.value)
     }
   }
 
