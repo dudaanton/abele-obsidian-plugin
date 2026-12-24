@@ -11,7 +11,9 @@ import {
   runCli,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
+import { READER_REST } from './helpers/readerRest'
 import { shotDir } from './helpers/shots'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildJustifiedEpub } from '../fixtures/books/justifiedBook'
 import { aliasTrueTypeFont } from '../helpers/tinyFont'
 
@@ -55,7 +57,8 @@ describe.skipIf(!available)('late real vault font', () => {
         'params={"width":960,"height":1280,"deviceScaleFactor":1,"mobile":false}',
       ])
     evalRaw(
-      `(async()=>{await app.vault.createFolder(${JSON.stringify(`${DIR}/Fonts`)});return 'ok'})()`
+      // An interrupted run leaves this folder of ours behind.
+      `(async()=>{const old=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(old)await app.vault.delete(old,true);await app.vault.createFolder(${JSON.stringify(`${DIR}/Fonts`)});return 'ok'})()`
     )
     // Keep each CLI/phone message below its argument limit even for a large host font.
     const data = Buffer.from(aliasTrueTypeFont(readFileSync(FONT), 'Sample Reflow Serif')).toString(
@@ -85,36 +88,44 @@ describe.skipIf(!available)('late real vault font', () => {
     })()`)
   })
   afterAll(() => {
-    if (!onPhone()) runCli(['dev:cdp', 'method=Emulation.clearDeviceMetricsOverride', 'params={}'])
-    evalRaw(`(async()=>{
-      for(const l of app.workspace.getLeavesOfType('abele-book'))if(l.view.file?.path===${JSON.stringify(BOOK)})l.detach()
-      const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader=${JSON.stringify(reader)};await cfg.saveSettings()
-      window.__abeleTest.reader.eink.set(${JSON.stringify(eink)})
-      const dir=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(dir)await app.vault.delete(dir,true)
-      const saved=${JSON.stringify(places)}
-      if(saved?.text!=null)await app.vault.adapter.write(saved.path,saved.text)
-      else if(saved&&await app.vault.adapter.exists(saved.path))await app.vault.adapter.remove(saved.path)
-      if(!${panels?.[0] ?? true})app.workspace.leftSplit.expand()
-      if(!${panels?.[1] ?? true})app.workspace.rightSplit.expand()
-      return 'ok'
-    })()`)
+    try {
+      if (!onPhone())
+        runCli(['dev:cdp', 'method=Emulation.clearDeviceMetricsOverride', 'params={}'])
+    } finally {
+      evalRaw(`(async()=>{
+        for(const l of app.workspace.getLeavesOfType('abele-book'))if(l.view.file?.path===${JSON.stringify(BOOK)})l.detach()
+        const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader=${JSON.stringify(reader)};await cfg.saveSettings()
+        window.__abeleTest.reader.eink.set(${JSON.stringify(eink)})
+        const dir=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(dir)await app.vault.delete(dir,true)
+        const saved=${JSON.stringify(places)}
+        if(saved?.text!=null)await app.vault.adapter.write(saved.path,saved.text)
+        else if(saved&&await app.vault.adapter.exists(saved.path))await app.vault.adapter.remove(saved.path)
+        if(!${panels?.[0] ?? true})app.workspace.leftSplit.expand()
+        if(!${panels?.[1] ?? true})app.workspace.rightSplit.expand()
+        return 'ok'
+      })()`)
+    }
   })
 
   it('remeasures wrapping saved highlights and search after font load, reopen and column changes', async () => {
     const report = JSON.parse(
       await evalLong(
         `(async()=>{
-      const wait=ms=>new Promise(r=>setTimeout(r,ms))
-      const until=async f=>{for(let i=0;i<200;i++){const x=f();if(x)return x;await wait(50)}throw Error('reader did not settle')}
+      ${WAIT_PRELUDE}
+      ${READER_REST}
+      const need=async(label,f)=>{const x=await until(f,15000,50);if(!x)throw Error('Timed out waiting for '+label);return x}
       const fonts=window.__abeleTest.reader.fonts(),original=fonts.facesOf
-      let release;const gate=new Promise(r=>release=r)
+      let release,held=true;const gate=new Promise(r=>release=r)
       fonts.facesOf=async function(...args){const data=await original.apply(this,args);await gate;return data}
       const checks=[]
       try{
         let leaf;try{leaf=(${createFixtureTab})(app.workspace)}catch{leaf=app.workspace.getLeaf(false)}
         await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
-        const v=await until(()=>leaf.view.model?.status==='ready'&&leaf.view.reading&&leaf.view)
-        v.model.panel=false;await v.engine.goTo(0);await wait(600)
+        const v=await need('the book to open',()=>leaf.view.model?.status==='ready'&&leaf.view.reading&&leaf.view)
+        // While the font is held back the reader's own layout waits for it: only the page is asked.
+        const page=()=>held?{model:v.model,reading:v.reading,engine:v.engine}:v
+        const panel=()=>v.contentEl.querySelector('.abele-book-reader__panel')
+        v.model.panel=false;await v.engine.goTo(0);await rest(page(),{index:0,until:()=>!panel()})
         const current=()=>v.engine.renderer.getContents().find(c=>c.index===0)
         const range=(length)=>{const d=current().doc,p=d.getElementById('p1-0-0'),r=d.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,length);return r}
         const selected=range(150),query=String(range(40)).trim(),cfi=v.engine.getCFI(0,selected)
@@ -125,31 +136,33 @@ describe.skipIf(!available)('late real vault font', () => {
         if(!hit)throw Error('target search result missing')
         await v.reading.goToHit(hit)
         const rect=r=>[r.left,r.top,r.width,r.height]
-        const check=async name=>{
-          await wait(600)
+        const drawn=()=>{const g=[...current()?.overlayer?.element.children??[]].filter(g=>g.querySelector('rect'));return g.some(g=>g.getAttribute('fill')==='none')&&g.some(g=>g.getAttribute('fill')!=='none')}
+        const check=async(name,applied=()=>true)=>{
+          await rest(page(),{index:0,label:name,until:()=>applied()&&drawn()})
           const c=current(),f=c.doc.defaultView.frameElement.getBoundingClientRect()
           const words=r=>[...r.getClientRects()].map(b=>[b.left+f.left,b.top+f.top,b.width,b.height])
           const groups=[...c.overlayer.element.children],boxes=g=>[...g.querySelectorAll('rect')].map(r=>rect(r.getBoundingClientRect()))
           checks.push({name,words:words(range(150)),query:words(range(query.length)),highlight:groups.filter(g=>g.getAttribute('fill')!=='none').flatMap(boxes),search:boxes(groups.find(g=>g.getAttribute('fill')==='none'))})
         }
+        // Longer than the reader goes on looking for a font that has not come.
         await wait(13000);await check('fallback')
         const before=[...current().doc.fonts].length;if(before)throw Error('font gate did not hold')
-        release();fonts.facesOf=original
-        await until(()=>[...current().doc.fonts].length)
+        release();held=false;fonts.facesOf=original
+        await need('the font in the page',()=>[...current().doc.fonts].length)
         await current().doc.fonts.ready;await check('font settled')
         const loaded=[...current().doc.fonts].filter(f=>f.status==='loaded').length
         const family=fonts.families.value[0].name
         ${onPhone() ? `await window.__e2eHost.shot(${JSON.stringify(`${SHOTS}/phone.png`)})` : `const remote=require('@electron/remote'),cdp=remote.getCurrentWebContents().debugger;const shot=await cdp.sendCommand('Page.captureScreenshot',{format:'png'});require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/desktop.png`)},Buffer.from(shot.data,'base64'))`}
         await v.engine.goTo(1);await v.engine.goTo(0);await v.reading.goToHit(hit);await check('section returned')
-        v.model.panelTab='search';v.model.panel=true;await check('sidebar open');v.model.panel=false
-        ${!onPhone() ? `await cdp.sendCommand('Emulation.setDeviceMetricsOverride',{width:1400,height:800,deviceScaleFactor:1,mobile:false});await check('two columns')` : ''}
+        v.model.panelTab='search';v.model.panel=true;await check('sidebar open',panel);v.model.panel=false
+        ${!onPhone() ? `const narrow=innerWidth;await cdp.sendCommand('Emulation.setDeviceMetricsOverride',{width:1400,height:800,deviceScaleFactor:1,mobile:false});await check('two columns',()=>!panel()&&innerWidth>narrow&&v.engine.renderer.columns===2)` : ''}
         const columns=v.engine.renderer.columns
         await leaf.setViewState({type:'empty',state:{}})
         await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
-        const reopened=await until(()=>leaf.view.model?.status==='ready'&&leaf.view.model.highlights.length&&leaf.view)
+        const reopened=await need('the reopened book with its highlight',()=>leaf.view.model?.status==='ready'&&leaf.view.model.highlights.length&&leaf.view)
         // A reopened book must restore the same saved range with the vault font already available.
         const c=reopened.engine.renderer.getContents()[0]
-        await c.doc.fonts.ready;await wait(800)
+        await c.doc.fonts.ready;await rest(reopened,{index:0,label:'The reopened page',until:()=>c.overlayer?.element.querySelector('rect')})
         const anchor=c.doc.createRange(),p=c.doc.getElementById('p1-0-0'),f=c.doc.defaultView.frameElement.getBoundingClientRect()
         anchor.setStart(p.firstChild,0);anchor.setEnd(p.firstChild,150)
         checks.push({name:'reopened',words:[...anchor.getClientRects()].map(b=>[b.left+f.left,b.top+f.top,b.width,b.height]),highlight:[...c.overlayer.element.querySelectorAll('rect')].map(r=>rect(r.getBoundingClientRect())),search:[],query:[]})
