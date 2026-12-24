@@ -265,3 +265,37 @@ describe('disconnecting after a file that came back was used', () => {
     }
   })
 })
+
+it.each(['ready', 'withdrawn'] as const)(
+  'keeps the other connections running after one left and its old file changed (%s)',
+  async (saved) => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media'),
+        notes = await s.add('notes', 'Notes')
+      await s.host.evict(media.id, path)
+      if (saved === 'withdrawn') {
+        await s.ui.stopRuntime(media.id, true)
+        await s.restart()
+        await s.running(media.id)
+      }
+      await s.ui.disconnect(media.id)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      // The file is nobody's any more: it may change or go away like any other.
+      for (const change of ['edit', 'delete']) {
+        if (change === 'edit') await s.app.vault.adapter.write(path, 'edited after leaving')
+        else await s.app.vault.adapter.remove(path)
+        await s.restart()
+        await s.running(notes.id)
+        await s.ui.sync(notes.id)
+      }
+      // A new connection may still be added, and the remaining one may leave.
+      const again = await s.add('again', 'Media')
+      expect(await s.host.evict(again.id, 'Media/second.bin')).toMatchObject({ status: 'complete' })
+      await s.ui.disconnect(notes.id)
+      expect(s.registry.records().map((one) => one.id)).toEqual([again.id])
+    } finally {
+      await s.close()
+    }
+  }
+)
