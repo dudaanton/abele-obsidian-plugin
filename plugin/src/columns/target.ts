@@ -28,7 +28,14 @@ export function columnPath(element: HTMLElement): { root: HTMLElement; path: num
   return { root, path }
 }
 const QUOTE_ELEMENT = '.callout,blockquote,.abele-columns,.abele-column'
-const sourceRanges = new WeakMap<HTMLElement, { text: string; from: number; to: number }>()
+/**
+ * Where a drawn quote is within its root block's own source. Relative, so a block the editor
+ * keeps while text above it changes still answers for its place.
+ */
+const sourceRanges = new WeakMap<
+  HTMLElement,
+  { source: string; from: number; to: number; boundAt: number }
+>()
 
 /** Bind native quote nodes to the Markdown quote tree's original line ranges, not admitted frames. */
 function matchRanges(
@@ -39,19 +46,18 @@ function matchRanges(
 ): boolean {
   const source = quoteSourceRange(text, rootFrom)
   if (!source) return false
-  const previous = sourceRanges.get(root)
-  if (previous && (previous.text !== text || previous.from !== rootFrom)) return false
+  const own = text.slice(source.from, source.to)
   const pending: Array<{ element: HTMLElement; range: QuoteSourceRange }> = []
   const bind = (element: HTMLElement, range: QuoteSourceRange): boolean => {
     const established = sourceRanges.get(element)
     if (!establish && !established) return false
     if (
       established &&
-      (established.text !== text ||
-        established.from !== range.from ||
-        established.to !== range.to ||
-        element.dataset.abeleFrameFrom !== String(established.from) ||
-        element.dataset.abeleFrameTo !== String(established.to))
+      (established.source !== own ||
+        established.from !== range.from - rootFrom ||
+        established.to !== range.to - rootFrom ||
+        element.dataset.abeleFrameFrom !== String(established.boundAt + established.from) ||
+        element.dataset.abeleFrameTo !== String(established.boundAt + established.to))
     )
       return false
     const type =
@@ -83,7 +89,12 @@ function matchRanges(
   if (!establish) return true
   for (const { element, range } of pending) {
     if (sourceRanges.has(element)) continue
-    sourceRanges.set(element, { text, from: range.from, to: range.to })
+    sourceRanges.set(element, {
+      source: own,
+      from: range.from - rootFrom,
+      to: range.to - rootFrom,
+      boundAt: rootFrom,
+    })
     element.dataset.abeleFrameFrom = String(range.from)
     element.dataset.abeleFrameTo = String(range.to)
   }
@@ -93,7 +104,7 @@ function matchRanges(
   const markers = taskMarkerPositions(text, source.from, source.to)
   if (tasks.length === markers.length)
     tasks.forEach((input, index) => {
-      input.dataset.abeleTaskAt = String(markers[index])
+      input.dataset.abeleTaskAt = String(markers[index] - rootFrom)
     })
   return true
 }
@@ -111,7 +122,8 @@ export function renderedColumns(text: string, rootFrom: number, element: HTMLEle
   if (!sourceRanges.has(element) || !sourceRanges.has(root)) return null
   if (!validateRanges(text, rootFrom, root)) return null
   const range = sourceRanges.get(element)
-  if (!range || range.text !== text) return null
+  if (!range) return null
+  const current = { from: rootFrom + range.from, to: rootFrom + range.to }
   // The same gate handles the cursor path: both ends must match and rejection never falls outward.
-  return resolveColumnTarget(text, range.from, range)
+  return resolveColumnTarget(text, current.from, current)
 }

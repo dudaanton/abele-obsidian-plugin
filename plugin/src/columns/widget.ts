@@ -31,23 +31,21 @@ class ColumnRenderChild extends MarkdownRenderChild {
 }
 
 class ColumnWidget extends WidgetType {
+  private readonly source: string
   constructor(
     private readonly app: App,
     private readonly text: string,
-    private readonly from: number,
-    private readonly to: number,
-    private readonly sourcePath: string
+    readonly from: number,
+    readonly to: number,
+    readonly sourcePath: string
   ) {
     super()
+    this.source = text.slice(from, to)
   }
+  /** Only the block's own source: an edit elsewhere moves the drawn block, never redraws it. */
   eq(other: ColumnWidget): boolean {
     columnFlight?.record('widget.eq', this.text.length)
-    return (
-      other.text === this.text &&
-      other.from === this.from &&
-      other.to === this.to &&
-      other.sourcePath === this.sourcePath
-    )
+    return other.source === this.source && other.sourcePath === this.sourcePath
   }
   toDOM(view: EditorView): HTMLElement {
     columnFlight?.view('widget.toDOM.in', view)
@@ -63,7 +61,7 @@ class ColumnWidget extends WidgetType {
     columnFlight?.view('widget.render.in', view)
     const rendering = MarkdownRenderer.render(
       this.app,
-      this.text.slice(this.from, this.to),
+      this.source,
       rendered,
       this.sourcePath,
       child
@@ -90,17 +88,25 @@ class ColumnWidget extends WidgetType {
           'input.task-list-item-checkbox'
         )
         if (!input || input.closest('.internal-embed')) return
-        const at = Number(input.dataset.abeleTaskAt)
+        const offset = Number(input.dataset.abeleTaskAt)
+        // The block may have moved since it was drawn: ask the editor where it is now.
+        const start = view.posAtDOM(host)
         if (
           input.dataset.abeleTaskAt === undefined ||
-          !Number.isInteger(at) ||
-          at < this.from ||
-          at >= this.to ||
-          view.state.doc.toString() !== this.text
+          !Number.isInteger(offset) ||
+          offset < 0 ||
+          offset >= this.source.length ||
+          view.state.sliceDoc(start, start + this.source.length) !== this.source
         )
           return
-        const marker = this.text[at]
-        if (this.text[at - 1] !== '[' || this.text[at + 1] !== ']' || !/[ xX]/.test(marker)) return
+        const marker = this.source[offset]
+        if (
+          this.source[offset - 1] !== '[' ||
+          this.source[offset + 1] !== ']' ||
+          !/[ xX]/.test(marker)
+        )
+          return
+        const at = start + offset
         event.preventDefault()
         event.stopImmediatePropagation()
         columnFlight?.view('dispatch.checkbox.in', view)
@@ -131,8 +137,14 @@ class ColumnWidget extends WidgetType {
 }
 const lifetimes = new WeakMap<HTMLElement, ColumnRenderChild>()
 
+interface ColumnBlocks {
+  /** Every block of this text, in source order; null until live preview first needs them. */
+  widgets: ColumnWidget[] | null
+  decorations: DecorationSet
+}
+
 export function registerColumnWidgets(plugin: Plugin): void {
-  const field = StateField.define<DecorationSet>({
+  const field = StateField.define<ColumnBlocks>({
     create: (state) => {
       columnFlight?.state('field.create', state)
       return build(state)
@@ -144,48 +156,56 @@ export function registerColumnWidgets(plugin: Plugin): void {
           tr.selection ||
           tr.state.field(editorLivePreviewField, false) !==
             tr.startState.field(editorLivePreviewField, false)
-          ? build(tr.state)
+          ? build(tr.state, tr.docChanged ? undefined : value.widgets)
           : value
       } finally {
         columnFlight?.state('field.update.out', tr.state)
       }
     },
-    provide: (field) => EditorView.decorations.from(field),
+    provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
   })
-  const build = (state: import('@codemirror/state').EditorState): DecorationSet => {
+  /** The caret only decides which blocks are open as source; the text is parsed when it changes. */
+  const build = (
+    state: import('@codemirror/state').EditorState,
+    known?: ColumnWidget[] | null
+  ): ColumnBlocks => {
     columnFlight?.state('decorations.build.in', state)
     if (!state.field(editorLivePreviewField, false)) {
       columnFlight?.state('decorations.build.source', state)
-      return Decoration.none
+      return { widgets: known ?? null, decorations: Decoration.none }
     }
-    const text = state.doc.toString(),
-      path = state.field(editorInfoField, false)?.file?.path ?? ''
-    const decorations: ReturnType<Decoration['range']>[] = []
+    const path = state.field(editorInfoField, false)?.file?.path ?? ''
+    const widgets =
+      known?.every((widget) => widget.sourcePath === path) === true ? known : find(state, path)
+    const result = Decoration.set(
+      widgets
+        .filter(
+          ({ from, to }) =>
+            !state.selection.ranges.some((range) => range.from <= to && range.to >= from)
+        )
+        .map((widget) => Decoration.replace({ block: true, widget }).range(widget.from, widget.to)),
+      true
+    )
+    columnFlight?.state('decorations.build.out', state)
+    return { widgets, decorations: result }
+  }
+  const find = (state: import('@codemirror/state').EditorState, path: string): ColumnWidget[] => {
+    const text = state.doc.toString()
+    const widgets: ColumnWidget[] = []
+    // Most notes have no columns: they must not pay for a full Markdown parse on every key.
+    if (!/\[!abele-columns[|\]]/i.test(text)) return widgets
     const visit = (nodes: QuoteSourceRange[]) => {
       for (const node of nodes) {
         columnFlight?.state('decorations.frame.in', state)
         const frame =
           node.callout === 'abele-columns' ? resolveColumnTarget(text, node.from, node) : null
         columnFlight?.state('decorations.frame.resolved', state)
-        if (frame) {
-          if (
-            !state.selection.ranges.some(
-              (range) => range.from <= frame.to && range.to >= frame.from
-            )
-          )
-            decorations.push(
-              Decoration.replace({
-                block: true,
-                widget: new ColumnWidget(plugin.app, text, frame.from, frame.to, path),
-              }).range(frame.from, frame.to)
-            )
-        } else visit(node.children)
+        if (frame) widgets.push(new ColumnWidget(plugin.app, text, frame.from, frame.to, path))
+        else visit(node.children)
       }
     }
     visit(quoteSourceTree(text))
-    const result = Decoration.set(decorations, true)
-    columnFlight?.state('decorations.build.out', state)
-    return result
+    return widgets
   }
   plugin.registerEditorExtension(Prec.highest(field))
 }
