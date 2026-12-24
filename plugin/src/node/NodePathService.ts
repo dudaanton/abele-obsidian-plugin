@@ -1,3 +1,4 @@
+import { ChannelError } from '@abele/channel-protocol'
 import { pruneNodePathCaches } from '@/helpers/localStorageBudget'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { watch, type WatchStopHandle } from 'vue'
@@ -132,6 +133,28 @@ export class NodePathService {
         })
       })
     )
+    // A failed reload leaves nothing on screen: it stays owed until one succeeds.
+    let attempt = 0,
+      owed = false
+    const reload = () => {
+      const mine = ++attempt
+      owed = false
+      void model
+        .reconnected()
+        .then(async () => {
+          if (connection.state.value !== 'connected' || this.models.get(registrationId) !== model)
+            return
+          // reconnected() re-lists, drops the previous process's handles and reselects;
+          // panels that read their own lists reload after it.
+          if (model.panelMode.value === 'history') await model.loadPanelHistory()
+          if (model.panelMode.value === 'pulls') await model.loadPanelPulls()
+        })
+        .catch((e) => {
+          // A place that is gone stays gone; reading again would only say so again.
+          if (mine === attempt) owed = !(e instanceof ChannelError && e.code === 'stale_resource')
+          model.report(e)
+        })
+    }
     this.stops.set(
       registrationId,
       watch(
@@ -139,21 +162,7 @@ export class NodePathService {
         ([state], previous) => {
           model.online.value = state === 'connected'
           if (state === 'connected') model.connectionRecovered()
-          if (state === 'connected' && previous?.[0] !== 'connected')
-            void model
-              .reconnected()
-              .then(async () => {
-                if (
-                  connection.state.value !== 'connected' ||
-                  this.models.get(registrationId) !== model
-                )
-                  return
-                // reconnected() re-lists, drops the previous process's handles and reselects;
-                // panels that read their own lists reload after it.
-                if (model.panelMode.value === 'history') await model.loadPanelHistory()
-                if (model.panelMode.value === 'pulls') await model.loadPanelPulls()
-              })
-              .catch((e) => model.report(e))
+          if (state === 'connected' && (previous?.[0] !== 'connected' || owed)) reload()
         }
       )
     )
