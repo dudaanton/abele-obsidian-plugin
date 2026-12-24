@@ -90,7 +90,7 @@ const PRELUDE = `
   const observeTableSwipe = () => wait(900)
   const painted = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), new Promise((r) => setTimeout(r, 250))])
   /** Until a reading holds for three polls in a row; null if it never does. */
-  const steady = async (read, ms = 5000) => {
+  const steady = async (read, ms = 15000) => {
     let previous, still = 0
     return until(() => {
       const value = JSON.stringify(read())
@@ -114,8 +114,8 @@ const PRELUDE = `
     const moves = relocations(view)
     try {
       await step()
-      await until(() => moves.count() > 0, 3000)
-      await rested(view, more)
+      if (!(await until(() => moves.count() > 0))) throw Error('The engine reported no move')
+      if (!(await rested(view, more))) throw Error('The page did not come to rest after its move')
     } finally { moves.stop() }
   }
   // On a real phone the harness's host touches the screen and takes the pictures (helpers/phone.ts).
@@ -169,16 +169,29 @@ const PRELUDE = `
     const r = el.getBoundingClientRect()
     return { left: r.left + f.left, top: r.top + f.top, width: r.width, height: r.height, x: r.left + f.left + r.width / 2, y: r.top + f.top + r.height / 2 }
   }
+  /** A dialog's last movement over: a bottom sheet is mounted before it has slid into place. */
+  const sheetStill = async (el) => {
+    const container = el.closest('.modal-container')
+    // Its opening is started by the next frame.
+    await painted()
+    const slid = await until(() => container.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' && !a.pending))
+    if (!slid || !(await steady(() => { const b = el.getBoundingClientRect(); return [b.top, b.bottom] })))
+      throw Error('The dialog did not stop moving')
+  }
   /** Turns until an element of the page is on screen. */
   const turnTo = async (view, el) => {
     // A picture has no size until it has loaded, and would then seem to be anywhere.
-    await until(() => el.localName !== 'img' || (el.complete && el.naturalWidth), 5000)
+    if (!(await until(() => el.localName !== 'img' || (el.complete && el.naturalWidth))))
+      throw Error('The picture ' + el.id + ' did not load')
     await el.ownerDocument.fonts.ready
     await R(view).scrollToAnchor(el)
-    return !!(await until(() => {
+    if (!(await until(() => {
       const s = R(view).getBoundingClientRect(), p = onScreen(view, el)
       return !!p.width && p.left >= s.left - 2 && p.left + p.width / 2 < s.right
-    }))
+    }))) throw Error(el.id + ' did not come on screen')
+    // On screen while the page still slides under it: measured and tapped once it stands.
+    if (!(await rested(view, () => { const p = onScreen(view, el); return [p.left, p.top, p.width, p.height] })))
+      throw Error('The page did not come to rest at ' + el.id)
   }
   const keyboard = (height) => {
     if (height) document.documentElement.style.setProperty('--keyboard-height', height + 'px')
@@ -267,6 +280,8 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       await touch('touchStart', [[x0, y]])
       for (let i = 1; i <= 10; i++) { await touch('touchMove', [[x0 + i * 24, y]]); await wait(20) }
       await touch('touchEnd'); await wait(1200)
+      // The panel had its time to open; the book may need more to get where the slider was let go.
+      await until(() => view.model.fraction > f0 + 0.2)
       const out = { closed: [true, app.workspace.leftSplit.collapsed], fraction: [f0, view.model.fraction] }
       app.workspace.leftSplit.collapse()
       leaf.detach()
@@ -341,8 +356,11 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
             await touch('touchMove', [[x0 + (x1 - x0) * i / 10, y]])
             await wait(20)
           }
+          // A late seek of the book is what this pause would show; the sidebar may need longer.
           await touch('touchEnd'); await wait(1200)
-          opened.push(!(direction === 1 ? app.workspace.leftSplit : app.workspace.rightSplit).collapsed)
+          const side = direction === 1 ? app.workspace.leftSplit : app.workspace.rightSplit
+          await until(() => !side.collapsed)
+          opened.push(!side.collapsed)
           const after = location()
           component.emit = emit
           view.engine.goToFraction = goToFraction
@@ -386,7 +404,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       const { leaf, view } = await open(${JSON.stringify(RICH)})
       const measure = () => view.contentEl.querySelector('.abele-book-reader__measure')
       await moved(view, () => view.engine.goTo(view.model.toc[0].href), () => measure()?.textContent)
-      await until(() => measure(), 3000)
+      if (!(await until(() => measure()))) throw Error('The line under the page shows no measure')
       const first = measure().textContent.trim()
       await moved(view, () => R(view).next(), () => measure()?.textContent)
       const turned = measure().textContent.trim()
@@ -405,7 +423,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       await moved(view, async () => {
         cfg.reader = { ...cfg.reader, flow: 'scrolled' }
         await cfg.saveSettings()
-        await until(() => R(view).scrolled, 3000)
+        if (!(await until(() => R(view).scrolled))) throw Error('The book did not become scrolled')
       }, () => measure()?.textContent)
       await moved(view, () => R(view).next(), () => measure()?.textContent)
       const scrolled = measure().textContent.trim()
@@ -467,9 +485,11 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       const ref = docOf(view).getElementById('ref1')
       const at = onScreen(view, ref)
       await tap(at.x, at.y)
-      await until(() => document.querySelector('.abele-book-reader__note-actions button'), 4000)
-      const button = document.querySelector('.abele-book-reader__note-actions button')?.getBoundingClientRect()
-      const note = button ? [Math.round(button.top), Math.round(button.bottom), innerHeight] : []
+      const action = await until(() => document.querySelector('.abele-book-reader__note-actions button'))
+      if (!action) throw Error('A tap on the note mark did not open the note')
+      await sheetStill(action)
+      const button = action.getBoundingClientRect()
+      const note = [Math.round(button.top), Math.round(button.bottom), innerHeight]
       await shoot('note')
       // Phone dialogs put Close in the header; the desktop close control may not exist.
       ;(${modalDismiss})(document)?.click()
@@ -477,7 +497,9 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
 
       // A comment on a highlight.
       view.model.commenting = { cfi: 'epubcfi(/6/2!/4/2,/1:0,/1:5)', color: 'yellow', text: 'Chapter', comment: '', label: 'Chapter 1' }
-      await until(() => document.querySelector('.modal textarea'), 4000)
+      const area = await until(() => document.querySelector('.modal textarea'))
+      if (!area) throw Error('The comment dialog did not open')
+      await sheetStill(area)
       const buttons = [...document.querySelectorAll('.modal button')].map((b) => b.getBoundingClientRect())
       const comment = buttons.length ? [Math.round(Math.min(...buttons.map((b) => b.top))), Math.round(Math.max(...buttons.map((b) => b.bottom))), innerHeight] : []
       await shoot('comment')
@@ -507,7 +529,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       field?: number
     }>(`
       window.__abeleTest.openIconPicker('play')
-      await until(() => document.querySelector('.modal input'), 4000)
+      if (!(await until(() => document.querySelector('.modal input')))) throw Error('The icon picker did not open')
       for (const el of document.querySelectorAll('.modal, .modal-container')) el.style.transition = 'none'
       await until(() => document.querySelector('.modal')?.getBoundingClientRect().height > 0)
       const dialog = document.querySelector('.modal')
@@ -586,9 +608,9 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       await shoot('figure-page')
       const p0 = R(view).page
       await tap(s.x, s.y)
-      await until(() => view.model.figure, 3000)
+      await until(() => view.model.figure)
       const opened = view.model.figure?.kind ?? ''
-      await until(() => document.querySelector('.abele-book-figure'), 3000)
+      if (!(await until(() => document.querySelector('.abele-book-figure')))) throw Error('A tap on the picture did not open it')
       const canvas = () => document.querySelector('.abele-book-figure__canvas').style.transform
       const scaleOf = () => Number(/scale\\(([\\d.]+)\\)/.exec(canvas())?.[1] ?? 0)
       await until(() => scaleOf() > 0)
@@ -622,7 +644,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       const table = { scrolls, pages: [pt0, R(view).page], scrolled: tableEl.scrollLeft }
       await tap(t.left + 30, ty)
       const tableOpened = view.model.figure?.kind ?? ''
-      await until(() => document.querySelector('.abele-book-figure__table')?.contentDocument?.querySelector('table'), 3000)
+      await until(() => document.querySelector('.abele-book-figure__table')?.contentDocument?.querySelector('table'))
       const frame = document.querySelector('.abele-book-figure__table')
       await shoot('figure-table')
       const tableViewer = { opened: tableOpened, frame: !!frame, sandbox: frame?.getAttribute('sandbox') ?? null }
@@ -660,7 +682,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       try {
         if (host) await host.orientation('landscape')
         else win.setContentSize(844, 390)
-        await until(() => (host ? innerWidth > innerHeight : innerWidth === 844 && innerHeight === 390) && turned.count() > 0, 5000)
+        await until(() => (host ? innerWidth > innerHeight : innerWidth === 844 && innerHeight === 390) && turned.count() > 0)
         await rested(view, () => [innerWidth, innerHeight, turned.count(), docOf(view).getElementById('scan')?.getBoundingClientRect().left])
         await painted()
       } finally { turned.stop() }

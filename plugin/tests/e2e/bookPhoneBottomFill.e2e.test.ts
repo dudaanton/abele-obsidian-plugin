@@ -15,6 +15,7 @@ import { buildProseEpub } from '../fixtures/books/proseBook'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -42,7 +43,9 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
     evalRaw(`(async () => {
       window.__abeleTest.reader.zen.set(false)
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-      if (!app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})) await app.vault.createFolder(${JSON.stringify(DIR)})
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+      if (old) await app.vault.delete(old, true)
+      await app.vault.createFolder(${JSON.stringify(DIR)})
       const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(buildProseEpub()).toString('base64'))}), c => c.charCodeAt(0))
       await app.vault.createBinary(${JSON.stringify(DIR + '/sample.epub')}, bytes.buffer)
       return 'ok'
@@ -74,6 +77,7 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
         await evalLong(
           `(async () => {
       ${WAIT_PRELUDE}
+      ${READER_REST}
       try {
         let leaf = app.workspace.getLeavesOfType('abele-book')[0]
         if (!leaf) {
@@ -83,10 +87,13 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
         const view = leaf.view
         if (!await until(() => view.model?.status === 'ready' && view.engine.renderer?.getContents()[0]?.doc?.fonts.status === 'loaded')) throw Error('book not ready')
         view.model.panel = false
+        await rest(view, { until: () => !view.contentEl.querySelector('.abele-book-reader__panel'), label: 'The opened book' })
         if (window.__abeleTest.reader.zen.state().on !== ${zen}) app.commands.executeCommandById('abele:reader-toggle-zen')
         const stage = view.contentEl.querySelector('.abele-book-reader__stage')
         if (${zen}) {
           if (!await until(() => !view.model.zenPeek && document.body.classList.contains('is-hidden-nav'))) throw Error('zen not hidden')
+          // The page grows into the room of the bars: a tap at its middle before that lands elsewhere.
+          await rest(view, { label: 'The page in zen mode' })
           const r = stage.getBoundingClientRect()
           if (window.__e2eHost) await window.__e2eHost.tap(r.x + r.width / 2, r.y + r.height / 2)
           else {
@@ -98,6 +105,8 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
           if (!await until(() => view.model.zenPeek)) throw Error('centre tap did not reveal chrome')
         }
         if (!await until(() => !view.containerEl.getAnimations({subtree:true}).some(a => a.playState === 'running'))) throw Error('chrome did not settle')
+        // A peek lays nothing out again, and passes by itself: only the page out of zen is waited for.
+        if (!${zen}) await rest(view, { label: 'The page under its chrome' })
         const foot = view.contentEl.querySelector('.abele-book-reader__foot')
         const row = foot.getBoundingClientRect()
         // Intersect iframe paint with each ancestor's clip, including shadow hosts.
