@@ -326,6 +326,24 @@ describe('offloaded files while something else about the connections changes', (
     }
   )
 
+  it.each(['only on the server', 'back already'] as const)(
+    'let their connection go while the app is still starting (%s)',
+    async (where) => {
+      const s = await offloadConnections(files)
+      try {
+        const { id } = await s.add('media', 'Media')
+        await s.host.evict(id, path)
+        if (where === 'back already') await s.host.hydrate(path)
+        await s.restart()
+        await s.ui.disconnect(id)
+        expect(s.registry.records()).toEqual([])
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
   it('stays usable after a disconnect that could not bring a file back', async () => {
     const s = await offloadConnections(files)
     try {

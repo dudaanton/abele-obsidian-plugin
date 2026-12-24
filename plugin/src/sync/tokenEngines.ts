@@ -186,10 +186,18 @@ export class TokenEngines {
         store.close()
       }
     }
-    ui.offloadedFiles = async (id) => {
+    const externalDocument = async (id: string) => {
       const ledgerId = ui.registry.records().find((one) => one.id === id)?.ledgerId
       const documents = await activeExternalDocuments(this.app, factoryOf(this.deps))
-      const document = documents.find((one) => one.ledgerId === ledgerId)
+      return documents.find((one) => one.ledgerId === ledgerId)
+    }
+    /** Only a connection that has started can bring files back or prove that they all are. */
+    const startedForDeparture = async (id: string) => {
+      if (!this.startupCancels.has(id) || this.offloadPorts.has(id)) return
+      if ((await externalDocument(id))?.files.length) await this.engines.started(id)
+    }
+    ui.offloadedFiles = async (id) => {
+      const document = await externalDocument(id)
       return document ? offloadedFiles(document) : []
     }
     ui.offloadLedgers = async () => {
@@ -207,6 +215,7 @@ export class TokenEngines {
     }
     ui.bringBack = async (id, files) => {
       await this.withRecovery(id, async () => {
+        await startedForDeparture(id)
         const port = this.offloadPorts.get(id)
         // A connection that did not start or was stopped cannot download: the deletion waits.
         if (!port || this.drained.has(id)) throw new OnlyOnServer(files[0].path)
@@ -332,6 +341,7 @@ export class TokenEngines {
       this.activityReports.delete(id)
     }
     ui.stopRuntime = async (id, leaving = false) => {
+      if (leaving) await startedForDeparture(id)
       const runtime = this.live.get(id)
       // Cancel producers before hydration waits for the engine's exclusive queue.
       // Pause keeps authenticated access and recovery ownership available for hydration.
@@ -349,6 +359,7 @@ export class TokenEngines {
       this.drained.add(id)
     }
     ui.prepareDisconnect = async (id) => {
+      await startedForDeparture(id)
       // Unpublished startup has no UI claim to retain: cancel and drain it before
       // inspecting departure safety, so a late start cannot revoke that claim.
       if (this.live.has(id) && this.startupCancels.has(id) && !ui.runtimes.has(id)) {
@@ -380,10 +391,25 @@ export class TokenEngines {
         ui.itemSets.store.forRecord(id)?.item.detached
       )
         return
-      if (!(await ui.offloadedFiles(id)).length) return
+      const files = (await ui.offloadedFiles(id)).length
+      const ended = () => {
+        const record = ui.registry.records().find((one) => one.id === id)
+        return (
+          record?.status === 'needs-token' ||
+          !!record?.state['abele-sync-token-state:scope-deleted']
+        )
+      }
+      if (
+        !files &&
+        (ended() || this.drained.has(id) || !(await externalDocument(id))?.files.length)
+      )
+        return
       await this.withRecovery(id, async () => {
         await this.engines.started(id)
-        if (!this.offloadPorts.has(id) || this.drained.has(id))
+        const usable = this.offloadPorts.has(id) && !this.drained.has(id)
+        // Only the start may have found out that the access is over, with every file back here.
+        if (!usable && !files && ended()) return
+        if (!usable)
           throw new ExternalRecoveryRequired('offloaded files are still only on the server')
         await ui.stopRuntime(id, true)
       })
