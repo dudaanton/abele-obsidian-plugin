@@ -140,7 +140,7 @@ import { toWav } from '@/audio/wav'
 import { transcribe } from '@/ai/transcription'
 import { transcriptionOptions } from '@/ai/transcriptionSettings'
 import { t } from '@/i18n'
-import { presentUiError } from '@/i18n/streamBErrors'
+import { providerErrorWords } from '@/i18n/providerWords'
 import { KeyAddressWaits, type Destination } from '@/secrets/destinations'
 import { allowWaitingService, keyConsentError } from '@/secrets/manualConsent'
 
@@ -290,7 +290,7 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     return text
   } catch (error) {
     if (mine === attempt) {
-      failure.value = presentUiError(error)
+      failure.value = providerErrorWords(error)
       if (error instanceof KeyAddressWaits)
         waiting.value = { destination: error.destination, again }
       // The panel that would have shown it has gone.

@@ -60,7 +60,7 @@
         </div>
       </div>
       <div v-if="interceptorError" class="abele-chat-msg__interceptor-error">
-        <span>{{ interceptorError }}</span>
+        <span>{{ providerWords(interceptorError) }}</span>
         <button class="abele-chat-msg__draft-btn" @click="emit('retry', message.id)">
           {{ t('streamB.retry.942087') }}
         </button>
@@ -87,6 +87,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { providerWords } from '@/i18n/providerWords'
 import { computed } from 'vue'
 import Icon from './obsidian/Icon.vue'
 import Markdown from './obsidian/Markdown.vue'

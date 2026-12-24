@@ -548,7 +548,8 @@
 <script setup lang="ts">
 import { CHAT_IMAGE_GALLERY, resolveChatImages } from '@/composables/useChatImageGallery'
 
-import { presentUiError, presentUiMessage } from '@/i18n/streamBErrors'
+import { chatErrorWords } from '@/i18n/providerWords'
+import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { streamBAgentDescription } from '@/i18n/streamBLabels'
 import { ASK_EVENT } from '@/views/agentView'
@@ -745,9 +746,7 @@ const copyUnsavedReason = () => void navigator.clipboard.writeText(unsaved.value
 const error = computed(() => {
   const current = session.value
   return current?.error.value
-    ? current.errorPresentation?.value
-      ? presentUiMessage(current.errorPresentation.value)
-      : current.error.value
+    ? chatErrorWords(current.error.value, current.errorPresentation?.value)
     : null
 })
 // Only the presented chat is seen; background discovery/load never acknowledges failures.

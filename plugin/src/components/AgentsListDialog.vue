@@ -86,6 +86,7 @@ import { registerTestComponent } from '@/testing/componentAccess'
 import { streamBDate, streamBTimestamp } from '@/i18n/streamBDate'
 
 import { t } from '@/i18n'
+import { providerWords } from '@/i18n/providerWords'
 import { nodeFailure } from '@/node/errorWords'
 import { computed, onMounted, ref } from 'vue'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -185,6 +186,7 @@ const said = (row: AttentionRow) => {
   if (approvals > 1) return t('streamBRest.permissions', { count: approvals })
   const reason = primary(row)
   if (reason.uncertain) return reasonLabel(reason)
+  if (reason.kind === 'error' && reason.text) return providerWords(reason.text)
   return reason.text || reasonLabel(reason)
 }
 /** Since when, as a time today and a date before. */

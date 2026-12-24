@@ -114,13 +114,15 @@
           plain
         />
       </div>
-      <pre v-else data-find-part="result">{{ toolResultText(message.toolResult) }}</pre>
+      <div v-if="imageRefusal" class="setting-item-description">{{ imageRefusal }}</div>
+      <pre v-if="!chatList" data-find-part="result">{{ toolResultText(message.toolResult) }}</pre>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { providerHint } from '@/i18n/providerWords'
 import { streamBTime as formatTimestamp } from '@/i18n/streamBDate'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
@@ -140,6 +142,12 @@ const props = withDefaults(
     askHere: () => void
   }>(),
   { actions: true }
+)
+/** The result stays as the agent read it; why there is no picture is said above it. */
+const imageRefusal = computed(() =>
+  ['generate_image', 'edit_image'].includes(props.message.toolName ?? '')
+    ? providerHint(props.message.toolResult ?? '')
+    : ''
 )
 const chatList = computed(() => {
   if (props.message.toolName !== 'list_chats' || !props.message.toolResult) return null

@@ -15,7 +15,9 @@
       <StatusDot :tone="tone.tone" :label="tone.label" :pulse="branch.status === 'running'" />
     </template>
     <div class="abele-run-branch__messages">
-      <p v-if="branch.error" class="abele-run-branch__error" role="alert">{{ branch.error }}</p>
+      <p v-if="branch.error" class="abele-run-branch__error" role="alert">
+        {{ providerWords(branch.error) }}
+      </p>
 
       <AiRunMessage
         v-for="message in visible"
@@ -34,6 +36,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { providerWords } from '@/i18n/providerWords'
 import { computed, ref } from 'vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'

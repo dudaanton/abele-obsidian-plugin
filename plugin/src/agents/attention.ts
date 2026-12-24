@@ -1,3 +1,4 @@
+import { providerWords } from '@/i18n/providerWords'
 import { presentUiError } from '@/i18n/streamBErrors'
 import { agentText } from '@/i18n/streamBText'
 import { t } from '@/i18n'
@@ -261,7 +262,7 @@ export function reasonLabel(reason: AttentionReason): string {
       return `${reason.interrupted ? t('streamBMeta.a4c58d950f') : ''}${reason.text ?? t('streamBMeta.b55c4b4242')}`
     case 'error':
       return t('streamBMeta.6c4c4258ea', {
-        v0: reason.text ?? t('streamB.errorDetailsWereNotSaved.7381e0'),
+        v0: reason.text ? providerWords(reason.text) : t('streamB.errorDetailsWereNotSaved.7381e0'),
       })
     case 'interrupted':
       return t('streamBMeta.8231de9d20')

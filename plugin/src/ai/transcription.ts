@@ -1,4 +1,5 @@
-import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import { providerMessage } from '@/i18n/providerWords'
+import { UiError, uiMessage } from '@/i18n/streamBErrors'
 
 /**
  * Turning a recording into words.
@@ -121,7 +122,7 @@ export async function transcribe(wav: Uint8Array, options: TranscribeOptions): P
   if (response.status >= 300) {
     throw new UiError(
       body?.error?.message
-        ? uiErrorMessage(new Error(body.error.message))
+        ? providerMessage(response.status, body.error.message)
         : uiMessage('streamBError.7fce93039c', { v0: String(response.status) })
     )
   }
