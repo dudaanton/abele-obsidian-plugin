@@ -94,6 +94,19 @@ describe('subtask parent chooser', () => {
       )
     })
 
+    it('leaves a parent another device named while the chooser was open named once', async () => {
+      const groups = vaultWithOneGroup()
+      const parent = task('Sample parent')
+      makeSubtaskOf(current(), [parent])
+      const { app } = GlobalStore.getInstance()
+      const theirs = "---\ngroups:\n  - '[[Sample project]]'\n  - '[[Sample parent]]'\n---\n"
+      await app.vault.modify(app.vault.getFileByPath(PATH)!, theirs)
+      const written = vi.spyOn(app.fileManager, 'processFrontMatter')
+      picker.pick({ id: parent.taskPath })
+      await written.mock.results[0].value
+      expect(await groups()).toEqual(['[[Sample project]]', '[[Sample parent]]'])
+    })
+
     it('keeps it when another parent is taken away', async () => {
       const groups = vaultWithOneGroup()
       await detachFrom(current(), task('Sample parent'))

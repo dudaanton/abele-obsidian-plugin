@@ -104,7 +104,12 @@ export function makeSubtaskOf(task: Task, all: Task[]) {
     (picked) => {
       const parent = offered.find((t) => t.taskPath === picked.id)
       if (!parent) return
-      void editGroups(task, (groups) => [...groups, pathToWikilink(parent.taskPath)])
+      // Named meanwhile, on another device most often, it is not named a second time.
+      void editGroups(task, (groups) =>
+        groups.some((g) => namesNote(g, parent.taskPath))
+          ? groups
+          : [...groups, pathToWikilink(parent.taskPath)]
+      )
     },
     t('area.noParentTask')
   ).open()
