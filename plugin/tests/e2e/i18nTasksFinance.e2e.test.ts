@@ -79,7 +79,13 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized task and finan
               await capture(type, root)
           }
           const folder = 'I18nSampleLayouts'
-          if (app.vault.getAbstractFileByPath(folder)) throw new Error('The synthetic layout folder already exists')
+          const stale = app.vault.getAbstractFileByPath(folder)
+          if (stale) {
+            // A run stopped half way leaves exactly these files; anything else is not this probe's.
+            const known = ['Sample task.md', 'Sample person.md', 'abele-calendar.base', 'abele-timeline.base']
+            if (!stale.children || stale.children.some(file => !known.includes(file.name))) throw new Error('The synthetic layout folder holds files of someone else')
+            await app.vault.delete(stale, true)
+          }
           await app.vault.createFolder(folder)
           try {
             const now = new Date()

@@ -118,11 +118,14 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
               ackCalls: 0,
             })
           } finally {
-            evalRaw(
-              `window.__canvasPublicationReviewFixture?.view?.publicationReviewModal?.close()`
-            )
-            await evalLong(`(async()=>{ ${PUBLICATION_CASE_CLEANUP} })()`)
-            await evalLong(`(async()=>{ ${PUBLICATION_CLEANUP} })()`)
+            try {
+              evalRaw(
+                `window.__canvasPublicationReviewFixture?.view?.publicationReviewModal?.close()`
+              )
+              await evalLong(`(async()=>{ ${PUBLICATION_CASE_CLEANUP} })()`)
+            } finally {
+              await evalLong(`(async()=>{ ${PUBLICATION_CLEANUP} })()`)
+            }
           }
         }
       }

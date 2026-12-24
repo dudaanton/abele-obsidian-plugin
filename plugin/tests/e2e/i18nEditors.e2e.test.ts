@@ -7,6 +7,7 @@ import { emptyDrawingSvg } from '@/drawing/drawingFile'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { prepareMeasuredLayout } from './helpers/freshLayout'
 
@@ -46,7 +47,13 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             `(async()=>{
           ${WAIT_PRELUDE}
           const dir=${JSON.stringify(dir)}, api=window.__abeleTest
-          if(app.vault.getAbstractFileByPath(dir))throw Error('Synthetic folder already exists')
+          const stale=app.vault.getAbstractFileByPath(dir)
+          if(stale){
+            // A run stopped half way leaves exactly these files; anything else is not this probe's.
+            const known=${JSON.stringify([...Object.keys(texts), ...Object.keys(binaries), 'sample.png'])}
+            if(!stale.children||stale.children.some(f=>!known.includes(f.name)))throw Error('Synthetic folder holds files of someone else')
+            await app.vault.delete(stale,true)
+          }
           const layout=app.workspace.getLayout(), trust=app.loadLocalStorage('mermaid-vault-trust')
           const linter=api.LinterService.getInstance(), previousReport=linter.report.value
           let restoreMeasuredLayout,leaf
@@ -54,9 +61,10 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
           const fs=require('fs'), win=require('@electron/remote').getCurrentWindow()
           fs.mkdirSync(${JSON.stringify(shots)},{recursive:true})
           const shot=async(name,root)=>{
-            await wait(400)
-            const controls=root.querySelectorAll('.abele-workbook-bar,.abele-picture-editor__bar,.abele-picture-editor__top,.abele-picture-editor__bottom,.abele-mermaid__bar,.abele-modal__footer,.abele-linter__actions,.abele-deck-toolbar')
-            for(const el of controls){
+            const selector='.abele-workbook-bar,.abele-picture-editor__bar,.abele-picture-editor__top,.abele-picture-editor__bottom,.abele-mermaid__bar,.abele-modal__footer,.abele-linter__actions,.abele-deck-toolbar'
+            // A bar is measured once it and the pane around it have stopped changing their width.
+            await (${settledGeometry.toString()})(()=>[...root.querySelectorAll(selector)].map(el=>{const r=el.getBoundingClientRect();return [r.left,r.right,el.clientWidth,el.scrollWidth]}),()=>wait(50),()=>performance.now())
+            for(const el of root.querySelectorAll(selector)){
               const r=el.getBoundingClientRect()
               if(r.width&&(r.left < -1 || r.right > innerWidth+1 || el.scrollWidth > el.clientWidth+2))
                 failures.push({name,cls:el.className,width:el.clientWidth,scroll:el.scrollWidth,left:r.left,right:r.right})
@@ -133,17 +141,22 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             leaf?.detach()
             for(const type of ['abele-word','abele-workbook','abele-drawing','abele-image-ink','abele-deck','abele-canvas','markdown'])
               for(const leaf of app.workspace.getLeavesOfType(type))if((leaf.view.file?.path ?? leaf.view.getState().path ?? '').startsWith(dir+'/'))leaf.detach()
-            const folder=app.vault.getAbstractFileByPath(dir);if(folder)await app.vault.delete(folder,true)
             app.saveLocalStorage('mermaid-vault-trust',trust ?? null)
             api.setTestLocale('en')
-            try { await restoreMeasuredLayout?.() }
-            finally { await app.workspace.changeLayout(layout) }
+            try { const folder=app.vault.getAbstractFileByPath(dir);if(folder)await app.vault.delete(folder,true) }
+            finally {
+              try { await restoreMeasuredLayout?.() }
+              finally { await app.workspace.changeLayout(layout) }
+            }
           }
         })()`,
             120_000
           )
         ) as { failures: unknown[]; unchanged: boolean[] }
-        expect(result.failures, `${locale} ${phone ? 'phone' : 'desktop'}`).toEqual([])
+        expect(
+          result.failures,
+          `${locale} ${phone ? 'phone' : 'desktop'}: ${JSON.stringify(result.failures)}`
+        ).toEqual([])
         expect(result.unchanged).toEqual([true, true, true, true, true, true, true])
       }
     }

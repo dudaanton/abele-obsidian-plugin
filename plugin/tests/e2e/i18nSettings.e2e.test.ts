@@ -39,7 +39,7 @@ const probe = (locale: string, phone: boolean) => `(async () => {
       previous = current
       return same >= 3
     }, 5000, 0)
-    if (!ready) throw new Error('Settings geometry did not settle')
+    if (!ready) throw new Error('Settings geometry did not settle: ' + el.className + ' at ' + previous)
   }
   await settle()
   const labels = [...root.querySelectorAll('.abele-tabs__tab')].map(el => el.textContent.trim())
@@ -112,7 +112,7 @@ const probe = (locale: string, phone: boolean) => `(async () => {
       title: dialog.querySelector('.modal-title')?.textContent?.trim(),
     }
     dialog.querySelector('[data-testid="node-settings-local-cancel"]').click()
-    await until(() => !d.querySelector('.abele-node-settings-local-dialog'))
+    if (!await until(() => !d.querySelector('.abele-node-settings-local-dialog'))) throw new Error('Local node dialog did not close')
     const config = window.__abeleTest.AbeleConfig.getInstance()
     const aiBefore = config.ai
     const display = async id => {
