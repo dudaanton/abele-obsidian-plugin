@@ -1,6 +1,6 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
-import { FileView, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
+import { FileView, Notice, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
 import { h, shallowReactive, type VNode } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { applyWordEdit, type WordEdit } from './edit'
@@ -26,7 +26,10 @@ export class DocxView extends FileView {
   private editing = false
   private saving = false
   private externalChange = false
+  /** The file is being let go: what was typed is on its way to it, and nothing reloads the page. */
+  private closing = false
   private vue: KitMount | null = null
+  private page: { leave(): void } | null = null
   private controls: KitMount | null = null
   /** Closes the window open over the page, if one is. */
   private closeDialog: (() => void) | null = null
@@ -41,6 +44,7 @@ export class DocxView extends FileView {
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
         if (!(file instanceof TFile) || file.path !== this.file?.path || this.saving) return
+        if (this.closing) return
         if (this.editing) this.externalChange = true
         else void this.onLoadFile(file)
       })
@@ -64,6 +68,7 @@ export class DocxView extends FileView {
     this.abort?.abort()
     this.abort = new AbortController()
     this.saving = false
+    this.closing = false
     this.controls?.unmount()
     this.controls = null
     this.closeDialog = null
@@ -101,6 +106,7 @@ export class DocxView extends FileView {
     }
   }
   async onUnloadFile(): Promise<void> {
+    await this.saveBeforeClosing()
     ++this.token
     this.abort.abort()
     this.controls?.unmount()
@@ -109,6 +115,17 @@ export class DocxView extends FileView {
     this.unmountPage()
     this.document = null
     this.contentEl.empty()
+  }
+  /** The open paragraph and the changes still queued reach the file before it is let go of; a
+   *  change that could not be saved is said, as the page that would show it is going. */
+  private async saveBeforeClosing(): Promise<void> {
+    this.closing = true
+    this.page?.leave()
+    const shown = this.state.save.state === 'failed'
+    await this.pending
+    const save = this.state.save
+    if (!shown && save.state === 'failed')
+      new Notice(t('streamC.7e1efe342c6d71de', { v1: String(save.reason) }))
   }
   /** Serialize emitted operations: a flush followed by formatting uses the saved package. */
   private enqueue(edit: WordEdit): Promise<void> {
@@ -267,6 +284,9 @@ export class DocxView extends FileView {
     this.vue = mountKit(host, {
       render: () =>
         h(WordPage, {
+          ref: (page: unknown) => {
+            this.page = page as { leave(): void } | null
+          },
           model: this.state.model,
           save: this.state.save,
           onEdit: (edit: WordEdit) => {
@@ -286,7 +306,7 @@ export class DocxView extends FileView {
           },
           onEditorState: (open: boolean) => {
             this.editing = open
-            if (!open && this.externalChange && this.file && !this.saving)
+            if (!open && this.externalChange && this.file && !this.saving && !this.closing)
               void this.onLoadFile(this.file)
           },
         }),

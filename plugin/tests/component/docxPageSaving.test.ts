@@ -5,11 +5,15 @@ import { useVault } from '../helpers/testEnv'
 import { paragraph, sampleBody, sampleDocx, SAMPLE_IMAGE } from '../fixtures/docx/sampleDocx'
 import { WordPicturePicker } from '@/word/WordPicturePicker'
 import type { WordEdit } from '@/word/edit'
-import { Modal, Platform } from 'obsidian'
+import { Modal, Notice, Platform, type TFile } from 'obsidian'
+import { openDocx } from '@/word/package'
 
 const views: DocxView[] = []
 afterEach(async () => {
-  for (const view of views.splice(0)) await view.onUnloadFile()
+  for (const view of views.splice(0)) {
+    await view.onUnloadFile()
+    view.contentEl.remove()
+  }
   vi.restoreAllMocks()
 })
 
@@ -78,14 +82,60 @@ it('rejects an external revision instead of overwriting it and leaves an error o
   expect(view.document?.paragraphs[0].text).toBe('Sample original')
 })
 
-it('rejects queued work after the document is closed', async () => {
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const bodyText = async (app: ReturnType<typeof useVault>, file: TFile) =>
+  (await openDocx(new Uint8Array(await app.vault.readBinary(file)))).paragraphs[0].text
+
+async function type(view: DocxView, text: string) {
+  document.body.append(view.contentEl)
+  view.contentEl.querySelector<HTMLElement>('.abele-word-line__text')!.click()
+  await flush()
+  const field = view.contentEl.querySelector<HTMLTextAreaElement>('textarea')!
+  field.value = text
+  field.dispatchEvent(new Event('input'))
+}
+
+it('saves what is typed in an open paragraph when the file is closed', async () => {
+  const { app, file, view } = await opened()
+  await type(view, 'Sample original draft')
+  await view.onUnloadFile()
+  expect(await bodyText(app, file)).toBe('Sample original draft')
+  expect(view.contentEl.childElementCount).toBe(0)
+})
+
+it('saves work queued before the document is closed and rejects work that comes after', async () => {
   const { app, file, view, edit } = await opened()
-  const write = vi.spyOn(app.vault, 'modifyBinary')
   const pending = edit({ operation: 'insert', paragraph: 1, text: ' draft' })
   await view.onUnloadFile()
-  await expect(pending).rejects.toThrow(/no longer open/)
+  await pending
+  expect(await bodyText(app, file)).toBe('Sample original draft')
+  const write = vi.spyOn(app.vault, 'modifyBinary')
+  await expect(edit({ operation: 'insert', paragraph: 1, text: ' late' })).rejects.toThrow(
+    /no longer open/
+  )
   expect(write).not.toHaveBeenCalled()
   expect(file.path).toBe('sample-page.docx')
+})
+
+it('does not write over an outside change on closing, and says the text was not saved', async () => {
+  const { app, file, view } = await opened()
+  await type(view, 'Sample original draft')
+  const changed = sampleDocx(paragraph('Sample competing change'))
+  await app.vault.modifyBinary(file, changed.buffer as ArrayBuffer)
+  Object.assign(view, { externalChange: true })
+  Notice.shown.length = 0
+  await view.onUnloadFile()
+  expect(await bodyText(app, file)).toBe('Sample competing change')
+  expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*changed/)])
+})
+
+it('writes nothing on closing a page nothing was typed in', async () => {
+  const { app, view } = await opened()
+  const write = vi.spyOn(app.vault, 'modifyBinary')
+  await type(view, 'Sample original')
+  await view.onUnloadFile()
+  expect(write).not.toHaveBeenCalled()
 })
 
 type Dialogs = {
@@ -97,7 +147,6 @@ const dialogs = (view: DocxView) => view as unknown as Dialogs
 const modal = () => document.querySelector<HTMLElement>('.modal')
 const button = (label: string) =>
   document.querySelector<HTMLButtonElement>(`.modal [aria-label="${label}"]`)
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 it('asks for a link on the words chosen on the page and links exactly those', async () => {
   const { view } = await opened()
