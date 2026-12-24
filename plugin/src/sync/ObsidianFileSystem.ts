@@ -60,14 +60,13 @@ import {
 } from './conditionalFiles'
 import type { JournalEntry } from './writeJournal'
 import { watchVault } from './vaultWatcher'
-import { fencedPort, type RuntimeFence } from './external/recovery'
+import type { RuntimeFence } from './external/recovery'
 import { stagingDirectory } from './stagingDirectory'
 import { externalCoordinationOf } from './external/ObsidianExternalFileHost'
 import type { ExternalFileCoordination } from './external/coordination'
 import { folderMutations } from './folderMutations'
 import { adapterConfigRevision, observeAdapterConfig } from './adapterConfigChanges'
 import { vaultInstallationEpoch } from './installationEpoch'
-import { reconcileVaultFile } from './vaultMutationEvents'
 import { sha256 as receiptHash } from '@noble/hashes/sha2'
 import type { LocalStorage } from './ledgerId'
 import { makeParents } from './vaultFolders'
@@ -75,7 +74,6 @@ import { VaultDirectories } from './vaultDirectories'
 import {
   isAdapterTemp,
   isDroppableTemp,
-  nativeOf,
   storageOf,
   VaultWriter,
   WriteJournal,
@@ -100,6 +98,7 @@ import { ContentProofs } from './hostFs/contentProofs'
 import { StagedWrites } from './hostFs/stagedWrites'
 import { WriteRecovery } from './hostFs/writeRecovery'
 import { createConditionalHost } from './hostFs/conditionalHost'
+import { GuardedPorts } from './hostFs/guardedPorts'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -729,6 +728,7 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly content: ContentProofs
   private readonly staged: StagedWrites
   private readonly recovery: WriteRecovery
+  private readonly ports: GuardedPorts
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -878,137 +878,34 @@ export class ObsidianFileSystem implements FileSystem {
     this.ordinaryVerificationReady = !options.deferOrdinaryVerification
     this.runtimeFence = options.runtimeFence ?? null
     this.externalCoordination = externalCoordinationOf(app.vault)
-    const runtimePort = (adapter: DataAdapter): DataAdapter =>
-      this.runtimeFence
-        ? fencedPort(
-            adapter,
-            this.runtimeFence,
-            [
-              'write',
-              'writeBinary',
-              'appendBinary',
-              'append',
-              'process',
-              'mkdir',
-              'rename',
-              'remove',
-              'rmdir',
-              'copy',
-            ],
-            false
-          )
-        : adapter
-    const runtimeAdapter = runtimePort(this.scopedAdapter)
     this.diagnostic = options.diagnostic
-    const instrument = (runtimeAdapter: DataAdapter): DataAdapter => {
-      const guardedMethods = new Map<
-        PropertyKey,
-        { source: unknown; wrapped: (...args: unknown[]) => unknown }
-      >()
-      return new Proxy(runtimeAdapter, {
-        get: (target, key) => {
-          const source = Reflect.get(this.scopedAdapter, key)
-          const cached = guardedMethods.get(key)
-          if (cached && cached.source === source) return cached.wrapped
-          const value = Reflect.get(target, key)
-          if (typeof value !== 'function') return value
-          // Borrowed only during the synchronous diagnostic callback; no per-call path arrays.
-          const diagnosticPaths: string[] = []
-          const diagnosticLabel = 'adapter ' + String(key)
-          const bound =
-            options.diagnostic &&
-            [
-              'exists',
-              'stat',
-              'list',
-              'readBinary',
-              'writeBinary',
-              'write',
-              'appendBinary',
-              'rename',
-              'mkdir',
-              'remove',
-              'rmdir',
-              'copy',
-            ].includes(String(key))
-              ? async (...args: unknown[]) => {
-                  const startedAt = Date.now()
-                  let outcome = 'failed'
-                  try {
-                    const result = await value.apply(target, args)
-                    outcome = 'complete'
-                    return result
-                  } finally {
-                    diagnosticPaths.length = 0
-                    if (typeof args[0] === 'string') diagnosticPaths.push(args[0])
-                    if ((key === 'rename' || key === 'copy') && typeof args[1] === 'string')
-                      diagnosticPaths.push(args[1])
-                    options.diagnostic(diagnosticLabel, startedAt, outcome, diagnosticPaths)
-                  }
-                }
-              : value.bind(target)
-          if (
-            ![
-              'write',
-              'writeBinary',
-              'appendBinary',
-              'append',
-              'process',
-              'mkdir',
-              'rename',
-              'remove',
-              'rmdir',
-              'copy',
-            ].includes(String(key))
-          ) {
-            guardedMethods.set(key, { source, wrapped: bound })
-            return bound
-          }
-          const wrapped = (...args: unknown[]) => {
-            const paths = args.slice(0, key === 'rename' || key === 'copy' ? 2 : 1) as string[]
-            for (const path of paths) this.inventory?.mutations.add(path)
-            if (key === 'rmdir' || key === 'rename' || key === 'remove')
-              for (const path of paths)
-                for (const parent of this.inventory?.parentFolders ?? [])
-                  if (parent === path || parent.startsWith(path + '/'))
-                    this.inventory?.parentFolders?.delete(parent)
-            this.externalCoordination.assertEnginePaths(paths)
-            const result = this.withScanMutation(paths, () => bound(...args))
-            if (key !== 'rename') return result
-            return Promise.resolve(result).then(async (answer) => {
-              const reconcile = Reflect.get(this.scopedAdapter, 'reconcileInternalFile')
-              if (typeof reconcile === 'function') {
-                this.runtimeFence?.assertOwned()
-                await reconcileVaultFile(this.app.vault, this.scopedAdapter, paths[1])
-                this.runtimeFence?.assertOwned()
-              }
-              return answer
-            })
-          }
-          guardedMethods.set(key, { source, wrapped })
-          return wrapped
-        },
-      })
-    }
-    this.guardedAdapter = instrument(runtimeAdapter)
+    this.ports = new GuardedPorts({
+      vault: app.vault,
+      scopedAdapter: this.scopedAdapter,
+      externalCoordination: this.externalCoordination,
+      privateRoot: this.privateRoot,
+      diagnostic: options.diagnostic,
+      runtimeFence: () => this.runtimeFence,
+      inventory: () => this.inventory,
+      trackMutation: (work) => this.trackMutation(work),
+      withScanMutation: (paths, work, exactFiles) => this.withScanMutation(paths, work, exactFiles),
+    })
+    this.guardedAdapter = this.ports.guard(this.scopedAdapter)
     this.mutationAdapter = (check) =>
-      instrument(
-        runtimePort(
-          guardedVaultAdapter(
-            mutationCheckedAdapter(
-              this.scopedAdapter,
-              () => {
-                check()
-                this.runtimeFence?.assertOwned()
-              },
-              [
-                stagingDirectory(this.configDir, this.privateRoot),
-                options.journalOwner || this.privateRoot
-                  ? (this.privateRoot ?? connectionPrivateRoot(options.journalOwner)) +
-                    '/conditional'
-                  : this.configDir + '/plugins/abele/sync-conditional',
-              ]
-            )
+      this.ports.guard(
+        guardedVaultAdapter(
+          mutationCheckedAdapter(
+            this.scopedAdapter,
+            () => {
+              check()
+              this.runtimeFence?.assertOwned()
+            },
+            [
+              stagingDirectory(this.configDir, this.privateRoot),
+              options.journalOwner || this.privateRoot
+                ? (this.privateRoot ?? connectionPrivateRoot(options.journalOwner)) + '/conditional'
+                : this.configDir + '/plugins/abele/sync-conditional',
+            ]
           )
         )
       )
@@ -1507,85 +1404,8 @@ export class ObsidianFileSystem implements FileSystem {
     return this.nativeFor(this.disk)
   }
 
-  private readonly nativePorts = new WeakMap<DataAdapter, NativeFs>()
-
   private nativeFor(disk: DataAdapter): NativeFs | null {
-    const cached = this.nativePorts.get(disk)
-    if (cached) return cached
-    const methods = new Map<
-      PropertyKey,
-      { source: unknown; wrapped: (...args: unknown[]) => unknown }
-    >()
-    const raw = nativeOf(
-      disk,
-      (paths = [], mutation = true) => {
-        if (mutation) for (const path of paths) this.inventory?.mutations.add(path)
-        this.runtimeFence?.assertOwned()
-        this.externalCoordination.assertEnginePaths(paths)
-      },
-      this.privateRoot ? this.privateRoot + '/recovery' : undefined,
-      this.diagnostic
-    )
-    const native =
-      raw &&
-      new Proxy(raw, {
-        get: (target, key) => {
-          const value = Reflect.get(target, key)
-          if (
-            typeof value !== 'function' ||
-            ![
-              'rename',
-              'replaceFenced',
-              'replaceFencedIdentity',
-              'installExclusive',
-              'restoreDirectoryExclusive',
-              'archiveBackup',
-              'rmdirEmpty',
-              'syncPath',
-              'syncFile',
-            ].includes(String(key))
-          )
-            return value
-          const cached = methods.get(key)
-          if (cached?.source === value) return cached.wrapped
-          const wrapped = (...args: unknown[]) => {
-            if (key === 'syncPath' || key === 'syncFile')
-              return this.trackMutation(Promise.resolve(value.apply(target, args)))
-            const count = key === 'archiveBackup' || key === 'rmdirEmpty' ? 1 : 2
-            return this.withScanMutation(
-              args.slice(0, count) as string[],
-              () => value.apply(target, args),
-              key === 'installExclusive' ? [args[1] as string] : []
-            )
-          }
-          methods.set(key, { source: value, wrapped })
-          return wrapped
-        },
-      })
-    const port =
-      native && this.runtimeFence
-        ? fencedPort(
-            native,
-            this.runtimeFence,
-            [
-              'rename',
-              'rmdirEmpty',
-              'replaceFenced',
-              'replaceFencedIdentity',
-              'installExclusive',
-              'restoreDirectoryExclusive',
-              'archiveBackup',
-              'syncPath',
-              'syncFile',
-              'sameObject',
-              'fileIdentity',
-              'pathCandidateStat',
-            ],
-            false
-          )
-        : native
-    if (port) this.nativePorts.set(disk, port)
-    return port
+    return this.ports.nativeFor(disk)
   }
 
   private get disk(): DataAdapter {
