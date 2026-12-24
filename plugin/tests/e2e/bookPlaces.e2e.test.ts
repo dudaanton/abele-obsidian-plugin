@@ -318,6 +318,9 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
       // Deliver the incoming file through the vault. A raw filesystem write can wait for
       // the host watcher longer than the follow deadline, before the reader hears anything.
       const arrive = async (cfi) => {
+        // This device's own debounced write may still be due: made between the read and the
+        // write below, it would be put back from the older copy, or put the older place back.
+        await book.follow.store.flush()
         const places = await saved()
         places[key] = { ...places[key], cfi, at: Date.now() }
         const file = app.vault.getAbstractFileByPath(placesFile)

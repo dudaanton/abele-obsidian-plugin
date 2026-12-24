@@ -76,6 +76,7 @@ describe('book places setup readiness', () => {
       'require',
       'app',
       'placesFile',
+      'book',
       `return async (cfi) => {${body}}`
     )(
       async () => JSON.parse(disk),
@@ -87,7 +88,8 @@ describe('book places setup readiness', () => {
         },
       }),
       app,
-      'places.json'
+      'places.json',
+      { follow: { store } }
     ) as (cfi: string) => Promise<void>
     try {
       await arrive('second')
