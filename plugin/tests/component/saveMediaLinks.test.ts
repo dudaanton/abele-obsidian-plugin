@@ -62,3 +62,43 @@ it('writes a caption that cannot stand in a wikilink so that the link still work
   const { saved, text } = await save(`![View [north](${URL_A})`)
   expect(text).toBe(`![[${saved}|View (north]]`)
 })
+
+it('keeps the caption inside its cell when the picture stands in a table', async () => {
+  const { saved, text } = await save(
+    [
+      `| ![Harbour](${URL_A}) | Notes |`,
+      '| --- | :---: |',
+      `| ![Quay](${URL_A}) | text |`,
+      `| ![Pier\\|300](${URL_A}) | ![](${URL_A}) |`,
+      '',
+      `Left | right ![Mole](${URL_A})`,
+      '',
+      '> | Place |',
+      '> |---|',
+      `> | ![Dock](${URL_A}) |`,
+      `![Shore](${URL_A})`,
+    ].join('\n')
+  )
+  expect(text).toBe(
+    [
+      `| ![[${saved}\\|Harbour]] | Notes |`,
+      '| --- | :---: |',
+      `| ![[${saved}\\|Quay]] | text |`,
+      `| ![[${saved}\\|Pier\\|300]] | ![[${saved}]] |`,
+      '',
+      `Left | right ![[${saved}|Mole]]`,
+      '',
+      '> | Place |',
+      '> |---|',
+      `> | ![[${saved}\\|Dock]] |`,
+      `![[${saved}|Shore]]`,
+    ].join('\n')
+  )
+})
+
+it('leaves the caption out where the line may or may not be a table row', async () => {
+  const { saved, text } = await save(
+    `| ![Harbour](${URL_A}) | Notes |\n| --- |\n\n| A | B |\n|---|---|\n![Quay](${URL_A})`
+  )
+  expect(text).toBe(`| ![[${saved}]] | Notes |\n| --- |\n\n| A | B |\n|---|---|\n![[${saved}]]`)
+})

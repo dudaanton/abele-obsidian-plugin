@@ -130,6 +130,7 @@ import Setting from './obsidian/Setting.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { createImportedBinary } from '@/media/importImageFile'
 import { linkCaption } from '@/helpers/galleryUtils'
+import { tableRowAt } from '@/helpers/tableRows'
 import { ensureAttachmentFolder } from '@/media/attachmentFolder'
 import type { ScopeEntry } from '@/ai/ScopeResolver'
 
@@ -551,17 +552,26 @@ const downloadItem = async (item: MediaItem) => {
   }
 }
 
+/** The saved picture's embed. In a table every bar is escaped, or it would split the cell. */
+const savedEmbed = (text: string, offset: number, words: string, localPath: string): string => {
+  const caption = linkCaption(words)
+  if (!caption) return `![[${localPath}]]`
+  const place = tableRowAt(text.split('\n'), text.slice(0, offset).split('\n').length - 1)
+  if (place === 'unsure') return `![[${localPath}]]`
+  if (place === 'none') return `![[${localPath}|${caption}]]`
+  return `![[${localPath}\\|${caption.replace(/\\?\|/g, '\\|')}]]`
+}
+
 /** The same places the scan finds, and only those: the rest of the note keeps its addresses. */
 const pointAtSaved = (content: string, url: string, localPath: string): string => {
   const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const source = new RegExp(`(src=["'])${escapedUrl}(?=["'])`, 'gi')
   return getMediaPatterns().reduce(
     (text, { regex, type }) =>
-      text.replace(regex, (whole: string, found: string) => {
+      text.replace(regex, (whole: string, found: string, offset: number) => {
         if (found !== url) return whole
         if (whole.startsWith('![')) {
-          const caption = linkCaption(whole.slice(2, whole.indexOf('](')))
-          return caption ? `![[${localPath}|${caption}]]` : `![[${localPath}]]`
+          return savedEmbed(text, offset, whole.slice(2, whole.indexOf('](')), localPath)
         }
         if (type === 'property') return whole.replace(url, () => localPath)
         return whole.replace(source, (_, lead: string) => lead + localPath)
