@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
+import { groupEntries } from '@/properties/groups'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { RecurrenceParser } from './RecurrenceParser'
+import type { TaskDates } from './taskDates'
 import { getNewTaskPathFromString, getRecurrentTaskTitle } from './tasksUtils'
 
 export interface RecurringOccurrence {
@@ -10,6 +12,9 @@ export interface RecurringOccurrence {
   date: dayjs.Dayjs | null
   due: dayjs.Dayjs | null
   completedAt: dayjs.Dayjs | null
+  created?: dayjs.Dayjs | null
+  /** Its `seriesMark`. */
+  series?: string
 }
 
 const parser = new RecurrenceParser()
@@ -17,6 +22,24 @@ const parser = new RecurrenceParser()
 /** Task frontmatter keeps a calendar date unless a separate time is set. */
 export function sameOccurrenceDay(a: dayjs.Dayjs | null, b: dayjs.Dayjs | null): boolean {
   return a === null || b === null ? a === b : a.format('YYYY-MM-DD') === b.format('YYYY-MM-DD')
+}
+
+/** What an occurrence takes from the one before it and tells two series of one title apart. */
+export const seriesMark = (times: Pick<TaskDates, 'dateTime' | 'dueTime'>, groups: unknown) =>
+  JSON.stringify([
+    times.dateTime?.format('HH:mm') ?? null,
+    times.dueTime?.format('HH:mm') ?? null,
+    groupEntries(groups),
+  ])
+
+type SeriesOf = Pick<RecurringOccurrence, 'created' | 'series'>
+
+/** Whether two tasks of one title and rule look to be of one series. */
+export function sameSeries(a: SeriesOf, b: SeriesOf): boolean {
+  // The day a task was created goes from one occurrence to the next.
+  return (
+    (!a.created || !b.created || sameOccurrenceDay(a.created, b.created)) && a.series === b.series
+  )
 }
 
 export function matchesGeneratedPath(actual: string, generated: string): boolean {
@@ -68,7 +91,58 @@ export function nextOccurrencePath(task: RecurringOccurrence): string | null {
   return getNewTaskPathFromString(getRecurrentTaskTitle(task.content, next.due || next.date))
 }
 
-/** Look up the actual generated file; creation may have added a numeric collision suffix. */
+/** Whether `next` is what completing `task` makes, as far as its name, title, rule and dates say. */
+function leadsTo(task: RecurringOccurrence, next: RecurringOccurrence): boolean {
+  if (task.path === next.path || task.recurrence !== next.recurrence) return false
+  if (titleStem(task.content) !== titleStem(next.content)) return false
+  const dates = nextOccurrenceDates(task)
+  if (
+    !dates ||
+    !sameOccurrenceDay(dates.date, next.date) ||
+    !sameOccurrenceDay(dates.due, next.due)
+  )
+    return false
+  const generated = nextOccurrencePath(task)
+  return !!generated && matchesGeneratedPath(next.path, generated)
+}
+
+/**
+ * Those of `matches` in the current task's own series. Where there are none, as when a group or a
+ * time was changed since, those that no other task beside it accounts for by its own series.
+ */
+function ownSeries(
+  current: RecurringOccurrence,
+  matches: RecurringOccurrence[],
+  candidates: RecurringOccurrence[],
+  leads: (match: RecurringOccurrence, other: RecurringOccurrence) => boolean
+): RecurringOccurrence[] {
+  const own = matches.filter((match) => sameSeries(match, current))
+  if (own.length) return own
+  return matches.filter(
+    (match) =>
+      !candidates.some(
+        (other) => other.path !== current.path && sameSeries(match, other) && leads(match, other)
+      )
+  )
+}
+
+/** Whether a task stands beside this one: due the same days, or with the same days after it. */
+export function besideOccurrence(
+  current: RecurringOccurrence,
+  next: ReturnType<typeof nextOccurrenceDates>,
+  candidate: RecurringOccurrence
+): boolean {
+  const same = (a: Pick<TaskDates, 'date' | 'due'>, b: Pick<TaskDates, 'date' | 'due'>) =>
+    sameOccurrenceDay(a.date, b.date) && sameOccurrenceDay(a.due, b.due)
+  if (same(candidate, current)) return true
+  const other = next && nextOccurrenceDates(candidate)
+  return !!other && same(other, next)
+}
+
+/**
+ * Look up the actual generated file; creation may have added a numeric collision suffix. The
+ * candidates include the tasks beside the current one, which may be of another series.
+ */
 export function findNextOccurrencePath(
   current: RecurringOccurrence,
   candidates: RecurringOccurrence[]
@@ -76,7 +150,7 @@ export function findNextOccurrencePath(
   const generated = nextOccurrencePath(current)
   const next = nextOccurrenceDates(current)
   if (!generated || !next) return null
-  const matches = candidates.filter(
+  const generatedLike = candidates.filter(
     (candidate) =>
       candidate.path !== current.path &&
       occurrenceFolder(candidate.path) === occurrenceFolder(generated) &&
@@ -85,6 +159,9 @@ export function findNextOccurrencePath(
       matchesGeneratedPath(candidate.path, generated) &&
       sameOccurrenceDay(candidate.date, next.date) &&
       sameOccurrenceDay(candidate.due, next.due)
+  )
+  const matches = ownSeries(current, generatedLike, candidates, (match, other) =>
+    leadsTo(other, match)
   )
   matches.sort((a, b) => {
     if (a.path === generated) return -1
@@ -101,28 +178,29 @@ export function previousOccurrencePath(
 ): string | null {
   if (typeof AbeleConfig.getInstance().tasksFolder !== 'string' || !current.content?.trim())
     return null
+  /** A task to be counted from its completion, with none stored: any earlier one may be it. */
+  const undated = (task: RecurringOccurrence) =>
+    !!parser.parse(task.recurrence || '')?.fromCompletion && !task.completedAt
+  const matches = candidates.filter((candidate) => {
+    if (!possiblePreviousOccurrence(current, candidate)) return false
+    if (titleStem(candidate.content) !== titleStem(current.content)) return false
+    const generated = undated(candidate)
+      ? getNewTaskPathFromString(
+          getRecurrentTaskTitle(candidate.content, current.due || current.date || undefined)
+        )
+      : nextOccurrencePath(candidate)
+    return !!generated && matchesGeneratedPath(current.path, generated)
+  })
   let nearestUndatedCompletion: RecurringOccurrence | null = null
-  for (const candidate of candidates) {
-    if (!possiblePreviousOccurrence(current, candidate)) continue
-    if (titleStem(candidate.content) !== titleStem(current.content)) continue
-    if (parser.parse(candidate.recurrence || '')?.fromCompletion && !candidate.completedAt) {
-      const candidateDate = candidate.due || candidate.date
-      if (
-        matchesGeneratedPath(
-          current.path,
-          getNewTaskPathFromString(
-            getRecurrentTaskTitle(candidate.content, current.due || current.date || undefined)
-          )
-        ) &&
-        (!nearestUndatedCompletion ||
-          candidateDate?.isAfter(nearestUndatedCompletion.due || nearestUndatedCompletion.date))
+  for (const candidate of ownSeries(current, matches, candidates, leadsTo)) {
+    if (!undated(candidate)) return candidate.path
+    if (
+      !nearestUndatedCompletion ||
+      (candidate.due || candidate.date)?.isAfter(
+        nearestUndatedCompletion.due || nearestUndatedCompletion.date
       )
-        nearestUndatedCompletion = candidate
-      continue
-    }
-    const generated = nextOccurrencePath(candidate)
-    if (!generated || !matchesGeneratedPath(current.path, generated)) continue
-    return candidate.path
+    )
+      nearestUndatedCompletion = candidate
   }
   return nearestUndatedCompletion?.path ?? null
 }

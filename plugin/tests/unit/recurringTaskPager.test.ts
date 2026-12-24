@@ -5,7 +5,9 @@ import {
   nextOccurrencePath,
   possiblePreviousOccurrence,
   previousOccurrencePath,
+  seriesMark,
 } from '@/helpers/recurringTaskPager'
+import { readTaskDates } from '@/helpers/taskDates'
 import { AbeleConfig } from '@/services/AbeleConfig'
 
 let previousFolder: string
@@ -175,6 +177,65 @@ describe('recurring task pager', () => {
       ])
     ).toBeNull()
     expect(previousOccurrencePath(generated, [first])).toBe(first.path)
+  })
+
+  describe('two series of one title and dates', () => {
+    const garden = { groups: '[[Garden]]' }
+    const balcony = { groups: ['[[Balcony]]'] }
+    const of = (path: string, due: string, props: Record<string, unknown>) => ({
+      ...occurrence(path, due),
+      series: seriesMark(readTaskDates(props), props.groups),
+    })
+    const first = of('Sample/Sample task.md', '2028-01-04', garden)
+    const second = of('Sample/Sample task (1).md', '2028-01-04', balcony)
+    const afterFirst = of('Sample/Sample task 2028-01-05.md', '2028-01-05', garden)
+    const afterSecond = of('Sample/Sample task 2028-01-05 (1).md', '2028-01-05', balcony)
+
+    it('each lead to their own next and previous task', () => {
+      expect(findNextOccurrencePath(first, [second, afterFirst, afterSecond])).toBe(afterFirst.path)
+      expect(findNextOccurrencePath(second, [first, afterFirst, afterSecond])).toBe(
+        afterSecond.path
+      )
+      for (const order of [
+        [first, second],
+        [second, first],
+      ]) {
+        expect(previousOccurrencePath(afterFirst, [...order, afterSecond])).toBe(first.path)
+        expect(previousOccurrencePath(afterSecond, [...order, afterFirst])).toBe(second.path)
+      }
+    })
+
+    it('do not lead to the task of the other when their own is not there', () => {
+      expect(findNextOccurrencePath(second, [first, afterFirst])).toBeNull()
+      expect(previousOccurrencePath(afterSecond, [first, afterFirst])).toBeNull()
+    })
+
+    it('are told apart by the time and the day of creation too', () => {
+      const early = {
+        ...of('Sample/Sample task.md', '2028-01-04', {}),
+        created: dayjs('2028-01-01'),
+      }
+      const late = { ...early, path: 'Sample/Sample task (1).md', created: dayjs('2028-01-02') }
+      const next = { ...afterFirst, series: early.series, created: late.created }
+      expect(findNextOccurrencePath(early, [late, next])).toBeNull()
+      expect(findNextOccurrencePath(late, [early, next])).toBe(next.path)
+      const timed = { ...first, series: seriesMark({ dateTime: null, dueTime: dayjs() }, null) }
+      expect(timed.series).not.toBe(early.series)
+    })
+
+    it('still lead on when the group of one task was changed since', () => {
+      const regrouped = { ...afterFirst, series: 'Sample other' }
+      expect(findNextOccurrencePath(first, [regrouped])).toBe(regrouped.path)
+      expect(previousOccurrencePath(regrouped, [first])).toBe(first.path)
+      // One of the same group that could not have made this name does not stand in the way.
+      const renamed = {
+        ...first,
+        path: 'Sample/Other.md',
+        series: regrouped.series,
+        due: dayjs('2028-01-01'),
+      }
+      expect(previousOccurrencePath(regrouped, [renamed, first])).toBe(first.path)
+    })
   })
 
   it('keeps a root-level series separate from nested folders', () => {

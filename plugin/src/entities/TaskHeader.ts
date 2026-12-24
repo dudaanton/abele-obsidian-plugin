@@ -3,6 +3,7 @@ import { readTaskDates } from '@/helpers/taskDates'
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, parseNoteContent } from '@/helpers/notesUtils'
 import {
+  besideOccurrence,
   findNextOccurrencePath,
   matchesGeneratedPath,
   nextOccurrencePath,
@@ -10,6 +11,7 @@ import {
   possiblePreviousOccurrence,
   previousOccurrencePath,
   sameOccurrenceDay,
+  seriesMark,
   type RecurringOccurrence,
 } from '@/helpers/recurringTaskPager'
 import { normalizePath, pathToWikilink } from '@/helpers/pathsHelpers'
@@ -106,6 +108,8 @@ export class TaskHeader {
       date: this.date,
       due: this.due,
       completedAt: this.completedAt,
+      created: this.createdAt,
+      series: seriesMark(this, this.oldProps?.groups),
     }
     const next = nextOccurrencePath(current)
     const nextDates = nextOccurrenceDates(current)
@@ -125,6 +129,8 @@ export class TaskHeader {
         date: applyTimeToDate(date, parseDateTimeOrNull(fm.date, fm.dateTime)),
         due: applyTimeToDate(due, parseDateTimeOrNull(fm.due, fm.dueTime)),
         completedAt: parseDateOrNull(fm.completed),
+        created: parseDateOrNull(fm.created),
+        series: seriesMark(readTaskDates(fm), fm.groups),
       }
       const possibleNext =
         !!next &&
@@ -132,7 +138,12 @@ export class TaskHeader {
         matchesGeneratedPath(candidate.path, next) &&
         sameOccurrenceDay(candidate.date, nextDates.date) &&
         sameOccurrenceDay(candidate.due, nextDates.due)
-      if (!possibleNext && !possiblePreviousOccurrence(current, candidate)) continue
+      if (
+        !possibleNext &&
+        !possiblePreviousOccurrence(current, candidate) &&
+        !besideOccurrence(current, nextDates, candidate)
+      )
+        continue
       let parsed: Awaited<ReturnType<typeof parseNoteContent>>
       try {
         const content = await readCachedFileContent(file.path)

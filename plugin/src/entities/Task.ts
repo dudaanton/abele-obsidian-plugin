@@ -16,6 +16,8 @@ import {
   matchesGeneratedPath,
   nextOccurrenceDates,
   sameOccurrenceDay,
+  sameSeries,
+  seriesMark,
   titleStem,
 } from '@/helpers/recurringTaskPager'
 import {
@@ -68,14 +70,6 @@ const madeOccurrences = new WeakMap<TFile, TFile | null>()
 
 /** The next occurrence being made now: a second one waits, not to be given the same free name. */
 let making: Promise<void> = Promise.resolve()
-
-/** What an occurrence takes from the one before it and tells two series of one title apart. */
-const seriesMark = (times: Pick<TaskDates, 'dateTime' | 'dueTime'>, groups: unknown) =>
-  JSON.stringify([
-    times.dateTime?.format('HH:mm') ?? null,
-    times.dueTime?.format('HH:mm') ?? null,
-    groupEntries(groups),
-  ])
 
 /**
  * The stored date moved by days, any time written inside it kept. Counted from the day as written:
@@ -421,11 +415,12 @@ export class Task {
   }
 
   private looksLikeSeriesOf(note: Record<string, any>): boolean {
-    // The day a task was created goes from one occurrence to the next.
-    const created = parseDateOrNull(note.created)
-    return (
-      (!created || !this.createdAt || sameOccurrenceDay(created, this.createdAt)) &&
-      seriesMark(readTaskDates(note), note.groups) === seriesMark(this, this.oldProps?.groups)
+    return sameSeries(
+      {
+        created: parseDateOrNull(note.created),
+        series: seriesMark(readTaskDates(note), note.groups),
+      },
+      { created: this.createdAt, series: seriesMark(this, this.oldProps?.groups) }
     )
   }
 

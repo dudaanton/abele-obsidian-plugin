@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import { TaskHeader } from '@/entities/TaskHeader'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
+import { useVault } from '../helpers/testEnv'
 import { taskHarness, TASK_PATH } from '../helpers/taskHarness'
 
 vi.mock('obsidian', async (original) => ({
@@ -37,6 +38,52 @@ afterEach(() => {
   config.refreshDelay = before.delay
   vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+describe('the arrows of two series that share a title and dates', () => {
+  const props = (due: string, groups: string) => ({
+    type: 'task',
+    recurrence: 'every day',
+    created: '2028-01-01',
+    due,
+    groups,
+  })
+  const note = (path: string, due: string, groups: string) => ({
+    path,
+    frontmatter: props(due, groups),
+    content: 'Water seedlings',
+  })
+  const OTHER = 'Tasks/Water seedlings (1).md'
+  const OTHER_NEXT = 'Tasks/Water seedlings 2028-01-05 (1).md'
+  const arrowsOf = async (path: string, withOwnNext = true) => {
+    const all = [
+      note(TASK_PATH, '2028-01-04', '[[Garden]]'),
+      note(OTHER, '2028-01-04', '[[Balcony]]'),
+      note(NEXT, '2028-01-05', '[[Garden]]'),
+      ...(withOwnNext ? [note(OTHER_NEXT, '2028-01-05', '[[Balcony]]')] : []),
+    ]
+    const app = useVault(all)
+    const file = app.vault.getFileByPath(path)!
+    const text = await app.vault.read(file)
+    Object.assign(app, {
+      workspace: { getLeavesOfType: () => [{ view: { file, editor: { getValue: () => text } } }] },
+    })
+    header.cleanup()
+    header = reactive(new TaskHeader({ id: 'header', filePath: path })) as TaskHeader
+    await header.load()
+    return [header.previousOccurrence, header.nextOccurrence]
+  }
+
+  it('lead each along its own series', async () => {
+    expect(await arrowsOf(TASK_PATH)).toEqual([null, NEXT])
+    expect(await arrowsOf(OTHER)).toEqual([null, OTHER_NEXT])
+    expect(await arrowsOf(NEXT)).toEqual([TASK_PATH, null])
+    expect(await arrowsOf(OTHER_NEXT)).toEqual([OTHER, null])
+  })
+
+  it('lead nowhere while only the other series has gone on', async () => {
+    expect(await arrowsOf(OTHER, false)).toEqual([null, null])
+  })
 })
 
 describe('the arrows of an open recurring task while other notes arrive', () => {
