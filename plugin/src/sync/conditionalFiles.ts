@@ -839,7 +839,7 @@ export class ConditionalFiles {
     h.check()
     // The server still has what was only being received, and private metadata is written again.
     // As a visible file either would go to the server as somebody's new one.
-    const replayed = interrupted && (intent.receipt || h.replaceableMetadata?.(intent.path))
+    const replayed = (interrupted && intent.receipt) || h.replaceableMetadata?.(intent.path)
     let restoreIncoming = intent.checked && !replayed && intent.data !== folder + '/victim'
     if (restoreIncoming && intent.incoming && (await h.stat(intent.data))) {
       const have = await h.fingerprint(intent.data)
@@ -847,7 +847,7 @@ export class ConditionalFiles {
         // A failed payload write is retained evidence, never a public recovered file.
         restoreIncoming = false
         console.debug('[abele-sync] incomplete incoming bytes retained privately', intent.path)
-      }
+      } else if (await this.standsAt(intent.path, have)) restoreIncoming = false
     }
     // Both restorations share one recovery intent. Settle the victim independently
     // without archiving that intent before the incoming copy has a public home.
@@ -855,6 +855,13 @@ export class ConditionalFiles {
     if (restoreIncoming) await this.restore(intent.data, intent.path, true, folder)
     await this.archive(folder, id, false)
     h.changed([intent.path])
+  }
+  /** Whether these very bytes are already there, as when two connections receive one file. */
+  private async standsAt(path: string, incoming: FileVersion): Promise<boolean> {
+    const standing = await this.host.stat(path)
+    if (standing?.type !== 'file' || standing.size !== incoming.size) return false
+    const have = await this.host.fingerprint(path)
+    return have.size === incoming.size && have.sha === incoming.sha
   }
   private repairAfterSettlement(
     folder: string,
@@ -1390,6 +1397,11 @@ export class ConditionalFiles {
       kind: 'write',
     }
     h.validate(path)
+    if ((await h.stat(path)) && (await this.standsAt(path, await h.fingerprint(from)))) {
+      await h.remove(from)
+      console.debug('[abele-sync] publication occupied by the same bytes', path)
+      return
+    }
     const key = h.root + '/' + id
     h.active.add(key)
     let recorded = false,

@@ -66,4 +66,26 @@ for (const desktop of [false, true]) {
     expect(await read('Media/two.bin')).toBe('first bytes of one')
     expect(server.commits.slice(told).filter((op) => op.file_id)).toEqual([])
   })
+
+  it(`makes no copy of what both connections receive at the same time on ${on}`, async () => {
+    const { s, all, folder, server } = await overlapping(desktop)
+    for (let round = 0; round < 4; round++) {
+      const meanwhile = async () => {
+        for (let one = 0; one < 3; one++)
+          await server.create(`Media/new-${round}-${one}.bin`, `new ${round} ${one}`)
+        server.rename(
+          'Media/' + (round % 2 ? 'moved' : 'one') + '.bin',
+          `Media/${round % 2 ? 'one' : 'moved'}.bin`
+        )
+      }
+      await s.restart(meanwhile)
+      for (const at of [all, folder]) await s.running(at.id)
+      const wanted = Object.keys(server.contents())
+      for (const at of [all, folder, all, folder])
+        await s.ui.sync(at.id).catch(() => s.ui.sync(at.id))
+      const here = s.app.vault.getFiles().map((one) => one.path)
+      expect(here.sort()).toEqual(wanted.sort())
+      expect(Object.keys(server.contents()).sort()).toEqual(wanted)
+    }
+  })
 }
