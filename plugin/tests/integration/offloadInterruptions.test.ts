@@ -243,7 +243,7 @@ it('leaves the other embeds alone while one file is downloading', async () => {
     // The finished download reaches its own embed, and still no other one.
     await s.port.hydrate(moving)
     await vi.waitFor(() => expect(own.value).toMatchObject({ hydrated: true }))
-    expect(own.value.progress).toBeUndefined()
+    await vi.waitFor(() => expect(own.value.progress).toBeUndefined())
     expect(redrawn).not.toHaveBeenCalled()
   } finally {
     for (const one of [own, ...embeds]) one.dispose()
