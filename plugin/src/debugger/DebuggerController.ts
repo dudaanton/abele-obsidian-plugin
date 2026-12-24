@@ -12,17 +12,13 @@ import {
   type DebuggerSnapshot,
 } from '@abele/node-protocol'
 import type { DebuggerObservationState } from '@abele/node-client'
-import type { DebugAction, DebugSession, DebugVariable } from '@/components/debugger/types'
+import type { DebugAction, DebugSession } from '@/components/debugger/types'
 import { formatTimestamp } from '@/helpers/displayFormat'
 import { AgentActions } from './AgentActions'
 import { pauseReason } from './pauseReason'
 import { SessionBreakpoints } from './SessionBreakpoints'
-import {
-  receiptMessage,
-  type DebuggerReceipt,
-  type Invocation,
-  type SessionControl,
-} from './sessionControl'
+import { receiptMessage, type Invocation, type SessionControl } from './sessionControl'
+import { StopInspection } from './StopInspection'
 export { receiptMessage } from './sessionControl'
 
 export interface DebuggerTransport {
@@ -58,11 +54,10 @@ export class DebuggerController implements SessionControl {
   error = ''
   grantId?: string
   modeUnavailableReason = 'This node does not expose a live-grant read API'
-  private sources = new Map<string, string>()
+  readonly sources = new Map<string, string>()
   private ownerTail: Promise<unknown> = Promise.resolve()
   private historyAfter = 0
   private outputAfter = 0
-  private inspections = new Map<string, { expression?: string; handle?: string }>()
   private lost = false
   serial = 0
   private disconnectTarget?: string
@@ -80,12 +75,14 @@ export class DebuggerController implements SessionControl {
       request.then(resolve, reject).finally(() => this.pendingRequests.delete(cancel))
     })
   }
-  private frameHandles: string[] = []
-  loadedStackEpoch?: number
-  private watchesEpoch?: number
+  /** The node's names for the frames shown; an invocation carries the ones it was made from. */
+  frameHandles: string[] = []
+  private readonly inspection: StopInspection = new StopInspection(this)
+  get loadedStackEpoch() {
+    return this.inspection.loadedStackEpoch
+  }
   private readonly breakpoints: SessionBreakpoints = new SessionBreakpoints(this)
   exceptionFilters: string[] = []
-  private frameSourcePaths = false
   private exitCodeSupported = false
   setCapabilities(capabilities: {
     breakpoint_hit_condition?: boolean
@@ -93,7 +90,7 @@ export class DebuggerController implements SessionControl {
     frame_source_paths?: boolean
     exit_code?: boolean
   }) {
-    this.frameSourcePaths = capabilities.frame_source_paths === true
+    this.inspection.frameSourcePaths = capabilities.frame_source_paths === true
     this.exitCodeSupported = capabilities.exit_code === true
     this.breakpoints.breakpointCapabilities = {
       breakpoint_hit_condition: capabilities.breakpoint_hit_condition === true,
@@ -184,8 +181,7 @@ export class DebuggerController implements SessionControl {
       s.incarnation !== this.snapshot.incarnation
     const moved = this.snapshot && (replaced || this.snapshot.stop_epoch !== s.stop_epoch)
     if (replaced) {
-      this.loadedStackEpoch = undefined
-      this.watchesEpoch = undefined
+      this.inspection.reset()
       const restoredWatches = this.snapshot ? [] : this.session.watches
       ++this.serial
       this.agent.markSubmittedUnknown('Target replaced; approval outcome unknown')
@@ -197,12 +193,11 @@ export class DebuggerController implements SessionControl {
       this.historyAfter = 0
       this.outputAfter = 0
       this.sources.clear()
-      this.inspections.clear()
       this.breakpoints.reset()
       this.exceptionFilters = []
     }
     if (moved) {
-      this.loadedStackEpoch = undefined
+      this.inspection.loadedStackEpoch = undefined
       this.agent.expireLocal()
       this.session.watches = this.session.watches.map((watch) => ({ ...watch, stale: true }))
       this.session.frames = []
@@ -245,8 +240,7 @@ export class DebuggerController implements SessionControl {
     this.notify()
   }
   disconnected() {
-    this.loadedStackEpoch = undefined
-    this.watchesEpoch = undefined
+    this.inspection.expire()
     ++this.serial
     this.lost = true
     this.session.status = ['terminated', 'detached', 'failed'].includes(
@@ -609,60 +603,7 @@ export class DebuggerController implements SessionControl {
       this.historyAfter = Math.max(this.historyAfter, entry.history_seq)
       const data = entry.requested_data as Record<string, unknown> | undefined
       this.agent.recordHistory(entry, data)
-      const inspection = entry.operation_id ? this.inspections.get(entry.operation_id) : undefined
-      if (
-        inspection?.expression &&
-        ['failed', 'rejected', 'timed_out', 'outcome_unknown'].includes(entry.outcome)
-      ) {
-        const watch = this.session.watches.find((w) => w.expression === inspection.expression)
-        if (watch) {
-          watch.error =
-            typeof data?.message === 'string' && data.message
-              ? data.message
-              : receiptMessage(
-                  typeof data?.code === 'string' ? data.code : watch.error || entry.outcome
-                )
-          watch.stale =
-            this.session.status !== 'paused' || entry.stop_epoch !== this.snapshot?.stop_epoch
-        }
-        this.inspections.delete(entry.operation_id)
-      }
-      if (inspection && entry.outcome === 'completed' && data) {
-        if (inspection.expression) {
-          const watch = this.session.watches.find((w) => w.expression === inspection.expression)
-          if (watch) {
-            watch.error = undefined
-            watch.value = typeof data.value === 'string' ? data.value : JSON.stringify(data)
-            watch.stale =
-              this.session.status !== 'paused' ||
-              (data.observation_stop_epoch ?? entry.stop_epoch) !== this.snapshot?.stop_epoch
-          }
-        } else if (inspection.handle && Array.isArray(data.items)) {
-          const page = z
-            .array(
-              z.object({
-                name: z.string(),
-                value: z.string(),
-                handle: z.string().nullish(),
-              })
-            )
-            .parse(data.items)
-          const children = page.map((v) => ({
-            ...v,
-            handle: v.handle ?? undefined,
-            type: t('streamC.b80a82ba3f216c8d', {
-              v1: formatTimestamp(entry.observed_at, { diagnostic: true }).label,
-            }),
-          }))
-          this.updateVariable(inspection.handle, (value) => ({
-            ...value,
-            children,
-            handle: undefined,
-            value: t('streamC.bde728921e9f7497', { v1: String(children.length) }),
-          }))
-        }
-        this.inspections.delete(entry.operation_id)
-      }
+      this.inspection.recordHistory(entry, data)
     }
     this.notify()
     return page.entries.length
@@ -705,149 +646,20 @@ export class DebuggerController implements SessionControl {
     }
     this.notify()
   }
-  /** Plain controller data crosses Vue props by identity, including every nested branch. */
-  private updateVariable(handle: string, update: (value: DebugVariable) => DebugVariable) {
-    const visit = (values: DebugVariable[]): DebugVariable[] =>
-      values.map((value) =>
-        value.handle === handle
-          ? update(value)
-          : value.children
-            ? { ...value, children: visit(value.children) }
-            : value
-      )
-    this.session.variables = visit(this.session.variables)
-  }
   inspect(handle: string) {
-    return this.human(async (invocation) => {
-      const operation_id = crypto.randomUUID(),
-        generation = this.serial
-      this.inspections.set(operation_id, { handle })
-      const result = responseSchema(DebuggerReceiptSchema).parse(
-        await this.ownerCommand('variables', {
-          ...this.precondition(invocation),
-          operation_id,
-          handle,
-          start: 0,
-          count: 50,
-          // Retain handles for the next explicit expansion; the node does not recurse.
-          depth: 1,
-          max_bytes: 8192,
-        })
-      )
-      if (!this.current || generation !== this.serial) return
-      this.observe({ observation: 'current', snapshot: result.snapshot })
-      this.updateVariable(handle, (value) => ({
-        ...value,
-        value:
-          result.outcome === 'pending'
-            ? t('node.error.unknownOutcome')
-            : result.outcome === 'completed'
-              ? t('streamC.ce9dc7a8bc7d98f2')
-              : receiptMessage(result.code ?? result.outcome),
-      }))
-      this.notify()
-      await this.refreshApprovals()
-      await this.refreshHistory()
-    })
+    return this.inspection.inspect(handle)
   }
-  async loadStack(refreshWatches = true, selectedFrame?: number) {
-    if (!this.current || this.session.status !== 'paused' || !this.snapshot?.selected_thread_id)
-      return
-    const s = this.snapshot,
-      epoch = s.stop_epoch,
-      generation = this.serial
-    const raw = await this.rpc('stack', { ...this.precondition(), thread_id: s.selected_thread_id })
-    if (
-      !this.current ||
-      generation !== this.serial ||
-      this.snapshot?.stop_epoch !== epoch ||
-      this.session.status !== 'paused'
-    )
-      return
-    const result = z
-      .object({
-        data: z
-          .object({
-            items: z.array(
-              z
-                .object({
-                  handle: z.string(),
-                  name: z.string(),
-                  source_id: z.string().nullable(),
-                  path: z.string().optional(),
-                  relative_path: z.string().optional(),
-                  line: z.number(),
-                })
-                .loose()
-            ),
-          })
-          .loose(),
-      })
-      .loose()
-      .parse(raw)
-    if (!this.current || generation !== this.serial || this.snapshot?.stop_epoch !== epoch) return
-    this.frameHandles = result.data.items.map((f) => f.handle)
-    for (const frame of result.data.items) {
-      const admitted = this.frameSourcePaths ? frame.relative_path : frame.path
-      if (
-        frame.source_id &&
-        admitted &&
-        (this.frameSourcePaths || !this.sources.has(frame.source_id))
-      )
-        this.sources.set(frame.source_id, admitted)
-    }
-    this.session.frames = result.data.items.map((f) => ({
-      name: f.name,
-      file: this.frameSourcePaths
-        ? f.source_id && f.relative_path
-          ? f.relative_path
-          : ''
-        : f.source_id
-          ? (this.path(f.source_id) ?? f.path ?? f.source_id)
-          : '',
-      line: f.line,
-    }))
-    if (
-      this.frameSourcePaths &&
-      this.session.frames.length &&
-      !this.session.frames.some((f) => f.file)
-    )
-      this.error = t('debug.frameSourceUnavailable')
-    else if (this.error === t('debug.frameSourceUnavailable')) this.error = ''
-    // Held in Node's own code (js-debug's statement, the loader): the program's frame is the one
-    // that matters, so it is the one selected; the Node row stays folded above it.
-    this.session.frame =
-      selectedFrame !== undefined && selectedFrame < this.session.frames.length
-        ? selectedFrame
-        : Math.max(
-            0,
-            this.session.frames.findIndex((frame) => frame.file)
-          )
-    this.notify()
-    await this.loadScopes(this.session.frame, this.invocation())
-    if (this.current && this.snapshot?.stop_epoch === epoch && this.session.status === 'paused')
-      this.loadedStackEpoch = epoch
-    if (refreshWatches) await this.refreshWatches()
+  loadStack(refreshWatches?: boolean, selectedFrame?: number) {
+    return this.inspection.loadStack(refreshWatches, selectedFrame)
   }
   selectFrame(index: number) {
-    return this.human((invocation) => this.loadScopes(index, invocation)).then(() =>
-      this.refreshWatches(true)
-    )
+    return this.inspection.selectFrame(index)
   }
-  private async refreshWatches(force = false) {
-    let epoch = this.snapshot?.stop_epoch
-    if (!force && this.watchesEpoch === epoch) return
-    for (const { expression } of [...this.session.watches]) {
-      if (!this.current || this.session.status !== 'paused' || this.snapshot?.stop_epoch !== epoch)
-        return
-      if (!this.session.watches.some((watch) => watch.expression === expression)) continue
-      const refreshedEpoch = await this.watch(expression, true)
-      if (refreshedEpoch === undefined) {
-        if (!this.session.watches.some((watch) => watch.expression === expression)) continue
-        return
-      }
-      epoch = refreshedEpoch
-    }
+  watch(expression: string) {
+    return this.inspection.watch(expression)
+  }
+  unwatch(expression: string) {
+    return this.inspection.unwatch(expression)
   }
   async refreshExitInfo(): Promise<void> {
     const snapshot = this.snapshot
@@ -875,144 +687,6 @@ export class DebuggerController implements SessionControl {
       !this.session.detached &&
       this.session.exitCode === undefined
     )
-  }
-  private scopeHandles = new Map<string, string | null>()
-  private scopeStateRevision?: number
-  private async loadScopes(index: number, invocation: Invocation) {
-    const frame_handle = invocation.frameHandles[index]
-    if (!frame_handle) return
-    const generation = this.serial,
-      epoch = this.snapshot.stop_epoch
-    const raw = await this.rpc('scopes', { ...this.precondition(invocation), frame_handle })
-    if (
-      !this.current ||
-      generation !== this.serial ||
-      this.snapshot?.stop_epoch !== epoch ||
-      this.session.status !== 'paused'
-    )
-      return
-    const result = z
-      .object({
-        data: z
-          .object({
-            items: z.array(z.object({ name: z.string(), handle: z.string().nullable() }).loose()),
-          })
-          .loose(),
-      })
-      .loose()
-      .parse(raw)
-    if (!this.current || generation !== this.serial || this.snapshot.stop_epoch !== epoch) return
-    const retained =
-      this.loadedStackEpoch === epoch &&
-      this.scopeStateRevision === this.snapshot.state_revision &&
-      this.session.frame === index
-        ? this.session.variables
-        : []
-    this.session.frame = index
-    // No implicit getters, formatters or recursion. Scope handles need explicit inspection.
-    this.session.variables = result.data.items.map(
-      (s) =>
-        (s.handle &&
-          this.scopeHandles.get(s.name) === s.handle &&
-          retained.find((value) => value.name === s.name)) || {
-          name: s.name,
-          value: s.handle ? t('streamC.76eedf5e0f835b5e') : t('streamC.ca184496974204a0'),
-          handle: s.handle ?? undefined,
-        }
-    )
-    this.scopeHandles = new Map(result.data.items.map((scope) => [scope.name, scope.handle]))
-    this.scopeStateRevision = this.snapshot.state_revision
-    this.notify()
-  }
-  watch(expression: string, retained = false) {
-    return this.human(async (invocation) => {
-      if (retained && !this.session.watches.some((w) => w.expression === expression)) return
-      if (!this.session.watches.some((w) => w.expression === expression))
-        this.session.watches.push({ expression })
-      // A stop is observable before its stack RPC finishes, including after attach/reconnect.
-      // Resolve the first frame from that stop rather than leaving the watch unevaluated.
-      const awaitingFrame = !invocation.frameHandles[invocation.frame]
-      if (
-        awaitingFrame &&
-        !this.frameHandles[this.session.frame] &&
-        this.session.status === 'paused' &&
-        this.snapshot?.stop_epoch === invocation.snapshot.stop_epoch
-      ) {
-        await this.loadStack(false)
-        if (!this.matches(invocation)) return
-      }
-      const current = this.invocation()
-      if (current.snapshot.stop_epoch !== invocation.snapshot.stop_epoch) return
-      const frame_handle = current.frameHandles[current.frame]
-      // Stack reads can renew handles without changing the selected frame at this stop.
-      if (!awaitingFrame && current.frame !== invocation.frame) return
-      if (!frame_handle) {
-        this.error = t('streamC.8f55c062960e8261')
-        this.notify()
-        return
-      }
-      const generation = this.serial,
-        operation_id = crypto.randomUUID()
-      this.inspections.set(operation_id, { expression })
-      let result: DebuggerReceipt
-      try {
-        result = responseSchema(DebuggerReceiptSchema).parse(
-          await this.ownerCommand('evaluate', {
-            ...this.precondition(current),
-            operation_id,
-            frame_handle,
-            expression,
-          })
-        )
-      } catch (error) {
-        this.inspections.delete(operation_id)
-        if (!this.current || generation !== this.serial) return
-        const watch = this.session.watches.find((w) => w.expression === expression)
-        if (watch) {
-          watch.error = error instanceof Error ? error.message : t('node.error.generic')
-          watch.stale = this.session.status !== 'paused'
-        }
-        console.debug('[debugger] Watch evaluation unavailable', expression, error)
-        this.notify()
-        return
-      }
-      if (!this.current || generation !== this.serial) return
-      this.observe({ observation: 'current', snapshot: result.snapshot })
-      // Outcome uncertainty concerns effects, not the authoritative execution snapshot.
-      // A real stop still has readable frames; refreshing them never repeats evaluation.
-      const settled = result.outcome !== 'pending'
-      if (['failed', 'rejected', 'timed_out', 'outcome_unknown'].includes(result.outcome)) {
-        const watch = this.session.watches.find((value) => value.expression === expression)
-        if (watch) {
-          watch.error = receiptMessage(result.code ?? result.outcome)
-          watch.stale = false
-        }
-      }
-      if (settled && this.session.status === 'paused') {
-        await this.loadStack(false, current.frame)
-        if (/\bstale_state\b/.test(this.error) || this.error === t('streamC.8f55c062960e8261'))
-          this.error = ''
-      }
-      await this.refreshApprovals()
-      await this.refreshHistory()
-      if (settled && this.session.status === 'paused') {
-        if (this.loadedStackEpoch === this.snapshot?.stop_epoch) {
-          const watch = this.session.watches.find((value) => value.expression === expression)
-          if (watch) watch.stale = false
-        }
-        this.watchesEpoch = this.snapshot?.stop_epoch
-        this.notify()
-        return this.watchesEpoch
-      }
-      this.notify()
-    })
-  }
-  unwatch(expression: string) {
-    // Removing local intent needs no live frame or remote approval, and must take effect
-    // before an in-flight refresh advances to its next retained expression.
-    this.session.watches = this.session.watches.filter((w) => w.expression !== expression)
-    this.notify()
-    return Promise.resolve()
   }
   invalidate() {
     ++this.serial

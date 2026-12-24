@@ -29,6 +29,10 @@ export interface SessionControl {
   readonly current: boolean
   /** Moves on when the target is replaced or lost; an answer read under an older one is dropped. */
   readonly serial: number
+  /** The node's names for the frames shown, in their order. */
+  frameHandles: string[]
+  /** Paths of the session's files by the node's source id. */
+  readonly sources: Map<string, string>
   notify(): void
   path(sourceId: string): string | undefined
   invocation(): Invocation
@@ -39,6 +43,7 @@ export interface SessionControl {
   rpc(method: string, params: unknown): Promise<unknown>
   ownerCommand(method: string, params: Record<string, unknown>): Promise<DebuggerReceipt>
   refreshApprovals(): Promise<unknown>
+  refreshHistory(): Promise<void>
   observe(observation: DebuggerObservationState): void
   disconnected(): void
 }
