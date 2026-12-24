@@ -336,7 +336,12 @@ export default class AbelePlugin extends Plugin {
               return
             }
             this.register(() => {
-              const stopping = Promise.all([this.tokenEngines?.close(), pendingTeardown(this.app)])
+              // The settings still being written need the storage for their section policy.
+              const stopping = Promise.all([
+                this.tokenEngines?.close(),
+                pendingTeardown(this.app),
+                AbeleConfig.getInstance().settled(),
+              ])
               void retireHostStorage(this.app, storage, stopping).catch((error) => {
                 console.error('[Abele] settings storage shutdown requires retry', error)
               })

@@ -136,8 +136,8 @@ export class AbeleConfig {
         throw new Error('Device settings section storage is unavailable')
       return this.sectionSettings
     },
-    flushSections: async () => {
-      if (this.plugin?.app) await flushHostStorage(this.plugin.app)
+    flushSections: async (plugin) => {
+      if (plugin?.app) await flushHostStorage(plugin.app)
     },
     plugin: () => this.plugin,
     edits: () => this.pendingEdits,
@@ -271,10 +271,18 @@ export class AbeleConfig {
   }
 
   public destroy(): void {
-    this.pendingEdits = new SettingsEdits()
     this.file.leaving()
+    this.pendingEdits = new SettingsEdits()
     this.plugin = null
     this.sectionSettings = undefined
+  }
+
+  /**
+   * Resolves once everything asked of the settings file is over, a write the unload itself asks
+   * for later in the same turn included. The section storage stays open until then.
+   */
+  public settled(): Promise<void> {
+    return this.file.settled()
   }
 
   /**

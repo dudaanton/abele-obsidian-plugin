@@ -21,7 +21,7 @@ import {
 /** What `SettingsKeeper` needs of the settings it reads and writes: `AbeleConfig`. */
 export interface SettingsHost {
   sections?(): SectionSettings | undefined
-  flushSections?(): Promise<void>
+  flushSections?(plugin: AbelePlugin | null): Promise<void>
   edits(): SettingsEdits
   fresh(fresh: boolean): void
   plugin(): AbelePlugin | null
@@ -132,6 +132,17 @@ export class SettingsKeeper {
    * pending edits synchronously, so a queued save survives the preceding reload.
    */
   private fileQueue: Promise<unknown> = Promise.resolve()
+  /** Reloads asked for and not over: one of them may be about to find the file gone. */
+  private reloading = 0
+  /**
+   * The section policy and the plugin of the step running now, as they were when it was asked
+   * for. The host lets go of both as the plugin unloads, and what was asked for before that is
+   * still written, with the policy it was asked under.
+   */
+  private asked: { sections: SectionSettings | undefined; plugin: AbelePlugin | null } = {
+    sections: undefined,
+    plugin: null,
+  }
   private readonly managedStore = new ManagedSettingsValue()
 
   constructor(private readonly host: SettingsHost) {}
@@ -175,7 +186,7 @@ export class SettingsKeeper {
         legacy && (legacy.serverUrl || legacy.deviceTokenId || legacy.vaultId)
           ? JSON.parse(JSON.stringify(legacy))
           : null
-      const index = await this.host.index.read(this.host.plugin())
+      const index = await this.host.index.read(plugin)
       this.host.index.onDisk = index !== null
       await this.take(stored, stored, () => index ?? [], stamp, edits)
     } finally {
@@ -185,14 +196,41 @@ export class SettingsKeeper {
 
   /** Runs `step` after every load, reload and write of the settings file already asked for. */
   private onFile<T>(step: () => Promise<T>): Promise<T> {
+    const plugin = this.host.plugin()
+    const held = this.heldSections()
     const run = this.fileQueue.then(() => {
       // A required policy may be unavailable after failed startup. Do not read, apply,
       // advance a baseline or write settings until the host can supply that policy.
-      this.host.sections?.()
+      this.asked = { sections: held ?? this.host.sections?.(), plugin }
       return step()
     })
     this.fileQueue = run.catch((): void => undefined)
     return run
+  }
+
+  /** The section policy now, or none while a required one is unavailable: the step says so. */
+  private heldSections(): SectionSettings | undefined {
+    try {
+      return this.host.sections?.()
+    } catch {
+      return undefined
+    }
+  }
+
+  private async flushSections(): Promise<void> {
+    await this.host.flushSections?.(this.asked.plugin)
+  }
+
+  /**
+   * Resolves once every step asked for is over, the ones asked for in this very turn included:
+   * the unload lets the section storage go before it reaches the settings. Never rejects.
+   */
+  async settled(): Promise<void> {
+    await Promise.resolve()
+    for (let last: Promise<unknown> | null = null; last !== this.fileQueue; ) {
+      last = this.fileQueue
+      await last
+    }
   }
 
   /** The settings file's stamp now: see `stamp`. */
@@ -214,6 +252,7 @@ export class SettingsKeeper {
     stamp: string | null,
     edits: SettingsEdits = this.host.edits()
   ): Promise<void> {
+    const { plugin } = this.asked
     this.loadedSync =
       file === null || file === undefined ? null : { sync: (file as { sync?: unknown }).sync }
     this.host.fresh(file === null)
@@ -232,7 +271,7 @@ export class SettingsKeeper {
     // Recheck after tool-description loading: a managed save may have been requested
     // during that await and be queued behind this reload. Never apply the old ciphertext.
     let arrived = this.withManagedWrite(settings)
-    const sections = this.host.sections?.()
+    const sections = this.asked.sections
     if (sections && isSettingsObject(file)) {
       const mine = this.base === null ? undefined : edits.apply(this.host.export())
       const selected = sections.receive(
@@ -245,7 +284,7 @@ export class SettingsKeeper {
       if (mine)
         edits.retire(localChanges(mine, selected, ['secretStore']).map((change) => change.path))
       arrived = this.withManagedWrite(selected)
-      await this.host.flushSections?.()
+      await this.flushSections()
     }
     const migrated = this.host.apply(
       (arrived ?? undefined) as AbeleSettings | undefined,
@@ -266,7 +305,7 @@ export class SettingsKeeper {
     // order, a crash between the two writes would lose every chat the index listed.
     if (this.host.index.inSettings || !this.host.index.onDisk) {
       await this.host.index.toFile(
-        () => this.host.plugin(),
+        () => plugin,
         () => this.host.chatHistory()
       )
     }
@@ -276,7 +315,7 @@ export class SettingsKeeper {
     // what stops a fresh one being minted every time the vault is opened. A migration that
     // came out where the file already was writes nothing (`writeNow`).
     if (migrated || (this.host.index.inSettings && this.host.index.onDisk))
-      await this.writeNow(this.host.plugin(), edits)
+      await this.writeNow(plugin, edits)
   }
 
   /**
@@ -316,6 +355,7 @@ export class SettingsKeeper {
    */
   reload(): Promise<boolean> {
     const plugin = this.host.plugin()
+    this.reloading++
     return this.onFile(async () => {
       // The queued request belongs to this plugin lifetime, not a successor's settings.
       if (!plugin || this.host.plugin() !== plugin) return false
@@ -329,6 +369,8 @@ export class SettingsKeeper {
       } finally {
         finishRead()
       }
+    }).finally(() => {
+      this.reloading--
     })
   }
 
@@ -354,7 +396,7 @@ export class SettingsKeeper {
     readBase: AbeleSettings | null,
     edits: SettingsEdits
   ): Promise<boolean> {
-    if (!this.host.plugin()) return false
+    const { plugin } = this.asked
     if (stored === undefined) {
       console.error(
         '[Abele] data.json that arrived could not be read; keeping the settings in memory and not writing to it'
@@ -394,7 +436,7 @@ export class SettingsKeeper {
       this.loadedSync = null
       // What was put back on top of the file goes into it.
       if (settings !== stored || edits.hasAcknowledged() || this.managedStore.protects())
-        await this.writeNow(this.host.plugin(), edits)
+        await this.writeNow(plugin, edits)
     }
     this.unannounced = false
     this.host.reloaded()
@@ -509,14 +551,14 @@ export class SettingsKeeper {
     if (!(await this.catchUp(plugin, edits))) return
     const accepted = this.host.export()
     const managedWritten = this.managedStore.beginWrite()
-    const next = this.host.sections?.()?.project(accepted) ?? accepted
-    await this.host.flushSections?.()
+    const next = this.asked.sections?.project(accepted) ?? accepted
+    await this.flushSections()
     const text = canonicalJson(next)
     // Nothing changed in meaning: writing would only hand every other device a file to pull
     // and reload for nothing, and a newer mtime to beat whatever they save next.
     if (text === this.onDisk) {
-      this.host.sections?.()?.written(next)
-      await this.host.flushSections?.()
+      this.asked.sections?.written(next)
+      await this.flushSections()
       // A coalesced direct save can return to its starting value. Acknowledge the
       // pending request even when its accepted state needs no physical write.
       edits.written()()
@@ -526,8 +568,8 @@ export class SettingsKeeper {
     }
     const written = edits.written()
     await plugin.saveData(settingsSnapshot(next))
-    this.host.sections?.()?.written(next)
-    await this.host.flushSections?.()
+    this.asked.sections?.written(next)
+    await this.flushSections()
     written()
     managedWritten()
     this.gone = false
@@ -585,12 +627,28 @@ export class SettingsKeeper {
 
   /**
    * The plugin is unloading. A file a pull removed is written again now if no save has done it:
-   * see `gone`. Not waited for — nothing on the way out is.
+   * see `gone`. So is one a reload still under way was about to find gone: it gives up once the
+   * plugin has unloaded. Not waited for here; `settled` is what the section storage waits on.
    */
   leaving(): void {
-    if (!this.gone || this.unreadable || this.host.plugin() === null) return
-    console.debug('[Abele] data.json went and nothing wrote it since; writing it on the way out')
-    void this.write()
+    const plugin = this.host.plugin()
+    if (this.unreadable || plugin === null) return
+    let writing: Promise<void>
+    if (this.gone) {
+      console.debug('[Abele] data.json went and nothing wrote it since; writing it on the way out')
+      writing = this.write()
+    } else if (this.reloading > 0) {
+      const edits = this.host.edits()
+      writing = this.onFile(async () => {
+        // Saves asked for before this one may have written it already.
+        if (this.stamp === null || (await this.readStamp(plugin)) !== null) return
+        console.debug('[Abele] data.json went during a reload; writing it on the way out')
+        await this.writeNow(plugin, edits)
+      })
+    } else return
+    void writing.catch((error: unknown) =>
+      console.error('[Abele] data.json could not be written on the way out', error)
+    )
   }
 
   /**
