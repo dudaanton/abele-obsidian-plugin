@@ -1,45 +1,45 @@
 <template>
-  <Section title="Conversation actions">
+  <Section :title="t('screens.forge.title')">
     <Input
       v-model="draft.body"
       as-text-area
       :rows="3"
-      aria-label="Comment"
-      placeholder="Write a comment"
+      :aria-label="t('screens.forge.comment')"
+      :placeholder="t('screens.forge.write')"
       :disabled="draft.busy || draft.uncertain"
     />
     <div class="modal-button-container">
       <Button
-        text="Comment"
-        tooltip="Post this comment to the service"
+        :text="t('screens.forge.commentAction')"
+        :tooltip="t('screens.forge.commentTip')"
         :disabled="draft.busy || draft.uncertain || !draft.body.trim()"
         @click="comment"
       />
       <Button
         v-if="pull && open && head"
-        text="Merge"
-        tooltip="Review and confirm merging this exact pull request head"
+        :text="t('screens.forge.merge')"
+        :tooltip="t('screens.forge.mergeTip')"
         :disabled="draft.busy || draft.uncertain"
         @click="confirming = true"
       />
     </div>
     <p v-if="pull" class="setting-item-description">
-      Threaded review replies are not available for this service API. Use Open in browser for those
-      conversations.
+      {{ t('screens.forge.noThreads') }}
     </p>
     <p v-if="draft.error" role="alert">{{ draft.error }}</p>
     <ConfirmModal
       v-if="confirming"
-      title="Merge pull request"
-      :message="`Merge pull request #${number} at ${head}? The branch will be kept.`"
-      confirm-text="Merge"
-      confirm-tooltip="Merge this exact head without deleting its branch"
+      :title="t('screens.forge.mergeTitle')"
+      :message="t('screens.forge.mergeAsk', { number: String(number), head: String(head) })"
+      :confirm-text="t('screens.forge.merge')"
+      :confirm-tooltip="t('screens.forge.mergeConfirmTip')"
       @close="confirming = false"
       @confirm="merge"
     />
   </Section>
 </template>
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import Section from '../obsidian/Section.vue'
 import Input from '../obsidian/Input.vue'

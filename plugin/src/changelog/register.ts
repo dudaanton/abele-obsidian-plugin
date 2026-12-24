@@ -35,18 +35,22 @@ export function registerChangelog(plugin: Plugin): void {
 export function showOffer(app: App, range: Range): () => void {
   // Built in the Notice's own document. No focus is requested and no leaf opens on arrival.
   const shown = noticeWithActions(
-    `Abele updated to ${range.to}. See what's new since ${range.from}.`,
+    t('screens.changelog.updated', { to: range.to, from: range.from }),
     [
       {
-        text: "What's new",
-        tooltip: 'Open changes since the previous version',
+        text: t('screens.changelog.whatsNew'),
+        tooltip: t('screens.changelog.openTip'),
         accent: true,
         run: () => {
           shown.hide()
           void openChangelog(app, range)
         },
       },
-      { text: 'Dismiss', tooltip: 'Dismiss this update notice', run: () => shown.hide() },
+      {
+        text: t('screens.changelog.dismiss'),
+        tooltip: t('screens.changelog.dismissTip'),
+        run: () => shown.hide(),
+      },
     ],
     12_000
   )

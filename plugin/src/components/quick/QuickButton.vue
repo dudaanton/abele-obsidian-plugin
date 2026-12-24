@@ -4,7 +4,7 @@
       v-if="!gone"
       ref="floating"
       icon="zap"
-      label="Open the quick menu"
+      :label="t('screens.panels.quickMenu')"
       :side="side"
       :tucked="tucked && !dragging && !menuOpen"
       :dragging="dragging"
@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { viewWindow } from '@/helpers/viewDocument'
 /**
  * The quick button: a round button floating at the edge of a phone's screen that opens the

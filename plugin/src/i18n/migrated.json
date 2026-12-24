@@ -749,7 +749,37 @@
     "components/sync/SharePicker.vue",
     "helpers/protocolHandler.ts",
     "helpers/suggesters/ShareItemSuggest.ts",
-    "sync/shareSets.ts"
+    "sync/shareSets.ts",
+    "audio/useRecorder.ts",
+    "audio/voiceModal.ts",
+    "changelog/register.ts",
+    "components/AbeleMap.vue",
+    "components/AccountBalanceChart.vue",
+    "components/AccountsSidebar.vue",
+    "components/Diff.vue",
+    "components/Footer.vue",
+    "components/FootnotePeek.vue",
+    "components/FootnoteView.vue",
+    "components/Header.vue",
+    "components/LocalAttentionPanel.vue",
+    "components/LogsCalendar.vue",
+    "components/LogsList.vue",
+    "components/NotesList.vue",
+    "components/TodoSidebar.vue",
+    "components/VoiceRecorder.vue",
+    "components/changelog/Changelog.vue",
+    "components/chatTree/ChatTreeChatRow.vue",
+    "components/docs/UserDocs.vue",
+    "components/github/NativeActions.vue",
+    "components/github/NativeNotifications.vue",
+    "components/mapBase/pins.ts",
+    "components/obsidian/DrawerViewSwitch.vue",
+    "components/properties/PropertyFiles.vue",
+    "components/quick/QuickButton.vue",
+    "components/rows/ItemList.vue",
+    "editor/MapCodeblock.ts",
+    "github/notifications/NotificationsView.ts",
+    "helpers/accountRows.ts"
   ],
   "exceptions": [
     {
@@ -1556,6 +1586,16 @@
       "path": "helpers/protocolHandler.ts",
       "text": "Abele: ",
       "reason": "Product name before a notice"
+    },
+    {
+      "path": "github/notifications/NotificationsView.ts",
+      "text": "GitHub",
+      "reason": "Service name"
+    },
+    {
+      "path": "github/notifications/NotificationsView.ts",
+      "text": "https://github.com",
+      "reason": "Service address"
     }
   ],
   "commandFiles": [

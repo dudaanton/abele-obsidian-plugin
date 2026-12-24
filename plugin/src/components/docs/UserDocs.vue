@@ -4,17 +4,19 @@
       <Icon
         class="abele-user-docs__menu"
         :icon="menuOpen ? 'x' : 'menu'"
-        :tooltip="menuOpen ? 'Back to the page' : 'Contents and search'"
+        :tooltip="menuOpen ? t('screens.docs.back') : t('screens.docs.menu')"
         @click="menuOpen = !menuOpen"
       />
-      <span class="abele-user-docs__bar-title">{{ menuOpen ? 'Contents' : page.title }}</span>
+      <span class="abele-user-docs__bar-title">{{
+        menuOpen ? t('streamC.437aea62a5bd6ad4') : page.title
+      }}</span>
     </div>
 
     <nav v-if="!narrow || menuOpen" class="abele-user-docs__nav">
-      <Search v-model="query" placeholder="Search the documentation" />
+      <Search v-model="query" :placeholder="t('screens.docs.search')" />
 
       <div v-if="searching" class="abele-user-docs__results">
-        <EmptyState v-if="!hits.length" text="Nothing in the documentation matches that." />
+        <EmptyState v-if="!hits.length" :text="t('screens.docs.none')" />
         <div
           v-for="hit in hits"
           :key="hit.page + '#' + hit.heading"
@@ -83,6 +85,7 @@
  * between them is an ordinary markdown link to a page id and is followed here rather than
  * handed to Obsidian, which would look for a note by that name.
  */
+import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Platform } from 'obsidian'
 import Markdown from '../obsidian/Markdown.vue'

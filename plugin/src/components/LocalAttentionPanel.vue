@@ -6,8 +6,8 @@
       :data-attention-id="interruptedRun.id"
       tabindex="-1"
     >
-      <span>Work was interrupted. Continue when you are ready.</span>
-      <button @click="retry">Continue</button>
+      <span>{{ t('screens.attention.interrupted') }}</span>
+      <button @click="retry">{{ t('streamB.continue.31fbef') }}</button>
     </div>
     <div
       v-if="question"
@@ -15,17 +15,20 @@
       :data-attention-id="question.id"
       tabindex="-1"
     >
-      <span>Work was interrupted. The agent is no longer waiting in the original run.</span>
+      <span>{{ t('screens.attention.notWaiting') }}</span>
       <p v-for="(item, index) in question.questions" :key="index">
         {{ item.question }} · {{ item.options.join(' · ') }}
-        <span v-if="question.answers[index]"> · Answer: {{ question.answers[index] }}</span>
+        <span v-if="question.answers[index]">
+          · {{ t('screens.attention.answer', { answer: question.answers[index] }) }}</span
+        >
       </p>
-      <button @click="composeAnswer">Continue with a message</button>
+      <button @click="composeAnswer">{{ t('screens.attention.continueMessage') }}</button>
     </div>
     <p v-if="failure" role="alert">{{ failure }}</p>
   </div>
 </template>
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import type { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -46,14 +49,17 @@ const composeAnswer = () => {
   ChatService.getInstance().pendingInput.value = {
     tabId: props.session.id,
     focus: true,
-    text: `Answer to "${saved.questions[saved.currentIndex]?.question ?? ''}": `,
+    text:
+      t('screens.attention.answerTo', {
+        question: saved.questions[saved.currentIndex]?.question ?? '',
+      }) + ' ',
   }
 }
 const retry = async () => {
   try {
     await props.session.retryRequest()
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : 'Could not continue'
+    failure.value = error instanceof Error ? error.message : t('screens.attention.failed')
   }
 }
 </script>

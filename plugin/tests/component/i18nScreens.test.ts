@@ -1,5 +1,9 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import dayjs from 'dayjs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Changelog from '@/components/changelog/Changelog.vue'
+import LogsCalendar from '@/components/LogsCalendar.vue'
+import PeriodSelector from '@/components/obsidian/PeriodSelector.vue'
 import ProtocolWriteModal from '@/components/protocol/ProtocolWriteModal.vue'
 import RemoveCopyModal from '@/components/sync/RemoveCopyModal.vue'
 import ShareDetail from '@/components/sync/ShareDetail.vue'
@@ -112,5 +116,57 @@ describe('what a sync token opens', () => {
     expect(setTitle(items)).toBe('Папка Сад + 1')
     expect(itemLine(receiving).replace(/\s/g, ' ')).toBe('Получено 1 200 из 3 400')
     expect(setLine(bad, '')).toBe('1 из 2 требует внимания')
+  })
+})
+
+describe('dates on screens', () => {
+  beforeEach(() => vi.useFakeTimers({ now: new Date('2030-12-05T12:00:00') }))
+  afterEach(() => vi.useRealTimers())
+
+  const period = () =>
+    mount(PeriodSelector, {
+      props: { start: dayjs(), end: dayjs() },
+      global: {
+        stubs: { ObsidianIcon: { props: ['textRight'], template: '<i>{{ textRight }}</i>' } },
+      },
+    })
+  const logs = () =>
+    mount(LogsCalendar, {
+      props: { logs: [] },
+      global: { stubs: { Calendar: true, ObsidianMarkdown: true, LogView: true } },
+    })
+
+  it('are written as before in English', () => {
+    expect(period().findAll('i')[1].text()).toBe('December 2030')
+    expect(logs().text()).toContain('Thu 5 December 2030')
+    expect(logs().text()).toContain('Nothing written in December.')
+  })
+
+  it('are written in Russian when the interface is Russian', () => {
+    initializeLocale('ru')
+    expect(period().text()).toContain('декабрь 2030')
+    expect(period().text()).not.toMatch(/[A-Za-z]/)
+    expect(logs().text()).toContain('5 декабря 2030')
+    expect(logs().text()).toContain('За декабрь записей нет.')
+    expect(logs().text()).not.toMatch(/[A-Za-z]/)
+  })
+
+  it('head each version of the changelog', () => {
+    initializeLocale('ru')
+    const release = {
+      version: '9.1.0',
+      date: '2030-03-05',
+      features: [],
+      fixes: [],
+      improvements: [],
+    }
+    const wrapper = mount(Changelog, {
+      props: { releases: [release] as never, model: { range: null } },
+      global: { stubs: { Button: button, Icon: true } },
+    })
+    expect(wrapper.text()).toContain('Все версии')
+    expect(wrapper.text()).toContain('1 версия')
+    expect(wrapper.text()).toContain('5 мар')
+    expect(wrapper.text()).not.toMatch(/[A-Za-z]/)
   })
 })

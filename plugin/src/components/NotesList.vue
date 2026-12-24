@@ -2,12 +2,12 @@
   <div class="abele-notes-list" data-abele-anchor="section:backlinks">
     <ListSectionHeader
       class-prefix="abele-notes-list"
-      text="Backlinks"
+      :text="t('screens.backlinks.title')"
       :count="notes.length"
       :fold="fold"
       :search="search"
-      search-tooltip="Search backlinks by name and text"
-      placeholder="Search backlinks…"
+      :search-tooltip="t('screens.backlinks.searchTip')"
+      :placeholder="t('screens.backlinks.search')"
     >
       <!-- The order as a glyph, as in the chat history; the words are in its menu. -->
       <template #actions>
@@ -15,7 +15,9 @@
           icon="arrow-down-wide-narrow"
           class="abele-notes-list__order"
           aria-haspopup="menu"
-          :label="sortBy === 'created' ? 'Newest written first' : 'Last changed first'"
+          :label="
+            sortBy === 'created' ? t('screens.backlinks.newest') : t('screens.backlinks.changed')
+          "
           @click="orderMenu"
         />
       </template>
@@ -38,13 +40,14 @@
         <div v-if="hasMore" ref="sentinel" class="abele-notes-list__sentinel" />
       </div>
       <div v-if="!sortedNotes.length" class="abele-notes-list__no-notes">
-        {{ props.notes.length ? 'Nothing matches the search.' : 'No notes to show.' }}
+        {{ props.notes.length ? t('area.nothingMatchesTheSearch') : t('screens.backlinks.none') }}
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { Note } from '@/entities/Note'
 import { openFile } from '@/helpers/vaultUtils'
@@ -102,8 +105,8 @@ const { visible, hasMore, sentinel, reset, followSearch } = usePagedList(
 watch(search.terms, followSearch)
 
 const ORDERS: { value: SortBy; title: string }[] = [
-  { value: 'created', title: 'Newest written first' },
-  { value: 'updated', title: 'Last changed first' },
+  { value: 'created', title: t('screens.backlinks.newest') },
+  { value: 'updated', title: t('screens.backlinks.changed') },
 ]
 function orderMenu(event: MouseEvent) {
   const menu = new Menu()

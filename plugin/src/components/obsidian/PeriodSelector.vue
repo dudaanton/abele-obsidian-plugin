@@ -37,6 +37,7 @@ import { registerTestComponent } from '@/testing/componentAccess'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import dayjs from 'dayjs'
+import { streamBDate } from '@/i18n/streamBDate'
 import ObsidianIcon from './Icon.vue'
 import DateRangePickerModal from '../DateRangePickerModal.vue'
 
@@ -58,16 +59,16 @@ const isCustomRange = computed(() => customFrom.value !== null && customTo.value
 
 const label = computed(() => {
   if (isCustomRange.value) {
-    const from = customFrom.value.format('MMM D, YYYY')
-    const to = customTo.value.format('MMM D, YYYY')
+    const from = streamBDate(customFrom.value, 'MMM D, YYYY')
+    const to = streamBDate(customTo.value, 'MMM D, YYYY')
     return `${from} — ${to}`
   }
-  return dayjs().year(selectedYear.value).month(selectedMonth.value).format('MMMM YYYY')
+  return streamBDate(dayjs().year(selectedYear.value).month(selectedMonth.value), 'MMMM YYYY')
 })
 
 const months = computed(() =>
   Array.from({ length: 12 }, (_, m) =>
-    dayjs().year(selectedYear.value).month(m).format('MMMM YYYY')
+    streamBDate(dayjs().year(selectedYear.value).month(m), 'MMMM YYYY')
   )
 )
 

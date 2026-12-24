@@ -33,7 +33,9 @@
         </template>
         <div v-else class="abele-logs-calendar__none">
           {{
-            emptyMonth ? `Nothing written in ${month.format('MMMM')}.` : 'Nothing written this day.'
+            emptyMonth
+              ? t('screens.noteLogs.noneInMonth', { month: streamBDate(month, 'MMMM') })
+              : t('screens.noteLogs.noneThisDay')
           }}
         </div>
       </section>
@@ -47,8 +49,11 @@
  * for words, a box ticked or left for a log kept as a checkbox — and the chosen day's entries
  * beside the month on a wide page, under it on a narrow one.
  */
+import { t } from '@/i18n'
 import { computed, ref, shallowRef, watch } from 'vue'
 import dayjs from '@/helpers/dateLibrary'
+import { streamBDate } from '@/i18n/streamBDate'
+import { displayWeekDate } from '@/i18n/screensText'
 import Calendar from './Calendar.vue'
 import { useFooterCalendarView } from '@/composables/useFooterView'
 import LogView from './Log.vue'
@@ -145,7 +150,7 @@ const dayNote = computed(
       return extractDateFromFilename(log.filePath)?.isSame(selected.value, 'day')
     })?.filePath ?? ''
 )
-const dayLabel = computed(() => selected.value.format('ddd D MMMM YYYY'))
+const dayLabel = computed(() => displayWeekDate(selected.value))
 </script>
 
 <style lang="scss">

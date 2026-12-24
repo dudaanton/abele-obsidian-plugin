@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { addMoney } from '@/helpers/moneySum'
 import { isCategoryType } from '@/finance/accountTypes'
 import type { Account, AccountType } from '@/entities/Account'
@@ -37,14 +38,7 @@ export const ACCOUNT_TYPE_ORDER: AccountType[] = [
   'mixed',
 ]
 
-export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  asset: 'Assets',
-  liability: 'Debts',
-  computed: 'Computed',
-  expense: 'Expenses',
-  revenue: 'Income',
-  mixed: 'Mixed',
-}
+export const accountTypeLabel = (type: AccountType): string => t(`screens.accounts.${type}`)
 
 /** Fills in whatever a stored copy lacks, and drops anything it should not hold. */
 export function normalizeAccountsList(stored: unknown): AccountsListSettings {
@@ -221,7 +215,7 @@ export function groupAccountRows(
   const groups: AccountGroup[] = byType
     ? ACCOUNT_TYPE_ORDER.map((type) => ({
         type,
-        label: ACCOUNT_TYPE_LABELS[type],
+        label: accountTypeLabel(type),
         rows: rows.filter((row) => row.type === type),
         totals: [] as AccountGroup['totals'],
       }))

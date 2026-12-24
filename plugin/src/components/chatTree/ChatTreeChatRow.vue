@@ -72,6 +72,7 @@ import { t } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { FuzzySuggestModal, Menu, Platform, setTooltip } from 'obsidian'
 import dayjs from 'dayjs'
+import { streamBDate } from '@/i18n/streamBDate'
 import FileTriggerIndicator from '../FileTriggerIndicator.vue'
 import { ChatService } from '@/ai/ChatService'
 import Icon from '../obsidian/Icon.vue'
@@ -133,7 +134,7 @@ const timeOf = (at: number) =>
     ? ''
     : dayjs(at).isSame(dayjs(), 'day')
       ? dayjs(at).format('HH:mm')
-      : dayjs(at).format('D MMM')
+      : streamBDate(dayjs(at), 'D MMM')
 
 const stateWords = computed(() =>
   props.chat.state ? (props.chat.stateNote ?? STATE_WORDS[props.chat.state]) : ''

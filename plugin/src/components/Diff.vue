@@ -41,7 +41,7 @@
           v-if="layout === 'auto'"
           :icon="shown === 'split' ? 'rows-2' : 'columns-2'"
           size="xs"
-          :tooltip="shown === 'split' ? 'One under the other' : 'Side by side'"
+          :tooltip="shown === 'split' ? t('screens.panels.below') : t('screens.panels.beside')"
           @click="chosen = shown === 'split' ? 'unified' : 'split'"
         />
       </span>
@@ -199,7 +199,7 @@ const props = withDefaults(
     context: 3,
     labelBefore: undefined,
     labelAfter: undefined,
-    emptyText: 'No changes',
+    emptyText: () => t('screens.panels.noChanges'),
     title: undefined,
     path: undefined,
     overview: false,
@@ -342,8 +342,7 @@ function unfoldPair(index: number): void {
   if (at >= 0) unfold(at)
 }
 
-const foldLabel = (count: number) =>
-  count === 1 ? 'Show 1 unchanged line' : `Show ${count} unchanged lines`
+const foldLabel = (count: number) => t('screens.panels.unchanged', { count })
 
 const sign = (line: DiffLine) => (line.kind === 'removed' ? '−' : line.kind === 'added' ? '+' : ' ')
 

@@ -6,14 +6,14 @@
       <button
         type="button"
         class="abele-footnote-card__label"
-        :aria-label="`Footnote ${footnote.label}: go to where it is written`"
+        :aria-label="t('screens.footnote.goWritten', { label: footnote.label })"
         @click="scrollToDefinition"
       >
         {{ footnote.label }}
       </button>
       <div class="abele-footnote-card__actions">
-        <Icon icon="arrow-up" tooltip="Back to where it is cited" @click="scrollToReference" />
-        <Icon icon="trash-2" tooltip="Delete this footnote" @click="remove" />
+        <Icon icon="arrow-up" :tooltip="t('screens.footnote.back')" @click="scrollToReference" />
+        <Icon icon="trash-2" :tooltip="t('screens.footnote.remove')" @click="remove" />
       </div>
     </div>
     <Markdown trusted :text="footnote.content" :file-path="footnote.filePath" />
@@ -21,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { Footnote } from '@/entities/Footnote'
 import { removeFootnote } from '@/commands/footnoteCommands'
 import { reliableScrollTo } from '@/helpers/scrollUtils'

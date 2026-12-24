@@ -175,6 +175,7 @@ import { folderText, useSettingsFields } from '@/composables/useSettingsFields'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { debounceSave } from '@/helpers/beforeHidden'
 import dayjs from 'dayjs'
+import { streamBDate } from '@/i18n/streamBDate'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { exchangeRates, ratesStatus } from '@/finance/rates/exchangeRates'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -229,7 +230,7 @@ const ratesLine = computed(() => {
           value0: String(exchangeRates.lastError),
         })
       : t('settings.FinanceSettings.not_fetched_yet.21ca804f')
-  const day = dayjs(table.fetchedOn).format('D MMM')
+  const day = streamBDate(dayjs(table.fetchedOn), 'D MMM')
   const parts = [
     ratesStatus() === 'stale'
       ? t('settings.FinanceSettings.could_not_update_since_value.9af0a0fc', {

@@ -5,7 +5,7 @@
       v-if="timelineTasks.length || dayEvents.size"
       :tasks="timelineTasks"
       :events="dayEvents"
-      title="Calendar tasks"
+      :title="t('screens.footer.calendarTasks')"
     />
     <AccountBalanceChart
       v-if="footer.type === 'account'"
@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, onMounted, provide, ref } from 'vue'
 import { Footer } from '@/entities/Footer'
 import dayjs from 'dayjs'

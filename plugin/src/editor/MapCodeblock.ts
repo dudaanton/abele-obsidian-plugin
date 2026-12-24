@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { MarkdownPostProcessorContext, MarkdownRenderChild } from 'obsidian'
 import { parseMapBlock } from '@/helpers/mapConfig'
 import { renderMap, type MapHandle } from '@/helpers/mapRender'
@@ -57,8 +58,11 @@ export function registerMapCodeblock(
       })
       .catch((error: unknown) => {
         container.remove()
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        el.createDiv({ cls: 'abele-map-error', text: `Map error: ${message}` })
+        const message = error instanceof Error ? error.message : t('screens.panels.unknownError')
+        el.createDiv({
+          cls: 'abele-map-error',
+          text: t('screens.panels.mapError', { error: message }),
+        })
       })
 
     ctx.addChild(

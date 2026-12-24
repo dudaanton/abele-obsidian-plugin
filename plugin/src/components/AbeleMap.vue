@@ -6,11 +6,12 @@
       class="abele-map"
       :style="{ height: `${config.height}px` }"
     ></div>
-    <div v-if="error" class="abele-map-error">Map error: {{ error }}</div>
+    <div v-if="error" class="abele-map-error">{{ t('screens.panels.mapError', { error }) }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { MapConfig } from '@/helpers/mapConfig'
@@ -41,7 +42,7 @@ const draw = async () => {
     else handle = made
   } catch (reason) {
     if (mine !== generation) return
-    error.value = reason instanceof Error ? reason.message : 'Unknown error'
+    error.value = reason instanceof Error ? reason.message : t('screens.panels.unknownError')
   }
 }
 

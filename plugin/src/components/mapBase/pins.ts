@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { getIcon, setIcon } from 'obsidian'
 import type { MapPlace } from './places'
 
@@ -50,7 +51,10 @@ export function groupElement(doc: Document, count: number, sameSpot: boolean): H
   group.className = 'abele-map-base__group'
   group.setAttribute('role', 'button')
   group.tabIndex = 0
-  group.setAttribute('aria-label', sameSpot ? `${count} places at one spot` : `${count} places`)
+  group.setAttribute(
+    'aria-label',
+    sameSpot ? t('screens.panels.placesOneSpot', { count }) : t('screens.panels.places', { count })
+  )
   group.classList.add(
     count < 10
       ? 'abele-map-base__group_s'

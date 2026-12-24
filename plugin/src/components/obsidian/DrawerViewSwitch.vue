@@ -9,7 +9,7 @@
     class="clickable-icon abele-drawer-switch is-shown"
     role="button"
     tabindex="0"
-    :aria-label="`${name}: Another view in this panel`"
+    :aria-label="t('screens.panels.switch', { name })"
     @click="open"
     @keydown.enter.prevent="open"
     @keydown.space.prevent="open"
@@ -26,6 +26,7 @@
  * while this switch stands in a view both are hidden and the switch opens the same list. Any
  * other view in the drawer brings them back.
  */
+import { t } from '@/i18n'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Menu, Platform, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -73,7 +74,7 @@ watch(
     await nextTick()
     if (glyph.value) setIcon(glyph.value, props.icon)
     if (arrows.value) setIcon(arrows.value, 'chevrons-up-down')
-    if (el.value) setTooltip(el.value, `${props.name}: Another view in this panel`)
+    if (el.value) setTooltip(el.value, t('screens.panels.switch', { name: props.name }))
   }
 )
 

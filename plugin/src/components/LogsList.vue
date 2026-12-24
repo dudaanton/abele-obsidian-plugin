@@ -2,19 +2,19 @@
   <div class="abele-logs-list" data-abele-anchor="section:logs">
     <ListSectionHeader
       class-prefix="abele-logs-list"
-      text="Logs"
+      :text="t('screens.noteLogs.title')"
       :count="logs.length"
       :fold="fold"
       :search="calendar ? undefined : search"
-      search-tooltip="Search logs by name and text"
-      placeholder="Search logs…"
+      :search-tooltip="t('screens.noteLogs.searchTip')"
+      :placeholder="t('screens.noteLogs.search')"
     >
       <!-- List or month, remembered for this note: a log read by its days opens on them. -->
       <template #actions>
         <Icon
           :icon="calendar ? 'list' : 'calendar-days'"
           class="abele-logs-list__view"
-          :tooltip="calendar ? 'Show as a list' : 'Show as a calendar'"
+          :tooltip="calendar ? t('screens.noteLogs.asList') : t('screens.noteLogs.asCalendar')"
           @click="setCalendar(!calendar)"
         />
       </template>
@@ -32,13 +32,14 @@
         <div v-if="hasMore" ref="sentinel" class="abele-logs-list__sentinel" />
       </div>
       <div v-if="!sortedLogs.length" class="abele-logs-list__no-logs">
-        Nothing matches the search.
+        {{ t('area.nothingMatchesTheSearch') }}
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { Log } from '@/entities/Log'
 import LogView from './Log.vue'
 import ListSectionHeader from './obsidian/ListSectionHeader.vue'

@@ -11,7 +11,7 @@
     </div>
   </div>
   <div v-else-if="header.type === 'transaction'" class="abele-header-view abele-glyph-row">
-    <Icon icon="copy-plus" text-right="Add next" @click="addNextTransaction" />
+    <Icon icon="copy-plus" :text-right="t('screens.header.addNext')" @click="addNextTransaction" />
   </div>
   <NavigationPager v-else-if="header.journal">
     <template #previous>
@@ -54,20 +54,23 @@
       :key="button.id"
       :icon="button.icon || 'play'"
       :text-right="button.iconOnly ? undefined : button.name"
-      :tooltip="button.iconOnly ? button.name : `Run ${button.scriptName}`"
+      :tooltip="
+        button.iconOnly ? button.name : t('screens.header.run', { name: button.scriptName })
+      "
       @click="runButton(button)"
     />
     <Icon
       v-if="showTimerButton"
       :icon="isTimerActiveForNote ? 'timer-off' : 'timer'"
       :text-right="isTimerActiveForNote ? timerElapsedText : undefined"
-      :label="isTimerActiveForNote ? 'Stop timer' : 'Start timer for this note'"
+      :label="isTimerActiveForNote ? t('area.stopTimer') : t('area.startTimerForThisNote')"
       @click="toggleTimer"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import ApproxAmount from './finance/ApproxAmount.vue'
 import { computedSum } from '@/helpers/accountRows'
 import { sumConverted } from '@/finance/rates/convert'

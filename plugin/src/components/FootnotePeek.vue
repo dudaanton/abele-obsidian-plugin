@@ -3,17 +3,13 @@
        line, as a phone's encyclopedia or book reader opens one; the note stays where it is. -->
   <AnchoredCard
     :anchor="anchor"
-    :label="`Footnote ${footnote.label}`"
+    :label="t('screens.footnote.label', { label: footnote.label })"
     class="abele-footnote-peek"
     @close="emit('close')"
   >
     <div class="abele-footnote-peek__head">
       <span class="abele-footnote-peek__label">{{ footnote.label }}</span>
-      <Icon
-        icon="arrow-down"
-        tooltip="Go to the footnote at the end of the note, to read or change it there"
-        @click="toDefinition"
-      />
+      <Icon icon="arrow-down" :tooltip="t('screens.footnote.goDefinition')" @click="toDefinition" />
     </div>
     <div class="abele-footnote-peek__body">
       <Markdown
@@ -22,12 +18,13 @@
         :text="footnote.content"
         :file-path="footnote.filePath"
       />
-      <p v-else class="abele-footnote-peek__empty">This footnote has no text yet</p>
+      <p v-else class="abele-footnote-peek__empty">{{ t('screens.footnote.empty') }}</p>
     </div>
   </AnchoredCard>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import type { Footnote } from '@/entities/Footnote'
 import { reliableScrollTo } from '@/helpers/scrollUtils'
 import AnchoredCard, { type CardAnchor } from './obsidian/AnchoredCard.vue'

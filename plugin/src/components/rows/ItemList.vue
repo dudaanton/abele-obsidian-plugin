@@ -1,5 +1,10 @@
 <template>
-  <section class="abele-item-list" :class="`abele-item-list_${state}`" :aria-busy="state === 'loading'" :aria-label="title">
+  <section
+    class="abele-item-list"
+    :class="`abele-item-list_${state}`"
+    :aria-busy="state === 'loading'"
+    :aria-label="title"
+  >
     <div v-if="title" class="tree-item-self abele-item-list__heading">
       <div class="tree-item-inner abele-item-list__title">{{ title }}</div>
       <div class="tree-item-flair-outer abele-item-list__side">
@@ -19,11 +24,21 @@
     <div v-if="state === 'loading'" class="search-empty-state abele-item-list__state" role="status">
       {{ loadingText }}
     </div>
-    <div v-else-if="state === 'error'" class="search-empty-state abele-item-list__state" role="alert">
+    <div
+      v-else-if="state === 'error'"
+      class="search-empty-state abele-item-list__state"
+      role="alert"
+    >
       <span>{{ errorText }}</span>
-      <a href="#" class="abele-item-list__retry" @click.prevent="emit('retry')">Повторить</a>
+      <a href="#" class="abele-item-list__retry" @click.prevent="emit('retry')">{{
+        t('screens.panels.retry')
+      }}</a>
     </div>
-    <div v-else-if="state === 'empty'" class="search-empty-state abele-item-list__state" role="status">
+    <div
+      v-else-if="state === 'empty'"
+      class="search-empty-state abele-item-list__state"
+      role="status"
+    >
       {{ emptyText }}
     </div>
     <div v-else class="abele-item-list__rows"><slot /></div>
@@ -31,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 // A titled list, the way Obsidian's Backlinks pane titles "Linked mentions": a heading row with
 // the count beside it. Its text starts where the row titles start; row icons hang left of it.
 // Loading, empty and failure replace the rows as one quiet line, so a
@@ -47,9 +63,9 @@ withDefaults(
   }>(),
   {
     state: 'ready',
-    loadingText: 'Загружаю…',
-    emptyText: 'Здесь пока пусто',
-    errorText: 'Не получилось загрузить.',
+    loadingText: () => t('screens.panels.loading'),
+    emptyText: () => t('screens.panels.empty'),
+    errorText: () => t('screens.panels.loadFailed'),
   }
 )
 const emit = defineEmits<{ more: []; retry: [] }>()

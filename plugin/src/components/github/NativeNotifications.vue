@@ -5,14 +5,14 @@
         <Icon
           icon="refresh-cw"
           class="clickable-icon nav-action-button"
-          tooltip="Refresh notifications"
+          :tooltip="t('screens.forgeInbox.refresh')"
           :disabled="busy"
           @click="refresh"
         />
         <Icon
           icon="check-check"
           class="clickable-icon nav-action-button"
-          tooltip="Mark unread notifications from this snapshot read; keep issues and pull requests unchanged"
+          :tooltip="t('screens.forgeInbox.readAll')"
           :disabled="busy || !snapshot?.complete || !shown.some((n) => n.unread && !n.pinned)"
           @click="readAll"
         />
@@ -22,8 +22,8 @@
       <Tabs
         :model-value="state.which"
         :tabs="[
-          { id: 'all', label: 'All' },
-          { id: 'unread', label: 'Unread' },
+          { id: 'all', label: t('screens.forgeInbox.all') },
+          { id: 'unread', label: t('screens.forgeInbox.unread') },
         ]"
         level="secondary"
         @update:model-value="setWhich"
@@ -31,14 +31,14 @@
       <Dropdown :model-value="state.repo" :options="repos" @update:model-value="setRepo" />
     </div>
     <p class="setting-item-description">
-      Mark read keeps notifications in this inbox. Done is not available for this service.
+      {{ t('screens.forgeInbox.keeps') }}
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <EmptyState
       v-if="!snapshot"
-      :text="busy ? 'Loading notifications…' : 'Notifications unavailable.'"
+      :text="busy ? t('screens.forgeInbox.loading') : t('screens.forgeInbox.unavailable')"
     />
-    <EmptyState v-else-if="!shown.length" text="No notifications in this view." />
+    <EmptyState v-else-if="!shown.length" :text="t('screens.forgeInbox.none')" />
     <div v-else class="abele-github-notifications__list" role="list">
       <div
         v-for="n in shown"
@@ -59,8 +59,16 @@
             <div class="abele-github-notification__title">{{ n.title }}</div>
             <div v-if="n.note" class="abele-github-notification__meta">{{ n.note }}</div>
             <div class="abele-github-notification__meta">
-              {{ n.type }} · {{ n.pinned ? 'Pinned' : n.unread ? 'Unread' : 'Read' }} ·
-              {{ n.updatedAt }}
+              {{ typeName(n.type) }} ·
+              {{
+                n.pinned
+                  ? t('screens.forgeInbox.isPinned')
+                  : n.unread
+                    ? t('screens.forgeInbox.isUnread')
+                    : t('screens.forgeInbox.isRead')
+              }}
+              ·
+              {{ displayLocale() ? streamBGithubDate(n.updatedAt) : n.updatedAt }}
             </div>
           </div>
           <span @click.stop @keydown.enter.stop
@@ -68,9 +76,7 @@
               class="abele-native-notification__read"
               icon="check"
               :tooltip="
-                n.pinned
-                  ? 'Pinned notification: use the service to mark read without changing its pin'
-                  : 'Mark read (keep in inbox)'
+                n.pinned ? t('screens.forgeInbox.pinnedTip') : t('screens.forgeInbox.markRead')
               "
               :disabled="busy || !n.unread || n.pinned"
               @click="read(n)"
@@ -79,12 +85,15 @@
       </div>
     </div>
     <p v-if="snapshot && !snapshot.complete" class="setting-item-description">
-      The inbox has more notifications. Bulk marking is unavailable for this incomplete snapshot.
+      {{ t('screens.forgeInbox.more') }}
     </p>
   </div>
 </template>
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { uiTimers } from '@/helpers/viewDocument'
+import { displayLocale } from '@/i18n/screensText'
+import { streamBGithubDate } from '@/i18n/streamBDate'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Keymap } from 'obsidian'
 import type { NativeInbox, NativeInboxSnapshot, NativeNotification } from '@/forge/forgejoInbox'
@@ -107,8 +116,19 @@ let active = true,
 const shown = computed(() =>
   (snapshot.value?.items ?? []).filter((n) => !props.state.repo || n.repo === props.state.repo)
 )
+/** The service's own word where it names a kind this list does not know. */
+const typeName = (type: string): string =>
+  type === 'Pull'
+    ? t('screens.forgeInbox.typePull')
+    : type === 'Issue'
+      ? t('screens.forgeInbox.typeIssue')
+      : type === 'Commit'
+        ? t('screens.forgeInbox.typeCommit')
+        : type === 'Repository'
+          ? t('screens.forgeInbox.typeRepository')
+          : type
 const repos = computed(() => [
-  { value: '', display: 'All repositories' },
+  { value: '', display: t('streamB.allRepositories.77fe4e') },
   ...[...new Set(snapshot.value?.items.map((n) => n.repo))]
     .sort()
     .map((value) => ({ value, display: value })),

@@ -3,6 +3,7 @@
  * and able to live anywhere a view can. The workspace keeps its filters; the Vue side does the
  * rest, the way a GitHub tab does.
  */
+import { t } from '@/i18n'
 import { openExternal } from '@/helpers/openExternal'
 import { ItemView, type PaneType, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import { reactive, h } from 'vue'
@@ -35,7 +36,7 @@ export class NotificationsView extends ItemView {
   }
 
   getDisplayText() {
-    return 'Git notifications'
+    return t('screens.forgeInbox.tab')
   }
 
   getIcon() {
@@ -81,16 +82,22 @@ export class NotificationsView extends ItemView {
           const id = this.state.connection || ''
           const selected = connections.find((c) => c.id === id)
           const selector = h(Dropdown, {
-            'aria-label': 'Inbox account',
+            'aria-label': t('screens.forgeInbox.account'),
             modelValue: id,
             options: [
-              { value: '', display: 'GitHub notifications account' },
+              { value: '', display: t('screens.forgeInbox.github') },
               ...(id && !selected
-                ? [{ value: id, display: 'Unavailable connection', disabled: true }]
+                ? [
+                    {
+                      value: id,
+                      display: t('screens.forgeInbox.unavailableConnection'),
+                      disabled: true,
+                    },
+                  ]
                 : []),
               ...connections.map((c) => ({
                 value: c.id,
-                display: `${c.name} · ${c.account?.login || 'account not checked'} · ${isNativeForge(c.provider) ? nativeLabel(c.provider) : 'GitHub'} · ${c.server || 'https://github.com'}`,
+                display: `${c.name} · ${c.account?.login || t('screens.forgeInbox.notChecked')} · ${isNativeForge(c.provider) ? nativeLabel(c.provider) : 'GitHub'} · ${c.server || 'https://github.com'}`,
               })),
             ],
             'onUpdate:modelValue': (value: string) => {
@@ -104,7 +111,7 @@ export class NotificationsView extends ItemView {
             return h('div', [
               selector,
               h(EmptyState, {
-                text: 'This inbox connection is unavailable. Choose another account.',
+                text: t('screens.forgeInbox.gone'),
               }),
             ])
           if (selected && isNativeForge(selected.provider)) {
@@ -127,7 +134,7 @@ export class NotificationsView extends ItemView {
                       onState: save,
                     })
                   : h(EmptyState, {
-                      text: 'Git services are off. Turn them on in settings to read notifications.',
+                      text: t('screens.forgeInbox.off'),
                     }),
               ])
             } catch (error) {

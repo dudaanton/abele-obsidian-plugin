@@ -6,11 +6,16 @@
           icon="mic"
           with-bg
           class="abele-voice__record"
-          tooltip="Start recording"
+          :tooltip="t('screens.voice.start')"
           @click="begin"
         />
-        <span class="abele-voice__hint">{{ recorder.error.value || 'Tap to record' }}</span>
-        <Icon v-if="closable" icon="x" tooltip="Close voice input" @click="emit('close')" />
+        <span class="abele-voice__hint">{{ recorder.error.value || t('screens.voice.tap') }}</span>
+        <Icon
+          v-if="closable"
+          icon="x"
+          :tooltip="t('screens.voice.closeInput')"
+          @click="emit('close')"
+        />
       </div>
     </template>
 
@@ -20,29 +25,37 @@
           :icon="recorder.state.value === 'paused' ? 'mic' : 'pause'"
           with-bg
           :class="{ 'abele-voice__live': recorder.state.value === 'recording' }"
-          :tooltip="recorder.state.value === 'paused' ? 'Carry on recording' : 'Pause'"
+          :tooltip="
+            recorder.state.value === 'paused'
+              ? t('screens.voice.carryOn')
+              : t('screens.voice.pause')
+          "
           @click="recorder.state.value === 'paused' ? recorder.resume() : recorder.pause()"
         />
-        <Waveform :levels="tail" label="What is being recorded" />
+        <Waveform :levels="tail" :label="t('screens.voice.beingRecorded')" />
         <span class="abele-voice__time">{{ clock(recorder.elapsed.value) }}</span>
-        <Icon icon="trash-2" tooltip="Throw the recording away" @click="discard" />
-        <Icon icon="check" with-bg tooltip="Finish recording" @click="finish" />
+        <Icon icon="trash-2" :tooltip="t('screens.voice.discard')" @click="discard" />
+        <Icon icon="check" with-bg :tooltip="t('screens.voice.finish')" @click="finish" />
       </div>
     </template>
 
     <template v-else-if="recorder.state.value === 'requesting'">
       <div class="abele-voice__row">
         <Icon icon="loader" no-hover class="abele-voice__spinner" />
-        <span class="abele-voice__hint">Waiting for the microphone…</span>
-        <Icon v-if="closable" icon="x" tooltip="Close voice input" @click="discard" />
+        <span class="abele-voice__hint">{{ t('screens.voice.waiting') }}</span>
+        <Icon v-if="closable" icon="x" :tooltip="t('screens.voice.closeInput')" @click="discard" />
       </div>
     </template>
 
     <template v-else-if="busy">
       <div class="abele-voice__row">
         <Icon icon="loader" no-hover class="abele-voice__spinner" />
-        <span class="abele-voice__hint">Transcribing…</span>
-        <Button text="Cancel" tooltip="Stop and keep the recording" @click="cancelWords" />
+        <span class="abele-voice__hint">{{ t('screens.voice.transcribing') }}</span>
+        <Button
+          :text="t('kit.cancel')"
+          :tooltip="t('screens.voice.stopKeep')"
+          @click="cancelWords"
+        />
       </div>
     </template>
 
@@ -55,35 +68,43 @@
         <Icon
           :icon="playing ? 'pause' : 'play'"
           with-bg
-          :tooltip="playing ? 'Pause' : 'Listen to it'"
+          :tooltip="playing ? t('screens.voice.pause') : t('screens.voice.listen')"
           @click="togglePlay"
         />
-        <Waveform :levels="recorder.levels.value" :progress="progress" label="The recording" />
+        <Waveform
+          :levels="recorder.levels.value"
+          :progress="progress"
+          :label="t('screens.voice.recording')"
+        />
         <span class="abele-voice__time">{{ clock(recorder.elapsed.value) }}</span>
       </div>
       <div class="abele-voice__row">
-        <Icon icon="trash-2" tooltip="Throw the recording away" @click="discard" />
+        <Icon icon="trash-2" :tooltip="t('screens.voice.discard')" @click="discard" />
         <div class="abele-voice__actions">
-          <Button text="Copy" tooltip="Transcribe it and copy the text" @click="ask(toClipboard)" />
+          <Button
+            :text="t('screens.voice.copy')"
+            :tooltip="t('screens.voice.copyTip')"
+            @click="ask(toClipboard)"
+          />
           <!-- The main action where there is nowhere to send: a note takes the words directly. -->
           <Button
-            text="Insert"
+            :text="t('screens.voice.insert')"
             :accent="!canSend"
-            tooltip="Transcribe it into the text field"
+            :tooltip="t('screens.voice.insertTip')"
             @click="ask(toText)"
           />
           <!-- Where the words can stay put: a comment keeps notes as well as questions. -->
           <Button
             v-if="canNote"
-            text="Note"
-            tooltip="Transcribe it and keep it, without asking the agent"
+            :text="t('screens.voice.note')"
+            :tooltip="t('screens.voice.noteTip')"
             @click="ask(toNote)"
           />
           <Button
             v-if="canSend"
-            text="Send"
+            :text="t('screens.voice.send')"
             accent
-            tooltip="Transcribe it and send"
+            :tooltip="t('screens.voice.sendTip')"
             @click="ask(toSend)"
           />
         </div>
@@ -363,7 +384,7 @@ const toClipboard = async (): Promise<void> => {
     failure.value = t('streamB.transcriptNotCopied.0c4a73')
     return
   }
-  new Notice('Transcript copied')
+  new Notice(t('screens.voice.copied'))
   recorder.reset()
   emit('close')
 }

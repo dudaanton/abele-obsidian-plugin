@@ -10,24 +10,26 @@
           <Button
             v-if="model.range"
             quiet
-            text="Show all versions"
-            tooltip="Show every version of the plugin"
+            :text="t('screens.changelog.showAll')"
+            :tooltip="t('screens.changelog.showAllTip')"
             @click="model.range = null"
           />
         </div>
         <EmptyState
           v-if="!selected.length"
           icon="history"
-          title="No versions in this range"
-          text="Nothing was released between these two versions."
+          :title="t('screens.changelog.noneTitle')"
+          :text="t('screens.changelog.noneText')"
         />
         <article v-for="release in visible" :key="release.version" class="abele-changelog__release">
           <div class="abele-changelog__version">
             <h2>{{ release.version }}</h2>
             <span class="abele-changelog__date"
               >{{ day(release.date)
-              }}{{ release.dateSource === 'history' ? ' · Recovered version history' : ''
-              }}{{ release.version === model.range?.to ? ' · installed' : '' }}</span
+              }}{{ release.dateSource === 'history' ? ' · ' + t('screens.changelog.recovered') : ''
+              }}{{
+                release.version === model.range?.to ? ' · ' + t('screens.changelog.installed') : ''
+              }}</span
             >
           </div>
           <!-- Each change a row, its kind a glyph in the gutter: new, better, fixed. The words
@@ -56,14 +58,14 @@
             v-if="!release.features.length && !release.fixes.length && !release.improvements.length"
             class="abele-changelog__none"
           >
-            No user-facing changes recorded.
+            {{ t('screens.changelog.nothing') }}
           </p>
         </article>
         <div v-if="visible.length < selected.length" class="abele-changelog__more">
           <Button
             quiet
-            text="Show older versions"
-            tooltip="Load the next older versions of the plugin"
+            :text="t('screens.changelog.older')"
+            :tooltip="t('screens.changelog.olderTip')"
             @click="limit += 10"
           />
         </div>
@@ -73,32 +75,40 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, computed, watch, nextTick } from 'vue'
+import { displayLocale } from '@/i18n/screensText'
 import Button from '@/components/obsidian/Button.vue'
 import Icon from '@/components/obsidian/Icon.vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import { selectReleases, type Release, type Range } from '@/changelog/model'
 const props = defineProps<{ releases: Release[]; model: { range: Range | null } }>()
-const title = computed(() => (props.model.range ? "What's new" : 'All versions'))
-const versions = (n: number) => `${n} ${n === 1 ? 'version' : 'versions'}`
+const title = computed(() =>
+  props.model.range ? t('screens.changelog.whatsNew') : t('screens.changelog.all')
+)
+const versions = (n: number) => t('screens.changelog.versions', { count: n })
 const rangeText = computed(() =>
   props.model.range
-    ? `Since ${props.model.range.from} · ${versions(selected.value.length)}`
+    ? `${t('screens.changelog.since', { version: props.model.range.from })} · ${versions(selected.value.length)}`
     : versions(selected.value.length)
 )
 /** A release's day as people say it: 9 Oct 2026. */
 const day = (date: string) => {
   const parsed = new Date(`${date}T12:00:00`)
   return Number.isFinite(parsed.getTime())
-    ? parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? parsed.toLocaleDateString(displayLocale(), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
     : date
 }
 const limit = ref(10)
 const scroller = ref<HTMLElement | null>(null)
 const groups = [
-  { key: 'features' as const, label: 'New', icon: 'sparkles' },
-  { key: 'improvements' as const, label: 'Better', icon: 'arrow-up-right' },
-  { key: 'fixes' as const, label: 'Fixed', icon: 'wrench' },
+  { key: 'features' as const, label: t('screens.changelog.new'), icon: 'sparkles' },
+  { key: 'improvements' as const, label: t('screens.changelog.better'), icon: 'arrow-up-right' },
+  { key: 'fixes' as const, label: t('screens.changelog.fixed'), icon: 'wrench' },
 ]
 const selected = computed(() => selectReleases(props.releases, props.model.range))
 const visible = computed(() => selected.value.slice(0, limit.value))

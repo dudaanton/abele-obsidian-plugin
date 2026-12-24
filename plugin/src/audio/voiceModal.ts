@@ -7,6 +7,7 @@
  *
  * Mounted directly into the dialog's container: a note can be open in a window of its own.
  */
+import { t } from '@/i18n'
 import type { App } from 'obsidian'
 import { ShellModal } from '@/modal/ShellModal'
 import VoiceRecorder from '@/components/VoiceRecorder.vue'
@@ -19,7 +20,7 @@ class VoiceModal extends ShellModal {
     app: App,
     private readonly done: (text: string | null) => void
   ) {
-    super(app, { title: 'Dictate' })
+    super(app, { title: t('screens.voice.title') })
   }
 
   onOpen(): void {

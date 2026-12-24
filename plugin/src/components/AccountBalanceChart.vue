@@ -2,7 +2,13 @@
   <div class="abele-account-balance-chart">
     <div class="abele-account-balance-chart__header">
       <div class="abele-account-balance-chart__header-text">
-        {{ isMixed ? 'Activity' : isCategory ? 'Spending' : 'Balance' }}
+        {{
+          isMixed
+            ? t('screens.balanceChart.activity')
+            : isCategory
+              ? t('screens.balanceChart.spending')
+              : t('screens.balanceChart.balance')
+        }}
       </div>
       <div v-if="isCategory && monthTotals.length" class="abele-account-balance-chart__totals">
         <span v-for="t in monthTotals" :key="t.currency">
@@ -22,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { addMoney, sumMoney } from '@/helpers/moneySum'
 import { computed, ref, watch } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -34,6 +41,7 @@ import { wikilinkToPath } from '@/helpers/pathsHelpers'
 import { DATE_FORMAT } from '@/constants/dates'
 import PeriodSelector from './obsidian/PeriodSelector.vue'
 import dayjs from 'dayjs'
+import { streamBDate } from '@/i18n/streamBDate'
 import { toRaw, unref } from 'vue'
 import { formatAmount } from '@/helpers/moneyFormat'
 import { isCategoryType, financeDirections } from '@/finance/accountTypes'
@@ -89,7 +97,7 @@ const chartData = computed(() => {
   const dates: string[] = []
   let d = start
   while (d.isBefore(end) || d.isSame(end, 'day')) {
-    dates.push(d.format('MMM D'))
+    dates.push(streamBDate(d, 'MMM D'))
     d = d.add(1, 'day')
   }
 
@@ -133,8 +141,10 @@ const chartData = computed(() => {
           fromPath ? al.accounts.get(fromPath)?.accountType : null,
           toPath ? al.accounts.get(toPath)?.accountType : null
         )
-        if (fromPath === props.accountPath && income) cur = `Income ${cur}`
-        else if (toPath === props.accountPath && expense) cur = `Expenses ${cur}`
+        if (fromPath === props.accountPath && income)
+          cur = t('screens.balanceChart.incomeIn', { currency: cur })
+        else if (toPath === props.accountPath && expense)
+          cur = t('screens.balanceChart.expensesIn', { currency: cur })
         else continue
       }
       if (!dailyByCurrency.has(cur)) dailyByCurrency.set(cur, new Map())

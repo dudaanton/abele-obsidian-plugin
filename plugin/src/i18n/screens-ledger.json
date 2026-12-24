@@ -2883,5 +2883,830 @@
     "englishHash": "9402dc7bec43bd4aa613837a54869be8ea39fa315945a78d99d80e20c14fb011",
     "context": "A file from another device waiting for approval",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.title": {
+    "englishHash": "d681c392fdb3075ca20800554d6058e685f809cbb7ea7241086ed0f89560f130",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.drawer": {
+    "englishHash": "ea0f7e70beaa7ab87970129221176dd880e2523eb59e9063078d61d248d14150",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.options": {
+    "englishHash": "a1d7638e63d0091c4eeb8eea7d8082a0e047f3710d4d01870a49768b7ae4f279",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.noneTitle": {
+    "englishHash": "27d1c1855cb9827b8d1c4759918ad39e32da05b45e7b35a913315dddfc48879b",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.noneText": {
+    "englishHash": "68d4d9ef13a27bcfd55de67b83d57c676bf282b9122433e1099581db04e40270",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.noneLine": {
+    "englishHash": "ea043f8f1a9fc6d8499e5d53b244ef57f3b9b18b3d6f39a9eedd424479051434",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.noMatch": {
+    "englishHash": "9cea88605d401309a02f81ead7c8eaa6780017b5e87995847ab2f81dadc32f82",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.size": {
+    "englishHash": "ff09ecf679a0554fc45a5de52a0d17c2fd2b390482aebccd3292b986e0533ce2",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.balance": {
+    "englishHash": "85c9f117e4175dedc22d0a697d4359d048d20d72c37919a752d626545b57b6c7",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.name": {
+    "englishHash": "6cc5df35f0338e230e9e633ead9991f08f62cab45a3264978daedc6747867305",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.allCurrencies": {
+    "englishHash": "4935858b7aef3972b888af0e0d28b27f1bc979edba34e9c99fc1c5b1e179afc3",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.worth": {
+    "englishHash": "cf515679ad605ef625d366018052f6155304673b0fb0b69fe511d05f4603c013",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.order": {
+    "englishHash": "1a092fbf09e0e09cb33f6e91059f4badebd686b6fbeba42afb24df7d95a679f8",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.currency": {
+    "englishHash": "dc3eb42975d1c1fd78c9d592adde6dbe02d004e08e7cd0dfd3951c84900b875e",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.show": {
+    "englishHash": "827e0c6ac9936b6914c7689b2bdd41e808231e5e3a50f60094cecfe4686541b2",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.empty": {
+    "englishHash": "3cec53547f344acb5a93e1e02ab1fb8dbb739b188a8dc41d266ff5ccf0b979d5",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.excluded": {
+    "englishHash": "a22d49e18cb156d16a260f9c022fb98c4be7a86ccc18ee9281dee06cfa27a83e",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.groupByType": {
+    "englishHash": "7c39374883f74cafb3a316233d96d4f3af2714a0907ab7bf39bc44fb853503df",
+    "context": "Accounts panel: list, groups and its options menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.asset": {
+    "englishHash": "5412c1a30668d0bc7c19619b595704105cd2c67c1099c10e4b1c2d0f9c888704",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.liability": {
+    "englishHash": "2b308e4112976abb61d1cd3e483165cca30c34f898df89a5504029217948876f",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.computed": {
+    "englishHash": "3f9fd5fdbcaf2b25c2dec729cce77cf4e88ed587383766cf9596190075f43b5c",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.expense": {
+    "englishHash": "77a68acad1403f03d4cc53afe354748ad7dc32ed7555d136f6f90cd39767a415",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.revenue": {
+    "englishHash": "0f67c96ed6b9775679418b910b9cf39011ec22d64e3a063814aac527ae01bd1b",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.accounts.mixed": {
+    "englishHash": "37d9f63758abdb67f7b9009e85bacd84079aebce4b61f13f3d02605933d22fac",
+    "context": "Kind of money account, as a group heading",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.balanceChart.activity": {
+    "englishHash": "8df2926035af0f1cdc7a71ed22610cf47a2422eeed0496cc922db904d4f29d32",
+    "context": "Chart of an account under its note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.balanceChart.spending": {
+    "englishHash": "be09f51b20a3922691b0ba6cc39a68c7cefa9d7e7f2c03c9479547354bec98e8",
+    "context": "Chart of an account under its note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.balanceChart.balance": {
+    "englishHash": "6b3bc35a054f637e3d76ae2af266eda4385e851b0529828dccc93f4dcb8ebc44",
+    "context": "Chart of an account under its note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.balanceChart.incomeIn": {
+    "englishHash": "d7b256f35e55093d03deccdb69e49dc8295de72e91a6d193f789e442782ee139",
+    "context": "Chart of an account under its note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.balanceChart.expensesIn": {
+    "englishHash": "e01545e1d7436e49e0bec20fc63a38f6dd5342ac556bae559db27878ccc0b67f",
+    "context": "Chart of an account under its note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.title": {
+    "englishHash": "85efe64cfc52b987ffb04adb86fd5cefea430a48ac3fcad039546ba73c49f686",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.searchTip": {
+    "englishHash": "38b51f3dc1f72a9bd38b6baefe04f1402fe03e40b004baa0a83bbfa98de5d89f",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.search": {
+    "englishHash": "27dca994e29996976aea39eb22b202ef5aebe5a81c06861a7b57be87c630b79e",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.asList": {
+    "englishHash": "d92fec95a1bf7bf951227e65baa20f7c9d37cad932d8d0e8c5c0227bef969aa9",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.asCalendar": {
+    "englishHash": "f2f4b34bce64e5ee363839acd7e7981b5b4d35f4003488c2d33bdf1132f2d5b8",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.noneInMonth": {
+    "englishHash": "96dd185a89c0133f5679ac7f4f539a0437c98f705a27ae319ef92b424c69e66e",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteLogs.noneThisDay": {
+    "englishHash": "df68d63baf421cf8925322c9183fa3a80329ed5a197cb84310a6b3c2f4e42da8",
+    "context": "Dated entries written about a note, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.title": {
+    "englishHash": "c0cef9daad26625dfb9436b4dc236fd63b72d59ce30dfdda2e62f8477b63e5dd",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.searchTip": {
+    "englishHash": "2bd7e5ddf55655524c23206f85cf84258865b7644a402bbd3065ee369b818333",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.search": {
+    "englishHash": "bf2030dd1d0db0e674c1c30a8cd098c404300410f9dbf43cf728a2a2a99ef803",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.newest": {
+    "englishHash": "8f3e0b72d8eee8124c18089c38dd530ab89c79944be99ca23b78492534fd0b98",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.changed": {
+    "englishHash": "58671db534dc02fafc9c88a9ecadf8a23b95ece5e83b51ba1340c7d0813d3e9e",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.backlinks.none": {
+    "englishHash": "0c43f25bc845e97ea5ddbcfcab979c5c15115e672cf42ec020b976e959245266",
+    "context": "Notes that link to this one, under it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.label": {
+    "englishHash": "d6ab2d3c3e841ece9e0c34de126e3b59831a554539c658795ad37b733f757f21",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.goDefinition": {
+    "englishHash": "fc11941bffd15ba957e827a245601c5ce8cddc2a1199a364978c8fdfaaa82ea0",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.empty": {
+    "englishHash": "23434246e55d5e3fd7dfd916531bb6c983940798af131f8b621c9965b08e6f72",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.goWritten": {
+    "englishHash": "bb693ce894f0bb36077f2bd263109f254d42390b36e0d9a08fc2ddd127d5b8d9",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.back": {
+    "englishHash": "85b4113e202cfb814bf144f1bb79d0a154ffd76547a4c665158edde19fdab56f",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnote.remove": {
+    "englishHash": "c77362a2c4f0af3eb173764aa8681c8470e8bd68cfeb603ec052cc0942e844ce",
+    "context": "A footnote beside the text or on hover",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footer.calendarTasks": {
+    "englishHash": "0e25632b5ed17f9db6f719232e1214024877906c2883e2949388bfa6f653ed6f",
+    "context": "Block under a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.header.addNext": {
+    "englishHash": "1b2d47314b6c74a0381e3192f70f4358b97c988235043df99924acbe36ffa5ab",
+    "context": "Creates the next money transaction after this one",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.header.run": {
+    "englishHash": "a0543d66c9f4d08f0bd0bd0a679df2a26a599e02673186eb3bc251c0212e6fba",
+    "context": "Buttons above a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.interrupted": {
+    "englishHash": "6b81fb3e23c6f94e4acf42bbe5e5c1dab471692104ac7d670fde30e9e638de82",
+    "context": "Work of the agent that was interrupted",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.notWaiting": {
+    "englishHash": "4863159964ea00c26364e1e301a8e6048ceb536de4f781990aaa9e0a99b592af",
+    "context": "Work of the agent that was interrupted",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.answer": {
+    "englishHash": "64db38529773c249e598212b9dde05e256b7be4a8c370ef0d227e0b5aff81a1a",
+    "context": "Work of the agent that was interrupted",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.continueMessage": {
+    "englishHash": "ac3dbf56725f8d7f92b1e5e1964a93ca1eee26693118972aa8b9163a8a3ac5a2",
+    "context": "Work of the agent that was interrupted",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.answerTo": {
+    "englishHash": "33b0cb8a58760597ed589457e4a347a879a111209ad398814ff5c894ac16fc13",
+    "context": "Start of the message the person writes to the agent",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.attention.failed": {
+    "englishHash": "ad88cb53cd9570b0c4ba4b527eea713a8a90ae441b57b4662fd84b3e98749a52",
+    "context": "Work of the agent that was interrupted",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.showAll": {
+    "englishHash": "f239d615c6dae626350e504e949f8de242ff0e45c5b8abd145814f4fc5148663",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.showAllTip": {
+    "englishHash": "2fa3ea24a8d5f9763ea5b830e39d2ac31e20dbc7df43f6fa7312427129a2b32e",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.noneTitle": {
+    "englishHash": "568f425aac5a8ba51ddb4af1c04d72f0e5448f620a98825dd350b33170ae7262",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.noneText": {
+    "englishHash": "6cac5ea6ba22283dc6f3b070d68154ddd96a239a4ef1b41f36169d78da2043c3",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.recovered": {
+    "englishHash": "37c30b210634910a56b75b7726aa918df782653261f50b118a86f56bede7997d",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.installed": {
+    "englishHash": "cdd5b677d391387e0aabac2651de0e377f17393074adbc70110e920dc3f350b6",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.nothing": {
+    "englishHash": "17b2ac52de0697ee656957bf83dbbd5fdc61da6cff32e415fa19e7fac48c6c4f",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.older": {
+    "englishHash": "f03a3ed6f2f328f0fb82b28aa9c5f5fc7be4a4d595e74e7e62dd04235aa97b18",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.olderTip": {
+    "englishHash": "efa49e8d8aacede739587e9b504946ec2a3320222c7837998a594bd2c73db847",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.new": {
+    "englishHash": "e9f7cceb39860c56f09a3a0183afaaede84c2ae5f7c00ce003ec93f065080881",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.better": {
+    "englishHash": "cb147b8b8478efd8f47b89510145b02b9c6ca2f0e2f66de5d7c854ea38215e7d",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.fixed": {
+    "englishHash": "387ce45ca2eb045f491861b4bdf7fe4ce44a182c449ea6381b90779cc079a12e",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.whatsNew": {
+    "englishHash": "b917f086a09a796cf26092a0aab6f5e7e00663e79a8fcf59bc3c5c0f4206d7b7",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.all": {
+    "englishHash": "7cfe4744299b210c2ebe21cdba84931adc835f9666f16e3592311b0b20f57dfb",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.versions": {
+    "englishHash": "cd1256cc44e08e27eb23cf8dfe7079f09af145ac8c8dda5b982cae64134be1c6",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.since": {
+    "englishHash": "ceeceeb73ad16053107ed92adff90c584684323faa98a708a622985171259bf8",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.updated": {
+    "englishHash": "5352e23dbdac119fe8dbf41c6ec8bbf0007beb19132cae4d4eff721e5556be78",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.openTip": {
+    "englishHash": "e10652af8d92a38cacd9e3e13dd040d1e520c6bd4bb8263f614ed0256c08d861",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.dismiss": {
+    "englishHash": "a2bd204e93e90598b6443bb4b3daec4ce384749ed69ce16b92a1bc05c72560bf",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.changelog.dismissTip": {
+    "englishHash": "fc4c48774b126b1f51be5786ce88e3f2fbf82861f55423f9c2be138a0e627bbb",
+    "context": "What changed in each version of the plugin; the changes themselves stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.docs.back": {
+    "englishHash": "70050b1de5ea448cfae1c95754a27fd4838a2a0457e6b9d196747d681b815286",
+    "context": "The documentation inside the plugin; its pages stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.docs.menu": {
+    "englishHash": "800bab64cd9d4258e9f287c5e3302710782064772ae6d2c543a832d5af00e04f",
+    "context": "The documentation inside the plugin; its pages stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.docs.search": {
+    "englishHash": "9eba0235da5d45595f44eee6d1d45a990fdf394441d0ef9b3ee9101887c20581",
+    "context": "The documentation inside the plugin; its pages stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.docs.none": {
+    "englishHash": "93d69b55b0482d704967e39cf3c714578b0d75b6b8cb56ccfef4e75a6b0d1b93",
+    "context": "The documentation inside the plugin; its pages stay in English",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.title": {
+    "englishHash": "9603ae2e24893f33d0b15f1324eef6affc9ab11904b6702e1fee3ca94c93f605",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.comment": {
+    "englishHash": "af3f2a0025aa014b5b24a37f74cd76202ab83b6bf0571a728e7ad39e93d8e517",
+    "context": "Label of the comment field",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.commentAction": {
+    "englishHash": "af3f2a0025aa014b5b24a37f74cd76202ab83b6bf0571a728e7ad39e93d8e517",
+    "context": "Button that posts the comment",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.write": {
+    "englishHash": "3ba9ad4c49795d08d24ef8e64c9190c82e4314e0fc2e2cb6e59a052384a3d329",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.commentTip": {
+    "englishHash": "6c54431bf6b2872f51ce316efb40074dc7310145f430c9aaf42788a25441ba88",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.merge": {
+    "englishHash": "98e1f248dc311c7d640107ab32905e9318d35e4a66f77fbbe60840419048f185",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.mergeTip": {
+    "englishHash": "ad27833ce1c968bcd111029ca96e090098526525b6713bd8b3918ee33716f1f7",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.noThreads": {
+    "englishHash": "93171cbf831268ecd07473d1c5c908427c511593e88427ae7937ba5e54714865",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.mergeTitle": {
+    "englishHash": "4dfbb0594d96e2a6dca27bd5a865afc74e19b579f2bf21ac5b985f02e409b65e",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.mergeAsk": {
+    "englishHash": "6746addedab2f29882b33258824f34101f1fc9c5799969f899b48722d55b2608",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forge.mergeConfirmTip": {
+    "englishHash": "f9998b17ff6fab6bb511135f7e6c568e25694ca7e6510bedd5d6dbd990a6b873",
+    "context": "Actions on an issue or pull request of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.refresh": {
+    "englishHash": "6e1e549a58769dc34c44f655cbb6082e3ea128a6cfeda594b0d37e018cde6225",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.readAll": {
+    "englishHash": "562c404cdef9684aad8a1b765e7542a2f003d786ce39ffd56c89718cc5e5d595",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.all": {
+    "englishHash": "663175a9c461a96d6f0252fc22dbb8ed4951e7a6fc0e31546823bcc69d6021d1",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.unread": {
+    "englishHash": "b880e3dbc82e587d07780873c2b19ee178b674e67f3e19941e601a6a2f7489f3",
+    "context": "Tab that filters notifications",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.keeps": {
+    "englishHash": "6f30aca076d83dabcfbcd163cd7ca42c97e1a2a8d2641f13a89c79ac0b71aac8",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.loading": {
+    "englishHash": "0f6fd520ea2daf6fdf757869c193e64fbc9ec74f21105f370200c9d43c8b018b",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.unavailable": {
+    "englishHash": "8e6fc6362b8f8bc108bac64831a079c1f817c947f62be77daab1720aafcd1e89",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.none": {
+    "englishHash": "7a747653fcf643b26cd667232f72739643c73dd6bc61a48d7a521156e5126825",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.isPinned": {
+    "englishHash": "8291a38885c68a04a214393ceadb4c59f7439a941d82d1744f6dc2c423e90a56",
+    "context": "State of one notification",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.isUnread": {
+    "englishHash": "b880e3dbc82e587d07780873c2b19ee178b674e67f3e19941e601a6a2f7489f3",
+    "context": "State of one notification",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.isRead": {
+    "englishHash": "dac976f3a02bb127e020ea7c988cf8f2be384ec8e9375ff530147cd5f6414010",
+    "context": "State of one notification",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.pinnedTip": {
+    "englishHash": "4312a330e0a863f08518c81ee044f3f6ee5779f13ae6c48be6cfaeaeb618e6af",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.markRead": {
+    "englishHash": "fb5500adf73b3b8d5d125cfba8cb32a5501fb7e2b650f0bdef6daed213d0fd2d",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.more": {
+    "englishHash": "358c000e44704356295087ceba9ae52bb6ecb6a278d70b4b814b38bb5ba28961",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.account": {
+    "englishHash": "39e0d0460d0e3f3b1325d2b709feb1402f90059f63ea399ec3e83575709c8652",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.github": {
+    "englishHash": "58f5314e109eb013474ccbb747322364ac00311bcdd01936f0f35a19c7c3d98e",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.unavailableConnection": {
+    "englishHash": "5823c5a01800b7be077bc529bbaf29098ee7edc8814a0e28c01505591c1e727c",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.notChecked": {
+    "englishHash": "eeb447b352f46c1f9f7929e20368a93bb69ca41c3ad200235ca05b5930b5bab5",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.gone": {
+    "englishHash": "4e6d01884b8310c2814fc6d04dcabe444217b880cfc8eff3cac42cbf1fcf0c1e",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.off": {
+    "englishHash": "1932744f7cb50afb342c5dbc93c1a62923d838133edfbf545a2c4eafab39ab62",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.open": {
+    "englishHash": "3e52f04f92e08070a6a4ea9721ad715dd53f2bfced6dab220fbd379613a796d0",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.remove": {
+    "englishHash": "9469a102f04ea196365c93fa64ca212b2b242f572b394238063093cc809020f5",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.pickPicture": {
+    "englishHash": "3b1de538ce4e25e81c2ea48795486777721c86d1050df32c3ff2c7cd49f5e301",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.pickFile": {
+    "englishHash": "207c120e285934bbf165a678bbc3f9c39e89fe7f77aff0618ba981c92363d1ed",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.addFile": {
+    "englishHash": "fe01e88e0333911f55970a86d24766f7a682ee72e6b8f4f463f548a0b948d3de",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.choosePicture": {
+    "englishHash": "febd2b1bb7c9dd7071e87bab8a5ae853a4c6c76375d3216fc4b272bd30947ab6",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.chooseFile": {
+    "englishHash": "775e0b7299a33a8ff8d28d05e9eae1534c31b8663660d91955b4b43a40ea8ea2",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.anotherPicture": {
+    "englishHash": "0064f817bbdf1325dc699a83f9a1bda17826d200400a318914fa646c2d072242",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.propertyFile.anotherFile": {
+    "englishHash": "f5f0feb78721203a45555f4616236f62db439edb0c7b4173036629e904560ebf",
+    "context": "A property that holds files, drawn as cards",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.switch": {
+    "englishHash": "02f91b7a95007fb1c4697f33a7f68b8fffeb2b7282baf39dbb68b95a48f21417",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.quickMenu": {
+    "englishHash": "6ff0a1968c23f75e9b7b0490a2a0f0d84edf2ad58d6c7b6e9088a67f74f1c38f",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.todo": {
+    "englishHash": "25d9b81f5019e8d5ee223248c10f9b6601bb625b79016616bdeb9b3437181713",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.below": {
+    "englishHash": "92cf401dccb602d82bccd33e60f135d1337047ac321934a3f53016cde88195c2",
+    "context": "How two versions of a text are compared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.beside": {
+    "englishHash": "68f2f696e373db84a58caa317070e7fe7c30dcce32d1d99b27146616cde85791",
+    "context": "How two versions of a text are compared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.noChanges": {
+    "englishHash": "26789bde8db09c039fb8e2f40fb9bbef2efafdc8016164436395bafdf3dff8c8",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.mapError": {
+    "englishHash": "36d453863854675cbeeecd88a22460bca13d44690e44d748ac1b8a05e45b8a24",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.places": {
+    "englishHash": "5d45ee67df75e4781e7d64c345aef6f509fdf6f13f65c1fa061a162f63866583",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.placesOneSpot": {
+    "englishHash": "a856747a3b3417bb86014757d81938c0157d4ab87bb74f98ea38a7bb4f6d6dbc",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.loading": {
+    "englishHash": "9e84d6d7b9885c4f88789ccd515f1c5d752cf53f88866d80d2814fd63c9630ec",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.empty": {
+    "englishHash": "7d0bbf695202f91bb6a2b95e02a0b4b85fba229238655dad46e78df4a0ef4b69",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.loadFailed": {
+    "englishHash": "967e303b83a791a0eb400b0577bb2e9c8c68b90edebabd8462307133939130a9",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.retry": {
+    "englishHash": "514c63428de25cfbe81584f392d8e6340bdca15573a41a1078bbb6b9131cfc78",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.title": {
+    "englishHash": "e1297bb6ee0d7de58f61b5da5af247467d157b1566a1aff127e2b33b595900c7",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.start": {
+    "englishHash": "6147172c9a80a4c753d279d98e9d06cb6a62d215a15bff25bcdf00e97cb36118",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.tap": {
+    "englishHash": "52ba5428af3d803d116b2cb9f1271ef08d7e1131521b093e3d19c9e918b05efd",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.closeInput": {
+    "englishHash": "10bdeb1e62679008f4b3bf9e90e67cf34d5c6e712208bdaf7310702ce37dcc38",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.carryOn": {
+    "englishHash": "aa0fa287b0a4db4cea5a105ff2f4a6796b322bbf39763a0265318f05bf8d62c7",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.pause": {
+    "englishHash": "1550d72740e66f7707bd9f1e42cee078ac5261dcfa378eb7d37b4afa76b3acb4",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.beingRecorded": {
+    "englishHash": "136e42e18107de619357b7653506c96a7560f927196e7ac631e64c6f4a76bb23",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.discard": {
+    "englishHash": "bfd3061689c1309437acd1cb1c54c5ed30b7177dd9d278170407fca5f185e17e",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.finish": {
+    "englishHash": "e85f5604ea6204e922c2ee632454cdd9e3932713b055144cad0ed281c4d612a3",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.waiting": {
+    "englishHash": "191bb4a84c7f16037f7f435b6c9066548915a906e55782f0b28c295c1f626d69",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.transcribing": {
+    "englishHash": "b03c85adae688b0bba16b8b4587e1317088601c2d019a70c7affd8aad55e7e3f",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.stopKeep": {
+    "englishHash": "aa6d91fc6fb922ffa61701a314733731dbea9d6c07640dc3bb1dbf1f35f8f4a3",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.listen": {
+    "englishHash": "ebed0ac2f9ee217a6d933e5041e01cf0d4bd4bff0da24d635c98efe343fc728e",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.recording": {
+    "englishHash": "b791b5e55c7be6cb25627e9b852555ea7d2a2826e44dd514dfc7205775a7c827",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.copy": {
+    "englishHash": "4f60d1e142affa9c95598f06cc5fd65a39395ea317819d200f25e466661ccc7c",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.copyTip": {
+    "englishHash": "9b5be329d9ff46abc5b2612b1b505012b73cd1cd467cb21b34e3f9c72a26ac2b",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.insert": {
+    "englishHash": "033d831e8be4c64f9bd7d4e610ab109fb9201bd44a706ed6819e68ff9b0d7066",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.insertTip": {
+    "englishHash": "60d4396c950f8d008d43fb907eab6c8866eaacdb317cb8ede20ef50b073186f1",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.note": {
+    "englishHash": "a267073a514317568c2dff6ddbfb49f51d5d604152402f4888fb972d7b85c049",
+    "context": "Button that puts the dictated words into the chat without asking the agent",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.noteTip": {
+    "englishHash": "7b0abf468a2a28ae2763c201d9019d52c133f75a45d887a57e7448eb8d135a5a",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.send": {
+    "englishHash": "31d32c960114af1dc0efd98d82131fa7151c75228df8ce575da0b5d0ecf1549b",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.sendTip": {
+    "englishHash": "2829297f30646b24556b6ed34a91cd0017258b43cbec3c22e73a124fb32ae0b4",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.copied": {
+    "englishHash": "fafa74d8023bdab3abde3a9f8ac092011109e2e7b22d8c6630ac3059ca21c686",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.voice.noMicrophone": {
+    "englishHash": "da721bd0ed4aa42bb1572c1fa52e414e23b66396c40da8b1dfc30d31a9a466cf",
+    "context": "Voice recorder: dictation into the chat or a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.unknownError": {
+    "englishHash": "70e280a3cf0ea5f5413333972536ae1b5baba77ff01eb323c85597377dbcd8cd",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.unchanged": {
+    "englishHash": "34e267a061c2824e3045f88308ecbc22a3ac61897eed58ffcc1e84e70cb968c7",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.tab": {
+    "englishHash": "35249f7425eb9072efa6a07b65d3284ded29f5fecd221231ccd1064135fec693",
+    "context": "Notifications of a self-hosted Git service",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.typePull": {
+    "englishHash": "efa6c631e6b9afb96e1f1af842d134a97d4817d9e49b084874eb01c62bfbca0d",
+    "context": "Kind of thing a notification is about",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.typeIssue": {
+    "englishHash": "6c3a5e63ed9c4b07a96093aafb699ff7dc5cbafa5411e0b756a6418c624f2e8f",
+    "context": "Kind of thing a notification is about",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.typeCommit": {
+    "englishHash": "c3e2063798a7eeb693f811bbbb257b22c6263cdcfad8636262e9fce9e9cd131a",
+    "context": "Kind of thing a notification is about",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.forgeInbox.typeRepository": {
+    "englishHash": "2627351c4b99cc68e6aa8665a04db97a8385eef202c0a0306318862bc943bffe",
+    "context": "Kind of thing a notification is about",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

@@ -16,13 +16,13 @@
         <Icon
           v-if="entry.openable"
           icon="arrow-up-right"
-          tooltip="Open"
+          :tooltip="t('screens.propertyFile.open')"
           class="abele-property-files__open"
           @click="open(entry)"
         />
         <Icon
           icon="x"
-          tooltip="Remove"
+          :tooltip="t('screens.propertyFile.remove')"
           class="abele-property-files__remove"
           @click="remove(index)"
         />
@@ -33,23 +33,26 @@
       v-if="multiple || cards.length === 0"
       type="button"
       class="abele-property-files__add"
-      :aria-label="imagesOnly ? 'Pick a picture from the vault' : 'Pick a file from the vault'"
+      :aria-label="
+        imagesOnly ? t('screens.propertyFile.pickPicture') : t('screens.propertyFile.pickFile')
+      "
       @click="add"
     >
       {{
         cards.length
-          ? 'Add file'
+          ? t('screens.propertyFile.addFile')
           : imagesOnly
-            ? 'Choose a picture'
+            ? t('screens.propertyFile.choosePicture')
             : multiple
-              ? 'Add file'
-              : 'Choose file'
+              ? t('screens.propertyFile.addFile')
+              : t('screens.propertyFile.chooseFile')
       }}
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { openExternal } from '@/helpers/openExternal'
 /**
  * A File, Files or cover property drawn as cards: the file's name, what kind it is, and its picture
@@ -143,19 +146,23 @@ function actionsMenu(index: number, entry: Entry, event: MouseEvent | KeyboardEv
   if (entry.openable)
     menu.addItem((item) =>
       item
-        .setTitle('Open')
+        .setTitle(t('screens.propertyFile.open'))
         .setIcon('arrow-up-right')
         .onClick(() => void open(entry))
     )
   menu.addItem((item) =>
     item
-      .setTitle(props.imagesOnly ? 'Choose another picture' : 'Choose another file')
+      .setTitle(
+        props.imagesOnly
+          ? t('screens.propertyFile.anotherPicture')
+          : t('screens.propertyFile.anotherFile')
+      )
       .setIcon('replace')
       .onClick(() => void change(index))
   )
   menu.addItem((item) =>
     item
-      .setTitle('Remove')
+      .setTitle(t('screens.propertyFile.remove'))
       .setIcon('x')
       .setWarning(true)
       .onClick(() => remove(index))

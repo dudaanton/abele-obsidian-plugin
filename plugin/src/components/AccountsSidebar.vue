@@ -2,13 +2,19 @@
   <SidebarPanel inset class="abele-accounts-sidebar">
     <!-- The pane's head as every list pane's; what it shows and in what order is a menu, as
          Obsidian's file list keeps its sort. -->
-    <ListSectionHeader class-prefix="abele-accounts-sidebar" text="Accounts" :count="accountCount">
-      <template #lead><DrawerViewSwitch icon="landmark" name="Abele accounts" /></template>
+    <ListSectionHeader
+      class-prefix="abele-accounts-sidebar"
+      :text="t('screens.accounts.title')"
+      :count="accountCount"
+    >
+      <template #lead
+        ><DrawerViewSwitch icon="landmark" :name="t('screens.accounts.drawer')"
+      /></template>
       <template #actions>
         <ObsidianIcon
           icon="sliders-horizontal"
           aria-haspopup="menu"
-          label="What the list shows and its order"
+          :label="t('screens.accounts.options')"
           @click="optionsMenu"
         />
       </template>
@@ -69,14 +75,15 @@
     <EmptyState
       v-if="!groups.length && !accountsList?.accounts.size"
       icon="landmark"
-      title="No accounts yet"
-      text="A note with type: account shows here with its balance."
+      :title="t('screens.accounts.noneTitle')"
+      :text="t('screens.accounts.noneText')"
     />
     <EmptyState v-else-if="!groups.length" :text="emptyText" />
   </SidebarPanel>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { uiTimers } from '@/helpers/viewDocument'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 import { computed, reactive, toRaw, toRef, unref } from 'vue'
@@ -87,9 +94,9 @@ import type { AccountsList } from '@/entities/AccountsList'
 import type { BalanceIndex } from '@/entities/BalanceIndex'
 import type { AccountType } from '@/entities/Account'
 import {
-  ACCOUNT_TYPE_LABELS,
   ACCOUNT_TYPE_ORDER,
   accountRows,
+  accountTypeLabel,
   groupAccountRows,
   normalizeAccountsList,
   type AccountGroup,
@@ -128,9 +135,9 @@ const config = AbeleConfig.getInstance()
 const options = reactive<AccountsListSettings>(normalizeAccountsList(config.accountsList))
 
 const sortOptions = [
-  { value: 'size', display: 'Size of balance' },
-  { value: 'balance', display: 'Balance, highest first' },
-  { value: 'name', display: 'Name' },
+  { value: 'size', display: t('screens.accounts.size') },
+  { value: 'balance', display: t('screens.accounts.balance') },
+  { value: 'name', display: t('screens.accounts.name') },
 ]
 
 let saveTimer: number | null = null
@@ -160,7 +167,7 @@ const currencyOptions = computed(() => {
   }
   if (options.currency) currencies.add(options.currency)
   return [
-    { value: ALL, display: 'All currencies' },
+    { value: ALL, display: t('screens.accounts.allCurrencies') },
     ...[...currencies].sort().map((c) => ({ value: c, display: c })),
   ]
 })
@@ -200,7 +207,9 @@ const worthIn = (row: AccountRow) => {
   const to = exchangeRates.display
   if (!row.currency || row.currency === to) return undefined
   const value = convert(row.balance, row.currency, to, ratesTable())
-  return value === null ? undefined : `≈ ${formatAmount(value)} ${to} at today's rates`
+  return value === null
+    ? undefined
+    : t('screens.accounts.worth', { amount: formatAmount(value), currency: to })
 }
 
 const accountCount = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
@@ -213,26 +222,28 @@ function optionsMenu(event: MouseEvent) {
   const choice = (title: string, on: boolean, section: string, run: () => void) =>
     menu.addItem((i) => i.setTitle(title).setChecked(on).setSection(section).onClick(run))
 
-  label('Order', 'order')
+  label(t('screens.accounts.order'), 'order')
   for (const o of sortOptions)
     choice(o.display, options.sort === o.value, 'order', () =>
       update({ sort: o.value as AccountsSort })
     )
   if (currencyOptions.value.length > 2) {
-    label('Currency', 'currency')
+    label(t('screens.accounts.currency'), 'currency')
     for (const c of currencyOptions.value)
       choice(c.display, (options.currency || ALL) === c.value, 'currency', () =>
         update({ currency: c.value === ALL ? '' : c.value })
       )
   }
-  label('Show', 'show')
+  label(t('screens.accounts.show'), 'show')
   for (const type of ACCOUNT_TYPE_ORDER)
-    choice(ACCOUNT_TYPE_LABELS[type], options.types.includes(type), 'show', () => toggleType(type))
-  choice('Empty accounts', !options.hideZero, 'show', () => update({ hideZero: !options.hideZero }))
-  choice('Accounts left out of totals', options.showExcluded, 'show', () =>
+    choice(accountTypeLabel(type), options.types.includes(type), 'show', () => toggleType(type))
+  choice(t('screens.accounts.empty'), !options.hideZero, 'show', () =>
+    update({ hideZero: !options.hideZero })
+  )
+  choice(t('screens.accounts.excluded'), options.showExcluded, 'show', () =>
     update({ showExcluded: !options.showExcluded })
   )
-  choice('Group by type', options.groupByType, 'group', () =>
+  choice(t('screens.accounts.groupByType'), options.groupByType, 'group', () =>
     update({ groupByType: !options.groupByType })
   )
   menu.showAtMouseEvent(event)
@@ -243,9 +254,7 @@ function openRow(row: AccountRow) {
 }
 
 const emptyText = computed(() =>
-  accountsList.value?.accounts.size
-    ? 'No accounts match these options.'
-    : 'No accounts yet. A note with type: account appears here.'
+  accountsList.value?.accounts.size ? t('screens.accounts.noMatch') : t('screens.accounts.noneLine')
 )
 </script>
 
