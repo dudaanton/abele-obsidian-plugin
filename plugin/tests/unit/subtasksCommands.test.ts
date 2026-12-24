@@ -1,15 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeSubtaskOf, treeOf } from '@/commands/subtasks'
+import { detachFrom, makeSubtaskOf, treeOf } from '@/commands/subtasks'
+import { load } from 'js-yaml'
+import { getNoteRawFrontmatter } from '@/helpers/notesUtils'
 import { Task } from '@/entities/Task'
 import { TasksList } from '@/entities/TasksList'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { useVault } from '../helpers/testEnv'
 
-const picker = vi.hoisted(() => ({ items: [] as { id: string }[], open: vi.fn() }))
+const picker = vi.hoisted(() => ({
+  items: [] as { id: string }[],
+  open: vi.fn(),
+  pick: (_item: { id: string }) => {},
+}))
 vi.mock('@/components/nodeWork/NodeSuggestModal', () => ({
   NodeSuggestModal: class {
-    constructor(_app: unknown, items: { id: string }[]) {
+    constructor(
+      _app: unknown,
+      items: { id: string }[],
+      _title: string,
+      pick: (item: { id: string }) => void
+    ) {
       picker.items = items
+      picker.pick = pick
     }
     open = picker.open
   },
@@ -56,6 +68,43 @@ describe('subtask parent chooser', () => {
     const { tree, node } = treeOf([copy, child], [stored, child])
     expect(tree.roots).toEqual([node(copy)])
     expect(tree.children.get(node(copy))).toEqual([node(child)])
+  })
+
+  describe('of a task whose one group is written as plain text', () => {
+    const PATH = 'Tasks/Sample current.md'
+    const current = () => task('Sample current', ['[[Sample project]]'])
+    const vaultWithOneGroup = () => {
+      const app = useVault([{ path: PATH, content: "---\ngroups: '[[Sample project]]'\n---\n" }])
+      return async () => {
+        const raw = getNoteRawFrontmatter(await app.vault.read(app.vault.getFileByPath(PATH)!))
+        return (raw ? (load(raw) as { groups?: unknown } | null) : null)?.groups
+      }
+    }
+
+    it('adds the parent beside it', async () => {
+      const groups = vaultWithOneGroup()
+      const parent = task('Sample parent')
+      makeSubtaskOf(current(), [parent])
+      picker.pick({ id: parent.taskPath })
+      await vi.waitFor(async () =>
+        expect(await groups()).toEqual([
+          '[[Sample project]]',
+          '[[Tasks/Sample parent|Sample parent]]',
+        ])
+      )
+    })
+
+    it('keeps it when another parent is taken away', async () => {
+      const groups = vaultWithOneGroup()
+      await detachFrom(current(), task('Sample parent'))
+      expect(await groups()).toEqual(['[[Sample project]]'])
+    })
+
+    it('takes it away when it is the parent itself', async () => {
+      const groups = vaultWithOneGroup()
+      await detachFrom(current(), task('Sample project'))
+      expect(await groups()).toBeUndefined()
+    })
   })
 
   it('completing the last subtask also completes its parent', async () => {

@@ -36,12 +36,18 @@ export function treeOf(shown: Task[], all: Task[]) {
 
 const nameOf = (task: Task) => task.title || task.taskName
 
+/** The property as a list: a single group may be written without one, and is still a group. */
+function groupsOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value as string[]
+  return typeof value === 'string' && value.trim() ? [value] : []
+}
+
 async function editGroups(task: Task, change: (groups: string[]) => string[]) {
   const { app } = GlobalStore.getInstance()
   const file = app.vault.getAbstractFileByPath(task.taskPath)
   if (!(file instanceof TFile)) return
   await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-    const groups = Array.isArray(fm.groups) ? (fm.groups as string[]) : []
+    const groups = groupsOf(fm.groups)
     const next = change(groups)
     if (next.length) fm.groups = next
     else delete fm.groups
