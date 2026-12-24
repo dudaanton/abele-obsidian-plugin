@@ -93,3 +93,26 @@ it('puts a key into any other body, a header and a form a script made into anoth
   }))
   expect(made.body).toBe('{"k":"=a&b+c"}')
 })
+
+it('puts a key as one field into a form that a script made of another body', async () => {
+  for (const body of [
+    { format: 'json' as const, text: '{"qty":2}' },
+    { format: 'text' as const, text: 'Sample' },
+  ]) {
+    const made = await sent({ body, scripts: { before: 'Sample script' } }, async () => ({
+      request: {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'password=${abele_key:sample-key}&last=1',
+      },
+    }))
+    expect(made.body).toBe('password=a%26b%2Bc&last=1')
+  }
+})
+
+it('puts a key and a value into a body as one field when its header alone says it is a form', async () => {
+  const out = await sent({
+    headers: [{ key: 'content-type', value: 'application/x-www-form-urlencoded; charset=utf-8' }],
+    body: { format: 'text', text: 'password={{password}}&again=${abele_key:sample-key}' },
+  })
+  expect(out.body).toBe('password=a%26b%2Bc&again=a%26b%2Bc')
+})

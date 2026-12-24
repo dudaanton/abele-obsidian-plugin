@@ -160,11 +160,13 @@ const BODY_TYPE: Partial<Record<string, string>> = {
   form: FORM_TYPE,
 }
 
-/** Whether the body leaves as the form it is written as, by the type its headers give it. */
+/** Whether the body leaves as a form: by the type its headers give it, whatever it was written as
+ * before a script made it into another, or else by what it is written as. */
 export function sentAsForm(doc: RequestDoc, headers: Record<string, string>) {
-  if (doc.body?.format !== 'form') return false
   const given = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
-  return given === undefined || headers[given].toLowerCase().includes(FORM_TYPE)
+  return given === undefined
+    ? doc.body?.format === 'form'
+    : headers[given].toLowerCase().includes(FORM_TYPE)
 }
 
 export function outgoing(
