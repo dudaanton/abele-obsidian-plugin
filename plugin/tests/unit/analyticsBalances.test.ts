@@ -306,3 +306,33 @@ describe('the period that is not over yet', () => {
     expect(listed.warnings).toBeUndefined()
   })
 })
+
+describe('the days asked for', () => {
+  const asked = (value: string, table: Table) =>
+    analyzeTable(
+      steps([0, 1, 2, 3]),
+      {
+        period: 'month',
+        from: '2025-02-01',
+        to: '2025-04-30',
+        analyses: [{ type: 'correlate', with: { source: {} as never, value } }],
+      },
+      async () => table
+    )
+
+  it('counts a balance written before them and not changed since', async () => {
+    const range: AnalyzeSpec = { period: 'month', from: '2025-02-01', to: '2025-04-30' }
+    const table = balances([
+      ['2025-01-10', 'Card', 40],
+      ['2025-01-20', 'Card', 100],
+      ['2025-04-05', 'Card', 70],
+      ['2025-02-05', 'Savings', 10],
+      ['2025-03-05', 'Savings', 20],
+      ['2025-04-05', 'Savings', 60],
+    ])
+    const a = await analyzeTable(table, { ...range, analyses: ['series'] }, none)
+    expect((a.series as { value: number }[]).map((p) => p.value)).toEqual([110, 120, 130])
+    // The totals go up evenly, as the steps do; without the card they would not.
+    expect((await asked('balance', table)).correlate).toMatchObject({ n: 3, r: 1 })
+  })
+})

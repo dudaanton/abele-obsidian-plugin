@@ -75,6 +75,19 @@ function byLevel(points: Point[], ctx: Ctx): Point[][] {
   return [...byAccount.values()]
 }
 
+/**
+ * One account's last balance before the days asked for: what it still held as they began. It is
+ * no row of theirs, only what `previous` carries on until the next one.
+ */
+function openingOf(points: Point[], ctx: Ctx, from?: string): Point | null {
+  if (!from || !ctx.valueCol.level || ctx.fill !== 'previous') return null
+  if (ctx.agg === 'sum' || ctx.agg === 'count') return null
+  return points.reduce<Point | null>((last, p) => {
+    if (!p.date || p.date >= from || p.value === null) return last
+    return last && last.date > p.date ? last : p
+  }, null)
+}
+
 function seriesOf(points: Point[], ctx: Ctx, period: Period): PeriodValue[] {
   // Several balances in one group (net worth by hand, three accounts asked for at once): each
   // account's level per period, carried over its own gaps, then the accounts added up — not
@@ -119,6 +132,7 @@ function plainSeries(
       fill: ctx.fill,
       from: range.from,
       to: range.to,
+      opening: openingOf(points, ctx, range.from)?.value,
       weekStartsOnMonday: ctx.weekStartsOnMonday,
       add: exactSum(ctx),
     }

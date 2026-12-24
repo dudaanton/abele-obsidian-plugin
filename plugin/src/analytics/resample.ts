@@ -145,6 +145,8 @@ export interface ResampleOptions {
   from?: string
   to?: string
   weekStartsOnMonday?: boolean
+  /** The level before `from`, for `previous` to carry on from. */
+  opening?: number | null
   /**
    * Adds values up as given instead of with float `sum` — the analytics money path passes
    * integer units and an exact adder here.
@@ -178,16 +180,20 @@ export function resample(points: readonly DatedValue[], opts: ResampleOptions): 
     const value = opts.agg === 'sum' && opts.add ? opts.add(values) : aggregate(values, opts.agg)
     return { period, value, n: values.length }
   })
-  return fillGaps(out, opts.agg === 'count' ? 'zero' : opts.fill)
+  return fillGaps(out, opts.agg === 'count' ? 'zero' : opts.fill, opts.opening)
 }
 
 /** Fills the periods with no values (`n === 0`) the way `fill` says. */
-export function fillGaps(series: PeriodValue[], fill: Fill): PeriodValue[] {
+export function fillGaps(
+  series: PeriodValue[],
+  fill: Fill,
+  opening: number | null = null
+): PeriodValue[] {
   if (fill === 'none') return series
   if (fill === 'zero') return series.map((p) => (p.n === 0 ? { ...p, value: 0 } : p))
   const out = series.map((p) => ({ ...p }))
   if (fill === 'previous') {
-    let prev: number | null = null
+    let prev = opening
     for (const p of out) {
       if (p.n === 0) p.value = prev
       else prev = p.value
