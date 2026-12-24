@@ -58,7 +58,7 @@ import {
 } from './external/pluginSafety'
 import { tokenOffloadsOf } from './tokenOffloadCoordinator'
 import { tokenOffloadConnection } from './tokenOffloadConnection'
-import { absentOriginals } from './external/absentOriginals'
+import { absentOriginals, deletedOriginals } from './external/absentOriginals'
 import { withoutTakenOver, type LeftBehind } from './external/takeOver'
 import { OnlyOnServer, offloadedFiles } from './external/onlyOnServer'
 import { SERVER_DELETE, type ServerDeletion } from './serverDeletion'
@@ -708,7 +708,8 @@ export class TokenEngines {
             ...document.operations.flatMap((one) =>
               one.ownedArtifacts.map((artifact) => toLocal(artifact.path))
             ),
-          ]
+          ],
+          deletedOriginals(document).map((one) => ({ ...one, path: toLocal(one.path) }))
         )
       }
     })
@@ -1535,8 +1536,14 @@ export class TokenEngines {
           state,
           engineState: offloads.state,
           engineClient: offloads.client,
-          preparePlacement: (paths) =>
-            manager.prepareIncoming(record.ledgerId, paths, ordinary, (id) => this.hasLeft(id)),
+          preparePlacement: (paths, deleted) =>
+            manager.prepareIncoming(
+              record.ledgerId,
+              paths,
+              ordinary,
+              (id) => this.hasLeft(id),
+              deleted
+            ),
           takeOver: offloads.takeOver,
           exchanged: offloads.bringTaken,
           recoverPlacement: () => ordinary.recover(),

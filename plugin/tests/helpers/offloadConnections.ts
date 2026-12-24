@@ -29,6 +29,7 @@ type Op = {
   path?: string
   to_path?: string
   file_id?: string
+  base_version_id?: string
   sha?: string
   size?: number
   mtime?: number
@@ -66,6 +67,7 @@ export class SampleServer {
   readonly deletions: string[] = []
   /** Requests to end a key that were made with a key that had itself ended. */
   readonly futileRevocations: string[] = []
+  private readonly versions: (Item & { seq: number; op: string })[] = []
   private readonly receipts = new Map<string, unknown>()
   private cursor = 1
   constructor(
@@ -84,7 +86,7 @@ export class SampleServer {
     if (!old) throw new Error('No such sample file')
     this.put({ ...old, path: to }, path)
   }
-  delete(path: string): void {
+  delete(path: string): Item {
     const old = [...this.items.values()].find((one) => one.path === path)
     if (!old) throw new Error('No such sample file')
     this.items.delete(old.file_id)
@@ -96,9 +98,15 @@ export class SampleServer {
       at: new Date(0).toISOString(),
       version_id: old.version_id,
     })
+    return old
+  }
+  /** Bring a deleted file back under its own identity, where it was unless told otherwise. */
+  restore(item: Item, path = item.path): void {
+    this.put({ ...item, path })
   }
   private put(item: Omit<Item, 'version_id'>, prev: string | null = null): Item {
     const next = { ...item, version_id: crypto.randomUUID() }
+    this.versions.push({ ...next, seq: this.cursor + 1, op: prev === null ? 'modify' : 'move' })
     this.items.set(item.file_id, next)
     this.events.push({
       cursor: ++this.cursor,
@@ -175,9 +183,18 @@ export class SampleServer {
     }
     // A key reads only files that are inside its scope now, whatever it could read before.
     const file = /^\/v2\/files\/([^/]+)\//.exec(route)
-    const asked = file && this.items.get(decodeURIComponent(file[1]))
+    const fileId = file && decodeURIComponent(file[1])
+    // What was at a version stays readable after the file is deleted.
+    const past = url.searchParams.has('version_id') || route.endsWith('/history')
+    const asked =
+      file &&
+      (this.items.get(fileId!) ??
+        (past ? this.versions.findLast((one) => one.file_id === fileId) : undefined))
     if (file && (!asked || !inside(asked.path)))
-      return Response.json({ error: { code: 'not_found' } }, { status: 404 })
+      return Response.json(
+        { error: { code: 'not_found', message: 'No such file here', details: {} } },
+        { status: 404 }
+      )
     const own = [...this.tokens.values()].find((one) => one.key === key)
     if (route === '/v2/connection/delete') {
       const receipt = this.deleteScope(scope, [])
@@ -304,8 +321,20 @@ export class SampleServer {
       this.bytes.set(route.split('/')[3], new Uint8Array(body))
       return new Response(null, { status: 201 })
     }
+    if (file && route.endsWith('/history'))
+      return Response.json(
+        this.versions
+          .filter((one) => one.file_id === asked!.file_id)
+          .map(({ version_id, seq, op, path, sha, size, mtime }, index) => ({
+            ...{ version_id, no: index + 1, seq, op, path, sha, size, mtime, at: AT },
+            actor: { kind: 'key', id: 'sample', name: 'Sample key' },
+            merge: null,
+          }))
+          .reverse()
+      )
     if (route.endsWith('/content')) {
-      const item = this.items.get(decodeURIComponent(route.split('/')[3]))!
+      const version = url.searchParams.get('version_id')
+      const item = this.versions.find((one) => one.version_id === version) ?? asked!
       this.downloads.push(item.path)
       const bytes = this.bytes.get(item.sha)!
       const range = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init?.headers).get('range') ?? '')
@@ -335,6 +364,29 @@ export class SampleServer {
             mtime: op.mtime ?? 0,
           }
         const old = op.file_id ? this.items.get(op.file_id) : undefined
+        const known = this.versions.findLast((one) => one.file_id === op.file_id)
+        const refused = (code: string) => ({ status: 'rejected', code, message: 'Refused' })
+        const settled = (status: string, item: Item) => {
+          const { kind: _, ...head } = item
+          return { ...head, status, seq: this.cursor }
+        }
+        if (op.file_id && !known) return refused('not_found')
+        if (!old && known) {
+          if (op.to_path) return refused('not_found')
+          if (!op.sha) return { ...settled('applied', known), op: undefined, sha: null }
+        }
+        // Someone else changed the file since this device last heard of it.
+        const base = this.versions.find((one) => one.version_id === op.base_version_id)
+        if (old && base && old.version_id !== base.version_id) {
+          if (op.to_path) {
+            if (old.path === op.to_path) return settled('applied', old)
+            if (old.path !== base.path) return refused('path_taken')
+          } else if (!op.sha) return settled('merged', old)
+          else if (old.sha !== base.sha && (op.mtime ?? 0) <= old.mtime)
+            return settled('merged', old)
+        }
+        if (op.to_path && [...this.items.values()].some((one) => one.path === op.to_path))
+          return refused('path_taken')
         if (old && !op.sha && !op.to_path) {
           this.items.delete(old.file_id)
           this.events.push({
@@ -348,8 +400,8 @@ export class SampleServer {
           return { ...old, status: 'applied', seq: this.cursor, sha: null, kind: undefined }
         }
         const { kind: _, ...item } = this.put({
-          file_id: old?.file_id ?? crypto.randomUUID(),
-          path: op.to_path ?? op.path ?? old?.path ?? '',
+          file_id: op.file_id ?? crypto.randomUUID(),
+          path: op.to_path ?? op.path ?? (old ?? known)?.path ?? '',
           kind: 'attachment',
           sha: op.sha ?? old?.sha ?? '',
           size: op.size ?? old?.size ?? 0,
@@ -504,7 +556,7 @@ export async function offloadConnections(
         throw new Error(
           'Not running: ' + JSON.stringify(ui.activity.value[id]?.error ?? 'starting')
         )
-    })
+    }, 5000)
   return {
     app,
     get registry() {

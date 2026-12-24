@@ -488,9 +488,7 @@ it.each(['ready', 'withdrawn'] as const)(
 )
 
 describe('what another device did to an offloaded file while this one was closed', () => {
-  // BUG: the record of the deleted file still holds the path, so every exchange of its connection
-  // stops with "held representation is not ordinary content".
-  it.fails('deleted it and moved another one into its place', async () => {
+  it('deleted it and moved another one into its place', async () => {
     const s = await offloadConnections(files)
     try {
       const media = await s.add('media', 'Media')
@@ -506,8 +504,7 @@ describe('what another device did to an offloaded file while this one was closed
       await s.close()
     }
   })
-  // BUG: both news come in one answer, and the stub of the first is never taken away.
-  it.fails('edited it and then moved it', async () => {
+  it('edited it and then moved it', async () => {
     const s = await offloadConnections(files)
     try {
       const media = await s.add('media', 'Media')

@@ -49,6 +49,8 @@ import { flushHostStorage, hostStorageOf } from '../hostSyncStorage'
 import { WriteJournal } from '../writeJournal'
 import { DISCONNECT_PROOF_KEY } from './attachmentStore'
 import { installationBase, installationProofKey } from './installationProof'
+import { deletedWhileAway, deletionSettled } from './settledDeletion'
+import { WAITING_KEY, waitingFiles } from './waitingPlacements'
 import { EXTERNAL_RETIRED_KEY } from './connectionSwitch'
 import { SCOPED_CONNECTION_KEY, SCOPED_JOIN_KEY } from '../scoped/scopedJoin'
 import {
@@ -887,11 +889,15 @@ export async function recoverExternalState(
       for (const path of stubPaths(operation))
         ownedProjectionPaths.add(path.normalize('NFC').toLowerCase())
     }
+    const waiting = waitingFiles(await store.getMeta(WAITING_KEY))
     for (const file of document.files) {
       if (
         !file.lastProvenLocalBase ||
-        // A file that came back and was then deleted everywhere has no head any more.
+        // A file that came back and was then deleted everywhere has no head any more, nor has one
+        // deleted while it was away, or one whose new place another file has not left yet.
         ((file.representation !== 'hydrated' || file.pendingOperationId) &&
+          !(deletedWhileAway(file) && !file.pendingOperationId) &&
+          !waiting.has(file.fileId) &&
           !(await stage('external-proven-base', () => store.byFileId(file.fileId))))
       )
         throw new ExternalRecoveryRequired('external proven base/head is missing')
@@ -1328,6 +1334,7 @@ export async function requireExternalLifecycleSafety(
           ownedPaths.add(artifact.path.normalize('NFC').toLowerCase())
         }
       for (const file of doc.files) {
+        if (deletionSettled(file)) continue
         if (
           file.representation !== 'hydrated' ||
           file.pendingOperationId ||

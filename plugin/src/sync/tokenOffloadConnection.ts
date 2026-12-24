@@ -31,7 +31,8 @@ import { saveExternalPreview } from './external/preview'
 import type { LocalFolderPlacement } from './localFolderPlacement'
 import type { InspectionEntry } from './external/inspectionIdentity'
 import { placedExternalHost } from './placedExternalHost'
-import { absentOriginals } from './external/absentOriginals'
+import { absentOriginals, deletedOriginals } from './external/absentOriginals'
+import { deletedWhileAway, deletionSettled } from './external/settledDeletion'
 import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
 import { EXTERNAL_HELD } from './notSyncedState'
 import { takeOverOperation, type LeftBehind, type ListedFile } from './external/takeOver'
@@ -79,6 +80,7 @@ export async function tokenOffloadConnection(input: {
     inspectionRows: input.inspectionRows,
     store: state,
     verify: (id, request) => input.client().verifyExternalFile(id, request),
+    settle: (id) => settleChange(id),
   })
   let external: ExternalState | null =
     (await state.getExternalState()) === null
@@ -117,7 +119,7 @@ export async function tokenOffloadConnection(input: {
   /** A file the server renamed is found by its new name as well as by the one it left. */
   const offloaded = async (canonical: string): Promise<ExternalRecord | undefined> => {
     const files = (await external?.snapshot())?.files.filter(
-      (one) => one.representation !== 'hydrated'
+      (one) => one.representation !== 'hydrated' && !deletedWhileAway(one)
     )
     if (!files?.length) return undefined
     const known = files.find((one) => one.lastProvenLocalBase?.path === canonical)
@@ -150,7 +152,8 @@ export async function tokenOffloadConnection(input: {
     const document = external ? await external.snapshot() : null
     for (const file of document?.files ?? []) {
       if (only && !only.includes(file.fileId)) continue
-      if (file.representation === 'hydrated' || !file.lastProvenLocalBase) continue
+      if (file.representation === 'hydrated' || deletedWhileAway(file)) continue
+      if (!file.lastProvenLocalBase) continue
       try {
         const detail = await describe(file.lastProvenLocalBase.path, file)
         if (detail) manager.rememberDescription(detail)
@@ -171,7 +174,11 @@ export async function tokenOffloadConnection(input: {
         ...(document?.operations ?? []).flatMap((one) =>
           one.ownedArtifacts.map((artifact) => localArtifact(artifact.path))
         ),
-      ]
+      ],
+      (document ? deletedOriginals(document) : []).map((one) => ({
+        ...one,
+        path: toLocal(one.path),
+      }))
     )
   }
   const unbind = manager.register(ledgerId, {
@@ -286,6 +293,26 @@ export async function tokenOffloadConnection(input: {
         refreshed: (fileIds) => refresh(fileIds),
       })
     return attachments
+  }
+  /** Files whose stubs could not be put right yet, for example because one is open. */
+  const untidy = new Set<string>()
+  /** Runs inside the engine's queue, for one file: whatever goes wrong with it stays with it. */
+  const settleChange = async (id: string): Promise<void> => {
+    untidy.add(id)
+    try {
+      if (await (await openStore()).settleChange(id)) untidy.delete(id)
+    } catch (error) {
+      fence.assertReady()
+      console.debug('[abele-sync] an offloaded file is settled later', id, error)
+    }
+  }
+  /** What had to wait for another file, or for its stub to be closed. */
+  const settleLater = async (): Promise<void> => {
+    if (!external) return
+    await run(async () => {
+      await representation.retryWaiting()
+      for (const id of [...untidy]) await settleChange(id)
+    })
   }
   // Reentrant inspections during hydration already have a store; only activation
   // and effect phases need the shared scheduler, never the surrounding network work.
@@ -583,6 +610,9 @@ export async function tokenOffloadConnection(input: {
   }
   let bringing: Promise<void> | undefined
   const bringTaken = async (): Promise<void> => {
+    await settleLater().catch((error: unknown) => {
+      console.debug('[abele-sync] offloaded files are settled later', error)
+    })
     if (!returning.size) return
     bringing ??= bring()
       .catch((error: unknown) =>
@@ -646,8 +676,17 @@ export async function tokenOffloadConnection(input: {
       input.placement?.localFileSystem(representation.fileSystem()) ?? representation.fileSystem(),
       (path) => input.includes(path),
       ledgerId,
-      async (id, file) =>
-        !!input.leftBehind?.has(id) && (await state.get(file.path))?.size !== file.size
+      async (id, file) => {
+        const path = toServer(file.path)
+        if (file.deleted) {
+          // Only a file that another server holds under the same name is worth keeping there.
+          const held = await state.get(path)
+          return !held || held.fileId === file.fileId
+        }
+        const own = file.fileId ? await state.byFileId(file.fileId) : null
+        if (own) return own.path !== path
+        return !!input.leftBehind?.has(id) && (await state.get(file.path))?.size !== file.size
+      }
     ),
     state: representation.stateStore(),
     /** Settle what an earlier run left behind. Called before the first exchange, offline safe. */
@@ -670,6 +709,12 @@ export async function tokenOffloadConnection(input: {
         if (settled.held.length)
           console.debug('[abele-sync] offloaded files held for safety', settled.held.length)
       }
+      for (const id of await (await store()).unsettledChanges()) untidy.add(id)
+      await settleLater().catch((error: unknown) => {
+        fence.assertReady()
+        // Without the server, for example. The next exchange does it.
+        console.debug('[abele-sync] offloaded files are settled later', error)
+      })
       await publishHeld()
     },
     client: representation.engineClient.bind(representation),
@@ -735,7 +780,11 @@ export async function tokenOffloadConnection(input: {
       if (!external) return
       await (await store()).settleInterrupted()
       for (const file of (await external.snapshot()).files)
-        if (file.representation !== 'hydrated' && file.lastProvenLocalBase) {
+        if (
+          file.representation !== 'hydrated' &&
+          file.lastProvenLocalBase &&
+          !deletionSettled(file)
+        ) {
           const path = toLocal(file.lastProvenLocalBase.path)
           const entry = (await state.byFileId(file.fileId)) ?? (await head(path))
           await download(path, entry, undefined, true)

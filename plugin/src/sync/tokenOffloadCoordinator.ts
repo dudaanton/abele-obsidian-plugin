@@ -13,6 +13,8 @@ import type { PathCoordinator } from './pathCoordinator'
 import type { Projection } from './external/projection'
 
 export type ExternalDescription = Projection & { changed: boolean; available: boolean }
+/** A file with no original here. `deleted`: its own server has deleted it since. */
+type AbsentFile = FileInfo & { fileId?: string; deleted?: boolean }
 export type TransferProgress = { done: number; total: number }
 
 /** A transfer moved on, or anything else about a file changed. */
@@ -37,7 +39,12 @@ type Provider = {
  * content is never selected by digest alone and network work never owns a placement lease. */
 export class TokenOffloadCoordinator {
   private providers = new Map<string, Provider>()
-  private absent = new Map<string, { files: FileInfo[]; artifacts: string[] }>()
+  private absent = new Map<
+    string,
+    { files: AbsentFile[]; artifacts: string[]; deleted: AbsentFile[] }
+  >()
+  /** What a connection has news of its own about, so that no other ledger speaks for it there. */
+  private known = new Map<string, Set<string>>()
   private hydration = new Map<string, Hydrate>()
   private inflight = new Map<string, Promise<string | void>>()
   private listeners = new Set<(change: OffloadChange) => void>()
@@ -141,15 +148,16 @@ export class TokenOffloadCoordinator {
     )
   }
   /** Another ledger answers for these files now. */
-  release(id: string, files: FileInfo[]): void {
+  release(id: string, files: AbsentFile[]): void {
     const known = this.absent.get(id)
-    if (known) this.remember(id, files, known.artifacts)
+    if (known) this.remember(id, files, known.artifacts, known.deleted)
   }
   /** Pool reset drains providers first. Keep the object held by registered UI handlers. */
   clearDrainedState(): void {
     if (this.providers.size || this.inflight.size)
       throw new Error('External file access must be drained before clearing state')
     this.absent.clear()
+    this.known.clear()
     this.descriptions.clear()
     this.transfers.clear()
     this.announced.clear()
@@ -165,13 +173,21 @@ export class TokenOffloadCoordinator {
       this.changed()
     }
   }
-  remember(id: string, files: FileInfo[], artifacts: string[]): void {
+  remember(id: string, files: AbsentFile[], artifacts: string[], deleted: AbsentFile[] = []): void {
+    // A file that is offloaded again is this ledger's to speak for, whatever was heard before.
+    const were = new Set(this.absent.get(id)?.files.map((file) => file.fileId))
+    for (const { fileId } of files)
+      if (fileId && !were.has(fileId)) for (const heard of this.known.values()) heard.delete(fileId)
     const row = (file: FileInfo) =>
       [caseKey(file.path), JSON.stringify([file.path, file.size, file.mtime])] as const
     const before = new Map(this.absent.get(id)?.files.map(row)),
       after = new Map(files.map(row))
     const first = !this.absent.has(id)
-    this.absent.set(id, { files: structuredClone(files), artifacts: [...artifacts] })
+    this.absent.set(id, {
+      files: structuredClone(files),
+      artifacts: [...artifacts],
+      deleted: deleted.map((file) => ({ ...file, deleted: true })),
+    })
     const differing = [...new Set([...before.keys(), ...after.keys()])].filter(
       (key) => before.get(key) !== after.get(key)
     )
@@ -312,14 +328,24 @@ export class TokenOffloadCoordinator {
     physical?: Pick<FileSystem, 'stat'>,
     /** Whether a ledger's connection has left for good. What it holds cannot come back through
      * it, and what this connection could take over is its own by now. */
-    left?: (id: string) => boolean
+    left?: (id: string) => boolean,
+    /** Files this connection's server has just deleted. */
+    gone: readonly string[] = []
   ): Promise<void> {
+    const known = this.known.get(owner) ?? new Set<string>()
+    this.known.set(owner, known)
+    for (const id of gone) known.add(id)
+    for (const { deleted } of this.absent.values())
+      for (const file of deleted)
+        if (file.fileId && paths.some((path) => caseKey(path) === caseKey(file.path)))
+          known.add(file.fileId)
     const absent = this.absent.get(owner)?.files ?? []
     await this.prepare(
       paths.filter((path) => !absent.some((file) => caseKey(file.path) === caseKey(path))),
       undefined,
       physical,
-      left
+      left,
+      new Set(gone)
     )
   }
   /** Returns where the downloaded files are now: a rename elsewhere may have moved them. */
@@ -327,7 +353,8 @@ export class TokenOffloadCoordinator {
     paths: readonly string[],
     signal?: AbortSignal,
     physical?: Pick<FileSystem, 'stat'>,
-    left?: (id: string) => boolean
+    left?: (id: string) => boolean,
+    gone?: ReadonlySet<string>
   ): Promise<string[]> {
     const placed: string[] = []
     for (const [id, snapshot] of this.absent) {
@@ -344,6 +371,8 @@ export class TokenOffloadCoordinator {
           // Preserve that recovery evidence, but let ordinary placement handle the real file.
           // Only a physically absent original needs materializing before incoming placement.
           if (physical && (await physical.stat(file.path))) continue
+          // Nothing can bring back what the server no longer has.
+          if (file.fileId && gone?.has(file.fileId)) continue
           const key = caseKey(file.path)
           // A file the server renamed is listed under both names; one download brings it back.
           if (!this.absent.get(id)?.files.some((one) => caseKey(one.path) === key)) continue
@@ -372,7 +401,7 @@ export class TokenOffloadCoordinator {
     owner?: string,
     /** Whether a file of another ledger means nothing to this connection: its own connection has
      * left for good, and this one never had it. */
-    stale?: (id: string, file: FileInfo) => Promise<boolean>
+    stale?: (id: string, file: AbsentFile) => Promise<boolean>
   ): FileSystem {
     const virtual = () =>
       [...this.absent]
@@ -381,10 +410,19 @@ export class TokenOffloadCoordinator {
         .filter((one) => includes(one.path))
     const present = async (wanted: (file: FileInfo) => boolean) => {
       const files: FileInfo[] = []
+      const own = owner && this.known.get(owner)
       for (const [id, one] of [...this.absent])
         if (id !== owner)
-          for (const file of one.files)
-            if (includes(file.path) && wanted(file) && !(await stale?.(id, file))) files.push(file)
+          for (const file of [...one.files, ...one.deleted])
+            if (
+              includes(file.path) &&
+              wanted(file) &&
+              !(own && file.fileId && own.has(file.fileId)) &&
+              !(await stale?.(id, file))
+            ) {
+              const { size, mtime } = file
+              files.push({ path: file.path, size, mtime })
+            }
       return files
     }
     const artifact = (path: string) =>

@@ -35,6 +35,8 @@ import {
   projectionMime,
 } from './projection'
 import { ExternalRecoveryRequired } from './recovery'
+import { deletedWhileAway, deletionSettled } from './settledDeletion'
+import { WAITING_KEY, waitingChanges } from './waitingPlacements'
 import { stagingDirectory } from '../stagingDirectory'
 import { SyncTaskBudget, yieldSyncTask } from '../syncTaskBudget'
 import {
@@ -88,6 +90,9 @@ export interface RepresentationOptions {
     bytes: Uint8Array,
     operationId: string
   ): Promise<'written' | 'cleanup-pending'>
+  /** Finish on this device what an accepted change of a file asks for: its stub follows it, or
+   * goes away with it. Called inside the sync's own serialized job, after the change is durable. */
+  settle?(fileId: string): Promise<void>
 }
 export type RepresentationDecision =
   | { kind: 'ordinary' }
@@ -99,6 +104,17 @@ export type RepresentationDecision =
       dirty: boolean
       base?: ExternalRecord['lastProvenLocalBase']
     }
+/** Another file holds the place the server gave to this one. */
+class PlacementCollision extends ExternalRecoveryRequired {
+  constructor() {
+    super('external rename placement collision')
+  }
+}
+/** Ordinary sync met a path that is not ordinary content. The engine treats this code as trouble
+ * with one file: it waits and is tried again while the others go on. */
+class HeldPath extends ExternalRecoveryRequired {
+  readonly code = 'EBUSY'
+}
 const key = caseKey
 export const unexpectedKey = (id: string) => 'external-unexpected-original-v1:' + id
 const terminal = new Set([
@@ -240,10 +256,9 @@ export class ExternalRepresentation {
       const entry = await this.options.ledger.byFileId(file.fileId)
       if (entry) this.entries.set(file.fileId, entry)
       else this.entries.delete(file.fileId)
-      // Settling an interrupted download withdraws its saved dirty evidence with the same commit.
+      // Settling a file withdraws its saved dirty evidence with the same commit.
       if (
         this.unexpected.has(file.fileId) &&
-        !this.managed(file) &&
         (await this.options.ledger.getMeta(unexpectedKey(file.fileId))) === null
       )
         this.unexpected.delete(file.fileId)
@@ -435,8 +450,25 @@ export class ExternalRepresentation {
       file.blockingReason !== null
     )
   }
+  /** Only on the server, with no local bytes left to account for. */
+  private away(file: ExternalRecord): boolean {
+    return (
+      file.representation === 'remote-only' &&
+      !this.unexpected.has(file.fileId) &&
+      !this.document.operations.some(
+        (op) =>
+          op.expected?.fileId === file.fileId &&
+          ['eviction', 'hydration'].includes(op.kind) &&
+          !['complete', 'remote-only', 'hydrated'].includes(op.phase)
+      )
+    )
+  }
   private original(file: ExternalRecord, path: string): boolean {
     const entry = this.entries.get(file.fileId)
+    // Where the file was offloaded is its place only while the server keeps it there. After a
+    // move or a deletion another file may take that name.
+    if (this.away(file))
+      return [entry?.path, entry?.wirePath].some((own) => own && key(own) === key(path))
     return [
       entry?.path,
       entry?.wirePath,
@@ -727,16 +759,14 @@ export class ExternalRepresentation {
             if (
               (await this.classify(path, undefined, undefined, 'stage-commit')).kind !== 'ordinary'
             )
-              throw new ExternalRecoveryRequired(
-                'held representation cannot be mutated by ordinary sync'
-              )
+              throw new HeldPath('held representation cannot be mutated by ordinary sync')
             const stat = await fs.stat(stage.id)
             if (stat && stat.size <= MAX_PROJECTION_BYTES && fs.openRead) {
               const source = await fs.openRead(stage.id)
               try {
                 const bytes = await source.read(0, source.size, signal)
                 if ((await this.classify(path, undefined, bytes)).kind !== 'ordinary')
-                  throw new ExternalRecoveryRequired('projection bytes cannot be ordinary content')
+                  throw new HeldPath('projection bytes cannot be ordinary content')
               } finally {
                 await source.close()
               }
@@ -866,7 +896,7 @@ export class ExternalRepresentation {
             if (
               (await self.classify(path, undefined, undefined, String(method))).kind !== 'ordinary'
             )
-              throw new ExternalRecoveryRequired('held representation is not ordinary content')
+              throw new HeldPath('held representation is not ordinary content')
             return Reflect.get(target, method).call(target, path, ...args)
           }
         if (method === 'beginAtomicWrite' && fs.beginAtomicWrite)
@@ -876,9 +906,7 @@ export class ExternalRepresentation {
               (await self.classify(path, undefined, undefined, 'beginAtomicWrite')).kind !==
               'ordinary'
             )
-              throw new ExternalRecoveryRequired(
-                'held representation cannot be mutated by ordinary sync'
-              )
+              throw new HeldPath('held representation cannot be mutated by ordinary sync')
             const stage = await fs.beginAtomicWrite(...args)
             return self.guardStage(stage, path, fs)
           }
@@ -893,7 +921,7 @@ export class ExternalRepresentation {
           return async (path: string) => {
             const bytes = await fs.read(path)
             if ((await self.classify(path, undefined, bytes)).kind !== 'ordinary')
-              throw new ExternalRecoveryRequired('held representation is not ordinary content')
+              throw new HeldPath('held representation is not ordinary content')
             return bytes
           }
         if (['writeAtomic', 'move', 'remove'].includes(String(method)))
@@ -904,15 +932,13 @@ export class ExternalRepresentation {
                 (await self.classify(path, undefined, undefined, String(method))).kind !==
                 'ordinary'
               )
-                throw new ExternalRecoveryRequired(
-                  'held representation cannot be mutated by ordinary sync'
-                )
+                throw new HeldPath('held representation cannot be mutated by ordinary sync')
             if (
               method === 'writeAtomic' &&
               (await self.classify(args[0] as string, undefined, args[1] as Uint8Array)).kind !==
                 'ordinary'
             )
-              throw new ExternalRecoveryRequired('projection bytes cannot be ordinary content')
+              throw new HeldPath('projection bytes cannot be ordinary content')
             return Reflect.get(target, method).apply(target, args)
           }
         const value = Reflect.get(target, method)
@@ -1060,11 +1086,12 @@ export class ExternalRepresentation {
       get(target, method) {
         if (method === 'changes')
           return async (...args: Parameters<EngineClient['changes']>) => {
+            await self.retryWaiting()
             let since = args[0]
             for (;;) {
               const page = await client.changes(since, args[1]),
                 items: ChangeItem[] = []
-              for (const item of page.items) if (!(await self.accept(item))) items.push(item)
+              for (const item of page.items) if (!(await self.receive(item))) items.push(item)
               self.owned()
               if (items.length || !page.items.length || page.next_since >= page.head_seq)
                 return { ...page, items }
@@ -1077,12 +1104,13 @@ export class ExternalRepresentation {
           }
         if (method === 'manifest')
           return async (...args: Parameters<EngineClient['manifest']>) => {
+            await self.retryWaiting()
             const page = await client.manifest(...args),
               items = [],
               handled = [...((page as HandledManifestPage)[HANDLED_MANIFEST_FILES] ?? [])]
             for (const item of page.items) {
               if (
-                !(await self.accept({
+                !(await self.receive({
                   ...item,
                   op: 'create',
                   prev_path: null,
@@ -1155,25 +1183,103 @@ export class ExternalRepresentation {
       return 'ineligible'
     return this.options.excluded?.(path, size) ? 'excluded' : null
   }
+  /** One file whose place is taken never stops the page: its news waits, durably, until the
+   * other file has left. Meanwhile it gives up the place the server says it is not at. */
+  private async receive(change: ChangeItem): Promise<boolean> {
+    let accepted: boolean
+    try {
+      accepted = await this.accept(change)
+    } catch (error) {
+      if (!(error instanceof PlacementCollision)) throw error
+      const row = await this.options.ledger.byFileId(change.file_id)
+      await this.saveWaiting(
+        change.file_id,
+        change,
+        row && key(row.path) !== key(change.path) ? row.path : undefined
+      )
+      console.debug('[abele-sync] an offloaded file waits for its new place', change.file_id)
+      return true
+    }
+    if (accepted) await this.saveWaiting(change.file_id, null)
+    return accepted
+  }
+  private async saveWaiting(id: string, change: ChangeItem | null, freed?: string) {
+    const saved = waitingChanges(await this.options.ledger.getMeta(WAITING_KEY))
+    const known = saved.find((one) => one.file_id === id)
+    if (change === null ? !known : JSON.stringify(known) === JSON.stringify(change) && !freed)
+      return
+    const next = saved.filter((one) => one.file_id !== id)
+    if (change) next.push(change)
+    this.owned()
+    await this.options.state.commit({
+      expectedRevision: this.document.revision,
+      ledger: {
+        ...(freed ? { deletePaths: [freed] } : {}),
+        metadata: [{ key: WAITING_KEY, value: next.length ? JSON.stringify(next) : null }],
+      },
+    })
+    this.document = await this.options.state.snapshot()
+    if (freed) this.entries.delete(id)
+  }
+  /** Take in what waited for a place. Runs inside the engine's queue. */
+  async retryWaiting(): Promise<void> {
+    if (!this.options.state) return
+    for (const change of waitingChanges(await this.options.ledger.getMeta(WAITING_KEY)))
+      if (!(await this.receive(change))) await this.saveWaiting(change.file_id, null)
+  }
   /** Persist required work BEFORE returning a page that core may checkpoint. No client blob
    * read and no filesystem effect precedes the durable job. All token heads use one ledger. */
   async accept(change: ChangeItem): Promise<boolean> {
     this.owned()
     const file = this.file(change.file_id)
     if (!file || !this.managed(file)) return false
-    const entry = this.entries.get(file.fileId)
-    if (!entry || !file.lastProvenLocalBase)
+    if (!file.lastProvenLocalBase)
       throw new ExternalRecoveryRequired('managed file has no proven base/head')
+    const held = this.entries.get(file.fileId)
+    // Its deletion is complete here, and its old place may be another file's by now.
+    if (!held && change.op === 'delete' && deletedWhileAway(file) && !file.pendingOperationId)
+      return true
+    // After an interruption older news may be told again, or a wait may end. It must not bring a
+    // deleted file back: its record would claim a place that is another file's by now.
+    if (deletedWhileAway(file) && change.op !== 'delete') {
+      if (await this.gone(change)) return true
+      // Brought back, and another connection has it here already: it is an ordinary file again.
+      if (deletionSettled(file) && !held && (await this.options.fs.stat(change.path))) {
+        await this.options.state.commit({
+          expectedRevision: this.document.revision,
+          files: [
+            {
+              expectedRevision: file.localRevision,
+              next: {
+                ...file,
+                localRevision: file.localRevision + 1,
+                representation: 'hydrated',
+                availability: 'active',
+                blockingReason: null,
+              },
+            },
+          ],
+        })
+        this.document = await this.options.state.snapshot()
+        return false
+      }
+    }
+    // A file without a place in the ledger was deleted, or waits for one. It starts from its base.
+    const { path: basePath, ...base } = file.lastProvenLocalBase
+    const entry = held ?? { ...base, path: basePath, wirePath: basePath }
     // Accepting server metadata is not permission to replace another local identity's
     // placement (including tombstones with unresolved sidecars). Keep the event replayable.
+    let taken = false
     {
       for await (const placed of this.options.ledger.all())
         if (
           placed.fileId !== file.fileId &&
           [placed.path, placed.wirePath].some((path) => key(path) === key(change.path))
         )
-          throw new ExternalRecoveryRequired('external rename placement collision')
+          taken = true
     }
+    // A deletion places nothing.
+    if (taken && change.op !== 'delete') throw new PlacementCollision()
     const desired = change.op === 'delete' ? 'deleted' : 'active'
     const expected = {
       fileId: file.fileId,
@@ -1277,7 +1383,8 @@ export class ExternalRepresentation {
         : collision
           ? 'collision'
           : this.eligibility(change.path, change.kind, expected.size)
-    await this.classify(file.lastProvenLocalBase.path)
+    for (const path of new Set([file.lastProvenLocalBase.path, ...(held ? [held.path] : [])]))
+      await this.classify(path)
     const next = {
       ...file,
       localRevision: file.localRevision + 1,
@@ -1295,10 +1402,33 @@ export class ExternalRepresentation {
       size: expected.size,
       mtime: change.mtime ?? entry.mtime,
     }
-    await this.commit(next, operation, { putEntries: [updated] })
-    this.entries.set(file.fileId, updated)
+    const placed = !taken && (change.op !== 'delete' || !!held)
+    await this.commit(next, operation, placed ? { putEntries: [updated] } : {})
+    if (placed) this.entries.set(file.fileId, updated)
     if (!blocked) await this.process(operation.operationId, change.mtime ?? entry.mtime)
+    await this.options.settle?.(file.fileId)
     return true
+  }
+  /** Whether the server has nothing under this identity any more. Trouble with asking is not an
+   * answer, and stops the page like any other lost request. */
+  private async gone(change: ChangeItem): Promise<boolean> {
+    if (!change.sha || change.size === null) return false
+    try {
+      await this.options.verify(change.file_id, {
+        version_id: change.version_id,
+        path: change.path,
+        sha: change.sha,
+        size: change.size,
+      })
+      return false
+    } catch (error) {
+      const { code } = error as { code?: string }
+      if (code === 'not_found') return true
+      if (code === 'offline') throw error
+      return false
+    } finally {
+      this.owned()
+    }
   }
   async detach(id: string): Promise<boolean> {
     const file = this.file(id),

@@ -113,7 +113,8 @@ export interface TokenEngineOptions {
   paths?: ExecutablePaths
   ownSettingsPath?: string
   applied?(change: import('@abele/sync-sdk/core').AppliedChange): void
-  preparePlacement?(paths: readonly string[]): Promise<void>
+  /** `deleted`: files the server has just deleted, which nothing can bring back. */
+  preparePlacement?(paths: readonly string[], deleted?: readonly string[]): Promise<void>
   /** Files an earlier connection left only on the server, where the server's answer names them. */
   takeOver?(
     listed: ReadonlyMap<string, ListedFile | null>,
@@ -777,8 +778,11 @@ export class TokenEngineRuntime
       options.fs = this.placement.fileSystem(options.fs)
       const prepare = options.preparePlacement?.bind(options)
       if (prepare)
-        options.preparePlacement = (paths) =>
-          prepare(paths.map((path) => this.placement.toLocal(path)))
+        options.preparePlacement = (paths, deleted) =>
+          prepare(
+            paths.map((path) => this.placement.toLocal(path)),
+            deleted
+          )
     }
     if (options.scopePlacement && this.token.scope.kind !== 'folder') {
       this.placement = new LocalFolderPlacement(
@@ -788,8 +792,11 @@ export class TokenEngineRuntime
       options.fs = this.placement.fileSystem(options.fs)
       const prepare = options.preparePlacement?.bind(options)
       if (prepare)
-        options.preparePlacement = (paths) =>
-          prepare(paths.map((path) => this.placement.toLocal(path)))
+        options.preparePlacement = (paths, deleted) =>
+          prepare(
+            paths.map((path) => this.placement.toLocal(path)),
+            deleted
+          )
     }
     options.fs = engineRemovalFileSystem(options.fs)
     // Watch reports and ledger entries use server paths, so scheduling must read
@@ -1120,7 +1127,13 @@ export class TokenEngineRuntime
                 event.type === 'content' && event.item.kind === 'directory' ? [event.item.path] : []
               )
             )
-            if (incomingPaths.length) await options.preparePlacement?.(incomingPaths)
+            if (incomingPaths.length) {
+              const live = new Map(page.items.map((one) => [one.file_id, one.type === 'content']))
+              await options.preparePlacement?.(
+                incomingPaths,
+                [...live].flatMap(([id, exists]) => (exists ? [] : [id]))
+              )
+            }
             const items: V2Change[] = []
             for (const event of page.items) {
               if (event.type !== 'content')

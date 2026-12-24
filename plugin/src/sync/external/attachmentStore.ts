@@ -16,7 +16,9 @@ import type { ExternalSerialization } from './coordination'
 import { installationBase, installationProofKey } from './installationProof'
 import { FolderScopeError } from '../scopedFileSystem'
 import { unexpectedKey } from './representation'
-import type { ExternalFileEffects } from './filesystem'
+import { deletedWhileAway, deletionSettled } from './settledDeletion'
+import { caseKey } from '@abele/sync-sdk/protocol'
+import type { ExternalFileEffects, ExternalEffectPhase } from './filesystem'
 
 export type AttachmentReason =
   | 'offline'
@@ -211,7 +213,8 @@ export class AttachmentStore {
     op?: ExternalOperation,
     request?: string,
     installation?: string,
-    metadata: { key: string; value: string | null }[] = []
+    metadata: { key: string; value: string | null }[] = [],
+    deletePaths?: string[]
   ): Promise<void> {
     this.owned()
     const doc = await this.document()
@@ -222,9 +225,10 @@ export class AttachmentStore {
         expectedRevision: doc.revision,
         files: [{ expectedRevision: prior?.localRevision ?? null, next: file }],
         ...(op ? { operations: [{ expectedRevision: previous?.revision ?? null, next: op }] } : {}),
-        ...((request && op) || installation || metadata.length
+        ...((request && op) || installation || metadata.length || deletePaths
           ? {
               ledger: {
+                ...(deletePaths ? { deletePaths } : {}),
                 metadata: [
                   ...metadata,
                   ...(request && op ? [{ key: requestKey(op.operationId), value: request }] : []),
@@ -1431,9 +1435,9 @@ export class AttachmentStore {
     )
       return 'held'
     const host = this.options.host
-    // An original that appeared beside the stub holds the file for as long as it is there.
-    for (const path of [op.expected?.path, file.lastProvenLocalBase?.path])
-      if (path && (await host.exists(path))) return 'held'
+    // An original that appeared beside the stub holds the file for as long as it is there. The
+    // place the file was moved away from is not its own any more, whatever is there now.
+    if (op.expected && (await host.exists(op.expected.path))) return 'held'
     // Earlier versions named this copy where the connection may not write, so it never existed.
     const staged = (path: string) =>
       host.exists(path).catch((error: unknown) => {
@@ -1443,7 +1447,8 @@ export class AttachmentStore {
     for (const artifact of op.ownedArtifacts)
       if (await staged(artifact.path)) {
         if (!this.options.preservePrivateArtifacts) return 'held'
-        await this.options.preservePrivateArtifacts([artifact.path])
+        // Bytes that match are a stub nobody has to look at.
+        await this.options.preservePrivateArtifacts([artifact.path], [artifact])
       }
     const written =
       !!op.targetPath &&
@@ -1466,6 +1471,250 @@ export class AttachmentStore {
       [{ key: unexpectedKey(file.fileId), value: null }]
     )
     return 'settled'
+  }
+  /** Finish what the server's news about a file asks for here. Its stub follows it to its new
+   * place and leaves the old one; for a deleted file the stub goes away and its path is free.
+   * Runs inside the exclusive queue and may be repeated: every step starts from what is there.
+   * False when something could not be done now, for example while the stub is open. */
+  async settleChange(id: string): Promise<boolean> {
+    const find = async () => {
+      const document = await this.document()
+      return { document, file: document.files.find((one) => one.fileId === id) }
+    }
+    const first = await find()
+    if (
+      !first.file ||
+      first.document.operations.some(
+        (op) =>
+          op.expected?.fileId === id &&
+          ['eviction', 'hydration'].includes(op.kind) &&
+          !SETTLED.includes(op.phase)
+      )
+    )
+      return true
+    let done = true
+    if (deletedWhileAway(first.file)) done = await this.finishDeletion(first.file)
+    else if (first.file.representation === 'remote-only') {
+      const op = first.document.operations.find(
+        (one) => one.operationId === first.file.pendingOperationId
+      )
+      if (op) done = (await this.settleProjection(first.file, op)) === 'settled'
+      const { file } = await find()
+      if (!file.pendingOperationId && file.availability === 'active')
+        done = (await this.placeStub(file)) && done
+    }
+    return (await this.retireOldStubs(id)) && done
+  }
+  private async finishDeletion(file: ExternalRecord): Promise<boolean> {
+    const entry = await this.head(file.fileId)
+    const clear = await this.retireStub(file, file.projectionPath, file.projectionSha)
+    if (deletionSettled(file) && !entry) return true
+    const document = await this.document()
+    const op = document.operations.find((one) => one.operationId === file.pendingOperationId)
+    if (!file.pendingOperationId && !entry && !clear) return false
+    await this.commit(
+      {
+        ...file,
+        localRevision: file.localRevision + 1,
+        pendingOperationId: null,
+        blockingReason: null,
+        ...(clear ? { projectionPath: null, projectionSha: null } : {}),
+      },
+      op && { ...op, revision: op.revision + 1, phase: 'complete', cleanupReason: null },
+      undefined,
+      undefined,
+      [{ key: unexpectedKey(file.fileId), value: null }],
+      entry ? [entry.path] : undefined
+    )
+    return clear
+  }
+  /** Every stub was written by an operation that still knows its place and its bytes. */
+  private async retireOldStubs(id: string): Promise<boolean> {
+    const document = await this.document()
+    const file = document.files.find((one) => one.fileId === id)
+    const current = file?.projectionPath && caseKey(file.projectionPath)
+    let done = true
+    for (const op of document.operations)
+      if (
+        file &&
+        op.expected?.fileId === id &&
+        ['eviction', 'detach', ...PROJECTION].includes(op.kind) &&
+        op.targetPath &&
+        op.projectionDigest &&
+        caseKey(op.targetPath) !== current &&
+        // One that somebody edited is their content by now, and one of another file is not ours.
+        !(await this.retireStub(file, op.targetPath, op.projectionDigest, true))
+      )
+        done = false
+    return done
+  }
+  /** Take a stub off its place, keeping its bytes. True when it is not there any more. */
+  private async retireStub(
+    file: ExternalRecord,
+    path: string | null,
+    sha: string | null,
+    passOver = false
+  ): Promise<boolean> {
+    if (!path) return true
+    try {
+      if (!(await this.options.host.exists(path))) return true
+      const bytes = await this.options.host.read(path)
+      if (!sha || (await sha256(bytes)) !== sha) return passOver
+      const document = await this.document()
+      const own = document.operations.filter((op) => op.expected?.fileId === file.fileId)
+      const op =
+        own.find((one) => one.targetPath === path && one.projectionDigest === sha) ?? own.at(-1)
+      if (!op) return false
+      const { operationId } = op
+      const artifact = { operationId, path, sha, size: bytes.length, role: 'projection' as const }
+      const kept = {
+        ...artifact,
+        path: this.stagingPath(path, operationId).replace(/\.incoming$/, '.projection'),
+        role: 'retained' as const,
+      }
+      // Whose bytes these are is recorded before they move.
+      if (!op.ownedArtifacts.some((one) => one.path === kept.path)) {
+        try {
+          await this.options.state.commit({
+            expectedRevision: document.revision,
+            operations: [
+              {
+                expectedRevision: op.revision,
+                next: {
+                  ...op,
+                  revision: op.revision + 1,
+                  ownedArtifacts: [...op.ownedArtifacts, kept],
+                },
+              },
+            ],
+          })
+        } catch (error) {
+          this.stopped = true
+          throw error
+        }
+        await this.options.refreshed?.([file.fileId])
+      }
+      const result = await this.inside(
+        { operationId, fileId: file.fileId, paths: [path, kept.path] },
+        'retire-projection',
+        (effects) => effects.retire(artifact, kept)
+      )
+      return result.status === 'retired'
+    } catch (error) {
+      this.owned()
+      console.debug('[abele-sync] an old stub stays for now', file.fileId, error)
+      return false
+    }
+  }
+  /** Give a file that is only on the server a stub where the server has it now. */
+  private async placeStub(file: ExternalRecord): Promise<boolean> {
+    const { host } = this.options
+    const head = await this.head(file.fileId)
+    if (!head || this.eligible(head.path, head.size)) return true
+    try {
+      const target = projectionPath(head.path)
+      if (file.projectionPath && caseKey(file.projectionPath) === caseKey(target)) return true
+      if (await host.exists(target)) return false
+      const document = await this.document()
+      const bytes = serializeProjection({
+        format: 'abele.external',
+        schema: 1,
+        vaultId: this.options.binding.vaultId,
+        fileId: file.fileId,
+        path: head.wirePath,
+        observedVersionId: head.versionId,
+        sha256: head.sha,
+        size: head.size,
+        mime: projectionMime(head.wirePath),
+        mtime: head.mtime,
+      })
+      const operationId = crypto.randomUUID()
+      const digest = await sha256(bytes)
+      const artifact = {
+        operationId,
+        path: this.stagingPath(head.path, operationId),
+        sha: digest,
+        size: bytes.length,
+        role: 'projection' as const,
+      }
+      const { fileId, versionId, sha, size } = head
+      const op: ExternalOperation = {
+        schema: 1,
+        operationId,
+        kind: 'projection-move',
+        phase: 'projection-intent',
+        revision: 0,
+        connectionGeneration: document.binding.generation,
+        expected: { fileId, versionId, path: head.wirePath, sha, size },
+        sourcePath: file.projectionPath,
+        targetPath: target,
+        previousRepresentation: file.representation,
+        localBase: file.lastProvenLocalBase,
+        desiredRepresentation: file.representation,
+        desiredAvailability: 'active',
+        projectionDigest: digest,
+        ownedArtifacts: [artifact],
+        unresolvedOutcome: null,
+        cleanupReason: null,
+      }
+      const pending = {
+        ...file,
+        localRevision: file.localRevision + 1,
+        pendingOperationId: operationId,
+      }
+      await this.commit(pending, op)
+      const request = { operationId, fileId, paths: [target, artifact.path] }
+      const installed = await this.inside(request, ['stage', 'install'], async (effects) => {
+        const staged = await effects.stage(artifact, bytes)
+        return staged.status === 'staged' ? effects.install(artifact, target) : staged
+      }).catch((error: unknown) => {
+        this.owned()
+        console.debug('[abele-sync] a stub is not placed yet', fileId, error)
+        return null
+      })
+      // What is on disk decides, whether or not the writer could say so.
+      await this.settleProjection(pending, op)
+      return installed?.status === 'installed'
+    } catch (error) {
+      this.owned()
+      console.debug('[abele-sync] a stub is not placed yet', file.fileId, error)
+      return false
+    }
+  }
+  /** Effects of work that already owns the exclusive queue. */
+  private inside<T>(
+    request: { operationId: string; fileId: string; paths: string[] },
+    allowed: ExternalEffectPhase | ExternalEffectPhase[],
+    work: (effects: ExternalFileEffects) => Promise<T>
+  ): Promise<T> {
+    return this.options.host.run(
+      { run: (inner) => inner() },
+      {
+        ...request,
+        assertIntent: (phase) => {
+          this.owned()
+          if (![allowed].flat().includes(phase))
+            throw new ExternalFilePortError('recovery-required')
+        },
+      },
+      work
+    )
+  }
+  /** After a start, the files whose stubs may not be where they belong. */
+  async unsettledChanges(): Promise<string[]> {
+    const { files, operations } = await this.document()
+    const moved = new Set(
+      operations.filter((op) => op.kind === 'projection-move').map((op) => op.expected?.fileId)
+    )
+    return files
+      .filter(
+        (file) =>
+          moved.has(file.fileId) ||
+          (file.representation === 'remote-only' &&
+            !deletionSettled(file) &&
+            (deletedWhileAway(file) || !!file.pendingOperationId || !file.projectionPath))
+      )
+      .map((file) => file.fileId)
   }
   /** The connection stays: a departure prepared earlier no longer describes its files. */
   async withdrawDisconnect(): Promise<void> {
@@ -1501,6 +1750,7 @@ export class AttachmentStore {
     const blockers: string[] = []
     let requiredBytes = 0
     for (const file of doc.files) {
+      if (deletionSettled(file)) continue
       if (file.representation !== 'hydrated') {
         requiredBytes += file.lastProvenLocalBase?.size ?? 0
         blockers.push(file.fileId + ':materialization-required')
@@ -1597,7 +1847,7 @@ export class AttachmentStore {
     // that queue; every installation revalidates the version and connection on entry.
     for (const file of (await this.document()).files) {
       if (opts.signal?.aborted) return this.result('disconnect-incomplete')
-      if (file.representation === 'hydrated') continue
+      if (file.representation === 'hydrated' || deletionSettled(file)) continue
       if (file.availability !== 'active') return this.result('unavailable')
       const head = await this.head(file.fileId)
       if (!head) return this.result('unavailable')

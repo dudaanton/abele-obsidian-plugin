@@ -4340,6 +4340,16 @@ projection job and advances the ordinary head in the same IndexedDB phase commit
 cursor progression. Scoped heads remain in scoped state; its checkpoint advances only after
 the job and head have persisted. A restart can hold or resume the recorded job without
 receiving that event again. An unexpected original retains its earlier proven local base.
+
+An offloaded file follows what other devices do with it. After a move its stub is placed beside the
+new path and the old stub leaves its place, unless somebody edited it. After a deletion the stub
+goes away, the ordinary head is removed and the path is free for another file; the record stays,
+`remote-only` and `deleted`, without a stub. If the file is restored under the same identity it is
+offloaded again, or it is an ordinary file when another connection has it on the device already.
+Stubs that leave their place are kept with the connection's private recovery copies. When the new
+place of an offloaded file is still taken by another file, that one change waits in the ledger
+metadata `external-waiting-v1`, a JSON list of server changes, and is tried again with every
+exchange while other files go on.
 An occupied/changed projection stays in `cleanup-pending`; it is never treated as a create,
 rename, upload or deletion of the original. Saved representations and operation artifacts
 stay device-local, never in settings, transfer data or projection JSON. Effect guards recheck runtime ownership, durable descriptor and credential/

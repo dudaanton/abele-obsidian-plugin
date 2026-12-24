@@ -1,5 +1,6 @@
 import { t } from '@/i18n'
 import type { ExternalDocument } from './records'
+import { deletionSettled } from './settledDeletion'
 
 export type OffloadedFile = { fileId: string; path: string }
 
@@ -16,6 +17,9 @@ export class OnlyOnServer extends Error {
 /** Files without a proven original on this device, unfinished work included. */
 export function offloadedFiles(document: ExternalDocument): OffloadedFile[] {
   return document.files
-    .filter((file) => file.representation !== 'hydrated' || !!file.pendingOperationId)
+    .filter(
+      (file) =>
+        (file.representation !== 'hydrated' || !!file.pendingOperationId) && !deletionSettled(file)
+    )
     .map((file) => ({ fileId: file.fileId, path: file.lastProvenLocalBase?.path ?? file.fileId }))
 }
