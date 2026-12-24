@@ -59,6 +59,8 @@ export function mobiEncryption(data: Uint8Array): number {
 export function cleanSections(book: FoliateBook): () => void {
   const urls = new Map<number, string>()
   book.sections.forEach((section, index) => {
+    // A part with no page of its own — a Kindle book's shell with nothing in it — has none to clean.
+    if (!section.load) return
     const load = section.load.bind(section)
     section.load = async () => {
       const cached = urls.get(index)

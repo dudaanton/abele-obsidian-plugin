@@ -65,4 +65,21 @@ describe('a Kindle book', () => {
       'image/svg+xml',
     ])
   })
+
+  it('opens when one of its parts is a shell with nothing in it', async () => {
+    const data = buildKf8({
+      parts: [
+        { skeleton: page(''), fragment: undefined },
+        { skeleton: page(), fragment: '<p>After the empty one.</p>' },
+      ],
+    })
+    const { book } = await openOtherFormat('mobi', 'book.azw3', data)
+    expect(book.sections[0].linear).toBe('no')
+    expect(await textOf(book, 1)).toContain('After the empty one.')
+  })
+})
+
+it('a section without a page is left as it is by the cleaning', () => {
+  const book = { sections: [{ linear: 'no' }] } as unknown as FoliateBook
+  expect(() => cleanSections(book)).not.toThrow()
 })
