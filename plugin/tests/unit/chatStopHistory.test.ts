@@ -723,5 +723,6 @@ it.each(['reported', 'thrown'])(
       'assistant',
       'user',
     ])
+    expect(sent.find((m) => m.role === 'assistant')?.content).toBe('Partial answer')
   }
 )

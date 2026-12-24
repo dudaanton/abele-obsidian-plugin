@@ -609,12 +609,12 @@ export class OpenAIClient {
       }
 
       if (msg.role === 'assistant') {
-        // Only an empty stopped answer needs a placeholder. Streamed words remain history.
+        // Only an empty cut-off answer needs a placeholder. Streamed words remain history.
         if (
-          (msg.stopReason === 'error' ||
-            (msg.stopReason === 'aborted' &&
-              !msg.content.some((block) => block.type === 'text' && block.text.trim()))) &&
-          !msg.content.some((block) => block.type === 'toolCall')
+          (msg.stopReason === 'error' || msg.stopReason === 'aborted') &&
+          !msg.content.some(
+            (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim())
+          )
         ) {
           result.push({ role: 'assistant', content: '[Response interrupted]' })
           continue
