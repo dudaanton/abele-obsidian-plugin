@@ -39,6 +39,8 @@ export interface CanvasDocumentState {
   error: string | null
   recovery?: CanvasRecovery
 }
+const within = (path: string, folder: string): boolean =>
+  path === folder || path.startsWith(`${folder}/`)
 type Loader = () => Promise<GraphSnapshot>
 type Listener = (document: CanvasDocument) => void
 export interface CanvasDocumentLease {
@@ -53,13 +55,19 @@ export class CanvasDocument {
   private humanDraftPath: string | null = null
   private referenceRenames: CanvasReferenceRename[] = []
   private referenceRewriteSafe = true
+  /** Renames no longer waited for: the host may still rewrite their links, however late. */
+  private expiredRenames: CanvasReferenceRename[] = []
   get referencesPending(): boolean {
     return this.referenceRenames.length > 0
   }
   renameReference(before: string, after: string): void {
     if (
       !this.session.referencesPath(before, false, this.file.path, after) &&
-      !this.referencesPending
+      !this.referencesPending &&
+      // The canvas still holds the path from before an earlier move; this one moves it on.
+      !this.expiredRenames.some(
+        (earlier) => within(earlier.after, before) || within(before, earlier.after)
+      )
     )
       return
     this.referenceRewriteSafe &&= !this.session.referencesPath(before, true, this.file.path, after)
@@ -72,6 +80,7 @@ export class CanvasDocument {
   /** The host left the links as they are (none needed it, or it was declined): editing goes on. */
   keepReferences(): void {
     if (!this.referencesPending) return
+    if (this.referenceRewriteSafe) this.expiredRenames.push(...this.referenceRenames)
     this.referenceRenames = []
     this.referenceRewriteSafe = true
     this.notify()
@@ -252,15 +261,39 @@ export class CanvasDocument {
       }
       // The host has not rewritten source yet. Do not unblock a write of the old paths.
       if (snapshot.revision === this.session.committed.revision) return
+      if (this.reconcileLate(snapshot)) return
       this.referenceRenames = []
       this.referenceRewriteSafe = true
-    }
+    } else if (
+      snapshot.revision !== this.session.committed.revision &&
+      this.reconcileLate(snapshot)
+    )
+      return
     const owned = this.recovery ? this.failedProposal : null
     this.session.externalChanged(snapshot)
     if (owned) owned.generation = this.session.generation
     else this.clearRecovery()
     this.error = null
     this.notify()
+  }
+  /** A rewrite that came after its wait ended changes only paths, so newer work is kept on it. */
+  private reconcileLate(snapshot: GraphSnapshot): boolean {
+    if (!this.expiredRenames.length) return false
+    const owned = this.recovery ? this.failedProposal : null
+    if (
+      this.referencesPending &&
+      this.referenceRewriteSafe &&
+      this.session.reconcileReferences(snapshot, [...this.expiredRenames, ...this.referenceRenames])
+    )
+      this.referenceRenames = []
+    // The links of a newer rename may still be on their way: that one goes on being waited for.
+    else if (!this.session.reconcileReferences(snapshot, this.expiredRenames)) return false
+    this.expiredRenames = []
+    if (owned) owned.generation = this.session.generation
+    else this.clearRecovery()
+    this.error = null
+    this.notify()
+    return true
   }
   notify(): void {
     for (const listener of this.owners.values()) {

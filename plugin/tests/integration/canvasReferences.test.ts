@@ -102,6 +102,126 @@ describe('canvas rename closure', () => {
     expect(parseCanvas(await app.vault.read(file)).nodes[0]).toMatchObject({ file: old, x: 40 })
     expect(() => lease.document.beginDraft()).not.toThrow()
   })
+  /** The host has still not rewritten the links when the wait for it ends. */
+  const waitOut = async ({ host, file, lease, rename }: Awaited<ReturnType<typeof setup>>) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await rename()
+      await vi.advanceTimersByTimeAsync(11_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(false)
+  }
+  const draw = (document: Awaited<ReturnType<typeof setup>>['lease']['document'], x: number) => {
+    document.beginDraft()
+    document.updateDraft(edit(x))
+    document.finishDraft()
+  }
+  it('takes a rewrite that comes after the wait into newer unwritten work and its history', async () => {
+    const canvas = await setup()
+    const { store, file, lease, nativeRewrite } = canvas
+    await store.change(path, (await store.snapshot(path)).revision, edit(20))
+    await waitOut(canvas)
+    draw(lease.document, 40)
+    await nativeRewrite()
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: moved, x: 40 })
+    const saved = await store.publishDraft(file)
+    const undo = await store.undo(path, saved.revision)
+    expect(undo.after.nodes[0]).toMatchObject({ file: moved, x: 20 })
+    const again = await store.undo(path, undo.revision)
+    expect(again.after.nodes[0]).toMatchObject({ file: moved, x: 0 })
+  })
+  it('takes a late rewrite after newer work was already written with the old path', async () => {
+    const canvas = await setup()
+    const { store, file, lease, nativeRewrite } = canvas
+    await waitOut(canvas)
+    draw(lease.document, 30)
+    await store.publishDraft(file)
+    draw(lease.document, 40)
+    await nativeRewrite()
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: moved, x: 40 })
+  })
+  it('takes a late rewrite of a file that was moved again after the wait', async () => {
+    const canvas = await setup()
+    const { app, host, file, lease } = canvas
+    await waitOut(canvas)
+    draw(lease.document, 40)
+    const last = 'sample-assets/sample-last.svg',
+      asset = app.vault.getAbstractFileByPath(moved) as TFile
+    await app.vault.rename(asset, last)
+    app.emit('vault', 'rename', asset, moved)
+    expect(lease.document.referencesPending).toBe(true)
+    const graph = parseCanvas(await app.vault.read(file))
+    graph.nodes[0].file = last
+    graph.nodes[1].background = last
+    await app.vault.modify(file, serializeCanvas(graph))
+    app.emit('vault', 'modify', file)
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(false)
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: last, x: 40 })
+  })
+  it('goes on waiting for a newer rename when the rewrite of an earlier one comes late', async () => {
+    const canvas = await setup()
+    const { app, host, file, lease, nativeRewrite } = canvas
+    const other = await app.vault.create('sample-assets/sample-other.svg', '<svg/>')
+    const both = parseCanvas(await app.vault.read(file))
+    both.nodes.push({ ...both.nodes[0], id: 'other', file: other.path })
+    await app.vault.modify(file, serializeCanvas(both))
+    app.emit('vault', 'modify', file)
+    await canvasDocuments(host).flush(file)
+    await waitOut(canvas)
+    draw(lease.document, 40)
+    await app.vault.rename(other, 'sample-assets/sample-other-moved.svg')
+    app.emit('vault', 'rename', other, 'sample-assets/sample-other.svg')
+    await nativeRewrite()
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.referencesPending).toBe(true)
+    const graph = parseCanvas(await app.vault.read(file))
+    graph.nodes[3].file = other.path
+    await app.vault.modify(file, serializeCanvas(graph))
+    app.emit('vault', 'modify', file)
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(false)
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: moved, x: 40 })
+    expect(lease.document.session.graph.nodes[3].file).toBe(other.path)
+  })
+  it('keeps the way out of a failed agent change when a late rewrite comes', async () => {
+    const canvas = await setup()
+    const { app, store, lease, nativeRewrite } = canvas
+    await waitOut(canvas)
+    vi.spyOn(app.vault, 'process').mockRejectedValueOnce(new Error('Sample write failure'))
+    await expect(
+      store.change(path, (await store.snapshot(path)).revision, edit(50), undefined, {
+        actor: 'sample-agent',
+        tool: 'canvas_edit',
+      })
+    ).rejects.toThrow()
+    const failed = lease.document.recovery
+    expect(failed).not.toBeNull()
+    await nativeRewrite()
+    expect(lease.document.recovery?.proposal).toBe(failed.proposal)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: moved, x: 50 })
+  })
+  it('still refuses an outside edit that comes with a late rewrite', async () => {
+    const canvas = await setup()
+    const { app, host, file, lease } = canvas
+    await waitOut(canvas)
+    draw(lease.document, 40)
+    const external = edit(90)(initial)
+    external.nodes[0].file = moved
+    external.nodes[1].background = moved
+    await app.vault.modify(file, serializeCanvas(external))
+    app.emit('vault', 'modify', file)
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.session.conflict).toBe(true)
+    expect(lease.document.session.graph.nodes[0].x).toBe(40)
+  })
   it('blocks publication between the rename event and the native reference rewrite', async () => {
     const { app, store, file, lease, rename } = await setup()
     lease.document.beginDraft()
