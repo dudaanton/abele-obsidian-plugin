@@ -31,34 +31,9 @@ import {
   type AttentionReason,
 } from './attention'
 import { chooseAttentionTab } from './closeTab'
+import { AttentionIndex, indexReasons } from './AttentionIndex'
 
 export { chooseAttentionTab, type ClosableTab } from './closeTab'
-
-const INDEX_KEY = 'abele-agents-index'
-const REVISIONS_KEY = 'abele-agents-revisions-v1'
-const STARTED_AT_KEY = 'abele-agents-started-at'
-type CheckedRevision = {
-  mtime: number
-  size: number
-  resolved: string[]
-  tools?: LocalAttention['tools']
-  reasons: string
-  discussion: boolean
-}
-/** The checked chats, counting changes: writing them out grows with the whole chat history. */
-class CheckedRevisions extends Map<string, CheckedRevision> {
-  changes = 0
-  override set(path: string, revision: CheckedRevision): this {
-    this.changes++
-    return super.set(path, revision)
-  }
-  override delete(path: string): boolean {
-    this.changes++
-    return super.delete(path)
-  }
-}
-const indexReasons = (reasons: AttentionReason[]) =>
-  reasons.map(({ kind, id, at, target, expires }) => ({ kind, id, at, target, expires }))
 
 function attentionIdle(): Promise<void> {
   return new Promise((resolve) => {
@@ -110,9 +85,7 @@ export class AgentsService {
   private readonly truths = new Map<string, LocalAttention>()
   private readonly settledTruths = new Map<string, Set<string>>()
   private applyingDisk = false
-  private savedIndex = ''
-  private savedRevisions = ''
-  private savedChanges = -1
+  private readonly index = new AttentionIndex()
   private readonly live = new Map<ChatSession, WatchStopHandle>()
   private delegationNodes: NodeAttentionTarget[] = []
   private readonly nodeDelegations = new Map<string, Record<string, DelegationCard[]>>()
@@ -126,7 +99,6 @@ export class AgentsService {
   private disposed = false
   private refreshing?: Promise<void>
   private readonly reader = new AttentionReader()
-  private readonly checked = new CheckedRevisions()
   private readonly pending = new Map<string, { file: TFile; after: number }>()
   private changeTimer?: number
   private draining = false
@@ -137,7 +109,7 @@ export class AgentsService {
     if (!this.started || this.disposed) return
     const path = file.path
     this.removed.delete(path)
-    this.checked.delete(path)
+    this.index.checked.delete(path)
     this.revisions.set(path, (this.revisions.get(path) ?? 0) + 1)
     this.pending.set(path, { file, after: Date.now() + 250 })
     this.updating.value = true
@@ -190,7 +162,7 @@ export class AgentsService {
     }
   }
   private isChecked(file: TFile): boolean {
-    const checked = this.checked.get(file.path)
+    const checked = this.index.checked.get(file.path)
     return (
       !!checked &&
       checked.mtime === file.stat.mtime &&
@@ -201,7 +173,7 @@ export class AgentsService {
   private rememberRevision(file: TFile): void {
     const row = this.files.get(file.path)
     if (row?.uncertain) return
-    this.checked.set(file.path, {
+    this.index.checked.set(file.path, {
       mtime: file.stat.mtime,
       size: file.stat.size,
       resolved: [...(this.settledTruths.get(file.path) ?? [])],
@@ -345,7 +317,7 @@ export class AgentsService {
     }
   }
   private unknown(path: string): void {
-    this.checked.delete(path)
+    this.index.checked.delete(path)
     const row = this.files.get(path)
     if (row)
       this.files.set(path, {
@@ -519,31 +491,7 @@ export class AgentsService {
     )
     if (this.started) {
       try {
-        const index = [...this.files.values()]
-          .filter(
-            (row) => row.reference.kind === 'local' && !!row.reference.path && row.reasons.length
-          )
-          .map((row) => ({
-            reference: row.reference,
-            reasons: indexReasons(row.reasons),
-          }))
-        const encoded = JSON.stringify(index)
-        if (encoded !== this.savedIndex) {
-          GlobalStore.getInstance().app.saveLocalStorage(INDEX_KEY, index)
-          this.savedIndex = encoded
-        }
-        // Keep revision hints separate from the evidence ledger, including chats with no work.
-        // No title, quote, tool arguments, error text or transcript is stored here.
-        const changes = this.checked.changes
-        if (changes !== this.savedChanges) {
-          const revisions = [...this.checked]
-          const encodedRevisions = JSON.stringify(revisions)
-          if (encodedRevisions !== this.savedRevisions) {
-            GlobalStore.getInstance().app.saveLocalStorage(REVISIONS_KEY, revisions)
-            this.savedRevisions = encodedRevisions
-          }
-          this.savedChanges = changes
-        }
+        this.index.save(this.files.values())
       } catch {
         this.localIncomplete.value = true
         this.status.value = t('streamB.couldNotSaveTheAgentsList.f7f148')
@@ -556,84 +504,46 @@ export class AgentsService {
     // Written once, including upgrades that already have an index but no baseline.
     // If storage fails, retain evidence and incomplete coverage rather than invent a cutoff.
     try {
-      const app = GlobalStore.getInstance().app
-      const stored = app.loadLocalStorage(STARTED_AT_KEY)
-      if (typeof stored === 'number' && Number.isFinite(stored) && stored >= 0)
-        this.startedAt = stored
-      else {
-        const now = Date.now()
-        app.saveLocalStorage(STARTED_AT_KEY, now)
-        this.startedAt = now
-      }
+      this.startedAt = this.index.startedAt()
     } catch {
       this.status.value = t('streamB.couldNotSaveTheAgentsListBaseline.e22210')
     }
     // Load durable evidence before enabling any publication, including node registry changes.
     // The last local copy is explicitly incomplete until the authoritative files are read.
     try {
-      const stored = GlobalStore.getInstance().app.loadLocalStorage(INDEX_KEY)
-      if (Array.isArray(stored))
-        for (const entry of stored) {
-          if (
-            entry?.reference?.kind !== 'local' ||
-            typeof entry.reference.path !== 'string' ||
-            !Array.isArray(entry.reasons)
-          )
-            continue
-          const path = entry.reference.path
-          this.files.set(path, {
-            key: path,
-            reference: entry.reference,
-            title: path.split('/').pop()!,
-            agent: t('streamB.agent.11b39c'),
-            source: t('streamB.updating.dfe40e'),
-            reasons: reconcileAttentionReasons(
-              entry.reasons.map((reason: AttentionReason) =>
-                reason.kind === 'running' ? { ...reason, kind: 'interrupted' } : reason
-              ),
-              this.files.get(path)?.reasons ?? []
+      this.index.readRows((reference, reasons) => {
+        const path = reference.path
+        this.files.set(path, {
+          key: path,
+          reference: reference,
+          title: path.split('/').pop()!,
+          agent: t('streamB.agent.11b39c'),
+          source: t('streamB.updating.dfe40e'),
+          reasons: reconcileAttentionReasons(
+            reasons.map((reason: AttentionReason) =>
+              reason.kind === 'running' ? { ...reason, kind: 'interrupted' } : reason
             ),
-          })
-        }
+            this.files.get(path)?.reasons ?? []
+          ),
+        })
+      })
     } catch {
       this.status.value = t('streamB.couldNotReadTheAgentsList.9dbd89')
     }
     try {
-      const stored = GlobalStore.getInstance().app.loadLocalStorage(REVISIONS_KEY)
-      if (Array.isArray(stored))
-        for (const entry of stored) {
-          if (!Array.isArray(entry) || entry.length !== 2) continue
-          const [path, revision] = entry
-          if (
-            typeof path !== 'string' ||
-            !Number.isFinite(revision?.mtime) ||
-            !Number.isFinite(revision?.size) ||
-            typeof revision?.reasons !== 'string' ||
-            typeof revision?.discussion !== 'boolean' ||
-            (revision.tools !== undefined &&
-              (!revision.tools ||
-                typeof revision.tools !== 'object' ||
-                Object.values(revision.tools).some(
-                  (phase) => phase !== 'executing' && phase !== 'interrupted' && phase !== 'done'
-                ))) ||
-            !Array.isArray(revision?.resolved) ||
-            !revision.resolved.every((id: unknown) => typeof id === 'string')
-          )
-            continue
-          this.checked.set(path, revision)
-          const tools = revision.tools as LocalAttention['tools'] | undefined
-          const settled = new Set<string>(revision.resolved)
-          for (const [id, phase] of Object.entries(tools ?? {}))
-            if (phase === 'done') settled.add(id)
-          this.settledTruths.set(path, settled)
-          const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
-          this.truths.set(path, {
-            resolved: [...relevant].filter((id) => settled.has(id)),
-            tools: Object.fromEntries(
-              Object.entries(tools ?? {}).filter(([, phase]) => phase !== 'done')
-            ),
-          })
-        }
+      this.index.readRevisions((path, revision) => {
+        const tools = revision.tools as LocalAttention['tools'] | undefined
+        const settled = new Set<string>(revision.resolved)
+        for (const [id, phase] of Object.entries(tools ?? {})) if (phase === 'done') settled.add(id)
+        this.settledTruths.set(path, settled)
+        const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
+        this.truths.set(path, {
+          resolved: [...relevant].filter((id) => settled.has(id)),
+          tools: Object.fromEntries(
+            Object.entries(tools ?? {}).filter(([, phase]) => phase !== 'done')
+          ),
+        })
+      })
     } catch {
       /* Missing or invalid hints mean a cold inventory, never lost evidence. */
     }
@@ -642,9 +552,12 @@ export class AgentsService {
     const inventory = GlobalStore.getInstance()
       .app.vault.getFiles()
       .filter((f) => f.extension === 'abchat')
-    if (inventory.length !== this.checked.size || inventory.some((file) => !this.isChecked(file)))
-      for (const [path, revision] of this.checked)
-        if (revision.discussion) this.checked.delete(path)
+    if (
+      inventory.length !== this.index.checked.size ||
+      inventory.some((file) => !this.isChecked(file))
+    )
+      for (const [path, revision] of this.index.checked)
+        if (revision.discussion) this.index.checked.delete(path)
     const registered = GlobalStore.getInstance().app.loadLocalStorage('abele-node-registry')
     if (Array.isArray(registered))
       this.setNodes(
@@ -749,7 +662,7 @@ export class AgentsService {
         .filter((f) => f.extension === 'abchat')
         .map((f) => f.path)
     )
-    for (const path of new Set([...this.files.keys(), ...this.checked.keys()]))
+    for (const path of new Set([...this.files.keys(), ...this.index.checked.keys()]))
       if (!paths.has(path)) this.deleted(path)
     failed ||= this.startedAt === undefined
     this.localIncomplete.value = failed
@@ -790,8 +703,8 @@ export class AgentsService {
       this.publish()
     }
     const path = file.path
-    this.checked.delete(path)
-    if (oldPath) this.checked.delete(oldPath)
+    this.index.checked.delete(path)
+    if (oldPath) this.index.checked.delete(oldPath)
     ChatStorage.getInstance().invalidateDiscussion(path)
     if (oldPath) ChatStorage.getInstance().invalidateDiscussion(oldPath)
     const revision = (this.revisions.get(path) ?? 0) + 1
@@ -847,7 +760,7 @@ export class AgentsService {
     this.publish()
   }
   saved(path: string, metadata: ChatMetadata, coversPendingChange = false): void {
-    this.checked.delete(path)
+    this.index.checked.delete(path)
     this.revisions.set(path, (this.revisions.get(path) ?? 0) + 1)
     this.acceptDisk(path, metadata, false)
     if (coversPendingChange) {
@@ -857,7 +770,7 @@ export class AgentsService {
     this.publish()
   }
   deleted(path: string): void {
-    this.checked.delete(path)
+    this.index.checked.delete(path)
     this.pending.delete(path)
     ChatStorage.getInstance().invalidateDiscussion(path)
     if (GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)) {
