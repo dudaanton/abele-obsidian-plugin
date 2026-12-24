@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { ExternalFileTab } from '@/sync/external/ExternalFileTab'
 import { externalActionsOf } from '@/sync/external/actionHost'
 import { externalFileFixture } from './externalFileFollowupFixture'
+import { trackMigration } from '../helpers/migrateView'
 import * as kit from '@/components/obsidian/mount'
 
 it('does not open a hydrated file merely because its card is restored or refreshed', async () => {
@@ -104,6 +105,43 @@ it('keeps through the shared action and switches the same tab to the original wi
   } finally {
     await tab?.onClose()
     tab?.unload()
+    s.close()
+  }
+})
+
+it('lets go of every window it was in once it closes', async () => {
+  const s = await externalFileFixture()
+  const migration = trackMigration()
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  const second = frame.contentWindow!
+  const tab = new ExternalFileTab({ openFile: vi.fn() } as never)
+  Object.assign(tab, { app: s.app })
+  Object.defineProperty(tab, 'contentEl', { value: document.createElement('div') })
+  const describe = vi.spyOn(s.manager, 'describe')
+  const heard = async (win: Window) => {
+    describe.mockClear()
+    win.dispatchEvent(new Event('online'))
+    await flushPromises()
+    return describe.mock.calls.length > 0
+  }
+  try {
+    document.body.append(tab.containerEl)
+    await s.port.evict(s.path)
+    await tab.setState({ path: s.path }, {} as never)
+    await flushPromises()
+    expect(await heard(window)).toBe(true)
+    migration.move(tab.containerEl, second)
+    expect(await heard(second)).toBe(true)
+    expect(await heard(window)).toBe(false)
+    await tab.onClose()
+    expect(await heard(window)).toBe(false)
+    expect(await heard(second)).toBe(false)
+  } finally {
+    await tab.onClose()
+    tab.unload()
+    tab.containerEl.remove()
+    frame.remove()
+    migration.restore()
     s.close()
   }
 })

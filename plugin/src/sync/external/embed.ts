@@ -11,6 +11,7 @@ import { mountKit } from '@/components/obsidian/mount'
 import ExternalFileEmbed from '@/components/external/ExternalFileEmbed.vue'
 import { tokenOffloadsOf, type TokenOffloadCoordinator } from '../tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '../pathCoordinator'
+import { onConnectivity } from './connectivity'
 import { externalLinkPath } from './fileAccess'
 import { ExternalPresentation } from './presentation'
 import { externalPreview } from './preview'
@@ -99,8 +100,7 @@ export function mountExternalEmbed(
   const created = app.vault.on('create', sync)
   const renamed = app.vault.on('rename', sync)
   const refresh = (): void => void presentation.refresh()
-  el.ownerDocument.defaultView?.addEventListener('online', refresh)
-  el.ownerDocument.defaultView?.addEventListener('offline', refresh)
+  const deaf = onConnectivity(el, refresh)
   void presentation.refresh()
   return () => {
     live = false
@@ -108,8 +108,7 @@ export function mountExternalEmbed(
     app.vault.offref(created)
     app.vault.offref(renamed)
     presentation.dispose()
-    el.ownerDocument.defaultView?.removeEventListener('online', refresh)
-    el.ownerDocument.defaultView?.removeEventListener('offline', refresh)
+    deaf()
     if (!native) {
       mounted.unmount()
       el.replaceChildren(...original)

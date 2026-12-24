@@ -7,6 +7,7 @@ import { pathCoordinatorOf } from '../pathCoordinator'
 import { ExternalPresentation } from './presentation'
 import { externalPreview } from './preview'
 import { externalActionsOf } from './actionHost'
+import { onConnectivity } from './connectivity'
 import { EXTERNAL_VIEW_TYPE } from './opening'
 
 export class ExternalFileTab extends ItemView {
@@ -97,12 +98,7 @@ export class ExternalFileTab extends ItemView {
       { owner: this }
     )
     const refresh = (): void => void presentation.refresh()
-    for (const name of ['online', 'offline']) {
-      this.containerEl.ownerDocument.defaultView?.addEventListener(name, refresh)
-      this.stateOff.push(() =>
-        this.containerEl.ownerDocument.defaultView?.removeEventListener(name, refresh)
-      )
-    }
+    this.stateOff.push(onConnectivity(this.containerEl, refresh))
     await presentation.refresh()
     await super.setState(state, result)
   }
