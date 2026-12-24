@@ -82,8 +82,10 @@ function coerceValue(raw: string): any {
   if (raw === '') return null
   if (raw === 'true') return true
   if (raw === 'false') return false
+  // The field is taken out of the text, so a number has to read back as it was written: one that
+  // would not, such as `007`, `1.50` or an id too long for a number, stays text.
   const num = Number(raw)
-  if (!isNaN(num) && raw !== '') return num
+  if (Number.isFinite(num) && String(num) === raw) return num
   return raw
 }
 

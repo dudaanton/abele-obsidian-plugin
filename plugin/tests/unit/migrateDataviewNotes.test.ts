@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { migrateDataviewFields } from '@/commands/migrateDataviewFields'
 import { useVault } from '../helpers/testEnv'
+import { loadCalendarYaml } from '@/helpers/yamlDates'
 
 async function migrated(content: string) {
   const app = useVault([{ path: 'Notes/sample.md', content }])
@@ -49,5 +50,30 @@ describe('migrating a note', () => {
     })
     await migrateDataviewFields()
     expect(await read(file)).toBe('---\nstatus: done\n---\n\nAdded meanwhile\n')
+  })
+})
+
+describe('a value that looks like a number', () => {
+  const value = async (raw: string) => {
+    const { text } = await migrated(`[sample:: ${raw}]\n`)
+    return (loadCalendarYaml(text.split('---')[1]) as { sample: unknown }).sample
+  }
+
+  it.each([
+    '0306406152',
+    '1.50',
+    '12345678901234567890',
+    '+5',
+    '1e5',
+    '0x1F',
+    '1_000',
+    '-0',
+    'Infinity',
+  ])('keeps %s as it is written', async (raw) => {
+    expect(await value(raw)).toBe(raw)
+  })
+
+  it.each(['12', '-3', '0', '1.5'])('makes %s a number', async (raw) => {
+    expect(await value(raw)).toBe(Number(raw))
   })
 })
