@@ -170,8 +170,10 @@ const PRELUDE = `
     if (view.model.selection) await view.reading.highlight('yellow')
     doc.getSelection().removeAllRanges()
     view.model.active = null
-    await until(() => contents(view).overlayer.element.querySelector('rect'), 5000)
-    await until(() => !view.model.selection && !view.model.active && !selectionBar(view), 3000)
+    if (!await until(() => contents(view).overlayer.element.querySelector('rect')))
+      throw new Error('the highlight was not drawn')
+    if (!await until(() => !view.model.selection && !view.model.active && !selectionBar(view)))
+      throw new Error('the bar for the highlighted words did not go')
     await marksReady(view, cfi)
     return cfi
   }
@@ -216,7 +218,8 @@ const PRELUDE = `
     range.setStart(end.node, Math.max(0, end.i - 4)); range.setEnd(end.node, end.i + 1)
     if (range.getClientRects().length > 1) range.setStart(end.node, end.i)
     doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-    await until(() => view.model.selection && shown(selectionBar(view)) && shown(foot(view)) && still(view), 3000)
+    if (!await until(() => view.model.selection && shown(selectionBar(view)) && shown(foot(view)) && still(view)))
+      throw new Error('the bar for the last line did not come')
     const words = [...range.getClientRects()].map((r) => ({ top: r.top + frame.top, bottom: r.bottom + frame.top }))
     const f = foot(view).getBoundingClientRect()
     const covered = words.some((w) => w.bottom > f.top + 1 && w.top < f.bottom - 1)
@@ -226,7 +229,8 @@ const PRELUDE = `
     if (name && wouldCover) await shot(name)
     const out = { foot: shown(foot(view)), covered, wouldCover, words: words.map((w) => Math.round(w.top)), bar: [Math.round(f.top), Math.round(f.bottom)], page: [Math.round(box.top), Math.round(box.bottom)], height: height(view) }
     doc.getSelection().removeAllRanges()
-    await until(() => !view.model.selection && !selectionBar(view), 3000)
+    if (!await until(() => !view.model.selection && !selectionBar(view)))
+      throw new Error('the bar for the last line did not go')
     return out
   }
   const shot = async (name) => {
@@ -390,10 +394,12 @@ describe.skipIf(!available)('zen mode', () => {
       const p = [...doc.querySelectorAll('p')].find((el) => el.getBoundingClientRect().width > 0 && (el.firstChild?.length ?? 0) > 80)
       const range = doc.createRange(); range.setStart(p.firstChild, 2); range.setEnd(p.firstChild, 8)
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection && shown(selectionBar(view)) && shown(foot(view)) && still(view), 3000)
+      if (!await until(() => view.model.selection && shown(selectionBar(view)) && shown(foot(view)) && still(view)))
+        throw new Error('the bar for the selected words did not come')
       const selected = { foot: shown(foot(view)), height: height(view) }
       doc.getSelection().removeAllRanges()
-      await until(() => !view.model.selection && !selectionBar(view), 3000)
+      if (!await until(() => !view.model.selection && !selectionBar(view)))
+        throw new Error('the bar for the selected words did not go')
       // Words on the last line: the bar goes where it covers none of them.
       const last = await selectLastLine(view, 'desktop-last-line')
 

@@ -553,17 +553,21 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
           list.find((w) => w.x > s.left + s.width * 0.76 && w.x < s.left + s.width * 0.84) ??
           list[list.length - 1]
         select(view, edgeWord.range)
-        await until(() => view.model.selection, 3000)
+        // Unselected, the word is only page: a tap there turns it, and says nothing of a selection.
+        if (!(await until(() => view.model.selection)))
+          throw Error('The word at the edge was not selected before the tap')
         await tap(edgeWord.x, edgeWord.y)
         select(view, list[3].range)
-        await until(() => view.model.selection?.text === list[3].range.toString(), 3000)
+        if (!(await until(() => view.model.selection?.text === list[3].range.toString())))
+          throw Error('The second word was not selected')
         // Once the words have rested: the bar stays hidden while they are being selected.
-        const bar = !!(await until(() => !view.model.selecting && view.contentEl.querySelector('.abele-book-selection'), 3000))
+        const bar = !!(await until(() => !view.model.selecting && view.contentEl.querySelector('.abele-book-selection__swatch')))
+        if (!bar) throw Error('The bar for the selected words did not come')
         await shoot('phone-selection-bar')
         // The bar's own buttons: a colour highlights, and nothing turns.
         const swatch = view.contentEl.querySelector('.abele-book-selection__swatch').getBoundingClientRect()
         await tap(swatch.left + swatch.width / 2, swatch.top + swatch.height / 2)
-        const madeHighlight = !!(await until(() => view.model.highlights.length, 4000))
+        const madeHighlight = !!(await until(() => view.model.highlights.length))
         const p1 = R(view).page
         leaf.detach()
         return { pages: [p0, p1], bar, madeHighlight }
@@ -589,14 +593,15 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
         const list = words(view)
         const edgeWord = [...list].reverse().find((w) => w.left > s.left + s.width * 0.78 && w.y < y) ?? list[list.length - 2]
         select(view, edgeWord.range)
-        await until(() => view.model.selection, 3000)
+        if (!(await until(() => view.model.selection)))
+          throw Error('The word to highlight was not selected')
         await view.reading.highlight('green')
         if (!(await until(() => view.model.highlights.some(h => h.color === 'green' && h.text === edgeWord.range.toString()) &&
           R(view).getContents()[0].overlayer?.element?.querySelector('rect') && docOf(view).getSelection().isCollapsed)))
           throw Error('The green highlight was not drawn after clearing its selection')
         const p0 = R(view).page
         await tap(edgeWord.x, edgeWord.y)
-        const opened = !!(await until(() => view.model.active, 3000))
+        const opened = !!(await until(() => view.model.active))
         await shoot('phone-highlight-bar')
         // A button of the highlight's bar: another colour.
         const swatches = [...view.contentEl.querySelectorAll('.abele-book-selection__swatch')]
@@ -638,7 +643,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
         const first = list[Math.floor(list.length / 3)]
         // What a long press would select, then its end handle dragged by the finger.
         select(view, first.range)
-        await until(() => view.model.selection, 3000)
+        if (!(await until(() => view.model.selection)))
+          throw Error('The word to drag from was not selected')
         const sel = docOf(view).getSelection()
         const extendTo = (x, y) => {
           const c = caretAt(view, Math.min(x, s.right - 2), y)
@@ -831,16 +837,19 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
         await shoot('phone-footer')
         const list = words(view)
         select(view, list[list.length - 1].range)
-        await until(() => view.model.selection && !view.model.selecting && view.contentEl.querySelector('.abele-book-selection'), 3000)
+        if (!(await until(() => view.model.selection && !view.model.selecting && view.contentEl.querySelector('.abele-book-selection'))))
+          throw Error('The bar for the last word did not come')
         await until(() => !view.contentEl.querySelector('.abele-book-reader__footer'))
         const bar = rect(view.contentEl.querySelector('.abele-book-selection'))
         const withBar = rect(stageEl)
         const footerGone = !view.contentEl.querySelector('.abele-book-reader__footer')
         await shoot('phone-bar')
         view.reading.clearSelection()
-        await until(() => !view.contentEl.querySelector('.abele-book-selection'), 3000)
+        if (!(await until(() => !view.contentEl.querySelector('.abele-book-selection'))))
+          throw Error('The bar for the words did not go')
         view.model.speech = 'paused'
-        await until(() => view.contentEl.querySelector('.abele-book-speech'))
+        if (!(await until(() => view.contentEl.querySelector('.abele-book-speech'))))
+          throw Error('The bar for reading aloud did not come')
         const speech = rect(view.contentEl.querySelector('.abele-book-speech'))
         await shoot('phone-speech-bar')
         view.model.speech = 'idle'
@@ -881,8 +890,10 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
         const before = [R(view).page, view.model.chapter]
         await touch('touchStart', w.right, w.y)
         await touch('touchMove', s.right - 20, w.y)
-        const deadline = Date.now() + 1800
-        while (Date.now() < deadline) { await touch('touchMove', s.right - 4 - (Date.now() % 2), w.y); await wait(80) }
+        // Held at the edge until the reader says why it goes no further, and never for less than 1.8 s.
+        const deadline = Date.now() + 1800, latest = Date.now() + 15000
+        const said = () => notices().some((t) => /end of the chapter/.test(t))
+        while (Date.now() < deadline || (!said() && Date.now() < latest)) { await touch('touchMove', s.right - 4 - (Date.now() % 2), w.y); await wait(80) }
         await touch('touchEnd')
         await wait(400)
         const told = notices()

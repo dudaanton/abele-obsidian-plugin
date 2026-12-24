@@ -35,6 +35,7 @@ import { join } from 'node:path'
 import { buildLatvianEpub } from '../fixtures/books/latvianBook'
 import { shotDir } from './helpers/shots'
 import { selectionDismissPoint } from './helpers/selectionDismissPoint'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 
@@ -52,6 +53,7 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  ${READER_REST}
   const observeDelivery = ${observeSelectionDelivery.toString()}
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
   const setReader = async (patch) => { cfg.reader = { ...cfg.reader, ...patch }; await cfg.saveSettings() }
@@ -62,7 +64,9 @@ const PRELUDE = `
     try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const v = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
-    if (v.model.panel) { v.model.panel = false; await wait(400) }
+    if (!v) throw Error('The book did not open: ' + leaf.view?.model?.status + ' ' + leaf.view?.model?.message)
+    v.model.panel = false
+    await rest(v, { until: () => !v.contentEl.querySelector('.abele-book-reader__panel'), label: 'The opened book' })
     // This test owns this book only; other supported book panes stay intact.
     window.__abeleSelectionPlace = leaf
     return v
@@ -212,7 +216,9 @@ describe.skipIf(!available)('a word is selected where it is drawn', () => {
   it('measures every word where a touch finds it, once the page has settled', async () => {
     const r = await run<Placed>(`
       await openBook()
+      // The page's text is set anew a few times after it arrives; most of them have run by now.
       await wait(2500)
+      await rest(view(), { label: 'The settled page' })
       return JSON.stringify(misplaced())
     `)
     expect(r.error).toBeUndefined()
@@ -223,10 +229,11 @@ describe.skipIf(!available)('a word is selected where it is drawn', () => {
   it('still does after the page style changed', async () => {
     const r = await run<Placed>(`
       if (!view()) await openBook()
-      await setReader({ lineHeight: 1.6 })
-      await wait(2000)
-      await setReader({ lineHeight: 1.5 })
-      await wait(2000)
+      for (const lineHeight of [1.6, 1.5]) {
+        await setReader({ lineHeight })
+        await wait(2000)
+        await rest(view(), { label: 'The page at the line height ' + lineHeight })
+      }
       return JSON.stringify(misplaced())
     `)
     expect(r.error).toBeUndefined()
@@ -261,6 +268,7 @@ describe.skipIf(!available)('a word is selected where it is drawn', () => {
       }
     >(`
       if (!view()) { await openBook(); await wait(2500) }
+      await rest(view(), { label: 'The page to hold a word on' })
       // A word whose measured middle a touch finds inside another word, if the page has one:
       // there a finger held on the measure selects the wrong word. Otherwise the word before the
       // last on a line of few words, the line stretched most and the word furthest along it.
