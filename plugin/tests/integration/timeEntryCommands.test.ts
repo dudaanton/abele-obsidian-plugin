@@ -161,3 +161,62 @@ describe('a timer stopped elsewhere before its note is indexed here', () => {
     expect(list!.activeEntries.value).toHaveLength(0)
   })
 })
+
+describe('a timer started again before its note is indexed', () => {
+  const NOTE = 'Notes/Sample.md'
+  const files = () => app.vault.getMarkdownFiles().filter((f) => f.path.startsWith('Timers/'))
+  const ends = async () =>
+    Promise.all(files().map(async (f) => (await getNoteData(f.path))?.end ?? null))
+
+  it('makes one timer of two taps, together or apart', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    vi.advanceTimersByTime(3000)
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    expect(files()).toHaveLength(1)
+    expect(await ends()).toEqual([null])
+  })
+
+  it('stops the first when another note is started', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    toggleTimerFor('Notes/Other.md', false)
+    await flushPromises()
+    expect(files()).toHaveLength(2)
+    expect((await ends()).filter((end) => end === null)).toHaveLength(1)
+  })
+
+  it('stops it by the stop command, and starts a new one afterwards', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    expect(await stopActiveTimeEntry()).toBe(true)
+    expect(await ends()).toEqual(['2024-03-01T00:01:00'])
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    expect(files()).toHaveLength(2)
+  })
+
+  it('starts again after the unindexed note was deleted', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    await app.vault.delete(files()[0])
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    expect(files()).toHaveLength(1)
+  })
+
+  it('starts a new one, stopping the first, when its note was never indexed', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    vi.advanceTimersByTime(5 * 60_000)
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    expect(files()).toHaveLength(2)
+    expect((await ends()).filter((end) => end === null)).toHaveLength(1)
+  })
+})

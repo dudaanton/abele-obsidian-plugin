@@ -52,28 +52,63 @@ export const stopTimeEntryFile = async (file: TFile, at = dayjs()): Promise<void
   })
 }
 
-export const stopActiveTimeEntry = async (): Promise<boolean> => {
-  const store = GlobalStore.getInstance()
-  const rawList = toRaw(store.timeEntryList.value) as unknown as TimeEntryList | null
-  if (!rawList) return false
+/** One start or stop at a time, so that a second tap sees what the first one made. */
+let lastAction: Promise<unknown> = Promise.resolve()
+const inTurn = <T>(action: () => Promise<T>): Promise<T> => {
+  const result = lastAction.then(action)
+  lastAction = result.catch(() => {})
+  return result
+}
 
-  const actives = rawList.activeEntries.value
-  if (!actives.length) return false
+/** The timer last started here, while the list does not hold its note yet: it waits for the index. */
+let started: { file: TFile; key: string; list: TimeEntryList; at: number } | null = null
+/** Past this, asking for the same timer again is no second tap: the first is stopped, a new one made. */
+const SECOND_TAP_MS = 60_000
+
+const currentList = () =>
+  toRaw(GlobalStore.getInstance().timeEntryList.value) as unknown as TimeEntryList | null
+
+function startedUnlisted(list: TimeEntryList): typeof started {
+  if (!started) return null
+  const { file } = started
+  const gone = GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path) !== file
+  if (started.list !== list || gone || list.entries.has(file.path)) started = null
+  return started
+}
+
+const stopRunning = async (): Promise<boolean> => {
+  const { app } = GlobalStore.getInstance()
+  const list = currentList()
+  if (!list) return false
+
+  const files = list.activeEntries.value.map((active) =>
+    app.vault.getAbstractFileByPath(active.entryPath)
+  )
+  const unlisted = startedUnlisted(list)
+  if (unlisted) files.push(unlisted.file)
+  if (!files.length) return false
 
   const now = dayjs()
-  for (const active of actives) {
-    const file = store.app.vault.getAbstractFileByPath(active.entryPath)
-    if (file instanceof TFile) {
-      await stopTimeEntryFile(file, now)
-    }
-  }
+  for (const file of files) if (file instanceof TFile) await stopTimeEntryFile(file, now)
+  started = null
 
   return true
 }
 
-export const createTimeEntry = async (data?: TimeEntryCreateDTO, focus = true): Promise<void> => {
+export const stopActiveTimeEntry = (): Promise<boolean> => inTurn(stopRunning)
+
+export const createTimeEntry = (data?: TimeEntryCreateDTO, focus = true): Promise<void> =>
+  inTurn(() => startTimer(data, focus))
+
+const startTimer = async (data: TimeEntryCreateDTO | undefined, focus: boolean): Promise<void> => {
+  const list = currentList()
+  const key = JSON.stringify([data?.start?.valueOf() ?? null, data?.groups ?? []])
+  // The same timer asked for again before anything on screen could show that it runs.
+  const unlisted = list && startedUnlisted(list)
+  if (unlisted?.key === key && Date.now() - unlisted.at < SECOND_TAP_MS) return
+
   // Stop any active timer first
-  await stopActiveTimeEntry()
+  await stopRunning()
 
   const now = dayjs()
   const start = data?.start || now
@@ -94,4 +129,7 @@ export const createTimeEntry = async (data?: TimeEntryCreateDTO, focus = true): 
   const template = new TimeEntryNoteTemplate(app)
 
   await template.createNoteWithTemplate({ start, end: null, groups, entryName, entryFolder }, focus)
+
+  const file = app.vault.getAbstractFileByPath(availablePath)
+  if (list && file instanceof TFile) started = { file, key, list, at: Date.now() }
 }
