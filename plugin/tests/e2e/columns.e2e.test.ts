@@ -101,8 +101,11 @@ function show(mode: 'preview' | 'source') {
     view=leaf.view;
     app.workspace.setActiveLeaf(leaf,{focus:true});
     if (${JSON.stringify(mode)} === 'source') view.editor.setCursor({line:view.editor.lineCount()-1,ch:0});
-    for(let i=0;i<50;i++){if(root().querySelector('.abele-columns')) break; await wait(100)}
-    await wait(300);
+    // Drawn, and at rest: the picture and the embedded note arrive after the frame does.
+    const shape=()=>{const frame=root().querySelector('.abele-columns');if(!frame||!frame.clientWidth)return null;
+      return JSON.stringify([frame,...frame.querySelectorAll('.abele-column')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}))};
+    let last=null,same=0;
+    await until(()=>{const now=shape();same=now!==null&&now===last?same+1:0;last=now;return same>=3},10000);
     return !!root().querySelector('.abele-columns');
   `)
 }
@@ -119,6 +122,9 @@ interface Layout {
 }
 function layout(): Layout {
   return asyncEval<Layout>(`
+    // Each block has its own loader. What is still missing after this is reported below.
+    await until(()=>{const frame=root().querySelector('.abele-columns'),image=frame?.querySelector('img');
+      return frame?.querySelector('table')&&frame.querySelector('.math')&&frame.querySelector('.markdown-embed-content')&&image?.complete});
     const parent=root().querySelector('.abele-columns');
     const columns=[...parent.querySelectorAll(':scope > .callout-content > .abele-column')];
     const table=columns[1].querySelector('table');
@@ -232,7 +238,10 @@ describe.skipIf(!available)('note columns foundation', () => {
       columnX: number
       rendered: boolean
     }>(`
-      await wait(400);const column=root().querySelectorAll('.abele-column')[1];
+      let last=-1,same=0;
+      await until(()=>{const now=root().querySelectorAll('.abele-column')[1]?.querySelector('.abele-column-table')?.scrollLeft??0;
+        same=now>0&&now===last?same+1:0;last=now;return same>=3},5000);
+      const column=root().querySelectorAll('.abele-column')[1];
       return {scroll:column.querySelector('.abele-column-table').scrollLeft,
         paragraphX:column.querySelector('p').getBoundingClientRect().x,columnX:column.getBoundingClientRect().x,
         rendered:!!root().querySelector('.abele-columns')};
@@ -252,7 +261,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     `)
     await click(point.x, point.y)
     const edit = asyncEval<{ line: string; rendered: boolean; raw: boolean; selected: number }>(`
-      await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),rendered:!!root().querySelector('.abele-columns'),raw:root().textContent.includes('[!abele-columns|ratio=2:1 mobile=stack]'),selected:view.editor.getSelection().length};
+      await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),rendered:!!root().querySelector('.abele-columns'),raw:root().textContent.includes('[!abele-columns|ratio=2:1 mobile=stack]'),selected:view.editor.getSelection().length};
     `)
     console.log('edit transition', JSON.stringify(edit))
     await shot('editing')
@@ -287,7 +296,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       rendered: boolean
       focused: boolean
     }>(`
-      await wait(300);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns'),focused:view.editor.cm.hasFocus};
+      await until(()=>!root().querySelector('.abele-columns'),5000);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns'),focused:view.editor.cm.hasFocus};
     `)
     console.log('focused entry', JSON.stringify(result))
     expect(result.line).toBe('> > Second column paragraph.')
@@ -310,7 +319,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     ].join('\n')
     show('source')
     asyncEval(
-      `view.editor.setValue(${JSON.stringify(duplicate)});view.editor.setCursor({line:8,ch:0});await wait(300);return true`
+      `view.editor.setValue(${JSON.stringify(duplicate)});view.editor.setCursor({line:8,ch:0});if(!await until(()=>root().querySelectorAll('.abele-column strong').length===2))throw Error('the repeated passages were not drawn');await wait(300);return true`
     )
     const point = asyncEval<{ x: number; y: number }>(`
       const strong=root().querySelectorAll('.abele-column strong')[1];strong.scrollIntoView({block:'center'});await wait(100);
@@ -323,7 +332,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       selected: number
       text: string
     }>(`
-      await wait(400);return {cursor:view.editor.getCursor(),selected:view.editor.getSelection().length,text:view.editor.getValue()};
+      await until(()=>!root().querySelector('.abele-columns'),5000);return {cursor:view.editor.getCursor(),selected:view.editor.getSelection().length,text:view.editor.getValue()};
     `)
     expect(result).toEqual({ cursor: { line: 5, ch: 13 }, selected: 0, text: duplicate })
     await shot('duplicate-entry')
@@ -340,7 +349,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       cursor: number
       expanded: boolean
     }>(`
-      view.editor.setCursor({line:20,ch:10});await wait(200);
+      view.editor.setCursor({line:20,ch:10});await until(()=>!root().querySelector('.abele-columns'),5000);
       const expanded=!root().querySelector('.abele-columns');
       view.editor.replaceSelection('sample edit');await wait(200);
       const edited=view.editor.getValue()===${JSON.stringify(BODY)}.replace('> > Second column paragraph.','> > Secondsample edit column paragraph.');
@@ -355,13 +364,16 @@ describe.skipIf(!available)('note columns foundation', () => {
   it.runIf(!onPhone())('a narrow pane stacks in source order', async () => {
     show('preview')
     asyncEval(`view.containerEl.style.width='420px';await wait(200);return true`)
-    const l = layout()
-    console.log('narrow', JSON.stringify(l))
-    expect(l.boxes[1].y).toBeGreaterThanOrEqual(l.boxes[0].y + l.boxes[0].h)
-    expect(l.boxes[1].x).toBeCloseTo(l.boxes[0].x, 0)
-    expect(l.tableScroll).toBeGreaterThan(0)
-    await shot('narrow')
-    asyncEval(`view.containerEl.style.removeProperty('width');return true`)
+    try {
+      const l = layout()
+      console.log('narrow', JSON.stringify(l))
+      expect(l.boxes[1].y).toBeGreaterThanOrEqual(l.boxes[0].y + l.boxes[0].h)
+      expect(l.boxes[1].x).toBeCloseTo(l.boxes[0].x, 0)
+      expect(l.tableScroll).toBeGreaterThan(0)
+      await shot('narrow')
+    } finally {
+      asyncEval(`view.containerEl.style.removeProperty('width');return true`)
+    }
   })
 
   it.runIf(!onPhone())(
@@ -415,7 +427,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     ].join('\n')
     show('preview')
     asyncEval(
-      `await app.vault.modify(view.file,${JSON.stringify(alternate)});await wait(500);return true`
+      `await app.vault.modify(view.file,${JSON.stringify(alternate)});if(!await until(()=>root().textContent.includes('Comment right prose.')&&!root().querySelector('.callout')))throw Error('the alternative markers were not drawn');return true`
     )
     const rendered = asyncEval<{ text: string; callouts: number }>(
       `return {text:root().textContent,callouts:root().querySelectorAll('.callout').length}`
@@ -428,7 +440,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     expect(rendered.callouts).toBe(0)
     await shot('alternatives')
     asyncEval(
-      `await app.vault.modify(view.file,${JSON.stringify(BODY)});await wait(500);return true`
+      `await app.vault.modify(view.file,${JSON.stringify(BODY)});if(!await until(()=>root().querySelector('.abele-columns')))throw Error('the columns were not drawn again');return true`
     )
   })
 
@@ -448,27 +460,26 @@ describe.skipIf(!available)('note columns foundation', () => {
     }
     // The menu works with rendered content, not only with a raw header selected in the editor.
     show('source')
-    asyncEval(
-      `root().querySelector('.abele-columns-controls button').click();await wait(100);return true`
-    )
+    asyncEval(`root().querySelector('.abele-columns-controls button').click();return true`)
     const choose = (title: string) =>
       asyncEval<boolean>(`
-      const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});
-      if(!item)return false;item.click();await wait(300);return true;
+      const before=view.editor.getValue();
+      const item=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)}),5000);
+      if(!item)return false;item.click();
+      if(!await until(()=>view.editor.getValue()!==before,5000))throw Error('the menu item changed nothing: '+${JSON.stringify(title)});
+      return true;
     `)
     expect(choose('Proportions 1:2')).toBe(true)
     expect(asyncEval<string>(`return view.editor.getValue()`)).toContain('ratio=1:2')
     show('source')
-    asyncEval(
-      `root().querySelector('.abele-columns-controls button').click();await wait(100);return true`
-    )
+    asyncEval(`root().querySelector('.abele-columns-controls button').click();return true`)
     expect(choose('Add column')).toBe(true)
     expect(
       asyncEval<string>(`return view.editor.getValue()`).match(/\[!abele-column(?:\||\])/g)
     ).toHaveLength(3)
     // A source-position command targets the current column, while the header button targets the first.
     asyncEval(
-      `const lines=view.editor.getValue().split('\\n');view.editor.setCursor({line:lines.findIndex(l=>l.includes('Selected passage.')),ch:4});app.workspace.activeEditor=view;app.commands.executeCommandById('abele:column-options');await wait(100);return true`
+      `const lines=view.editor.getValue().split('\\n');view.editor.setCursor({line:lines.findIndex(l=>l.includes('Selected passage.')),ch:4});app.workspace.activeEditor=view;app.commands.executeCommandById('abele:column-options');return true`
     )
     expect(choose('Move column right')).toBe(true)
     const moved = asyncEval<string>(`return view.editor.getValue()`)
@@ -519,7 +530,7 @@ describe.skipIf(!available)('note columns foundation', () => {
   it('without the plugin the nested callouts retain every content block', async () => {
     show('preview')
     asyncEval(
-      `if(document.activeElement?.isContentEditable)document.activeElement.blur();await wait(400);await app.plugins.disablePlugin('abele');await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'source',source:false}});await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'preview'}});await wait(700);return true`
+      `if(document.activeElement?.isContentEditable)document.activeElement.blur();await wait(400);await app.plugins.disablePlugin('abele');await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'source',source:false}});await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'preview'}});if(!await until(()=>root().querySelectorAll('.callout[data-callout="abele-column"]').length===2&&root().textContent.includes('Embedded paragraph.')&&root().textContent.includes('Gamma')))throw Error('the note without the plugin was not drawn whole');return true`
     )
     const fallback = asyncEval<{ text: string; count: number }>(
       `return {text:root().textContent,count:root().querySelectorAll('.callout[data-callout="abele-column"]').length}`

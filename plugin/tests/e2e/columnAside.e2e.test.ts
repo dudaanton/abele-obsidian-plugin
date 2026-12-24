@@ -6,6 +6,7 @@ import {
   evalRaw,
   hasTestApi,
   isObsidianRunning,
+  enterPhone,
   reloadApp,
   runCliAsync,
 } from './helpers/obsidianCli'
@@ -13,6 +14,9 @@ import { onPhone, targets } from './helpers/target'
 import { tap } from './helpers/phone'
 import { columnShot } from './helpers/columnShots'
 import { shotDir } from './helpers/shots'
+import { WAIT_PRELUDE } from './helpers/wait'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
+import { phoneTapTarget } from './helpers/phoneTapTarget'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -41,7 +45,11 @@ const body = (
 const probe = <T>(code: string): T =>
   JSON.parse(
     evalRaw(`(async()=>JSON.stringify(await(async()=>{
-  const wait=ms=>new Promise(r=>setTimeout(r,ms));${code}
+  ${WAIT_PRELUDE}
+  const need=async(fn,what)=>{const value=await until(fn);if(!value)throw Error('Timed out: '+what);return value};
+  // The same boxes three readings apart: a widget is laid out again after it is put in.
+  const still=async(read,what)=>{let last='',same=0;return need(()=>{const now=JSON.stringify(read());same=now===last?same+1:0;last=now;return same>=3},what)};
+  ${code}
 })()))()`)
   ) as T
 const ROOT = `const view=app.workspace.activeLeaf.view;const root=view.getMode()==='preview'?view.previewMode.containerEl:view.editor.cm.dom;
@@ -53,13 +61,15 @@ function show(policy: string, mode: string, expectedPolicy = policy) {
     if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file)}
     await leaf.setViewState({type:'markdown',state:{file:path,mode:${JSON.stringify(mode)},source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});
     if(leaf.view.getMode()==='source'){leaf.view.editor.setCursor({line:leaf.view.editor.lineCount()-1,ch:0});leaf.view.editor.blur()}
-    for(let i=0;i<50;i++){
-      const frame=leaf.view.containerEl.querySelector('.abele-columns');
-      if(frame?.dataset.abeleColumnsMobile===${JSON.stringify(expectedPolicy)}){await wait(300);if(frame.isConnected)return true}
-      await wait(100)
-    }return false;
+    const shown=()=>{const root=leaf.view.getMode()==='preview'?leaf.view.previewMode.containerEl:leaf.view.editor.cm.dom;
+      const frame=root.querySelector('.abele-columns');return frame?.dataset.abeleColumnsMobile===${JSON.stringify(expectedPolicy)}&&frame.clientWidth>0?frame:null};
+    await still(()=>{const frame=shown();if(!frame)return Math.random();return [frame,...frame.querySelectorAll('.abele-column')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})},'columns drawn for '+path);
+    return true;
   `)
 }
+/** The folder is this file's own: a run killed before its cleanup leaves it behind. */
+const REMOVE = `await (${closeFixtureLeaves.toString()})(app.workspace.getLeavesOfType('markdown').filter(l=>l.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})));
+  {const old=app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)});if(old)await app.vault.delete(old,true)}`
 function capture(name: string) {
   columnShot(`${SHOTS}/${name}.png`)
 }
@@ -79,16 +89,14 @@ describe.skipIf(!available)('aside column layouts', () => {
     if (onPhone()) enablePhoneColumnFlight()
     if (!onPhone())
       size = evalJson(`require('@electron/remote').getCurrentWindow().getContentSize()`)
-    probe(`if(app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)}))throw Error('fixture already exists');await app.vault.createFolder(${JSON.stringify(FOLDER)});
+    probe(`${REMOVE}await app.vault.createFolder(${JSON.stringify(FOLDER)});
       for(const [policy,text] of ${JSON.stringify([...POLICIES.map((p) => [p, body(p)]), ...STATES.map((state) => [state.name, body('aside-collapse', state.title, state.content)])])})await app.vault.create(${JSON.stringify(FOLDER)}+'/'+policy+'.md',text);
       app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true;`)
   })
   afterAll(async () => {
     // Close the fixture notes before the layout changes back: a desktop layout rebuilt around
     // a note of the emulated phone is what is left to the next file otherwise.
-    probe(
-      `for(const leaf of app.workspace.getLeavesOfType('markdown'))if(leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))leaf.detach();const folder=app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)});if(folder)await app.vault.delete(folder,true);return true;`
-    )
+    probe(`document.querySelector('body > .print')?.remove();${REMOVE}return true;`)
     if (!onPhone()) {
       await reloadApp('app.emulateMobile(false)')
       evalRaw(
@@ -141,9 +149,8 @@ describe.skipIf(!available)('aside column layouts', () => {
         const save=dialog.showSaveDialog,saveSync=dialog.showSaveDialogSync;
         dialog.showSaveDialog=async()=>({filePath:path,canceled:false});dialog.showSaveDialogSync=()=>path;
         try{
-          view.printToPdf();await wait(100);
-          const button=[...document.querySelectorAll('.modal button')].find(e=>e.textContent==='Export to PDF');
-          if(!button)throw Error('the native PDF export modal did not open');button.click();
+          view.printToPdf();
+          const button=await need(()=>[...document.querySelectorAll('.modal button')].find(e=>e.textContent==='Export to PDF'),'the native PDF export modal');button.click();
           for(let i=0;i<100;i++){if(fs.existsSync(path))return fs.statSync(path).size;await wait(100)}
           throw Error('the native PDF exporter did not save');
         }finally{dialog.showSaveDialog=save;dialog.showSaveDialogSync=saveSync}
@@ -154,10 +161,15 @@ describe.skipIf(!available)('aside column layouts', () => {
   for (const narrow of onPhone() ? [true] : [false, true]) {
     it(`sets the ${narrow ? 'phone' : 'desktop'} viewport`, async () => {
       if (!onPhone()) {
-        await reloadApp(`app.emulateMobile(${narrow})`)
-        probe(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${narrow ? 390 : 1400},${narrow ? 844 : 1000});await wait(200);return true`
-        )
+        // Resized after the reload, the phone was first laid out at the desktop's width and a
+        // column measured before the resize arrived was still beside the other one.
+        if (narrow) await enterPhone(390, 844)
+        else {
+          await reloadApp('app.emulateMobile(false)')
+          probe(
+            `const win=require('@electron/remote').getCurrentWindow();win.setContentSize(1400,1000);await still(()=>[...win.getContentSize(),innerWidth,innerHeight],'desktop window size');if(innerWidth<900)throw Error('desktop window stayed '+innerWidth+' wide');return true`
+          )
+        }
       }
     })
     for (const mode of ['preview', 'source'])
@@ -173,7 +185,7 @@ describe.skipIf(!available)('aside column layouts', () => {
             foldVisible: boolean
             source: string
           }>(`
-          ${ROOT} await wait(300);
+          ${ROOT}
           return {boxes:columns.map(c=>{const r=c.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}),
             title:getComputedStyle(title).display,display:getComputedStyle(content).display,expanded:title.getAttribute('aria-expanded'),role:aside.dataset.abeleColumnRole,foldVisible:!!title.querySelector('.abele-column-aside-fold') && getComputedStyle(title.querySelector('.abele-column-aside-fold')).display!=='none',source:await app.vault.read(view.file)};
         `)
@@ -193,11 +205,13 @@ describe.skipIf(!available)('aside column layouts', () => {
           if (narrow && policy === 'aside-collapse') {
             expect(layout.expanded).toBe('false')
             const point = probe<{ x: number; y: number }>(
-              `${ROOT}title.scrollIntoView({block:'center'});await wait(100);const r=title.getBoundingClientRect();return {x:r.x+30,y:r.y+r.height/2}`
+              `${ROOT}return await (${phoneTapTarget.toString()})(()=>root.querySelector('.abele-columns > .callout-content > .abele-column[data-abele-column-role="aside"] > .callout-title'),wait)`
             )
             await click(point.x, point.y)
             expect(
-              probe<string>(`${ROOT}await wait(300);return getComputedStyle(content).display`)
+              probe<string>(
+                `${ROOT}await until(()=>getComputedStyle(content).display!=='none');return getComputedStyle(content).display`
+              )
             ).not.toBe('none')
             expect(probe<string>(`${ROOT}return title.getAttribute('aria-expanded')`)).toBe('true')
             capture(`phone-${mode}-aside-expanded`)
@@ -212,7 +226,9 @@ describe.skipIf(!available)('aside column layouts', () => {
         it(`${narrow ? 'phone' : 'desktop'} ${mode}: ${state.name} reference state fits the column`, () => {
           expect(show(state.name, mode, 'aside-collapse')).toBe(true)
           const result = probe<{ overflow: number; label: string; body: string }>(`${ROOT}
-          if(title.getAttribute('aria-expanded')==='false')title.click();await wait(300);
+          if(title.getAttribute('aria-expanded')==='false'){title.click();await need(()=>title.getAttribute('aria-expanded')==='true','the aside unfolded')}
+          ${state.name === 'error' ? `await need(()=>content.textContent.includes('No series defined'),'the chart error');` : ''}
+          await still(()=>[aside.scrollWidth,aside.clientWidth,aside.clientHeight],'the aside laid out');
           return {overflow:aside.scrollWidth-aside.clientWidth,label:title.textContent,body:content.textContent};`)
           expect(result.overflow).toBeLessThanOrEqual(2)
           expect(result.label).toContain(state.title || 'Aside')
@@ -226,12 +242,12 @@ describe.skipIf(!available)('aside column layouts', () => {
   it('the native menu changes a column role without changing its body', () => {
     expect(show('stack', 'source')).toBe(true)
     probe(
-      `${ROOT}frame.querySelector('.abele-columns-controls button').click();await wait(200);return true;`
+      `${ROOT}frame.querySelector('.abele-columns-controls button').click();await need(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).length,'the column menu');return true;`
     )
     capture('column-role-menu')
     expect(
       probe<boolean>(
-        `const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent==='Use this column as an aside');if(!item)return false;item.click();await wait(300);return true;`
+        `const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent==='Use this column as an aside');if(!item)return false;item.click();await until(()=>app.workspace.activeLeaf.view.editor.getValue().includes('role=aside'));return true;`
       )
     ).toBe(true)
     expect(probe<string>(`return app.workspace.activeLeaf.view.editor.getValue()`)).toBe(

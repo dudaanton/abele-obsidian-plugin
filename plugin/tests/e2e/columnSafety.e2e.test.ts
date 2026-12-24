@@ -7,13 +7,14 @@ import { tap, longPress, screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { createColumns } from '../../src/columns/operations'
 import { enablePhoneColumnFlight } from './helpers/columnFlightEvidence'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 targets('desktop', 'phone')
 const NOTE = 'Sample column safety ' + randomUUID() + '.md'
 let fixtureOwned = false
 const SHOTS = shotDir('column-safety')
 const available = isObsidianRunning() && hasTestApi()
-const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms));const leaf=app.workspace.getLeavesOfType('markdown').find(l=>l.view.file?.path===${JSON.stringify(NOTE)});const view=leaf?.view;const root=()=>view.getMode()==='preview'?view.previewMode.containerEl:view.editor.cm.dom;`
+const prelude = `${WAIT_PRELUDE} const leaf=app.workspace.getLeavesOfType('markdown').find(l=>l.view.file?.path===${JSON.stringify(NOTE)});const view=leaf?.view;const root=()=>view.getMode()==='preview'?view.previewMode.containerEl:view.editor.cm.dom;`
 const evaluate = <T>(code: string, phase = 'probe'): T => {
   console.debug('Column safety: ' + phase)
   const raw = evalRaw(`(async()=>JSON.stringify(await(async()=>{${prelude}${code}})()))()`)
@@ -37,7 +38,17 @@ function show(text: string, mode = 'source') {
       'move editor caret'
     )
   }
-  evaluate(`await wait(500);return true`, 'settle layout ' + mode)
+  // The text asked for, drawn and at rest. A fixture may have no frame of ours at all, or have
+  // one refused, so what is waited for is the page itself standing still for the usual pause.
+  evaluate(
+    `const text=${JSON.stringify(text)};
+    const shape=()=>{if(view.getViewData()!==text||!leaf.view.containerEl.isConnected)return null;
+      return JSON.stringify([root().textContent.length,...[...root().querySelectorAll('.callout')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})])};
+    let last=null,since=Date.now();
+    if(!await until(()=>{const now=shape();if(now===null||now!==last){last=now;since=Date.now()}return last!==null&&Date.now()-since>=500},15000))throw Error('the note did not come to rest: '+last);
+    return true`,
+    'settle layout ' + mode
+  )
 }
 async function shot(name: string) {
   const path = SHOTS + '/' + name + '.png'
@@ -62,13 +73,13 @@ async function click(point: { x: number; y: number }, right = false) {
 }
 function point(selector: string, offset?: number) {
   return evaluate<{ x: number; y: number }>(`
-  const element=root().querySelector(${JSON.stringify(selector)});element.scrollIntoView({block:'center'});await wait(150);
+  const element=root().querySelector(${JSON.stringify(selector)});element.scrollIntoView({block:'center'});let place='',same=0;if(!await until(()=>{const b=element.getBoundingClientRect(),now=JSON.stringify([b.x,b.y,b.width,b.height]);same=element.isConnected&&b.width&&now===place?same+1:0;place=now;return same>=2},5000))throw Error('the target did not come to rest: '+place);
   let r=element.getBoundingClientRect();if(${offset !== undefined}){const range=document.createRange();range.setStart(element.lastChild,${offset ?? 0});range.setEnd(element.lastChild,${(offset ?? 0) + 1});r=range.getBoundingClientRect()}
   return {x:r.x+(${offset !== undefined}?.1:Math.min(30,r.width/2)),y:r.y+r.height/2};`)
 }
 function menu(title: string) {
   return evaluate<boolean>(
-    `const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});if(!item)return false;item.click();await wait(250);return true`
+    `const item=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)}),5000);if(!item)return false;item.click();await wait(250);return true`
   )
 }
 const textInFrame = (body: string) => createColumns(body, 'two') + '\n\nAfter.\n'
@@ -120,7 +131,6 @@ describe.skipIf(!available)('column source and menu safety', () => {
     for (const mode of ['preview', 'source']) {
       show(text, mode)
       await click(point('.abele-columns .abele-columns .abele-columns-controls button'))
-      evaluate(`await wait(200);return true`)
       expect(menu('Proportions 2:1')).toBe(true)
       const result = evaluate<string>(
         `if(view.getMode()==='source')await view.save();return await app.vault.read(view.file)`
@@ -148,7 +158,6 @@ describe.skipIf(!available)('column source and menu safety', () => {
         `const buttons=root().querySelectorAll('.abele-columns .abele-columns .abele-columns-controls button');const button=buttons[1];button.scrollIntoView({block:'center'});await wait(100);const r=button.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`
       )
       await click(at)
-      evaluate(`await wait(200);return true`)
       expect(menu('Proportions 2:1')).toBe(true)
       const updated = evaluate<string>(
         `if(view.getMode()==='source')await view.save();return await app.vault.read(view.file)`
@@ -167,7 +176,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     )
     await click(at)
     const result = evaluate<{ line: string; ch: number; selected: number }>(
-      `await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length}`
     )
     expect(result).toEqual({ line: '> > Before [[Sample]]', ch: 10, selected: 0 })
     await shot('trailing-link-caret')
@@ -209,7 +218,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     for (const mode of ['preview', 'source']) {
       show(text, mode)
       evaluate<{ x: number; y: number }>(
-        `const frames=root().querySelectorAll('.abele-columns .abele-columns');const first=frames[0];first.querySelector('.abele-columns-controls button').click();await wait(200);return {x:0,y:0}`
+        `const frames=root().querySelectorAll('.abele-columns .abele-columns');const first=frames[0];first.querySelector('.abele-columns-controls button').click();await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).length,5000);return {x:0,y:0}`
       )
       expect(
         evaluate<string[]>(
@@ -339,7 +348,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     // The final text node is " C". Hit its C at the leading edge, not a markup delimiter.
     await click(point('.abele-column p', 1))
     const result = evaluate<{ line: string; ch: number; selected: number; rendered: boolean }>(
-      `await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
     expect(result).toEqual({ line: '> > A ==B== C', ch: 12, selected: 0, rendered: false })
     await shot('highlight-entry')
@@ -349,7 +358,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     show(text)
     await click(point('.abele-column p:nth-of-type(2)'))
     const result = evaluate<{ line: string; selected: number; rendered: boolean }>(
-      `await wait(300);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
     expect(result).toEqual({ line: '> > Edit here.', selected: 0, rendered: false })
     await shot('inline-math-entry')
@@ -358,7 +367,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     show(textInFrame('A [[' + NOTE.slice(0, -3) + '|sample link]].'), 'preview')
     await click(point('.abele-column a.internal-link'), true)
     const titles = evaluate<string[]>(
-      `await wait(500);return (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(e=>e.textContent)`
+      `await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).length,5000);await wait(200);return (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(e=>e.textContent)`
     )
     expect(titles.some((title) => /new tab/i.test(title))).toBe(true)
     expect(titles).not.toContain('Add column')

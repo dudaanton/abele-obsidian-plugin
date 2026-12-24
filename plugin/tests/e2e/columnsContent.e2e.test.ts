@@ -12,6 +12,7 @@ import {
   evalRaw,
   hasTestApi,
   isObsidianRunning,
+  enterPhone,
   reloadApp,
   runCliAsync,
 } from './helpers/obsidianCli'
@@ -19,6 +20,7 @@ import { onPhone, targets } from './helpers/target'
 import { tap } from './helpers/phone'
 import { columnShot } from './helpers/columnShots'
 import { shotDir } from './helpers/shots'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -62,7 +64,10 @@ function show(name: string, mode: string, selector: string) {
           if(!column.querySelector('.abele-map__label'))pin.click();
           await wait(1000);
         }
-        await wait(250);return true;
+        // The column stops moving before it is measured or pressed.
+        if(await steady(()=>{const now=root.querySelector('.abele-column');if(now!==column)return null;
+          const r=column.getBoundingClientRect();return JSON.stringify([r.x,r.y,r.width,r.height])})===null)continue;
+        return true;
       } await wait(100);
     } return false;
   `)
@@ -70,6 +75,9 @@ function show(name: string, mode: string, selector: string) {
 const ROOT = `const view=app.workspace.activeLeaf.view;
   const root=view.getMode()==='preview'?view.previewMode.containerEl:view.editor.cm.dom;
   const frame=root.querySelector('.abele-columns');const column=frame.querySelector('.abele-column');`
+/** The folder is this file's own: a run killed before its cleanup leaves it behind. */
+const REMOVE = `await (${closeFixtureLeaves.toString()})(app.workspace.getLeavesOfType('markdown').filter(l=>l.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})));
+  {const old=app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)});if(old)await app.vault.delete(old,true)}`
 function capture(name: string) {
   columnShot(`${SHOTS}/${name}.png`)
 }
@@ -85,7 +93,7 @@ describe.skipIf(!available)('column content compatibility', () => {
       `({style:window.__abeleTest.AbeleConfig.getInstance().mapStyleUrl??''})`
     ).style
     probe(`
-      if(app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})) throw Error('fixture already exists');
+      ${REMOVE}
       await app.vault.createFolder(${JSON.stringify(FOLDER)});
       for(const image of ${JSON.stringify(COLUMN_IMAGES)})await app.vault.create(${JSON.stringify(FOLDER)}+'/'+image.name,image.svg);
       await app.vault.create(${JSON.stringify(FOLDER + '/sample-embed.md')},'Sample embedded paragraph.');
@@ -99,8 +107,7 @@ describe.skipIf(!available)('column content compatibility', () => {
     // a note of the emulated phone is what is left to the next file otherwise.
     probe(`
       window.__abeleTest.AbeleConfig.getInstance().mapStyleUrl=${JSON.stringify(mapStyle)};
-      for(const leaf of app.workspace.getLeavesOfType('markdown')) if(leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))leaf.detach();
-      const folder=app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)});if(folder)await app.vault.delete(folder,true);return true;`)
+      ${REMOVE}return true;`)
     if (!onPhone()) {
       await reloadApp('app.emulateMobile(false)')
       evalRaw(
@@ -112,11 +119,13 @@ describe.skipIf(!available)('column content compatibility', () => {
     it(narrow ? 'switches to the 390 by 844 phone layout' : 'uses a desktop pane', async () => {
       if (!onPhone()) {
         // The desktop pane starts from a window that is not a phone already: no reload for it.
-        if (narrow || evalJson<boolean>('app.isMobile'))
-          await reloadApp(`app.emulateMobile(${narrow})`)
-        probe(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${narrow ? 390 : 1400},${narrow ? 844 : 1000});return true`
-        )
+        if (narrow) await enterPhone(390, 844)
+        else {
+          if (evalJson<boolean>('app.isMobile')) await reloadApp('app.emulateMobile(false)')
+          probe(
+            `const win=require('@electron/remote').getCurrentWindow();win.setContentSize(1400,1000);if(await steady(()=>innerWidth<900?null:JSON.stringify([...win.getContentSize(),innerWidth,innerHeight]))===null)throw Error('desktop window stayed '+innerWidth+' wide');return true`
+          )
+        }
       }
     })
     for (const mode of ['preview', 'source'])
@@ -256,7 +265,7 @@ describe.skipIf(!available)('column content compatibility', () => {
   it('tasks in a rendered Live Preview widget keep their exact source binding', async () => {
     expect(show('tasks', 'source', 'input.task-list-item-checkbox')).toBe(true)
     const point = probe<{ x: number; y: number }>(
-      `${ROOT} const task=column.querySelectorAll('input')[1];task.scrollIntoView({block:'center'});await wait(100);const r=task.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`
+      `${ROOT} const task=column.querySelectorAll('input')[1];task.scrollIntoView({block:'center'});if(await steady(()=>{const r=task.getBoundingClientRect();return task.isConnected&&r.width?JSON.stringify([r.x,r.y]):null})===null)throw Error('the task checkbox did not settle');const r=task.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`
     )
     if (onPhone()) tap(point.x, point.y)
     else
