@@ -11,6 +11,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
+  enterPhone,
   hasTestApi,
   isObsidianRunning,
   evalRaw,
@@ -21,6 +22,7 @@ import {
 } from './helpers/obsidianCli'
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 const available = isObsidianRunning() && hasTestApi() && !onPhone()
 const PHONE = { width: 390, height: 844 }
@@ -46,6 +48,14 @@ const PRELUDE = `
     }
     return null
   }
+  /** A step that must happen: expiry says which one, instead of failing later on what it left. */
+  const need = async (fn, what, ms) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('never happened: ' + what)
+    return v
+  }
+  /** An element's box once it has stopped moving: a list slides in, a row wraps after it is drawn. */
+  const quiet = (find) => (${settledGeometry.toString()})(() => find().getBoundingClientRect().toJSON(), () => wait(50), () => performance.now(), 10000, 300)
   const shoot = async (name) => {
     require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
     const path = ${JSON.stringify(SHOTS)} + '/' + name + '.png'
@@ -107,19 +117,12 @@ interface Saved {
   shown: string | null
 }
 
-const windowSize = (): [number, number] =>
-  evalJson<[number, number]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`,
-    30_000
-  )
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-}
+/** Apart from putting the settings back, so that neither is left undone when the other fails. */
+const REMOVE_FOLDER = `(async () => {
+  const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+  if (dir) await app.vault.delete(dir, true)
+  return 'ok'
+})()`
 
 /** The note starts in one group, written with an alias, which has to survive every write. */
 const FRONTMATTER = `---\\n${KEY}:\\n  - "[[${DIR}/${GROUPS[3]}|Pond]]"\\n---\\n\\nBody.\\n`
@@ -161,8 +164,11 @@ describe.skipIf(!available)('groups properties', () => {
         for (const [name, links] of members)
           await app.vault.create(${JSON.stringify(DIR)} + '/' + name + '.md', '---\\n${KEY}:\\n' + links.map((l) => '  - "' + l + '"').join('\\n') + '\\n---\\n')
         await app.vault.create(${JSON.stringify(NOTE)}, '${FRONTMATTER}')
-        for (let i = 0; i < 100 && !app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/Member b.md'))?.frontmatter; i++)
-          await new Promise((r) => setTimeout(r, 100))
+        // The list counts members from what Obsidian has read: every note of it, not the last alone.
+        const unread = () => ['Member a', 'Member b', 'Sample member'].filter((name) =>
+          !app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/' + name + '.md'))?.frontmatter)
+        for (let i = 0; i < 200 && unread().length; i++) await new Promise((r) => setTimeout(r, 100))
+        if (unread().length) throw new Error('the sample notes were not indexed: ' + unread().join(', '))
         await new Promise((r) => setTimeout(r, 1000))
         return 'ok'
       })()`,
@@ -171,9 +177,9 @@ describe.skipIf(!available)('groups properties', () => {
   }, 90_000)
 
   afterAll(() => {
-    setFocusEmulation(false)
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const l of app.workspace.getLeavesOfType('markdown'))
           if (l.view.file?.path?.startsWith(${JSON.stringify(DIR)})) l.detach()
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
@@ -184,12 +190,17 @@ describe.skipIf(!available)('groups properties', () => {
           if (saved.shown) app.vault.setConfig('propertiesInDocument', saved.shown)
           await cfg.saveSettings()
         }
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
-      60_000
-    )
+        60_000
+      )
+    } finally {
+      try {
+        evalRaw(REMOVE_FOLDER, 60_000)
+      } finally {
+        setFocusEmulation(false)
+      }
+    }
   }, 90_000)
 
   it('takes [[ links typed into Obsidian’s own list, any note or none, and the button’s groups', async () => {
@@ -203,36 +214,44 @@ describe.skipIf(!available)('groups properties', () => {
       opened: string | null
     }>(`
       const leaf = await open()
-      await until(() => cell(leaf, '${KEY}')?.querySelector('.abele-property-groups__pick'))
+      await need(() => cell(leaf, '${KEY}')?.querySelector('.abele-property-groups__pick'), 'the groups property drawn')
       const pond = '[[${DIR}/${GROUPS[3]}|Pond]]'
       const steps = [stored('${KEY}')]
       // A note that is no group yet, through Obsidian's own link suggester: Enter takes the
       // line, Enter again adds the pill.
       await type(leaf, '[[|Sample plain')
-      const linkList = titles(await until(() => suggestions().length && suggestions()))
+      // The list opened by the brackets alone holds every note; Enter is pressed only once the
+      // text typed after them has narrowed it, or it would take whatever note stood first.
+      const narrowed = () => titles(suggestions())[0]?.includes('${PLAIN}')
+      if (!(await until(narrowed))) throw new Error('the link list never came to the typed note: ' + JSON.stringify(titles(suggestions()).slice(0, 5)))
+      const linkList = titles(suggestions())
       await enter()
+      // While the list is still up, a second Enter would go to it and not to the field.
+      await until(() => !suggestions().length, 3000)
       await enter()
       steps.push(await settle('${KEY}', [pond, '[[${PLAIN}]]']))
       // A note not written yet, typed out whole.
       await type(leaf, '[[|Not written yet]]')
       await enter()
-      if (!same(stored('${KEY}'), [pond, '[[${PLAIN}]]', '[[Not written yet]]'])) await enter()
+      // Whether that Enter went to the list or to the field shows in the field at once; the
+      // note's metadata follows later, and read too early asked for an Enter too many.
+      if (!(await until(() => pills_(leaf).includes('Not written yet'), 3000))) await enter()
       steps.push(await settle('${KEY}', [pond, '[[${PLAIN}]]', '[[Not written yet]]']))
       document.activeElement?.blur?.()
       await wait(300)
       // The button: its list has the most used group first.
       cell(leaf, '${KEY}').querySelector('.abele-property-groups__pick').click()
-      const items = await until(() => {
+      const items = await need(() => {
         const found = [...document.querySelectorAll('.prompt .suggestion-item')]
         return found.length && found
-      })
+      }, 'the button opened its list of groups')
       const offered = titles(items)
-      const workshop = (items || []).find((i) => i.querySelector('.suggestion-title')?.textContent === '${GROUPS[1]}')
+      const workshop = items.find((i) => i.querySelector('.suggestion-title')?.textContent === '${GROUPS[1]}')
       if (!workshop) throw new Error('the workshop was not offered: ' + JSON.stringify(offered))
       workshop.click()
       steps.push(await settle('${KEY}', [pond, '[[${PLAIN}]]', '[[Not written yet]]', '[[${GROUPS[1]}]]']))
       const text = await raw()
-      await wait(500)
+      await until(() => pills_(leaf).length === stored('${KEY}').length)
       const pills = pills_(leaf)
       await shoot('desktop')
       // A pill is Obsidian's own link: a click opens its note.
@@ -265,20 +284,10 @@ describe.skipIf(!available)('groups properties', () => {
   })
 
   describe('on a phone', () => {
-    let size: [number, number] = [0, 0]
+    // Sized before its one reload, and checked to have that size; leaving puts the window back.
+    beforeAll(() => enterPhone(PHONE.width, PHONE.height), 180_000)
 
-    beforeAll(async () => {
-      size = windowSize()
-      await reloadApp('app.emulateMobile(true)')
-      await setWindowSize(PHONE.width, PHONE.height)
-    }, 180_000)
-
-    afterAll(async () => {
-      // The window first: leaving emulation reloads the app and takes the viewport from the
-      // window at that moment.
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reloadApp('app.emulateMobile(false)')
-    }, 180_000)
+    afterAll(() => reloadApp('app.emulateMobile(false)'), 180_000)
 
     it('wraps its pills inside the cell, the button beside them opening its list', async () => {
       const r = await run<{
@@ -291,16 +300,22 @@ describe.skipIf(!available)('groups properties', () => {
         listInside: boolean
       }>(`
         const mobile = app.isMobile
-        await until(() => app.workspace.layoutReady)
-        await wait(1000)
+        await need(() => app.workspace.layoutReady, 'the workspace ready after the reload')
+        await need(() => stored('${KEY}') && app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/Member a.md'))?.frontmatter, 'the sample notes indexed after the reload')
         // Long names first, so the pills cannot fit on one line.
         const file = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
         await app.fileManager.processFrontMatter(file, (fm) => {
           fm['${KEY}'] = [${JSON.stringify(`[[${GROUPS[2]}]]`)}].concat(fm['${KEY}'] ?? [])
         })
         const leaf = await open()
-        await until(() => cell(leaf, '${KEY}')?.querySelectorAll('.multi-select-pill').length >= 3)
-        await wait(500)
+        // Drawn with the long name in front, not as the note was before that write.
+        await need(() => {
+          const now = stored('${KEY}')
+          const shown = pills_(leaf)
+          return now?.[0] === '[[${GROUPS[2]}]]' && shown[0] === '${GROUPS[2]}' && shown.length === now.length && shown.length >= 3
+        }, 'the long name drawn first')
+        await quiet(() => [...cell(leaf, '${KEY}').querySelectorAll('.multi-select-pill')].at(-1))
+        await quiet(() => cell(leaf, '${KEY}').querySelector('.abele-property-groups__pick'))
         const c = cell(leaf, '${KEY}')
         const box = c.getBoundingClientRect()
         const pills = [...c.querySelectorAll('.multi-select-pill')].map((p) => p.getBoundingClientRect())
@@ -310,13 +325,13 @@ describe.skipIf(!available)('groups properties', () => {
         const br = b.getBoundingClientRect()
         const button = { inside: br.left >= box.left - 1 && br.right <= box.right + 1, size: Math.min(br.width, br.height) }
         b.click()
-        const items = await until(() => {
+        const items = await need(() => {
           const found = [...document.querySelectorAll('.prompt .suggestion-item')]
           return found.length && found
-        })
+        }, 'the button opened its list of groups')
         const offered = titles(items)
-        const list = document.querySelector('.prompt')?.getBoundingClientRect()
-        const listInside = !!list && list.left >= 0 && list.right <= window.innerWidth + 1
+        const list = await quiet(() => document.querySelector('.prompt'))
+        const listInside = list.left >= 0 && list.right <= window.innerWidth + 1
         await shoot('phone')
         document.querySelector('.prompt-input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         await until(() => !document.querySelector('.prompt'), 3000)

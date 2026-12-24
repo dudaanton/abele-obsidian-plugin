@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
+  enterPhone,
   hasTestApi,
   isObsidianRunning,
   evalRaw,
@@ -20,6 +21,7 @@ import {
 import { evalAsync } from './helpers/githubLive'
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 const available = isObsidianRunning() && hasTestApi() && !onPhone()
 const PHONE = { width: 390, height: 844 }
@@ -42,6 +44,14 @@ const PRELUDE = `
     }
     return null
   }
+  /** A step that must happen: expiry says which one, instead of failing later on what it left. */
+  const need = async (fn, what, ms) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('never happened: ' + what)
+    return v
+  }
+  /** An element's box once it has stopped moving: a list slides in, a row wraps after it is drawn. */
+  const quiet = (find) => (${settledGeometry.toString()})(() => find().getBoundingClientRect().toJSON(), () => wait(50), () => performance.now(), 10000, 300)
   const shoot = async (name) => {
     require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
     const path = ${JSON.stringify(SHOTS)} + '/' + name + '.png'
@@ -84,19 +94,12 @@ interface Saved {
   shown: string | null
 }
 
-const windowSize = (): [number, number] =>
-  evalJson<[number, number]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`,
-    30_000
-  )
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-}
+/** Apart from putting the settings back, so that neither is left undone when the other fails. */
+const REMOVE_FOLDER = `(async () => {
+  const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+  if (dir) await app.vault.delete(dir, true)
+  return 'ok'
+})()`
 
 const FRONTMATTER = `---\\n${DATE}: 2026-01-31\\n${PRIO}:\\n${LABELS}:\\n---\\n\\nBody.\\n`
 
@@ -141,8 +144,9 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
         await app.vault.create(${JSON.stringify(OTHER)}, '---\\n${LABELS}:\\n  - sample-beta\\n  - sample-gamma\\n---\\n')
         await app.vault.create(${JSON.stringify(NOTE)}, '${FRONTMATTER}')
         // The labels another note uses are offered once Obsidian has read that note.
-        for (let i = 0; i < 100 && !app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(${JSON.stringify(OTHER)}))?.frontmatter; i++)
-          await new Promise((r) => setTimeout(r, 100))
+        const unread = () => ${JSON.stringify([NOTE, OTHER])}.filter((path) => !app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(path))?.frontmatter)
+        for (let i = 0; i < 200 && unread().length; i++) await new Promise((r) => setTimeout(r, 100))
+        if (unread().length) throw new Error('the sample notes were not indexed: ' + unread().join(', '))
         await new Promise((r) => setTimeout(r, 1000))
         return Journal ? 'ok' : 'no journal class'
       })()`,
@@ -151,9 +155,9 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
   }, 90_000)
 
   afterAll(() => {
-    setFocusEmulation(false)
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const l of app.workspace.getLeavesOfType('markdown'))
           if (l.view.file?.path?.startsWith(${JSON.stringify(DIR)})) l.detach()
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
@@ -169,12 +173,17 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
           if (saved.shown) app.vault.setConfig('propertiesInDocument', saved.shown)
           await cfg.saveSettings()
         }
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
-      60_000
-    )
+        60_000
+      )
+    } finally {
+      try {
+        evalRaw(REMOVE_FOLDER, 60_000)
+      } finally {
+        setFocusEmulation(false)
+      }
+    }
   }, 90_000)
 
   it('steps a date a day on and back over a month’s end, and opens its daily note', () => {
@@ -214,7 +223,7 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
   it('raises and lowers a priority on the task scale', () => {
     const r = run<{ error?: string; steps: unknown[]; name: string }>(`
       const leaf = await open()
-      await until(() => cell(leaf, '${PRIO}')?.querySelector('.abele-property-priority'))
+      await need(() => cell(leaf, '${PRIO}')?.querySelector('.abele-property-priority'), 'the priority property drawn')
       const steps = [stored('${PRIO}') ?? null]
       await press(leaf, '${PRIO}', '.abele-property-priority__raise')
       steps.push(await settle('${PRIO}', 'low'))
@@ -224,7 +233,7 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
       steps.push(await settle('${PRIO}', 'low'))
       await press(leaf, '${PRIO}', '.abele-property-priority__raise')
       steps.push(await settle('${PRIO}', 'medium'))
-      await wait(200)
+      await until(() => cell(leaf, '${PRIO}').querySelector('.abele-property-priority__name')?.textContent === 'Medium')
       const name = cell(leaf, '${PRIO}').querySelector('.abele-property-priority__name')?.textContent
       return { steps, name }
     `)
@@ -243,18 +252,22 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
     }>(`
       const leaf = await open()
       const field = () => cell(leaf, '${LABELS}')?.querySelector('.abele-property-labels__input')
-      await until(field)
+      await need(field, 'the labels property drawn')
       const steps = [stored('${LABELS}') ?? null]
       // Typed as a keyboard types: the list follows the text, and Enter takes its first line,
       // here the text itself as a new label.
       field().focus()
       field().value = 'sample-alpha'
       field().dispatchEvent(new Event('input', { bubbles: true }))
-      await until(() => document.querySelector('.suggestion-container .suggestion-item'))
+      // The list opens on the focus with the vault's labels, before it hears of the text: Enter
+      // then would take the first of those.
+      const first = () => document.querySelector('.suggestion-container .suggestion-item')?.textContent
+      await until(() => first()?.includes('sample-alpha'))
+      if (first() && !first().includes('sample-alpha')) throw new Error('the list never followed the typed label: ' + first())
       field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       steps.push(await settle('${LABELS}', ['sample-alpha']))
       await wait(300)
-      const input = await until(field)
+      const input = await need(field, 'the labels field after a label was added')
       input.value = 'sample-b'
       // Typed into again until the list is up: a window that is not in front can take the
       // focus late.
@@ -306,20 +319,10 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
   })
 
   describe('on a phone', () => {
-    let size: [number, number] = [0, 0]
+    // Sized before its one reload, and checked to have that size; leaving puts the window back.
+    beforeAll(() => enterPhone(PHONE.width, PHONE.height), 180_000)
 
-    beforeAll(async () => {
-      size = windowSize()
-      await reloadApp('app.emulateMobile(true)')
-      await setWindowSize(PHONE.width, PHONE.height)
-    }, 180_000)
-
-    afterAll(async () => {
-      // The window first: leaving emulation reloads the app and takes the viewport from the
-      // window at that moment.
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reloadApp('app.emulateMobile(false)')
-    }, 180_000)
+    afterAll(() => reloadApp('app.emulateMobile(false)'), 180_000)
 
     it('is tapped the same way, fits its cells, with buttons a finger can hit', () => {
       const r = run<{
@@ -334,8 +337,8 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
       }>(
         `
         const leaf = await open()
-        await until(() => cell(leaf, '${DATE}')?.querySelector('.abele-property-date'))
-        await until(() => cell(leaf, '${LABELS}')?.querySelector('.abele-property-labels'))
+        await need(() => cell(leaf, '${DATE}')?.querySelector('.abele-property-date'), 'the date property drawn')
+        await need(() => cell(leaf, '${LABELS}')?.querySelector('.abele-property-labels'), 'the labels property drawn')
         const d0 = stored('${DATE}')
         await press(leaf, '${DATE}', '.abele-property-date__later')
         const date = await settle('${DATE}', '2026-01-31')
@@ -343,7 +346,8 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
         const priority = await settle('${PRIO}', 'high')
         await press(leaf, '${LABELS}', '.multi-select-pill-remove-button')
         const labels = await settle('${LABELS}', null)
-        await wait(300)
+        await quiet(() => cell(leaf, '${DATE}').querySelector('.abele-property-date'))
+        await quiet(() => cell(leaf, '${PRIO}').querySelector('.abele-property-priority'))
         const sizes = [...leaf.view.containerEl.querySelectorAll('.abele-property-date button, .abele-property-priority button')].map((b) => {
           const box = b.getBoundingClientRect()
           return Math.min(box.width, box.height)

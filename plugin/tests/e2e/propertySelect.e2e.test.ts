@@ -4,6 +4,7 @@ import { evalLong, hasTestApi, isObsidianRunning, setFocusEmulation } from './he
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 const SHOTS = shotDir('abele-property-select')
 const DIR = 'Select sample e2e'
@@ -24,6 +25,8 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
     throw new Error('Timed out: ' + String(fn))
   }
   const shots = [], overflow = []
+  // An element's box once it has stopped moving: a list or an editor is there before it lands.
+  const quiet = (el) => (${settledGeometry.toString()})(() => el.getBoundingClientRect().toJSON(), () => wait(50), () => performance.now(), 10000, 200)
   const shoot = async (name, target = null) => {
     await wait(250)
     const fs = require('fs'), remote = require('@electron/remote')
@@ -57,6 +60,7 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
   }
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
   const saved = {select: JSON.parse(JSON.stringify(cfg.selectProperties || [])), widgets:cfg.propertyWidgets, shown:app.vault.getConfig('propertiesInDocument')}
+  let failure = ''
   try {
     cfg.propertyWidgets = true
     cfg.selectProperties = [
@@ -81,8 +85,7 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
     await until(() => document.querySelector('.abele-property-select__choice'))
     if (${phone}) {
       const popover = document.querySelector('.abele-property-select__choice').closest('.suggestion-container')
-      await wait(100)
-      const box = popover.getBoundingClientRect()
+      const box = await quiet(popover)
       if (box.left < 7.5 || box.right > innerWidth - 7.5) throw new Error('Phone suggest must keep 8px margins: ' + JSON.stringify({left:box.left,right:box.right,width:innerWidth}))
     }
     await shoot('list')
@@ -128,7 +131,7 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
     const xBox = iconRow.querySelector('.clickable-icon').getBoundingClientRect(), buttonBox = iconRow.querySelector('button').getBoundingClientRect()
     if (Math.abs((xBox.top+xBox.bottom)/2-(buttonBox.top+buttonBox.bottom)/2)>2) throw new Error('Icon controls must share a line')
     editor.scrollIntoView({block:'center'})
-    await wait(300)
+    await quiet(editor)
     if (${phone}) {
       const content = modal.querySelector('.modal-content')
       const contentStyle = d.defaultView.getComputedStyle(content)
@@ -144,23 +147,29 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
     const confirm = await until(() => d.querySelector('.abele-confirm__message'))
     await shoot('remove', confirm)
     return {shots,overflow,stored:app.metadataCache.getFileCache(file)?.frontmatter?.['sample-labels']}
-  } catch(e) { return {shots,overflow,error:String(e.stack || e)} }
+  } catch(e) { failure = String(e.stack || e); return {shots,overflow,error:failure} }
   finally {
-    const d = app.setting?.activeTab?.containerEl?.ownerDocument || document
+    // Each on its own: a dialog that does not close must not leave the settings or the folder behind.
+    const left = []
     const cleanup = async (label, fn) => {
-      try { await fn() } catch(e) { throw new Error('Cleanup ' + label + ': ' + String(e)) }
+      try { await fn() } catch(e) { left.push(label + ': ' + String(e)) }
     }
-    for (const close of [...[...d.querySelectorAll('.modal.abele-modal')].flatMap(m => (${modalDismiss})(m, true))].reverse()) { close.click(); await wait(100) }
-    app.setting.activeTab?.hide?.()
-    await wait(100)
-    app.setting.close()
+    await cleanup('close dialogs', async () => {
+      const d = app.setting?.activeTab?.containerEl?.ownerDocument || document
+      for (const close of [...[...d.querySelectorAll('.modal.abele-modal')].flatMap(m => (${modalDismiss})(m, true))].reverse()) { close.click(); await wait(100) }
+    })
+    await cleanup('close settings', async () => {
+      app.setting.activeTab?.hide?.()
+      await wait(100)
+      app.setting.close()
+    })
     cfg.selectProperties=saved.select; cfg.propertyWidgets=saved.widgets
     app.vault.setConfig('propertiesInDocument',saved.shown)
     await cleanup('save settings', () => cfg.saveSettings())
-    for (const leaf of app.workspace.getLeavesOfType('markdown')) if (leaf.view.file?.path.startsWith(${JSON.stringify(DIR)})) leaf.detach()
+    await cleanup('close notes', () => { for (const leaf of app.workspace.getLeavesOfType('markdown')) if (leaf.view.file?.path.startsWith(${JSON.stringify(DIR)})) leaf.detach() })
     await wait(300)
-    const file=app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); if(file) await cleanup('delete sample', () => app.vault.delete(file,true))
-    const folder=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)}); if(folder) await cleanup('delete folder', () => app.vault.delete(folder,true))
+    await cleanup('delete folder', async () => { const folder=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)}); if(folder) await app.vault.delete(folder,true) })
+    if (left.length) throw new Error('Cleanup ' + left.join('; ') + (failure ? '; after ' + failure : ''))
   }
 })()`,
       150_000

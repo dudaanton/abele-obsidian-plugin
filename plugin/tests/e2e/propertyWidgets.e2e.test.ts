@@ -51,6 +51,12 @@ const PRELUDE = `
     }
     return null
   }
+  /** A step that must happen: expiry says which one, instead of failing later on what it left. */
+  const need = async (fn, what, ms) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('never happened: ' + what)
+    return v
+  }
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
   const shoot = async (name) => {
     require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
@@ -119,6 +125,12 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
           await app.vault.create(${JSON.stringify(DIR)} + '/' + name, text)
         for (const [key, type] of Object.entries(${JSON.stringify(TYPES)}))
           await app.metadataTypeManager.setType(key, type)
+        // A balance is worked out from what Obsidian has read: the wallet without its transaction
+        // yet shows another sum.
+        const unread = () => ${JSON.stringify(Object.keys(notes))}.filter((name) =>
+          !app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/' + name))?.frontmatter)
+        for (let i = 0; i < 200 && unread().length; i++) await new Promise((r) => setTimeout(r, 100))
+        if (unread().length) throw new Error('the sample notes were not indexed: ' + unread().join(', '))
         await new Promise((r) => setTimeout(r, 1500))
         return 'ok'
       })()`,
@@ -127,8 +139,9 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
   }, 90_000)
 
   afterAll(() => {
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const l of app.workspace.getLeavesOfType('markdown'))
           if (l.view.file?.path?.startsWith(${JSON.stringify(DIR)})) l.detach()
         for (const l of app.workspace.getLeavesOfType('file-properties')) l.detach()
@@ -139,13 +152,24 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
         if (window.__abelePropsShown) app.vault.setConfig('propertiesInDocument', window.__abelePropsShown)
         delete window.__abelePropsShown
         await cfg.saveSettings()
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
-      60_000
-    )
-    dismissOwnNotices('has been modified externally')
+        60_000
+      )
+    } finally {
+      try {
+        evalRaw(
+          `(async () => {
+            const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+            if (dir) await app.vault.delete(dir, true)
+            return 'ok'
+          })()`,
+          60_000
+        )
+      } finally {
+        dismissOwnNotices('has been modified externally')
+      }
+    }
   })
 
   it('draws File, Files and cover as cards, each with its picture', () => {
@@ -163,7 +187,7 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
       const leaf = await open(${JSON.stringify(NOTE)})
       const root = leaf.view.containerEl
       await until(() => row(root, 'pw-files')?.querySelectorAll('.abele-card').length === 2)
-      await until(() => row(root, 'pw-file')?.querySelector('img') && row(root, 'pw-files')?.querySelector('img'))
+      await until(() => row(root, 'pw-file')?.querySelector('img') && row(root, 'pw-files')?.querySelector('img') && row(root, 'cover')?.querySelector('img'))
       await wait(300)
       const file = row(root, 'pw-file')
       const files = row(root, 'pw-files')
@@ -193,9 +217,11 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
     const r = run<{ error?: string; from?: string; to?: string | null }>(`
       const leaf = await open(${JSON.stringify(TX)})
       const root = leaf.view.containerEl
-      const badge = await until(() => row(root, 'from')?.querySelector('.abele-property-balance'))
+      const badge = () => row(root, 'from')?.querySelector('.abele-property-balance')?.textContent
+      await need(badge, 'the balance beside the wallet')
+      await until(() => badge() === '70.00 EUR', 5000)
       return {
-        from: badge?.textContent,
+        from: badge(),
         to: row(root, 'to')?.querySelector('.abele-property-balance')?.textContent ?? null,
       }
     `)
@@ -226,20 +252,22 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
       const fm = () => app.metadataCache.getFileCache(file)?.frontmatter
       // What a person does: the pencil beside the link opens the field, typing, then leaving it.
       const edit = async (text) => {
-        cell().querySelector('.metadata-link-flair').click()
-        const input = await until(() => cell().querySelector('.metadata-input-longtext'))
+        ;(await need(() => cell().querySelector('.metadata-link-flair'), 'the pencil beside the link')).click()
+        const input = await need(() => cell().querySelector('.metadata-input-longtext'), 'the field of the link')
         input.textContent = text
         input.dispatchEvent(new InputEvent('input', { bubbles: true }))
         input.blur()
-        await until(() => fm()?.from === text)
-        await until(() => !cell().querySelector('.metadata-input-longtext'))
+        await need(() => fm()?.from === text, text + ' kept in the note')
+        await need(() => !cell().querySelector('.metadata-input-longtext'), 'the field left')
         await wait(400)
         return !!input
       }
-      await until(() => badge())
+      await need(() => badge(), 'the balance before the edit')
       const editing = await edit('[[Wallet]]')
       const afterEdit = await until(() => badge(), 3000)
       await edit('[[Food]]')
+      // The balance goes when the property is drawn again, some time after the note has the link.
+      await until(() => !badge(), 5000)
       const toCategory = badge()
       const stored = fm()?.from
       await edit('[[Wallet]]')
@@ -289,9 +317,10 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
       leaf.view.editor.replaceRange('More.\\n', { line: leaf.view.editor.lineCount(), ch: 0 })
       await app.fileManager.processFrontMatter(note, (f) => { f.files = ['[[poster.png]]', '[[paper.pdf]]'] })
       const afterEdit = await until(() => names('files').length === 2 && names('files'))
+      if (!afterEdit) throw new Error('the cards never followed the edit: ' + names('files').join(', '))
       row(root(), 'files').querySelector('.abele-property-files__remove').click()
-      await until(() => app.metadataCache.getFileCache(note)?.frontmatter?.files?.length === 1)
-      await wait(500)
+      await need(() => app.metadataCache.getFileCache(note)?.frontmatter?.files?.length === 1, 'the removed file gone from the note')
+      await until(() => names('files').length === 1)
       return { types, file, files, afterEdit, afterRemove: names('files'), stored: app.metadataCache.getFileCache(note)?.frontmatter?.files }
     `)
     expect(r.error).toBeUndefined()
@@ -330,7 +359,7 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
     const r = run<{ error?: string; type?: string; stored?: unknown }>(`
       const leaf = await open(${JSON.stringify(NOTE)})
       const root = leaf.view.containerEl
-      const input = await until(() => row(root, 'pw-total')?.querySelector('input'))
+      const input = await need(() => row(root, 'pw-total')?.querySelector('input'), 'the number field')
       input.focus()
       input.value = '120+35*2'
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -346,16 +375,24 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
   it('draws the cards in reading view and in the file properties sidebar too', () => {
     const r = run<{ error?: string; reading?: number; sidebar?: number; shot?: string }>(`
       const leaf = await open(${JSON.stringify(NOTE)}, 'preview')
-      const reading = await until(() => row(leaf.view.containerEl.querySelector('.markdown-reading-view'), 'pw-files')?.querySelectorAll('.abele-card').length)
+      const count = (root) => row(root, 'pw-files')?.querySelectorAll('.abele-card').length ?? 0
+      // Both cards: they are drawn one after the other, and one of them is a count too.
+      const reader = () => count(leaf.view.containerEl.querySelector('.markdown-reading-view'))
+      await until(() => reader() === 2)
+      const reading = reader()
       const shot = await shoot('desktop-reading')
       const side = app.workspace.getRightLeaf(false)
-      await side.setViewState({ type: 'file-properties', active: true })
-      app.workspace.revealLeaf(side)
-      await open(${JSON.stringify(NOTE)})
-      const sidebar = await until(() => row(side.view.containerEl, 'pw-files')?.querySelectorAll('.abele-card').length)
-      await shoot('desktop-sidebar')
-      side.detach()
-      return { reading, sidebar, shot }
+      try {
+        await side.setViewState({ type: 'file-properties', active: true })
+        app.workspace.revealLeaf(side)
+        await open(${JSON.stringify(NOTE)})
+        await until(() => count(side.view.containerEl) === 2)
+        const sidebar = count(side.view.containerEl)
+        await shoot('desktop-sidebar')
+        return { reading, sidebar, shot }
+      } finally {
+        side.detach()
+      }
     `)
     expect(r.error).toBeUndefined()
     expect(r.reading).toBe(2)
@@ -373,9 +410,10 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
     }>(`
       const leaf = await open(${JSON.stringify(NOTE)}, 'source')
       const root = leaf.view.containerEl
-      await until(() => row(root, 'pw-files')?.querySelector('.abele-card'))
+      await need(() => row(root, 'pw-files')?.querySelector('.abele-card'), 'the cards before they are switched off')
       await setOn(false)
-      await until(() => !root.querySelector('.metadata-container .abele-card'))
+      await until(() => !root.querySelector('.metadata-container .abele-card') &&
+        row(root, 'pw-total')?.querySelector('input')?.type === 'number' && row(root, 'pw-files')?.querySelector('.multi-select-container'))
       const offCards = root.querySelectorAll('.metadata-container .abele-card').length
       const offNumber = row(root, 'pw-total')?.querySelector('input')?.type
       const offFiles = !!row(root, 'pw-files')?.querySelector('.multi-select-container')

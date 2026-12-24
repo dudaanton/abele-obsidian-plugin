@@ -7,10 +7,18 @@
  * Pictures go to `/tmp/abele-counter/` — look at them.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { hasTestApi, isObsidianRunning, evalRaw, evalJson, reloadApp } from './helpers/obsidianCli'
+import {
+  enterPhone,
+  hasTestApi,
+  isObsidianRunning,
+  evalRaw,
+  evalJson,
+  reloadApp,
+} from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 const available = isObsidianRunning() && hasTestApi() && !onPhone()
 const PHONE = { width: 390, height: 844 }
@@ -29,6 +37,14 @@ const PRELUDE = `
     }
     return null
   }
+  /** A step that must happen: expiry says which one, instead of failing later on what it left. */
+  const need = async (fn, what, ms) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('never happened: ' + what)
+    return v
+  }
+  /** An element's box once it has stopped moving: a list slides in, a row wraps after it is drawn. */
+  const quiet = (find) => (${settledGeometry.toString()})(() => find().getBoundingClientRect().toJSON(), () => wait(50), () => performance.now(), 10000, 300)
   const shoot = async (name) => {
     require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
     const path = ${JSON.stringify(SHOTS)} + '/' + name + '.png'
@@ -66,19 +82,12 @@ interface Saved {
   shown: string | null
 }
 
-const windowSize = (): [number, number] =>
-  evalJson<[number, number]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`,
-    30_000
-  )
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-}
+/** Apart from putting the settings back, so that neither is left undone when the other fails. */
+const REMOVE_FOLDER = `(async () => {
+  const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+  if (dir) await app.vault.delete(dir, true)
+  return 'ok'
+})()`
 
 describe.skipIf(!available)('a counter property', () => {
   let saved: Saved | null = null
@@ -101,7 +110,9 @@ describe.skipIf(!available)('a counter property', () => {
         const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (old) await app.vault.delete(old, true)
         await app.vault.createFolder(${JSON.stringify(DIR)})
-        await app.vault.create(${JSON.stringify(NOTE)}, '---\\n${KEY}:\\n---\\n\\nBody.\\n')
+        const note = await app.vault.create(${JSON.stringify(NOTE)}, '---\\n${KEY}:\\n---\\n\\nBody.\\n')
+        for (let i = 0; i < 200 && !app.metadataCache.getFileCache(note)?.frontmatter; i++) await new Promise((r) => setTimeout(r, 100))
+        if (!app.metadataCache.getFileCache(note)?.frontmatter) throw new Error('the sample note was not indexed')
         await new Promise((r) => setTimeout(r, 1000))
         return 'ok'
       })()`,
@@ -110,8 +121,9 @@ describe.skipIf(!available)('a counter property', () => {
   }, 90_000)
 
   afterAll(() => {
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const l of app.workspace.getLeavesOfType('markdown'))
           if (l.view.file?.path?.startsWith(${JSON.stringify(DIR)})) l.detach()
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
@@ -120,12 +132,13 @@ describe.skipIf(!available)('a counter property', () => {
         cfg.counterProperties = saved.counters
         if (saved.shown) app.vault.setConfig('propertiesInDocument', saved.shown)
         await cfg.saveSettings()
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
-      60_000
-    )
+        60_000
+      )
+    } finally {
+      evalRaw(REMOVE_FOLDER, 60_000)
+    }
   }, 90_000)
 
   it('+ on an empty property writes 1, and − and + count from there', () => {
@@ -153,7 +166,7 @@ describe.skipIf(!available)('a counter property', () => {
     const r = run<{ error?: string; off: boolean; on: boolean }>(`
       const cfg = window.__abeleTest.AbeleConfig.getInstance()
       const leaf = await open()
-      await until(() => cell(leaf)?.querySelector('.abele-property-counter'))
+      await need(() => cell(leaf)?.querySelector('.abele-property-counter'), 'the counter drawn before the list changed')
       cfg.counterProperties = []
       await cfg.saveSettings()
       const off = !!(await until(() => cell(leaf) && !cell(leaf).querySelector('.abele-property-counter')))
@@ -168,20 +181,10 @@ describe.skipIf(!available)('a counter property', () => {
   })
 
   describe('on a phone', () => {
-    let size: [number, number] = [0, 0]
+    // Sized before its one reload, and checked to have that size; leaving puts the window back.
+    beforeAll(() => enterPhone(PHONE.width, PHONE.height), 180_000)
 
-    beforeAll(async () => {
-      size = windowSize()
-      await reloadApp('app.emulateMobile(true)')
-      await setWindowSize(PHONE.width, PHONE.height)
-    }, 180_000)
-
-    afterAll(async () => {
-      // The window first: leaving emulation reloads the app and takes the viewport from the
-      // window at that moment.
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reloadApp('app.emulateMobile(false)')
-    }, 180_000)
+    afterAll(() => reloadApp('app.emulateMobile(false)'), 180_000)
 
     it('is tapped the same way, with buttons a finger can hit', () => {
       const r = run<{
@@ -193,10 +196,13 @@ describe.skipIf(!available)('a counter property', () => {
       }>(
         `
         const leaf = await open()
-        await until(() => cell(leaf)?.querySelector('.abele-property-counter'))
+        await need(() => cell(leaf)?.querySelector('.abele-property-counter'), 'the counter drawn')
+        // Read before Obsidian has the note's metadata again, it is no number to count from.
+        await need(() => typeof stored() === 'number', 'the count indexed after the reload')
         const before = stored()
         await press(leaf, 'increase')
         const value = await until(() => stored() === before + 1 && stored())
+        await quiet(() => cell(leaf).querySelector('.abele-property-counter'))
         const sizes = [...cell(leaf).querySelectorAll('.abele-property-counter button')].map((b) => {
           const box = b.getBoundingClientRect()
           return Math.min(box.width, box.height)
