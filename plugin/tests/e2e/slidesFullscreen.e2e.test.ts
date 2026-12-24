@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -13,8 +14,11 @@ import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 
 targets('desktop', 'phone')
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 const available = isObsidianRunning() && hasTestApi()
-const PATH = 'sample-fullscreen-deck.md'
+const PATH = `sample-fullscreen-deck-${RUN_ID}.md`
 const SHOTS = shotDir('abele-fullscreen')
 const resultJson = (raw: string) => {
   if (raw.startsWith('Error:')) throw new Error(raw)
@@ -322,7 +326,7 @@ describe.skipIf(!available)('fullscreen show without permanent chrome', () => {
     const result = resultJson(
       await evalLong(`(async()=>{${PRELUDE}
       if(!mobile)throw Error('mobile layout required')
-      const path='sample-navigation-note.md'
+      const path='sample-navigation-note-${RUN_ID}.md'
       if(app.vault.getAbstractFileByPath(path))throw Error('sample fixture already exists')
       const file=await app.vault.create(path,'# Sample destination')
       const before=status?(await status.getInfo()).visible:null

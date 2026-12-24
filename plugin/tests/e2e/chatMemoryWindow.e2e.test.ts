@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   evalLong,
@@ -10,6 +11,9 @@ import {
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 targets('desktop')
 const shots = shotDir('abele-chat-memory-window')
 const probe = (screen: string) => `(async () => {
@@ -17,7 +21,7 @@ const probe = (screen: string) => `(async () => {
   const config = api.AbeleConfig.getInstance(), registry = api.AgentRegistry.getInstance()
   const before = JSON.parse(JSON.stringify(config.exportSettings()))
   const oldTab = chats.activeTabId.value, collapsed = app.workspace.rightSplit.collapsed
-  const root = 'SampleLongChatMemoryReview'
+  const root = 'SampleLongChatMemoryReview-${RUN_ID}'
   if (app.vault.getAbstractFileByPath(root)) throw Error('Synthetic folder already exists')
   const report = { shots: [], states: [], error: '' }
   let owned

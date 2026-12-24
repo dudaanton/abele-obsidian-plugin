@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { modalDismiss } from './helpers/modalDismiss'
 /** A real mouse click and a touch tap open a history card without a focus-induced scroll. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -11,6 +12,9 @@ import {
   runCli,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 const available = isObsidianRunning() && hasTestApi()
 const SHOTS = shotDir('abele-history-click')
@@ -40,7 +44,7 @@ const script = (touch: boolean) => `(async () => {
     await until(() => !modal())
   }
   const base = T.AbeleConfig.getInstance().ai.chatFolder.replace(/\\/?\\{\\{.*$/, '').replace(/\\/$/, '')
-  const dir = base + '/Sample history tap probe'
+  const dir = base + '/Sample history tap probe-${RUN_ID}'
   const dirs = [], files = [], report = { cases: [] }
   const scrollIntoView = HTMLElement.prototype.scrollIntoView
   let reveals = 0

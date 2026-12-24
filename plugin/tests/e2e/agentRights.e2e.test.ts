@@ -1,10 +1,14 @@
 /** Live settings, unattended approvals and the memory approval card on desktop and phone. */
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 targets('desktop', 'phone')
 const SHOTS = shotDir('abele-agent-rights')
@@ -40,7 +44,7 @@ const probe = (desktopChecks: boolean, label: string) => `(async () => {
   const leftClosed = app.workspace.leftSplit?.collapsed
   const hadSidebar = app.workspace.getLeavesOfType('abele-ai-sidebar-view').length > 0
   const fetchBefore = window.fetch
-  const DIR = 'Sample agent rights'
+  const DIR = 'Sample agent rights-${RUN_ID}'
   const FAKE = 'https://sample-model.invalid/v1'
   const MARK = 'Use concise sample summaries'
   const report = {asks: false, pending: false, beforeMemory: -1, afterMemory: -1, visible: false, overflow: -1, text: '', shot: '', restored: false}

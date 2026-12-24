@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -17,13 +18,16 @@ import { waitForPaint } from '@/helpers/paint'
 import { captureSlideViewport } from './helpers/slidesCapture'
 
 targets('desktop', 'phone')
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 
 const available = isObsidianRunning() && hasTestApi()
 const resultJson = (raw: string) => {
   if (raw.startsWith('Error:')) throw new Error(raw)
   return JSON.parse(raw)
 }
-const DIR = 'sample-slides-e2e'
+const DIR = `sample-slides-e2e-${RUN_ID}`
 const PATH = `${DIR}/sample-deck.md`
 const SHOTS = shotDir('abele-slides')
 const SOURCE = `---

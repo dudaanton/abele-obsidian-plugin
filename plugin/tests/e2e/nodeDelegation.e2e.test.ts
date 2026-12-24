@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import {
@@ -16,6 +17,9 @@ import { NodeClient, MemoryClientStore } from '@abele/node-client'
 import { evalAsync } from './helpers/githubLive'
 import { reloadPlugin } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 targets('desktop')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const PRELUDE = `const T = window.__abeleTest;
@@ -149,7 +153,7 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
   let registration = '',
     parentId = '',
     agentId = ''
-  const path = 'sample-node-parent.abchat'
+  const path = `sample-node-parent-${RUN_ID}.abchat`
   try {
     daemon = spawn(
       process.execPath,

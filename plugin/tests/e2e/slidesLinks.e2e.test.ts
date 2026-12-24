@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
@@ -5,6 +6,9 @@ import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -15,7 +19,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
     const r = JSON.parse(
       await withAlwaysUpdateLinks(() =>
         evalLong(`(async()=>{
-      const wait=ms=>new Promise(r=>setTimeout(r,ms)),dir='sample-deck-actions'
+      const wait=ms=>new Promise(r=>setTimeout(r,ms)),dir='sample-deck-actions-${RUN_ID}'
       const layout=app.workspace.getLayout(),chats=window.__abeleTest.ChatService.getInstance()
       const previous=chats.activeTabId.value,cfg=window.__abeleTest.AbeleConfig.getInstance().ai,enabled=cfg.enabled
       const location=app.vault.getConfig('newFileLocation'),defaultFolder=app.vault.getConfig('newFileFolderPath')
@@ -119,7 +123,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
       await evalLong(`(async()=>{
       const wait=ms=>new Promise(r=>setTimeout(r,ms))
       const until=async(fn)=>{const end=Date.now()+5000;while(Date.now()<end){if(await fn())return true;await wait(50)}return false}
-      const dir='sample-slide-links',deckPath=dir+'/sample-deck.md',notePath=dir+'/sample-note.md',chatPath=dir+'/sample-links.abchat'
+      const dir='sample-slide-links-${RUN_ID}',deckPath=dir+'/sample-deck.md',notePath=dir+'/sample-note.md',chatPath=dir+'/sample-links.abchat'
       const chats=window.__abeleTest.ChatService.getInstance(),layout=app.workspace.getLayout(),active=chats.activeTabId.value
       if(app.vault.getAbstractFileByPath(dir))throw Error('sample fixture already exists')
       const made=[],leaves=[],r={}
@@ -135,9 +139,9 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         const note=await app.vault.create(notePath,noteText)
         const deck=await app.vault.create(deckPath,'---\\ntype: presentation\\n---\\n# Sample deck\\n---\\n# Second')
         const records=[{v:2,k:'meta',type:'abele-chat',title:'Sample links',providerId:'',modelId:'',created:''},
-          {k:'msg',id:'sample-link-reply',role:'assistant',content:'Open [[sample-slide-links/sample-note#Sample section|Sample note]] or [[sample-slide-links/sample-deck|Sample deck]].',timestamp:1}]
+          {k:'msg',id:'sample-link-reply',role:'assistant',content:'Open [[sample-slide-links-${RUN_ID}/sample-note#Sample section|Sample note]] or [[sample-slide-links-${RUN_ID}/sample-deck|Sample deck]].',timestamp:1}]
         const chat=await app.vault.create(chatPath,records.map(r=>JSON.stringify(r)).join('\\n')+'\\n')
-        if(!await until(()=>app.metadataCache.getFileCache(deck)?.frontmatter?.type==='presentation' && app.metadataCache.getFirstLinkpathDest('sample-slide-links/sample-note',chatPath)))throw Error('fixtures not indexed')
+        if(!await until(()=>app.metadataCache.getFileCache(deck)?.frontmatter?.type==='presentation' && app.metadataCache.getFirstLinkpathDest('sample-slide-links-${RUN_ID}/sample-note',chatPath)))throw Error('fixtures not indexed')
         const leaf=(${createFixtureTab})(app.workspace);leaves.push(leaf);await leaf.openFile(deck)
         r.initialDeck=leaf.view.getViewType()==='abele-deck'
         await chats.openChatFile(chat);await chats.revealSidebar()

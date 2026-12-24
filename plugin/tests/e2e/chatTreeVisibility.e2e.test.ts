@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -5,6 +6,9 @@ import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { modalMotion } from './helpers/modalMotion'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 targets('desktop', 'phone')
 const shots = shotDir('chat-tree-visibility')
@@ -18,7 +22,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
       const service = window.__abeleTest.ChatService.getInstance()
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
       const until = async (fn, phase = 'Visibility') => { for (let i = 0; i < 150; i++) { if (fn()) return; await wait(50) } throw Error(phase + ' state did not appear: ' + fn) }
-      const folder = 'Synthetic visibility collection'
+      const folder = 'Synthetic visibility collection-${RUN_ID}'
       if (service.folders.paths.includes(folder)) throw Error('Fixture folder already exists')
       const prior = service.activeTabId.value
       const ids = [], files = []

@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 targets('desktop')
 const SHOTS = shotDir('chat-header')
@@ -19,7 +23,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('chat below native pane c
       const prior = chats.activeTabId.value, previousLeaf = app.workspace.activeLeaf
       const layout = app.workspace.getLayout()
       let tab = chats.createTab(), session = chats.getSession(tab), chatFile, leaf
-      const directory = 'Sample chat header probe'
+      const directory = 'Sample chat header probe-${RUN_ID}'
       let ownsDirectory = false
       const measure = async name => {
         await wait(350)

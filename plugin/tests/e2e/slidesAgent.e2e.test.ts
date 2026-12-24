@@ -105,7 +105,7 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{
       ${PRELUDE}
-      const path='sample-paged-deck.md'
+      const path='sample-paged-deck-${RUN_ID}.md'
       if(app.vault.getAbstractFileByPath(path))throw Error('paging fixture exists')
       const source='# Sample\\n\\n> [!notes]\\n> '+ 'Sample detail. '.repeat(1000)+'\\n\\n\`\`\`slide-html\\n<img src="data:image/png;base64,'+'A'.repeat(60000)+'">\\n\`\`\`'
       const file=await app.vault.create(path,source);s.ctx.scope.addFile(path)
@@ -152,7 +152,7 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{
       ${PRELUDE}
-      const path='sample-unavailable-deck.md'
+      const path='sample-unavailable-deck-${RUN_ID}.md'
       if(app.vault.getAbstractFileByPath(path))throw Error('media fixture exists')
       const file=await app.vault.create(path,${JSON.stringify('---\ntype: presentation\n---\n::slide{bg="[[sample-deleted.png]]"}::\n# Missing background\n---\n# Missing video\n<video src="data:video/mp4;base64,AAAA" controls></video>')})
       s.ctx.scope.addFile(path)
@@ -172,7 +172,7 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{
       ${PRELUDE}
-      const path='sample-numbered-deck.md'
+      const path='sample-numbered-deck-${RUN_ID}.md'
       if(app.vault.getAbstractFileByPath(path))throw Error('number fixture exists')
       const file=await app.vault.create(path,${JSON.stringify('---\ntype: presentation\n---\n# First\n---\n# Second\n---\n# Third\n```css\n[data-slide="1"] h1 { font-size: 16px }\n[data-slide="3"] h1 { font-size: 900px }\n```')})
       s.ctx.scope.addFile(path)

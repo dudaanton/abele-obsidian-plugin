@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,6 +13,9 @@ import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { reviewWindowOverflow } from './helpers/reviewWindowOverflow'
 
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 targets('desktop')
 const shots = shotDir('abele-chat-windows-design')
 const probe = (screen: string) => `(async () => {
@@ -19,7 +23,7 @@ const probe = (screen: string) => `(async () => {
   const config = api.AbeleConfig.getInstance(), registry = api.AgentRegistry.getInstance()
   const before = JSON.parse(JSON.stringify(config.exportSettings()))
   const oldTab = chats.activeTabId.value, collapsed = app.workspace.rightSplit.collapsed
-  const root = 'SampleChatWindowReview'
+  const root = 'SampleChatWindowReview-${RUN_ID}'
   if (app.vault.getAbstractFileByPath(root)) throw Error('Synthetic review folder already exists')
   const made = [], report = { states: [], shots: [], overflow: [], error: '', filesStayed: false }
   let owned

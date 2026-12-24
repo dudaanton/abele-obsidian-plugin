@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -5,9 +6,12 @@ import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { SAMPLE_IMAGE } from '../fixtures/slides'
 
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 targets('desktop')
 const available = isObsidianRunning() && hasTestApi()
-const DIR = 'sample-slide-design'
+const DIR = `sample-slide-design-${RUN_ID}`
 const PATH = `${DIR}/sample.md`
 const SHOTS = shotDir('abele-slide-design')
 const SOURCE = `---

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -5,9 +6,12 @@ import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { SAMPLE_VIDEO } from '../fixtures/slides'
 
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 targets('desktop')
 const available = isObsidianRunning() && hasTestApi()
-const PATH = 'sample-desktop-deck.md'
+const PATH = `sample-desktop-deck-${RUN_ID}.md`
 const SHOTS = shotDir('abele-slides')
 let layout: unknown
 let wasFullscreen = false
@@ -81,12 +85,12 @@ describe.skipIf(!available)('single-screen desktop presentation', () => {
   it('keeps real popout fields editable and background video controls configured', async () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{${PRELUDE}
-      const path='sample-popout-deck.md',videoPath='sample-popout-video.mp4'
+      const path='sample-popout-deck-${RUN_ID}.md',videoPath='sample-popout-video-${RUN_ID}.mp4'
       let pop,file,videoFile
       try {
         if(app.vault.getAbstractFileByPath(path)||app.vault.getAbstractFileByPath(videoPath))throw Error('sample popout fixture already exists')
         videoFile=await app.vault.createBinary(videoPath,Uint8Array.from(atob(${JSON.stringify(SAMPLE_VIDEO)}),c=>c.charCodeAt(0)).buffer)
-        file=await app.vault.create(path,'---\\ntype: presentation\\n---\\n::slide{bg="[[sample-popout-video.mp4]]"}::\\n# Window\\n---\\n# Next')
+        file=await app.vault.create(path,'---\\ntype: presentation\\n---\\n::slide{bg="[[sample-popout-video-${RUN_ID}.mp4]]"}::\\n# Window\\n---\\n# Next')
         if(!await until(()=>app.metadataCache.getFirstLinkpathDest(videoPath,path)))throw Error('sample media not indexed')
         pop=app.workspace.openPopoutLeaf()
         // The host can adopt the new leaf into the popout after returning it.

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -13,12 +14,15 @@ import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 
 targets('desktop', 'phone')
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 const available = isObsidianRunning() && hasTestApi()
 const resultJson = (raw: string) => {
   if (raw.startsWith('Error:')) throw new Error(raw)
   return JSON.parse(raw)
 }
-const PATH = 'sample-presenter-deck.md'
+const PATH = `sample-presenter-deck-${RUN_ID}.md`
 const SHOTS = shotDir('abele-presenter')
 const SOURCE =
   '---\ntype: presentation\ntransition: fade\n---\n::slide{steps}::\n# First\n- One\n  - Nested\n- Two\n\n> [!notes]\n> Private cue\n---\n# Second\n\n> [!notes]\n> Second cue\n---\n# Third'

@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 it('reads and selects the saved active conversation before background tabs', () => {
   const result = evalAsync<
@@ -11,7 +15,7 @@ it('reads and selects the saved active conversation before background tabs', () 
     const storage = T.ChatStorage.getInstance()
     const key = 'abele-agent-tabs'
     const previous = app.loadLocalStorage(key)
-    const folder = 'SampleStartupChats'
+    const folder = 'SampleStartupChats-${RUN_ID}'
     if (app.vault.getAbstractFileByPath(folder)) throw new Error('Fixture folder already exists')
     const paths = Array.from({length: 4}, (_, i) => folder + '/sample-chat-' + i + '.abchat')
     const active = paths[3]

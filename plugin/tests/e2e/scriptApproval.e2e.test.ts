@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { vaultCli } from './helpers/obsidianCli'
 import { showAs, windowSize } from './helpers/phoneWindow'
 import { type TestVault } from './helpers/syncVault'
 import { probePrelude, type Screen } from './helpers/layoutProbe'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 const shots = fileURLToPath(new URL('../../../.scratch/script-approval-shots', import.meta.url))
 let vault: TestVault
@@ -109,7 +113,7 @@ describe('script approval with existing dialog geometry checks', () => {
       const registryKey = 'abele-sync-connections-v2', savedRegistry = app.loadLocalStorage(registryKey)
       const hadMarker = await app.vault.adapter.exists(marker)
       const markerBytes = hadMarker ? await app.vault.adapter.readBinary(marker) : null
-      const folder = 'ScriptApprovalProbe', path = folder + '/sample.js'
+      const folder = 'ScriptApprovalProbe-${RUN_ID}', path = folder + '/sample.js'
       let context = null
       if (app.vault.getAbstractFileByPath(folder)) throw new Error('Probe folder already exists')
       await app.vault.createFolder(folder)

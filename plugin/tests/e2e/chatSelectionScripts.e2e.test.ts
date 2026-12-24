@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -14,8 +15,11 @@ import { WAIT_PRELUDE } from './helpers/wait'
 import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
 
 targets('desktop', 'phone')
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
+
 const available = isObsidianRunning() && hasTestApi()
-const DIR = 'Sample selection launch probe'
+const DIR = `Sample selection launch probe-${RUN_ID}`
 const CHAT = `${DIR}/sample.abchat`
 const NOTE = `${DIR}/output.md`
 const SCRIPTS = `${DIR}/Scripts`

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -10,6 +11,9 @@ import { shotDir } from './helpers/shots'
 import { designCaptureExpression } from '../helpers/designCapture'
 import { lintDesign, type DesignSnapshot } from '../helpers/designLint'
 import { modalMotion } from './helpers/modalMotion'
+
+/** An attempt cut short leaves its fixture behind; the next one must not meet it. */
+const RUN_ID = randomUUID().slice(0, 8)
 
 targets('desktop', 'phone')
 const directory = shotDir('agents-list')
@@ -34,7 +38,7 @@ beforeAll(async () => {
     config.ai.enabled = true
     app.plugins.plugins.abele.syncAiFeatures()
     if (!app.commands.commands['abele:agents']) throw new Error('Agents command was not registered')
-    const root = 'AgentsListLayoutFixture'
+    const root = 'AgentsListLayoutFixture-${RUN_ID}'
     if (app.vault.getAbstractFileByPath(root)) throw new Error('Layout fixture already exists')
     window.__agentsListLayout = app.workspace.getLayout()
     await app.vault.createFolder(root)
@@ -65,7 +69,7 @@ afterAll(async () => {
     if (window.__agentsListLayout) {
       await app.workspace.changeLayout(window.__agentsListLayout)
       delete window.__agentsListLayout
-      const root = app.vault.getAbstractFileByPath('AgentsListLayoutFixture')
+      const root = app.vault.getAbstractFileByPath('AgentsListLayoutFixture-${RUN_ID}')
       if (root) await app.vault.delete(root, true)
     }
     return JSON.stringify(reloadAi)

@@ -175,6 +175,9 @@ describe.skipIf(!available)('parallel chat undo in the app', () => {
           right.app.vault.create(dir + '/B.md', 'beta only')
         ])
         await Promise.all([left.close(), right.close()])
+        // Left by an attempt whose answer never came back.
+        const leftover = app.vault.getAbstractFileByPath(dir)
+        if (leftover) await app.vault.delete(leftover, true)
         const own = a.entries.value.every(e => e.chat === 'parallel-a' && e.run === 'run-a' && e.changes.every(c => !c.path.endsWith('/B.md'))) &&
           b.entries.value.every(e => e.chat === 'parallel-b' && e.run === 'run-b' && e.changes.every(c => !c.path.endsWith('/A.md')))
         await a.apply(await a.planSince(0), { [dir + '/Shared.md']: 'overwrite' })
@@ -220,6 +223,9 @@ describe.skipIf(!available)('reviewed undo boundaries in the app', () => {
         const rename = { old: await read('Old.md'), destination: await read('New.md'), skipped: refused.skipped.length }
         await app.vault.create(dir + '/Source.md', 'source')
         const moving = new t.ChatRewind(app, { key: () => 'moving', turn: () => 'move' }, store)
+        // Left by an attempt whose answer never came back.
+        const leftover = app.vault.getAbstractFileByPath(dir)
+        if (leftover) await app.vault.delete(leftover, true)
         const mover = moving.track('mv', 'moving-run')
         await mover.app.fileManager.renameFile(get('Source.md'), dir + '/Destination.md')
         await mover.app.vault.modify(get('Destination.md'), 'edited destination')
