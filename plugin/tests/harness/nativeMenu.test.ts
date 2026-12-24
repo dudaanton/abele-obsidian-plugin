@@ -77,3 +77,14 @@ it('reports a failed native tap without attempting another gesture', async () =>
   )
   expect(driver.mock.calls.map(([[command]]) => command)).toEqual(['source', 'exists', 'tap'])
 })
+
+it('does not swipe when every menu row is already visible', async () => {
+  const driver = vi.fn(async ([command]: string[]) => {
+    if (command === 'source') return visibleMenu.replace('900', '700')
+    if (command === 'exists') return '{"exists":false}'
+    throw new Error('Unexpected native input: ' + command)
+  })
+  await expect(tapNativeMenuItem(driver, 'Duplicate sample', labels, pause)).rejects.toThrow(
+    'was not reachable after 0 swipes'
+  )
+})

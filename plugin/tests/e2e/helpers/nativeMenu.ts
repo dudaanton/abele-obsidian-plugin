@@ -48,10 +48,12 @@ export async function tapNativeMenuItem(
     }
     // A row activation can dismiss the menu. Never continue swiping on the exposed page.
     if (swipes && !rows.length) break
-    if (
-      rows.some((row) => row.label === title) &&
-      JSON.parse(await run(['exists', ...target], 5_000)).exists
-    ) {
+    if (rows.some((row) => row.label === title)) {
+      // Scrolling cannot help the driver resolve a row already in the viewport.
+      if (!JSON.parse(await run(['exists', ...target], 5_000)).exists) {
+        if (observation < 11) await pause()
+        continue
+      }
       try {
         await run(['tap', ...target], 5_000)
       } catch (error) {
