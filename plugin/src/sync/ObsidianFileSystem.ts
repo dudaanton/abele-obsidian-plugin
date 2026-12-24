@@ -109,6 +109,7 @@ import {
   type InventoryPassHost,
 } from './hostFs/inventoryPass'
 import { CONFIG_WALK_DEPTH, VaultWalks } from './hostFs/vaultWalks'
+import { ContentProofs } from './hostFs/contentProofs'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -261,24 +262,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (this.watched.named(key)) return 'pending-event'
     return 'hit'
   }
-  private readonly promotedInstallations = new WeakSet<object>()
   private readonly bufferedInstallations = new Map<string, InstallItem>()
-  private async installationBarrier<T>(path: string, work: () => Promise<T>): Promise<T> {
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!host) return work()
-    let release!: () => void
-    const ready = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const clear = host.deferScanInstallation(this.pathKey(path), ready)
-    try {
-      return await work()
-    } finally {
-      clear()
-      release()
-    }
-  }
   readonly [PORTABLE_CANDIDATES] = true
   get [INSTALL_BATCH]() {
     const native = this.native
@@ -400,133 +384,15 @@ export class ObsidianFileSystem implements FileSystem {
         release()
       })
   }
-  /** Hashes a batch verified before publishing, by what each installed file is right after its
-   * ledger commit. The watcher's own-write check fingerprints every installed file; without
-   * this it read each one back. Receipts live until examined, not until an arbitrary file
-   * count; a watcher may collect a whole pull before its debounce expires. Mutations retire
-   * affected receipts before and after the write; identity and timestamps are checked too. */
-  private async rememberInstalled(
+  private rememberInstalled(
     items: readonly InstallItem[],
     publishedClocks?: ReadonlyMap<string, string>,
     retire?: () => void
   ): Promise<void> {
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!host || !this.fileIdentity) {
-      if (retire) await this.journal.persist(retire)
-      return
-    }
-    const receipts: {
-      path: string
-      value: import('./hostScanCache').ScanFingerprint
-      revision: number
-    }[] = []
-    for (const item of items) {
-      if (!this.cacheableScanPath(item.path)) continue
-      const key = this.pathKey(item.path)
-      const revision = host.scanFingerprintRevision(key)
-      const watched = this.watched.pathRevision(key)
-      let contentRevision = await this.native?.fileContentRevision?.(item.path)
-      if (
-        publishedClocks &&
-        (!contentRevision || publishedClocks.get(item.path) !== contentRevision)
-      ) {
-        contentRevision = await this.reproveInstalled(item)
-        if (!contentRevision) continue
-      }
-      const identity = await this.fileIdentity(item.path)
-      const stat = await this.rawStat(item.path)
-      if (
-        !identity ||
-        stat?.type !== 'file' ||
-        stat.size !== item.size ||
-        stamp(stat.mtime) !== item.mtime ||
-        (contentRevision
-          ? contentRevision !== (await this.native?.fileContentRevision?.(item.path))
-          : watched !== this.watched.pathRevision(key))
-      )
-        continue
-      const value = {
-        identity,
-        size: stat.size,
-        mtime: stat.mtime,
-        ctime: stat.ctime,
-        sha: item.sha,
-        installation: true as const,
-        ...(contentRevision ? { contentRevision } : {}),
-      }
-      host.rememberScanInstallation(key, value, revision)
-      receipts.push({ path: key, value, revision })
-    }
-    // Join successful cohort receipts with the existing journal retirement transaction.
-    await host.writeScanFingerprints(receipts, retire)
-    for (const row of receipts)
-      if (
-        host.scanFingerprintRevision(row.path) === row.revision &&
-        host.scanInstallation(row.path) === row.value
-      )
-        this.promotedInstallations.add(row.value)
+    return this.content.rememberInstalled(items, publishedClocks, retire)
   }
-  private async reproveInstalled(item: InstallItem): Promise<string | undefined> {
-    const clock = await this.native?.fileContentRevision?.(item.path)
-    if (!clock) return undefined
-    const actual = await this.io.fingerprint(item.path, undefined, false, true)
-    return actual.sha === item.sha &&
-      actual.size === item.size &&
-      stamp(actual.mtime) === item.mtime &&
-      clock === (await this.native?.fileContentRevision?.(item.path))
-      ? clock
-      : undefined
-  }
-  /** Removing our private hard link changes the inode clock, not its public bytes. */
-  private async retireInstalledAlias(
-    entry: JournalEntry,
-    remove: () => Promise<void>
-  ): Promise<void> {
-    const local = storageOf(this.app),
-      host = local ? durableHostOf(local) : undefined
-    const key = this.pathKey(entry.target)
-    const revision = host?.scanFingerprintRevision(key),
-      watched = this.watched.pathRevision(key)
-    const saved = host?.scanInstallation(key) ?? (await host?.readScanFingerprint(key))
-    const before = saved?.installation === true ? await this.rawStat(entry.target) : null
-    const verified =
-      saved?.installation === true &&
-      saved.sha === entry.replacementSha &&
-      saved.contentRevision &&
-      before?.type === 'file' &&
-      before.size === saved.size &&
-      before.mtime === saved.mtime &&
-      before.ctime === saved.ctime &&
-      (await this.fileIdentity?.(entry.target)) === saved.identity &&
-      (await this.native?.fileContentRevision?.(entry.target)) === saved.contentRevision
-    await remove()
-    if (
-      !saved?.contentRevision ||
-      !verified ||
-      host?.scanFingerprintRevision(key) !== revision ||
-      this.watched.pathRevision(key) !== watched ||
-      (await this.fileIdentity?.(entry.target)) !== saved.identity
-    )
-      return
-    const afterClock = await this.native?.fileContentRevision?.(entry.target)
-    if (!afterClock) return
-    if (afterClock !== saved.contentRevision) {
-      // Removing a hard link advances the inode clock. Reprove the public bytes
-      // under the new clock; an external edit during removal must not inherit the
-      // downloaded hash, even when it restores the original size and mtime.
-      const proved = await this.reproveInstalled({
-        path: entry.target,
-        size: saved.size,
-        mtime: stamp(saved.mtime),
-        sha: saved.sha,
-      })
-      if (proved !== afterClock) return
-    }
-    await this.rememberInstalled(
-      [{ path: entry.target, size: saved.size, mtime: stamp(saved.mtime), sha: saved.sha }],
-      new Map([[entry.target, afterClock]])
-    )
+  private retireInstalledAlias(entry: JournalEntry, remove: () => Promise<void>): Promise<void> {
+    return this.content.retireInstalledAlias(entry, remove)
   }
   readonly fileIdentity?: (path: string) => Promise<string | null>
   private readonly diagnostic?: ObsidianFileSystemOptions['diagnostic']
@@ -887,6 +753,7 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly candidates: PathCandidates
   private readonly passHost: InventoryPassHost
   private readonly walks: VaultWalks
+  private readonly content: ContentProofs
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -1541,6 +1408,26 @@ export class ObsidianFileSystem implements FileSystem {
       }
     this.conditional = new ConditionalFiles(conditionalHost)
     this.retention = new RetentionIdle(this.conditional)
+    this.content = new ContentProofs({
+      app,
+      index: this.index,
+      watched: this.watched,
+      io: this.io,
+      journal: this.journal,
+      awaitingIndex: this.awaitingIndex,
+      observedBases: this.observedBases,
+      disk: () => this.disk,
+      native: () => this.native,
+      runtimeFence: () => this.runtimeFence,
+      fileIdentity: () => this.fileIdentity,
+      pathKey: (path) => this.pathKey(path),
+      cacheableScanPath: (path) => this.cacheableScanPath(path),
+      rawStat: (path) => this.rawStat(path),
+      spellingOnDisk: (path) => this.spellingOnDisk(path),
+      fingerprintFresh: (path, signal) => this.fingerprintFresh(path, signal),
+      fingerprint: (path, signal, fresh, waitForInstallation, acceptance) =>
+        this.fingerprint(path, signal, fresh, waitForInstallation, acceptance),
+    })
     this.walks = new VaultWalks({
       vault: app.vault,
       index: this.index,
@@ -1708,7 +1595,7 @@ export class ObsidianFileSystem implements FileSystem {
         this.runtimeFence?.assertReady()
         this.validateConditionalPath(operation.path)
         const { bytes, mtime, receipt } = operation.effect
-        const applied = await this.installationBarrier(operation.path, () =>
+        const applied = await this.content.installationBarrier(operation.path, () =>
           this.writer.publishAbsent(operation.path, bytes, mtime, receipt, async (sha) => {
             const item = { path: operation.path, size: bytes.length, mtime, sha }
             await this.rememberInstalled([item])
@@ -1790,14 +1677,16 @@ export class ObsidianFileSystem implements FileSystem {
       ) {
         const afterClock = await this.native?.fileContentRevision?.(item.path)
         const proved =
-          afterClock === saved.contentRevision ? afterClock : await this.reproveInstalled(item)
+          afterClock === saved.contentRevision
+            ? afterClock
+            : await this.content.reproveInstalled(item)
         if (proved) await this.rememberInstalled([item], new Map([[item.path, proved]]))
       }
     }
     try {
       for (;;) {
         try {
-          if (item) await this.installationBarrier(item.path, discard)
+          if (item) await this.content.installationBarrier(item.path, discard)
           else await discard()
           break
         } catch (error) {
@@ -3112,102 +3001,15 @@ export class ObsidianFileSystem implements FileSystem {
   async boundedReadAvailable(_path: string): Promise<boolean> {
     return this.io.canReplayStage()
   }
-  async fingerprintAfterAcceptance(
+  fingerprintAfterAcceptance(
     path: string,
     _expected: { sha: string; size: number },
     signal?: AbortSignal
   ): Promise<(FileInfo & { sha: string }) | null> {
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!host || !this.native?.fileContentRevision) return null
-    const key = this.pathKey(path)
-    const revision = host.scanFingerprintRevision(key)
-    const clock = vaultInstallationEpoch(this.app.vault)
-    const epoch = clock(path)
-    const content = await this.native.fileContentRevision(path)
-    const before = await this.rawStat(path)
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    if (!content || before?.type !== 'file') return null
-    // Count one host proof, bypass index hints, and reuse only a bound native hash.
-    // Acceptance can run inside the installation cohort it is proving.
-    const proof = await this.fingerprint(path, signal, true, false, true)
-    const after = await this.rawStat(path)
-    const current = await this.native.fileContentRevision(path)
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    if (
-      after?.type !== 'file' ||
-      after.size !== before.size ||
-      after.mtime !== before.mtime ||
-      after.ctime !== before.ctime ||
-      proof.size !== after.size ||
-      proof.mtime !== stamp(after.mtime) ||
-      content !== current ||
-      clock(path) !== epoch ||
-      host.scanFingerprintRevision(key) !== revision
-    )
-      throw new EngineError('conflict', 'File changed during acceptance proof')
-    return { path, sha: proof.sha, size: after.size, mtime: stamp(after.mtime), ctime: after.ctime }
+    return this.content.fingerprintAfterAcceptance(path, signal)
   }
-  async verifiedInstallation(
-    path: string,
-    expected: { sha: string; size: number }
-  ): Promise<boolean> {
-    this.runtimeFence?.assertReady()
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!this.native?.fileContentRevision) {
-      if (await this.io.verifiedInstallation(path, expected)) return true
-      // An exact indexed name needs no alias search after a receipt miss. This
-      // declines attestation; the caller must still prove the bytes afresh.
-      if (this.index.ready() && this.app.vault.getFileByPath(path)?.path === path) return false
-      const before = await this.rawStat(path)
-      if (before?.type !== 'file') return false
-      const actual = await this.spellingOnDisk(path)
-      if (!actual || actual === path) return false
-      if (!(await this.io.verifiedInstallation(actual, expected))) return false
-      const after = await this.rawStat(path)
-      return (
-        after?.type === 'file' &&
-        after.size === before.size &&
-        after.mtime === before.mtime &&
-        after.ctime === before.ctime &&
-        (await this.io.verifiedInstallation(actual, expected))
-      )
-    }
-    if (!host || !this.fileIdentity) return false
-    const key = this.pathKey(path)
-    const revision = host.scanFingerprintRevision(key)
-    const live = host.scanInstallation(key)
-    const receipt = live ?? (await host.readScanFingerprint(key))
-    if (
-      !receipt?.installation ||
-      !receipt.contentRevision ||
-      receipt.sha !== expected.sha ||
-      receipt.size !== expected.size
-    )
-      return false
-    const identity = await this.fileIdentity(path)
-    if (
-      !identity ||
-      identity !== receipt.identity ||
-      (await this.native.fileContentRevision(path)) !== receipt.contentRevision
-    )
-      return false
-    const current = await this.rawStat(path)
-    return (
-      current?.type === 'file' &&
-      current.size === expected.size &&
-      current.mtime === receipt.mtime &&
-      current.ctime === receipt.ctime &&
-      (await this.fileIdentity(path)) === identity &&
-      (await this.native.fileContentRevision(path)) === receipt.contentRevision &&
-      host.scanInstallation(key) === live &&
-      host.scanFingerprintRevision(key) === revision
-    )
+  verifiedInstallation(path: string, expected: { sha: string; size: number }): Promise<boolean> {
+    return this.content.verifiedInstallation(path, expected)
   }
   [Symbol.for('abele.sync.diagnostic-v1')](operation: string, startedAt: number, outcome: string) {
     this.diagnostic?.(operation, startedAt, outcome)
@@ -3230,251 +3032,20 @@ export class ObsidianFileSystem implements FileSystem {
     const native = nativeChunkPort(this.disk)
     return !!(native.open && native.fullPath)
   }
-  private readonly scanHashBudget = new SyncTaskBudget()
-  private readonly scanHashes = { hashed: 0, reused: 0 };
   [Symbol.for('abele.sync.scan-hash-counts-v1')]() {
-    return { ...this.scanHashes }
+    return { ...this.content.scanHashes }
   }
-  private readonly scanReadySnapshots = new WeakMap<
-    object,
-    Promise<import('./hostScanCache').ScanFingerprintSnapshot>
-  >()
-  async [SCAN_HASH_READY](info: FileInfo, pass: object): Promise<boolean | undefined> {
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!host || !this.index.ready() || !this.cacheableScanPath(info.path)) return undefined
-    const indexed = this.app.vault.getFileByPath(info.path)
-    if (!indexed || indexed.path !== info.path) return undefined
-    if (this.awaitingIndex.has(info.path)) return false
-    const key = this.pathKey(info.path)
-    const revision = host.scanFingerprintRevision(key)
-    let snapshot = this.scanReadySnapshots.get(pass)
-    if (snapshot === undefined) {
-      snapshot = host.readScanFingerprints()
-      this.scanReadySnapshots.set(pass, snapshot)
-    }
-    const saved = host.scanFingerprintFromSnapshot(key, await snapshot)
-    return !!(
-      indexed &&
-      indexed.path === info.path &&
-      saved &&
-      saved.size === info.size &&
-      saved.mtime === indexed.stat.mtime &&
-      saved.ctime === indexed.stat.ctime &&
-      saved.size === indexed.stat.size &&
-      stamp(saved.mtime) === info.mtime &&
-      /^[a-f0-9]{64}$/.test(saved.sha) &&
-      this.index.ready() &&
-      host.scanFingerprintRevision(key) === revision
-    )
+  [SCAN_HASH_READY](info: FileInfo, pass: object): Promise<boolean | undefined> {
+    return this.content.scanHashReady(info, pass)
   }
-  async fingerprint(
+  fingerprint(
     path: string,
     signal?: AbortSignal,
     fresh = false,
     waitForInstallation = true,
     acceptance = false
   ) {
-    signal?.throwIfAborted()
-    const pause = this.scanHashBudget.metadataRow(signal)
-    if (pause !== undefined) await pause
-    this.runtimeFence?.assertReady()
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
-    if (!host || !this.cacheableScanPath(path)) return this.fingerprintFresh(path, signal)
-    const key = this.pathKey(path)
-    // A file can be indexed before its cohort commits and records its verified hash.
-    // The watcher's own-write examination waits for that barrier instead of reading
-    // freshly installed bytes while their receipt is still being made durable.
-    const installing = fresh && waitForInstallation ? host.pendingScanInstallation(key) : undefined
-    if (installing !== undefined) {
-      if (!signal) await installing
-      else {
-        let abort!: () => void
-        try {
-          await Promise.race([
-            installing,
-            new Promise<never>((_resolve, reject) => {
-              abort = () => reject(new SyncCancelled())
-              signal.addEventListener('abort', abort, { once: true })
-              if (signal.aborted) abort()
-            }),
-          ])
-        } finally {
-          signal.removeEventListener('abort', abort)
-        }
-      }
-      signal?.throwIfAborted()
-    }
-    const revision = host.scanFingerprintRevision(key)
-    let saved = await host.readScanFingerprint(key)
-    if (!host.scanInstallation(key) && saved?.installation === true && saved.contentRevision) {
-      host.rememberScanInstallation(key, saved, revision)
-      this.promotedInstallations.add(saved)
-    }
-    const installed = host.scanInstallation(key)
-    // A fresh watcher check bypasses durable scan hints, but not bytes just verified by
-    // installation. Bind that receipt to the current identity below before using it.
-    const fromInstall = installed !== undefined
-    if (fromInstall) saved = installed
-    const legacyKey = !saved && key !== path ? path : undefined
-    if (legacyKey) saved = await host.readScanFingerprint(legacyKey)
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    const indexed = this.app.vault.getFileByPath(path)
-    const indexedStat = indexed?.stat
-    if (
-      !fresh &&
-      !acceptance &&
-      !fromInstall &&
-      !legacyKey &&
-      indexedStat &&
-      indexed.path === path &&
-      this.index.ready() &&
-      !this.awaitingIndex.has(path) &&
-      saved?.size === indexedStat.size &&
-      saved.mtime === indexedStat.mtime &&
-      (typeof indexedStat.ctime !== 'number' || saved.ctime === indexedStat.ctime) &&
-      typeof saved.sha === 'string' &&
-      /^[a-f0-9]{64}$/.test(saved.sha) &&
-      host.scanFingerprintRevision(key) === revision
-    ) {
-      const after = this.app.vault.getFileByPath(path)
-      if (
-        after === indexed &&
-        after.stat.size === indexedStat.size &&
-        after.stat.mtime === indexedStat.mtime &&
-        (typeof after.stat.ctime !== 'number' || after.stat.ctime === indexedStat.ctime) &&
-        this.index.ready() &&
-        host.scanFingerprintRevision(key) === revision
-      ) {
-        this.observedBases.set(key, { sha: saved.sha })
-        this.scanHashes.reused++
-        return {
-          sha: saved.sha,
-          size: saved.size,
-          mtime: stamp(saved.mtime),
-          generation: `${saved.size}:${saved.mtime}:${saved.ctime}`,
-        }
-      }
-    }
-    if (!this.fileIdentity) {
-      // Portable hosts have no object identity. The settled index is sufficient for
-      // scan hints, just as on native hosts; destructive checks still read fresh bytes.
-      const before = indexedStat && { ...indexedStat }
-      const trusted = this.index.ready() && !this.awaitingIndex.has(path)
-      const result = await this.fingerprintFresh(path, signal)
-      const after = this.app.vault.getFileByPath(path)
-      signal?.throwIfAborted()
-      if (
-        trusted &&
-        before &&
-        indexed?.path === path &&
-        after === indexed &&
-        after.stat.size === before.size &&
-        after.stat.mtime === before.mtime &&
-        after.stat.ctime === before.ctime &&
-        result.size === before.size &&
-        result.mtime === stamp(before.mtime) &&
-        this.index.ready() &&
-        !this.awaitingIndex.has(path) &&
-        host.scanFingerprintRevision(key) === revision
-      )
-        await host.writeScanFingerprint(
-          key,
-          {
-            identity: 'host-index',
-            size: before.size,
-            mtime: before.mtime,
-            ctime: before.ctime,
-            sha: result.sha,
-          },
-          revision
-        )
-      signal?.throwIfAborted()
-      this.runtimeFence?.assertReady()
-      return result
-    }
-    const beforeIdentity = await this.fileIdentity(path)
-    const before = await this.rawStat(path)
-    if (!beforeIdentity || before?.type !== 'file') return this.fingerprintFresh(path, signal)
-    if (
-      (!fresh || fromInstall || (acceptance && !!saved?.contentRevision)) &&
-      saved?.identity === beforeIdentity &&
-      saved.size === before.size &&
-      saved.mtime === before.mtime &&
-      saved.ctime === before.ctime &&
-      (!saved.contentRevision ||
-        saved.contentRevision === (await this.native?.fileContentRevision?.(path))) &&
-      typeof saved.sha === 'string' &&
-      /^[a-f0-9]{64}$/.test(saved.sha)
-    ) {
-      const after = await this.rawStat(path)
-      if (
-        after?.type === 'file' &&
-        after.size === before.size &&
-        after.mtime === before.mtime &&
-        after.ctime === before.ctime &&
-        (await this.fileIdentity(path)) === beforeIdentity &&
-        (!saved.contentRevision ||
-          saved.contentRevision === (await this.native?.fileContentRevision?.(path))) &&
-        host.scanFingerprintRevision(key) === revision &&
-        (!fromInstall || host.scanInstallation(key) === installed)
-      ) {
-        signal?.throwIfAborted()
-        this.runtimeFence?.assertReady()
-        if (fromInstall && !this.promotedInstallations.has(installed)) {
-          await host.writeScanFingerprint(key, saved, revision)
-          this.promotedInstallations.add(installed)
-        }
-        if (legacyKey) {
-          await host.writeScanFingerprint(key, saved, revision)
-          await host.withScanMutation([legacyKey], async () => {})
-          signal?.throwIfAborted()
-          this.runtimeFence?.assertReady()
-        }
-        this.observedBases.set(this.pathKey(path), { sha: saved.sha })
-        this.scanHashes.reused++
-        return {
-          sha: saved.sha,
-          size: before.size,
-          mtime: stamp(before.mtime),
-          generation: `${before.size}:${before.mtime}:${before.ctime}`,
-        }
-      }
-    }
-    host.forgetScanInstallation(key)
-    const contentRevision = await this.native?.fileContentRevision?.(path)
-    const result = await this.fingerprintFresh(path, signal)
-    const after = await this.rawStat(path)
-    const afterIdentity = await this.fileIdentity(path)
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    if (
-      after?.type === 'file' &&
-      result.size === before.size &&
-      after.size === before.size &&
-      after.mtime === before.mtime &&
-      after.ctime === before.ctime &&
-      afterIdentity === beforeIdentity &&
-      (!contentRevision || contentRevision === (await this.native?.fileContentRevision?.(path))) &&
-      host.scanFingerprintRevision(key) === revision
-    )
-      await host.writeScanFingerprint(
-        key,
-        {
-          identity: beforeIdentity,
-          size: before.size,
-          mtime: before.mtime,
-          ctime: before.ctime,
-          sha: result.sha,
-          ...(contentRevision ? { contentRevision } : {}),
-        },
-        revision
-      )
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertReady()
-    return result
+    return this.content.fingerprint(path, signal, fresh, waitForInstallation, acceptance)
   }
   [Symbol.for('abele.sync.path-admission-v1')](path: string) {
     const platform = Platform.isWin
@@ -3493,77 +3064,18 @@ export class ObsidianFileSystem implements FileSystem {
   }
   private async fingerprintFresh(path: string, signal?: AbortSignal) {
     const identity = await this.io.fingerprint(path, signal, false, true)
-    this.scanHashes.hashed++
+    this.content.scanHashes.hashed++
     this.observedBases.set(this.pathKey(path), { sha: identity.sha })
     return { ...identity, mtime: stamp(identity.mtime) }
   }
-  async [Symbol.for('abele.sync.cached-scan-hash-v1')](path: string) {
-    this.runtimeFence?.assertReady()
-    const cache = this.app.metadataCache as typeof this.app.metadataCache & {
-      initialized?: boolean
-      isCacheClean?: () => boolean
-      getFileInfo?: (
-        path: string
-      ) => { hash?: unknown; size?: unknown; mtime?: unknown } | undefined
-    }
-    try {
-      if (this.index.ready() === false) return null
-      const row = cache.getFileInfo?.(path)
-      if (!row || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash)) return null
-      const { hash, size, mtime } = row
-      const actual = await this.rawStat(path)
-      if (!actual || actual.type !== 'file' || actual.size !== size || actual.mtime !== mtime) {
-        this.index.fallback = true
-        return null
-      }
-      if (this.index.ready() === false) return null
-      const after = cache.getFileInfo?.(path)
-      if (after?.hash !== hash || after.size !== size || after.mtime !== mtime) return null
-      return { sha: hash, size: actual.size, mtime: stamp(actual.mtime) }
-    } catch {
-      // Optional host cache evidence is never required for a content scan.
-      return null
-    }
+  [Symbol.for('abele.sync.cached-scan-hash-v1')](path: string) {
+    return this.content.cachedScanHash(path)
   }
   async [Symbol.for('abele.sync.fingerprint-fresh-v1')](path: string, signal?: AbortSignal) {
     return this.fingerprint(path, signal, true)
   }
-  async [Symbol.for('abele.sync.fingerprint-pull-v1')](path: string) {
-    // Equal-file adoption can reuse a still-bound verified installation receipt.
-    // The fresh path still rejects ordinary scan hints and checks live identity.
-    // Adoption can run inside the installation cohort itself, so it cannot wait
-    // on that cohort's watcher barrier. Without a bound receipt it reads afresh.
-    const read = async (target: string) => {
-      const local = storageOf(this.app)
-      const host = local ? durableHostOf(local) : undefined
-      // Portable installations have their own bounded-reader receipts. Preserve
-      // that port's refusal to perform a whole multi-chunk fallback read.
-      if (
-        nativeChunkPort(this.disk).open &&
-        this.fileIdentity &&
-        this.cacheableScanPath(target) &&
-        host &&
-        (host.scanInstallation(this.pathKey(target)) ||
-          (await host.readScanFingerprint(this.pathKey(target)))?.installation === true)
-      )
-        return this.fingerprint(target, undefined, true, false)
-      return this.io.fingerprint(target, undefined, true)
-    }
-    let identity
-    try {
-      identity = await read(path)
-    } catch (error) {
-      if (!(error instanceof EngineError) || error.code !== 'conflict') throw error
-      // A case-folding host may expose the same inode under the wire's new spelling.
-      // Use the actual directory entry's live receipt, never a same-stat guess.
-      const actual = await this.spellingOnDisk(path)
-      if (!actual || actual === path) throw error
-      identity = await read(actual)
-    }
-    this.observedBases.set(this.pathKey(path), { sha: identity.sha })
-    // Native stats retain fractional milliseconds for source-generation checks.
-    // The core identity must use the same wire date as stat/list and staged bases.
-    return { ...identity, mtime: stamp(identity.mtime) }
+  [Symbol.for('abele.sync.fingerprint-pull-v1')](path: string) {
+    return this.content.fingerprintPull(path)
   }
   async beginAtomicWrite(
     path: string,
