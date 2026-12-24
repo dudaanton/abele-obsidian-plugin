@@ -64,11 +64,23 @@ it('starts a synced 33k indexed vault without content reads or a per-file disk w
     yield* list()
     phase = 'after file inventory'
   }
+  // Production reads a key range. Keep the read-only identity baseline separate
+  // so each unrelated recovery prefix doesn't scan all 33k keys in memory.
+  const identities = new Map<string, string>()
   for (const entry of entries)
-    await state.setMeta(
+    identities.set(
       'paired-file:' + entry.path,
       JSON.stringify({ ...entry, identity: await fs.fileIdentity!(entry.path) })
     )
+  const getMeta = state.getMeta.bind(state)
+  const metadataKeys = state.metadataKeys.bind(state)
+  state.getMeta = async (key) => identities.get(key) ?? getMeta(key)
+  state.metadataKeys = (prefix) => {
+    const keys = metadataKeys(prefix)
+    if ('paired-file:'.startsWith(prefix) || prefix.startsWith('paired-file:'))
+      for (const key of identities.keys()) if (key.startsWith(prefix)) keys.push(key)
+    return keys
+  }
   content.mockClear()
   const keys = vi.spyOn(fs, 'pathKey')
   for await (const _ of fs.list()) void _
@@ -102,6 +114,7 @@ it('starts a synced 33k indexed vault without content reads or a per-file disk w
     putBlob: transfers,
   } as unknown as EngineClient
   const engine = new SyncEngine({ fs, state, client, selective: selectiveFrom(undefined) })
+  phase = 'sync startup'
   const taskCpu = new TaskCpu()
   let longestMs = 0,
     last = performance.now()
@@ -142,6 +155,7 @@ it('starts a synced 33k indexed vault without content reads or a per-file disk w
       from: taskCpu.longestStartedAt,
       to: taskCpu.longestEndedAt,
     })
+    expect(metadataKeys('paired-file:')).toEqual([])
     longestStartupCpuMs = taskCpu.longestMs
   } finally {
     taskCpu.stop()
