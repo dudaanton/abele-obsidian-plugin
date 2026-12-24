@@ -85,6 +85,8 @@ const idOf = (id: string) => {
     throw new EngineError('protocol', 'invalid installation receipt')
   return id
 }
+/** Sync records a date before 1970 as 0, so every comparison must read the disk that way. */
+export const wireMtime = (mtime: number) => Math.max(0, Math.round(mtime))
 const missing = (error: unknown) =>
   (error as { code?: string })?.code === 'ENOENT' ||
   /^ENOENT\b/.test((error as { message?: string })?.message ?? '')
@@ -153,7 +155,7 @@ export class ConditionalFiles {
     const info = await this.host.stat(path)
     return info?.type === 'file' &&
       info.size === expected.size &&
-      Math.round(info.mtime) === expected.mtime &&
+      wireMtime(info.mtime) === wireMtime(expected.mtime) &&
       (await this.host.fileIdentity(path)) === expected.identity
       ? expected
       : null
@@ -259,7 +261,7 @@ export class ConditionalFiles {
         (!have ||
           have.sha !== intent.expected.sha ||
           have.size !== intent.expected.size ||
-          Math.round(info.mtime) !== intent.expected.mtime))
+          wireMtime(info.mtime) !== wireMtime(intent.expected.mtime)))
     ) {
       await this.restore(victim, intent.path)
       return
@@ -470,7 +472,7 @@ export class ConditionalFiles {
           last.type !== 'file' ||
           have.sha !== expected.sha ||
           have.size !== expected.size ||
-          Math.round(info.mtime) !== expected.mtime ||
+          wireMtime(info.mtime) !== wireMtime(expected.mtime) ||
           last.size !== info.size ||
           last.mtime !== info.mtime ||
           last.ctime !== info.ctime
@@ -849,7 +851,7 @@ export class ConditionalFiles {
     return this.apply(
       {
         path,
-        expected: { size: info.size, mtime: Math.round(info.mtime), sha: '' },
+        expected: { size: info.size, mtime: wireMtime(info.mtime), sha: '' },
         effect: { kind: 'move', to },
       },
       true
@@ -991,7 +993,7 @@ export class ConditionalFiles {
           !retainUnknown &&
           (!have ||
             have.size !== op.expected.size ||
-            Math.max(0, Math.round(info.mtime)) !== op.expected.mtime ||
+            wireMtime(info.mtime) !== op.expected.mtime ||
             have.sha !== op.expected.sha)
         ) {
           await restore()
@@ -1137,7 +1139,7 @@ export class ConditionalFiles {
         ...(payload ? { incoming: { size: payload.length, sha: await sha256(payload) } } : {}),
         receipt: op.effect.kind === 'write' && op.effect.receipt !== undefined,
         path: op.path,
-        expected: op.expected && { ...op.expected, mtime: Math.max(0, Math.round(first.mtime)) },
+        expected: op.expected && { ...op.expected, mtime: wireMtime(first.mtime) },
         destination,
         data: stagePath ?? (payload ? folder + '/data' : victim),
         kind: op.effect.kind,

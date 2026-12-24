@@ -215,6 +215,69 @@ it('pairs desktop file identity with the conditional capture authority', async (
   expect(await fs.readFile(join(root, 'renamed.bin'), 'utf8')).toBe('same bytes')
 })
 
+it.each([
+  { kind: 'remove', identified: false },
+  { kind: 'remove', identified: true },
+  { kind: 'move', identified: false },
+  { kind: 'write', identified: false },
+] as const)(
+  'settles a $kind of a file dated before 1970 without restoring it (identity=$identified)',
+  async ({ kind, identified }) => {
+    const { root, disk } = await setup()
+    await fs.writeFile(join(root, 'old.bin'), 'old bytes')
+    // Node reads a negative number as the current time, but keeps a negative date.
+    await fs.utimes(join(root, 'old.bin'), new Date(-1000), new Date(-1000))
+    const host = disk()
+    const expected = await host.fingerprint('old.bin')
+    expect((await fs.stat(join(root, 'old.bin'))).mtimeMs).toBeLessThan(0)
+    expect(expected.mtime).toBe(0)
+    const identity = identified ? (await host.fileIdentity!('old.bin'))! : undefined
+    expect(
+      await host.conditionalFile({
+        path: 'old.bin',
+        expected: { ...expected, ...(identity ? { identity } : {}) },
+        effect:
+          kind === 'remove'
+            ? { kind }
+            : kind === 'move'
+              ? { kind, to: 'moved.bin' }
+              : { kind, bytes: new TextEncoder().encode('new bytes'), mtime: 2000 },
+      })
+    ).toBe(true)
+    const visible = (await fs.readdir(root)).filter((name) => name.endsWith('.bin'))
+    expect(visible).toEqual(kind === 'remove' ? [] : [kind === 'move' ? 'moved.bin' : 'old.bin'])
+    if (kind === 'write') expect(await fs.readFile(join(root, 'old.bin'), 'utf8')).toBe('new bytes')
+    // The displaced bytes stay in private retention, never disposable.
+    const trash = join(root, '.obsidian/plugins/abele/sync-conditional/trash')
+    const [id] = await fs.readdir(trash)
+    expect(await fs.readFile(join(trash, id, 'victim'), 'utf8')).toBe('old bytes')
+    // Final retirement compares the same date again and must not surface a recovered copy.
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.now() + CONDITIONAL_RETENTION_MS + 1000)
+    try {
+      for (let step = 0; step < 3; step++) await Reflect.get(host, 'conditional').maintenanceStep()
+    } finally {
+      clock.mockRestore()
+    }
+    expect((await fs.readdir(root)).filter((name) => name.endsWith('.bin'))).toEqual(visible)
+  },
+  30_000
+)
+
+it('puts back a file dated before 1970 after an interrupted replacement', async () => {
+  const { root, app, disk } = await setup()
+  const backup = '.obsidian/plugins/abele/sync-staging/.abele-sync-abcd1234.old'
+  await fs.mkdir(join(root, '.obsidian/plugins/abele/sync-staging'), { recursive: true })
+  await fs.writeFile(join(root, backup), 'only copy')
+  await fs.utimes(join(root, backup), new Date(-1000), new Date(-1000))
+  const journal = new WriteJournal(app as never)
+  await journal.persist(() => journal.add({ target: 'old.bin', backup }))
+  await disk().recover()
+  expect(await fs.readFile(join(root, 'old.bin'), 'utf8')).toBe('only copy')
+  await expect(fs.stat(join(root, backup))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
 it('refuses identity authority when nanosecond birth time is unavailable', async () => {
   const { root, disk } = await setup({
     lstat: (async (...args: Parameters<typeof fs.lstat>) => {

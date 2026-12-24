@@ -8,7 +8,7 @@ import { WriteJournal, type JournalEntry } from './writeJournal'
 import { sha256 } from './external/hash'
 export { WriteJournal, JOURNAL_KEY, RECOVERED_WRITES_KEY, type JournalEntry } from './writeJournal'
 import type { NativeFs } from './nativeVaultFs'
-import type { ConditionalFileOperation } from './conditionalFiles'
+import { wireMtime, type ConditionalFileOperation } from './conditionalFiles'
 export { nativeOf, type NativeFs } from './nativeVaultFs'
 
 /** Legacy publication delegates to the host conditional gate; recovery retains unproven backups. */
@@ -404,7 +404,7 @@ export class VaultWriter {
         stat && before
           ? {
               size: before.byteLength,
-              mtime: Math.round(stat.mtime),
+              mtime: wireMtime(stat.mtime),
               sha: await signature(before),
             }
           : null,
@@ -429,7 +429,7 @@ export class VaultWriter {
     const have = await this.deps.fingerprint(from)
     await this.conditional({
       path: from,
-      expected: { ...have, mtime: Math.round(stat.mtime) },
+      expected: { ...have, mtime: wireMtime(stat.mtime) },
       effect: { kind: 'move', to },
     })
     if ((await spelledExactly(to)) === false)
@@ -600,7 +600,7 @@ export class VaultWriter {
             const have = await this.deps.fingerprint(entry.backup)
             await this.conditional({
               path: entry.backup,
-              expected: { ...have, mtime: Math.round(stat.mtime) },
+              expected: { ...have, mtime: wireMtime(stat.mtime) },
               effect: { kind: 'move', to: entry.target },
             })
             console.debug(`[abele-sync] put ${entry.target} back after an interrupted write`)
