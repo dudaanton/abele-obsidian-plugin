@@ -2,7 +2,7 @@ import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { agentText } from '@/i18n/streamBText'
 import { t } from '@/i18n'
 import { computed, ref, shallowRef, watch, type WatchStopHandle } from 'vue'
-import { Notice, TFile } from 'obsidian'
+import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -24,9 +24,9 @@ import {
   type AttentionRow,
   type AttentionReason,
 } from './attention'
-import { chooseAttentionTab } from './closeTab'
 import { AttentionIndex, indexReasons } from './AttentionIndex'
 import { AttentionLedger } from './AttentionLedger'
+import { openAttention } from './openAttention'
 
 export { chooseAttentionTab, type ClosableTab } from './closeTab'
 
@@ -311,7 +311,7 @@ export class AgentsService {
     if (!parsed.metadata || parsed.damaged || parsed.torn) return null
     return { metadata: parsed.metadata, committed }
   }
-  private liveRow(session: ChatSession, live = true): AttentionRow | null {
+  liveRow(session: ChatSession, live = true): AttentionRow | null {
     const path = session.currentChatFile.value?.path ?? ''
     if ((!live && !path) || this.removed.has(path) || session.isDestroyed || session.kind === 'run')
       return null
@@ -709,7 +709,7 @@ export class AgentsService {
       this.deleted(row.key)
       return
     }
-    const open = [...this.live.keys()].find((s) => s.currentChatFile.value?.path === file.path)
+    const open = this.sessionAt(file.path)
     if (open) {
       open.attention.value = {
         ...open.attention.value,
@@ -746,7 +746,7 @@ export class AgentsService {
           )
         },
         () => {
-          if ([...this.live.keys()].some((s) => s.currentChatFile.value?.path === file.path))
+          if (this.sessionAt(file.path))
             throw new UiError(uiMessage('streamB.conversationOpenedTryAgain.bf6557'))
         }
       )
@@ -759,132 +759,16 @@ export class AgentsService {
     const { NodeService } = await import('@/node/NodeService')
     await NodeService.getInstance().connection(row.reference.registrationId).connect()
   }
-  async open(
+  /** The open conversation a chat file is shown in, if any. */
+  sessionAt(path: string): ChatSession | undefined {
+    return [...this.live.keys()].find((s) => s.currentChatFile.value?.path === path)
+  }
+  open(
     row: AttentionRow,
     reason: AttentionReason,
     options: { focusComposer?: boolean } = {}
   ): Promise<boolean> {
-    const chats = ChatService.getInstance()
-    if (row.reference.kind === 'node') {
-      const { registrationId, nodeId, sessionId } = row.reference
-      if (!sessionId) return false
-      await chats.openNodeSession({
-        kind: 'node-session',
-        nodeId,
-        registrationId,
-        sessionId,
-        title: row.title,
-      })
-      await chats.revealSidebar({ focus: false })
-      return true
-    }
-    const ref = row.reference
-    if (!ref.path && ref.sessionId) {
-      const session = chats.getSession(ref.sessionId)
-      if (!session) {
-        new Notice(t('streamB.conversationIsNoLongerAvailable.67047f'))
-        return false
-      }
-      const current = chats.contextualOpenGuard(session)
-      if (!chats.adoptSession(session, current)) return false
-      await chats.revealSidebar({ focus: false, current })
-      if (!chats.isForegroundPresentation(current)) return false
-      await this.markChatSeen(session)
-      if (!chats.isForegroundPresentation(current)) return false
-      if (reason.target) chats.pendingReveal.value = reason.target
-      chats.pendingAttentionReveal.value = {
-        sessionId: session.id,
-        kind: reason.kind,
-        id: reason.id,
-        focusComposer: options.focusComposer,
-      }
-      return true
-    }
-    const existing = [...this.live.keys()].find((s) => s.currentChatFile.value?.path === ref.path)
-    const inTab = existing && chats.getSession(existing.id)
-    if (!inTab && !chats.canCreateTab && !(await this.chooseTab())) return false
-    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(ref.path)
-    if (!(file instanceof TFile)) {
-      this.deleted(row.key)
-      new Notice(t('streamB.conversationIsNoLongerAvailable.67047f'))
-      return false
-    }
-    const presentationCurrent = chats.fileOpenGuard(file)
-    chats.openingSelection.value = true
-    try {
-      if (ref.commentId) {
-        if (!(await CommentService.getInstance().revealForAttention(file, presentationCurrent)))
-          return false
-      } else {
-        await chats.openChatFile(file, presentationCurrent)
-        await chats.revealSidebar({ focus: false, current: presentationCurrent })
-      }
-      const session = chats.activeSession.value
-      if (
-        !chats.isForegroundPresentation(presentationCurrent) ||
-        !session ||
-        session.currentChatFile.value?.path !== ref.path
-      )
-        return false
-      await this.updateFile(file)
-      if (!session.isMidTurn && !session.attentionBusy)
-        await session.reconcileForSelectionReturn(presentationCurrent)
-      if (
-        !chats.isForegroundPresentation(presentationCurrent) ||
-        chats.activeSession.value !== session
-      )
-        return false
-      const current = this.liveRow(session)
-      if (current?.uncertain) new Notice(t('streamB.couldNotConfirmTheCurrentStatusOpened.254502'))
-      // A foreground opening acknowledges saved failures only, never questions or tools.
-      await this.markChatSeen(session)
-      if (
-        !chats.isForegroundPresentation(presentationCurrent) ||
-        chats.activeSession.value !== session
-      )
-        return false
-      // Missing index evidence is not recreated into the conversation.
-      if (reason.kind !== 'error' && !current?.reasons.some((r) => r.id === reason.id))
-        new Notice(t('streamB.alreadyAnsweredOrRequestNoLongerActive.c589fa'))
-      const target =
-        reason.target ||
-        (reason.kind === 'approval'
-          ? session.allMessages.value.find((m) => m.toolCallId === reason.id)?.id
-          : undefined)
-      if (
-        target &&
-        (reason.kind === 'running' || !current?.reasons.some((r) => r.id === reason.id))
-      )
-        chats.pendingReveal.value = target
-      chats.pendingAttentionReveal.value = {
-        sessionId: session.id,
-        kind: reason.kind,
-        id: reason.id,
-        focusComposer: options.focusComposer,
-      }
-      return true
-    } finally {
-      chats.openingSelection.value = false
-    }
-  }
-  private chooseTab(): Promise<boolean> {
-    const chats = ChatService.getInstance()
-    return chooseAttentionTab(
-      GlobalStore.getInstance().app,
-      chats.tabOrder.value.map((id) => {
-        const local = chats.getSession(id)
-        const last = local?.messages.value.at(-1)
-        return {
-          id,
-          label: chats.getPresentation(id)?.label.value || t('streamB.chat.460b3a'),
-          waiting:
-            !!local && (local.pendingToolCalls.value.length > 0 || !!local.pendingQuestions.value),
-          working: !!local?.isStreaming.value,
-          at: last?.timestamp,
-        }
-      }),
-      (id) => chats.closeTab(id)
-    )
+    return openAttention(this, row, reason, options)
   }
   private destroy(): void {
     this.disposed = true

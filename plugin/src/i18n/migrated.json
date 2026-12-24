@@ -410,6 +410,7 @@
     "agents/AttentionIndex.ts",
     "agents/AttentionLedger.ts",
     "agents/closeTab.ts",
+    "agents/openAttention.ts",
     "agents/attention.ts",
     "agents/nodeAttention.ts",
     "ai/ChatService.ts",
