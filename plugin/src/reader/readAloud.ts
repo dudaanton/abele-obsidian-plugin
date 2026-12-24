@@ -138,8 +138,12 @@ export class ReadAloud {
    * that never comes. Any other book's part is simply the next.
    */
   private async nextWithText(index: number, live: () => boolean): Promise<number> {
-    const book = this.engine.book as Partial<PdfBookExtras> & { sections: unknown[] }
+    const book = this.engine.book as Partial<PdfBookExtras> & {
+      sections: { load?: unknown }[]
+    }
     let next = index
+    // A part with no page of its own — a Kindle book's empty shell — has nothing to go to.
+    while (!book.pageText && next < book.sections.length && !book.sections[next].load) next++
     while (book.pageText && live() && next < book.sections.length) {
       // A page that cannot be read ahead is gone to, as if it had words.
       const text = await book.pageText(next).catch((): null => null)
