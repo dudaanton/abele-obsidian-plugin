@@ -329,6 +329,43 @@ describe('a call answered somewhere else', () => {
   )
 })
 
+describe('a call allowed in two places', () => {
+  it.each([
+    [0, 'read'],
+    [80_000, 'read'],
+    [0, 'unreadable'],
+    [80_000, 'unreadable'],
+  ] as const)(
+    'is left to the device that started it after a start that never reached the file (padding %i, %s)',
+    async (padding, afterwards) => {
+      const { session, file, row } = await waiting(padding)
+      const { metadata } = await parsedAt(file)
+      const before = await app.vault.read(file)
+      const allow = refuse(() => true)
+      const unread = vi.spyOn(storage(), 'loadChat').mockRejectedValue(new Error('Sample read'))
+      const read = app.vault.read.bind(app.vault)
+      const raw = vi.spyOn(app.vault, 'read').mockImplementation(async (target) => {
+        if (afterwards === 'unreadable') throw new Error('Sample read')
+        return read(target)
+      })
+      await expect(session.approveToolCall()).rejects.toThrow()
+      expect(ran).toEqual([])
+      allow()
+      unread.mockRestore()
+      raw.mockRestore()
+      await arrive(
+        file,
+        before +
+          serializeMetadata({ ...metadata!, attention: { tools: { 'call-1': 'executing' } } }) +
+          line({ k: 'msg', ...row, toolStatus: 'approved' })
+      )
+      await session.approveToolCall()
+      expect(ran).toEqual([])
+      expect(session.pendingToolCalls.value).toEqual([])
+    }
+  )
+})
+
 /** A reply saved while it was streaming, and saved again once it was whole. */
 async function finished(padding = 0) {
   const partial = conversation(2, padding)

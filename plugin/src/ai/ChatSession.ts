@@ -120,6 +120,7 @@ import {
   ChatLogWriter,
   evidenceNow,
   parseChat,
+  parseChatCooperatively,
   recordEvidence,
   serializeChat,
   type ChatSnapshot,
@@ -6428,6 +6429,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     phone: PhoneHistory | undefined
   ): Promise<TFile | null> {
     const { log } = this
+    const before = target && revisionOf(target)
     const starting = this.pendingToolCalls.value
       .map(({ id }) => id)
       .filter((id) => snapshot.metadata.attention?.tools?.[id] === 'executing')
@@ -6455,6 +6457,17 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     } catch (error) {
       // Refused before anything was written: the start found there is somebody else's.
       if (answered) for (const id of starting) this.ownStarts.delete(id)
+      else if (target && starting.length) {
+        const disk = phone
+          ? null
+          : await GlobalStore.getInstance()
+              .app.vault.read(toRaw(target))
+              .then(parseChatCooperatively)
+              .catch((): null => null)
+        for (const id of starting)
+          if (disk ? !disk.metadata?.attention?.tools?.[id] : revisionOf(target) === before)
+            this.ownStarts.delete(id)
+      }
       log.interrupted(plan)
       throw error
     }
