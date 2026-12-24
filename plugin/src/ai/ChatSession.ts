@@ -2831,8 +2831,13 @@ export class ChatSession
   completeListenerTurn(taskWakeId: string): Promise<void> {
     return this.wakes.completeListenerTurn(taskWakeId)
   }
-  receiveChatLetterReply(content: string, from: LetterChat, version: number): Promise<void> {
-    return this.wakes.receiveChatLetterReply(content, from, version)
+  receiveChatLetterReply(
+    content: string,
+    from: LetterChat,
+    version: number,
+    shown?: string
+  ): Promise<void> {
+    return this.wakes.receiveChatLetterReply(content, from, version, shown)
   }
   get canSendChatLetter(): boolean {
     return this.wakes.canSendChatLetter

@@ -3,7 +3,6 @@ import { Notice, TFile, type TAbstractFile } from 'obsidian'
 import dayjs from 'dayjs'
 import { presentUiError, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { t } from '@/i18n'
 import type { SessionKind, ChatSession } from '../ChatSession'
 import type { ChatService } from '../ChatService'
 import {
@@ -1166,7 +1165,7 @@ export class ChatPersistence {
       undefined,
       this
     )
-    if (!file) throw new Error(t('chatTree.createFailed'))
+    if (!file) throw new UiError(uiMessage('chatTree.createFailed'))
     this.host.commentIdentity = snapshot.metadata.commentId
     this.log.commit(snapshot, plan)
     this.host.currentChatFile.value = file

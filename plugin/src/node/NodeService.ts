@@ -1,6 +1,6 @@
 import { pruneNodePathCaches, trimLocalPreference } from '@/helpers/localStorageBudget'
 import { uiField, uiMessage, uiErrorMessage } from '@/i18n/streamBErrors'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { ref, watch, type Ref } from 'vue'
 import { AgentsService } from '@/agents/AgentsService'
 import { NodeClient, MemoryClientStore } from '@abele/node-client'
@@ -99,7 +99,7 @@ export class NodeConnection {
             !ChatService.getInstance().getAllSessions().includes(chat) ||
             !['ask', 'auto'].includes(chat.getToolMode(tool))
           )
-            throw new Error(t('node.manager.permissionChanged'))
+            throw new Error(agentText('node.manager.permissionChanged'))
           requireDelegationScope(chat, node, project, workspace, worktree)
         }
         try {

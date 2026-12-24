@@ -13,6 +13,9 @@ import {
   canOpenLetterChat,
 } from '@/ai/chatMessaging'
 import { useVault } from '../helpers/testEnv'
+import { initializeLocale } from '../helpers/i18n'
+import { chat as german } from '@/i18n/locales/de/chat'
+import { LetterRefusal } from '@/chats/chatLetters'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 import type { Message } from '@/ai/client'
 import { migrateAgents } from '@/ai/agents/migration'
@@ -625,6 +628,44 @@ it('keeps the caller title on a refused self-addressed letter', async () => {
       refusal: 'That is this chat.',
     })
   )
+})
+
+it('refuses a letter in English to the model and in the interface language on the row', async () => {
+  const service = ChatService.getInstance()
+  const caller = service.getSession(service.createTab())!
+  const target = service.getSession(service.createTab())!
+  target.chatTitle.value = 'Sample target'
+  target.manualTitle.value = true
+  const closed = 'Sample target is closed. Open it from the chat tree first.'
+  vi.spyOn(target, 'receiveChatLetter').mockRejectedValue(
+    new LetterRefusal('closed', 'Sample target')
+  )
+  const attach = vi.spyOn(caller, 'attachChatLetter')
+  const send = createChatMessagingTools(caller).find(
+    (tool) => tool.name === 'send_message_to_chat'
+  )!
+  initializeLocale('de')
+  try {
+    const ask = (id: string, wait: boolean) =>
+      send.execute(id, { chat_id: target.id, message: 'Sample work', wait })
+    await expect(ask('waited', true)).rejects.toThrow(closed)
+    expect(attach).toHaveBeenLastCalledWith('waited', expect.objectContaining({ refusal: closed }))
+    await ask('handoff', false)
+    await vi.waitFor(() =>
+      expect(caller.messages.value.find((m) => m.fromSession?.id === target.id)).toMatchObject({
+        content: closed,
+        sessionMark: {
+          kind: 'notice',
+          text: german['chat.letterRefusal.closed'].replace('{title}', 'Sample target'),
+        },
+      })
+    )
+  } finally {
+    initializeLocale('en')
+    // The tests of this file share one bar, and it takes only so many tabs.
+    await service.closeTab(caller.id)
+    await service.closeTab(target.id)
+  }
 })
 
 it('delivers and persists both ends using the receiving session permissions', async () => {

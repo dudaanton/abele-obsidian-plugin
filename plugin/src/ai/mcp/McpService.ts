@@ -8,7 +8,7 @@ import { substituteSecrets } from '@/ai/tools/secretUtils'
 import { McpClient, type McpRequest } from './McpClient'
 import type { McpCallResult, McpServer, McpToolSnapshot } from './types'
 import { mcpHeaderKey } from './headerSecrets'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 
 export class McpService {
   private static instance: McpService | null = null
@@ -33,7 +33,7 @@ export class McpService {
     for (const [name, value] of Object.entries(server.headers ?? {})) {
       const id = mcpHeaderKey(value)
       const resolved = id ? keyFor(id, server.url, AbeleConfig.getInstance()) : value
-      if (id && !resolved) throw new Error(t('settings.mcp.headerKeyMissing'))
+      if (id && !resolved) throw new Error(agentText('settings.mcp.headerKeyMissing'))
       if (name.trim()) headers[name.trim()] = substituteSecrets(resolved, server.url)
     }
     const bearer =

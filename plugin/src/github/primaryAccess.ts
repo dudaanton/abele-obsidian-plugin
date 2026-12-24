@@ -1,5 +1,5 @@
 import { uiFields, uiMessage } from '@/i18n/streamBErrors'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { type GithubClient, GithubError } from './client'
 
 import { targetKey, type GithubTarget } from './urls'
@@ -44,7 +44,7 @@ export async function primaryAccess(
             `${base}/pulls/${target.number}/commits?per_page=1`,
             uiFields(
               {
-                what: t('streamB.thePullRequestSCommits.a26e4d'),
+                what: agentText('streamB.thePullRequestSCommits.a26e4d'),
               },
               { what: uiMessage('streamB.thePullRequestSCommits.a26e4d') }
             )

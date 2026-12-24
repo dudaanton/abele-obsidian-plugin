@@ -1,6 +1,6 @@
 // A `.http` file of REST Client or the JetBrains client: requests apart by `###`, each the method
 // and address, headers, a blank line and the body; `@name = value` lines are file variables.
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import type { EnvVar } from '../wire'
 import {
   SECRET_NAME,
@@ -86,7 +86,7 @@ export function importHttp(text: string, options: { source?: boolean } = {}): Im
       .join('\n')
       .trim()
     name ||= `Request ${i}`
-    if (scripted) warnings.push(t('requests.import.scripts', { name }))
+    if (scripted) warnings.push(agentText('requests.import.scripts', { name }))
     return [
       {
         doc: request({

@@ -24,6 +24,8 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type AiProvider } from '@/ai/types'
 import type { Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
+import { initializeLocale } from '../helpers/i18n'
+import { chat as german } from '@/i18n/locales/de/chat'
 
 const provider: AiProvider = {
   id: 'p1',
@@ -476,5 +478,26 @@ it('resets the watch rate when an interceptor releases the user message', async 
     expect(reset).toHaveBeenCalledWith('Sample.abchat')
   } finally {
     reset.mockRestore()
+  }
+})
+
+it('wakes the model about changed files in English while the row speaks the interface language', async () => {
+  const calls = fakeLoop(() => false)
+  session.scopeResolver.addFile('Sample/note.md')
+  const change = { kind: 'modified' as const, path: 'Sample/note.md' }
+  const send = vi.spyOn(session, 'sendMessage')
+  initializeLocale('de')
+  try {
+    expect(await session.wakeForFileTriggers([change])).toEqual([change])
+    await send.mock.results[0]?.value
+    const words = `Watched vault files changed. Changes: ${JSON.stringify([change])}`
+    expect(calls.mock.calls[0][0].messages).toEqual(
+      expect.arrayContaining([expect.objectContaining({ role: 'user', content: words })])
+    )
+    expect(session.allMessages.value.find((message) => message.sessionMark)).toMatchObject({
+      sessionMark: { kind: 'notice', text: german['chat.fileTriggers'], fileWake: {} },
+    })
+  } finally {
+    initializeLocale('en')
   }
 })

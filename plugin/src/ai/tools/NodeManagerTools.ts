@@ -3,6 +3,7 @@ import { requireGrantFreeDelegation } from '@/node/delegationCapability'
 import { requireDelegationScope, scopedPlainCommandRoot } from './node/delegationScope'
 import { nodeScopeEntries } from '../nodeScope'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { z } from 'zod'
 import type { AgentTool } from '../client'
 import type { ChatSession } from '../ChatSession'
@@ -173,7 +174,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             nodeMutationKey(parentId, name, id.parse(operation_id), input),
             parent.permissionMode?.value === 'allow-all' ? 'bypass' : 'ask',
             justification!,
-            new Error(t('node.manager.contextUpdate'))
+            new Error(agentText('node.manager.contextUpdate'))
           )
         } finally {
           await connection.refreshDelegations()
@@ -319,9 +320,9 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           const admissionGuard = () => {
             guard()
             if (background && !parent.ownsBackgroundBranch(branchAnchor))
-              throw new Error(t('node.manager.permissionChanged'))
+              throw new Error(agentText('node.manager.permissionChanged'))
             if (mode === 'bypass' && parent.permissionMode?.value !== 'allow-all')
-              throw new Error(t('node.manager.permissionChanged'))
+              throw new Error(agentText('node.manager.permissionChanged'))
           }
           if (background) {
             if (parent.isAutomaticTurn) throw new Error('Background launches require a human turn')
@@ -330,7 +331,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             await parent.saveForRelease()
             admissionGuard()
             if (parent.currentChatFile.value !== file || parent.delegationParentId !== parentId)
-              throw new Error(t('node.manager.permissionChanged'))
+              throw new Error(agentText('node.manager.permissionChanged'))
             const registry = vaultBackgroundCommands()
             const descriptor = {
               node: matches[0].id,
@@ -344,7 +345,11 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                   ? params.command
                   : Array.isArray(params.argv)
                     ? (params.argv as string[])
-                        .map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'"))
+                        .map((arg) =>
+                          /^[\w@%+=:,./-]+$/.test(arg)
+                            ? arg
+                            : "'" + arg.replaceAll("'", "'\\''") + "'"
+                        )
                         .join(' ')
                     : undefined,
               nodeLabel: matches[0].label,

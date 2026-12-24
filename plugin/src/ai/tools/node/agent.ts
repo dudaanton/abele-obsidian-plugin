@@ -1,5 +1,6 @@
 import { nodeScopeDisplayNames, nodeScopeTitle } from './scopeNames'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { z } from 'zod'
 import type { AgentTool } from '../../client'
 import { NodeAccessRefusalError } from './accessRefusal'
@@ -181,7 +182,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           .some((entry) => entry.kind === 'node' || entry.project_id === target.project_id)
       )
         throw new NodeAccessRefusalError(
-          `Folder ${nodeScopeTitle(await nodeScopeDisplayNames(target, host))} is not in this chat's node access. ${CHOOSE_TARGET} ${GIVE_ACCESS}`,
+          `Folder ${nodeScopeTitle(await nodeScopeDisplayNames(target, host, agentText))} is not in this chat's node access. ${CHOOSE_TARGET} ${GIVE_ACCESS}`,
           { kind: 'no-access', node_id: target.node_id, ...wanted }
         )
       await safe(() => resolveNodeTarget(client, target, scopes, guard))

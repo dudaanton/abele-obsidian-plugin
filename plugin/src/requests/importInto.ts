@@ -62,7 +62,7 @@ export async function importInto(
   } catch (e) {
     console.debug('[requests] Imported values not added', e)
     const names = (added.length ? added : imported.vars.map((v) => v.key)).join(', ')
-    warnings.push(t('requests.import.valuesNotAdded', { names, reason: reasonOf(e) }))
+    warnings.push(agentText('requests.import.valuesNotAdded', { names, reason: reasonOf(e) }))
     added = []
   }
   return {

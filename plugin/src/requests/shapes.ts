@@ -2,7 +2,7 @@
 // the tab draws it, and the environments' secrets held in memory.
 import type { HttpOutcome, HttpPair, HttpResponse } from '@/components/debugger/http/types'
 import type { HttpRpc, SendStatus, WireOutcome } from './wire'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 
 /** Secrets of environments, by project and environment: they outlive a closed view. */
 /** A secret held in memory, and the origin it came from: it goes only there. */
@@ -78,8 +78,8 @@ export function sentAtWords(iso: string, now = new Date()) {
 
 export const reasonOf = (e: unknown) => {
   const message = e instanceof Error ? e.message : typeof e === 'string' ? e : 'Unknown failure'
-  if (message === 'http_request_not_found') return t('node.error.requestMissing')
-  return isConflict(e) ? t('node.error.stale') : message
+  if (message === 'http_request_not_found') return agentText('node.error.requestMissing')
+  return isConflict(e) ? agentText('node.error.stale') : message
 }
 
 const codeOf = (e: unknown) =>

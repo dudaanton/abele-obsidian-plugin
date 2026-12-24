@@ -1,6 +1,6 @@
 // A curl line as browsers and docs copy it. Its words are read as a shell would split them;
 // a credential (an Authorization header, a cookie, `-u user:password`) is left out and named.
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { encodePart } from '../resolve'
 import type { Pair } from '../wire'
 import {
@@ -124,7 +124,7 @@ export function importCurl(text: string): Imported {
   const read = (value: string) => {
     sends = 'POST'
     if (!value.startsWith('@')) return data.push(value)
-    warnings.push(t('requests.import.bodyFile', { file: value.slice(1) }))
+    warnings.push(agentText('requests.import.bodyFile', { file: value.slice(1) }))
   }
   for (let i = words[0] === 'curl' ? 1 : 0; i < words.length; i++) {
     let w = words[i]!
@@ -158,11 +158,11 @@ export function importCurl(text: string): Imported {
     else if (w === '-F' || w === '--form' || w === '--form-string') {
       next()
       sends = 'POST'
-      const said = t('requests.import.multipart')
+      const said = agentText('requests.import.multipart')
       if (!warnings.includes(said)) warnings.push(said)
     } else if (w === '-T' || w === '--upload-file') {
       sends = 'PUT'
-      warnings.push(t('requests.import.bodyFile', { file: next() }))
+      warnings.push(agentText('requests.import.bodyFile', { file: next() }))
     } else if (w === '--oauth2-bearer') {
       next()
       leave(leftOut, 'Authorization')

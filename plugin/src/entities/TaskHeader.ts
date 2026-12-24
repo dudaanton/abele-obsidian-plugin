@@ -22,6 +22,7 @@ import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from 'dayjs'
 import { debounce, Notice, type EventRef, type TFile } from 'obsidian'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { toRaw } from 'vue'
 import { requireTaskNote, Task } from './Task'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
@@ -234,7 +235,7 @@ export class TaskHeader {
         await this.writeContentToEditor(true, file, ['completedAt'])
       } catch (error) {
         this.completedAt = shown
-        new Notice(t('area.taskNotSaved', { error: (error as Error).message }))
+        new Notice(t('area.taskNotSaved', { error: errorWords(error) }))
         throw error
       }
       await completeTaskParents(task)

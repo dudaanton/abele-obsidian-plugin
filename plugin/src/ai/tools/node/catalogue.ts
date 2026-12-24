@@ -1,4 +1,5 @@
 import type { NodeClient } from '@abele/node-client'
+import { agentText } from '@/i18n/streamBText'
 import type { AgentToolResult } from '../../client'
 import { type NodeScopeTarget, coversNodeScope, nodeTargetId } from '../../nodeScope'
 import { NodeAccessRefusalError } from './accessRefusal'
@@ -225,7 +226,7 @@ export async function listWorktrees(call: NodeToolCall): Promise<AgentToolResult
     )
   )
     throw new NodeAccessRefusalError(
-      `Folder ${nodeScopeTitle(await nodeScopeDisplayNames({ node_id: node, project_id: project }, host))} is not in this chat's node access. ${GIVE_ACCESS}`,
+      `Folder ${nodeScopeTitle(await nodeScopeDisplayNames({ node_id: node, project_id: project }, host, agentText))} is not in this chat's node access. ${GIVE_ACCESS}`,
       { kind: 'no-access', node_id: node, project_id: project }
     )
   const entries = [],

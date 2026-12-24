@@ -1,6 +1,6 @@
 import type { JournalEvent } from '@abele/channel-protocol'
 import { z } from 'zod'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 const Restored = z.object({
   source_session_id: z.string().min(1),
   before_seq: z.number().int().min(0),
@@ -17,7 +17,7 @@ export async function restoredTranscript(
     const marker = history[index]
     const data = Restored.parse(marker.data)
     const key = `${data.source_session_id}:${data.before_seq}`
-    if (depth > 64 || visiting.has(key)) throw new Error(t('streamB.nodeHistoryCannotRead'))
+    if (depth > 64 || visiting.has(key)) throw new Error(agentText('streamB.nodeHistoryCannotRead'))
     visiting.add(key)
     const source = await read(data.source_session_id, data.before_seq)
     const prefix = await walk(

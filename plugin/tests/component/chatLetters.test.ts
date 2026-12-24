@@ -6,6 +6,8 @@ import { ownLine, runSummary } from '@/ai/toolRuns'
 import type { ChatMessage } from '@/ai/types'
 import AiChatMessageDetails from '@/components/AiChatMessageDetails.vue'
 import Markdown from '@/components/obsidian/Markdown.vue'
+import { initializeLocale } from '../helpers/i18n'
+import { chat as german } from '@/i18n/locales/de/chat'
 
 vi.mock('@/ai/chatMessaging', () => ({
   openLetterChat: vi.fn(),
@@ -233,4 +235,27 @@ it('keeps letters separate from grouped tools and reports the listed count', () 
       },
     ])
   ).toBe('Listed chats · 2')
+})
+
+it('says a saved refusal in the interface language, and one saved translated as it is', () => {
+  initializeLocale('de')
+  try {
+    const shown = (refusal: string) => {
+      const wrapper = mount(ChatLetterRun, {
+        props: {
+          message: letterMessage({
+            chatLetter: { to: { id: 'docs', title: 'Sample documentation' }, refusal },
+          }),
+        },
+      })
+      const text = wrapper.text()
+      wrapper.unmount()
+      return text
+    }
+    expect(shown('That is this chat.')).toContain(german['chat.letterRefusal.self'])
+    expect(shown(german['chat.letterRefusal.self'])).toContain(german['chat.letterRefusal.self'])
+    expect(shown('Это тот же чат.')).toContain('Это тот же чат.')
+  } finally {
+    initializeLocale('en')
+  }
 })

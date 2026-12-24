@@ -1,6 +1,6 @@
 import { UiError, uiMessage, uiFields } from '@/i18n/streamBErrors'
 
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 /**
  * Where searchable code comes from: the commit a tab stands on, the file list at that commit, the
  * whole repository at it as an in-memory index, and — for a repository too big to download —
@@ -28,7 +28,7 @@ export async function defaultBranch(client: GithubClient, repo: RepoRef): Promis
     repoPath(repo),
     uiFields(
       {
-        what: t('streamB.theRepository.60b3b0'),
+        what: agentText('streamB.theRepository.60b3b0'),
       },
       { what: uiMessage('streamB.theRepository.60b3b0') }
     )
@@ -71,7 +71,7 @@ export async function loadTree(
     `${repoPath(repo)}/git/trees/${encodeURIComponent(sha)}?recursive=1`,
     uiFields(
       {
-        what: t('streamB.theRepositorySFileList.9791ab'),
+        what: agentText('streamB.theRepositorySFileList.9791ab'),
       },
       { what: uiMessage('streamB.theRepositorySFileList.9791ab') }
     )
@@ -208,7 +208,7 @@ async function build(
   const { bytes: archive } = await client.bytes(
     `${repoPath(repo)}/tarball/${encodeURIComponent(sha)}`,
     uiFields(
-      { what: t('streamB.theRepositorySArchive.3dc412') },
+      { what: agentText('streamB.theRepositorySArchive.3dc412') },
       { what: uiMessage('streamB.theRepositorySArchive.3dc412') }
     )
   )
@@ -273,7 +273,7 @@ export async function githubCodeSearch(
     uiFields(
       {
         accept: 'application/vnd.github.text-match+json',
-        what: t('streamB.codeSearch.999710'),
+        what: agentText('streamB.codeSearch.999710'),
       },
       { what: uiMessage('streamB.codeSearch.999710') }
     )

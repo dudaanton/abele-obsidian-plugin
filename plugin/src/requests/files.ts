@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { importHttp } from './importers/http'
 import { importBruno, otherAssertions } from './importers/bruno'
 import { credential, isMethod, scrubSecrets } from './importers/shared'
@@ -77,12 +77,12 @@ export function parseRequestFile(file: string, text: string): ParsedFile {
     if (method < 0) continue
     const first = block[method].trim().split(/\s+/)
     if (!isMethod(first[0].toUpperCase()) || !first[1]) {
-      problems.push({ line: start + method + 1, text: t('requests.file.methodProblem') })
+      problems.push({ line: start + method + 1, text: agentText('requests.file.methodProblem') })
       continue
     }
     for (let i = method + 1; i < block.length && block[i].trim(); i++) {
       if (!/^\s*(#|\/\/)/.test(block[i]) && block[i].indexOf(':') <= 0)
-        problems.push({ line: start + i + 1, text: t('requests.file.headerProblem') })
+        problems.push({ line: start + i + 1, text: agentText('requests.file.headerProblem') })
     }
     const scriptAt = block.findIndex((l) => /^\s*>\s*\{%/.test(l))
     const title = start > 0 ? lines[start - 1].replace(/^###\s*/, '') : ''
@@ -206,7 +206,7 @@ export function replaceRequestBlock(
             ? [...new URLSearchParams(doc.body.text)]
                 .map(([key, value]) => {
                   if (/[\r\n:]/.test(key) || /[\r\n]/.test(value))
-                    throw new Error(t('requests.file.formUnsupported'))
+                    throw new Error(agentText('requests.file.formUnsupported'))
                   return `${key}: ${value}`
                 })
                 .join('\n')
@@ -248,7 +248,7 @@ export function replaceRequestBlock(
       const body = importBruno(next, { source: true }).requests[0].doc.body
       const actual = body?.format === 'form' ? [...new URLSearchParams(body.text)] : []
       if (JSON.stringify(actual) !== JSON.stringify(expected))
-        throw new Error(t('requests.file.formUnsupported'))
+        throw new Error(agentText('requests.file.formUnsupported'))
     }
     return next
   }

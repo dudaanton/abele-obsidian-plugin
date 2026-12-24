@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import type { NodeClient } from '@abele/node-client'
 
 /** Translate public delegation identities before scope checks or durable enqueueing. */
@@ -11,7 +11,7 @@ export async function resolveManagerTargets(
   const params = { ...raw }
   if (!['command.v1.run', 'git.v1.integrate'].includes(method)) return params
   if (method === 'git.v1.integrate' && !integrationContext && !params.session_id)
-    throw new Error(`session_required: ${t('node.manager.integrationContextUpdate')}`)
+    throw new Error(`session_required: ${agentText('node.manager.integrationContextUpdate')}`)
   for (const [alias, key] of [
     ['workspace_id', 'worktree_id'],
     ['source_workspace_id', 'source_worktree_id'],

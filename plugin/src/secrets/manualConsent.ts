@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { nanoid } from 'nanoid'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import type { AiSecret } from '@/ai/types'
@@ -35,13 +36,14 @@ const CONSENT_ERRORS = {
   persistence: 'screens.savedKey.persistence',
 } as const
 class ConsentError extends Error {
-  constructor(code: keyof typeof CONSENT_ERRORS) {
-    super(t(CONSENT_ERRORS[code]))
+  /** The message is English: a tool call that needed the key hands it to the model. */
+  constructor(readonly code: keyof typeof CONSENT_ERRORS) {
+    super(agentText(CONSENT_ERRORS[code]))
   }
 }
 /** Only controlled validation messages may reach the dialog; native storage errors can contain keys. */
 export function keyConsentError(error: unknown): string {
-  return error instanceof ConsentError ? error.message : t(CONSENT_ERRORS.persistence)
+  return t(CONSENT_ERRORS[error instanceof ConsentError ? error.code : 'persistence'])
 }
 
 export interface KeyRecipientConsent {

@@ -49,6 +49,8 @@ import type { NewNote } from '@/templates/GenericTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { Notice, type TFile } from 'obsidian'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
+import { errorWords } from '@/i18n/saidWords'
 
 export interface TaskCreateDTO {
   title?: string
@@ -78,7 +80,7 @@ const madeOccurrences = new WeakMap<
  * with another made under its name, is not to be written.
  */
 export function requireTaskNote(file: TFile | null): asserts file is TFile {
-  if (!isStillInVault(file)) throw new Error(t('area.taskNotFound'))
+  if (!isStillInVault(file)) throw new Error(agentText('area.taskNotFound'))
 }
 
 /** The next occurrence being made now: a second one waits, not to be given the same free name. */
@@ -352,7 +354,7 @@ export class Task {
             try {
               requireTaskNote(source)
             } catch (error) {
-              new Notice(t('area.taskNotSaved', { error: (error as Error).message }))
+              new Notice(t('area.taskNotSaved', { error: errorWords(error) }))
               throw error
             }
           },
@@ -562,15 +564,13 @@ export class Task {
     const notSaved = (error: unknown) => {
       // The note is as it was, so the card is too, and no parent follows it.
       this.completedAt = shown
-      new Notice(
-        t('area.taskNotSaved', { error: error instanceof Error ? error.message : String(error) })
-      )
+      new Notice(t('area.taskNotSaved', { error: errorWords(error) }))
     }
     let note: Awaited<ReturnType<Task['readNote']>>
     try {
       note = await this.readNote()
       // Before a next occurrence is made of a task that is no longer there.
-      if (!note) throw new Error(t('area.taskNotFound'))
+      if (!note) throw new Error(agentText('area.taskNotFound'))
       requireTaskNote(source)
     } catch (error) {
       notSaved(error)

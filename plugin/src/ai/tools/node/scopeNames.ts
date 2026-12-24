@@ -184,10 +184,14 @@ export async function nodeScopeNames(
   return { node, folder: folder?.name ?? projectId, branch: branch ?? nodeTargetId(target) }
 }
 
-/** UI fallback only: keep opaque identities in grants, not in the access label. */
+/**
+ * Keeps opaque identities in grants, not in the access label. A refusal a model reads passes
+ * `agentText`, so a folder nobody can name is not called so in the interface language.
+ */
 export async function nodeScopeDisplayNames(
   place: Place | NodeScopeEntry,
-  host?: NamesHost
+  host?: NamesHost,
+  words: typeof t = t
 ): Promise<NodeScopeNames> {
   const names = await nodeScopeNames(place, host)
   const project = 'project_id' in place ? place.project_id : undefined
@@ -200,7 +204,7 @@ export async function nodeScopeDisplayNames(
       folder:
         previous?.folder ??
         (names.folder !== project ? names.folder : undefined) ??
-        t('chatTree.unknownNodeFolder'),
+        words('chatTree.unknownNodeFolder'),
       branch: previous?.branch,
       missing: true,
     }

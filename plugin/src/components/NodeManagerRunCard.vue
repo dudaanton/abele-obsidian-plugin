@@ -129,6 +129,8 @@ import { streamBLabel } from '@/i18n/streamBLabels'
 import { nodeErrorWords } from '@/node/errorWords'
 import NodeErrorLine from './nodeWork/NodeErrorLine.vue'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
+import { saidWords } from '@/i18n/saidWords'
 import Disclosure from './obsidian/Disclosure.vue'
 import Button from './obsidian/Button.vue'
 import AiToolApproval from './AiToolApproval.vue'
@@ -159,6 +161,7 @@ const justificationOpen = ref(false)
 const originalOpen = ref(false)
 const oldNode = computed(
   () =>
+    props.card.run.reason === agentText('node.manager.contextUpdate') ||
     props.card.run.reason === t('node.manager.contextUpdate') ||
     props.card.run.reason?.includes('command_context_v1')
 )
@@ -186,8 +189,10 @@ const resultLabel = computed(() => {
   if (run.reason && failed.value) {
     if (/unsafe_path|not_found/.test(run.reason) && /cwd/.test(run.reason))
       return t('node.manager.folderMissing')
-    if (run.session_id === 'unsubmitted-command' && !/^[a-z_]+:/.test(run.reason)) return run.reason
-    return run.reason.match(/^[a-z_]+:\s*(.+)$/)?.[1] ?? nodeErrorWords(run.reason).split(' (')[0]
+    if (run.session_id === 'unsubmitted-command' && !/^[a-z_]+:/.test(run.reason))
+      return saidWords(run.reason)
+    const own = run.reason.match(/^[a-z_]+:\s*(.+)$/)?.[1]
+    return own ? saidWords(own) : nodeErrorWords(run.reason).split(' (')[0]
   }
   const label = failed.value ? t('kit.failed') : stateLabel.value
   return run.exit_code !== undefined && run.exit_code !== null
@@ -244,7 +249,11 @@ const message = (prompt: Prompt) =>
     role: 'tool-call',
     content: '',
     toolName: prompt.tool_name,
-    toolParams: { ...prompt.input, justification: props.card.justification, background: props.card.backgroundPolicy },
+    toolParams: {
+      ...prompt.input,
+      justification: props.card.justification,
+      background: props.card.backgroundPolicy,
+    },
   }) as ChatMessage
 </script>
 <style scoped>

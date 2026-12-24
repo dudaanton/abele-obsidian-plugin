@@ -7,7 +7,7 @@
 // sends and is followed until the answer is in, then the script after reads the answer and the
 // checks are read. Secrets of the environment (a token from an answer) live only in memory here.
 import { reactive } from 'vue'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { credential, SECRET_NAME, scrubSecrets, literalSecretParts } from './importers/shared'
 import { canonicalJson } from '@/helpers/canonicalJson'
 import { FileCollections, type FileEnvironmentBase } from './FileCollections'
@@ -662,7 +662,7 @@ export class RequestsModel {
       else await this.write(id, doc)
       Object.assign(this.entry(id), { error: undefined, unsaved: undefined })
     } catch (error) {
-      const why = isConflict(error) ? new Error(t('requests.changedElsewhere')) : error
+      const why = isConflict(error) ? new Error(agentText('requests.changedElsewhere')) : error
       this.entry(id).error = `Not saved: ${reasonOf(why)}`
       if (!id.startsWith('file:')) this.entry(id).unsaved = true
       throw why
@@ -1251,7 +1251,7 @@ export class RequestsModel {
       const done = this.state.sending.indexOf(id)
       this.state.sending = this.state.sending.filter((_, i) => i !== done)
     }
-    if (unkept) throw new Error(t('requests.valuesNotKept', { reason: reasonOf(unkept) }))
+    if (unkept) throw new Error(agentText('requests.valuesNotKept', { reason: reasonOf(unkept) }))
     return answered
   }
 

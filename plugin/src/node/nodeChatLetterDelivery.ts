@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 import { z } from 'zod'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import type { LetterChat } from '@/chats/chatLetters'
 import { responseSchema, type JournalEvent } from '@abele/channel-protocol'
 import { NodeEventSchema, validateParams } from '@abele/node-protocol'
@@ -39,10 +39,10 @@ export async function deliverChatLetter(
   const sessionId = chat.reference.sessionId
   let verifiedAt = 0
   const check = () => {
-    if (signal?.aborted) throw new Error(t('chat.letterNode.stopped'))
-    if (chat.isDestroyed) throw new Error(t('chat.letterNode.closed'))
+    if (signal?.aborted) throw new Error(agentText('chat.letterNode.stopped'))
+    if (chat.isDestroyed) throw new Error(agentText('chat.letterNode.closed'))
     if (!client.connected || chat.connection.state.value !== 'connected')
-      throw new Error(t('chat.letterNode.offline'))
+      throw new Error(agentText('chat.letterNode.offline'))
   }
   const pause = async () => {
     await new Promise((resolve) => window.setTimeout(resolve, 100))
@@ -55,7 +55,7 @@ export async function deliverChatLetter(
       verifiedAt = Date.now()
     } catch {
       check()
-      throw new Error(t('chat.letterNode.unaccepted'))
+      throw new Error(agentText('chat.letterNode.unaccepted'))
     }
   }
   check()
@@ -121,11 +121,12 @@ export async function deliverChatLetter(
     while (!flushed) await pause()
     if (failure) {
       check()
-      throw new Error(t('chat.letterNode.unaccepted'))
+      throw new Error(agentText('chat.letterNode.unaccepted'))
     }
     const receipt = await client.operationResult(operation_id)
     const result = receipt?.result as { input_id?: string } | undefined
-    if (receipt?.error || !result?.input_id) throw new Error(t('chat.letterNode.unaccepted'))
+    if (receipt?.error || !result?.input_id)
+      throw new Error(agentText('chat.letterNode.unaccepted'))
     const inputId = result.input_id
     await client.store.transaction((raw) => {
       ;(raw as NodeClientState).nodeLetters[operation_id].inputId = inputId
@@ -153,8 +154,9 @@ export async function deliverChatLetter(
                 .nullable(),
             })
             .parse(reply.data)
-          if (data.outcome !== 'success') throw new Error(t('chat.letterNode.separate'))
-          if (!data.final_reply || !data.turn_id) throw new Error(t('chat.letterNode.empty'))
+          if (data.outcome !== 'success') throw new Error(agentText('chat.letterNode.separate'))
+          if (!data.final_reply || !data.turn_id)
+            throw new Error(agentText('chat.letterNode.empty'))
           const blocks = await Promise.all(
             data.final_reply.event_seqs.map(async (seq) => {
               const retained = events.find((event) => event.seq === seq)
@@ -168,7 +170,7 @@ export async function deliverChatLetter(
                 ? raw.map((event) => responseSchema(NodeEventSchema).parse(event))
                 : []
               const event = page.find((event) => event.stream_id === sessionId && event.seq === seq)
-              if (!event) throw new Error(t('chat.letterNode.empty'))
+              if (!event) throw new Error(agentText('chat.letterNode.empty'))
               return event
             })
           )
@@ -192,11 +194,11 @@ export async function deliverChatLetter(
                   return block.artifact_id
                     ? readNodeArtifact(client, block.artifact_id, sessionId)
                     : (block.text ?? '')
-                throw new Error(t('chat.letterNode.empty'))
+                throw new Error(agentText('chat.letterNode.empty'))
               })
             )
           ).join('')
-          if (!answer.trim()) throw new Error(t('chat.letterNode.empty'))
+          if (!answer.trim()) throw new Error(agentText('chat.letterNode.empty'))
           await client.store.transaction((raw) => {
             Object.assign((raw as NodeClientState).nodeLetters[operation_id], {
               turnId: data.turn_id,
@@ -217,7 +219,7 @@ export async function deliverChatLetter(
             ['input.failed', 'input.cancelled'].includes(event.type) &&
             (event.data as { input_id?: string }).input_id === inputId
         )
-        if (failed) throw new Error(t('chat.letterNode.unaccepted'))
+        if (failed) throw new Error(agentText('chat.letterNode.unaccepted'))
         await pause()
         continue
       }
@@ -230,12 +232,12 @@ export async function deliverChatLetter(
       if (end) {
         const data = end.data as { input_ids: string[]; turn_id: string; outcome: string }
         if (data.outcome !== 'success' || data.input_ids.length !== 1)
-          throw new Error(t('chat.letterNode.separate'))
+          throw new Error(agentText('chat.letterNode.separate'))
         await chat.refresh()
         const answer = chat.messages.value.findLast(
           (message) => message.role === 'assistant' && message.nodeTurnId === data.turn_id
         )?.content
-        if (!answer?.trim()) throw new Error(t('chat.letterNode.empty'))
+        if (!answer?.trim()) throw new Error(agentText('chat.letterNode.empty'))
         await client.store.transaction((raw) => {
           Object.assign((raw as NodeClientState).nodeLetters[operation_id], {
             turnId: data.turn_id,

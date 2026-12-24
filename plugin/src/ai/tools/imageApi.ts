@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { keyFor, SERVICE_REQUEST } from '@/secrets/destinations'
 import { clientHeaders } from '../client/clientName'
 import { request as requestUrl } from '@/helpers/http'
@@ -270,7 +270,7 @@ export async function callImageApi(req: ImageApiRequest): Promise<ImageApiRespon
     return await performImageRequest(req)
   } catch (error) {
     if (error instanceof Error && /^Request timed out after/.test(error.message)) {
-      throw new Error(t('image.timeLimit.error', { minutes: limitMinutes }))
+      throw new Error(agentText('image.timeLimit.error', { minutes: limitMinutes }))
     }
     throw error
   }

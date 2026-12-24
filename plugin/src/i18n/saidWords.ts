@@ -12,12 +12,64 @@ import type { MessageKey } from './types'
 const SAID = 'screens.said.'
 /** Areas whose whole sentences may also arrive as stored text. */
 const EXACT = [SAID, 'settings.sync.presentation.', 'streamBError.']
-/** Sentences with values in them kept in other areas. */
-const TEMPLATES = [
+/**
+ * Sentences kept in other areas that are thrown or stored in English, because a model reads them
+ * too: what a tool refuses with, why a letter was not delivered, what an import left out.
+ */
+export const SAID_ELSEWHERE = [
   'screens.request.noScript',
   'screens.protocol.notFound',
   'settings.sync.presentation.ceb8c1fa2307911c',
-]
+  'area.taskNotFound',
+  'chat.letterInterrupted',
+  'chat.letterNode.closed',
+  'chat.letterNode.empty',
+  'chat.letterNode.offline',
+  'chat.letterNode.separate',
+  'chat.letterNode.stopped',
+  'chat.letterNode.unaccepted',
+  'chat.letterRefusal.closed',
+  'chat.letterRefusal.cycle',
+  'chat.letterRefusal.node',
+  'chat.letterRefusal.self',
+  'chat.letterRefusal.unknown',
+  'chatTree.createFailed',
+  'image.timeLimit.error',
+  'node.error.requestMissing',
+  'node.error.stale',
+  'node.manager.contextUpdate',
+  'node.manager.integrationContextUpdate',
+  'node.manager.invalidCancel',
+  'node.manager.invalidCommand',
+  'node.manager.invalidIntegration',
+  'node.manager.notSubmitted',
+  'node.manager.permissionChanged',
+  'requests.changedElsewhere',
+  'requests.env.changedToo',
+  'requests.file.environmentProblem',
+  'requests.file.formUnsupported',
+  'requests.file.headerProblem',
+  'requests.file.methodProblem',
+  'requests.file.pendingEdit',
+  'requests.file.problem',
+  'requests.file.secretChecked',
+  'requests.file.secretPending',
+  'requests.file.sensitiveUnavailable',
+  'requests.import.bodyFile',
+  'requests.import.multipart',
+  'requests.import.scripts',
+  'requests.import.valuesNotAdded',
+  'requests.unfilledValue',
+  'requests.valuesNotKept',
+  'screens.savedKey.address',
+  'screens.savedKey.changed',
+  'screens.savedKey.chooseKey',
+  'screens.savedKey.persistence',
+  'screens.savedKey.publicHttp',
+  'screens.savedKey.unreadable',
+  'settings.mcp.headerKeyMissing',
+  'streamB.nodeHistoryCannotRead',
+] as const satisfies readonly MessageKey[]
 /** Values that are sentences of their own. */
 const NESTED = new Set(['reason', 'other', 'what', 'stage', 'source'])
 const NUMBERS = new Set(['count', 'size', 'limit', 'status', 'seconds', 'present', 'known'])
@@ -96,14 +148,18 @@ interface Sentences {
   templates: Template[]
 }
 
-function collect(wholeAreas: string[], templateArea: string, extra: string[] = []): Sentences {
+function collect(
+  wholeAreas: string[],
+  templateArea: string,
+  extra: readonly string[] = []
+): Sentences {
   const exact = new Map<string, MessageKey>()
   const templates: Template[] = []
   for (const [key, value] of Object.entries(english) as [MessageKey, unknown][]) {
     if (typeof value !== 'string') continue
     if (!value.includes('{')) {
-      if (wholeAreas.some((area) => key.startsWith(area)) && !exact.has(value))
-        exact.set(value, key)
+      const ours = extra.includes(key) || wholeAreas.some((area) => key.startsWith(area))
+      if (ours && !exact.has(value)) exact.set(value, key)
     } else if (key.startsWith(templateArea) || extra.includes(key)) {
       const names: string[] = []
       const parts = value.split(/\{\w+\}/)
@@ -149,7 +205,7 @@ function find({ exact, templates }: Sentences, text: string): string | undefined
 let said: Sentences | undefined
 function known(text: string): string | undefined {
   if (DAMAGED.has(text)) return t('screens.said.damagedInside', { details: text })
-  return find((said ??= collect(EXACT, SAID, TEMPLATES)), text)
+  return find((said ??= collect(EXACT, SAID, SAID_ELSEWHERE)), text)
 }
 
 /**

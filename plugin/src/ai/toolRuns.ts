@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { readableToolName, truncate } from './toolLine'
 import type { ChatMessage } from './types'
 function structuredAccessRefusal(result: string) {
@@ -201,7 +202,7 @@ export function runSummary(calls: readonly ChatMessage[]): string {
         parts.push(
           t(denied ? 'streamB.actionDenied' : 'streamB.actionFailed', {
             action: readableToolName(call.toolName),
-            reason: truncate(call.toolResult ?? '', 160),
+            reason: truncate(saidWords(call.toolResult ?? ''), 160),
           })
         )
       }

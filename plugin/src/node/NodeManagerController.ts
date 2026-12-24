@@ -17,7 +17,7 @@ import { openWindow, catchUp } from './sessionWindow'
 import { cardTranscript } from './cardTranscript'
 import { flushControl } from './nodeOutbox'
 import { pendingOwnerPrompts, promptAnswerStates } from './promptAnswers'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { nodeErrorDetails } from './errorWords'
 import { uncertainReceiptError } from './clientRecords'
 import { commandFolder } from './commandPresentation'
@@ -240,8 +240,8 @@ export class NodeManagerController {
     if (!managerCapability(await this.client.describe(), `${kind}_context_v1`))
       throw new Error(
         kind === 'command'
-          ? t('node.manager.contextUpdate')
-          : t('node.manager.integrationContextUpdate')
+          ? agentText('node.manager.contextUpdate')
+          : agentText('node.manager.integrationContextUpdate')
       )
     await this.client.request(`${kind}.context.v1.enable`, {})
   }
@@ -510,7 +510,7 @@ export class NodeManagerController {
     throw new Error(
       uncertain
         ? `outcome_unknown: Retry the exact action with the same submitted operation_id; do not create a replacement action. ${reason}`
-        : t('node.manager.notSubmitted', { reason })
+        : agentText('node.manager.notSubmitted', { reason })
     )
   }
   /** Only mounted owner controls call this; never an agent tool. */
@@ -541,7 +541,7 @@ export class NodeManagerController {
     )
     const approvalGuard =
       choice === 'allow' && this.canApprove ? await this.canApprove(parent, run) : undefined
-    if (approvalGuard === false) throw new Error(t('node.manager.permissionChanged'))
+    if (approvalGuard === false) throw new Error(agentText('node.manager.permissionChanged'))
     const approval = responseSchema(PromptSchema).parse(run.approval)
     if (approval.prompt_id !== prompt.prompt_id || approval.action_digest !== prompt.action_digest)
       throw new Error('stale_approval')
@@ -731,10 +731,10 @@ export class NodeManagerController {
     } catch {
       throw new Error(
         method === 'command.v1.run'
-          ? `invalid_params: ${t('node.manager.invalidCommand')}`
+          ? `invalid_params: ${agentText('node.manager.invalidCommand')}`
           : method === 'git.v1.integrate'
-            ? `invalid_params: ${t('node.manager.invalidIntegration')}`
-            : `invalid_params: ${t('node.manager.invalidCancel')}`
+            ? `invalid_params: ${agentText('node.manager.invalidIntegration')}`
+            : `invalid_params: ${agentText('node.manager.invalidCancel')}`
       )
     }
     if (method === 'command.v1.cancel')

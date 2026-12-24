@@ -1,5 +1,5 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { responseSchema, type JournalEvent } from '@abele/channel-protocol'
 import { NodeEventSchema } from '@abele/node-protocol'
 import { type NodeClientState, readStore } from './NodeClientStore'
@@ -189,7 +189,7 @@ export class NodeChatArtifacts {
               event.node_id !== this.owner.nodeId
           )
         )
-          throw new Error(t('streamB.nodeHistoryCannotRead'))
+          throw new Error(agentText('streamB.nodeHistoryCannotRead'))
         events.push(...page)
       }
       return events

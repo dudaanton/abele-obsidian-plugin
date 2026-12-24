@@ -1,5 +1,5 @@
 import { uiFields, uiMessage } from '@/i18n/streamBErrors'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 /**
  * Who the people in a GitHub tab are: the name on each login's profile and their picture, looked
  * up once and kept for a week.
@@ -289,7 +289,7 @@ export class GithubUsers {
         const u = await client.get<{ name?: string | null; avatar_url?: string }>(
           `/users/${encodeURIComponent(login)}`,
           uiFields(
-            { what: t('streamB.sProfile.d0e6f5', { v0: String(login) }) },
+            { what: agentText('streamB.sProfile.d0e6f5', { v0: String(login) }) },
             { what: uiMessage('streamB.sProfile.d0e6f5', { v0: String(login) }) }
           )
         )

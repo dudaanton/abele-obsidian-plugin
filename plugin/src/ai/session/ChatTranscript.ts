@@ -1,7 +1,7 @@
 import { type ShallowRef, ref, shallowRef } from 'vue'
 import type { TFile } from 'obsidian'
 import { type LocalAttention, mergeAttentionTruth } from '@/agents/attention'
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { ChatLogWriter } from '../ChatLog'
 import type { Message } from '../client'
@@ -71,7 +71,7 @@ export class ChatTranscript {
   constructor(private readonly host: TranscriptHost) {}
 
   restorePageLetters(messages: ChatMessage[], history: Message[]) {
-    const restored = restoreChatLetters(messages, history, t('chat.letterInterrupted'))
+    const restored = restoreChatLetters(messages, history, agentText('chat.letterInterrupted'))
     if (restored.history.length !== history.length) {
       this.recoveredResults ??= new WeakSet<Message>()
       const recorded = new Set(history)

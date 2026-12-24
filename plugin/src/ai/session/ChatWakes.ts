@@ -4,6 +4,7 @@ import type { LetterChat } from '@/chats/chatLetters'
 import { NodeService } from '@/node/NodeService'
 import type { FileChange, FileWakeBatch } from '@/automations/FileTriggers'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { pauseBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
@@ -266,7 +267,11 @@ export class ChatWakes {
     wake.fileWake = { changes: visible, additional: rest }
     const payload = Object.keys(rest).length ? wake.fileWake : visible
     void this.host
-      .sendMessage(t('chat.fileTriggerWake', { changes: JSON.stringify(payload) }), undefined, wake)
+      .sendMessage(
+        agentText('chat.fileTriggerWake', { changes: JSON.stringify(payload) }),
+        undefined,
+        wake
+      )
       .catch((error) => console.error('[Abele] File trigger notification failed', error))
     return delivered
   }
@@ -319,12 +324,20 @@ export class ChatWakes {
     await this.host.saveForRelease()
   }
 
-  /** Keep a handoff answer as an incoming notice without starting a model turn. */
-  async receiveChatLetterReply(content: string, from: LetterChat, version: number): Promise<void> {
+  /**
+   * Keep a handoff answer as an incoming notice without starting a model turn. The model reads
+   * `content`; the row says `shown`, a refusal of ours in the interface language.
+   */
+  async receiveChatLetterReply(
+    content: string,
+    from: LetterChat,
+    version: number,
+    shown = content
+  ): Promise<void> {
     if (this.transcript.displayPages) await this.host.ensureCompleteHistory()
     if (this.host.destroyed || this.host.conversationVersion.value !== version) return
     const bubble = this.host.sending.userBubble(content, undefined, undefined, from, true)
-    bubble.sessionMark = { kind: 'notice', text: content }
+    bubble.sessionMark = { kind: 'notice', text: shown }
     this.host.sending.publishUserMessage(bubble, false)
     this.transcript.rememberInternal(await this.host.sending.modelMessage(bubble))
     await this.host.save()

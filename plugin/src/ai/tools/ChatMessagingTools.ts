@@ -3,6 +3,8 @@ import type { ChatSession } from '../ChatSession'
 import { chatMessaging, resolveLetterChat } from '../chatMessaging'
 import { LetterRefusal, type LetterChat } from '@/chats/chatLetters'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
+import { saidWords } from '@/i18n/saidWords'
 
 export function createChatMessagingTools(owner?: ChatSession, metadata = false): AgentTool[] {
   const tools: AgentTool[] = [
@@ -85,12 +87,12 @@ export function createChatMessagingTools(owner?: ChatSession, metadata = false):
                     if (!queued || session.conversationVersion.value !== version) return
                     const refusal =
                       error instanceof LetterRefusal
-                        ? t(`chat.letterRefusal.${error.reason}`, { title: error.title })
+                        ? agentText(`chat.letterRefusal.${error.reason}`, { title: error.title })
                         : error instanceof Error
                           ? error.message
                           : String(error)
                     session.attachChatLetter(id, { to, refusal })
-                    await session.receiveChatLetterReply(refusal, to, version)
+                    await session.receiveChatLetterReply(refusal, to, version, saidWords(refusal))
                   }
                 )
                 .catch((error) => console.error('[Abele chat message reply]', error))
@@ -119,7 +121,7 @@ export function createChatMessagingTools(owner?: ChatSession, metadata = false):
         } catch (error) {
           const refusal =
             error instanceof LetterRefusal
-              ? t(`chat.letterRefusal.${error.reason}`, { title: error.title })
+              ? agentText(`chat.letterRefusal.${error.reason}`, { title: error.title })
               : error instanceof Error
                 ? error.message
                 : String(error)

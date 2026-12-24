@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { reactive } from 'vue'
 import type { HttpCapture } from '@/components/debugger/http/types'
 import { SECRET_NAME, literalSecretParts } from './importers/shared'
@@ -201,7 +201,11 @@ export class FileCollections {
       const source = await this.readable(path)
       const parsed: ParsedFile = source
         ? parseRequestFile(path, source.text)
-        : { requests: [], vars: [], problems: [{ line: 1, text: t('requests.file.problem') }] }
+        : {
+            requests: [],
+            vars: [],
+            problems: [{ line: 1, text: agentText('requests.file.problem') }],
+          }
       fileVars.set(
         path,
         Object.fromEntries(
@@ -293,7 +297,7 @@ export class FileCollections {
       if (broken) {
         // Half of the values would send somewhere else: the last ones read whole stay, if any.
         environments.push(...this.environments.filter((e) => folderOf(e.file) === folder))
-        const text = t('requests.file.environmentProblem', { file: broken })
+        const text = agentText('requests.file.environmentProblem', { file: broken })
         for (const collection of found)
           if (collection.requests.some((r) => folderOf(r.origin.file) === folder))
             collection.file.problem ??= { line: 1, text, file: broken }
@@ -582,7 +586,7 @@ export class FileCollections {
     const current = await this.port.read(path)
     if (current.contentId !== base.contentId || current.text !== base.text)
       throw new Error('The environment file changed; open it to review the conflict')
-    if (!this.port.writeSensitive) throw new Error(t('requests.file.sensitiveUnavailable'))
+    if (!this.port.writeSensitive) throw new Error(agentText('requests.file.sensitiveUnavailable'))
     const slot = JSON.stringify([path, environment.name, key])
     let stored = this.secretKeys.get(slot)
     if (!stored || stored.value !== value) {

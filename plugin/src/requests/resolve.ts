@@ -1,7 +1,7 @@
 // A saved request made ready to go: the environment's `{{variables}}` put in, the query built from
 // the lines that are on, keys left as `${abele_key:name}` for the key store to fill at the last
 // moment. Pure, so what is sent is tested without a node, a key store or Obsidian.
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { SECRET_NAME } from './importers/shared'
 import type { HttpCheck, HttpPair } from '@/components/debugger/http/types'
 import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
@@ -237,7 +237,7 @@ export function whyBlocked(
   const missing = missingVars(doc, vars)[0]
   if (missing) return `${missing} has no value in ${environment ?? 'any environment'}`
   const unfilled = unfilledVar(doc, vars)
-  if (unfilled) return t('requests.unfilledValue', unfilled)
+  if (unfilled) return agentText('requests.unfilledValue', unfilled)
   const absent = keyNamesOf(doc).find((name) => !hasKey(name))
   return absent ? `The key ${absent} is not on this device` : undefined
 }

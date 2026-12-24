@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { shallowRef } from 'vue'
 import type { NodeClient } from '@abele/node-client'
 import { NodeDocumentSource } from '@/node/NodeFilesModel'
@@ -245,8 +245,9 @@ export class NodeRequestFiles implements RequestFilePort {
     const work = this.sensitiveWork.then(async () => {
       const target = await this.ready()
       const durable = await this.source.draft(path)
-      if (durable && durable.status !== 'saved') throw new Error(t('requests.file.pendingEdit'))
-      if (!this.transientClient) throw new Error(t('requests.file.sensitiveUnavailable'))
+      if (durable && durable.status !== 'saved')
+        throw new Error(agentText('requests.file.pendingEdit'))
+      if (!this.transientClient) throw new Error(agentText('requests.file.sensitiveUnavailable'))
       const client = (this.sensitiveClient ??= this.transientClient())
       const source = (this.sensitiveSource ??= new NodeDocumentSource(
         client,
@@ -258,7 +259,7 @@ export class NodeRequestFiles implements RequestFilePort {
         let previous = await source.draft(path)
         if (previous?.pending) {
           await source.check(path)
-          throw new Error(t('requests.file.secretChecked'))
+          throw new Error(agentText('requests.file.secretChecked'))
         }
         // An explicit retry replaces a settled local attempt with the freshly read baseline.
         // Unknown operations above retain their identity and are checked before any new edit.
@@ -279,7 +280,7 @@ export class NodeRequestFiles implements RequestFilePort {
           previous?.revision ?? null
         )
         const saved = await source.save(path, draft)
-        if (saved?.status !== 'saved') throw new Error(t('requests.file.secretPending'))
+        if (saved?.status !== 'saved') throw new Error(agentText('requests.file.secretPending'))
         this.conflicts.delete(path)
       } catch (error) {
         const pending = await source.draft(path)
@@ -298,12 +299,13 @@ export class NodeRequestFiles implements RequestFilePort {
   async writeLast(path: string, base: { text: string; contentId: string | null }, text: string) {
     const target = this.target.value
     if (!target || !this.transientClient) throw new Error('The project root is unavailable')
-    if (this.conflicts.has(path)) throw new Error(t('requests.file.pendingEdit'))
+    if (this.conflicts.has(path)) throw new Error(agentText('requests.file.pendingEdit'))
     const client = this.transientClient()
     const reading = this.source.draft(path)
     try {
       const pending = await reading
-      if (pending && pending.status !== 'saved') throw new Error(t('requests.file.pendingEdit'))
+      if (pending && pending.status !== 'saved')
+        throw new Error(agentText('requests.file.pendingEdit'))
       await client.connect()
       const source = new NodeDocumentSource(client, target.id, target.kind === 'worktree')
       const draft = await source.edit(
@@ -319,7 +321,7 @@ export class NodeRequestFiles implements RequestFilePort {
         null
       )
       const saved = await source.save(path, draft)
-      if (saved?.status !== 'saved') throw new Error(t('requests.file.pendingEdit'))
+      if (saved?.status !== 'saved') throw new Error(agentText('requests.file.pendingEdit'))
     } finally {
       await client.disconnect()
     }

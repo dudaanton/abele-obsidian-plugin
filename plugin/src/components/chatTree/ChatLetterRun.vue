@@ -29,7 +29,7 @@
   <CallNote
     v-if="letter.refusal"
     class="abele-chat-msg__letter-refusal"
-    :text="letter.refusal"
+    :text="saidWords(letter.refusal)"
     :style="{ '--abele-letter-indent': indent }"
   />
 </template>
@@ -38,6 +38,7 @@
 import { computed, ref, onMounted, onUnmounted, onUpdated, watch } from 'vue'
 import { setTooltip } from 'obsidian'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { openLetterChat, canOpenLetterChat } from '@/ai/chatMessaging'
 import { callState } from '@/ai/toolRuns'
 import type { ChatMessage } from '@/ai/types'

@@ -1,7 +1,7 @@
 // An environment open in its dialog while something else writes it: a script keeping a token, or
 // another device. The dialog saves what was changed in it, beside what is there by then, instead
 // of the whole environment as it was when it opened.
-import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import type { FileEnvironmentBase } from './FileCollections'
 import type { RequestsModel } from './RequestsModel'
 import { isEnvironmentChanged } from './shapes'
@@ -79,7 +79,7 @@ export class EnvironmentEditing {
     const { env, clashes } = mergeEnvironment(opened, edited, now.env, this.seen)
     if (clashes.length) {
       this.seen = now.env
-      throw new Error(t('requests.env.changedToo', { names: clashes.join(', ') }))
+      throw new Error(agentText('requests.env.changedToo', { names: clashes.join(', ') }))
     }
     return model.saveEnvironment(env, now.base)
   }
