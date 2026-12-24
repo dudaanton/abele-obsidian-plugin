@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
-import { TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import { CodeView } from '@/views/CodeView'
 import { useVault } from '../helpers/testEnv'
 import { deferred } from '../helpers/deferred'
@@ -363,4 +363,31 @@ it('vouches for merged text saved with the keyboard', async () => {
   await flushPromises()
   expect(text).toBe('one\ntwo\ntyped')
   expect(trust.note).toHaveBeenCalledWith('Scripts/sample.js', text)
+})
+
+it('saves the text though it could not be recorded as written here, and says so once', async () => {
+  await open('one\n')
+  Notice.shown.length = 0
+  trust.note.mockRejectedValue(new Error('Sample storage is full'))
+  type('typed')
+  await view.save()
+  expect(text).toBe('one\ntyped')
+  expect(saveShown()).toBe(false)
+  type(' more')
+  await view.save()
+  expect(text).toBe('one\ntyped more')
+  expect(Notice.shown).toEqual([expect.stringMatching(/saved, but .* confirm/)])
+})
+
+it('says why when Save was pressed and the file refused the text', async () => {
+  await open('one\n')
+  Notice.shown.length = 0
+  write = async () => {
+    throw new Error('Sample refusal')
+  }
+  type('typed')
+  document.querySelector<HTMLElement>('.action-save')!.click()
+  await flushPromises()
+  expect(Notice.shown).toEqual(['Not saved: Sample refusal'])
+  expect(saveShown()).toBe(true)
 })

@@ -778,6 +778,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Combinado en {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» se une al final del párrafo actual',
   'streamC.7e1efe342c6d71de': 'Sin guardar: {v1}',
+  'scripts.saved-unconfirmed':
+    'El script está guardado, pero el dispositivo no pudo registrar que lo escribiste tú, así que puede esperar tu confirmación antes de ejecutarse. Libera espacio en el dispositivo y confirma el script cuando se te pida.',
   'reader.places.not-moved':
     'Las posiciones de los libros siguen en {old}: no se pudo escribir {next} ({reason}). Indica otro archivo en los ajustes del lector.',
   'reader.bookmarks.not-moved':

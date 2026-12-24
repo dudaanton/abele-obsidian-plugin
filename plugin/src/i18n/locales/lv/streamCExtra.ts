@@ -766,6 +766,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Apvienots: {v1}',
   'streamC.0084334e7798b7a9': '“{v1}” pārvietojas uz pašreizējās rindkopas beigām',
   'streamC.7e1efe342c6d71de': 'Nav saglabāts: {v1}',
+  'scripts.saved-unconfirmed':
+    'Skripts ir saglabāts, bet ierīce nevarēja ierakstīt, ka to rakstījāt jūs, tāpēc pirms palaišanas tas var gaidīt apstiprinājumu. Atbrīvojiet vietu ierīcē un apstipriniet skriptu, kad tas tiek prasīts.',
   'reader.places.not-moved':
     'Grāmatu vietas paliek failā {old}: neizdevās ierakstīt {next} ({reason}). Lasītāja iestatījumos norādiet tām citu failu.',
   'reader.bookmarks.not-moved':

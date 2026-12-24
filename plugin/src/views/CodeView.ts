@@ -1,5 +1,6 @@
 import { t } from '@/i18n'
 import {
+  Notice,
   setIcon,
   setTooltip,
   TextFileView,
@@ -59,6 +60,8 @@ export class CodeView extends TextFileView {
   private takenText: string | null = null
   /** Save, in the tab's header beside Find, shown only while there is something to save. */
   private saveAction: HTMLElement | null = null
+  /** Said once, not at every save, until a script typed here is confirmed again. */
+  private toldUnconfirmed = false
   /**
    * The chats linked to the script in this tab, listed under the code as a note lists them in
    * its footer. One element for the life of the view, put back after the code whenever the
@@ -108,17 +111,30 @@ export class CodeView extends TextFileView {
   }
 
   /** Save pressed in this tab, on the button or the keyboard. */
-  private savePressed(): Promise<void> {
-    return this.write(undefined, true)
+  private async savePressed(): Promise<void> {
+    try {
+      await this.write(undefined, true)
+    } catch (error) {
+      console.error('[Abele] the file could not be saved', error)
+      new Notice(t('streamC.7e1efe342c6d71de', { v1: (error as Error).message }))
+    }
   }
 
   private async write(clear: boolean | undefined, pressed: boolean): Promise<void> {
     const edited = this.dirty
     const path = this.file?.path
     let recorded: string | null = null
+    let unconfirmed = false
     if (edited && path && (pressed || !this.mergedOutside)) {
       recorded = this.getViewData()
-      await noteLocalScriptWrite(path, recorded)
+      try {
+        await noteLocalScriptWrite(path, recorded)
+      } catch (error) {
+        // The text is saved all the same; the script stays unconfirmed, and asks before it runs.
+        console.error('[Abele] a script written here could not be confirmed', error)
+        recorded = null
+        unconfirmed = true
+      }
     }
     const saving = super.save(clear)
     // Not before: a change arriving while the edit was being recorded has to be merged into it.
@@ -129,6 +145,8 @@ export class CodeView extends TextFileView {
       if (edited) this.setDirty(true)
       throw error
     }
+    if (unconfirmed && !this.toldUnconfirmed) new Notice(t('scripts.saved-unconfirmed'), 0)
+    if (unconfirmed || recorded !== null) this.toldUnconfirmed = unconfirmed
     this.takenText = this.diskText()
     // Not when a change was merged in after Save was pressed: that text was not the one recorded.
     if (recorded !== null && this.takenText === recorded) this.mergedOutside = false

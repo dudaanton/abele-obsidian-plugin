@@ -778,6 +778,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Verbunden über {v1}',
   'streamC.0084334e7798b7a9': '„{v1}“ wird an das Ende dieses Absatzes angefügt',
   'streamC.7e1efe342c6d71de': 'Nicht gespeichert: {v1}',
+  'scripts.saved-unconfirmed':
+    'Das Skript ist gespeichert, aber dieses Gerät konnte nicht festhalten, dass Sie es geschrieben haben. Vor dem Ausführen wartet es daher eventuell auf Ihre Bestätigung. Geben Sie Speicherplatz auf dem Gerät frei und bestätigen Sie das Skript, wenn Sie gefragt werden.',
   'reader.places.not-moved':
     'Die Buchpositionen bleiben in {old}: {next} konnte nicht geschrieben werden ({reason}). Geben Sie in den Leseeinstellungen eine andere Datei an.',
   'reader.bookmarks.not-moved':

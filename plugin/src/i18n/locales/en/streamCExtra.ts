@@ -754,6 +754,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Merged across {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» moves up onto its end',
   'streamC.7e1efe342c6d71de': 'Not saved: {v1}',
+  'scripts.saved-unconfirmed':
+    'The script is saved, but this device could not record that you wrote it, so it may wait for your confirmation before it runs. Free up space on this device, then confirm the script when asked.',
   'reader.places.not-moved':
     'Book places stay in {old}: {next} could not be written ({reason}). Set another file for them in the reader settings.',
   'reader.bookmarks.not-moved':

@@ -3439,6 +3439,11 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "scripts.saved-unconfirmed": {
+    "englishHash": "b0dfdc1d33eae12777f1b346f5d7cc42019d44a40f7691950c8e669c2abe9f36",
+    "context": "Code tab notice: the text is saved, the approval of the script is not",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "reader.places.not-moved": {
     "englishHash": "4c770df56ec433bc1704e8e35d78f4da9241a1e651ee0ac248edef219c861803",
     "context": "Book reader notice",
