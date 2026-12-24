@@ -1468,7 +1468,7 @@ export class ChatStorage {
     if (!metadata || isDiscussion(metadata) || file.stat.size < PAGED_CHAT_MIN_BYTES) return
     const { path } = file
     const modifications = this.modificationCounts.get(file)
-    const stamp = await chatStamp(GlobalStore.getInstance().app.vault, path)
+    const stamp = await chatStamp(GlobalStore.getInstance().app.vault.adapter, path)
     const prefix = await chatPrefix(prepared.content, undefined, inlineImages(internalMessages))
     // Holds whatever the app says about the file meanwhile: it is compared with the bytes there.
     this.appendSources.set(file, {

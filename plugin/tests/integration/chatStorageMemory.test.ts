@@ -788,3 +788,78 @@ it('persists the first chat ID after eviction and reconciles a partial retry', a
   expect((await app.vault.read(file)).match(/"id":"two"/g)).toHaveLength(1)
   expect(await app.vault.read(file)).toContain('"id":"three"')
 })
+
+it('adds to the end of a long chat it has just made instead of writing it anew', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const { vault } = app
+  const create = vault.create.bind(vault)
+  vi.spyOn(vault, 'create').mockImplementation(async (path, content) => {
+    const file = await create(path, content)
+    file.stat.size = Buffer.byteLength(content)
+    return file
+  })
+  const read = vault.read.bind(vault)
+  const append = vault.append.bind(vault)
+  const written: string[] = []
+  const port = (path: string) => {
+    const file = vault.getAbstractFileByPath(path) as TFile
+    const bytes = async () => Buffer.from(await read(file))
+    return {
+      read: async (dest: Uint8Array, offset: number, length: number, position: number) => {
+        const part = (await bytes()).subarray(position, position + length)
+        dest.set(part, offset)
+        return { bytesRead: part.length }
+      },
+      stat: async () => ({
+        dev: 1n,
+        ino: 1n,
+        mtimeNs: 1n,
+        ctimeNs: BigInt(written.length + 1),
+        size: BigInt((await bytes()).length),
+      }),
+      close: async () => {},
+      write: async (added: Uint8Array) => {
+        const text = new TextDecoder().decode(added)
+        await append(file, text)
+        written.push(text)
+        file.stat.size = (await bytes()).length
+        return { bytesWritten: added.length }
+      },
+    }
+  }
+  vi.spyOn(await import('@/sync/vaultPathLinks'), 'nativeChunkPort').mockImplementation(
+    (adapter) => {
+      // The files on disk are behind the adapter, not behind the vault.
+      if (!('queue' in adapter)) throw new Error('Not an adapter')
+      return {
+        fullPath: (path: string) => path,
+        available: true,
+        open: async (path: string) => port(path),
+      } as never
+    }
+  )
+  Object.assign(vault.adapter, {
+    queue: (action: () => Promise<unknown>) => action(),
+    reconcileInternalFile: async () => {},
+  })
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', chatId: 'sample-chat', title: 'Sample' },
+    messages: [{ id: 'one', role: 'user', timestamp: 1, content: 'a'.repeat(80_000) }],
+    internalMessages: [],
+  }
+  const storage = ChatStorage.getInstance()
+  const writer = new ChatLogWriter()
+  const first = writer.plan(snapshot)
+  const file = (await storage.saveChat(snapshot, first))!
+  writer.commit(snapshot, first)
+  snapshot.messages.push({ id: 'two', role: 'assistant', timestamp: 2, content: 'Two' })
+  const next = writer.plan(snapshot)
+  if (next.kind !== 'append') throw new Error('Expected append')
+  const process = vi.spyOn(vault, 'process')
+  await storage.saveChat(snapshot, next, file)
+  expect(process).not.toHaveBeenCalled()
+  expect(written).toEqual([next.data])
+  expect((await storage.loadChat(file)).messages.map((m) => m.id)).toEqual(['one', 'two'])
+})
