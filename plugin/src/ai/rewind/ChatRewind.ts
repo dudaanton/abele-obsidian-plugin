@@ -13,7 +13,7 @@ import { shallowRef, type ShallowRef } from 'vue'
 import { Notice, type App } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ChangeTracker, type Recording } from './ChangeTracker'
-import { adapterStore, type RewindStore } from './RewindStore'
+import { adapterStore, type ChatUsage, type RewindStore } from './RewindStore'
 import { VaultFs } from './vaultFs'
 import { applyRestore, planRestore, UNOWNED_RECORDING } from './restore'
 import type {
@@ -208,8 +208,11 @@ export class ChatRewind implements Recording {
   private async prune(key: string): Promise<void> {
     const limit = rewindLimitBytes()
     if (limit === 0) return
-    const usage = await this.store.usage()
-    let total = usage.reduce((sum, u) => sum + u.bytes, 0)
+    const sum = (usage: ChatUsage[]) => usage.reduce((bytes, u) => bytes + u.bytes, 0)
+    if (sum(await this.store.usage()) <= limit) return
+    // What follows drops history, so it goes by what is on the disk now.
+    const usage = await this.store.usage(true)
+    let total = sum(usage)
     if (total <= limit) return
     for (const other of usage.filter((u) => u.key !== key).sort((a, b) => a.touched - b.touched)) {
       await this.store.drop(other.key)

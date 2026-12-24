@@ -2039,7 +2039,8 @@ corrections materialized in the log for older clients.
 What a chat's tools changed in the vault is not in the chat file. It is kept in the plugin's
 folder, under `rewind/`, one folder per chat named by the id of its first message: `log.json`
 lists every change with the user message whose turn made it, the text a file had before (or
-that it did not exist, or where it was moved to) and a fingerprint of what it held after; a
+that it did not exist, or where it was moved to) and a fingerprint of what it held after; a text
+over 1,024 characters sits beside the log as `text-<id>.json`, named by its change as `file`; a
 picture or other binary it replaced sits beside the log as `<encoded-fingerprint>.bin`, unless it was
 larger than 20MB. Explicitly prepared Word edits keep their original archive even above that
 opportunistic cap, under the same configured history budget. This is on the device where the
