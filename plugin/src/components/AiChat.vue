@@ -283,44 +283,12 @@
         </div>
 
         <!-- Waiting to be sent: typed while the agent was working -->
-        <div v-if="queuedMessages.length" class="abele-ai-chat__queued">
-          <div v-for="q in queuedMessages" :key="q.id" class="abele-ai-chat__queued-item">
-            <SessionMarkLine
-              v-if="q.delegationWake"
-              :mark="{ kind: 'notice', text: t('chat.nodeActivityNotice') }"
-            />
-            <template v-else>
-              <Icon
-                icon="clock"
-                size="xs"
-                :interactive="false"
-                class="abele-ai-chat__queued-icon"
-              />
-              <!-- Words and attachments each cut themselves off: a name inside the cut words
-                 would lie past the row's end, unseen. -->
-              <span class="abele-ai-chat__queued-line">
-                <span class="abele-ai-chat__queued-text">{{ q.content }}</span>
-                <span v-if="q.attachments?.length" class="abele-ai-chat__queued-files">
-                  {{ q.attachments.map((path) => path.split('/').pop()).join(', ') }}
-                </span>
-              </span>
-              <Icon
-                icon="pencil"
-                size="xs"
-                :tooltip="t('streamB.editQueuedMessage.250ac6')"
-                class="abele-ai-chat__queued-edit"
-                @click="onEditQueued(q.id)"
-              />
-              <Icon
-                icon="x"
-                size="xs"
-                :tooltip="t('streamB.removeFromTheQueue.b7ff8b')"
-                class="abele-ai-chat__queued-remove"
-                @click="onRemoveQueued(q.id)"
-              />
-            </template>
-          </div>
-        </div>
+        <ChatQueuedMessages
+          v-if="queuedMessages.length"
+          :messages="queuedMessages"
+          @edit="onEditQueued"
+          @remove="onRemoveQueued"
+        />
 
         <!-- Background task indicators -->
         <div v-if="isGeneratingTitle" class="abele-ai-chat__aux-status">
@@ -625,7 +593,6 @@ import NodeDelegations from './NodeDelegations.vue'
 import { nodeCardPlacement } from '@/node/cardPlacement'
 import { NodeService } from '@/node/NodeService'
 import AiToolApproval from './AiToolApproval.vue'
-import SessionMarkLine from './nodeSession/SessionMarkLine.vue'
 import AiAgentSelector from './AiAgentSelector.vue'
 import AiChatHistory from './AiChatHistory.vue'
 import ChatOutlineDialog from './chatOutline/ChatOutlineDialog.vue'
@@ -636,6 +603,7 @@ import { chatRenderCost } from '@/ai/chatRenderCost'
 import { toolImage } from '@/ai/chatArtifacts'
 import ChatToolRun from './ChatToolRun.vue'
 import ChatToolImage from './chat/ChatToolImage.vue'
+import ChatQueuedMessages from './chat/ChatQueuedMessages.vue'
 import ChatThinking from './ChatThinking.vue'
 import ChatQuestionCard from './ChatQuestionCard.vue'
 import AiRewindDialog from './AiRewindDialog.vue'
@@ -1976,66 +1944,6 @@ body.is-phone
     background-color: var(--abele-code-background);
     border-radius: var(--radius-s);
     font-size: 0.9em;
-  }
-}
-
-/**
- * Messages waiting their turn. They are not in the conversation yet — the agent has not been
- * shown them — so each is a quiet line with a clock, as a run of the agent's work is, cut to one
- * line, with a way to change it and a way out of the queue at its end.
- */
-.abele-ai-chat__queued {
-  display: flex;
-  flex-direction: column;
-  margin-block: var(--size-2-1);
-}
-
-.abele-ai-chat__queued-item {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-height: calc(var(--font-ui-small) * var(--line-height-tight) + 2 * var(--size-2-3));
-  padding-inline: var(--size-4-1);
-  border-radius: var(--radius-s);
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-
-  .abele-obsidian-icon {
-    flex: none;
-  }
-}
-
-.abele-ai-chat__queued-icon {
-  color: var(--icon-color);
-}
-
-.abele-ai-chat__queued-line {
-  display: flex;
-  flex: 1;
-  gap: var(--size-4-1);
-  min-width: 0;
-}
-
-.abele-ai-chat__queued-text,
-.abele-ai-chat__queued-files {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The words give way first; the name keeps a short piece of itself. */
-.abele-ai-chat__queued-files {
-  flex: 0 1 auto;
-  min-width: min(6em, 40%);
-  color: var(--text-faint);
-}
-
-/* The way to change it and out show under the pointer; a phone, which cannot point, keeps them. */
-body:not(.is-mobile) .abele-ai-chat__queued-item:not(:hover):not(:focus-within) {
-  .abele-ai-chat__queued-edit,
-  .abele-ai-chat__queued-remove {
-    opacity: 0;
   }
 }
 
