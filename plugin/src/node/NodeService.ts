@@ -26,6 +26,7 @@ import { NodeRequestActivity, nodeRequestWaitMs } from './NodeRequestActivity'
 import { nodeLogAvailable } from './nodeLogCapability'
 import { pruneNodeDatabases } from './pruneNodeDatabases'
 import { sameStoredValue } from './storeDraft'
+import { installNodeOutbox, retryNodeOutbox } from './nodeOutbox'
 
 RequestChannel.backgroundActive = () => mobileBackground.active
 RequestChannel.debug = (...args) => console.debug(...args)
@@ -77,6 +78,7 @@ export class NodeConnection {
     readonly store: NodeClientStore,
     private readonly tools?: { nodeId: string; label: string }
   ) {
+    installNodeOutbox(client)
     this.manager = new NodeManagerController(client, store)
     this.manager.canApprove = async (parent, run) => {
       const { ChatService } = await import('@/ai/ChatService')
@@ -592,6 +594,8 @@ export class NodeConnection {
             void tick()
           }, delay)
         }
+        // A reply lost on a live socket leaves its entry queued; only this sends it again.
+        void retryNodeOutbox(this.client)
         // Mailbox restoration must never own the transport retry lifetime.
         void this.refreshDelegations(false).catch(() => {})
         void this.obsidian
@@ -658,7 +662,9 @@ export class NodeService {
   }
   static hasPendingManagerApproval(parent: string): boolean {
     for (const connection of this.instance?.connections.values() ?? []) {
-      if (connection.managerCards.value[parent]?.some(({ run }) => run.state === 'pending_approval'))
+      if (
+        connection.managerCards.value[parent]?.some(({ run }) => run.state === 'pending_approval')
+      )
         return true
     }
     return false

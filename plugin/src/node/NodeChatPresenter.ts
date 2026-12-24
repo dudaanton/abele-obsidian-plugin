@@ -36,6 +36,7 @@ import { nodeProviders, nodeDebuggerSupported } from './providers'
 import { NodeSessionControl } from './NodeSessionControl'
 import { SESSION_WINDOW, catchUp, openWindow, readOlder, windowAt } from './sessionWindow'
 import { StableMessages } from './stableMessages'
+import { flushControl, flushMessage } from './nodeOutbox'
 import { nodeAdvertisesMethod } from './advertisedMethods'
 import { NodeChatHistory, type NodeHistoryAction, type NodeChatPreview } from './NodeChatHistory'
 import { restoredTranscript } from './restoredTranscript'
@@ -854,7 +855,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       console.debug('[Abele chat message]', { from: from.id, to: sessionId, phase: 'submitted' })
       let flushed = false
       let failure: unknown
-      void client.flush().then(
+      void flushMessage(client, operation_id).then(
         () => {
           flushed = true
         },
@@ -1152,7 +1153,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       // Recover outside the lock, and retry only a transaction that wrote nothing.
       while (!(await admit())) await recoverBeforeAdmission()
       retain = false
-      await client.flush()
+      await flushMessage(client, operation_id)
       const receipt = await client.operationResult(operation_id)
       if (responseSchema(TargetChangedRefusalSchema).safeParse(receipt?.result).success) {
         retain = true
@@ -1231,7 +1232,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       })
       this.answers.value = admission.answers
       if (admission.queued) {
-        await client.flush()
+        await flushControl(client, operationId)
         const receipt = await client.operationResult(operationId)
         if (!receipt)
           throw new UiError(uiMessage('streamB.answerSentWaitingForConfirmation.86b29d'))

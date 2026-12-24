@@ -5,6 +5,7 @@ import type { ClientState } from '@abele/node-client'
 import type { NodeClientState } from './NodeClientStore'
 import { snapshotOf } from './storeDraft'
 import { tableOf } from './recordTable'
+import { flushControl } from './nodeOutbox'
 
 export interface PromptAnswerState {
   choice: 'allow' | 'deny'
@@ -142,7 +143,7 @@ export async function answerOwnerPrompt(
     return true
   })
   if (queued) {
-    await client.flush()
+    await flushControl(client, operation)
     const receipt = await client.operationResult(operation)
     if (!receipt) throw new Error('outcome_unknown')
     if (receipt.error) throw new Error(receipt.error)
@@ -163,7 +164,7 @@ export async function cancelOwnerManagerRun(
   await client.store.transaction((state) => {
     state.outbox.push({ operation_id: operation, method: 'command.v1.cancel', params })
   })
-  await client.flush()
+  await flushControl(client, operation)
   const receipt = await client.operationResult(operation)
   if (receipt?.error) throw new Error(receipt.error)
 }
