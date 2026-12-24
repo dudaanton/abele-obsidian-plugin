@@ -20,13 +20,29 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const text = (v: unknown) =>
   v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v)
-/** `:id` path variables and Insomnia's `{{ _.name }}` become `{{name}}`. */
+/** Insomnia's `{{ _.name }}` becomes `{{name}}`. */
 const vars = (t: string) => t.replace(/\{\{\s*_\.([\w.-]+)\s*\}\}/g, '{{$1}}')
 
 /** A value of the environment; one the source marks secret, or whose name says so, without it. */
 function variable(out: EnvVar[], key: string, value: unknown, secret = false) {
   if (!key || out.some((v) => v.key === key)) return
   out.push(secret || SECRET_NAME.test(key) ? { key, secret: true } : { key, value: text(value) })
+}
+
+/** `:id` of a path becomes `{{id}}`, its value one of the environment; where the environment has
+ * another value under that name already, this request keeps its own in the address. */
+export function pathVars(address: string, given: { name: string; value: string }[], env: EnvVar[]) {
+  const at = address.indexOf('?')
+  const path = at < 0 ? address : address.slice(0, at)
+  const filled = path.replace(/\/:([\w-]+)/g, (whole, name: string) => {
+    const own = given.find((v) => v.name === name)
+    if (!own) return whole
+    const known = env.find((v) => v.key === name)
+    if (!known) variable(env, name, own.value)
+    else if (!known.secret && own.value && known.value !== own.value) return `/${own.value}`
+    return `/{{${name}}}`
+  })
+  return filled + address.slice(path.length)
 }
 
 function headersOf(raw: unknown[], leftOut: string[]): Pair[] {
@@ -49,7 +65,9 @@ function build(
   headers: Pair[],
   body: { format?: 'json' | 'text' | 'form'; text: string } | undefined,
   collection: string | undefined,
-  skipped: string[]
+  skipped: string[],
+  /** Parameters the source has switched off: kept, as they are there. */
+  off: Obj[] = []
 ): ImportedRequest[] {
   const m = method.toUpperCase()
   if (!isMethod(m)) {
@@ -65,7 +83,10 @@ function build(
         name,
         method: m,
         url,
-        params,
+        params: [
+          ...params,
+          ...off.map((p) => ({ key: text(p.name), value: vars(text(p.value)), off: true })),
+        ],
         headers,
         ...(t ? { body: { format: body!.format ?? bodyFormat(headers, t), text: t } } : {}),
       }),
@@ -92,20 +113,31 @@ export function importPostman(doc: Obj): Imported {
       }
       const r = typeof item.request === 'string' ? { url: item.request } : obj(item.request)
       const u = r.url
-      const address = typeof u === 'string' ? u : text(obj(u).raw)
+      const address =
+        typeof u === 'string'
+          ? u
+          : pathVars(
+              text(obj(u).raw),
+              list(obj(u).variable)
+                .map(obj)
+                .map((v) => ({ name: text(v.key), value: vars(text(v.value)) })),
+              env
+            )
       if (obj(r.auth).type && obj(r.auth).type !== 'noauth') leave(leftOut, `the auth of ${name}`)
       const b = obj(r.body)
       let body: { format?: 'json' | 'text' | 'form'; text: string } | undefined
-      if (b.mode === 'raw') body = { text: vars(text(b.raw)) }
+      if (b.mode === 'raw')
+        body = {
+          text: vars(text(b.raw)),
+          ...(obj(obj(b.options).raw).language === 'json' ? { format: 'json' } : {}),
+        }
       else if (b.mode === 'urlencoded')
         body = {
           format: 'form',
           text: list(b.urlencoded)
             .map(obj)
             .filter((p) => p.disabled !== true)
-            .map(
-              (p) => `${encodePart(text(p.key))}=${encodePart(vars(text(p.value)))}`
-            )
+            .map((p) => `${encodePart(text(p.key))}=${encodePart(vars(text(p.value)))}`)
             .join('&'),
         }
       else if (b.mode && b.mode !== 'none') {
@@ -160,17 +192,16 @@ export function importInsomnia(doc: Obj): Imported {
         text: list(b.params)
           .map(obj)
           .filter((p) => p.disabled !== true)
-          .map(
-            (p) => `${encodePart(text(p.name))}=${encodePart(vars(text(p.value)))}`
-          )
+          .map((p) => `${encodePart(text(p.name))}=${encodePart(vars(text(p.value)))}`)
           .join('&'),
       }
     else if (mime) {
       skipped.push(`${name}: a ${mime} body`)
       continue
     }
-    const params = list(r.parameters)
-      .map(obj)
+    const parameters = list(r.parameters).map(obj)
+    const params = parameters
+      .filter((p) => p.disabled !== true)
       .map((p) => `${encodePart(text(p.name))}=${encodePart(vars(text(p.value)))}`)
     const address =
       text(r.url) +
@@ -183,7 +214,8 @@ export function importInsomnia(doc: Obj): Imported {
         headersOf(list(r.headers), leftOut),
         body,
         folderOf(text(r.parentId)),
-        skipped
+        skipped,
+        parameters.filter((p) => p.disabled === true)
       )
     )
   }
@@ -197,8 +229,7 @@ export function importBrunoExport(doc: Obj): Imported {
   const env: EnvVar[] = []
   for (const e of list(doc.environments).map(obj))
     for (const v of list(e.variables).map(obj))
-      if (v.secret !== true) variable(env, text(v.name), v.value)
-      else variable(env, text(v.name), '')
+      variable(env, text(v.name), v.value, v.secret === true)
   const requests: ImportedRequest[] = []
   const walk = (items: unknown[], folder: string | undefined) => {
     for (const item of items.map(obj)) {
@@ -231,11 +262,20 @@ export function importBrunoExport(doc: Obj): Imported {
         skipped.push(`${name}: a ${mode} body`)
         continue
       }
-      const params = list(r.params)
-        .map(obj)
-        .filter((p) => p.type !== 'path' && p.enabled !== false)
+      const given = list(r.params).map(obj)
+      const query = given.filter((p) => p.type !== 'path')
+      const params = query
+        .filter((p) => p.enabled !== false)
         .map((p) => `${encodePart(text(p.name))}=${encodePart(text(p.value))}`)
-      const base = text(r.url).split('?')[0]!
+      const address = pathVars(
+        text(r.url),
+        given
+          .filter((p) => p.type === 'path')
+          .map((p) => ({ name: text(p.name), value: text(p.value) })),
+        env
+      )
+      // The query is in the address and among the parameters; an address alone keeps its own.
+      const base = query.length ? address.split('?')[0]! : address
       requests.push(
         ...build(
           name,
@@ -244,7 +284,8 @@ export function importBrunoExport(doc: Obj): Imported {
           headersOf(list(r.headers), leftOut),
           body,
           folder,
-          skipped
+          skipped,
+          query.filter((p) => p.enabled === false)
         )
       )
     }

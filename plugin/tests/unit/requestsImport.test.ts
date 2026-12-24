@@ -640,3 +640,102 @@ it('follows the references of an OpenAPI description and lets an operation overr
   expect(doc.headers).toContainEqual({ key: 'X-Trace', value: 'on' })
   expect(JSON.parse(doc.body!.text)).toEqual({ qty: 2 })
 })
+
+describe('what exports of other clients say about a request', () => {
+  const postman = (items: unknown[]) =>
+    importRequests(
+      JSON.stringify({
+        info: { name: 'Sample', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/' },
+        item: items,
+      })
+    )
+  it('turns path variables into variables, and keeps a second value where it belongs', () => {
+    const r = postman(
+      ['1', '2'].map((value, i) => ({
+        name: `Read ${i}`,
+        request: {
+          method: 'GET',
+          url: {
+            raw: 'https://example.test:8080/items/:id/parts/:part?tag=:id',
+            variable: [{ key: 'id', value }, { key: 'part' }],
+          },
+        },
+      }))
+    )
+    expect(r.requests.map((x) => x.doc.url)).toEqual([
+      'https://example.test:8080/items/{{id}}/parts/{{part}}',
+      'https://example.test:8080/items/2/parts/{{part}}',
+    ])
+    expect(r.requests[0]!.doc.params).toEqual([{ key: 'tag', value: ':id' }])
+    expect(r.vars).toEqual([
+      { key: 'id', value: '1' },
+      { key: 'part', value: '' },
+    ])
+  })
+  it('takes the language Postman names for a raw body', () => {
+    const r = postman([
+      {
+        name: 'Unquoted',
+        request: {
+          method: 'POST',
+          url: 'https://example.test/a',
+          body: { mode: 'raw', raw: '{"qty":{{qty}}}', options: { raw: { language: 'json' } } },
+        },
+      },
+    ])
+    expect(r.requests[0]!.doc.body).toEqual({ format: 'json', text: '{"qty":{{qty}}}' })
+  })
+  it('keeps a parameter Insomnia has switched off, switched off', () => {
+    const r = importRequests(
+      JSON.stringify({
+        _type: 'export',
+        resources: [
+          {
+            _id: 'req_1',
+            _type: 'request',
+            name: 'List',
+            method: 'GET',
+            url: 'https://example.test/a',
+            parameters: [
+              { name: 'page', value: '{{ _.page }}' },
+              { name: 'debug', value: '1', disabled: true },
+            ],
+          },
+        ],
+      })
+    )
+    expect(r.requests[0]!.doc.params).toEqual([
+      { key: 'page', value: '{{page}}' },
+      { key: 'debug', value: '1', off: true },
+    ])
+  })
+  it('reads path parameters, a query kept in the address and secrets of a Bruno export', () => {
+    const r = importRequests(
+      JSON.stringify({
+        name: 'Sample',
+        version: '1',
+        environments: [{ name: 'dev', variables: [{ name: 'tenant', value: '', secret: true }] }],
+        items: [
+          {
+            type: 'http-request',
+            name: 'Read',
+            request: {
+              method: 'GET',
+              url: 'https://example.test/items/:id?page=2',
+              params: [{ name: 'id', value: '7', type: 'path', enabled: true }],
+              body: { mode: 'none' },
+            },
+          },
+        ],
+      })
+    )
+    expect(r.requests[0]!.doc).toMatchObject({
+      url: 'https://example.test/items/{{id}}',
+      params: [{ key: 'page', value: '2' }],
+    })
+    expect(r.vars).toEqual([
+      { key: 'tenant', secret: true },
+      { key: 'id', value: '7' },
+    ])
+  })
+})
