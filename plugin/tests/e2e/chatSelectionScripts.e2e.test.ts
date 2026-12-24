@@ -15,10 +15,10 @@ import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
 
-targets('desktop', 'phone')
 /** An attempt cut short leaves its fixture behind; the next one must not meet it. */
 const RUN_ID = randomUUID().slice(0, 8)
 
+targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const DIR = `Sample selection launch probe-${RUN_ID}`
 const CHAT = `${DIR}/sample.abchat`

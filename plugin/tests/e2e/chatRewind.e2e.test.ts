@@ -20,6 +20,7 @@ import {
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { evalAsync } from './helpers/githubLive'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 const available = isObsidianRunning() && hasTestApi()
 
@@ -90,7 +91,7 @@ const script = `(async () => {
 /** The dialog opened over two changes, "Go back in chat" switched off and Rewind pressed. */
 const dialogScript = `(async () => {
   const t = window.__abeleTest
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  ${WAIT_PRELUDE}
   const dir = ${JSON.stringify(DIR)}
   const get = (p) => app.vault.getAbstractFileByPath(p)
   const out = {}
@@ -99,8 +100,12 @@ const dialogScript = `(async () => {
     await app.vault.createFolder(dir)
     await app.vault.create(dir + '/Kept.md', 'as it was')
     await t.openRewind(dir + '/Kept.md', dir + '/Made.md')
-    await wait(500)
-    const rows = [...document.querySelectorAll('.modal .abele-rewind .tree-item-self')]
+    // The dialog opens first and reads the files after.
+    const rows = await until(() => {
+      const found = [...document.querySelectorAll('.modal .abele-rewind .tree-item-self')]
+      return found.length === 2 && found
+    })
+    if (!rows) throw Error('The dialog never listed both files: ' + document.querySelector('.modal .abele-rewind')?.textContent)
     // What happens to a file is its glyph's tooltip.
     out.planned = rows.map((r) => [r.dataset.path, r.querySelector('.abele-tree-item__glyph')?.getAttribute('aria-label') || ''])
     const setting = [...document.querySelectorAll('.modal .abele-rewind .setting-item')].find((el) => el.querySelector('.setting-item-name')?.textContent.trim() === 'Go back in chat')
@@ -108,10 +113,11 @@ const dialogScript = `(async () => {
     // Files go back only with their own switch turned on, from the button that says so.
     const files = [...document.querySelectorAll('.modal .abele-rewind .setting-item')].find((el) => el.querySelector('.setting-item-name')?.textContent.trim() === 'Put files back')
     files.querySelector('.checkbox-container').click()
-    await wait(100)
-    const button = [...document.querySelectorAll('.modal .abele-modal__footer button')].find((b) => b.textContent.trim() === 'Put files back')
+    const button = await until(() => [...document.querySelectorAll('.modal .abele-modal__footer button')].find((b) => b.textContent.trim() === 'Put files back' && !b.disabled))
+    if (!button) throw Error('The dialog never offered to put the files back')
     button.click()
-    await wait(800)
+    // It closes once the last file is back.
+    if (!(await until(() => !document.querySelector('.modal .abele-rewind')))) throw Error('The dialog stayed open after putting the files back')
     out.after = { 'Kept.md': get(dir + '/Kept.md') ? await app.vault.read(get(dir + '/Kept.md')) : null, 'Made.md': get(dir + '/Made.md') ? 'there' : null }
     out.left = document.querySelectorAll('.modal .abele-rewind').length
   } catch (e) {
@@ -313,7 +319,7 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
           }>(
             `(async () => {
             const dir = ${JSON.stringify(DIR)}, state = ${JSON.stringify(state)}
-            const wait = ms => new Promise(r => setTimeout(r, ms))
+            ${WAIT_PRELUDE}
             const get = p => app.vault.getAbstractFileByPath(p)
             try {
               if (get(dir)) await app.vault.delete(get(dir), true)
@@ -322,9 +328,12 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
                 const path = dir + '/A sample note with a deliberately long descriptive filename.md'
                 await app.vault.create(path, 'Original sample text.')
                 await window.__abeleTest.openRewind(path, dir + '/Created.md', state === 'legacy' ? 'legacy' : true)
-                await wait(500)
-                document.querySelector('.abele-rewind .tree-item-self')?.click()
+                const row = await until(() => document.querySelector('.abele-rewind .tree-item-self'))
+                if (!row) throw Error('The dialog never listed the files')
+                row.click()
               } else await window.__abeleTest.openRewind('', '')
+              const said = { legacy: 'no chat owner', conflict: 'will not change this file', empty: 'changed no files' }[state]
+              await until(() => document.querySelector('.abele-rewind')?.closest('.modal')?.textContent.includes(said))
               await wait(500)
               const dialog = document.querySelector('.abele-rewind')?.closest('.modal')
               if (!dialog) throw new Error('Undo dialog did not open')

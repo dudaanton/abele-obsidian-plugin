@@ -221,6 +221,14 @@ const probe = (label: string) => `(async function* () {
     const d = drawn(el)
     return d.galleryPictures === 3 && d.chart > 0 && d.map > 0
   }
+  // Obsidian fills these after the reply is on screen: embeds read files, formulas load MathJax.
+  const EMBEDDED = ['callout', 'math', 'noteEmbed', 'baseEmbed', 'link']
+  const embedded = async (el) => {
+    const missing = () => { const d = drawn(el); return EMBEDDED.filter((name) => !d[name]) }
+    const deadline = Date.now() + 20000
+    while (missing().length && Date.now() < deadline) { checkSession(); await wait(100) }
+    if (missing().length) throw Error('Never drawn in the reply: ' + missing().join(', '))
+  }
   // A diagram is drawn when it first comes into view, as in a note: bring it there and wait.
   const diagramDrawn = async function* (el) {
     // Images and charts above it can finish layout after the first reveal.
@@ -290,6 +298,8 @@ const probe = (label: string) => `(async function* () {
     if (!el) throw new Error('no reply on screen')
     if (!await until(() => { const width = measure(el).galleryWidth; return width > 0 && width <= 480 }, 5000))
       throw Error('The narrow-chat fixture did not reach its gallery width: ' + measure(el).galleryWidth)
+    step('embeds and formulas')
+    await embedded(el)
     yield* diagramDrawn(el)
     await wait(800)
     report.chat = drawn(el)

@@ -18,10 +18,10 @@ import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 import { waitForPaint } from '@/helpers/paint'
 import { captureSlideViewport } from './helpers/slidesCapture'
 
-targets('desktop', 'phone')
 /** An attempt cut short leaves its fixture behind; the next one must not meet it. */
 const RUN_ID = randomUUID().slice(0, 8)
 
+targets('desktop', 'phone')
 
 const available = isObsidianRunning() && hasTestApi()
 const resultJson = (raw: string) => {

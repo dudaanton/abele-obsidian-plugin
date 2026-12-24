@@ -20,10 +20,15 @@ const probe = (device: string) =>
       nodePanel.variant.many = 24
       const panel = await nodePanel.open('feature')
       await nodePanel.mode('Files')
-      for (const path of ['src', 'src/components']) {
+      for (const [path, child] of [
+        ['src', 'src/components'],
+        ['src/components', 'src/components/sample-new-file-with-a-rather-long-name.vue'],
+      ]) {
         const row = panel.querySelector('[data-path="' + path + '"]')
         if (!row) throw Error('Folder row missing: ' + path)
         row.click()
+        // The node answers for each folder; the next one is not there before that.
+        for (let i = 0; i < 200 && !panel.querySelector('[data-path="' + child + '"]'); i++) await wait(50)
         await wait(500)
       }
       const rows = ['src', 'src/components', 'src/components/sample-new-file-with-a-rather-long-name.vue'].map(path => {

@@ -14,10 +14,10 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 
-targets('desktop', 'phone')
 /** An attempt cut short leaves its fixture behind; the next one must not meet it. */
 const RUN_ID = randomUUID().slice(0, 8)
 
+targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const resultJson = (raw: string) => {
   if (raw.startsWith('Error:')) throw new Error(raw)
@@ -268,18 +268,17 @@ describe.skipIf(!available)('shared presenter show', () => {
         const r={fill:box.height/window.innerHeight,notes:p.notes.textContent.includes('Private cue'),notesFit:fits(p.notes),currentFit:fits(p.current.viewport),nextFit:fits(p.next.viewport),controlsFit:[...p.root.querySelectorAll('button,select')].filter(el=>getComputedStyle(el).display!=='none' && el.getBoundingClientRect().width>0).every(fits),popouts:app.workspace.getLeavesOfType('abele-deck').filter(l=>l.view.show===view.show).length}
         await wait(350)
         r.shot=await picture('phone-presenter')
-        await wait(1100);r.timer=p.root.querySelector('.abele-presenter-timer').textContent!=='00:00'
+        r.timer=await until(()=>p.root.querySelector('.abele-presenter-timer').textContent!=='00:00')
         const next=[...p.root.querySelectorAll('button')].find(b=>b.textContent==='Next')
         await tap(next);await tap(next);await tap(next);await p.ready
-        r.paged=p.current.index===1 && p.notes.textContent.includes('Second cue')
+        r.paged=await until(()=>p.current.index===1 && p.notes.textContent.includes('Second cue'))
         if(!r.paged)r.pagedState={index:p.current.index,notes:p.notes.textContent.slice(0,80),nextButton:!!next,hit:next&&document.elementFromPoint(next.getBoundingClientRect().left+next.getBoundingClientRect().width/2,next.getBoundingClientRect().top+next.getBoundingClientRect().height/2)?.outerHTML.slice(0,160),notices:[...document.querySelectorAll('.notice')].map(n=>n.textContent.slice(0,60))}
         if(window.__e2eHost) {
           try {
             await window.__e2eHost.orientation('landscape')
             if(!await until(()=>window.innerWidth>window.innerHeight))throw Error('phone did not turn')
             await wait(350)
-            const b=p.root.getBoundingClientRect()
-            r.landscape=[p.notes,p.current.viewport,p.next.viewport].every(el=>{const x=el.getBoundingClientRect();return x.width>0 && x.height>0 && x.left>=b.left-1 && x.right<=b.right+1 && x.top>=b.top-1 && x.bottom<=b.bottom+1})
+            r.landscape=await until(()=>{const b=p.root.getBoundingClientRect();return [p.notes,p.current.viewport,p.next.viewport].every(el=>{const x=el.getBoundingClientRect();return x.width>0 && x.height>0 && x.left>=b.left-1 && x.right<=b.right+1 && x.top>=b.top-1 && x.bottom<=b.bottom+1})})
             r.landscapeShot=await picture('phone-presenter-landscape')
           } finally {await ${RESTORE_PHONE_SCRIPT}}
         }

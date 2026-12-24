@@ -12,11 +12,13 @@ async function probe(device: string) {
       `(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const states = [];
+    const until = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await wait(50) } throw Error(what + ' did not happen') };
     for (const state of ['ready', 'empty', 'long', 'error']) {
       window.__abeleTest.openDialog('debugger-launch');
+      await until(() => [...document.querySelectorAll('.modal.abele-modal')].at(-1)?.querySelector('[role="checkbox"][aria-label="Stop at start"]'), 'opening the launch form');
       await wait(400);
+      const modal = [...document.querySelectorAll('.modal.abele-modal')].at(-1);
       try {
-        const modal = [...document.querySelectorAll('.modal.abele-modal')].at(-1);
         const inputs = modal.querySelectorAll('input');
         const stopAtStart = modal.querySelector('[role="checkbox"][aria-label="Stop at start"]');
         if (!stopAtStart || stopAtStart.getAttribute('aria-checked') !== 'false') throw Error('Stop at start must default off');
@@ -45,6 +47,7 @@ async function probe(device: string) {
         }
         if (state === 'error') {
           [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'Run a program').click();
+          await until(() => modal.querySelector('[role="alert"]')?.textContent.includes('sample-module'), 'reporting the failed start');
           await wait(150);
           if (!modal.querySelector('[role="alert"]')?.textContent.includes('Cannot find module sample-module')) throw Error('Missing startup stderr');
           if (!modal.querySelector('[role="alert"]')?.textContent.includes('The program exited before the debugger could attach.')) throw Error('Missing plain startup explanation');
@@ -68,7 +71,8 @@ async function probe(device: string) {
         states.push(state);
       } finally {
         document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true}));
-        await wait(250);
+        // The next form is found as the last one on screen, so this one has to be gone.
+        await until(() => !modal.isConnected, 'closing the launch form');
       }
     }
     return JSON.stringify(states);

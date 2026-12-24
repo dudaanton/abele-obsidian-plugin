@@ -149,7 +149,8 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       expect(stateDesign.violations).toEqual([])
       const open = await run<any>(`
         pages.querySelector('.abele-chat-bindings [aria-label="Card link actions"]').click()
-        const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Open card'),5000);action.click();await wait(600)
+        const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Open card'),5000);action.click()
+        await until(()=>app.workspace.getActiveFile()?.path===${JSON.stringify(BINDING_CARD)},10000)
         const card=await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)}))
         const anchor=owner.allMessages.value[0].selection.anchors[0]
         const open=app.workspace.getActiveFile()?.path
@@ -209,7 +210,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
           const root=pages.querySelector('.abele-chat-bindings');root.open=true
           root.querySelector('button').click()
           const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Open card'),5000);action.click()
-          await wait(400)
+          await until(()=>[...pages.querySelectorAll('.notice')].some(el=>el.textContent.includes('unavailable')),5000)
           return JSON.stringify({missing:!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)}),notice:[...pages.querySelectorAll('.notice')].map(el=>el.textContent).find(text=>text.includes('unavailable'))})
         } finally {await app.vault.create(${JSON.stringify(BINDING_CARD)},content)}`)
       expect(report.error).toBeUndefined()

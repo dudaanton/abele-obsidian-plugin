@@ -299,8 +299,10 @@ it('gives the agent the timed-out send id for reading its late answer', () => {
       const sent=(await tools.find(t=>t.name==='http_send').execute('sample-send', {...params,timeout_ms:1000},undefined,{session})).content[0].text;
       const send=/^Send (s[a-z0-9]+) in/.exec(sent)?.[1];
       if(!send||!sent.includes('Outcome unknown'))throw Error('Missing timed-out send identity: '+sent);
-      await wait(5000);
-      const answer=(await tools.find(t=>t.name==='http_send_result').execute('sample-result',{...params,send},undefined,{session})).content[0].text;
+      const read=async()=>(await tools.find(t=>t.name==='http_send_result').execute('sample-result',{...params,send},undefined,{session})).content[0].text;
+      // The server answers seconds after the tool gave up. Reading the result changes nothing.
+      let answer=await read();
+      for(const end=Date.now()+30000;!(answer.includes('200')&&answer.includes('late sample answer'))&&Date.now()<end;){await wait(250);answer=await read()}
       if(!answer.includes('200')||!answer.includes('late sample answer'))throw Error('Cannot read late answer with returned id: '+answer);
       return true;
     } finally {

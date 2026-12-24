@@ -32,8 +32,11 @@ describe.skipIf(!available)('node images in a long conversation', () => {
         try {
           app.workspace.rightSplit.collapse()
           await api.openNodeSessionFixture('empty',true,false,first=>(${nodeImageJournal})(first,paths))
+          const p=chats.getNodeSession(chats.activeTabId.value)
+          // The recent window is read from this device's journal after the tab is there.
+          for(let i=0;i<240&&!(p.hasOlder.value&&p.messages.value.length);i++)await wait(50)
           await wait(600)
-          const p=chats.getNodeSession(chats.activeTabId.value),client=p.connection.client,session=p.reference.sessionId
+          const client=p.connection.client,session=p.reference.sessionId
           const held=p.messages.value.length
           if(!p.hasOlder.value||p.messages.value.some(message=>message.content.includes(paths[0])))throw Error('The long node fixture did not open on its recent window: '+JSON.stringify({held,hasOlder:p.hasOlder.value,olderState:p.olderState.value,firstImage:p.messages.value.some(message=>message.content.includes(paths[0])),panes:[...pages.querySelectorAll('.abele-node-chat .abele-ai-chat__messages')].map(el=>({height:el.clientHeight,content:el.scrollHeight,top:el.scrollTop}))}))
           await chats.revealSidebar({focus:false})

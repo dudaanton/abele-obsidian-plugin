@@ -95,7 +95,9 @@ const script = `(async () => {
     const input = document.querySelector('.prompt .prompt-input')
     input.value = ${JSON.stringify(CHAT)}
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await wait(400)
+    // Enter takes the row in front, which is another chat until the list is filtered.
+    if (!(await until(() => document.querySelector('.prompt .suggestion-item.is-selected')?.textContent.includes(${JSON.stringify(CHAT)}))))
+      throw Error('The probe chat was never offered: ' + document.querySelector('.prompt')?.textContent.slice(0, 300))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }))
     await until(() => cards().includes(${JSON.stringify(CHAT)}))
     report.attached = cards()
@@ -107,7 +109,7 @@ const script = `(async () => {
     // ── a card opens the chat in the sidebar; the script stays ──
     const leavesBefore = app.workspace.getLeavesOfType('abele-code').length
     leaf.view.containerEl.querySelector('.abele-code-chats .abele-card').click()
-    await until(() => svc.getSessionByFile(chatPath), 5000)
+    await until(() => svc.getSessionByFile(chatPath) && svc.activeSession.value?.currentChatFile.value?.path === chatPath, 5000)
     await wait(300)
     report.opened = {
       chatInSidebar: svc.activeSession.value?.currentChatFile.value?.path === chatPath,

@@ -14,10 +14,10 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 
-targets('desktop', 'phone')
 /** An attempt cut short leaves its fixture behind; the next one must not meet it. */
 const RUN_ID = randomUUID().slice(0, 8)
 
+targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const PATH = `sample-fullscreen-deck-${RUN_ID}.md`
 const SHOTS = shotDir('abele-fullscreen')
@@ -66,6 +66,8 @@ afterAll(async () => {
 const PRELUDE = `
   const wait=ms=>new Promise(r=>setTimeout(r,ms))
   const until=async(fn)=>{const end=Date.now()+5000;while(Date.now()<end){if(fn())return true;await wait(50)}return false}
+  // The phone's status bar changes in another process, which answers when it is done.
+  const statusIs=async visible=>{if(!status)return true;const end=Date.now()+5000;for(;;){if((await status.getInfo()).visible===visible)return true;if(Date.now()>end)return false;await wait(50)}}
   let leaf=app.workspace.getLeavesOfType('abele-deck').find(l=>l.view.file?.path===${JSON.stringify(PATH)})
   if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))}
   const v=leaf.view.viewer;await v.ready
@@ -168,7 +170,7 @@ const probe = async (name: string) =>
     if(phone)v.root.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
     else await press('Escape','Escape',27)
     r.restored=await until(()=>v.root.parentElement===leaf.view.contentEl && (mobile || full()===beforeFull))
-    if(status){await wait(200);r.statusRestored=(await status.getInfo()).visible===beforeStatus}
+    if(status)r.statusRestored=await statusIs(beforeStatus)
     return JSON.stringify(r)
   } finally {
     play.removeEventListener('click',clickedPlay)
@@ -333,19 +335,19 @@ describe.skipIf(!available)('fullscreen show without permanent chrome', () => {
       try {
         app.workspace.setActiveLeaf(leaf,{focus:true})
         await v.present(false);await wait(200)
-        const hiddenOnTab=status?(await status.getInfo()).visible===false:true
+        const hiddenOnTab=await statusIs(false)
         other=(${createFixtureTab})(app.workspace);await other.openFile(file)
         const tabEnded=await until(()=>v.root.parentElement===leaf.view.contentEl && !v.root.classList.contains('abele-deck-presenting'))
         await wait(200)
-        const tabRestored=status?(await status.getInfo()).visible===before:true
+        const tabRestored=await statusIs(before)
         other.detach();other=null
         app.workspace.setActiveLeaf(leaf,{focus:true})
         await v.present(false);await wait(200)
-        const hiddenOnFile=status?(await status.getInfo()).visible===false:true
+        const hiddenOnFile=await statusIs(false)
         await leaf.openFile(file)
         const fileEnded=await until(()=>!v.root.isConnected && !v.root.classList.contains('abele-deck-presenting'))
         await wait(200)
-        const fileRestored=status?(await status.getInfo()).visible===before:true
+        const fileRestored=await statusIs(before)
         return JSON.stringify({hiddenOnTab,tabEnded,tabRestored,hiddenOnFile,fileEnded,fileRestored,type:leaf.view.getViewType()})
       } finally {
         v.exitPresenting();other?.detach()

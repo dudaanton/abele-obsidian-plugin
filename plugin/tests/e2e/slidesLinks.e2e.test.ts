@@ -33,8 +33,9 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         await leaf.openFile(daily);await app.workspace.revealLeaf(leaf)
         app.vault.setConfig('newFileLocation','folder');app.vault.setConfig('newFileFolderPath',dir+'/sample-inbox')
         if(!app.commands.executeCommandById('abele:new-presentation'))throw Error('New presentation command unavailable')
-        await wait(200)
-        const input=document.querySelector('.modal input[placeholder="Presentation name"]')
+        const nameInput=()=>document.querySelector('.modal input[placeholder="Presentation name"]')
+        for(let n=0;n<100&&!nameInput();n++)await wait(50)
+        const input=nameInput()
         if(!input)throw Error('Presentation name dialog missing')
         input.value='sample-deck';input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)
         input.closest('.modal').querySelector('button.mod-cta').click()
@@ -83,7 +84,8 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         let command=false
         await renameTitle('sample-command-renamed',()=>{command=app.commands.executeCommandById('workspace:edit-file-title');if(!command)throw Error('Native rename command unavailable')})
         const renamed=command&&file.basename==='sample-command-renamed'
-        await app.fileManager.renameFile(file,dir+'/sample-explorer-renamed.md');await wait(200)
+        await app.fileManager.renameFile(file,dir+'/sample-explorer-renamed.md')
+        for(let n=0;n<100&&!(title.textContent===file.basename&&view.getDisplayText()===file.basename);n++)await wait(50)
         const moved=title.textContent===file.basename&&view.getDisplayText()===file.basename&&await app.vault.read(file)===bytes
         const path=${JSON.stringify(SHOTS)}+'/deck-header-renamed.png'
         if(window.__e2eHost)await window.__e2eHost.shot(path)
@@ -94,9 +96,9 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         if(!action)throw Error('Deck attachment action missing')
         if(window.__e2eHost && action.ownerDocument.body.classList.contains('has-native-chrome'))await window.__e2eHost.tapLabel('Attach to a chat')
         else action.click()
-        await wait(400)
-        const text=chats.pendingInput.value?.text??session.draft.value.text
-        const attached=chats.activeSession.value===session&&session.scopeResolver.isInScope(file.path)&&text.includes('sample-explorer-renamed')
+        const isAttached=()=>chats.activeSession.value===session&&session.scopeResolver.isInScope(file.path)&&(chats.pendingInput.value?.text??session.draft.value.text).includes('sample-explorer-renamed')
+        for(let n=0;n<100&&!isAttached();n++)await wait(50)
+        const attached=isAttached()
         await app.workspace.revealLeaf(leaf)
         const palette=app.commands.executeCommandById('abele:attach-note-to-chat')
         return JSON.stringify({header,renamed,moved,attached,palette})

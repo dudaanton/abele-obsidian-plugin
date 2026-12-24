@@ -47,6 +47,8 @@ it.skipIf(!available).each([
     const win = require('@electron/remote').getCurrentWindow(), bounds = win.getBounds();
     const overflow = [], shots = [];
     let settingsWindow;
+    // What a wait ran out on is named by the check after it.
+    const until = async fn => { for (let i=0; i<200; i++) { const value=fn(); if (value) return value; await wait(50) } return null };
     const capture = async (name, doc=document) => {
       await wait();
       const root = doc.querySelector('.abele-agent-editor') || doc.querySelector('.abele-settings__content') || doc.querySelector('.abele-node-chat');
@@ -57,7 +59,7 @@ it.skipIf(!available).each([
       require('fs').writeFileSync(${JSON.stringify(shots + '/' + size.name + '-')} + name + '.png', image.toPNG()); shots.push(name);
     };
     const press = async (doc, selector, text) => {
-      const item = [...doc.querySelectorAll(selector)].find(el=>el.textContent.trim()===text);
+      const item = await until(()=>[...doc.querySelectorAll(selector)].find(el=>el.textContent.trim()===text));
       if (!item) throw Error('Missing control: '+text); item.click(); await wait();
     };
     try {
@@ -73,10 +75,10 @@ it.skipIf(!available).each([
       if (settingsWindow) settingsWindow.setContentSize(${size.width},${size.height});
       await press(doc,'.abele-settings__nav .abele-tabs__tab','AI Agent');
       await press(doc,'.abele-ai-settings__tabs .abele-tabs__tab','Agents');
-      const card = [...doc.querySelectorAll('.abele-card')].find(el=>el.textContent.includes('Claude Code') && el.textContent.includes('Sample node'));
+      const card = await until(()=>[...doc.querySelectorAll('.abele-card')].find(el=>el.textContent.includes('Claude Code') && el.textContent.includes('Sample node')));
       if (!card) throw Error('Node agent is missing from the ordinary agent list');
       card.scrollIntoView({block:'center'}); await capture('agents',doc); card.click(); await wait();
-      const editor = doc.querySelector('.abele-agent-editor');
+      const editor = await until(()=>doc.querySelector('.abele-agent-editor'));
       if (!editor) throw Error('Shared agent dialog is missing');
       const tabs = [...editor.querySelectorAll('.abele-tabs__tab')].map(el=>el.textContent.trim());
       if (JSON.stringify(tabs)!==JSON.stringify(['Basic','Access'])) throw Error('Wrong node-agent tabs: '+tabs);
@@ -89,7 +91,7 @@ it.skipIf(!available).each([
       await capture('agent-missing-device',doc);
       ;(${modalDismiss})(doc)?.click(); app.setting.close(); await wait();
       await api.openNodeSessionFixture('obsidian-tools'); await wait(500);
-      const root = [...document.querySelectorAll('.abele-node-chat')].find(el=>el.getClientRects().length);
+      const root = await until(()=>[...document.querySelectorAll('.abele-node-chat')].find(el=>el.getClientRects().length && el.querySelector('.abele-tool-approval')));
       if (!root) throw Error('Node chat missing');
       for (const [selector,name] of [['[data-node-message="obsidian:sample-create"]','create-note'],['[data-node-message="obsidian:sample-edit"]','edit-diff'],['.abele-tool-approval','approval']]) {
         let row = root.querySelector(selector);

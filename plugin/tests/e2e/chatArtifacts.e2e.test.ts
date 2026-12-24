@@ -156,11 +156,17 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
         measure(); body.scrollTop = 0
         observations.shot = await capture('populated')
         const script = directory + '/Scripts/sample-script.js'
-        card(script).querySelector('.tree-item-self').click(); await wait(200)
-        observations.opened = app.workspace.getLeavesOfType('abele-code').some(leaf => leaf.view.file?.path === script)
-        await press(card(script), 'Reveal in explorer'); await wait(200)
-        observations.revealRows = [...pages.querySelectorAll('.nav-file')].filter(el => el.dataset.path === script || el.querySelector('[data-path]')?.dataset.path === script).map(el => ({ cls: el.className + ' ' + el.querySelector('.nav-file-title')?.className, path: el.dataset.path, text: el.textContent }))
-        observations.revealed = observations.revealRows.some(row => /is-selected|is-active/.test(row.cls))
+        card(script).querySelector('.tree-item-self').click()
+        const scriptOpen = () => app.workspace.getLeavesOfType('abele-code').some(leaf => leaf.view.file?.path === script)
+        await until(scriptOpen, 'the script in its own view')
+        observations.opened = scriptOpen()
+        await press(card(script), 'Reveal in explorer')
+        const revealRows = () => [...pages.querySelectorAll('.nav-file')].filter(el => el.dataset.path === script || el.querySelector('[data-path]')?.dataset.path === script).map(el => ({ cls: el.className + ' ' + el.querySelector('.nav-file-title')?.className, path: el.dataset.path, text: el.textContent }))
+        const revealed = () => revealRows().some(row => /is-selected|is-active/.test(row.cls))
+        // The explorer opens its folders before it marks the row; a miss is reported with what it had.
+        for (let i = 0; i < 100 && !revealed(); i++) await wait(50)
+        observations.revealRows = revealRows()
+        observations.revealed = revealed()
         const note = directory + '/sample-note.md'
         await press(card(note), 'Unlink from chat'); await until(() => !card(note))
         observations.noteKept = !!app.vault.getAbstractFileByPath(note)
