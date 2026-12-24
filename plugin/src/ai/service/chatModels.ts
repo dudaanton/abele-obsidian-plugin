@@ -6,21 +6,10 @@ import type { ChatSession } from '../ChatSession'
 import type { ModelConfig } from '../client'
 import { findModelEntry } from '../modelEntries'
 import { requestTimeoutSeconds } from '../requestTimeout'
+import type { AiModelConfig, AiProvider } from '../types'
 
-export function activeModelConfig(): ModelConfig {
-  const config = AbeleConfig.getInstance().ai
-
-  let provider = config.providers.find((p) => p.id === config.activeProviderId)
-  if (!provider || provider.models.length === 0) {
-    provider = config.providers.find((p) => p.models.length > 0)
-  }
-  if (!provider) throw new UiError(uiMessage('streamBError.22b988efd0'))
-
-  let model = findModelEntry(provider.models, config.activeModelId)
-  if (!model) {
-    model = provider.models[0]
-  }
-
+function describeModel(provider: AiProvider, model: AiModelConfig): ModelConfig {
+  const config = AbeleConfig.getInstance()
   return {
     id: model.id,
     name: model.name,
@@ -28,17 +17,23 @@ export function activeModelConfig(): ModelConfig {
     apiMode: provider.apiMode,
     promptCacheKey: provider.promptCacheKey,
     clientName: provider.clientName,
-    requestTimeoutSeconds: requestTimeoutSeconds(
-      model.requestTimeoutSeconds,
-      config.requestTimeoutSeconds
-    ),
-    ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
+    ...providerKey(provider.apiKeyId, provider.baseUrl, config),
     contextWindow: model.contextWindow,
     maxTokens: model.maxTokens,
     supportsReasoning: model.supportsReasoning,
     reasoningDisabled: model.reasoningDisabled,
     reasoningEffort: model.reasoningEffort,
+    requestTimeoutSeconds: requestTimeoutSeconds(
+      model.requestTimeoutSeconds,
+      config.ai.requestTimeoutSeconds
+    ),
   }
+}
+
+/** The model picked in the settings, or the first one there is. */
+export function activeModelConfig(): ModelConfig {
+  const { activeProviderId, activeModelId } = AbeleConfig.getInstance().ai
+  return modelConfigFor(activeProviderId, activeModelId)
 }
 
 /**
@@ -66,26 +61,7 @@ export function auxiliaryModelConfig(session?: ChatSession): ModelConfig {
   for (const provider of choice ? config.providers : []) {
     if (providerId && provider.id !== providerId) continue
     const model = findModelEntry(provider.models, modelId)
-    if (model) {
-      return {
-        id: model.id,
-        name: model.name,
-        baseUrl: provider.baseUrl,
-        apiMode: provider.apiMode,
-        promptCacheKey: provider.promptCacheKey,
-        clientName: provider.clientName,
-        requestTimeoutSeconds: requestTimeoutSeconds(
-          model.requestTimeoutSeconds,
-          config.requestTimeoutSeconds
-        ),
-        ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
-        contextWindow: model.contextWindow,
-        maxTokens: model.maxTokens,
-        supportsReasoning: model.supportsReasoning,
-        reasoningDisabled: model.reasoningDisabled,
-        reasoningEffort: model.reasoningEffort,
-      }
-    }
+    if (model) return describeModel(provider, model)
   }
 
   return session?.activeModel() ?? activeModelConfig()
@@ -106,22 +82,5 @@ export function modelConfigFor(providerId: string, modelId: string): ModelConfig
     model = provider.models[0]
   }
 
-  return {
-    id: model.id,
-    name: model.name,
-    baseUrl: provider.baseUrl,
-    apiMode: provider.apiMode,
-    promptCacheKey: provider.promptCacheKey,
-    clientName: provider.clientName,
-    ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
-    contextWindow: model.contextWindow,
-    maxTokens: model.maxTokens,
-    supportsReasoning: model.supportsReasoning,
-    reasoningDisabled: model.reasoningDisabled,
-    reasoningEffort: model.reasoningEffort,
-    requestTimeoutSeconds: requestTimeoutSeconds(
-      model.requestTimeoutSeconds,
-      config.requestTimeoutSeconds
-    ),
-  }
+  return describeModel(provider, model)
 }
