@@ -71,7 +71,12 @@ import { t } from '@/i18n'
 
 import { computed, nextTick, ref, watch } from 'vue'
 import Icon from '@/components/obsidian/Icon.vue'
-import { paragraphText, type WordPageParagraph, type WordPageRun } from './pageModel'
+import {
+  paragraphText,
+  type WordPageParagraph,
+  type WordPageRun,
+  type WordRange,
+} from './pageModel'
 
 const props = defineProps<{
   paragraph: WordPageParagraph
@@ -79,7 +84,7 @@ const props = defineProps<{
   readOnly: boolean
   draft?: string
   /** Where the caret goes when the field opens; the end of the text without it. */
-  caret?: number
+  caret?: WordRange
   /** A list item's marker: "•", or its number in its list, "3.". */
   marker?: string
 }>()
@@ -88,7 +93,7 @@ const emit = defineEmits<{
   open: []
   leave: []
   input: [text: string]
-  select: [range: { from: number; to: number }]
+  select: [range: WordRange]
   keys: [event: KeyboardEvent]
 }>()
 
@@ -123,8 +128,9 @@ watch(
     await nextTick()
     fit()
     field.value?.focus()
-    const at = props.caret ?? field.value?.value.length ?? 0
-    field.value?.setSelectionRange(at, at)
+    const end = field.value?.value.length ?? 0
+    const { from, to } = props.caret ?? { from: end, to: end }
+    field.value?.setSelectionRange(from, to)
   },
   { immediate: true }
 )

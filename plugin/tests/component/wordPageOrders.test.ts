@@ -118,7 +118,7 @@ async function close(
       if (step === 'enter' && !event.defaultPrevented) type('\n')
     } else if (step === 'move' || step === 'choose') {
       const { selectionStart: from, selectionEnd: to } = focused()
-      const place = from + value
+      const place = Math.max(0, from + value)
       if (step === 'move') focused().setSelectionRange(place, place)
       else focused().setSelectionRange(Math.min(place, to), Math.max(place, to))
       focused().dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }))
@@ -533,6 +533,96 @@ it('does not put lines into the paragraph after when theirs was not made at clos
   expect(told).toEqual(['Not saved: Sample failure\nSample\none\ntwo'])
 })
 
+/** What the caret does while the paragraph it waits for is being saved, and what it types after. */
+describe('the caret moved during the save', () => {
+  const after: Step[] = [['click', 1], ['enter'], ['type', 'abc']]
+  const lines: Step[] = [['click', 1, 4], ['enter'], ['type', 'ab'], ['enter'], ['type', 'cd ']]
+  it.each<[string, string[], Step[], string[]]>([
+    [
+      'stays between the letters',
+      ['Sample', 'Next'],
+      [...after, ['move', -2], ['save'], ['type', 'x']],
+      ['Sample', 'axbc', 'Next'],
+    ],
+    [
+      'at the start of the line',
+      ['Sample', 'Next'],
+      [...after, ['move', -3], ['save'], ['type', 'x']],
+      ['Sample', 'xabc', 'Next'],
+    ],
+    [
+      'letters chosen are written over',
+      ['Sample', 'Next'],
+      [...after, ['choose', -2], ['save'], ['type', 'x']],
+      ['Sample', 'ax', 'Next'],
+    ],
+    [
+      'in the last of several lines',
+      ['One two', 'Next'],
+      [...lines, ['move', -2], ['save'], ['type', 'x'], ['saveAll'], ['type', 'y']],
+      ['One ', 'ab', 'cxyd two', 'Next'],
+    ],
+    [
+      'back in the first of several lines',
+      ['One two', 'Next'],
+      [...lines, ['move', -5], ['save'], ['type', 'x'], ['saveAll'], ['type', 'y']],
+      ['One ', 'axyb', 'cd two', 'Next'],
+    ],
+    [
+      'at the end of the first of several lines',
+      ['One two', 'Next'],
+      [...lines, ['move', -4], ['save'], ['type', 'x'], ['saveAll'], ['type', 'y']],
+      ['One ', 'abxy', 'cd two', 'Next'],
+    ],
+    [
+      'on an empty line before the others',
+      ['One two', 'Next'],
+      [
+        ['click', 1, 4],
+        ['enter'],
+        ['enter'],
+        ['type', 'cd '],
+        ['move', -4],
+        ['save'],
+        ['type', 'x'],
+        ['saveAll'],
+        ['type', 'y'],
+      ],
+      ['One ', 'xy', 'cd two', 'Next'],
+    ],
+    [
+      'on an empty line, nothing typed before the next save',
+      ['One two', 'Next'],
+      [
+        ['click', 1, 4],
+        ['enter'],
+        ['enter'],
+        ['type', 'cd '],
+        ['move', -4],
+        ['saveAll'],
+        ['type', 'x'],
+      ],
+      ['One ', 'x', 'cd two', 'Next'],
+    ],
+    [
+      'the save failing',
+      ['One two', 'Next'],
+      [['click', 1, 4], ['enter'], ['type', 'abc '], ['move', -3], ['fail'], ['type', 'x']],
+      ['One axbc two', 'Next'],
+    ],
+    [
+      'the save failing with several lines',
+      ['One two', 'Next'],
+      [...lines, ['move', -5], ['fail'], ['type', 'x']],
+      ['One axb cd two', 'Next'],
+    ],
+  ])('%s', async (_, texts, steps, expected) => {
+    expect(await run(texts, steps)).toEqual(expected)
+    expect(await run(texts, steps, { first: 1, count: 1 })).toEqual(expected)
+    expect(await run(texts, steps, { first: 2, count: 1 })).toEqual(expected)
+  })
+})
+
 describe('when a save fails', () => {
   /** The paragraphs that were not made are read as one: their words are where Enter was pressed. */
   it.each<[string, string[], Step[], string[]]>([
@@ -667,13 +757,14 @@ describe('any order', () => {
     seed = (seed * 1103515245 + 12345) % 2147483648
     return seed / 2147483648
   }
-  function order(seed: number): Step[] {
+  function order(seed: number, moving: boolean): Step[] {
     const next = chance(seed * 7919)
     const upTo = (n: number) => Math.floor(next() * n)
     const letters = [...LETTERS]
     const press = (): Step => ['click', 1 + upTo(3), next() < 0.3 ? 0 : upTo(6)]
     const steps = [press()]
     while (letters.length > 6) {
+      if (moving && next() < 0.3) steps.push(['move', -1 - upTo(4)])
       const pick = next()
       if (pick < 0.4) steps.push(['type', letters.splice(0, 1 + upTo(3)).join('')])
       else if (pick < 0.65) steps.push(['enter'])
@@ -684,20 +775,25 @@ describe('any order', () => {
     return steps
   }
 
-  it.each(Array.from({ length: 60 }, (_, i) => i + 1))('%i', async (seed) => {
-    const texts = ['ABCD', 'EFGH', '']
-    const steps = order(seed)
-    const typed = steps.flatMap(([step, value]) => (step === 'type' ? [...value] : []))
-    const saved = (await run(texts, steps)).join('').replace(/ /g, '')
-    expect([...saved].sort().join('')).toBe([...'ABCDEFGH', ...typed].sort().join(''))
-    // What the document held is in the order it was.
-    expect(saved.replace(/[a-z]/g, '')).toBe('ABCDEFGH')
-    // A save failing once as the file is closed changes nothing of it.
-    const again = await run(texts, steps, { first: 1 + (seed % 4), count: 1 })
-    expect(again.join('').replace(/ /g, '')).toBe(saved)
-    // So is what was typed at one go, whatever was put between its letters later.
-    for (const step of steps)
-      if (step[0] === 'type')
-        expect([...saved].filter((letter) => step[1].includes(letter)).join('')).toBe(step[1])
-  })
+  const seeds = (length: number, moving: boolean) =>
+    Array.from({ length }, (_, i): [number, boolean] => [i + 1, moving])
+  it.each([...seeds(60, false), ...seeds(30, true)])(
+    '%i, the caret moving: %s',
+    async (seed, moving) => {
+      const texts = ['ABCD', 'EFGH', '']
+      const steps = order(seed, moving)
+      const typed = steps.flatMap(([step, value]) => (step === 'type' ? [...value] : []))
+      const saved = (await run(texts, steps)).join('').replace(/ /g, '')
+      expect([...saved].sort().join('')).toBe([...'ABCDEFGH', ...typed].sort().join(''))
+      // What the document held is in the order it was.
+      expect(saved.replace(/[a-z]/g, '')).toBe('ABCDEFGH')
+      // A save failing once as the file is closed changes nothing of it.
+      const again = await run(texts, steps, { first: 1 + (seed % 4), count: 1 })
+      expect(again.join('').replace(/ /g, '')).toBe(saved)
+      // So is what was typed at one go, whatever was put between its letters later.
+      for (const step of steps)
+        if (step[0] === 'type')
+          expect([...saved].filter((letter) => step[1].includes(letter)).join('')).toBe(step[1])
+    }
+  )
 })

@@ -60,13 +60,13 @@ import { t } from '@/i18n'
 
 import { computed } from 'vue'
 import WordPageLine from './WordPageLine.vue'
-import { tableCells, type WordPageParagraph, type WordPageTable } from './pageModel'
+import { tableCells, type WordPageParagraph, type WordPageTable, type WordRange } from './pageModel'
 const props = defineProps<{
   table: WordPageTable
   markers: Map<number, string>
   editing: number | null
   draft: string
-  caret?: number
+  caret?: WordRange
   readOnly: boolean
 }>()
 const emit = defineEmits<{
@@ -74,7 +74,7 @@ const emit = defineEmits<{
   keys: [event: KeyboardEvent]
   leave: []
   input: [text: string]
-  select: [range: { from: number; to: number }]
+  select: [range: WordRange]
   picture: [paragraph: number]
 }>()
 const shared = computed(() => ({
@@ -89,7 +89,7 @@ const forward = {
   keys: (event: KeyboardEvent) => emit('keys', event),
   leave: () => emit('leave'),
   input: (text: string) => emit('input', text),
-  select: (range: { from: number; to: number }) => emit('select', range),
+  select: (range: WordRange) => emit('select', range),
   picture: (paragraph: number) => emit('picture', paragraph),
 }
 </script>

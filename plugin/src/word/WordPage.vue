@@ -200,6 +200,7 @@ import {
   type WordPageEdit,
   type WordPageModel,
   type WordPageParagraph,
+  type WordRange,
   type WordSaveState,
   type WordUnsaved,
 } from './pageModel'
@@ -280,7 +281,7 @@ const selected = ref<number | null>(null)
 const draft = ref('')
 const baseline = ref('')
 /** Where the caret stands when a paragraph opens; at its end when nothing says otherwise. */
-const caret = ref<number>()
+const caret = ref<WordRange>()
 /**
  * What was typed in the paragraphs that are not open and is not in the document yet. The words of
  * the open one are in its field alone: whatever lands or fails meanwhile is put into them there.
@@ -305,6 +306,8 @@ interface ComingParagraph {
   turn: number
   /** Where the split takes the paragraph's text: whole to one side, or apart. */
   cut: 'before' | 'inside' | 'after'
+  /** The caret stands on the empty line before it: what is typed there is not after the split. */
+  emptyBefore?: boolean
 }
 const waiting = ref<ComingParagraph[]>([])
 let turns = 0
@@ -313,6 +316,17 @@ const coming = computed(() => waiting.value.find((one) => one.wanted))
 const hold = ref<HTMLTextAreaElement>()
 /** The page is being closed: what is not saved by then is told by `unsaved`, not handed over. */
 let closing = false
+/** Where the caret stands in the letters typed for it; after them when there is no telling. */
+const caretInHold = (one: ComingParagraph): WordRange => {
+  const el = hold.value
+  if (el?.value === one.text) return { from: el.selectionStart, to: el.selectionEnd }
+  return caretAt(one.text.length)
+}
+const caretAt = (at: number): WordRange => ({ from: at, to: at })
+const moveRange = ({ from, to }: WordRange, by: number): WordRange => ({
+  from: Math.max(0, from + by),
+  to: Math.max(0, to + by),
+})
 const letGo = () => {
   for (const one of waiting.value) one.wanted = false
 }
@@ -334,8 +348,8 @@ const expected = (number: number) => sent.get(number) ?? held(number)
 /** Changes the open field's text from here, and leaves the caret in the words it stands in. */
 const rewrite = (text: string, at: number) => {
   draft.value = text
-  caret.value = at
-  selection.value = { from: at, to: at }
+  caret.value = caretAt(at)
+  selection.value = caretAt(at)
   void nextTick(() =>
     root.value
       ?.querySelector<HTMLTextAreaElement>('.abele-word-line__field')
@@ -457,7 +471,7 @@ const caretIn = () => {
   const active = root.value?.ownerDocument.activeElement
   return active?.tagName === 'TEXTAREA' && root.value.contains(active)
 }
-const selection = ref<{ from: number; to: number }>({ from: 0, to: 0 })
+const selection = ref<WordRange>({ from: 0, to: 0 })
 /** The picture was chosen on the page, not the words of its paragraph. */
 const pictureChosen = ref(false)
 const current = computed(() => paragraphs.value.find((p) => p.number === selected.value) ?? null)
@@ -529,7 +543,7 @@ const handOver = (number: number, from: string, to: string) => {
   emit('edit', paragraphTextEdit({ number, text: from }, to))
 }
 
-const open = (p: WordPageParagraph, at?: number) => {
+const open = (p: WordPageParagraph, at?: WordRange) => {
   if (props.model.readOnly || p.locked) return
   letGo()
   caret.value = at
@@ -540,13 +554,19 @@ const open = (p: WordPageParagraph, at?: number) => {
   emit('context', p.number)
   draft.value = pendingDrafts.get(p.number) ?? paragraphText(p)
   baseline.value = expected(p.number)
-  const stands = at ?? draft.value.length
-  selection.value = { from: stands, to: stands }
+  selection.value = at ?? caretAt(draft.value.length)
 }
 
 const cutOf = (number: number, offset: number): ComingParagraph['cut'] => {
   const length = written(number).length
   return offset >= length ? 'after' : offset === 0 ? 'before' : 'inside'
+}
+
+/** The same for a paragraph waited for, whose place may have moved since it was asked for. */
+const cutFor = (number: number, one: ComingParagraph): ComingParagraph['cut'] => {
+  if (one.added) return 'after'
+  const cut = cutOf(number, one.offset)
+  return cut === 'before' && one.emptyBefore ? 'inside' : cut
 }
 
 /** Asks for a paragraph after the open one, and holds what is typed until it is there. */
@@ -584,7 +604,7 @@ const askWaiting = (number: number) => {
   for (const [i, one] of all.entries()) {
     if (one.turn) continue
     if (all.some((other, j) => other.turn && (other.cut !== 'after' || j < i))) return
-    one.cut = one.added ? 'after' : cutOf(number, one.offset)
+    one.cut = cutFor(number, one)
     one.turn = ++turns
     emit(
       'edit',
@@ -627,8 +647,8 @@ const land = (
   const parts = [text.slice(0, offset), line + text.slice(offset)]
   if (wasSent !== undefined && cut !== 'inside') sent.set(cut === 'before' ? next : at, wasSent)
 
-  const caretAt = selection.value.to
-  const second = cut === 'before' || (cut === 'inside' && caretAt > offset)
+  const stood = selection.value.to
+  const second = cut === 'before' || (cut === 'inside' && stood > offset)
   if (isOpen) {
     const was = draft.value
     const to = second ? 1 : 0
@@ -636,7 +656,7 @@ const land = (
     selected.value = at + to
     baseline.value = expected(at + to)
     if (second || parts[to] !== was)
-      rewrite(parts[to], second ? caretAt - offset + line.length : Math.min(caretAt, offset))
+      rewrite(parts[to], second ? stood - offset + line.length : Math.min(stood, offset))
   }
   for (const [i, words] of parts.entries())
     if (editing.value !== at + i && (words !== held(at + i) || sent.has(at + i)))
@@ -645,16 +665,33 @@ const land = (
   for (const one of later) {
     one.paragraph = next
     one.offset += line.length - offset
-    one.cut = one.added ? 'after' : cutOf(next, one.offset)
+    one.cut = cutFor(next, one)
   }
+  // The caret goes with the line it stands in: the one that is there now, or those still to come.
+  const stands = caretInHold(come)
+  const here = wanted && stands.to <= line.length
   waiting.value = waiting.value.flatMap((one) => {
     if (one !== come) return [one]
     if (!rest.length) return []
-    const more = { paragraph: next, offset: line.length, text: rest.join('\n'), wanted }
-    return [{ ...more, added: false, turn: 0, cut: cutOf(next, line.length) }]
+    const more: ComingParagraph = {
+      paragraph: next,
+      offset: line.length,
+      text: rest.join('\n'),
+      wanted: wanted && !here,
+      added: false,
+      turn: 0,
+      cut: 'after',
+      emptyBefore: here && !line,
+    }
+    return [{ ...more, cut: cutFor(next, more) }]
   })
-  if (p && wanted && !rest.length) {
-    open(p, line.length)
+  if (wanted && !here) {
+    const { from, to } = moveRange(stands, -line.length - 1)
+    // The letters of the line that landed leave the field first.
+    void nextTick(() => hold.value?.setSelectionRange(from, to))
+  }
+  if (p && here) {
+    open(p, stands)
     // The words are in the open field now.
     if (!sent.has(next)) pendingDrafts.delete(next)
   }
@@ -666,8 +703,8 @@ const land = (
  * The paragraphs waited for are not coming: their words go back to where they were asked for, into
  * the open field if that is the paragraph. Tells where the caret waited, when it did.
  */
-const giveBack = (): { paragraph: number; at: number } | undefined => {
-  let back: { paragraph: number; at: number } | undefined
+const giveBack = (): { paragraph: number; at: WordRange } | undefined => {
+  let back: { paragraph: number; at: WordRange } | undefined
   // From the last to the first, so the places of the others hold.
   for (const one of waiting.value.splice(0).reverse()) {
     const { paragraph, offset } = one
@@ -676,8 +713,8 @@ const giveBack = (): { paragraph: number; at: number } | undefined => {
       continue
     }
     const words = one.text.replace(/\n/g, ' ')
-    if (back?.paragraph === paragraph) back.at += words.length
-    if (one.wanted) back = { paragraph, at: offset + words.length }
+    if (back?.paragraph === paragraph) back.at = moveRange(back.at, words.length)
+    if (one.wanted) back = { paragraph, at: moveRange(caretInHold(one), offset) }
     if (!words) continue
     const text = written(paragraph)
     const joined = text.slice(0, offset) + words + text.slice(offset)
@@ -685,9 +722,9 @@ const giveBack = (): { paragraph: number; at: number } | undefined => {
       pendingDrafts.set(paragraph, joined)
       continue
     }
-    const caretAt = selection.value.to
-    const after = caretAt > offset || (caretAt === offset && one.cut === 'before')
-    rewrite(joined, after ? caretAt + words.length : caretAt)
+    const stood = selection.value.to
+    const after = stood > offset || (stood === offset && one.cut === 'before')
+    rewrite(joined, after ? stood + words.length : stood)
   }
   return back
 }

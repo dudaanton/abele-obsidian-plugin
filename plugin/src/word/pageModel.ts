@@ -60,6 +60,12 @@ export interface WordPageModel {
   readOnly?: string
 }
 
+/** Letters chosen in a field, or the caret when both ends are one. */
+export interface WordRange {
+  from: number
+  to: number
+}
+
 export type WordSaveState =
   | { state: 'idle' | 'saving' | 'saved' }
   | { state: 'failed'; reason: string }
