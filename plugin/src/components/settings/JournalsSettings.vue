@@ -60,12 +60,11 @@
           >
             <Input
               :model-value="
-                typeof journal.dayOfPeriod === 'number'
-                  ? journal.dayOfPeriod.toString()
-                  : journal.dayOfPeriod
+                typedDay?.id === journal.id ? typedDay?.text : journal.dayOfPeriod?.toString()
               "
               :placeholder="t('settings.JournalsSettings.path_template.ec234daf')"
-              @update:model-value="changeDayOfPeriod(journal, $event)"
+              @update:model-value="typedDay = { id: journal.id, text: $event }"
+              @commit="commitDay(journal, $event)"
             />
           </Setting>
           <Setting
@@ -101,7 +100,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import Setting from '../obsidian/Setting.vue'
 import Search from '../obsidian/Search.vue'
 import Input from '../obsidian/Input.vue'
@@ -116,6 +115,19 @@ import { Journal, type JournalDTO } from '@/entities/Journal'
 import { nanoid } from 'nanoid'
 
 const config = AbeleConfig.getInstance()
+
+/** The day field being typed into: `4` on the way to `400` is a day nobody asked for. */
+const typedDay = ref<{ id?: string; text: string } | null>(null)
+// The settings closed with the field still focused: it fires no `change` then, and a day that was
+// typed is kept. Before the fields below, whose own closing writes what is still waiting.
+onBeforeUnmount(() => {
+  const typed = typedDay.value
+  const journal = typed && journals.value.find((j) => j.id === typed.id)
+  if (!journal) return
+  commitDay(journal, typed.text)
+  setJournals(journals.value)
+})
+
 const stored = (): JournalDTO[] => config.journals.map((j) => j.toDTO())
 const { shown: journals, set: setJournals } = useSettingsFields().field(stored, (list) => {
   config.journals = list.map((j) => new Journal(j))
@@ -168,8 +180,9 @@ const toggleJournalDefault = (journal: JournalDTO) => {
   journal.isDefault = true
 }
 
-/** A field gives text, and a day is a word or a number; anything else is still being typed. */
-const changeDayOfPeriod = (journal: JournalDTO, value: string) => {
+/** A day is a word or a number; for anything else the field goes back to the day that is saved. */
+const commitDay = (journal: JournalDTO, value: string) => {
+  typedDay.value = null
   const text = value.trim()
   if (text === 'first' || text === 'last') journal.dayOfPeriod = text
   const day = /^\d+$/.test(text) ? Number(text) : 0
