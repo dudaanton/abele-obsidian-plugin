@@ -2,12 +2,10 @@ import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { pageOpenChat } from './chatReadPolicy'
 import { hasRunningListener } from '@/automations/VaultBackgroundCommands'
 import { deferRecovery, deferChat } from './chatCopy'
-import { findModelEntry } from '@/ai/modelEntries'
 import { nodeSectionLive } from './toolSections'
 import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
-import { providerKey } from '@/secrets/destinations'
 import { TabIntentQueue, type TabIntent } from './TabIntentQueue'
 import { ref, computed, shallowRef, toRaw, watch } from 'vue'
 import { nanoid } from 'nanoid'
@@ -16,11 +14,10 @@ import { serializeChat } from './ChatLog'
 import { type ChatMessage, DEFAULT_AI_SETTINGS } from './types'
 import { App, Notice, TFile } from 'obsidian'
 import dayjs from 'dayjs'
-import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
 import type { ModelConfig } from './client'
 
-import { requestTimeoutSeconds } from './requestTimeout'
 import { AgentRegistry } from './agents/AgentRegistry'
 import { getNoteBody } from '@/helpers/notesUtils'
 import { ChatSession } from './ChatSession'
@@ -1713,87 +1710,17 @@ export class ChatService {
   // ── Shared model config ───────────────────────────────────────
 
   getActiveModelConfig(): ModelConfig {
-    const config = AbeleConfig.getInstance().ai
-
-    let provider = config.providers.find((p) => p.id === config.activeProviderId)
-    if (!provider || provider.models.length === 0) {
-      provider = config.providers.find((p) => p.models.length > 0)
-    }
-    if (!provider) throw new UiError(uiMessage('streamBError.22b988efd0'))
-
-    let model = findModelEntry(provider.models, config.activeModelId)
-    if (!model) {
-      model = provider.models[0]
-    }
-
-    return {
-      id: model.id,
-      name: model.name,
-      baseUrl: provider.baseUrl,
-      apiMode: provider.apiMode,
-      promptCacheKey: provider.promptCacheKey,
-      clientName: provider.clientName,
-      requestTimeoutSeconds: requestTimeoutSeconds(
-        model.requestTimeoutSeconds,
-        config.requestTimeoutSeconds
-      ),
-      ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-      supportsReasoning: model.supportsReasoning,
-      reasoningDisabled: model.reasoningDisabled,
-      reasoningEffort: model.reasoningEffort,
-    }
+    return activeModelConfig()
   }
 
-  /**
-   * The model for the plugin's own background work on a chat — naming it, compacting it.
-   *
-   * Asked in order: what the agent says, then the plugin-wide setting, then the model the chat
-   * is already talking to. That last step is the point: this used to fall through to the
-   * globally "active" model, which itself falls back to the first model of the first provider,
-   * so a chat could have its title written by a model nobody chose for anything.
-   *
-   * The chat is optional because the old signature had no argument, and the plugin has one
-   * caller — the background prompts screen — with no chat in hand.
-   */
+  /** The model for the plugin's own background work on a chat — see `auxiliaryModelConfig`. */
   getAuxiliaryModelConfig(session?: ChatSession): ModelConfig {
-    const config = AbeleConfig.getInstance().ai
+    return auxiliaryModelConfig(session)
+  }
 
-    const agent = session?.agent.value
-    if (agent) {
-      const ownChoice = AgentRegistry.getInstance().resolveModel(agent, { background: true })
-      if (ownChoice) return ownChoice
-    }
-
-    const choice = config.auxiliaryModelId ?? ''
-    const [providerId, modelId] = choice.includes('::') ? choice.split('::') : ['', choice]
-    for (const provider of choice ? config.providers : []) {
-      if (providerId && provider.id !== providerId) continue
-      const model = findModelEntry(provider.models, modelId)
-      if (model) {
-        return {
-          id: model.id,
-          name: model.name,
-          baseUrl: provider.baseUrl,
-          apiMode: provider.apiMode,
-          promptCacheKey: provider.promptCacheKey,
-          clientName: provider.clientName,
-          requestTimeoutSeconds: requestTimeoutSeconds(
-            model.requestTimeoutSeconds,
-            config.requestTimeoutSeconds
-          ),
-          ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
-          contextWindow: model.contextWindow,
-          maxTokens: model.maxTokens,
-          supportsReasoning: model.supportsReasoning,
-          reasoningDisabled: model.reasoningDisabled,
-          reasoningEffort: model.reasoningEffort,
-        }
-      }
-    }
-
-    return session?.activeModel() ?? this.getActiveModelConfig()
+  /** The model a chat has chosen for itself, or the nearest one that exists. */
+  getModelConfigFor(providerId: string, modelId: string): ModelConfig {
+    return modelConfigFor(providerId, modelId)
   }
 
   // ── System prompt ─────────────────────────────────────────────
@@ -1895,41 +1822,6 @@ export class ChatService {
     if (!(file instanceof TFile)) return null
     const content = await app.vault.cachedRead(file)
     return getNoteBody(content).trim() || null
-  }
-
-  /** Resolve model config for specific provider+model IDs (used by per-session model) */
-  getModelConfigFor(providerId: string, modelId: string): ModelConfig {
-    const config = AbeleConfig.getInstance().ai
-
-    let provider = config.providers.find((p) => p.id === providerId)
-    if (!provider || provider.models.length === 0) {
-      provider = config.providers.find((p) => p.models.length > 0)
-    }
-    if (!provider) throw new UiError(uiMessage('streamBError.22b988efd0'))
-
-    let model = findModelEntry(provider.models, modelId)
-    if (!model) {
-      model = provider.models[0]
-    }
-
-    return {
-      id: model.id,
-      name: model.name,
-      baseUrl: provider.baseUrl,
-      apiMode: provider.apiMode,
-      promptCacheKey: provider.promptCacheKey,
-      clientName: provider.clientName,
-      ...providerKey(provider.apiKeyId, provider.baseUrl, AbeleConfig.getInstance()),
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-      supportsReasoning: model.supportsReasoning,
-      reasoningDisabled: model.reasoningDisabled,
-      reasoningEffort: model.reasoningEffort,
-      requestTimeoutSeconds: requestTimeoutSeconds(
-        model.requestTimeoutSeconds,
-        config.requestTimeoutSeconds
-      ),
-    }
   }
 
   // ── Model switching ───────────────────────────────────────────
