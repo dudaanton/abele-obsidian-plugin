@@ -131,3 +131,42 @@ it('tells the chat how a cleared task ended before its output goes', async () =>
   expect(await tasks.readCommand('chat', 'a')).toMatchObject({ cleared: true })
   await store.close()
 })
+
+it('goes on after the system drops its connection', async () => {
+  const factory = new IDBFactory()
+  const opened: IDBDatabase[] = []
+  const open = factory.open.bind(factory)
+  vi.spyOn(factory, 'open').mockImplementation((...args) => {
+    const request = open(...args)
+    request.addEventListener('success', () => opened.push(request.result))
+    return request
+  })
+  const store = new BackgroundTaskStore(factory, 'example')
+  const tasks = new BackgroundTasks(store)
+  await tasks.register('task', 'chat', { wake: 'output' })
+  opened[0].close()
+
+  await tasks.ingest('task', 0, 1, [{ kind: 'stdout', text: 'after the return' }])
+  expect(opened).toHaveLength(2)
+  await store.close()
+
+  const reopened = new BackgroundTaskStore(factory, 'example')
+  expect(await new BackgroundTasks(reopened).checkpoint('task')).toMatchObject({ cursor: 1 })
+  await reopened.close()
+})
+
+it('tries again after the storage could not be opened', async () => {
+  const factory = new IDBFactory()
+  const failure = new DOMException('Sample failure', 'UnknownError')
+  vi.spyOn(factory, 'open').mockImplementationOnce(() => {
+    const request = { error: failure } as unknown as IDBOpenDBRequest
+    queueMicrotask(() => request.onerror?.(new Event('error')))
+    return request
+  })
+  const store = new BackgroundTaskStore(factory, 'example')
+  const tasks = new BackgroundTasks(store)
+  await expect(tasks.register('task', 'chat', { wake: 'output' })).rejects.toBe(failure)
+  await tasks.register('task', 'chat', { wake: 'output' })
+  expect(await tasks.checkpoint('task')).toMatchObject({ cursor: 0 })
+  await store.close()
+})

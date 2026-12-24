@@ -1,3 +1,4 @@
+import { lostTransaction } from '@/sync/idbRequests'
 import type { TaskState, TaskStore } from './BackgroundTasks'
 
 export class BackgroundTaskStore implements TaskStore {
@@ -13,9 +14,27 @@ export class BackgroundTaskStore implements TaskStore {
     return (this.database ??= new Promise((resolve, reject) => {
       const request = this.factory.open(`abele-background-tasks:${this.vaultId}`, 1)
       request.onupgradeneeded = () => request.result.createObjectStore('inbox')
-      request.onerror = () => reject(request.error)
+      // A failed opening is not remembered: the next call tries again.
+      request.onerror = () => {
+        this.database = undefined
+        reject(request.error)
+      }
       request.onsuccess = () => resolve(request.result)
     }))
+  }
+
+  /** Runs `work` on the connection, once more on a fresh one when the system dropped it. */
+  private async connected<T>(work: (database: IDBDatabase) => Promise<T>): Promise<T> {
+    const database = await this.open()
+    try {
+      return await work(database)
+    } catch (error) {
+      if (!connectionLost(error)) throw error
+      console.debug('[Abele] Background task storage reopened after a lost connection', error)
+      this.database = undefined
+      database.close()
+      return work(await this.open())
+    }
   }
 
   private state?: TaskState
@@ -45,8 +64,7 @@ export class BackgroundTaskStore implements TaskStore {
   }
 
   private async apply<T>(change: (state: TaskState) => T): Promise<T> {
-    const database = await this.open()
-    const previous = (this.state ??= await this.load(database))
+    const previous = (this.state ??= await this.connected((database) => this.load(database)))
     const next = structuredClone(previous)
     const result = change(next)
     const { inbox, ...metadata } = next
@@ -63,16 +81,21 @@ export class BackgroundTaskStore implements TaskStore {
       removed.length ||
       metadataText(stored) !== metadataText({ ...priorMetadata, pending: priorPending })
     ) {
-      await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction('inbox', 'readwrite', { durability: 'strict' })
-        transaction.oncomplete = () => resolve()
-        transaction.onabort = () =>
-          reject(transaction.error ?? new Error('Inbox transaction aborted'))
-        const store = transaction.objectStore('inbox')
-        store.put(stored, 'state')
-        for (const row of added) store.put(row, row.sequence)
-        for (const row of removed) store.delete(row.sequence)
-      })
+      // Only the write is repeated, never `change`; the same rows under the same keys again are
+      // the same state, even if the first attempt did reach the disk.
+      await this.connected(
+        (database) =>
+          new Promise<void>((resolve, reject) => {
+            const transaction = database.transaction('inbox', 'readwrite', { durability: 'strict' })
+            transaction.oncomplete = () => resolve()
+            transaction.onabort = () =>
+              reject(transaction.error ?? new Error('Inbox transaction aborted'))
+            const store = transaction.objectStore('inbox')
+            store.put(stored, 'state')
+            for (const row of added) store.put(row, row.sequence)
+            for (const row of removed) store.delete(row.sequence)
+          })
+      )
       this.inline = false
       this.state = next
       this.onCommit?.()
@@ -118,6 +141,13 @@ export class BackgroundTaskStore implements TaskStore {
       }
     })
   }
+}
+
+/** A mobile system drops the connection of an app left in the background, then says one of these. */
+function connectionLost(error: unknown): boolean {
+  return (
+    (error as { name?: unknown } | null)?.name === 'InvalidStateError' || lostTransaction(error)
+  )
 }
 
 function metadataText(value: unknown): string {
