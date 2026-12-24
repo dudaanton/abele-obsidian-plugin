@@ -606,7 +606,8 @@ imports become PNG on native-decoding platforms (iPhone/iPad); use the resulting
 Without native decoding, HEIC is attached as a binary file, not as pixels or decoded text.
 Use its file label for the path, and tell the person conversion is available on iPhone/iPad.
 
-Every one of these is bounded by the agent's scope.
+Every one of these is bounded by the agent's scope. A file or folder named in it keeps its place there
+when it is renamed or moved, by the agent or the person; a pattern stays as it is written.
 
 ## Vault data
 

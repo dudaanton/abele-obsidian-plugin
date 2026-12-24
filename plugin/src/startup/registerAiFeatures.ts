@@ -28,6 +28,7 @@ import { SCRIPT_VIEW_DOCS } from '@/scripting/view/viewDocs'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { followChatBindingRenames } from '@/ai/chatBindingRenames'
 import { NoteRenames } from '@/ai/noteRenames'
+import { followSavedScopeRename, followScopeRename } from '@/ai/scopeRenames'
 import { renameDelegationIdentity } from '@/ai/delegationIdentity'
 import { dictate } from '@/audio/voiceModal'
 import { applyQuickButton } from '@/quickButton/mount'
@@ -162,6 +163,14 @@ export function registerAiFeatures(
     })
   )
 
+  plugin.registerEvent(
+    plugin.app.vault.on('rename', (file, oldPath) => {
+      // A chat is never in anyone's access.
+      if (!(file instanceof TFile && file.extension === 'abchat'))
+        followScopeRename(oldPath, file.path)
+    })
+  )
+
   const renameNotFollowed = (error: unknown) => {
     new Notice(t('streamB.couldNotFollowACardRenameIn.37cba1'))
     console.error('[Abele] Card link rename failed', error)
@@ -175,7 +184,13 @@ export function registerAiFeatures(
         ])
         for (const result of followed) if (result.status === 'rejected') throw result.reason
       },
-      bindings: followChatBindingRenames,
+      bindings: (moved, stopped) =>
+        followChatBindingRenames(moved, stopped)
+          // Last, so two of these never write one chat at once.
+          .finally(async () => {
+            for (const [from, to] of moved)
+              if (!to.endsWith('.abchat')) await followSavedScopeRename(from, to)
+          }),
     },
     {
       load: () => plugin.app.loadLocalStorage(RENAMES_KEY),
@@ -199,7 +214,10 @@ export function registerAiFeatures(
   plugin.registerEvent(
     plugin.app.vault.on('rename', (file, oldPath) => {
       if (file instanceof TFolder) renameDelegationIdentity(oldPath, file.path)
-      if (!(file instanceof TFile)) return
+      if (!(file instanceof TFile)) {
+        void followSavedScopeRename(oldPath, file.path)
+        return
+      }
       // A chat is renamed after its title; comments on its answers name it by path.
       if (file.extension === 'abchat') {
         renameDelegationIdentity(oldPath, file.path)
@@ -208,10 +226,15 @@ export function registerAiFeatures(
       }
       // A script's chats name it by path too, and follow it the same way a note's do.
       if (isScriptPath(oldPath) || isScriptPath(file.path)) {
-        void ChatStorage.getInstance().handleNoteRename(oldPath, file.path)
+        void ChatStorage.getInstance()
+          .handleNoteRename(oldPath, file.path)
+          .finally(() => followSavedScopeRename(oldPath, file.path))
         return
       }
-      if (file.extension !== 'md') return
+      if (file.extension !== 'md') {
+        void followSavedScopeRename(oldPath, file.path)
+        return
+      }
       // The lists folded under it stay folded, and as far down and as open as they were.
       moveFooterFolds(oldPath, file.path)
       moveFooterView(oldPath, file.path)

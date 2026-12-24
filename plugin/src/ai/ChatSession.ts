@@ -104,6 +104,7 @@ import { isScriptPath } from '@/scripting/scriptPath'
 import { loadSkillContent, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
 import { ScopeResolver } from './ScopeResolver'
+import { renamedScope, trackOpenScope } from './scopeEntries'
 import { ReadGuard } from './readGuard'
 import { ChatRewind } from './rewind/ChatRewind'
 import { ResultStore } from './resultStore'
@@ -593,6 +594,7 @@ export class ChatSession
 
   // Per-session scope
   public readonly scopeResolver: ScopeResolver
+  private readonly untrackScope: () => void
 
   /** Title generation and compaction. Kept behind SummarizerHost, not reached into directly. */
   readonly summarizer: ChatSummarizer
@@ -699,6 +701,7 @@ export class ChatSession
     this.parent = options.parent ?? null
     this.onPersist = options.onPersist ?? null
     this.scopeResolver = new ScopeResolver()
+    this.untrackScope = trackOpenScope(this)
     this.summarizer = new ChatSummarizer(this)
     this.interceptor = new ChatInterceptor(this)
     this.agentId.value = options.agentId || AgentRegistry.getInstance().defaultAgent()?.id || ''
@@ -915,6 +918,17 @@ export class ChatSession
       () => this.syncScopeFromAgent(),
       { flush: 'sync' }
     )
+  }
+
+  /** What this chat may reach goes with a file that is renamed; its agent's own access does too. */
+  followScopeRename(from: string, to: string): void {
+    this.scopeResolver.followCeilingRename(from, to)
+    const own = this.overrides.value.scope
+    const scope = own && renamedScope(own, from, to)
+    if (scope === own) return
+    this.overrides.value = { ...this.overrides.value, scope }
+    this.syncScopeFromAgent()
+    if (this.kind === 'run' || this.currentChatFile.value) this.markDirty()
   }
 
   private syncScopeFromAgent(): void {
@@ -2482,6 +2496,7 @@ export class ChatSession
     this.pendingToolCalls.value = []
     this.currentChatFile.value = null
     this.effects.stop()
+    this.untrackScope()
     this.scopeResolver.destroy()
   }
 

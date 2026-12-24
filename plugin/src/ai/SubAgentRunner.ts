@@ -4,6 +4,7 @@ import { AgentLoop } from './client/AgentLoop'
 import { needsSecretApproval } from './tools/secretUtils'
 import type { AgentTool, ModelConfig, Message, TextContent } from './client'
 import { ScopeResolver } from './ScopeResolver'
+import { trackOpenScope } from './scopeEntries'
 import type { AgentDefinition } from './agents/types'
 import type { ToolContext } from './toolContext'
 import type { App } from 'obsidian'
@@ -174,6 +175,7 @@ export async function runSubAgent(
     },
   ]
   const loop = new AgentLoop()
+  const untrackScope = trackOpenScope(scope)
   let imageFailure = ''
   const unsubscribe = images.length
     ? loop.subscribe((event) => {
@@ -202,6 +204,7 @@ export async function runSubAgent(
     })
     .finally(() => {
       unsubscribe()
+      untrackScope()
       waitingForms.abandon(owner, task.signal?.aborted ? 'chat-stopped' : 'chat-closed')
     })
   const last = [...result.messages].reverse().find((message) => message.role === 'assistant')

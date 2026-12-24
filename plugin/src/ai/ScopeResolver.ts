@@ -3,6 +3,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { TFile, TFolder, type App, type EventRef } from 'obsidian'
 import { isWikilink } from '@/helpers/pathsHelpers'
 import { isChatLog } from './chatText'
+import { renamedScope } from './scopeEntries'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 
@@ -68,6 +69,20 @@ export class ScopeResolver {
 
   setCeiling(scope: ScopeResolver): void {
     this.ceiling = scope
+    this._cache = null
+  }
+
+  /** Entries name files by path, and go with a file that is renamed. */
+  followScopeRename(from: string, to: string): void {
+    const next = renamedScope(this.entries.value, from, to)
+    if (next !== this.entries.value) this.entries.value = next
+    this.followCeilingRename(from, to)
+    this.invalidate()
+  }
+
+  /** The ceiling is a copy taken when the run started, so nothing else keeps it in step. */
+  followCeilingRename(from: string, to: string): void {
+    this.ceiling?.followScopeRename(from, to)
     this._cache = null
   }
 
