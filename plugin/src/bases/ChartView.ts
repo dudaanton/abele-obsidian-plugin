@@ -198,10 +198,13 @@ export class ChartView extends BasesView {
           for (const point of points) {
             if (hasGroups && point.group !== group) continue
             const val = point.values.get(prop)
-            if (val !== undefined) {
-              data.push([point.date, val])
-            }
+            if (val === undefined) continue
+            const sameDay = chartType === 'bar' && data.find(([date]) => date === point.date)
+            if (sameDay) sameDay[1] += val
+            else data.push([point.date, val])
           }
+          // The line is drawn in the order of its points, not along the axis.
+          data.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
           if (data.length) {
             seriesList.push({ name, data })
           }

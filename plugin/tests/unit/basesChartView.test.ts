@@ -99,4 +99,39 @@ describe('Bases chart states', () => {
       expect(option.series[0].data).toEqual(chartType === 'scatter' ? [[0, 2]] : [2])
     }
   )
+
+  const dated = (rows: [string, number][], options: Record<string, unknown>) => {
+    fixture(
+      ['amount'],
+      rows.map(([when, amount]) => ({ when, amount })),
+      { timeAxis: true, ...options }
+    )
+    const config = (view as unknown as { config: Record<string, unknown> }).config
+    config.getAsPropertyId = (key: string) => (key === 'dateProperty' ? 'when' : null)
+    view.onDataUpdated()
+    return chart.setOption.mock.calls.at(-1)?.[0].series[0].data
+  }
+
+  it('draws a line on a proportional time axis in date order', () => {
+    expect(
+      dated([['2024-03-01', 3], ['2024-01-01', 1], ['2024-02-01', 2]], { chartType: 'line' })
+    ).toEqual([
+      ['2024-01-01', 1],
+      ['2024-02-01', 2],
+      ['2024-03-01', 3],
+    ])
+  })
+
+  it('adds up bars of one day on a proportional time axis, and leaves a line its points', () => {
+    const rows: [string, number][] = [['2024-02-01', 2], ['2024-01-01', 1], ['2024-02-01', 5]]
+    expect(dated(rows, { chartType: 'bar' })).toEqual([
+      ['2024-01-01', 1],
+      ['2024-02-01', 7],
+    ])
+    expect(dated(rows, { chartType: 'line' })).toEqual([
+      ['2024-01-01', 1],
+      ['2024-02-01', 2],
+      ['2024-02-01', 5],
+    ])
+  })
 })
