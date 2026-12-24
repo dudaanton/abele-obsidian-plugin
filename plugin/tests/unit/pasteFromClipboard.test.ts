@@ -6,7 +6,7 @@
  * `editorCallback`, so a rejection had nowhere to go — it surfaced as an unhandled rejection,
  * and the user saw nothing happen and was told nothing.
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { Editor } from 'obsidian'
 import { pasteFromClipboard } from '@/commands/pasteFromClipboard'
 
@@ -55,6 +55,33 @@ describe('pasting the clipboard at the cursor', () => {
     await pasteFromClipboard(editor)
 
     expect(cursorNow()).toEqual({ line: 0, ch: 6 })
+  })
+
+  it('leaves the cursor on the last line of a paste of several', async () => {
+    readText = () => Promise.resolve('one\r\ntwo\nthree')
+    const { editor, cursorNow } = editorWith(4)
+
+    await pasteFromClipboard(editor)
+
+    expect(cursorNow()).toEqual({ line: 2, ch: 5 })
+  })
+
+  it('replaces what is selected', async () => {
+    readText = () => Promise.resolve('hello')
+    const replaceRange = vi.fn()
+    const setCursor = vi.fn()
+    const from = { line: 1, ch: 2 }
+    const to = { line: 3, ch: 4 }
+    const editor = {
+      getCursor: (side?: string) => (side === 'from' ? from : to),
+      replaceRange,
+      setCursor,
+    } as unknown as Editor
+
+    await pasteFromClipboard(editor)
+
+    expect(replaceRange).toHaveBeenCalledWith('hello', from, to)
+    expect(setCursor).toHaveBeenCalledWith({ line: 1, ch: 7 })
   })
 
   it('writes nothing when the clipboard holds no text', async () => {

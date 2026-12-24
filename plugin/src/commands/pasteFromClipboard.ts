@@ -24,12 +24,16 @@ export const pasteFromClipboard = async (editor: Editor) => {
   }
 
   if (editor) {
-    const cursor = editor.getCursor()
+    const from = editor.getCursor('from')
 
-    editor.replaceRange(text, cursor)
+    editor.replaceRange(text, from, editor.getCursor('to'))
 
-    const newCursorCh = cursor.ch + text.length
-
-    editor.setCursor({ line: cursor.line, ch: newCursorCh })
+    // The end of what was pasted, on its last line.
+    const lines = text.split(/\r\n|\r|\n/)
+    const last = lines[lines.length - 1].length
+    editor.setCursor({
+      line: from.line + lines.length - 1,
+      ch: lines.length === 1 ? from.ch + last : last,
+    })
   }
 }
