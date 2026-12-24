@@ -218,3 +218,31 @@ describe('ink drawn just before the tab closes', () => {
     expect(app.vault.getAbstractFileByPath('Papers/Paper highlights.md')).toBeNull()
   })
 })
+
+describe('the place kept of a book', () => {
+  const jump = (view: unknown, detail: Record<string, unknown>) =>
+    (view as Inner).onRelocate({ section: { current: 0, total: 3 }, ...detail })
+
+  it('is where the person went in a book that could not be opened at its place', async () => {
+    await bookPlaces().set(`path:${OLD}`, { cfi: 'epubcfi(/6/18)', fraction: 0.9, path: OLD })
+    const reader = Object.assign(fakeReader(), {
+      resolveNavigation: (): undefined => undefined,
+      goToFraction: async () => {
+        throw new Error('not readable')
+      },
+    })
+    const { view, show } = tab(reader)
+    await show(OLD)
+    const kept = async () => (await bookPlaces().get(`path:${OLD}`))?.cfi
+    jump(view, { reason: 'page', cfi: 'epubcfi(/6/4)', fraction: 0.2 })
+    await Promise.resolve()
+    expect(await kept()).toBe('epubcfi(/6/18)')
+    // The engine says the page first and that it was gone to after it.
+    const there = { reason: 'navigation', cfi: 'epubcfi(/6/6)', fraction: 0.3 }
+    reader.lastLocation = there as never
+    jump(view, there)
+    reader.history.dispatchEvent(new Event('index-change'))
+    await vi.waitFor(async () => expect(await kept()).toBe('epubcfi(/6/6)'))
+    view.unload()
+  })
+})

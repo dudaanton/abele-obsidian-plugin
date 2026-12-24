@@ -623,7 +623,9 @@ export class BookView extends FileView {
       )
       onReaderEvent(reader.history, 'index-change', current, () => {
         // Said for a link, the contents, a search or the slider, never for a page turned.
-        this.kept.letGo()
+        // The page gone to was said before this, while the place was still held: kept now.
+        const there = this.reader?.lastLocation
+        if (this.kept.letGo() && there) this.keepPlace(there)
         this.model.canGoBack = !!this.reader?.history.canGoBack
         this.model.canGoForward = !!this.reader?.history.canGoForward
       })
@@ -743,6 +745,12 @@ export class BookView extends FileView {
     if (this.pdfZoom) this.model.zoom = this.pdfZoom.scale
     this.model.currentHref = detail.tocItem?.href ?? null
     this.bookmarks?.relocated()
+    this.keepPlace(detail)
+  }
+
+  /** The place the book is at now, written down when it is this device's reading. */
+  private keepPlace(detail: FoliateLocation): void {
+    const reading = detail.reason !== 'anchor'
     const file = this.file
     const ready = this.model.status === 'ready'
     const mine = ready && (this.follow?.turned(detail.cfi, reading) ?? reading)

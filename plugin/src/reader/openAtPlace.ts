@@ -67,8 +67,11 @@ export class KeptPlace {
     this.place = place
   }
 
-  letGo(): void {
+  /** Says whether there was one to let go of. */
+  letGo(): boolean {
+    const held = !!this.place
     this.place = null
+    return held
   }
 
   /** Whether a page this far in must not be saved as the book's place. */
