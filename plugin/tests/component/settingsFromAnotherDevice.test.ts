@@ -57,11 +57,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const open = (screen: Component, props: Record<string, unknown> = {}): VueWrapper =>
+const open = (
+  screen: Component,
+  props: Record<string, unknown> = {},
+  stubs: Record<string, unknown> = {}
+): VueWrapper =>
   (view = mount(screen, {
     props,
     global: {
-      stubs: { ObsidianModal: modal, MapStylePreview: true, MapBackgroundSettings: true },
+      stubs: { ObsidianModal: modal, MapStylePreview: true, MapBackgroundSettings: true, ...stubs },
     },
   }))
 
@@ -199,6 +203,73 @@ describe('an edit made after another device’s settings arrived', () => {
       ['mood', false],
       ['stage', true],
     ])
+  })
+
+  describe('with a select property open in its window', () => {
+    const openStage = async () => {
+      await arrives(
+        (s) =>
+          (s.selectProperties = [
+            { key: 'stage', multiple: false, options: [{ value: 'Ready' }, { value: 'Waiting' }] },
+          ])
+      )
+      const screen = open(OtherSettings, {}, { Modal: modal })
+      await screen.find('.abele-select-settings__property button').trigger('click')
+      return screen.findComponent(SelectPropertyModal)
+    }
+    const openOption = (window: VueWrapper, at: number) =>
+      window.findAll('.abele-select-property__main')[at].trigger('click')
+    const done = async (window: VueWrapper) => {
+      await window
+        .findAllComponents(Button)
+        .find((b) => b.props('accent'))!
+        .trigger('click')
+      await advance(600)
+    }
+
+    it('saves on Done only what was changed in the window', async () => {
+      const window = await openStage()
+      await openOption(window, 0)
+      await type(window, 'Description', 'Can begin')
+      await arrives(
+        (s) =>
+          (s.selectProperties = [
+            {
+              key: 'stage',
+              multiple: true,
+              options: [{ value: 'Ready', color: 'green' }, { value: 'Waiting' }, { value: 'New' }],
+            },
+          ])
+      )
+      await done(window)
+      expect(config.selectProperties).toEqual([
+        {
+          key: 'stage',
+          multiple: true,
+          options: [
+            { value: 'Ready', color: 'green', description: 'Can begin' },
+            { value: 'Waiting' },
+            { value: 'New' },
+          ],
+        },
+      ])
+    })
+
+    it('does not bring back a property removed there, unless it was changed here', async () => {
+      const untouched = await openStage()
+      await arrives((s) => (s.selectProperties = []))
+      await done(untouched)
+      expect(config.selectProperties).toEqual([])
+      view!.unmount()
+
+      const changed = await openStage()
+      changed.findComponent(Checkbox).vm.$emit('toggle')
+      await arrives((s) => (s.selectProperties = []))
+      await done(changed)
+      expect(config.selectProperties).toEqual([
+        { key: 'stage', multiple: true, options: [{ value: 'Ready' }, { value: 'Waiting' }] },
+      ])
+    })
   })
 
   it('keeps an MCP server added on the other device', async () => {

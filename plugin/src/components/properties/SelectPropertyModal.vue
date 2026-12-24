@@ -161,7 +161,7 @@ import IconPicker from '../obsidian/IconPicker.vue'
 import ConfirmModal from '../obsidian/ConfirmModal.vue'
 import SelectMark from './SelectMark.vue'
 import type { KitColor } from '@/constants/colors'
-import type { SelectOption, SelectProperty } from '@/properties/select'
+import { mergeSelectEdit, type SelectOption, type SelectProperty } from '@/properties/select'
 
 /**
  * One select property: its name, whether several options may be picked, and its options, each
@@ -170,9 +170,14 @@ import type { SelectOption, SelectProperty } from '@/properties/select'
  *
  * Renaming an option rewrites no note by itself: the notes still holding the old name are
  * counted under it, with a link to rename them too.
+ *
+ * `property` follows the settings while the window is open, and Done puts only what was changed
+ * here into it, so that what another device changed meanwhile stays.
  */
 const props = defineProps<{
   property: SelectProperty
+  /** The property was taken off the list while its window is open. */
+  gone?: boolean
   /** The other select properties' names, which this one may not take. */
   taken: string[]
   /** How many notes hold `value` under this property's name as it was opened. */
@@ -187,11 +192,15 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const draft = reactive<SelectProperty>({
-  key: props.property.key,
-  multiple: props.property.multiple,
-  options: props.property.options.map((o) => ({ ...o })),
+const copyOf = (p: SelectProperty): SelectProperty => ({
+  key: p.key,
+  multiple: p.multiple,
+  options: p.options.map((o) => ({ ...o })),
 })
+const draft = reactive<SelectProperty>(copyOf(props.property))
+/** The property as the window opened, and for each option of the draft the one it came from. */
+const base = copyOf(props.property)
+const was: (SelectOption | undefined)[] = [...base.options]
 /** Each option's name when the window opened, to tell a rename from a new option. */
 const originals = ref<(string | undefined)[]>(props.property.options.map((o) => o.value))
 let nextId = 0
@@ -219,14 +228,20 @@ const optionError = (idx: number) => {
 
 /** Notes still holding the name this option had before it was renamed here. */
 const stale = (idx: number) => {
-  const was = originals.value[idx]
+  const from = originals.value[idx]
   const now = draft.options[idx].value
-  return was && !nameError.value && !optionError(idx) && !same(was, now) ? props.uses(was) : 0
+  return from && !nameError.value && !optionError(idx) && !same(from, now) ? props.uses(from) : 0
 }
 const rename = (idx: number) => {
-  const was = originals.value[idx]
-  if (!was || !stale(idx)) return
-  emit('rename', was, draft.options[idx].value.trim())
+  const from = originals.value[idx]
+  if (!from || !stale(idx)) return
+  const to = draft.options[idx].value.trim()
+  // The list takes the new name now, so that is what the option goes on from. One the list no
+  // longer has stays a change made here.
+  const option = was[idx]
+  if (option?.value === from && props.property.options.some((o) => o.value === from))
+    option.value = to
+  emit('rename', from, to)
 }
 
 const change = (patch: Partial<SelectProperty>) => Object.assign(draft, patch)
@@ -236,18 +251,20 @@ const setOption = (idx: number, patch: Partial<SelectOption>) =>
 const addOption = () => {
   draft.options.push({ value: '' })
   originals.value.push(undefined)
+  was.push(undefined)
   ids.value.push(nextId++)
   open.value = draft.options.length - 1
 }
 
 const askRemove = (idx: number) => {
-  const was = originals.value[idx]
-  if (was && props.uses(was)) removing.value = idx
+  const from = originals.value[idx]
+  if (from && props.uses(from)) removing.value = idx
   else removeOption(idx)
 }
 const removeOption = (idx: number) => {
   draft.options.splice(idx, 1)
   originals.value.splice(idx, 1)
+  was.splice(idx, 1)
   ids.value.splice(idx, 1)
   open.value = null
   removing.value = null
@@ -256,7 +273,7 @@ const removeOption = (idx: number) => {
 const dragOver = (idx: number) => {
   const from = dragged.value
   if (from === null || from === idx) return
-  for (const list of [draft.options, originals.value, ids.value] as unknown[][]) {
+  for (const list of [draft.options, originals.value, was, ids.value] as unknown[][]) {
     const [moved] = list.splice(from, 1)
     list.splice(idx, 0, moved)
   }
@@ -270,11 +287,10 @@ const chooseIcon = (icon: string) => {
 }
 
 const done = () => {
-  emit('save', {
-    key: draft.key.trim(),
-    multiple: draft.multiple,
-    options: draft.options.map((o) => ({ ...o, value: o.value.trim() })),
-  })
+  // A property removed on another device comes back only if something was changed here.
+  const merged = mergeSelectEdit(base, draft, was, props.gone ? base : props.property)
+  const untouched = mergeSelectEdit(base, base, base.options, base)
+  if (!props.gone || JSON.stringify(merged) !== JSON.stringify(untouched)) emit('save', merged)
   emit('close')
 }
 </script>

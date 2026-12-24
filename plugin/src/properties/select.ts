@@ -112,6 +112,86 @@ export function offer(property: SelectProperty, current: unknown, query: string)
   )
 }
 
+/**
+ * A property as it is now, with only what the person changed in its window put into it: another
+ * device may have changed the rest since the window opened.
+ *
+ * `base` is the property as it opened and `draft` as the person left it; `was` holds, for each
+ * option of the draft, the one of `base` it came from, or nothing for a new one. An option changed
+ * here stays though it was removed there, and one removed here goes; of two options that end up
+ * with one name, one is left. The order is the one dragged here, else the current one.
+ */
+export function mergeSelectEdit(
+  base: SelectProperty,
+  draft: SelectProperty,
+  was: readonly (SelectOption | undefined)[],
+  current: SelectProperty
+): SelectProperty {
+  const renamed = (now: string, before: string) => now.trim() !== before.trim()
+  const removed = base.options.filter((o) => !was.includes(o))
+  const theirs = current.options.filter((o) => !removed.some((r) => same(r.value, o.value)))
+
+  /** Each option of the draft that stays, with the current one it is. */
+  const mine: { now: SelectOption; before?: SelectOption; at?: SelectOption }[] = []
+  draft.options.forEach((now, i) => {
+    const before = was[i]
+    const at = before && theirs.find((o) => same(o.value, before.value))
+    const touched =
+      !before || renamed(now.value, before.value) || DETAILS.some((k) => now[k] !== before[k])
+    if (at || touched) mine.push({ now, before, at })
+  })
+  // The same name given on both sides is one option.
+  const free = (name: string) =>
+    theirs.find((o) => same(o.value, name) && !mine.some((m) => m.at === o))
+  for (const m of mine) m.at ??= free(m.now.value)
+  const twice = mine.map((m) => free(m.now.value))
+
+  const result = new Map(mine.map((m) => [m, mergeOption(m.now, m.before, m.at)]))
+  const ours = [...result.values()]
+  const arrived = theirs
+    .filter((o) => !twice.includes(o))
+    .map((o) => {
+      const m = mine.find((one) => one.at === o)
+      return (m && result.get(m)) ?? { ...o }
+    })
+
+  const places = was.filter((o) => !!o).map((o) => base.options.indexOf(o))
+  const dragged = places.some((place, i) => i > 0 && place < places[i - 1])
+  const [order, others] = dragged ? [ours, arrived] : [arrived, ours]
+  const options = [...order]
+  // What the other side has besides goes after the option it follows there.
+  others.forEach((o, i) => {
+    if (!options.includes(o)) options.splice(i ? options.indexOf(others[i - 1]) + 1 : 0, 0, o)
+  })
+
+  return {
+    key: renamed(draft.key, base.key) ? draft.key.trim() : current.key,
+    multiple: draft.multiple === base.multiple ? current.multiple : draft.multiple,
+    options,
+  }
+}
+
+const DETAILS = ['icon', 'color', 'description'] as const
+
+/** The current option `at` with what was changed from `before` to `now`; `now` where it is new. */
+function mergeOption(now: SelectOption, before?: SelectOption, at?: SelectOption): SelectOption {
+  const kept = at && before && now.value.trim() === before.value.trim()
+  const of = <K extends (typeof DETAILS)[number]>(k: K): SelectOption[K] => {
+    if (!at) return now[k]
+    if (!before) return now[k] ?? at[k]
+    return now[k] === before[k] ? at[k] : now[k]
+  }
+  const icon = of('icon')
+  const color = of('color')
+  const description = of('description')
+  return {
+    value: kept ? at.value : now.value.trim(),
+    ...(icon ? { icon } : {}),
+    ...(color ? { color } : {}),
+    ...(description ? { description } : {}),
+  }
+}
+
 /** Frontmatter as a vault holds it: the notes' properties, one object per note. */
 export type FrontmatterSource = () => Iterable<Record<string, unknown> | undefined>
 

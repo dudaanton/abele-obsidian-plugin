@@ -90,3 +90,41 @@ it('saves an option renamed in notes at once, so closing without Done keeps the 
     [[{ ...property, options: [{ value: 'Complete' }, { value: 'Waiting' }] }]],
   ])
 })
+it('goes on from the name renamed in notes when the window is done', async () => {
+  view = mount(SelectPropertiesSettings, {
+    props: {
+      modelValue: [property],
+      uses: (_key: string, value: string) => (value === 'Ready' ? 3 : 0),
+      initialEdit: { property: 0, option: 0 },
+      'onUpdate:modelValue': (list: SelectProperty[]) => view.setProps({ modelValue: list }),
+    },
+    global: { stubs: { Modal: modal } },
+  })
+  const window = view.findComponent(SelectPropertyModal)
+  await window.findAllComponents(Input)[1].vm.$emit('update:model-value', 'Complete')
+  await view.get('.abele-select-property__stale a').trigger('click')
+  await window.findAllComponents(Input)[2].vm.$emit('update:model-value', 'All done')
+  await window
+    .findAllComponents(Button)
+    .find((b) => b.props('accent'))!
+    .trigger('click')
+  expect(view.props('modelValue')).toEqual([
+    {
+      ...property,
+      options: [{ value: 'Complete', description: 'All done' }, { value: 'Waiting' }],
+    },
+  ])
+})
+it('keeps an option renamed in notes that another device removed meanwhile', async () => {
+  edit()
+  await view.setProps({ property: { ...property, options: [{ value: 'Waiting' }] } })
+  await view.findAllComponents(Input)[1].vm.$emit('update:model-value', 'Complete')
+  await view.get('.abele-select-property__stale a').trigger('click')
+  await view
+    .findAllComponents(Button)
+    .find((b) => b.props('accent'))!
+    .trigger('click')
+  expect(view.emitted('save')?.[0]).toEqual([
+    { ...property, options: [{ value: 'Complete' }, { value: 'Waiting' }] },
+  ])
+})

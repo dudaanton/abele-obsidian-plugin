@@ -40,6 +40,7 @@
     <SelectPropertyModal
       v-if="editing !== null"
       :property="edited ?? { key: '', multiple: false, options: [] }"
+      :gone="!!editing && !edited"
       :taken="list.filter((p) => p !== edited).map((p) => p.key)"
       :uses="(value: string) => uses(editing ?? '', value)"
       :open-at="openAt"
