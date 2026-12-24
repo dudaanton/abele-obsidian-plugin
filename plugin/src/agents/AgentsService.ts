@@ -45,6 +45,18 @@ type CheckedRevision = {
   reasons: string
   discussion: boolean
 }
+/** The checked chats, counting changes: writing them out grows with the whole chat history. */
+class CheckedRevisions extends Map<string, CheckedRevision> {
+  changes = 0
+  override set(path: string, revision: CheckedRevision): this {
+    this.changes++
+    return super.set(path, revision)
+  }
+  override delete(path: string): boolean {
+    this.changes++
+    return super.delete(path)
+  }
+}
 const indexReasons = (reasons: AttentionReason[]) =>
   reasons.map(({ kind, id, at, target, expires }) => ({ kind, id, at, target, expires }))
 
@@ -100,6 +112,7 @@ export class AgentsService {
   private applyingDisk = false
   private savedIndex = ''
   private savedRevisions = ''
+  private savedChanges = -1
   private readonly live = new Map<ChatSession, WatchStopHandle>()
   private delegationNodes: NodeAttentionTarget[] = []
   private readonly nodeDelegations = new Map<string, Record<string, DelegationCard[]>>()
@@ -113,7 +126,7 @@ export class AgentsService {
   private disposed = false
   private refreshing?: Promise<void>
   private readonly reader = new AttentionReader()
-  private readonly checked = new Map<string, CheckedRevision>()
+  private readonly checked = new CheckedRevisions()
   private readonly pending = new Map<string, { file: TFile; after: number }>()
   private changeTimer?: number
   private draining = false
@@ -521,11 +534,15 @@ export class AgentsService {
         }
         // Keep revision hints separate from the evidence ledger, including chats with no work.
         // No title, quote, tool arguments, error text or transcript is stored here.
-        const revisions = [...this.checked]
-        const encodedRevisions = JSON.stringify(revisions)
-        if (encodedRevisions !== this.savedRevisions) {
-          GlobalStore.getInstance().app.saveLocalStorage(REVISIONS_KEY, revisions)
-          this.savedRevisions = encodedRevisions
+        const changes = this.checked.changes
+        if (changes !== this.savedChanges) {
+          const revisions = [...this.checked]
+          const encodedRevisions = JSON.stringify(revisions)
+          if (encodedRevisions !== this.savedRevisions) {
+            GlobalStore.getInstance().app.saveLocalStorage(REVISIONS_KEY, revisions)
+            this.savedRevisions = encodedRevisions
+          }
+          this.savedChanges = changes
         }
       } catch {
         this.localIncomplete.value = true
