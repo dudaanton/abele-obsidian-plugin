@@ -61,6 +61,7 @@ import { tokenOffloadConnection } from './tokenOffloadConnection'
 import { absentOriginals } from './external/absentOriginals'
 import { OnlyOnServer, offloadedFiles } from './external/onlyOnServer'
 import { SERVER_DELETE, type ServerDeletion } from './serverDeletion'
+import { FENCES_RELEASED } from './deletionFences'
 import { tokenExternalBinding } from './tokenExternalBinding'
 import { TokenSettingsPort } from './tokenSettingsPort'
 import { TokenAttachmentHost } from './tokenAttachmentHost'
@@ -659,6 +660,7 @@ export class TokenEngines {
       .then(async () => {
         if (this.closed) return
         if (await this.ui.itemSets.refreshAll((id) => this.live.has(id))) this.start()
+        await this.ui.settleLateDeletions()
       })
       .catch((error) => console.debug('[Abele Sync items]', error))
     this.refreshDestinations()
@@ -1453,6 +1455,7 @@ export class TokenEngines {
               : null
             const selection = deviceScopeMatcher(items, (item) => index?.members(item.path) ?? [])
             const ignored = ignoreFor(this.app.vault.configDir, text)
+            const released = this.ui.registry.storage(record.id).loadLocalStorage(FENCES_RELEASED)
             return {
               localCandidates:
                 record.scope.kind === 'group'
@@ -1473,7 +1476,10 @@ export class TokenEngines {
                   : record.scope.kind === 'file'
                     ? [discoveryScope.path]
                     : undefined,
-              key: (await scopeKey(selective, text)) + (items ? ':' + JSON.stringify(items) : ''),
+              key:
+                (await scopeKey(selective, text)) +
+                (items ? ':' + JSON.stringify(items) : '') +
+                (released ? ':released:' + JSON.stringify(released) : ''),
               ignore: { ignores: (path) => selection.ignores(path) || ignored.ignores(path) },
             }
           },
@@ -1876,6 +1882,7 @@ export class TokenEngines {
     if (this.closed) return
     const record = this.ui.registry.records().find((one) => one.id === id)
     if (!record) return
+    if (report) void this.ui.settleLateDeletions()
     if (report)
       void this.ui.itemSets
         .refreshAll((id) => this.live.has(id))

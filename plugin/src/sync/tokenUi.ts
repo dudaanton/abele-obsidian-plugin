@@ -17,7 +17,10 @@ import {
   mayHaveBeenSent,
   savedDeletion,
   type ServerDeletion,
+  declined,
+  type DeletionEnding,
 } from './serverDeletion'
+import { DeletionFences, LOCAL_ONLY_PENDING } from './deletionFences'
 import { t } from '@/i18n'
 import { englishSyncText, type SyncText } from './presentation'
 import { MobileWholeReadLimitError } from './mobileWholeRead'
@@ -466,7 +469,10 @@ export class TokenUi {
   stopRuntime: (id: string, leaving?: boolean) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
   }
-  /** Attempts of this session that are still fencing local copies. */
+  private readonly fences: DeletionFences
+  /** How long after it was sent a request without an answer may still be applied. */
+  deletionArrivalLimitMs = 600000
+  /** Attempts of this session that are still under way. */
   private readonly protecting = new Set<string>()
   private readonly deletionStops = new Map<string, Promise<void>>()
   private readonly deletionGuards = new Map<string, Promise<void>>()
@@ -566,6 +572,7 @@ export class TokenUi {
   ) {
     // Vue must observe the exposed refs, never proxy IndexedDB/state/runtime host objects.
     markRaw(this)
+    this.fences = new DeletionFences(this.registry)
     this.itemSets = new TokenItemSets(this, this.secrets, this.transport)
     this.deviceScopes = new DeviceScopedConnections(this, this.secrets, this.transport)
     this.registry.finishForgotten(this.secrets)
@@ -1284,8 +1291,11 @@ export class TokenUi {
     excluded: string[] = [],
     /** What the server says the deletion takes, or the folders it takes of what this connection
      * reaches. Asked again whenever it matters: another device may change it at any time. */
-    affected?: string[] | (() => Promise<ServerFile[]>)
-  ): Promise<(completed: boolean) => Promise<void>> {
+    affected?: string[] | (() => Promise<ServerFile[]>),
+    /** The deletion this is for, and whether its request may have been sent before. */
+    key: string = crypto.randomUUID(),
+    sent = false
+  ): Promise<(ending: DeletionEnding | boolean) => Promise<void>> {
     const issuer = this.registry.records().find((one) => one.id === id)
     if (!issuer) throw new Error('Connection is unavailable')
     const records = this.registry.records().filter(
@@ -1297,6 +1307,7 @@ export class TokenUi {
         !one.state['abele-sync-token-state:scope-deleted']
     )
     if (!records.length) return async () => {}
+    const ids = records.map((one) => one.id)
     const identities = new Map(
       records.map((record) => [
         record.id,
@@ -1326,10 +1337,6 @@ export class TokenUi {
         throw new Error('Connection changed during deletion')
     }
     const slot = SERVER_DELETE
-    const heldSlot = 'abele-sync-token-state:local-only'
-    const pendingSlot = 'abele-sync-token-state:local-only-pending'
-    const inventories = new Map<string, string[]>()
-    const previousHolds = new Map<string, string[]>()
     let lost = new Map<string, string>(),
       lostPaths = new Set<string>()
     /** Files are known by their server identity: another connection may still hold one under a
@@ -1371,16 +1378,21 @@ export class TokenUi {
       await this.bringBack(owner, files)
     }
     for (const record of records) assertCurrent(record.id)
-    const attempt = crypto.randomUUID()
-    this.protecting.add(attempt)
+    const outer = this.protecting.has(key)
+    this.protecting.add(key)
     try {
       for (const record of records) {
-        const storage = this.registry.storage(record.id)
-        const previous = storage.loadLocalStorage(slot) as { itemDeletion?: boolean } | null
-        if (previous && !previous.itemDeletion)
+        const previous = savedDeletion(this.registry.storage(record.id))
+        if (
+          previous &&
+          (!previous.itemDeletion || (previous.key !== key && this.protecting.has(previous.key)))
+        )
           throw new Error('An earlier server deletion is unresolved')
-        storage.saveLocalStorage(slot, { key: attempt, itemDeletion: true })
-        if (!(storage.loadLocalStorage(slot) as { itemDeletion?: boolean })?.itemDeletion)
+      }
+      for (const record of records) {
+        const storage = this.registry.storage(record.id)
+        storage.saveLocalStorage(slot, { key, itemDeletion: true })
+        if (!savedDeletion(storage)?.itemDeletion)
           throw new Error('Could not retain local-copy protection')
       }
       for (const record of records) {
@@ -1391,23 +1403,31 @@ export class TokenUi {
         )
         assertCurrent(record.id)
         await readLost()
-        const storage = this.registry.storage(record.id)
-        const candidates = (await inventory(record.id)).map((one) => one.path)
+        const candidates = await inventory(record.id)
         // The server manifest includes payloads a partial download never installed.
         // Only copies observed after the writer drain become new kept-copy obligations.
         // Earlier pending obligations remain fenced independently below.
-        const paths = await this.existingLocalCopies(record.id, candidates)
+        const paths = new Set(
+          await this.existingLocalCopies(
+            record.id,
+            candidates.map((one) => one.path)
+          )
+        )
         assertCurrent(record.id)
-        const pending = (storage.loadLocalStorage(pendingSlot) ?? []) as string[]
-        inventories.set(record.id, [...new Set([...pending, ...paths])])
-        const previous = (storage.loadLocalStorage(heldSlot) ?? []) as string[]
-        previousHolds.set(record.id, previous)
-        const held = inventories.get(record.id) ?? []
-        await this.fencePublicationJournal(record.id, held)
+        const pending = (this.registry.storage(record.id).loadLocalStorage(LOCAL_ONLY_PENDING) ??
+          []) as string[]
+        await this.fencePublicationJournal(record.id, [...new Set([...pending, ...paths])])
         assertCurrent(record.id)
-        storage.saveLocalStorage(pendingSlot, held)
-        if (JSON.stringify(storage.loadLocalStorage(pendingSlot)) !== JSON.stringify(held))
-          throw new Error('Could not retain local-only paths')
+        this.fences.put(
+          record.id,
+          key,
+          Object.fromEntries(
+            candidates.flatMap((one) =>
+              paths.has(one.path) ? [[one.path, one.file_id ?? '']] : []
+            )
+          ),
+          sent ? Date.now() : undefined
+        )
       }
       this.localOnlyChanged()
       // Nothing on this device can offload any more, but another device may just have moved a
@@ -1422,57 +1442,85 @@ export class TokenUi {
       // Once every path fence is durable, restart is safe even if the HTTP result is lost.
       for (const record of records) this.registry.storage(record.id).saveLocalStorage(slot, null)
     } catch (error) {
-      await this.abandonProtection(
-        records.map((one) => one.id),
-        attempt
-      )
+      await this.settleDeletion(key, sent ? 'unknown' : 'abandoned', ids)
       throw error
     } finally {
-      this.protecting.delete(attempt)
+      if (!outer) this.protecting.delete(key)
     }
-    return async (completed) => {
-      let failure: unknown
-      for (const record of records) {
-        if (!this.registry.records().some((one) => one.id === record.id)) continue
-        assertCurrent(record.id)
-        const storage = this.registry.storage(record.id)
-        // An uncertain request keeps every candidate fenced. A successful response lets
-        // the authoritative manifest release only paths that are still on the server.
+    return (ending) =>
+      this.settleDeletion(
+        key,
+        typeof ending === 'string' ? ending : ending ? 'confirmed' : 'unknown',
+        ids,
+        assertCurrent
+      )
+  }
+  /** The server is about to be asked for this deletion. */
+  sendingDeletion(key: string): void {
+    this.fences.sending(key)
+  }
+  /** The only place that ends a deletion for what was saved and stopped for it; the table at
+   * `DeletionEnding` says how. Interrupted at any point, the next start finishes it. */
+  private async settleDeletion(
+    key: string,
+    ending: DeletionEnding,
+    ids: string[],
+    assertCurrent?: (id: string) => void
+  ): Promise<void> {
+    const present = () => ids.filter((id) => this.registry.records().some((one) => one.id === id))
+    const nothingDone = ending === 'refused' || ending === 'abandoned'
+    let failure: unknown
+    if (nothingDone) this.fences.withdraw(key)
+    if (ending === 'confirmed')
+      for (const id of present()) {
+        assertCurrent?.(id)
         try {
-          if (completed) {
-            const listed = await this.serverInventory(record.id, ['scope_deleted'])
-            const remaining = new Set(listed.map((one) => one.path))
-            assertCurrent(record.id)
-            const held = [
-              ...new Set([
-                ...(previousHolds.get(record.id) ?? []),
-                ...(inventories.get(record.id) ?? []).filter((path) => !remaining.has(path)),
-              ]),
-            ]
-            storage.saveLocalStorage(heldSlot, held)
-            if (JSON.stringify(storage.loadLocalStorage(heldSlot)) !== JSON.stringify(held))
-              throw new Error('Could not retain local-only paths')
-            storage.saveLocalStorage(pendingSlot, null)
-          }
+          const listed = await this.serverInventory(id, ['scope_deleted'])
+          assertCurrent?.(id)
+          this.fences.settle(id, listed, (one) => one.key !== key && this.unresolved(one))
         } catch (error) {
-          console.debug(
-            '[Abele Sync] Keeping pending local-only paths after deletion',
-            record.id,
-            error
-          )
+          console.debug('[Abele Sync] Keeping pending local-only paths after deletion', id, error)
           // Its key ended with the deletion. The copies stay fenced, and nothing has failed.
           if (!ACCESS_OVER.includes((error as { code?: string })?.code ?? '')) failure ??= error
         }
-        storage.saveLocalStorage(slot, null)
-        await this.disconnectRuntime(record.id)
-        this.deletionStops.delete(record.id)
-        this.registry.setStatus(record.id, 'idle')
-        this.publish(record.id, { error: undefined })
+      }
+    const restart = async () => {
+      for (const id of present()) {
+        const mark = savedDeletion(this.registry.storage(id))
+        // Its own attempt holds it, or one that another deletion has put up meanwhile.
+        if (mark && (mark.key !== key || (!nothingDone && !mark.itemDeletion))) continue
+        this.clearAttempt(id)
+        // A writer that is still draining finishes before its successor may start.
+        await this.disconnectRuntime(id)
+        this.deletionStops.delete(id)
       }
       this.localOnlyChanged()
       await this.connectionsChanged()
-      if (failure) throw failure
     }
+    if (nothingDone)
+      await this.waitForDeletion(restart(), 'stop').catch((error: unknown) =>
+        console.debug('[Abele Sync] Connections resume after an abandoned deletion later', error)
+      )
+    else await restart()
+    if (failure) throw failure
+  }
+  private clearAttempt(id: string): void {
+    this.registry.storage(id).saveLocalStorage(SERVER_DELETE, null)
+    if (this.registry.records().find((one) => one.id === id)?.status !== 'needs-token')
+      this.registry.setStatus(id, 'idle')
+    this.publish(id, { error: undefined })
+  }
+  /** A deletion whose end is still open here: it is under way, its connection waits for an
+   * answer, or a request sent just now may yet reach the server. */
+  private unresolved(fence: { key: string; sent?: number }): boolean {
+    return (
+      this.protecting.has(fence.key) ||
+      (fence.sent ?? 0) > Date.now() - this.deletionArrivalLimitMs ||
+      this.registry.records().some((one) => {
+        const attempt = one.state[SERVER_DELETE] as ServerDeletion | undefined
+        return attempt?.key === fence.key && !attempt.itemDeletion
+      })
+    )
   }
   /** Everything the keys behind a connection reach, each of its items included. */
   async reachable(id: string): Promise<ServerFile[]> {
@@ -1504,54 +1552,66 @@ export class TokenUi {
     } while (next !== null)
     return items
   }
-  /** Nothing was sent, so every connection goes on. Paths already fenced as local-only stay
-   * fenced: a copy held for too long is safe, one published by mistake is not. */
-  private async abandonProtection(ids: string[], attempt: string): Promise<void> {
-    const marked = ids.filter((id) => this.clearProtection(id, (key) => key === attempt))
-    const restore = (async () => {
-      for (const id of marked) {
-        // A writer that is still draining finishes before its successor may start.
-        await this.disconnectRuntime(id)
-        this.deletionStops.delete(id)
-      }
-      await this.connectionsChanged()
-    })()
-    await this.waitForDeletion(restore, 'stop').catch((error: unknown) =>
-      console.debug('[Abele Sync] Connections resume after an abandoned deletion later', error)
-    )
-  }
-  private clearProtection(id: string, abandoned: (key?: string) => boolean): boolean {
-    if (!this.registry.records().some((one) => one.id === id)) return false
-    const storage = this.registry.storage(id)
-    const mark = savedDeletion(storage)
-    if (!mark || mayHaveBeenSent(mark) || !abandoned(mark.key)) return false
-    storage.saveLocalStorage(SERVER_DELETE, null)
-    if (this.registry.records().find((one) => one.id === id)?.status !== 'needs-token')
-      this.registry.setStatus(id, 'idle')
-    this.publish(id, { error: undefined })
-    return true
-  }
   /** An attempt that sent nothing and outlived the session or the call that made it belongs to
    * a deletion that never happened, and must not keep sync stopped. */
   clearInterruptedProtection(): void {
-    for (const { id } of this.registry.records())
-      this.clearProtection(id, (key) => !key || !this.protecting.has(key))
+    const live = (key?: string) => !!key && this.protecting.has(key)
+    const attempts = this.registry
+      .records()
+      .flatMap(({ id }) => ({ id, attempt: savedDeletion(this.registry.storage(id)) }))
+      .filter(({ attempt }) => attempt && !mayHaveBeenSent(attempt) && !live(attempt.key))
+    const unsent = attempts.flatMap(({ attempt }) => (attempt.itemDeletion ? [] : [attempt.key]))
+    const over = [...new Set([...this.fences.unsent(), ...unsent])].filter((key) => !live(key))
+    for (const key of over) this.fences.withdraw(key)
+    for (const { id } of attempts) this.clearAttempt(id)
+    if (over.length) this.localOnlyChanged()
+  }
+  /** Copies fenced for a deletion that nobody will hear about any more: an answer was lost, or
+   * the app was closed before it could act on one. The server's own list says what happened. */
+  settleLateDeletions(): Promise<void> {
+    return (this.settlingLate ??= this.settleLate().finally(() => {
+      this.settlingLate = undefined
+    }))
+  }
+  private settlingLate?: Promise<void>
+  private async settleLate(): Promise<void> {
+    const keep = (one: { key: string; sent?: number }) => this.unresolved(one)
+    const known = new Set(this.fences.keys())
+    // An unanswered attempt of an earlier version may be what fenced copies without a name.
+    const nameless = this.registry.records().some((one) => {
+      const attempt = one.state[SERVER_DELETE] as ServerDeletion | undefined
+      return !!attempt && !attempt.itemDeletion && !known.has(attempt.key)
+    })
+    for (const { id, ledgerId, paused, state } of this.registry.records()) {
+      if (paused || state[SERVER_DELETE] || !this.runtimes.has(id)) continue
+      if (!this.fences.late(id, keep) || (nameless && this.fences.nameless(id))) continue
+      try {
+        const listed = await this.serverInventory(id)
+        const now = this.registry.records().find((one) => one.id === id)
+        if (now?.ledgerId !== ledgerId || now.state[SERVER_DELETE]) continue
+        this.fences.settle(id, listed, keep)
+        this.localOnlyChanged()
+        await this.runtimes.get(id)?.sync()
+      } catch (error) {
+        console.debug('[Abele Sync] Fenced copies are settled later', id, error)
+      }
+    }
   }
   /** An earlier version saved this attempt, and it is now known that it sent nothing. */
   dropUnsentDeletion(id: string): void {
     const storage = this.registry.storage(id)
     const attempt = savedDeletion(storage)
     if (!attempt) return
-    storage.saveLocalStorage(SERVER_DELETE, { ...attempt, phase: 'preparing' })
-    this.clearProtection(id, () => true)
+    this.fences.withdraw(attempt.key)
+    this.clearAttempt(id)
   }
   /** The person moved on from a deletion that is still being prepared: the connection goes on. */
   private async cancelServerDeletion(id: string): Promise<void> {
     if (this.deletions.has(id) || !this.registry.records().some((one) => one.id === id)) return
     const attempt = savedDeletion(this.registry.storage(id))
     if (!attempt || attempt.itemDeletion || mayHaveBeenSent(attempt)) return
-    await this.abandonProtection([id], attempt.key)
     this.protecting.delete(attempt.key)
+    await this.settleDeletion(attempt.key, 'abandoned', [id])
   }
   private async performServerDeletion(
     id: string,
@@ -1601,6 +1661,7 @@ export class TokenUi {
     assertCurrent()
     const client = this.client(id)
     let sent = !!resuming
+    let ending: DeletionEnding = sent ? 'unknown' : 'abandoned'
     this.protecting.add(attempt.key)
     storage.saveLocalStorage(SERVER_DELETE, attempt)
     this.registry.setStatus(id, 'error')
@@ -1634,32 +1695,40 @@ export class TokenUi {
         // Deleting a scope ends its key in the same step. A key that is over after a request was
         // sent therefore leaves nothing to take, and the receipt is all that is missing.
         async () =>
-          attempt.result ? [] : this.serverInventory(id, sent ? ACCESS_OVER : ['scope_deleted'])
+          attempt.result ? [] : this.serverInventory(id, sent ? ACCESS_OVER : ['scope_deleted']),
+        attempt.key,
+        sent
       )
-      let completed = false
+      ending = attempt.result ? 'confirmed' : sent ? 'unknown' : 'abandoned'
       try {
         assertCurrent()
         if (!attempt.result) {
+          this.sendingDeletion(attempt.key)
           attempt.phase = 'sent'
           storage.saveLocalStorage(SERVER_DELETE, attempt)
           await this.registry.flush()
           assertCurrent()
           const first = !sent
           sent = true
+          ending = 'unknown'
           requesting(true)
           attempt.result = await client
             .deleteScope(attempt.key, this.registry.records().find((one) => one.id === id)?.tokenId)
             .catch((error: unknown) => {
-              const { code, status = 0 } = error as { code?: string; status?: number }
               // Someone else deleted the same scope, so there is no receipt and nothing left.
-              if (code === 'scope_deleted') return { deleted: true }
+              if ((error as { code?: string }).code === 'scope_deleted') return { deleted: true }
               // The server read this very request and declined it.
-              if (first && [400, 403, 404, 405].includes(status)) {
+              if (first && declined(error)) {
                 sent = false
+                ending = 'refused'
                 requesting(false)
+                // Whatever is interrupted from here on, nobody has to ask the server again.
+                attempt.phase = 'preparing'
+                storage.saveLocalStorage(SERVER_DELETE, attempt)
               }
               throw error
             })
+          ending = 'confirmed'
           assertCurrent()
           storage.saveLocalStorage(SERVER_DELETE, attempt)
         }
@@ -1670,20 +1739,16 @@ export class TokenUi {
           .finally(() => this.deletionDisconnects.delete(id))
         this.deletionDisconnects.set(id, finishing)
         await this.waitForDeletion(finishing, 'disconnect')
-        completed = true
       } finally {
-        await resumeOthers(completed)
+        await resumeOthers(ending)
       }
     } catch (error) {
       // A step that is only slow goes on by itself, and trying again joins it. After anything
       // else nothing was sent and nothing is under way, so the connection simply goes on.
       if (!sent && !(error instanceof ServerDeleteWait)) {
-        if (savedDeletion(storage)) {
-          storage.saveLocalStorage(SERVER_DELETE, { ...attempt, phase: 'preparing' })
-          await this.abandonProtection([id], attempt.key)
-        }
         this.protecting.delete(attempt.key)
-      }
+        await this.settleDeletion(attempt.key, ending, [id])
+      } else if (sent) this.protecting.delete(attempt.key)
       throw error
     }
     this.protecting.delete(attempt.key)
@@ -1908,6 +1973,12 @@ export class TokenUi {
   }
   async disconnect(id: string): Promise<void> {
     await this.cancelServerDeletion(id)
+    const attempt = this.registry.records().find((one) => one.id === id)?.state[SERVER_DELETE]
+    await this.leave(id)
+    // Nobody is left to ask how that deletion ended, so the server's own list has to tell.
+    if (attempt) void this.settleLateDeletions()
+  }
+  private async leave(id: string): Promise<void> {
     await this.deviceScopes.remove(id)
     const set = this.itemSets.store.get(id)
     if (set) {

@@ -15,6 +15,7 @@ import {
   type StoredSetItem,
 } from './connectionSets'
 import { V2Client, decodeAccessToken, type ScopeItem } from './v2/client'
+import { declined, type DeletionEnding } from './serverDeletion'
 import { connectionError, withinServerRoot, type ServerFile, type TokenUi } from './tokenUi'
 import type { DeviceTokenSecrets, TokenConnectionRecord } from './tokenConnectionRegistry'
 import {
@@ -1090,23 +1091,42 @@ export class TokenItemSets implements ShareSetSource {
         ),
       ]
     }
-    const resume = await this.ui.protectLocalFilesForItemDeletion(issued.connectionId, [], affected)
-    let completed = false
+    const attempt = crypto.randomUUID()
+    const resume = await this.ui.protectLocalFilesForItemDeletion(
+      issued.connectionId,
+      [],
+      affected,
+      attempt
+    )
+    let ending: DeletionEnding = items.length ? 'abandoned' : 'confirmed'
     try {
       const local = this.ui.registry.localStorage
       for (const item of items) {
         const key = 'abele-sync-item-delete:' + shareId + ':' + item.id
         const saved = local.loadLocalStorage(key)
         const requestId = typeof saved === 'string' ? saved : crypto.randomUUID()
+        this.ui.sendingDeletion(attempt)
         local.saveLocalStorage(key, requestId)
         if (local.loadLocalStorage(key) !== requestId)
           throw new Error('Could not retain deletion retry identity')
-        await client.itemClient().deleteItem(item.id, requestId)
+        const before = ending
+        ending = 'unknown'
+        try {
+          await client.itemClient().deleteItem(item.id, requestId)
+        } catch (error) {
+          // A request saved earlier may have been applied, whatever the server says to this one.
+          if (typeof saved !== 'string' && declined(error)) {
+            // With another item already gone, the server's list says which files are left.
+            ending = before === 'confirmed' ? 'confirmed' : 'refused'
+            local.saveLocalStorage(key, null)
+          }
+          throw error
+        }
+        ending = 'confirmed'
       }
       if (itemId === null) await client.revoke(shareId)
-      completed = true
     } finally {
-      await resume(completed)
+      await resume(ending)
     }
   }
 }

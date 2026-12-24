@@ -5,10 +5,28 @@ import { offloadConnections } from '../helpers/offloadConnections'
 const files = [
   { path: 'Media/sample.bin', content: 'sample attachment bytes' },
   { path: 'Shared/other.bin', content: 'other sample bytes' },
+  { path: 'Notes/plain.txt', content: 'ordinary note' },
 ]
 type Connections = Awaited<ReturnType<typeof offloadConnections>>
 const on = (server: { items: Map<string, { path: string }> }) =>
   [...server.items.values()].map((one) => one.path).sort()
+const refused = (route: string) =>
+  route.endsWith('/delete')
+    ? Response.json({ error: { code: 'forbidden' } }, { status: 403 })
+    : null
+const lost = (route: string) =>
+  route.endsWith('/delete') ? new Response(null, { status: 502 }) : null
+/** An ordinary edit on this device reaches the server. */
+async function edits(s: Connections, id: string, path: string, content: string) {
+  const [server] = s.servers.values()
+  await s.running(id)
+  await s.app.vault.adapter.write(path, content)
+  await vi.waitFor(async () => {
+    await s.ui.sync(id)
+    const item = [...server.items.values()].find((one) => one.path === path)
+    expect(item && new TextDecoder().decode(server.bytes.get(item.sha))).toBe(content)
+  })
+}
 async function deleteItem(
   s: Connections,
   issuer: string,
@@ -47,4 +65,61 @@ describe('a file offloaded through one connection and moved out of its folder si
       }
     }
   )
+})
+
+describe('files a deletion does not take', () => {
+  it('go on syncing after the server declined it', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/'),
+        media = await s.add('media', 'Media', vault.server)
+      vault.server.intercept = refused
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'not-deleted',
+      })
+      await edits(s, vault.id, 'Notes/plain.txt', 'edited note')
+      // Nothing was deleted, so what the deletion would have taken syncs again as well.
+      await edits(s, vault.id, 'Media/sample.bin', 'edited attachment')
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('go on syncing while nobody knows whether it was applied', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/'),
+        media = await s.add('media', 'Media', vault.server)
+      vault.server.intercept = lost
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'unknown',
+      })
+      await edits(s, vault.id, 'Notes/plain.txt', 'edited note')
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('get the changes they missed once it is clear that nothing was deleted', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/')
+      const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
+      vault.server.intercept = lost
+      await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
+      // Nobody knows yet, so the server cannot reach this copy.
+      await vault.server.edit('Media/sample.bin', 'edited elsewhere')
+      await s.running(vault.id)
+      await s.ui.sync(vault.id)
+      expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('sample attachment bytes')
+      s.ui.deletionArrivalLimitMs = 0
+      await s.ui.settleLateDeletions()
+      await vi.waitFor(async () => {
+        await s.ui.sync(vault.id)
+        expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
+      })
+    } finally {
+      await s.close()
+    }
+  })
 })

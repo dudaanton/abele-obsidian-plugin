@@ -1,8 +1,9 @@
 import { caseKey } from '@abele/sync-sdk/protocol'
 import type { TokenConnectionRegistry } from './tokenConnectionRegistry'
+import { LOCAL_ONLY, LOCAL_ONLY_PENDING } from './deletionFences'
 
 export const LOCAL_ONLY_COPIES = 'abele-sync-local-only-copies-v1'
-const slots = ['abele-sync-token-state:local-only', 'abele-sync-token-state:local-only-pending']
+const slots = [LOCAL_ONLY, LOCAL_ONLY_PENDING]
 interface Copy {
   id: string
   path: string

@@ -29,3 +29,28 @@ export const mayHaveBeenSent = (attempt: ServerDeletion): boolean =>
 
 /** What a server says to a key that opens nothing any more, for whatever reason. */
 export const ACCESS_OVER: readonly string[] = ['scope_deleted', 'unauthorized', 'revoked']
+
+/**
+ * How a deletion can end, and what that does to everything saved or stopped for it:
+ *
+ * |                       | confirmed          | refused            | unknown            | abandoned |
+ * | --------------------- | ------------------ | ------------------ | ------------------ | --------- |
+ * | copies fenced for it  | kept if the server | sync again         | wait for a retry,  | sync      |
+ * |                       | lost them, else    |                    | a disconnect or    | again     |
+ * |                       | sync again         |                    | the next inventory |           |
+ * | connections stopped   | run again          | run again          | run again          | run again |
+ * | the connection itself | leaves             | runs again         | stays stopped      | runs again |
+ * | its saved attempt     | leaves with it     | dropped            | kept as `sent`     | dropped   |
+ * | keys issued under it  | dropped unasked:   | untouched          | untouched          | untouched |
+ * |                       | they ended with it |                    |                    |           |
+ *
+ * Refused: the server read this very request, the first one, and declined it. Unknown: it was
+ * sent and nobody can tell. Abandoned: it was never sent.
+ */
+export type DeletionEnding = 'confirmed' | 'refused' | 'unknown' | 'abandoned'
+
+/** An answer that proves the server applied nothing. A timeout may come from in between. */
+export const declined = (error: unknown): boolean => {
+  const { status = 0 } = (error ?? {}) as { status?: number }
+  return status >= 400 && status < 500 && status !== 408
+}

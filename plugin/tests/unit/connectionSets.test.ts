@@ -576,10 +576,10 @@ describe('connection item sets', () => {
       await expect(ui.protectLocalFilesForItemDeletion(first)).rejects.toThrow('Sample failure')
       expect(marks()).toEqual([null, null])
       expect(ui.connectionsChanged).toHaveBeenCalledOnce()
-      // What was already fenced never becomes publishable by a failure.
+      // Nothing was sent, so what was fenced for it is not kept out of sync any longer.
       expect(
         registry.storage(first).loadLocalStorage('abele-sync-token-state:local-only-pending')
-      ).toEqual(['one/sample.md'])
+      ).toBeNull()
       // The next attempt is not blocked by the failed one.
       ui.connectionsChanged = async () => {}
       ui.stopRuntime = ui.connectionChangeGuard = async () => {}
