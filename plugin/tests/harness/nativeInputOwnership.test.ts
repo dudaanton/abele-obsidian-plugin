@@ -1,3 +1,5 @@
+import { createHmac, randomBytes } from 'node:crypto'
+import { createServer as createTcpServer } from 'node:net'
 import { Worker } from 'node:worker_threads'
 import { request } from 'node:http'
 import { createServer } from 'node:http'
@@ -10,12 +12,41 @@ import { gestureLeaseRequest, inputQueueAdmission } from '../e2e/helpers/nativeI
 const workers: Worker[] = []
 const dirs: string[] = []
 
+function acquireHeaders(
+  crypto: Pick<typeof import('node:crypto'), 'createHmac' | 'randomBytes'>,
+  port: number
+) {
+  const nonce = crypto.randomBytes(24).toString('hex')
+  return {
+    'x-abele-gesture-nonce': nonce,
+    'x-abele-gesture-proof': crypto
+      .createHmac('sha256', 'sample')
+      .update(JSON.stringify(['request', nonce, port, '/acquire', true]))
+      .digest('hex'),
+    'x-abele-gesture-stream': '1',
+  }
+}
+
 it('keeps gesture control connections out of the renderer shared socket pool', async () => {
   const sockets = new Set()
   const server = createServer((req, res) => {
     // A previous owner's late bytes must never enter a new control exchange.
     if (sockets.has(req.socket)) req.socket.write('sample stale reply\r\n')
     sockets.add(req.socket)
+    res.setHeader(
+      'x-abele-gesture-proof',
+      createHmac('sha256', 'sample')
+        .update(
+          JSON.stringify([
+            'response',
+            req.headers['x-abele-gesture-nonce'],
+            req.socket.localPort,
+            req.url,
+            false,
+          ])
+        )
+        .digest('hex')
+    )
     res.end('ok')
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -29,6 +60,40 @@ it('keeps gesture control connections out of the renderer shared socket pool', a
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+it.each(['non-HTTP', 'forged HTTP'])(
+  'rebinds before input when a stale port has a %s peer',
+  async (kind) => {
+    const lane = await broker()
+    const stranger = createTcpServer((socket) => {
+      socket.resume()
+      const body = '{"id":"sample-fake-grant"}\n'
+      socket.end(
+        kind === 'non-HTTP'
+          ? 'sample non-HTTP peer\r\n'
+          : 'HTTP/1.1 200 OK\r\nContent-Length: ' + body.length + '\r\n\r\n' + body
+      )
+    })
+    await new Promise<void>((resolve) => stranger.listen(0, '127.0.0.1', resolve))
+    try {
+      const port = (stranger.address() as { port: number }).port
+      const grant = await gestureLeaseRequest(
+        port,
+        'sample',
+        '/acquire',
+        request,
+        undefined,
+        lane.backup
+      )
+      const { id } = JSON.parse(grant)
+      expect(readFileSync(lane.log, 'utf8')).toBe('acquire\n')
+      await gestureLeaseRequest(lane.port, 'sample', '/release/' + id, request)
+      expect(readFileSync(lane.log, 'utf8')).toBe('acquire\nrelease\n')
+    } finally {
+      await new Promise<void>((resolve) => stranger.close(() => resolve()))
+    }
+  }
+)
+
 afterEach(async () => {
   await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -51,7 +116,7 @@ async function broker(ignoreFirstRelease = false) {
     })
   `
   )
-  const ready = new SharedArrayBuffer(8)
+  const ready = new SharedArrayBuffer(12)
   const state = new Int32Array(ready)
   const worker = new Worker(join(process.cwd(), 'tests/e2e/helpers/gestureLeaseBroker.mjs'), {
     workerData: {
@@ -73,7 +138,7 @@ async function broker(ignoreFirstRelease = false) {
           port,
           path: '/acquire',
           method: 'POST',
-          headers: { 'x-abele-gesture-secret': 'sample', 'x-abele-gesture-stream': '1' },
+          headers: acquireHeaders({ createHmac, randomBytes }, port),
         },
         (res) => {
           let body = ''
@@ -96,7 +161,7 @@ async function broker(ignoreFirstRelease = false) {
     })
     return { result, close: () => close() }
   }
-  return { acquire, log, port }
+  return { acquire, log, port, backup: Atomics.load(state, 2) }
 }
 
 it('releases a crashed owner process before admitting the next owner', async () => {
@@ -107,7 +172,7 @@ it('releases a crashed owner process before admitting the next owner', async () 
       '-e',
       `
     const req = require('node:http').request({host:'127.0.0.1', port:${lane.port}, path:'/acquire', method:'POST',
-      headers:{'x-abele-gesture-secret':'sample','x-abele-gesture-stream':'1'}}, res => {
+      headers:(${acquireHeaders.toString()})(require('node:crypto'), ${lane.port})}, res => {
       let body = ''
       res.on('data', data => {
         body += data

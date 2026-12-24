@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { workerData } from 'node:worker_threads'
@@ -170,14 +170,27 @@ async function releaseLease(id) {
   await lease.releasing
 }
 
-const server = createServer(async (request, response) => {
-  if (request.headers['x-abele-gesture-secret'] !== secret) {
+async function handle(request, response) {
+  const nonce = request.headers['x-abele-gesture-nonce']
+  const presented = request.headers['x-abele-gesture-proof']
+  const streamed = request.headers['x-abele-gesture-stream'] === '1'
+  const proof = (role) =>
+    createHmac('sha256', secret)
+      .update(JSON.stringify([role, nonce, request.socket.localPort, request.url, streamed]))
+      .digest('hex')
+  if (
+    typeof nonce !== 'string' ||
+    !/^[a-f0-9]{48}$/.test(nonce) ||
+    typeof presented !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(presented) ||
+    !timingSafeEqual(Buffer.from(presented), Buffer.from(proof('request')))
+  ) {
     response.writeHead(403).end()
     return
   }
+  response.setHeader('x-abele-gesture-proof', proof('response'))
   try {
     if (request.url === '/acquire') {
-      const streamed = request.headers['x-abele-gesture-stream'] === '1'
       const controller = new AbortController()
       const queuedAt = performance.now()
       let helperPid
@@ -297,13 +310,24 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     response.writeHead(500).end(String(error?.message ?? error))
   }
-})
-server.listen(0, '127.0.0.1', () => {
-  Atomics.store(state, 1, server.address().port)
+}
+
+function listen() {
+  const server = createServer(handle)
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port))
+  })
+}
+
+// Both listeners share one admission queue and one lease table. Keep both bound
+// for the worker lifetime, including while a scheduler child is being replaced.
+try {
+  const [port, backup] = await Promise.all([listen(), listen()])
+  Atomics.store(state, 1, port)
+  Atomics.store(state, 2, backup)
   Atomics.store(state, 0, 1)
-  Atomics.notify(state, 0)
-})
-server.on('error', () => {
+} catch {
   Atomics.store(state, 0, -1)
-  Atomics.notify(state, 0)
-})
+}
+Atomics.notify(state, 0)
