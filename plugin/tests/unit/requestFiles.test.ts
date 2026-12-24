@@ -674,4 +674,31 @@ describe('writing an edit back into its file', () => {
     expect(next).toContain('res.body.id: isDefined')
     expect(next).toContain('~res.body.name: eq sample')
   })
+  it('writes checks above a method in small letters without repeating the request', () => {
+    const text = '### Sample\npost https://example.test/a\nX-Sample: value\n\n{}\n'
+    const { next } = edited('sample.http', text, () => ({ checks: ['status == 201'] }))
+    expect(next).toBe(text.replace('post', '# @check status == 201\npost'))
+    const first = 'get https://example.test/a\n'
+    expect(
+      edited('sample.http', first, () => ({ name: 'Named', checks: ['status == 200'] })).next
+    ).toBe('### Named\n# @check status == 200\nget https://example.test/a\n')
+  })
+  it('keeps a header switched off in the file, as a comment, once', () => {
+    const text = 'GET https://example.test/a\n# note\nX-One: 1\nX-Two: 2\n'
+    const off = (doc: RequestDoc) => ({
+      headers: doc.headers.map((h) => (h.key === 'X-One' ? { ...h, off: true } : h)),
+    })
+    const { next } = edited('sample.http', text, off)
+    expect(next).toBe('GET https://example.test/a\n# note\n# X-One: 1\nX-Two: 2\n')
+    const again = parseRequestFile('sample.http', next).requests[0]
+    expect(
+      replaceRequestBlock(next, again, {
+        ...again.doc,
+        headers: [
+          { key: 'X-One', value: '1', off: true },
+          { key: 'X-Two', value: '3' },
+        ],
+      })
+    ).toBe(next.replace('X-Two: 2', 'X-Two: 3'))
+  })
 })

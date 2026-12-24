@@ -328,6 +328,7 @@ it.each([
     'sample.bru',
     'get {\n  url: https://example.test\n}\nheaders {\n  Authorization: Bearer sample-token\n}',
   ],
+  ['sample.http', 'GET https://example.test\n# Authorization: Bearer sample-secret'],
 ])('isolates existing literal secrets in %s request files too', async (path, text) => {
   const files = new NodeRequestFiles({} as NodeClient, identity, async () => {})
   const sensitive = vi.spyOn(files, 'writeSensitive').mockRejectedValue(new Error('memory-only'))

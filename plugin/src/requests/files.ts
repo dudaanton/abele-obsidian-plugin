@@ -262,19 +262,25 @@ export function replaceRequestBlock(text: string, request: FileRequest, doc: Req
   if (JSON.stringify(doc.headers) !== JSON.stringify(original.headers)) {
     const end = headerEnd
     const comments = block.slice(method + 1, end).filter((line) => /^\s*(#|\/\/)/.test(line))
+    // The format has no header that is off: it stays in the file as a comment.
+    const off = doc.headers.filter((p) => p.off).map((p) => `# ${p.key}: ${p.value}`)
     block.splice(
       method + 1,
       end - method - 1,
       ...comments,
+      ...off.filter((line) => !comments.includes(line)),
       ...doc.headers.filter((p) => !p.off).map((p) => `${p.key}: ${p.value}`)
     )
   }
+  let methodLine = method
   if (doc.name !== original.name) {
     if (request.start > 0) lines[request.start - 1] = `### ${doc.name}`
-    else block.unshift(`### ${doc.name}`)
+    else {
+      block.unshift(`### ${doc.name}`)
+      methodLine++
+    }
   }
   if (JSON.stringify(doc.checks) !== JSON.stringify(original.checks)) {
-    const methodLine = block.findIndex((l) => /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s/.test(l))
     const prefix = block
       .slice(0, methodLine)
       .filter((l) => !/^(?:#|\/\/)\s*@check\s/.test(l.trim()))

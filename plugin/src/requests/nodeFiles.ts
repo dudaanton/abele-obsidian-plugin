@@ -228,6 +228,9 @@ export class NodeRequestFiles implements RequestFilePort {
       )
     )
       return true
+    // A header switched off is a comment, and its credential is still one.
+    for (const [, key, value] of text.matchAll(/^\s*#\s*([\w-]+):\s*(.+)$/gm))
+      if (credential(key, value)) return true
     return parsed.requests.some(
       ({ doc }) =>
         doc.headers.some((h) => credential(h.key, h.value)) ||
