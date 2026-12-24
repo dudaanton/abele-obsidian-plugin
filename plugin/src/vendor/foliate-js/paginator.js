@@ -1112,13 +1112,21 @@ export class Paginator extends HTMLElement {
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
-            await this.#display(Promise.resolve(this.sections[index].load())
+            // ABELE PATCH: a chapter that fails to load leaves the reader at the one it was in.
+            // Upstream forgot which chapter that was, and no page could be turned any more.
+            let failure
+            const loaded = await Promise.resolve(this.sections[index].load())
                 .then(src => ({ index, src, anchor, onLoad, select }))
                 .catch(e => {
                     console.warn(e)
                     console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
-                }))
+                    failure = e
+                })
+            if (loaded) return this.#display(loaded)
+            if (!this.#view) throw failure
+            // The turn had already gone past the chapter's text.
+            if (!this.scrolled) await this.#scrollToPage(
+                Math.max(1, Math.min(this.pages - 2, this.page)), 'anchor')
         }
     }
     async goTo(target) {
