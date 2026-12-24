@@ -137,6 +137,8 @@ export class Narrator {
 
   #stopSpeech(): void {
     this.#turn++
+    // A cancel leaves a paused engine paused, and the next sentence would be held in silence.
+    this.speech.resume()
     this.speech.cancel()
   }
 

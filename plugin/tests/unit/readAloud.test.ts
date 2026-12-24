@@ -170,6 +170,32 @@ describe('the narrator', () => {
     expect(spoken.at(-1)!.text).toBe('B.')
   })
 
+  it('is heard after a skip or a new start while paused, on an engine whose pause outlives a cancel', async () => {
+    const { speech, spoken } = fakeSpeech()
+    let held = false
+    const heard: string[] = []
+    const engine: SpeechLike = {
+      ...speech,
+      speak: (u) => {
+        speech.speak(u)
+        if (!held) heard.push(u.text)
+      },
+      pause: () => (held = true),
+      resume: () => (held = false),
+    }
+    const { h } = host([part(0, ['A.', 'B.'])])
+    const n = new Narrator(h, engine, () => ({ voice: '', rate: 1 }), utterance)
+    await n.play()
+    n.pause()
+    await n.skip(1)
+    expect(heard).toEqual(['A.', 'B.'])
+    n.pause()
+    n.stop()
+    await n.play()
+    expect(heard).toEqual(['A.', 'B.', 'A.'])
+    expect(spoken).toHaveLength(3)
+  })
+
   it('stops, cancelling the speech and clearing the mark', async () => {
     const { speech, calls } = fakeSpeech()
     const { h, shown } = host([part(0, ['A.'])])
