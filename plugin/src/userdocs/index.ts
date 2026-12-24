@@ -1,26 +1,26 @@
 import { lazyArray } from '@/helpers/lazyArray'
-import gettingStarted from './getting-started.md?raw'
-import groups from './groups.md?raw'
-import tasks from './tasks.md?raw'
-import logsAndJournals from './logs-and-journals.md?raw'
-import finance from './finance.md?raw'
-import timeTracking from './time-tracking.md?raw'
-import templates from './templates.md?raw'
-import aiChat from './ai-chat.md?raw'
-import comments from './comments.md?raw'
-import scripts from './scripts.md?raw'
-import github from './github.md?raw'
-import books from './books.md?raw'
-import word from './word.md?raw'
-import workbooks from './workbooks.md?raw'
-import drawing from './drawing.md?raw'
-import slides from './slides.md?raw'
-import writing from './writing.md?raw'
-import transfer from './transfer.md?raw'
-import settings from './settings.md?raw'
-import quickButton from './quick-button.md?raw'
-import linter from './linter.md?raw'
-import history from './history.md?raw'
+import gettingStarted from './getting-started.md?packed'
+import groups from './groups.md?packed'
+import tasks from './tasks.md?packed'
+import logsAndJournals from './logs-and-journals.md?packed'
+import finance from './finance.md?packed'
+import timeTracking from './time-tracking.md?packed'
+import templates from './templates.md?packed'
+import aiChat from './ai-chat.md?packed'
+import comments from './comments.md?packed'
+import scripts from './scripts.md?packed'
+import github from './github.md?packed'
+import books from './books.md?packed'
+import word from './word.md?packed'
+import workbooks from './workbooks.md?packed'
+import drawing from './drawing.md?packed'
+import slides from './slides.md?packed'
+import writing from './writing.md?packed'
+import transfer from './transfer.md?packed'
+import settings from './settings.md?packed'
+import quickButton from './quick-button.md?packed'
+import linter from './linter.md?packed'
+import history from './history.md?packed'
 import { slug } from '@/docs'
 
 /**
@@ -57,7 +57,8 @@ export interface UserDocPage {
   headings: UserDocHeading[]
 }
 
-const FILES: [id: string, source: string][] = [
+/** Each page's text is unpacked by calling it. */
+const FILES: [id: string, read: () => string][] = [
   ['getting-started', gettingStarted],
   ['groups', groups],
   ['tasks', tasks],
@@ -170,7 +171,7 @@ export function unwrap(source: string): string {
 }
 
 export const USER_DOCS: UserDocPage[] = lazyArray(() =>
-  FILES.map(([id, source]) => parse(id, source))
+  FILES.map(([id, read]) => parse(id, read()))
 )
 
 export function findPage(id: string): UserDocPage | null {

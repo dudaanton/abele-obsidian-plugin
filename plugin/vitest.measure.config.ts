@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import path from 'path'
+import { packedAssetsPlugin } from './scripts/packed-assets.mjs'
 
 /**
  * Measurement tier — what the agent's tools cost in tokens, on a real vault.
@@ -10,6 +11,7 @@ import path from 'path'
  * stays out of the default tier.
  */
 export default defineConfig({
+  plugins: [packedAssetsPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

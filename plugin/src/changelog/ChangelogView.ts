@@ -3,11 +3,13 @@ import { ItemView, type App, type ViewStateResult } from 'obsidian'
 import { reactive } from 'vue'
 import Changelog from '@/components/changelog/Changelog.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
-import releases from 'virtual:abele-changelog'
-import { normalizeRange, type Range } from './model'
+import readReleases from 'virtual:abele-changelog'
+import { normalizeRange, type Range, type Release } from './model'
 
 export const CHANGELOG_VIEW_TYPE = 'abele-changelog'
-const current = releases[0]?.version ?? '0.0.0'
+/** Read when the first tab opens and kept: the history does not change under a running plugin. */
+let kept: Release[] | null = null
+const releases = (): Release[] => (kept ??= readReleases())
 
 export class ChangelogView extends ItemView {
   readonly model: { range: Range | null } = reactive({ range: null })
@@ -27,7 +29,7 @@ export class ChangelogView extends ItemView {
     this.vue = mountKit(
       this.contentEl.createDiv(),
       Changelog,
-      { releases, model: this.model },
+      { releases: releases(), model: this.model },
       { owner: this }
     )
   }
@@ -36,7 +38,10 @@ export class ChangelogView extends ItemView {
     this.vue = null
   }
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    this.model.range = normalizeRange((state as { range?: unknown } | null)?.range, current)
+    this.model.range = normalizeRange(
+      (state as { range?: unknown } | null)?.range,
+      releases()[0]?.version ?? '0.0.0'
+    )
     await super.setState(state, result)
   }
   getState(): Record<string, unknown> {

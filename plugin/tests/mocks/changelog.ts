@@ -1,5 +1,5 @@
 export const runningVersion = '1.2.0'
-export default [
+export default () => [
   {
     version: '1.2.0',
     date: '2025-03-02',

@@ -1,16 +1,16 @@
 import { lazyArray } from '@/helpers/lazyArray'
-import overview from './overview.md?raw'
-import vault from './vault.md?raw'
-import agent from './agent.md?raw'
-import tools from './tools.md?raw'
-import scripts from './scripts.md?raw'
-import templates from './templates.md?raw'
-import commands from './commands.md?raw'
-import settings from './settings.md?raw'
-import history from './history.md?raw'
-import analytics from './analytics.md?raw'
-import display from './display.md?raw'
-import slides from './slides.md?raw'
+import overview from './overview.md?packed'
+import vault from './vault.md?packed'
+import agent from './agent.md?packed'
+import tools from './tools.md?packed'
+import scripts from './scripts.md?packed'
+import templates from './templates.md?packed'
+import commands from './commands.md?packed'
+import settings from './settings.md?packed'
+import history from './history.md?packed'
+import analytics from './analytics.md?packed'
+import display from './display.md?packed'
+import slides from './slides.md?packed'
 
 /**
  * The plugin's reference, written for agents rather than for people.
@@ -38,7 +38,8 @@ export interface DocSection {
   topics: DocTopic[]
 }
 
-const FILES: [id: string, source: string][] = [
+/** Each page's text is unpacked by calling it. */
+const FILES: [id: string, read: () => string][] = [
   ['overview', overview],
   ['vault', vault],
   ['agent', agent],
@@ -84,7 +85,7 @@ function parse(id: string, source: string): DocSection {
   return { id, title, summary: summaryLines.join('\n').trim(), topics }
 }
 
-export const DOCS: DocSection[] = lazyArray(() => FILES.map(([id, source]) => parse(id, source)))
+export const DOCS: DocSection[] = lazyArray(() => FILES.map(([id, read]) => parse(id, read())))
 
 /** Every section, with what is in it — the cheapest thing to read and the way in. */
 export function tableOfContents(): string {

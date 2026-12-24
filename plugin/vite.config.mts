@@ -16,6 +16,7 @@ import { singleZodV3Plugin } from './scripts/single-zod-v3.mjs'
 import { hyperFormulaCataloguePlugin } from './scripts/hyperformula-catalogue.mjs'
 import { i18nAssetsPlugin } from './scripts/i18n-assets.mjs'
 import { deferredPackagePlugin } from './scripts/deferred-package.mjs'
+import { packedAssetsPlugin, packedCall, unpackImport } from './scripts/packed-assets.mjs'
 
 /**
  * Carry MapLibre's three ESM assets in the single plugin file. The main and worker assets
@@ -126,6 +127,7 @@ export default defineConfig(async ({ mode }) => {
       syncSdkBrowserPlugin(),
       singleZodV3Plugin(__dirname),
       hyperFormulaCataloguePlugin(),
+      packedAssetsPlugin(),
       buildArtifactPlugin(path.resolve(__dirname, '..'), mode),
       // Qualification must measure the same Vue runtime as the distributable.
       vue({ isProduction: optimized }),
@@ -158,7 +160,10 @@ export default defineConfig(async ({ mode }) => {
           const version = JSON.parse(
             readFileSync(path.resolve(__dirname, '../manifest.json'), 'utf8')
           ).version
-          return `export const runningVersion = ${JSON.stringify(version)}; export default ${JSON.stringify(releases)}`
+          // The whole history is read by one tab; the start needs the version alone.
+          return `${unpackImport(true)}
+            export const runningVersion = ${JSON.stringify(version)}
+            export default () => JSON.parse(${packedCall(JSON.stringify(releases), true)})`
         },
       },
       ...(prod

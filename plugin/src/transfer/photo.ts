@@ -1,6 +1,6 @@
 import { readableSize, closerLooks, type Rect } from './scan'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url&inline'
+import readWasm from 'zxing-wasm/reader/zxing_reader.wasm?packed'
 
 let prepared = false
 
@@ -10,9 +10,8 @@ export async function readPhotoCodes(image: ImageData): Promise<string[]> {
     // Decode the bundled bytes only on first use. No CDN or network is needed.
     prepareZXingModule({
       overrides: {
-        wasmBinary: Uint8Array.from(atob(wasmUrl.split(',')[1]), (character) =>
-          character.charCodeAt(0)
-        ).buffer,
+        // Expanding it can return a view into a larger buffer; the decoder takes a whole one.
+        wasmBinary: readWasm().slice().buffer as ArrayBuffer,
       },
     })
     prepared = true
