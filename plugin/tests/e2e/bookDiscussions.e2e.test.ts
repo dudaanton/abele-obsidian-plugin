@@ -31,6 +31,7 @@ import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildJustifiedEpub } from '../fixtures/books/justifiedBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
+import { READER_REST } from './helpers/readerRest'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
 
@@ -188,43 +189,49 @@ describe.skipIf(!available)('discussions in books', () => {
   }, 90_000)
 
   afterAll(async () => {
-    if (evalJson<boolean>('app.isMobile')) {
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reload('app.emulateMobile(false)')
-    }
-    evalRaw(
-      `(async () => {
-        for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-        const comments = window.__abeleTest.CommentService.getInstance()
-        // Every discussion of the run, its chat included.
-        for (const f of app.vault.getFiles()) {
-          if (f.extension !== 'abchat') continue
-          const text = await app.vault.read(f)
-          if (text.includes(${JSON.stringify(DIR)})) {
-            try { await comments.remove(f.basename) } catch {}
-            const still = app.vault.getAbstractFileByPath(f.path)
-            if (still) await app.vault.delete(still)
+    try {
+      if (evalJson<boolean>('app.isMobile')) {
+        try {
+          if (size[0]) await setWindowSize(size[0], size[1])
+        } finally {
+          await reload('app.emulateMobile(false)')
+        }
+      }
+    } finally {
+      evalRaw(
+        `(async () => {
+          for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
+          const comments = window.__abeleTest.CommentService.getInstance()
+          // Every discussion of the run, its chat included.
+          for (const f of app.vault.getFiles()) {
+            if (f.extension !== 'abchat') continue
+            const text = await app.vault.read(f)
+            if (text.includes(${JSON.stringify(DIR)})) {
+              try { await comments.remove(f.basename) } catch {}
+              const still = app.vault.getAbstractFileByPath(f.path)
+              if (still) await app.vault.delete(still)
+            }
           }
-        }
-        const config = window.__abeleTest.AbeleConfig.getInstance()
-        if (config.ai) config.ai.enabled = ${JSON.stringify(saved.ai ?? false)}
-        config.reader = ${JSON.stringify(saved.reader ?? {})}
-        await config.saveSettings()
-        if (${JSON.stringify(saved.right ?? true)}) app.workspace.rightSplit.collapse()
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
-        // The comments folder the run's discussions made, and its parents, when nothing else is
-        // in them: the fixture vault holds ScaleTest/ and nothing else.
-        let folder = app.vault.getAbstractFileByPath(window.__abeleTest.ChatStorage?.commentsFolder?.() ?? 'AI/Comments')
-        while (folder && folder.path !== '/' && folder.children?.length === 0) {
-          const parent = folder.parent
-          await app.vault.delete(folder, true)
-          folder = parent
-        }
-        return 'ok'
-      })()`,
-      60_000
-    )
+          const config = window.__abeleTest.AbeleConfig.getInstance()
+          if (config.ai) config.ai.enabled = ${JSON.stringify(saved.ai ?? false)}
+          config.reader = ${JSON.stringify(saved.reader ?? {})}
+          await config.saveSettings()
+          if (${JSON.stringify(saved.right ?? true)}) app.workspace.rightSplit.collapse()
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
+          // The comments folder the run's discussions made, and its parents, when nothing else is
+          // in them: the fixture vault holds ScaleTest/ and nothing else.
+          let folder = app.vault.getAbstractFileByPath(window.__abeleTest.ChatStorage?.commentsFolder?.() ?? 'AI/Comments')
+          while (folder && folder.path !== '/' && folder.children?.length === 0) {
+            const parent = folder.parent
+            await app.vault.delete(folder, true)
+            folder = parent
+          }
+          return 'ok'
+        })()`,
+        60_000
+      )
+    }
   }, 180_000)
 
   it('keeps bubbles clear of glyphs in justified text at phone and desktop widths', async () => {
@@ -240,9 +247,17 @@ describe.skipIf(!available)('discussions in books', () => {
         range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, 20)
         const cfi = view.engine.getCFI(0, range)
         view.reading.marks.set([{ cfi, text: String(range), color: 'purple', plain: true, discussion: 'sample', comment: '', label: '' }])
-        const overlay = view.engine.renderer.getContents()[0].overlayer.element
-        await until(() => overlay.querySelector('.abele-discussion-bubble'))
-        const bubbles = [...overlay.querySelectorAll('.abele-discussion-bubble')]
+        const drawnBubbles = () => [...(view.engine.renderer.getContents()[0]?.overlayer?.element.querySelectorAll('.abele-discussion-bubble') ?? [])]
+        // Making room for the bubble lays the words out again, and it is drawn again after them.
+        ${READER_REST}
+        let place = ''
+        await rest(view, { label: 'The justified page with its bubble', until: () => {
+          const now = JSON.stringify(drawnBubbles().map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width] }))
+          const same = now === place
+          place = now
+          return same && drawnBubbles().length > 0
+        } })
+        const bubbles = drawnBubbles()
         const frame = doc.defaultView.frameElement.getBoundingClientRect()
         let overlaps = 0
         const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
@@ -283,8 +298,7 @@ describe.skipIf(!available)('discussions in books', () => {
       const id = await until(() => view.model.highlights.find((h) => h.discussion)?.discussion, 8000)
       const session = comments.sessionFor(id)
       const note = await read(${JSON.stringify(NOTE)})
-      const overlay = view.engine.renderer.getContents()[0].overlayer?.element
-      const bubble = !!(await until(() => overlay?.querySelector('.abele-discussion-bubble'), 3000))
+      const bubble = !!(await until(() => view.engine.renderer.getContents()[0]?.overlayer?.element.querySelector('.abele-discussion-bubble'), 3000))
       return {
         id, shown: comments.open.value === id,
         anchor: session?.anchor.value,
@@ -353,11 +367,12 @@ describe.skipIf(!available)('discussions in books', () => {
       await closeChat()
       await selectIn(view, 2, 30, 50)
       await view.reading.highlight('green')
-      await until(() => view.model.highlights.length === 2, 4000)
+      if (!(await until(() => view.model.highlights.length === 2, 4000)))
+        throw Error('The highlight did not join the discussion in the list: ' + view.model.highlights.length)
       const h0 = view.model.highlights.find((h) => h.color === 'green')
       // A tap on the highlight opens its bar; Ask here there asks about it.
       view.model.active = h0
-      await until(() => askIcon(view), 3000)
+      if (!(await until(() => askIcon(view), 3000))) throw Error('The bar of the highlight did not offer Ask here')
       askIcon(view).click()
       const h = await until(() => view.model.highlights.find((x) => x.color === 'green' && x.discussion), 8000)
       const tools = Object.fromEntries(window.__abeleTest.createBookTools().map((t) => [t.name, t]))
@@ -365,8 +380,12 @@ describe.skipIf(!available)('discussions in books', () => {
       const scope = window.__abeleTest.ScopeResolver.getInstance()
       const had = scope.isInScope(${JSON.stringify(BOOK)})
       if (!had) scope.addFolder(${JSON.stringify(DIR)})
-      const views = (await tools.book_views.execute('t', {})).content.map((c) => c.text).join('')
-      if (!had) scope.remove({ type: 'folder', path: ${JSON.stringify(DIR)} })
+      let views
+      try {
+        views = (await tools.book_views.execute('t', {})).content.map((c) => c.text).join('')
+      } finally {
+        if (!had) scope.remove({ type: 'folder', path: ${JSON.stringify(DIR)} })
+      }
       return { h, views, note: await read(${JSON.stringify(NOTE)}) }
     `)
     expect(r.error).toBeUndefined()
@@ -423,8 +442,7 @@ describe.skipIf(!available)('discussions in books', () => {
     const r = run<{ error?: string; bubble?: boolean; tapped?: string | null }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await chapterStart(view, 2)
-      const overlay = view.engine.renderer.getContents()[0].overlayer?.element
-      const bubble = !!(await until(() => overlay?.querySelector('.abele-discussion-bubble'), 5000))
+      const bubble = !!(await until(() => view.engine.renderer.getContents()[0]?.overlayer?.element.querySelector('.abele-discussion-bubble'), 5000))
       const doc = docOf(view)
       const p = [...doc.querySelectorAll('p')].find((x) => x.textContent.length > 40)
       const range = doc.createRange(); range.setStart(p.firstChild, 2); range.setEnd(p.firstChild, 8)
@@ -449,6 +467,7 @@ describe.skipIf(!available)('discussions in books', () => {
       const choose = async (h, label) => {
         const done = view.reading.remove(h)
         const modal = await until(() => document.querySelector('.modal'), 3000)
+        if (!modal) throw Error('Removing the discussion mark did not ask about its chat')
         const buttons = [...modal.querySelectorAll('button')].map((b) => b.textContent.trim())
         ;[...modal.querySelectorAll('button')].find((b) => b.textContent.trim() === label).click()
         await done
