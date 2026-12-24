@@ -17,47 +17,37 @@ import {
   PHONE_FALLBACK_BYTES,
 } from './mobileWholeRead'
 import { openBoundedFile, stampOf, type BoundedFileHost } from './boundedFileSource'
+import { WriteReceipts, type WriteReceipt } from './writeReceipts'
 import { MobileFileAccess } from './mobileFileAccess'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { adapterInstallationEpoch } from './installationEpoch'
-
-interface ByteWitness {
-  size: number
-  digest: Uint8Array
-}
-interface WriteReceipt {
-  /** Complete owned bytes acknowledged before the first metadata observation. */
-  pendingStat?: boolean
-  /** An observed owned rename preserves bytes; bind its new ctime on the next caller stat. */
-  renamed?: boolean
-  hash: ReturnType<typeof sha256.create>
-  stamp: SourceStamp
-  witnesses?: readonly ByteWitness[]
-  binding?: { revision: () => number; epoch: number }
-  installation?: { revision: () => number; epoch: number }
-}
-// Process-local acknowledgements only; changed content stamps require ordinary reads.
-const writeReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
-const installedReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
 
 /** Native capabilities are discovered on the adapter, without loading Node on mobile. */
 export class BoundedVaultIo {
   private readonly taskBudget = new SyncTaskBudget()
   private readonly mobile: MobileFileAccess
+  private readonly proofs: WriteReceipts
   private readonly host: BoundedFileHost
   constructor(
     readonly disk: DataAdapter,
     private readonly assertOwned: () => void = () => {},
     private readonly effect: <T>(work: () => T) => T = (work) => work(),
-    private readonly receiptScope: object = disk,
+    receiptScope: object = disk,
     configDir?: string,
     privateRoot?: string,
     private readonly metadataReceipts = false,
-    private readonly installationEpochFor = adapterInstallationEpoch(receiptScope as DataAdapter),
-    private readonly installationScope: object = receiptScope
+    installationEpochFor = adapterInstallationEpoch(receiptScope as DataAdapter),
+    installationScope: object = receiptScope
   ) {
     this.disk = guardedVaultAdapter(disk)
     this.mobile = new MobileFileAccess(this.disk, assertOwned, configDir, privateRoot)
+    this.proofs = new WriteReceipts(
+      receiptScope,
+      installationScope,
+      metadataReceipts,
+      installationEpochFor,
+      this.taskBudget
+    )
     this.host = {
       disk: this.disk,
       mobile: this.mobile,
@@ -66,6 +56,12 @@ export class BoundedVaultIo {
       stat: (path) => this.stat(path),
       assertOwned: () => this.assertOwned(),
     }
+  }
+  retireReceipts(): void {
+    this.proofs.retireReceipts()
+  }
+  invalidateInstallations(path = ''): void {
+    this.proofs.invalidateInstallations(path)
   }
   reuseCapabilitiesFrom(source: BoundedVaultIo): void {
     this.mobile.reuseCapabilitiesFrom(source.mobile)
@@ -76,218 +72,17 @@ export class BoundedVaultIo {
   diagnoseMobile() {
     return this.mobile.diagnoseMobile()
   }
-  private get receipts(): Map<string, WriteReceipt> {
-    let receipts = writeReceipts.get(this.receiptScope)
-    if (!receipts) writeReceipts.set(this.receiptScope, (receipts = new Map()))
-    return receipts
-  }
-  private get installations(): Map<string, WriteReceipt> {
-    let receipts = installedReceipts.get(this.installationScope)
-    if (!receipts) installedReceipts.set(this.installationScope, (receipts = new Map()))
-    return receipts
-  }
-  retireReceipts(): void {
-    this.receipts.clear()
-    this.installations.clear()
-  }
-  invalidateInstallations(path = ''): void {
-    for (const [key, receipt] of this.receipts)
-      if (!path || key === path || key.startsWith(path + '/')) {
-        receipt.installation = undefined
-        receipt.binding = undefined
-      }
-    for (const [key, receipt] of this.installations)
-      if (!path || key === path || key.startsWith(path + '/')) {
-        receipt.installation = undefined
-        receipt.binding = undefined
-      }
-  }
-  private installationReceipt(
-    hash: WriteReceipt['hash'],
-    stamp: SourceStamp,
-    proof: NonNullable<WriteReceipt['installation']>,
-    installed = true,
-    witnesses?: readonly ByteWitness[]
-  ): WriteReceipt {
-    return {
-      hash,
-      stamp,
-      witnesses,
-      ...(proof.revision() === proof.epoch
-        ? { binding: proof, ...(installed ? { installation: proof } : {}) }
-        : {}),
-    }
-  }
-  private installationEpoch(path: string): NonNullable<WriteReceipt['installation']> {
-    const clock = this.installationEpochFor
-    const revision = () => clock(path)
-    return { revision, epoch: revision() }
-  }
-  /** Only hashes of our own observed bytes with a live host binding may be reused. */
-  private receiptStillBinds(
-    receipt: WriteReceipt | undefined,
-    path: string,
-    stat: Stat | SourceStamp
-  ): receipt is WriteReceipt {
-    const proof = receipt?.binding
-    const binds = !!(
-      receipt &&
-      proof &&
-      proof.revision() === proof.epoch &&
-      this.installationEpochFor(path) === proof.epoch &&
-      stat.size === receipt.stamp.size &&
-      (receipt.pendingStat || stat.mtime === receipt.stamp.mtime) &&
-      (receipt.pendingStat ||
-        receipt.renamed ||
-        this.metadataReceipts ||
-        ('generation' in stat ? stat.generation : stampOf(stat).generation) ===
-          receipt.stamp.generation)
-    )
-    if (binds && (receipt?.renamed || receipt?.pendingStat) && 'ctime' in stat) {
-      receipt.stamp = stampOf(stat)
-      receipt.renamed = false
-      receipt.pendingStat = false
-    }
-    return binds
-  }
-  private async witness(bytes: Uint8Array, native = false): Promise<ByteWitness[]> {
-    const result: ByteWitness[] = []
-    for (let at = 0; at < bytes.length; at += MAX_CHUNK_BYTES) {
-      const chunk = bytes.subarray(at, at + MAX_CHUNK_BYTES)
-      const hostCrypto = typeof window === 'undefined' ? undefined : window.crypto
-      const digest =
-        native && hostCrypto?.subtle
-          ? new Uint8Array(
-              await hostCrypto.subtle.digest('SHA-256', chunk as Uint8Array<ArrayBuffer>)
-            )
-          : sha256(chunk)
-      result.push({ size: chunk.length, digest })
-      const pause = this.taskBudget.account(chunk.length)
-      if (pause !== undefined) await pause
-    }
-    return result
-  }
-  /** Observe the complete owned host mutation before assigning a replacement epoch. */
-  private observeReceiptMutation(
-    paths: readonly string[],
-    directory: boolean,
-    kind: string | readonly string[] = directory ? 'rename' : 'writeBinary',
-    expectedBytes?: { hash: WriteReceipt['hash']; witnesses: readonly ByteWitness[] }
-  ) {
-    const key = this.installationEpochFor.key ?? ((path: string) => path)
-    const expected = paths.map(key)
-    const history: string[] = []
-    let uncertain = false
-    let proof: WriteReceipt['binding']
-    let written: { hash: WriteReceipt['hash']; size: number; ready: boolean } | undefined
-    const owned = () => {
-      const steps = typeof kind === 'string' ? [kind] : kind
-      let at = 0
-      for (const step of steps) {
-        if (history[at++] !== step + ':before') return false
-        if (step === 'appendBinary' && history[at] === 'writeBinary:before') {
-          if (history[at + 1] !== 'writeBinary:after') return false
-          at += 2
-        }
-        if (history[at++] !== step + ':after') return false
-      }
-      return at === history.length
-    }
-    const stop = this.installationEpochFor.observe?.((changed, changedDirectory, mutation) => {
-      if (
-        !changed.some(
-          (path) => !path || expected.some((name) => name === path || name.startsWith(path + '/'))
-        )
-      )
-        return
-      if (
-        changedDirectory !== directory ||
-        changed.length !== expected.length ||
-        changed.some((path, index) => path !== expected[index]) ||
-        !mutation ||
-        mutation.authoritative === false
-      )
-        uncertain = true
-      if (history.length < (typeof kind === 'string' ? 8 : kind.length * 4) + 1)
-        history.push((mutation?.kind ?? 'event') + ':' + (mutation?.phase ?? 'event'))
-      proof = this.installationEpoch(paths[paths.length - 1])
-      if (directory || mutation?.phase !== 'after' || mutation.kind !== 'writeBinary') return
-      if (!mutation.bytes || mutation.bytes.byteLength > MOBILE_WHOLE_READ_MAX) {
-        uncertain = true
-        return
-      }
-      const value = { hash: sha256.create(), size: mutation.bytes.byteLength, ready: false }
-      written = value
-      const bytes = new Uint8Array(mutation.bytes)
-      // The adapter keeps its write promise pending until this observer finishes, so
-      // the caller still owns an immutable write buffer. No disk read or copy occurs.
-      return (async () => {
-        if (
-          expectedBytes &&
-          expectedBytes.witnesses.reduce((size, block) => size + block.size, 0) === bytes.length
-        ) {
-          let at = 0,
-            matches = true
-          const hostCrypto = typeof window === 'undefined' ? undefined : window.crypto
-          const width = bytes.length > MAX_CHUNK_BYTES && hostCrypto?.subtle ? 4 : 1
-          for (let index = 0; index < expectedBytes.witnesses.length; index += width) {
-            const batch = expectedBytes.witnesses.slice(index, index + width)
-            // At most four bounded native snapshots are live, never a whole-file copy.
-            const actual = await Promise.all(
-              batch.map((block) => {
-                const from = at
-                at += block.size
-                return this.witness(bytes.subarray(from, at), bytes.length > MAX_CHUNK_BYTES)
-              })
-            )
-            if (
-              batch.some(
-                (block, item) =>
-                  !actual[item]?.[0]?.digest.every((byte, offset) => byte === block.digest[offset])
-              )
-            ) {
-              matches = false
-              break
-            }
-          }
-          if (matches) {
-            value.hash = expectedBytes.hash.clone()
-            value.ready = true
-            return
-          }
-        }
-        for (let at = 0; at < bytes.length; at += MAX_CHUNK_BYTES) {
-          const chunk = bytes.subarray(at, at + MAX_CHUNK_BYTES)
-          value.hash.update(chunk)
-          const pause = this.taskBudget.account(chunk.length)
-          if (pause !== undefined) await pause
-        }
-        value.ready = true
-      })()
-    })
-    return {
-      proof: () => (!uncertain && owned() ? proof : undefined),
-      owned,
-      compound: () =>
-        history.some(
-          (step, index) =>
-            step === 'appendBinary:before' && history[index + 1] === 'writeBinary:before'
-        ),
-      written: () => (written?.ready ? written : undefined),
-      stop: () => stop?.(),
-    }
-  }
   async verifiedInstallation(
     path: string,
     expected: { sha: string; size: number }
   ): Promise<boolean> {
-    const shared = this.installations.get(path)
-    const receipt = shared ?? this.receipts.get(path)
+    const shared = this.proofs.installations.get(path)
+    const receipt = shared ?? this.proofs.receipts.get(path)
     const proof = receipt?.installation
     if (
       !receipt ||
       !proof ||
-      !this.receiptStillBinds(receipt, path, receipt.stamp) ||
+      !this.proofs.receiptStillBinds(receipt, path, receipt.stamp) ||
       receipt.stamp.size !== expected.size
     )
       return false
@@ -297,8 +92,8 @@ export class BoundedVaultIo {
     if (sha !== expected.sha) return false
     const current = await this.stat(path)
     return (
-      this.receiptStillBinds(receipt, path, current) &&
-      (shared ? this.installations.get(path) : this.receipts.get(path)) === receipt &&
+      this.proofs.receiptStillBinds(receipt, path, current) &&
+      (shared ? this.proofs.installations.get(path) : this.proofs.receipts.get(path)) === receipt &&
       receipt.installation === proof
     )
   }
@@ -311,31 +106,31 @@ export class BoundedVaultIo {
   ): Promise<void> {
     this.assertOwned()
     if (existingOnly) {
-      const current = this.installations.get(path) ?? this.receipts.get(path)
+      const current = this.proofs.installations.get(path) ?? this.proofs.receipts.get(path)
       const expectedHash = hash.clone().digest()
       if (
         !current?.installation ||
-        !this.receiptStillBinds(current, path, current.stamp) ||
+        !this.proofs.receiptStillBinds(current, path, current.stamp) ||
         current.stamp.size !== size ||
         !current.hash
           .clone()
           .digest()
           .every((byte, index) => byte === expectedHash[index])
       ) {
-        this.receipts.delete(path)
-        this.installations.delete(path)
+        this.proofs.receipts.delete(path)
+        this.proofs.installations.delete(path)
       }
       return
     }
-    const proof = this.installationEpoch(path)
+    const proof = this.proofs.installationEpoch(path)
     const stat = await this.disk.stat(path)
     this.assertOwned()
     if (!stat) return
     if (stat.type !== 'file' || stat.size !== size)
       throw new EngineError('conflict', 'Written file changed')
-    const receipt = this.installationReceipt(hash.clone(), stampOf(stat), proof)
-    this.receipts.set(path, receipt)
-    this.installations.set(path, receipt)
+    const receipt = this.proofs.installationReceipt(hash.clone(), stampOf(stat), proof)
+    this.proofs.receipts.set(path, receipt)
+    this.proofs.installations.set(path, receipt)
   }
   /** A sequence of acknowledged writes of an already-owned complete payload. */
   async writeWithReceipt(
@@ -352,9 +147,9 @@ export class BoundedVaultIo {
       const pause = this.taskBudget.account(chunk.length)
       if (pause !== undefined) await pause
     }
-    const witnesses = await this.witness(bytes)
-    const mutation = this.observeReceiptMutation([path], false, steps, { hash, witnesses })
-    this.receipts.delete(path)
+    const witnesses = await this.proofs.witness(bytes)
+    const mutation = this.proofs.observeReceiptMutation([path], false, steps, { hash, witnesses })
+    this.proofs.receipts.delete(path)
     try {
       await write()
       const stat = prepared ? null : await this.disk.stat(path)
@@ -377,7 +172,7 @@ export class BoundedVaultIo {
         .clone()
         .digest()
         .every((byte, index) => byte === digest[index])
-      const receipt = this.installationReceipt(
+      const receipt = this.proofs.installationReceipt(
         actual,
         stamp,
         proof,
@@ -385,7 +180,7 @@ export class BoundedVaultIo {
         installed ? witnesses : undefined
       )
       if (prepared) receipt.pendingStat = true
-      this.receipts.set(path, receipt)
+      this.proofs.receipts.set(path, receipt)
     } finally {
       mutation.stop()
     }
@@ -403,21 +198,21 @@ export class BoundedVaultIo {
     )
   }
   async adoptReceipt(from: string, to: string, move?: () => Promise<void>): Promise<void> {
-    const receipt = this.receipts.get(from)
+    const receipt = this.proofs.receipts.get(from)
     // A completed move without an observed transfer has no byte provenance at its destination.
     if (!move) {
-      this.receipts.delete(from)
-      this.installations.delete(from)
-      const current = this.receipts.get(to)
-      if (current && !this.receiptStillBinds(current, to, await this.stat(to))) {
-        this.receipts.delete(to)
-        this.installations.delete(to)
+      this.proofs.receipts.delete(from)
+      this.proofs.installations.delete(from)
+      const current = this.proofs.receipts.get(to)
+      if (current && !this.proofs.receiptStillBinds(current, to, await this.stat(to))) {
+        this.proofs.receipts.delete(to)
+        this.proofs.installations.delete(to)
       }
       return
     }
-    const bound = receipt && this.receiptStillBinds(receipt, from, receipt.stamp)
+    const bound = receipt && this.proofs.receiptStillBinds(receipt, from, receipt.stamp)
     const sourceProof = receipt?.binding
-    const mutation = this.observeReceiptMutation([from, to], true)
+    const mutation = this.proofs.observeReceiptMutation([from, to], true)
     try {
       await move()
       const proof = mutation.proof()
@@ -425,7 +220,7 @@ export class BoundedVaultIo {
         bound &&
         receipt &&
         proof &&
-        this.receipts.get(from) === receipt &&
+        this.proofs.receipts.get(from) === receipt &&
         receipt.binding === sourceProof
       ) {
         const candidate: WriteReceipt = {
@@ -436,19 +231,19 @@ export class BoundedVaultIo {
           binding: proof,
           ...(receipt.installation ? { installation: proof } : {}),
         }
-        if (this.receiptStillBinds(candidate, to, candidate.stamp)) {
+        if (this.proofs.receiptStillBinds(candidate, to, candidate.stamp)) {
           const installed = candidate
-          this.receipts.set(to, installed)
-          if (installed.installation) this.installations.set(to, installed)
+          this.proofs.receipts.set(to, installed)
+          if (installed.installation) this.proofs.installations.set(to, installed)
           return
         }
       }
-      this.receipts.delete(to)
-      this.installations.delete(to)
+      this.proofs.receipts.delete(to)
+      this.proofs.installations.delete(to)
     } finally {
       mutation.stop()
-      this.receipts.delete(from)
-      this.installations.delete(from)
+      this.proofs.receipts.delete(from)
+      this.proofs.installations.delete(from)
     }
   }
   private get raw() {
@@ -468,11 +263,11 @@ export class BoundedVaultIo {
     return !!(this.raw.open && this.raw.fullPath) || !!(await this.mobile.mobile())
   }
   async canResumeStage(path: string): Promise<boolean> {
-    const receipt = this.receipts.get(path)
+    const receipt = this.proofs.receipts.get(path)
     if (
       receipt &&
-      this.receiptStillBinds(receipt, path, await this.stat(path)) &&
-      this.receipts.get(path) === receipt
+      this.proofs.receiptStillBinds(receipt, path, await this.stat(path)) &&
+      this.proofs.receipts.get(path) === receipt
     )
       return true
     return this.canReplayStage()
@@ -504,10 +299,6 @@ export class BoundedVaultIo {
       await source.close()
     }
   }
-  private assertFingerprintEpoch(path: string, proof: NonNullable<WriteReceipt['binding']>) {
-    if (proof.revision() !== proof.epoch || this.installationEpochFor(path) !== proof.epoch)
-      throw new EngineError('conflict', `${path} changed while fingerprinting`)
-  }
   /** Hash and publish while the one mobile buffer is alive, rather than reread after scanning.
    * The caller only publishes content-addressed bytes; ordinary engine commits still own paths.
    * No buffer survives a completed scan callback, an upload failure, or a server hit. */
@@ -525,8 +316,8 @@ export class BoundedVaultIo {
     )
       return undefined
     signal?.throwIfAborted()
-    const receipt = this.receipts.get(path)
-    if (this.receiptStillBinds(receipt, path, stat)) {
+    const receipt = this.proofs.receipts.get(path)
+    if (this.proofs.receiptStillBinds(receipt, path, stat)) {
       const identity = {
         size: stat.size,
         sha: Array.from(receipt.hash.clone().digest(), (byte) =>
@@ -535,12 +326,12 @@ export class BoundedVaultIo {
       }
       if (
         acknowledged?.(identity) &&
-        this.receiptStillBinds(receipt, path, stat) &&
-        this.receipts.get(path) === receipt
+        this.proofs.receiptStillBinds(receipt, path, stat) &&
+        this.proofs.receipts.get(path) === receipt
       )
         return { ...stampOf(stat), ...identity }
     }
-    const proof = this.installationEpoch(path)
+    const proof = this.proofs.installationEpoch(path)
     const source = await this.openUploadRead(path, undefined, signal)
     const hash = sha256.create()
     try {
@@ -559,8 +350,11 @@ export class BoundedVaultIo {
       )
       await consume(identity, { ...source, close: async () => {} })
       await source.assertUnchanged()
-      this.assertFingerprintEpoch(path, proof)
-      this.receipts.set(path, this.installationReceipt(hash, source.stamp, proof, false))
+      this.proofs.assertFingerprintEpoch(path, proof)
+      this.proofs.receipts.set(
+        path,
+        this.proofs.installationReceipt(hash, source.stamp, proof, false)
+      )
       return { ...source.stamp, ...identity }
     } finally {
       await source.close()
@@ -568,7 +362,7 @@ export class BoundedVaultIo {
   }
   async fingerprint(path: string, signal?: AbortSignal, boundedOnly = false, fresh = false) {
     if (this.raw.open && this.raw.fullPath) {
-      const proof = this.installationEpoch(path)
+      const proof = this.proofs.installationEpoch(path)
       const before = stampOf(await this.stat(path))
       const handle = await this.raw.open(this.raw.fullPath(path), 'r')
       try {
@@ -586,7 +380,7 @@ export class BoundedVaultIo {
         }
         if (stampOf(await this.stat(path)).generation !== before.generation)
           throw new EngineError('conflict', `${path} changed while reading`)
-        this.assertFingerprintEpoch(path, proof)
+        this.proofs.assertFingerprintEpoch(path, proof)
         return {
           ...before,
           size,
@@ -597,17 +391,20 @@ export class BoundedVaultIo {
       }
     }
     signal?.throwIfAborted()
-    const receipt = fresh ? undefined : this.receipts.get(path)
+    const receipt = fresh ? undefined : this.proofs.receipts.get(path)
     if (receipt) {
       const stat = await this.stat(path)
-      if (this.receiptStillBinds(receipt, path, stat) && this.receipts.get(path) === receipt)
+      if (
+        this.proofs.receiptStillBinds(receipt, path, stat) &&
+        this.proofs.receipts.get(path) === receipt
+      )
         return {
           ...stampOf(stat),
           sha: Array.from(receipt.hash.clone().digest(), (byte) =>
             byte.toString(16).padStart(2, '0')
           ).join(''),
         }
-      this.receipts.delete(path)
+      this.proofs.receipts.delete(path)
       if (this.metadataReceipts && stat.size > PHONE_FALLBACK_BYTES)
         throw new EngineError('conflict', 'Recorded file changed; file kept')
     }
@@ -620,11 +417,11 @@ export class BoundedVaultIo {
         'conflict',
         'Existing bytes require bounded local verification; file kept'
       )
-    const proof = this.installationEpoch(path)
+    const proof = this.proofs.installationEpoch(path)
     const source = await this.openRead(path)
     if (!this.metadataReceipts) {
       const identity = await fingerprintSource(source, MAX_CHUNK_BYTES, signal)
-      this.assertFingerprintEpoch(path, proof)
+      this.proofs.assertFingerprintEpoch(path, proof)
       return { ...source.stamp, ...identity }
     }
     const hash = sha256.create()
@@ -641,8 +438,11 @@ export class BoundedVaultIo {
       signal
     )
     this.assertOwned()
-    this.assertFingerprintEpoch(path, proof)
-    this.receipts.set(path, this.installationReceipt(hash, source.stamp, proof, false))
+    this.proofs.assertFingerprintEpoch(path, proof)
+    this.proofs.receipts.set(
+      path,
+      this.proofs.installationReceipt(hash, source.stamp, proof, false)
+    )
     return { ...source.stamp, ...identity }
   }
   async create(
@@ -662,7 +462,7 @@ export class BoundedVaultIo {
       const pause = this.taskBudget.account(chunk.length)
       if (pause !== undefined) await pause
     }
-    const witnesses = await this.witness(initial)
+    const witnesses = await this.proofs.witness(initial)
     const cut = path.lastIndexOf('/')
     if (cut > 0 && !prepared)
       await this.effect(() => ensureVaultDirectory(this.disk, path.slice(0, cut)))
@@ -684,8 +484,8 @@ export class BoundedVaultIo {
           durability
         )
     } else {
-      this.receipts.delete(path)
-      const mutation = this.observeReceiptMutation([path], false, 'writeBinary', {
+      this.proofs.receipts.delete(path)
+      const mutation = this.proofs.observeReceiptMutation([path], false, 'writeBinary', {
         hash,
         witnesses,
       })
@@ -706,7 +506,7 @@ export class BoundedVaultIo {
           .digest()
           .every((byte, index) => byte === digest[index])
         if (proof) {
-          const receipt = this.installationReceipt(
+          const receipt = this.proofs.installationReceipt(
             actual,
             stamp,
             proof,
@@ -714,7 +514,7 @@ export class BoundedVaultIo {
             matches ? witnesses : undefined
           )
           if (prepared) receipt.pendingStat = true
-          this.receipts.set(path, receipt)
+          this.proofs.receipts.set(path, receipt)
         }
       } finally {
         mutation.stop()
@@ -756,16 +556,16 @@ export class BoundedVaultIo {
       }
     } else {
       const before = stampOf(stat)
-      let receipt = this.receipts.get(path)
-      if (!this.receiptStillBinds(receipt, path, stat)) {
-        this.receipts.delete(path)
+      let receipt = this.proofs.receipts.get(path)
+      if (!this.proofs.receiptStillBinds(receipt, path, stat)) {
+        this.proofs.receipts.delete(path)
         if (before.size > PHONE_FALLBACK_BYTES && !(await this.canReplayStage()))
           throw new EngineError(
             'io',
             'Bounded staging recovery is unavailable; the fallback limit is 50 MiB'
           )
         const hash = sha256.create()
-        const binding = this.installationEpoch(path)
+        const binding = this.proofs.installationEpoch(path)
         const source = await this.openRead(path)
         try {
           for (let at = 0; at < source.size; at += MAX_CHUNK_BYTES)
@@ -774,19 +574,19 @@ export class BoundedVaultIo {
         } finally {
           await source.close()
         }
-        receipt = this.installationReceipt(hash, before, binding, false)
-        if (!this.receiptStillBinds(receipt, path, await this.stat(path)))
+        receipt = this.proofs.installationReceipt(hash, before, binding, false)
+        if (!this.proofs.receiptStillBinds(receipt, path, await this.stat(path)))
           throw new EngineError('conflict', 'Staging prefix changed while reading')
       }
       // An uncertain append cannot contribute an acknowledged identity.
-      this.receipts.delete(path)
+      this.proofs.receipts.delete(path)
       const intended: WriteReceipt['hash'] = receipt.hash.clone().update(bytes)
       const witnesses = receipt.witnesses
-        ? [...receipt.witnesses, ...(await this.witness(bytes))]
+        ? [...receipt.witnesses, ...(await this.proofs.witness(bytes))]
         : undefined
-      if (!this.receiptStillBinds(receipt, path, stat))
+      if (!this.proofs.receiptStillBinds(receipt, path, stat))
         throw new EngineError('conflict', 'Staging prefix changed before append')
-      const mutation = this.observeReceiptMutation(
+      const mutation = this.proofs.observeReceiptMutation(
         [path],
         false,
         typeof this.disk.appendBinary === 'function' ? 'appendBinary' : 'writeBinary',
@@ -823,9 +623,9 @@ export class BoundedVaultIo {
               .clone()
               .digest()
               .every((byte, index) => byte === digest[index])
-          this.receipts.set(
+          this.proofs.receipts.set(
             path,
-            this.installationReceipt(
+            this.proofs.installationReceipt(
               actual,
               stamp,
               proof,
