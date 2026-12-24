@@ -52,4 +52,18 @@ for (const desktop of [false, true]) {
     await s.ui.sync(all.id)
     expect(await read('Media/one.bin')).toBe('fifth')
   })
+
+  it(`leaves files that changed places elsewhere where they belong on ${on}`, async () => {
+    const { s, all, folder, server, read } = await overlapping(desktop)
+    server.rename('Media/one.bin', 'Media/aside.bin')
+    server.rename('Media/two.bin', 'Media/one.bin')
+    server.rename('Media/aside.bin', 'Media/two.bin')
+    const wanted = server.contents(),
+      told = server.commits.length
+    for (const at of [all, folder, all, folder]) await s.ui.sync(at.id)
+    expect(server.contents()).toEqual(wanted)
+    expect(await read('Media/one.bin')).toBe('first bytes of two')
+    expect(await read('Media/two.bin')).toBe('first bytes of one')
+    expect(server.commits.slice(told).filter((op) => op.file_id)).toEqual([])
+  })
 }

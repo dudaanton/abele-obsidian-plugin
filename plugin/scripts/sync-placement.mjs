@@ -673,6 +673,18 @@ export function syncPlacementPlugin() {
                 !this.opts.filter.excluded(base.wirePath ?? base.path, base.size))
                 bases.push(base);`
         )
+        code = replaceOnce(
+          code,
+          "const destinations = new Map(wanted.filter((c) => c.op !== 'delete').map((c) => [c.path, c]));",
+          `const destinations = new Map(wanted.filter((c) => c.op !== 'delete').map((c) => [c.path, c]));
+        this.newestPlaces = this.latestSnapshot ? destinations : null;`
+        )
+        code = replaceOnce(
+          code,
+          'const adoption = await attempt.placer.adoptExisting(change, entry, this.latestSnapshot);',
+          `attempt.placer.newestPlaces = this.newestPlaces;
+        const adoption = await attempt.placer.adoptExisting(change, entry, this.latestSnapshot);`
+        )
         // The pinned SDK already imports ScanWork and scanScheduling.
         code =
           `import { PendingPullWrites } from './pullWrite.js';\nimport { notifyApplied } from './applied.js';\n` +
@@ -1514,6 +1526,51 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           const replay = this.fs[Symbol.for('abele.sync.replay-stage-v1')];
           if (replay && !await replay.call(this.fs)) return null;
         `
+        )
+        // Another connection of this vault may already have placed files that trade places. The
+        // old path is then occupied by the file the server has there now, which is no local edit.
+        code = replaceOnce(
+          code,
+          `        if (from !== null && (await this.fs.stat(from)) !== null)
+            return false;
+        const before = await this.fs.stat(target);`,
+          `        const successor = newest && from !== null ? await this.successorAt(entry, change) : null;
+        if (from !== null && successor === null && (await this.fs.stat(from)) !== null)
+            return false;
+        const before = await this.fs.stat(target);`
+        )
+        code = replaceOnce(
+          code,
+          `        if (from !== null && (await this.fs.stat(from)) !== null) {
+            await this.state.setMeta?.(sourceRecreationKey(entry.fileId), JSON.stringify({ base: entry, target }));
+            return 'held';
+        }
+        // Equality`,
+          `        const source = from === null ? null : await this.fs.stat(from);
+        if (source !== null && successor !== null && !sameStat(successor, source))
+            return false;
+        if (source !== null && successor === null) {
+            await this.state.setMeta?.(sourceRecreationKey(entry.fileId), JSON.stringify({ base: entry, target }));
+            return 'held';
+        }
+        // Equality`
+        )
+        code = replaceOnce(
+          code,
+          '    async targetOf(change, entry, fresh = false) {',
+          `    /** The file at this one's old path, when it is proven to be the one the server has there now. */
+    async successorAt(entry, change) {
+        const next = this.newestPlaces?.get(entry.wirePath);
+        if (!next || next.file_id === change.file_id || next.sha === null || next.size === null)
+            return null;
+        const before = await this.fs.stat(entry.path);
+        if (before === null || before.size !== next.size)
+            return null;
+        const have = await this.proof(entry.path, { sha: next.sha, size: next.size });
+        return have?.sha === next.sha && have.size === next.size &&
+            sameStat(before, await this.fs.stat(entry.path)) ? before : null;
+    }
+    async targetOf(change, entry, fresh = false) {`
         )
         for (const name of ['adopt', 'adoptExisting']) {
           const args = name === 'adoptExisting' ? 'change, entry, newest = false' : 'change, entry'
