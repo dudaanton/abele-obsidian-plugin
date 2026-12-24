@@ -148,6 +148,8 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         }
         // Input is acknowledged before the page has handled it.
         for (let i = 0; i < 100 && view.editor.crop.rect.w >= 1; i++) await wait(50)
+        // The frame follows the move; the release comes after it.
+        await wait(100)
         if (view.editor.crop.rect.w >= 1) throw Error('Crop handle did not resize the frame: ' + JSON.stringify({ start, dragEvents }))
         const click = (label) => { const el = view.contentEl.querySelector('[aria-label="' + label + '"]'); if (!el) throw Error('Missing ' + label); el.click() }
         click('Undo'); await wait(100)
@@ -160,6 +162,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
           await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mx - 50, y: my + 10, id: 0 }, { x: mx + 70, y: my + 10, id: 1 }] })
           await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           for (let i = 0; i < 100 && view.model.zoom <= beforeZoom; i++) await wait(50)
+          await wait(100)
           if (view.model.zoom <= beforeZoom) throw Error('Two fingers did not zoom the picture')
           if (JSON.stringify(view.editor.crop.rect) !== beforeFrame) throw Error('Two fingers resized the crop frame')
           view.contentEl.querySelector('.abele-picture-editor__zoom').click(); await wait(100)
@@ -249,6 +252,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
             await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [a, b].map(p => ({ x: mx + (p.x - mx) * scale, y: my + (p.y - my) * scale, id: p.id })) })
             await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
             for (let i = 0; i < 100 && !zoomed(); i++) await wait(50)
+            await wait(100)
           }
           await pinchAcrossBoundary(1.5, () => thinView.model.zoom > fitZoom)
           const enlarged = thinView.model.zoom
