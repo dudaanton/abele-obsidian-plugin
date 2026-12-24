@@ -29,6 +29,7 @@ import {
   R,
   W,
   type Patch,
+  type XmlNode,
 } from './xml'
 
 export async function paragraphOperation(
@@ -84,47 +85,68 @@ export async function paragraphOperation(
     const original = doc.archive.loadText(name)
     const numbering = original ?? `<w:numbering xmlns:w="${W}"></w:numbering>`
     const root = await parseXml(numbering)
-    const abstract = descendants(root, W, 'abstractNum').find((n) =>
+    const isList = (n: XmlNode) =>
       n.children.some(
         (lvl) =>
           isW(lvl, 'lvl') &&
           attr(lvl, 'ilvl') === '0' &&
           attr(child(lvl, 'numFmt'), 'val') === e.list
       )
-    )
-    let num = abstract
-      ? descendants(root, W, 'num').find(
-          (n) => attr(child(n, 'abstractNumId'), 'val') === attr(abstract, 'abstractNumId')
-        )
-      : undefined
+    const abstracts = descendants(root, W, 'abstractNum').filter(isList)
+    const nums = descendants(root, W, 'num')
+    const definitionOf = (n: XmlNode) =>
+      abstracts.find((a) => attr(a, 'abstractNumId') === attr(child(n, 'abstractNumId'), 'val'))
+    const headings = new Set(doc.styles.filter((s) => s.heading).map((s) => s.id))
+    // A bullet is a bullet; a number goes on only from the list right beside it, as the page counts.
+    const num =
+      e.list === 'bullet'
+        ? nums.find((n) => definitionOf(n) === abstracts[0] && abstracts[0])
+        : [p.number - 1, p.number + 1]
+            .map((number) => doc.paragraphs[number - 1])
+            .filter((q) => q?.part === p.part && !headings.has(q.style ?? ''))
+            .map((q) => child(child(child(q.node, 'pPr') ?? q.node, 'numPr') ?? q.node, 'numId'))
+            .map((beside) => nums.find((n) => beside && attr(n, 'numId') === attr(beside, 'val')))
+            .find((n) => n && definitionOf(n))
     let id = num ? attr(num, 'numId')! : ''
     if (!num) {
-      const ids = descendants(root, W, 'num').map((n) => Number(attr(n, 'numId') || 0))
+      const ids = nums.map((n) => Number(attr(n, 'numId') || 0))
       const abstractIds = descendants(root, W, 'abstractNum').map((n) =>
         Number(attr(n, 'abstractNumId') || 0)
       )
       id = String(Math.max(0, ...ids) + 1)
-      const aid = String(Math.max(-1, ...abstractIds) + 1)
+      // The look of a numbered list already there, but never the numbering of the headings.
+      const look = abstracts.find(
+        (a) => e.list === 'decimal' && !descendants(a, W, 'pStyle').length
+      )
+      const aid = look ? attr(look, 'abstractNumId')! : String(Math.max(-1, ...abstractIds) + 1)
       const definition = wTag(
         'abstractNum',
         `<w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${e.list}"/><w:lvlText w:val="${e.list === 'bullet' ? '•' : '%1.'}"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>`,
         `w:abstractNumId="${aid}"`
       )
-      // abstractNum precedes num in the numbering schema; preserve existing definitions.
-      const firstNum = root.children.find((n) => isW(n, 'num'))
+      const restart =
+        e.list === 'decimal'
+          ? '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>'
+          : ''
+      const added = wTag('num', `<w:abstractNumId w:val="${aid}"/>${restart}`, `w:numId="${id}"`)
+      // abstractNum precedes num in the numbering schema, and numIdMacAtCleanup ends it; preserve
+      // existing definitions.
+      const end = root.children.find((n) => isW(n, 'numIdMacAtCleanup'))?.start ?? root.closeStart
+      const firstNum = root.children.find((n) => isW(n, 'num'))?.start ?? end
       m.set(
         name,
         isEmptyNode(numbering, root)
-          ? nodeWithContent(numbering, root, definition)
-          : patchXml(numbering, [
-              {
-                start: firstNum?.start ?? root.closeStart,
-                end: firstNum?.start ?? root.closeStart,
-                text: definition,
-              },
-            ])
+          ? nodeWithContent(numbering, root, definition + added)
+          : patchXml(
+              numbering,
+              firstNum === end
+                ? [{ start: end, end, text: (look ? '' : definition) + added }]
+                : [
+                    ...(look ? [] : [{ start: firstNum, end: firstNum, text: definition }]),
+                    { start: end, end, text: added },
+                  ]
+            )
       )
-      await m.append(name, wTag('num', `<w:abstractNumId w:val="${aid}"/>`, `w:numId="${id}"`))
       if (!original) {
         await m.relation('numbering.xml', `${R}/numbering`)
         await m.ensureType(
@@ -224,6 +246,11 @@ export async function paragraphOperation(
   if (e.operation === 'paragraph_delete') {
     if (p.node.parent!.children.filter((n) => isW(n, 'p')).length <= 1)
       throw new Error('Keep at least one paragraph in this container')
+    const left = p.node.parent!.children.filter(
+      (n) => n !== p.node && ['p', 'tbl', 'sdt'].some((name) => isW(n, name))
+    )
+    if (isW(p.node.parent!, 'tc') && isW(left.at(-1)!, 'tbl'))
+      throw new Error('Keep the paragraph after the table: a table cell must end with one')
     return [{ start: p.node.start, end: p.node.end, text: '' }]
   }
   if (e.operation === 'link') {
@@ -246,11 +273,6 @@ export async function paragraphOperation(
             text: carryContents(source, existing, p.node.namespaces),
           },
         ]
-    const left = p.node.parent!.children.filter(
-      (n) => n !== p.node && ['p', 'tbl', 'sdt'].some((name) => isW(n, name))
-    )
-    if (isW(p.node.parent!, 'tc') && isW(left.at(-1)!, 'tbl'))
-      throw new Error('Keep the paragraph after the table: a table cell must end with one')
     } else if ([...links].some(Boolean))
       throw new Error('Select one whole link, or text outside links')
     if (!e.url) throw new Error('No existing link to remove')

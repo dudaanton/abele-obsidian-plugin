@@ -127,6 +127,45 @@ describe('surgical basic Word formatting', () => {
     const clear = await edit(numbered, { operation: 'list', list: 'none' })
     expect(text(clear)).not.toContain('numPr')
   })
+  const decimal = (id: number, text: string) =>
+    `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`
+  const numbered = (body: string, extra = '', lvl = '') => {
+    const parts = sampleParts(body)
+    parts['word/numbering.xml'] = strToU8(
+      `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>${lvl}<w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="2"/></w:num>${extra}</w:numbering>`
+    )
+    return zipSync(parts)
+  }
+  const numIds = (bytes: Uint8Array) =>
+    [...text(bytes).matchAll(/<w:numId\b[^>]*w:val="(\d+)"/g)].map((m) => m[1])
+  const numberingOf = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)['word/numbering.xml'])
+  it('starts a numbered list of its own again from one', async () => {
+    const original = numbered(
+      decimal(5, 'one') + paragraph('between') + paragraph('later') + paragraph('last'),
+      '<w:numIdMacAtCleanup w:val="1"/>'
+    )
+    const after = await edit(original, { operation: 'list', list: 'decimal', paragraph: 3 })
+    expect(numIds(after)).toEqual(['5', '6'])
+    const numbering = numberingOf(after)
+    expect(numbering).toMatch(/w:numId="6".*<w:startOverride\b[^>]*w:val="1"/)
+    expect(numbering.indexOf('w:numId="6"')).toBeLessThan(numbering.indexOf('numIdMacAtCleanup'))
+    expect(numbering.indexOf('w:numId="6"')).toBeGreaterThan(numbering.indexOf('w:numId="5"'))
+    // The next one goes on with it.
+    const next = await edit(after, { operation: 'list', list: 'decimal', paragraph: 4 })
+    expect(numIds(next)).toEqual(['5', '6', '6'])
+    expect(numberingOf(next)).toBe(numbering)
+  })
+  it('joins the numbered list right after it, as the page shows', async () => {
+    const original = numbered(paragraph('first') + decimal(5, 'second'))
+    const after = await edit(original, { operation: 'list', list: 'decimal' })
+    expect(numIds(after)).toEqual(['5', '5'])
+  })
+  it('does not take the numbering of the headings for a list', async () => {
+    const heading = decimal(5, 'Chapter').replace('<w:pPr>', '<w:pPr><w:pStyle w:val="Heading1"/>')
+    const original = numbered(heading + paragraph('item'), '', '<w:pStyle w:val="Heading1"/>')
+    const after = await edit(original, { operation: 'list', list: 'decimal', paragraph: 2 })
+    expect(numberingOf(after)).toMatch(/w:numId="6"[^>]*><w:abstractNumId\b[^>]*w:val="3"/)
+  })
   it('keeps the paragraph a cell ends with after a table inside it', async () => {
     const inner = table()
     const cell = (body: string) =>

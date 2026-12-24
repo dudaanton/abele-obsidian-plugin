@@ -295,7 +295,8 @@ Further `operation` values (always with `path`, `revision`, and a body `paragrap
   `strike`) and `enabled`. Only selected run fragments change; no formatting editor for styles.
 - `style`: `style_id` from the document's existing paragraph styles, listed by `docx_read`.
 - `list`: `list` is `bullet`, `decimal` or `none`; existing level-zero definitions are reused,
-  or minimal numbering is added without rewriting old definitions.
+  or minimal numbering is added without rewriting old definitions. A numbered paragraph goes on
+  from the list right beside it; with none there it starts a new list from 1.
 - `paragraph_add`: `text`, added below the selected paragraph; `paragraph_split`: `offset`;
   `paragraph_merge`: merge with the next adjacent paragraph in the same container, retaining
   the first paragraph's properties; `paragraph_delete`: delete it (keep one in the container, and
