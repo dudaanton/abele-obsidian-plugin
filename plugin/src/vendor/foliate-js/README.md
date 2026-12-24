@@ -46,6 +46,18 @@ Every change is marked `ABELE PATCH` at its site.
    document; a crafted value can end the textarea and leave an element that loads and runs there.
    Abele makes the textarea in a document from `DOMParser`, where nothing loads or runs.
 
+   Books in the other formats are also read more completely than upstream reads them:
+
+   - `mobi.js`, Kindle's KF8: stylesheets and drawings carry their media type, without which they
+     were refused and the book showed unstyled; text is unpacked by one read at a time, so two
+     parts asked for at once cannot mix their records; each part is parsed by itself, as HTML only
+     when it is not well-formed, for its text as for its page; a missing picture or font leaves
+     the page without it, not the book without the page; a drawing repeated in a part shows each
+     time.
+   - `mobi.js`, old Mobipocket: a header too short to hold the flags of trailing bytes has none.
+   - `fb2.js`: a poem's title, a section's annotation, and emphasis and note links in verse show.
+   - `comic-book.js`: a picture's extension counts in any case, and a Mac's `._` files are no pages.
+
 5. **The engine's elements are named per load of the plugin** (`elements.js`, new; `view.js`,
    `paginator.js`, `fixed-layout.js`, `footnotes.js`). Upstream registers `foliate-view`,
    `foliate-paginator` and `foliate-fxl` once for the page. A name cannot be registered twice or
@@ -89,6 +101,9 @@ Every change is marked `ABELE PATCH` at its site.
    Upstream centred the pages with the flex box, which cuts off the left of a page wider than the
    screen; they are centred by their own auto margins now. The renderer also says the `scale` it
    drew at, which the host's zoom steps from.
+
+   A chapter that cannot be loaded leaves the reader in the one it was in (`paginator.js`,
+   `#goTo`). Upstream lost track of the chapter shown, and no page could be turned after it.
 
 9. **An annotation's key and its place can differ** (`view.js`, `addAnnotation`). An annotation
    carrying `cfi` is drawn there and kept under its `value`, so the marks of notes linking to
