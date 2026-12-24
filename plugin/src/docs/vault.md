@@ -4255,19 +4255,27 @@ artifacts, then commits a revision-bound external-disconnect-ready-v1 ledger rec
 device-local abele-sync-external-retired-v1 inventory preserves predecessor ledger descriptors
 and artifact ownership after departure or staged replacement. These records do not travel in
 settings or transfers. Tombstones, lost access and uncertain installations remain blockers;
-readiness never permits purging retained recovery bytes.
+readiness never permits purging retained recovery bytes. A connection that opens again withdraws
+an earlier preparation: its operation becomes `complete` and the receipt is cleared, so files can
+be offloaded again. Only a departing connection prepares; a pause for another change does not.
 
 Verified hydration commits `external-installation-v1:<fileId>` plugin metadata alongside its
 acknowledged installation phase. The proof binds the installed path, version, size and SHA
 to the ledger, generation and hydration operation; it does not replace the historical proven
 base used for retained-artifact provenance. Disconnect checks use this current installation
-proof. Retired ledgers continue to require readiness and intact recovery artifacts, while
+proof or the ledger's current entry, so an exchanged edit, move or deletion of a file that came
+back does not block departure. Retired ledgers continue to require readiness and intact recovery artifacts, while
 ordinary originals handed to a replacement connection may be edited or renamed.
 
 Startup inspects external, installation and publication journals before constructing the
 personal engine or enabling scoped watchers/replay. Projection-update/move, tombstone and detach
-jobs for activated, bound ledgers are recoverable per file; eviction/hydration and unknown
-inventories remain connection-wide holds. A remote metadata event creates a revision-checked
+jobs for activated, bound ledgers are recoverable per file, and so are interrupted eviction and
+hydration; unknown inventories remain connection-wide holds. Before its first exchange a
+connection settles each interrupted file from what is on disk: a missing original stays on the
+server, a complete staged download is installed, an original equal to the server version is kept
+as downloaded, and an interrupted offload with its original present is undone. A file that cannot
+be proven stays held, is listed in `external-held-v1` ledger metadata and shown as not synced,
+while other files and connections go on. A remote metadata event creates a revision-checked
 projection job and advances the ordinary head in the same IndexedDB phase commit, before
 cursor progression. Scoped heads remain in scoped state; its checkpoint advances only after
 the job and head have persisted. A restart can hold or resume the recorded job without
