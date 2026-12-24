@@ -14,6 +14,7 @@ import { serializeChat } from './ChatLog'
 import { type ChatMessage } from './types'
 import { App, Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { ChatFileLoads } from './service/ChatFileLoads'
 import { systemPrompt, turnContext } from './service/chatPrompt'
 import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
 import type { ModelConfig } from './client'
@@ -74,11 +75,6 @@ interface TabsState {
   closedRuns?: string[]
 }
 
-interface FileOpenRequest {
-  create: () => ChatSession | null
-  current?: () => boolean
-}
-
 export class ChatService {
   private chatTree?: ChatTreeModel
   get tree(): ChatTreeModel {
@@ -101,7 +97,8 @@ export class ChatService {
   private runTabs = new Map<string, RunFile>()
   private tabsRestored = false
   private restoringTabs = false
-  private restoreGeneration = 0
+  /** Moves on when tabs are restored anew or the service goes; a read from before is dropped. */
+  restoreGeneration = 0
   private disposed = false
   private continueRestore: (() => void) | null = null
   private readonly presentations = new TabIntentQueue()
@@ -111,14 +108,8 @@ export class ChatService {
   private readonly tabReservations = new Set<ChatSession>()
   private readonly tabUse = new Map<string, number>()
   private tabUseClock = 0
-  private loadingFiles = new Map<
-    string,
-    {
-      session: ChatSession | null
-      ready: Promise<ChatSession | null>
-      requests: Map<symbol, FileOpenRequest>
-    }
-  >()
+  /** Chat files being read or opened, one shared read per file. */
+  private readonly fileLoads = new ChatFileLoads(this)
   /** Explicit tab choices invalidate delayed navigation; releasing a contextual tab does not. */
   private tabSelectionRevision = 0
   get tabSelectionVersion(): number {
@@ -257,7 +248,7 @@ export class ChatService {
     this.continueRestore?.()
     this.continueRestore = null
     this.restoringTabs = false
-    this.loadingFiles.clear()
+    this.fileLoads.clear()
     const { app } = GlobalStore.getInstance()
     const state = ChatService.loadTabsState(app)
     this.closedNodeChats.value = state?.closedNodes ?? []
@@ -365,7 +356,7 @@ export class ChatService {
         if (!pageOpenChat(file) && (await deferRecovery(app, file))) continue
         let created: ChatSession | null = null
         try {
-          const session = await this.loadFile(file, () => {
+          const session = await this.fileLoads.load(file, () => {
             created = new ChatSession(this)
             return created
           })
@@ -563,7 +554,7 @@ export class ChatService {
       session.id !== this.activeTabId.value &&
       session.kind === 'chat' &&
       session.canCloseIdleTab &&
-      !this.isLoading(session) &&
+      !this.fileLoads.isLoading(session) &&
       !this.tabReservations.has(session) &&
       !this.childTabs(session.id).length
     let candidate: ChatSession | undefined
@@ -656,7 +647,7 @@ export class ChatService {
    * one file are two writers on one log.
    */
   openChatInTab(tabId: string, file: TFile): Promise<void> {
-    return this.duringFileOpen(file, () => this.loadIntoTab(tabId, file))
+    return this.fileLoads.duringOpen(file, () => this.loadIntoTab(tabId, file))
   }
 
   private async loadIntoTab(tabId: string, file: TFile) {
@@ -664,7 +655,7 @@ export class ChatService {
     const intent = this.presentations.begin(file.path, false)
     const current = this.intentGuard(intent)
     const previous = this.sessions.get(tabId)
-    const session = await this.loadFile(
+    const session = await this.fileLoads.load(
       file,
       () => {
         const holder = this.sessions.get(tabId)
@@ -673,7 +664,7 @@ export class ChatService {
         if (
           holder &&
           holder.kind !== 'comment' &&
-          !this.isLoading(holder) &&
+          !this.fileLoads.isLoading(holder) &&
           // Opening another chat over a copy still being made is how the copy is cancelled.
           (holder.preparingClone.value ||
             (holder.canCloseIdleTab && !hasRunningListener(holder.delegationParentId)))
@@ -1316,88 +1307,9 @@ export class ChatService {
     })
   }
 
-  private isLoading(session: ChatSession): boolean {
-    return [...this.loadingFiles.values()].some((load) => load.session === session)
-  }
-
   /** Independent file opens reserve their intent before either discovery or reconciliation. */
   fileOpenGuard(file: TFile): () => boolean {
     return this.intentGuard(this.presentations.begin(file.path, false))
-  }
-
-  /** Shared file I/O has no contextual-tab effects; callers apply its result in the queue. */
-  private loadFile(
-    file: TFile,
-    create: () => ChatSession | null,
-    current?: () => boolean,
-    interactive = true
-  ): Promise<ChatSession | null> {
-    const request: FileOpenRequest = { create, current }
-    const pending = this.loadingFiles.get(file.path)
-    if (pending) {
-      pending.requests.set(Symbol(), request)
-      return pending.ready
-    }
-    const existing = this.getSessionByFile(file.path)
-    if (existing)
-      return existing
-        .reconcileForSelectionReturn(current)
-        .then(() =>
-          existing.isDestroyed || existing.currentChatFile.value?.path !== file.path
-            ? null
-            : existing
-        )
-    let complete!: (session: ChatSession | null) => void
-    let fail!: (error: unknown) => void
-    const ready = new Promise<ChatSession | null>((resolve, reject) => {
-      complete = resolve
-      fail = reject
-    })
-    const entry = {
-      session: null as ChatSession | null,
-      ready,
-      requests: new Map([[Symbol(), request]]),
-    }
-    this.loadingFiles.set(file.path, entry)
-    const generation = this.restoreGeneration
-    void (async () => {
-      try {
-        const recent = await ChatStorage.getInstance().openDisplayPages(file, interactive)
-        const prepared = recent
-          ? undefined
-          : await ChatStorage.getInstance().prepareDiscussion(file)
-        const identity = prepared?.identity
-        let session: ChatSession | null = null
-        if (identity)
-          session = await CommentService.getInstance().load(identity, file, false, prepared)
-        else {
-          session =
-            this.mutatePresentation(() => {
-              for (const waiter of entry.requests.values()) {
-                if (waiter.current && !waiter.current()) continue
-                const holder = waiter.create()
-                if (holder) return holder
-              }
-              return null
-            }) ?? null
-        }
-        entry.session = session
-        if (!session) {
-          complete(null)
-          return
-        }
-        if (!identity) await session.load(file, prepared, recent, interactive)
-        if (generation !== this.restoreGeneration) {
-          session.destroy()
-          complete(null)
-        } else complete(session)
-      } catch (error) {
-        fail(error)
-      } finally {
-        if (this.loadingFiles.get(file.path) === entry) this.loadingFiles.delete(file.path)
-      }
-    })()
-    return ready
   }
 
   private selectLoadedNow(session: ChatSession, previous?: ChatSession | null): void {
@@ -1452,20 +1364,6 @@ export class ChatService {
     return this.presentations.valid(intent) && !!this.getSessionByFile(file.path)
   }
 
-  // A shared writer may already be loaded. Keep each open protected until its
-  // presentation settles, including reconciliation and overlapping opens.
-  private readonly openingFiles = new Set<{ file: TFile }>()
-
-  private async duringFileOpen(file: TFile, open: () => Promise<void>) {
-    const request = { file }
-    this.openingFiles.add(request)
-    try {
-      await open()
-    } finally {
-      this.openingFiles.delete(request)
-    }
-  }
-
   private readonly listenerSessions = new WeakSet<ChatSession>()
 
   async releaseIdleListeners(retained: (chat?: string) => boolean) {
@@ -1477,11 +1375,9 @@ export class ChatService {
         this.sessions.get(session.id) === session &&
         !this.tabOrder.value.includes(session.id) &&
         !hasRunningListener(session.delegationParentId) &&
-        ![...this.openingFiles].some(
-          ({ file }) => file.path === session.currentChatFile.value?.path
-        ) &&
+        !this.fileLoads.isOpening(session.currentChatFile.value?.path) &&
         session.canCloseIdleTab &&
-        !this.isLoading(session)
+        !this.fileLoads.isLoading(session)
       if (!unused() || this.releaseSaves.has(session)) continue
       try {
         // A release save marks the chat dirty. Let a pending append settle
@@ -1502,7 +1398,7 @@ export class ChatService {
 
   /** Share the normal load reservation and writer without changing presentation. */
   async loadListenerChat(file: TFile) {
-    const session = await this.loadFile(file, () => new ChatSession(this), undefined, false)
+    const session = await this.fileLoads.load(file, () => new ChatSession(this), undefined, false)
     if (!session || session.isDestroyed || session.kind !== 'chat' || this.disposed) return null
     this.sessions.set(session.id, session)
     this.listenerSessions.add(session)
@@ -1511,7 +1407,7 @@ export class ChatService {
 
   /** Open a chat file in the sidebar: reuse existing tab, load into empty tab, or create new */
   openChatFile(file: TFile, selectionReturn?: () => boolean): Promise<void> {
-    return this.duringFileOpen(file, () => this.loadIntoSidebar(file, selectionReturn))
+    return this.fileLoads.duringOpen(file, () => this.loadIntoSidebar(file, selectionReturn))
   }
 
   private async loadIntoSidebar(file: TFile, selectionReturn?: () => boolean) {
@@ -1526,12 +1422,12 @@ export class ChatService {
     if (!this.presentations.retarget(intent, file.path)) return
     const current = this.intentGuard(intent)
     const previous = this.activeSession.value
-    const session = await this.loadFile(
+    const session = await this.fileLoads.load(
       file,
       () => {
         if (!current()) return null
         const active = this.activeSession.value
-        if (ChatService.isBlank(active) && !this.isLoading(active)) return active
+        if (ChatService.isBlank(active) && !this.fileLoads.isLoading(active)) return active
         if (!this.canCreateTab) {
           new Notice(ChatService.TABS_FULL)
           return null
@@ -1757,7 +1653,7 @@ export class ChatService {
     this.continueRestore?.()
     this.continueRestore = null
     this.restoringTabs = false
-    this.loadingFiles.clear()
+    this.fileLoads.clear()
     this.presentations.clear()
     this.tabReservations.clear()
     for (const session of this.sessions.values()) {
