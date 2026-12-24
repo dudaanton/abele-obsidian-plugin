@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import dayjs from 'dayjs'
 import Input from '@/components/obsidian/Input.vue'
 import DateTimePicker from '@/components/DateTimePicker.vue'
@@ -106,6 +107,62 @@ describe('picker field behaviour', () => {
     expect(view.emitted('confirm')?.[0]?.[0]).toMatchObject({ time: '09:05' })
     await view.get('input[type="time"]').setValue('14:30')
     expect((view.get('input[type="text"]').element as HTMLInputElement).value).toBe('14:30')
+    view.unmount()
+  })
+  /** Types as a keyboard does: each key is offered to the field and goes in unless refused. */
+  const type = async (field: HTMLInputElement, keys: string) => {
+    for (const data of keys) {
+      const event = new InputEvent('beforeinput', {
+        data,
+        inputType: 'insertText',
+        bubbles: true,
+        cancelable: true,
+      })
+      field.dispatchEvent(event)
+      if (!event.defaultPrevented) {
+        const at = field.selectionStart ?? 0
+        field.value = field.value.slice(0, at) + data + field.value.slice(field.selectionEnd ?? at)
+        field.setSelectionRange(at + 1, at + 1)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await nextTick()
+    }
+  }
+  type Picker = { confirm: () => void; canConfirm: boolean }
+
+  it.each([
+    ['9:30', '09:30'],
+    ['930', '09:30'],
+    ['09:30', '09:30'],
+    ['0930', '09:30'],
+    ['1230', '12:30'],
+    ['12:30', '12:30'],
+  ])('takes a time typed as %s', async (keys, time) => {
+    const view = mount(DateTimePicker, {
+      props: { initialDate: dayjs('2024-05-06') },
+      global: { stubs: { Calendar: true } },
+    })
+    await type(view.get('input[type="text"]').element as HTMLInputElement, keys)
+    ;(view.vm as unknown as Picker).confirm()
+    expect(view.emitted('confirm')?.[0]?.[0]).toMatchObject({ time })
+    view.unmount()
+  })
+  it('does not confirm a time that is not one, and confirms again once it is cleared', async () => {
+    const view = mount(DateTimePicker, {
+      props: { initialDate: dayjs('2024-05-06'), initialTime: '10:00' },
+      global: { stubs: { Calendar: true } },
+    })
+    const picker = view.vm as unknown as Picker
+    for (const text of ['9', '9:', '25:00', '12:75']) {
+      await view.get('input[type="text"]').setValue(text)
+      expect(picker.canConfirm).toBe(false)
+      picker.confirm()
+    }
+    expect(view.emitted('confirm')).toBeUndefined()
+    await view.get('input[type="text"]').setValue('')
+    expect(picker.canConfirm).toBe(true)
+    picker.confirm()
+    expect(view.emitted('confirm')?.[0]?.[0]).toMatchObject({ time: null })
     view.unmount()
   })
   it('preserves numbered recurrence and month-day parsing', async () => {

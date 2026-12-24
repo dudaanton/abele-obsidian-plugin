@@ -103,12 +103,19 @@ const setTime = (time: string | null) => {
 }
 
 const parseTime = (value: string): string | null => {
-  const match = value.match(/^(\d{1,2}):(\d{2})$/)
+  // Digits alone are a time too: not every keyboard lets the colon be put in while typing.
+  const match = value.match(/^(\d{1,2}):?(\d{2})$/)
   if (!match) return null
   const hours = parseInt(match[1], 10)
   const minutes = parseInt(match[2], 10)
   if (hours > 23 || minutes > 59) return null
   return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0')
+}
+
+/** The digits with their colon: `93` can only go on as 9:3…, there being no 93rd hour. */
+const withColon = (digits: string): string => {
+  const hours = Number(digits.slice(0, 2)) > 23 ? 1 : 2
+  return digits.slice(0, hours) + ':' + digits.slice(hours, hours + 2)
 }
 
 // TODO: consider proper mask
@@ -117,6 +124,14 @@ const onTimeBeforeInput = (e: InputEvent) => {
 
   // Allow deletion
   if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') return
+
+  // A colon typed after the hour, unless there is one already
+  if (e.data === ':') {
+    const before = el.value.slice(0, el.selectionStart ?? 0)
+    const after = el.value.slice(el.selectionEnd ?? 0)
+    if (!/^\d{1,2}$/.test(before) || after.includes(':')) e.preventDefault()
+    return
+  }
 
   // Block non-digit input
   if (e.data && !/^\d+$/.test(e.data)) {
@@ -129,14 +144,14 @@ const onTimeBeforeInput = (e: InputEvent) => {
     const pos = el.selectionStart ?? 0
     const current = el.value
     const before = current.slice(0, pos)
-    const after = current.slice(pos)
+    const after = current.slice(el.selectionEnd ?? pos)
     const next = before + e.data + after
 
     // Auto-insert colon when typing produces 3+ digits without one
     const digitsInNext = next.replace(/[^\d]/g, '')
     if (digitsInNext.length >= 3 && !next.includes(':')) {
       e.preventDefault()
-      const newVal = digitsInNext.slice(0, 2) + ':' + digitsInNext.slice(2, 4)
+      const newVal = withColon(digitsInNext)
       el.value = newVal.slice(0, 5)
       timeDisplay.value = el.value
       el.setSelectionRange(pos + 2, pos + 2) // +2 for the inserted colon + typed digit
@@ -146,7 +161,7 @@ const onTimeBeforeInput = (e: InputEvent) => {
     // If we just typed the 2nd digit and there's no colon yet
     if (pos === 1 && !next.includes(':') && next.length >= 2) {
       e.preventDefault()
-      const newVal = next.slice(0, 2) + ':' + next.slice(2, 4)
+      const newVal = withColon(next)
       el.value = newVal.slice(0, 5)
       timeDisplay.value = el.value
       el.setSelectionRange(3, 3)
@@ -199,14 +214,19 @@ const tasksForDay = computed(() => {
     })
 })
 
+/** A time begun and not finished is not saved as no time at all. */
+const canConfirm = computed(
+  () => !!selectedDate.value && (!timeDisplay.value || parseTime(timeDisplay.value) !== null)
+)
+
 const confirm = () => {
-  if (!selectedDate.value) return
+  if (!selectedDate.value || !canConfirm.value) return
   const time = timeDisplay.value ? parseTime(timeDisplay.value) : null
   emit('confirm', { date: selectedDate.value, time })
 }
 
 /** The dialog around it carries the buttons, in its pinned row. */
-defineExpose({ confirm, canConfirm: computed(() => !!selectedDate.value) })
+defineExpose({ confirm, canConfirm })
 </script>
 
 <style lang="scss">
