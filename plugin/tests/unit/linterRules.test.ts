@@ -250,6 +250,20 @@ describe('no-h1', () => {
   it('does not count code or deeper headings', async () => {
     expect(await check('no-h1', '```\n# comment\n```\n## Fine\n#tag')).toEqual([])
   })
+
+  it.each([
+    ['ticks with a word after them', '```md\n```sh\n# comment\n```'],
+    ['a fence begun on the line of a list item', '- ```\n  code\n  ```\n\n```\n# comment\n```'],
+  ])('leaves a comment in code as it is past %s', async (_, text) => {
+    expect(await check('no-h1', text)).toEqual([])
+    expect(await fix('no-h1', `${text}\n# Chapter`)).toBe(`${text}\n## Chapter`)
+  })
+
+  it('goes on after a line that begins with words in three ticks', async () => {
+    expect(await fix('no-h1', '```sample``` is a word\n# Chapter')).toBe(
+      '```sample``` is a word\n## Chapter'
+    )
+  })
 })
 
 describe('date-properties', () => {

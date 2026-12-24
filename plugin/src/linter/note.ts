@@ -10,6 +10,7 @@
  * whole block anew in Obsidian's own style, a diff of every line for a fix of one.
  */
 import { CORE_SCHEMA, dump, load } from 'js-yaml'
+import { fencedBlocks } from '@/helpers/fencedBlocks'
 import type { LintNote } from './types'
 
 const FENCE = '---'
@@ -242,19 +243,15 @@ export function filled(value: unknown): boolean {
  */
 export function proseLines(note: LintNote): { line: number; text: string }[] {
   const out: { line: number; text: string }[] = []
-  let fence: string | null = null
-  for (let i = note.bodyStart - 1; i < note.lines.length; i++) {
-    const text = note.lines[i]
-    const marker = /^\s*(`{3,}|~{3,})/.exec(text)
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null
-      continue
-    }
-    if (marker) {
-      fence = marker[1]
-      continue
-    }
-    out.push({ line: i + 1, text })
-  }
+  const lines = note.lines.slice(note.bodyStart - 1)
+  const fences = fencedBlocks(lines.join('\n'))
+  let at = 0
+  let next = 0
+  lines.forEach((text, i) => {
+    while (next < fences.length && fences[next].to < at) next++
+    if (next === fences.length || fences[next].from > at)
+      out.push({ line: note.bodyStart + i, text })
+    at += text.length + 1
+  })
   return out
 }
