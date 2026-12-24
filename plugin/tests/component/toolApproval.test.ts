@@ -144,6 +144,37 @@ it.each([
   }
 })
 
+it('says nothing more on the card once the chat that refused it is saved', async () => {
+  const approvalFailure = ref<{ call: string; reason: string } | null>(null)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const session = {
+    approvalFailure,
+    getToolMode: () => 'ask',
+    permissionMode: ref('confirm-all'),
+    approveToolCall: vi.fn(async () => {
+      approvalFailure.value = { call: 'sample-call', reason: 'Sample disk is full.' }
+      throw new Error('Sample refusal')
+    }),
+  }
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: session,
+  } as never)
+  const wrapper = approval('eval_js', { code: 'return "sample"' })
+  try {
+    await wrapper.setProps({
+      message: { ...wrapper.props('message'), toolCallId: 'sample-call' },
+    } as never)
+    await buttonSaying(wrapper, 'Allow')!.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Sample disk is full.')
+    approvalFailure.value = null
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('offers a keyboard-reachable Stop with Deny weight and stops the request session', async () => {
   const stopFromApproval = vi.fn()
   vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({

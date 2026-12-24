@@ -577,4 +577,30 @@ describe('Allow', () => {
     expect(ran).toHaveLength(1)
     expect(session.approvalFailure.value).toBeNull()
   })
+
+  // The reason leads to a button that goes with the unsaved line, so it goes with it too.
+  it.each(['a later save', 'a copy saved by hand'])(
+    'takes the reason off the card once %s has gone through',
+    async (way) => {
+      const { session, file } = await open(serializeChat(conversation(2)))
+      asks = [[ask('call-1')]]
+      await session.sendMessage('go')
+      const append = app.vault.append.bind(app.vault)
+      const refused = vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+        if (target === file) throw new Error('Sample read-only file')
+        await append(target, data)
+      })
+      await expect(session.approveToolCall()).rejects.toThrow()
+      expect(session.approvalFailure.value).toMatchObject({ call: 'call-1' })
+      if (way === 'a later save') {
+        refused.mockRestore()
+        await session.save()
+      } else await session.saveCopy()
+      expect(session.unsaved.value).toBeNull()
+      expect(session.approvalFailure.value).toBeNull()
+      expect(session.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-1'])
+      await session.approveToolCall()
+      expect(ran).toHaveLength(1)
+    }
+  )
 })

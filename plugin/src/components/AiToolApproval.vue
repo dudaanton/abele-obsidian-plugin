@@ -1377,7 +1377,9 @@ async function answer(given: Promise<void> | undefined): Promise<void> {
     await given
   } catch (error) {
     console.error('[Abele] Could not carry out the answer to a tool call', error)
-    if (!unmounted) failedAnswer.value = presentUiError(error)
+    // The session gives the reason itself when the chat could not be saved, and takes it back.
+    const said = session.value?.approvalFailure?.value?.call === props.message.toolCallId
+    if (!unmounted && !said) failedAnswer.value = presentUiError(error)
   }
 }
 

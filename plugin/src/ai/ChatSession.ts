@@ -5642,8 +5642,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     try {
       await this.writing
       this.persistFailed = false
-      this.unsaved.value = null
-      this.saveRetries = 0
+      this.nothingUnsaved()
     } catch (err) {
       // Said once until a save goes through again, not on every retry.
       if (!this.persistFailed)
@@ -5669,6 +5668,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     } finally {
       this.writing = null
     }
+  }
+
+  /** The line goes, and with it what a card said about it: the call can be allowed again. */
+  private nothingUnsaved(): void {
+    if (this.unsaved.value) this.approvalFailure.value = null
+    this.unsaved.value = null
+    this.saveRetries = 0
   }
 
   private clearSaveRetry(): void {
@@ -6089,7 +6095,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       const path = await operation
       if (this.currentChatFile.value !== file) {
         this.persistFailed = false
-        this.unsaved.value = null
+        this.nothingUnsaved()
         this.clearSaveRetry()
       } else if (this.unsaved.value) this.unsaved.value = { ...this.unsaved.value, copy: path }
       return path
