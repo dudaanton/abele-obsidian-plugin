@@ -1,6 +1,7 @@
 import { ChannelError, responseSchema } from '@abele/channel-protocol'
 import { PromptSchema } from '@abele/node-protocol'
-import type { NodeClient } from '@abele/node-client'
+import type { ClientState, NodeClient } from '@abele/node-client'
+import type { NodeClientState } from './NodeClientStore'
 
 /** The SDK sends its durable outbox strictly in order, one entry at a time. These owner
  * controls must not wait behind a slow repository write or an entry whose reply was lost. */
@@ -12,6 +13,10 @@ const CONTROLS = new Set([
   'command.v1.cancel',
   'delegation.cancel',
 ])
+
+/** Controls after which nothing the owner wrote earlier may run. The node takes a message as
+ * leave to continue a stopped session, so one still queued must not arrive after them. */
+const STOPS = new Set(['session.interrupt', 'session.stop', 'input.cancel', 'delegation.cancel'])
 
 type Receipt = { result?: unknown; error?: string; details?: Record<string, unknown> }
 interface Internals {
@@ -30,18 +35,16 @@ function markUnsettled(client: NodeClient): void {
     unsettled.set(client, { at: Date.now(), delay: RETRY_FIRST_MS, busy: false })
 }
 
-/** Sends one admitted control past the queue. The node deduplicates by operation ID, so the
+type Entry = ClientState['outbox'][number]
+
+/** Sends one queued entry and keeps its receipt. The node deduplicates by operation ID, so the
  * ordinary queue reaching the same entry meanwhile only repeats the receipt. */
-export async function flushControl(client: NodeClient, operation: string): Promise<void> {
-  const channel = internals(client).channel
-  if (!channel) return client.flush()
-  const entry = await client.store.transaction((s) =>
-    s.outbox.find((e) => e.operation_id === operation)
-  )
-  // The ordinary queue may have settled it already.
-  if (!entry) return
+async function deliver(client: NodeClient, entry: Entry): Promise<void> {
+  const operation = entry.operation_id
   let receipt: Receipt
   try {
+    const channel = internals(client).channel
+    if (!channel) throw new ChannelError('disconnected')
     receipt = { result: await channel.request(entry.method, entry.params, operation) }
   } catch (error) {
     if (
@@ -61,6 +64,55 @@ export async function flushControl(client: NodeClient, operation: string): Promi
     s.results[operation] ??= { ...receipt, request }
     s.outbox = s.outbox.filter((e) => e.operation_id !== operation)
   })
+}
+
+/** The session and delegation IDs that mean the same chat as this entry. */
+function chatOf(state: ClientState, entry: Entry): Set<string> {
+  const { session_id, delegation_id } = entry.params as Record<string, string | undefined>
+  const ids = new Set([session_id, delegation_id].filter((id): id is string => !!id))
+  for (const { child } of Object.values((state as NodeClientState).delegation?.tasks ?? {}))
+    if (child && (ids.has(child.session_id) || ids.has(child.delegation_id)))
+      ids.add(child.session_id).add(child.delegation_id)
+  return ids
+}
+
+/** What the owner queued for the same chat before this Stop, in order. */
+function beforeStop(state: ClientState, at: number): Entry[] {
+  const ids = chatOf(state, state.outbox[at])
+  return state.outbox.slice(0, at).filter((entry) => {
+    if (!/^(session|delegation)\.|^review\.submit$/.test(entry.method)) return false
+    const { session_id, delegation_id } = entry.params as Record<string, string | undefined>
+    return ids.has(session_id ?? '') || ids.has(delegation_id ?? '')
+  })
+}
+
+/** Sends one admitted control past the queue. */
+export async function flushControl(client: NodeClient, operation: string): Promise<void> {
+  if (!internals(client).channel) return client.flush()
+  const { entry, earlier, review, again } = await client.store.transaction((s) => {
+    const at = s.outbox.findIndex((e) => e.operation_id === operation)
+    const entry = s.outbox[at]
+    const earlier = entry && STOPS.has(entry.method) ? beforeStop(s, at) : []
+    // The node reads the reviewed files before it takes a review, so Stop can overtake one.
+    // A second Stop waits behind it, ahead of anything the owner writes later.
+    const review = earlier.findLastIndex((e) => e.method === 'review.submit')
+    let again: Entry | undefined
+    if (review >= 0) {
+      const { session_id } = earlier[review].params as { session_id: string }
+      again = { operation_id: crypto.randomUUID(), method: 'session.stop', params: { session_id } }
+      s.outbox.splice(at + 1, 0, again)
+    }
+    return { entry, earlier, review, again }
+  })
+  // The ordinary queue may have settled it already.
+  if (!entry) return
+  // The node commits these in the order they arrive on the socket: they leave right before the
+  // Stop, and a slow or lost reply to one of them never holds it back.
+  for (const [index, e] of earlier.entries())
+    void deliver(client, e)
+      .then(() => (again && index === review ? deliver(client, again) : undefined))
+      .catch((error) => console.debug('[Abele node] message before Stop still unconfirmed', error))
+  await deliver(client, entry)
 }
 
 /** A message keeps its place among everything except the owner's repository writes. */

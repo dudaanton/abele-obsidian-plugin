@@ -192,3 +192,107 @@ it('sends a refused Stop once and reports the refusal', async () => {
   expect(channel.request).toHaveBeenCalledOnce()
   expect(await node.client.pending()).toEqual([])
 })
+
+type Raw = { mutation(method: string, params: unknown): Promise<unknown> }
+const slowWrite = {
+  operation_id: 'sample-slow',
+  method: 'workspace.remove',
+  params: { workspace_id: 'sample-workspace' },
+}
+const message = (id: string, session = 'sample-session') => ({
+  operation_id: id,
+  method: 'session.send',
+  params: { session_id: session, text: id, observed_seq: 0, script: [{ kind: 'echo' }] },
+})
+
+it('sends the earlier messages of a session before its Stop, past a slow write', async () => {
+  const order: string[] = []
+  const node = await connected((sent) => {
+    if (sent.method !== 'node.describe')
+      order.push(sent.method === 'session.send' ? sent.operation_id! : sent.method)
+    // The message's own reply is lost too: Stop must not wait for it.
+    return ['workspace.remove', 'session.send'].includes(sent.method) ? undefined : {}
+  })
+  await node.store.transaction((s) => {
+    s.outbox.push(slowWrite, message('first'), message('other', 'sample-other'), message('second'))
+  })
+  void node.client.flush().catch(() => {})
+  await vi.waitFor(() => expect(order).toEqual(['workspace.remove']))
+  await node.client.interrupt('sample-session', 'sample-run')
+  expect(order).toEqual(['workspace.remove', 'first', 'second', 'session.interrupt'])
+  // Unanswered messages keep their identity for the ordinary queue.
+  expect((await node.client.pending()).map((entry) => entry.operation_id)).toEqual([
+    'sample-slow',
+    'first',
+    'other',
+    'second',
+  ])
+})
+
+it.each([
+  ['delegation.cancel', { delegation_id: 'sample-task' }],
+  ['session.stop', { session_id: 'sample-child' }],
+])('sends what the owner wrote to a delegated chat before %s', async (method, params) => {
+  const order: string[] = []
+  const node = await connected((sent) => {
+    if (sent.method !== 'node.describe') order.push(sent.method)
+    return sent.method === 'workspace.remove' ? undefined : {}
+  })
+  await node.store.transaction((s) => {
+    ;(s as unknown as { delegation: unknown }).delegation = {
+      tasks: {
+        sample: { child: { delegation_id: 'sample-task', session_id: 'sample-child' } },
+      },
+    }
+    s.outbox.push(
+      slowWrite,
+      {
+        operation_id: 'sample-followup',
+        method: 'delegation.send',
+        params: { delegation_id: 'sample-task', text: 'Sample', observed_seq: 0 },
+      },
+      message('sample-direct', 'sample-child')
+    )
+  })
+  void node.client.flush().catch(() => {})
+  await vi.waitFor(() => expect(order).toHaveLength(1))
+  await (node.client as unknown as Raw).mutation(method, params)
+  expect(order).toEqual(['workspace.remove', 'delegation.send', 'session.send', method])
+})
+
+it('stops a session again after a review the node was still admitting', async () => {
+  const order: string[] = []
+  const node = await connected((sent) => {
+    if (sent.method !== 'node.describe') order.push(sent.method)
+    return sent.method === 'workspace.remove' ? undefined : {}
+  })
+  const channel = (node.client as unknown as { channel: { request: unknown } }).channel
+  const request = (channel.request as (...args: unknown[]) => Promise<unknown>).bind(channel)
+  let admit!: () => void
+  const admitted = new Promise<void>((resolve) => (admit = resolve))
+  channel.request = async (method: string, ...rest: unknown[]) => {
+    const sent = request(method, ...rest)
+    if (method === 'review.submit') await admitted
+    return sent
+  }
+  await node.store.transaction((s) => {
+    s.outbox.push(slowWrite, {
+      operation_id: 'sample-review',
+      method: 'review.submit',
+      params: { session_id: 'sample-session' },
+    })
+  })
+  void node.client.flush().catch(() => {})
+  await vi.waitFor(() => expect(order).toHaveLength(1))
+  await node.client.interrupt('sample-session', 'sample-run')
+  expect(order).toEqual(['workspace.remove', 'review.submit', 'session.interrupt'])
+  // Durable behind the review, so a restart cannot lose it and a newer message follows it.
+  expect((await node.client.pending()).map((entry) => entry.method)).toEqual([
+    'workspace.remove',
+    'review.submit',
+    'session.stop',
+  ])
+  admit()
+  await vi.waitFor(() => expect(order.at(-1)).toBe('session.stop'))
+  await vi.waitFor(async () => expect(await node.client.pending()).toHaveLength(1))
+})
