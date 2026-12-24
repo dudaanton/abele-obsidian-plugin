@@ -21,7 +21,7 @@
       :client-name="ip.clientName"
       :secret-value="storedSecret(ip.apiKeyId)"
       :secret-input="imgSecretInputs[ip.id] || ''"
-      :summary="modelCount(ip.models?.length ?? 0)"
+      :summary="settingsCount('model', ip.models?.length ?? 0)"
       @update:name="updateImageProvider(ipIdx, 'name', $event)"
       @update:client-name="updateImageProvider(ipIdx, 'clientName', $event)"
       @update:secret-input="imgSecretInputs[ip.id] = $event"
@@ -176,6 +176,4 @@ const {
   removeImageModel,
   selectDefaultImageModel,
 } = props.imageModels
-
-const modelCount = (n: number) => (n === 1 ? settingsCount('model', 1) : settingsCount('model', n))
 </script>

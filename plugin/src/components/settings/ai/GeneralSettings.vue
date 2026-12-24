@@ -395,10 +395,6 @@ import { requestTimeoutSeconds, MAX_REQUEST_TIMEOUT_SECONDS } from '@/ai/request
 const NAME_TOKEN = '{{name}}'
 const DATE_TOKEN = '{{date:YYYY-MM-DD}}'
 
-/**
- * The question standing between a trash icon and something being gone. One slot: only one
- * dialog can be open, and holding the action itself keeps the wiring in one place.
- */
 withDefaults(
   defineProps<{
     /** Which tab of the agent's settings this is. */
@@ -407,6 +403,10 @@ withDefaults(
   { page: 'general' }
 )
 
+/**
+ * The question standing between a trash icon and something being gone. One slot: only one
+ * dialog can be open, and holding the action itself keeps the wiring in one place.
+ */
 const pendingRemoval = ref<{ title: string; message: string; run: () => void } | null>(null)
 
 function askRemoval(title: string, message: string, run: () => void): void {
@@ -599,7 +599,7 @@ const toggleSequentialAuxiliary = () => {
   save()
 }
 
-// ── Secret helpers ──────────────────────────────────────────
+// ── Web search key ──────────────────────────────────────────
 
 const braveSecretInput = ref('')
 

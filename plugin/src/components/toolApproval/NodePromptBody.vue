@@ -39,7 +39,7 @@
       }}</span>
     </div>
     <MetaLine
-      v-if="nodePrompt?.input?.method === 'git.v1.integrate' && !nodePrompt.input.context_id"
+      v-if="nodePrompt.input?.method === 'git.v1.integrate' && !nodePrompt.input.context_id"
       :facts="[{ key: '0', value: t('node.manager.integrationLegacyApproval') }]"
       data-integration-compatibility
     />
@@ -133,9 +133,7 @@ const props = defineProps<{
 const answer = defineModel<string>('answer', { required: true })
 const originalOpen = defineModel<boolean>('originalOpen', { required: true })
 
-const nodeCommand = computed(() => {
-  return commandText(props.nodePrompt.input)
-})
+const nodeCommand = computed(() => commandText(props.nodePrompt.input))
 const integrationLine = computed(() => describeIntegration(props.nodePrompt))
 const backgroundWake = computed(() => {
   if (!props.managerApproval && props.message.toolName !== 'node_command_run') return ''

@@ -7,7 +7,7 @@
       :client-name="provider.clientName"
       :secret-value="storedSecret(provider.apiKeyId)"
       :secret-input="secretInputs[provider.id] || ''"
-      :summary="modelCount(provider.models?.length ?? 0)"
+      :summary="settingsCount('model', provider.models?.length ?? 0)"
       @update:name="updateProvider(pIdx, 'name', $event)"
       @update:client-name="updateProvider(pIdx, 'clientName', $event)"
       @update:secret-input="secretInputs[provider.id] = $event"
@@ -193,8 +193,6 @@ const {
   removeModel,
   formatTokens,
 } = props.providerModels
-
-const modelCount = (n: number) => (n === 1 ? settingsCount('model', 1) : settingsCount('model', n))
 </script>
 
 <style lang="scss">
