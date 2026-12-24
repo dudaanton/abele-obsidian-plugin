@@ -605,6 +605,7 @@
     "repository/node.ts",
     "repository/nodeBlame.ts",
     "repository/nodeReads.ts",
+    "repository/nodeSearch.ts",
     "startup/registerAiFeatures.ts",
     "github/itemHead.ts",
     "components/nodeWork/codes.ts",
@@ -1377,12 +1378,12 @@
       "reason": "Stable example branch identifier"
     },
     {
-      "path": "repository/node.ts",
+      "path": "repository/nodeSearch.ts",
       "text": "(?:function|class|const|let|interface|type)\\s+",
       "reason": "Search regular-expression syntax"
     },
     {
-      "path": "repository/node.ts",
+      "path": "repository/nodeSearch.ts",
       "text": "(?![\\w$])",
       "reason": "Search regular-expression syntax"
     },
