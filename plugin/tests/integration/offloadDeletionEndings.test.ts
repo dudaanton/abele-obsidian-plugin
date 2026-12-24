@@ -108,6 +108,55 @@ describe('a file offloaded through one connection and moved out of its folder si
   )
 })
 
+describe('a file on the server whose own connection has left', () => {
+  /** Another device moved the file elsewhere and deleted the folder it was in, and with it the
+   * access of the connection that offloaded it here. */
+  const leftBehind = async () => {
+    const s = await offloadConnections(files)
+    const vault = await s.add('vault', '/'),
+      media = await s.add('media', 'Media', vault.server)
+    await s.host.evict(media.id, 'Media/sample.bin')
+    await s.ui.pause(vault.id, true)
+    await s.restart(() => {
+      vault.server.rename('Media/sample.bin', 'Shared/sample.bin')
+      for (const [key, scope] of vault.server.access)
+        if (scope.id === 'media') vault.server.revoked.set(key, 'scope_deleted')
+      // The connection learned that before the restart.
+      s.registry.storage(media.id).saveLocalStorage('abele-sync-token-state:scope-deleted', true)
+    })
+    await s.ui.disconnect(media.id)
+    expect(s.registry.records().map((one) => one.id)).toEqual([vault.id])
+    return { s, vault }
+  }
+
+  it('is not deleted with the last connection', async () => {
+    const { s, vault } = await leftBehind()
+    try {
+      await expect(s.ui.deleteFromServer(vault.id)).rejects.toBeInstanceOf(OnlyOnServer)
+      expect(vault.server.deletions).toEqual([])
+      expect(on(vault.server)).toContain('Shared/sample.bin')
+      // The refused deletion leaves the connection as it was.
+      expect(attempt(s, vault.id)).toBeNull()
+    } finally {
+      await s.close()
+    }
+  })
+
+  // BUG: the records of the connection that left still claim the file, and nobody can download it
+  // for them, so the sync of every other connection stops at it.
+  it.fails('comes back through another connection that reaches it', async () => {
+    const { s, vault } = await leftBehind()
+    try {
+      await s.ui.pause(vault.id, false)
+      await s.running(vault.id)
+      await s.ui.sync(vault.id)
+      expect(await s.app.vault.adapter.read('Shared/sample.bin')).toBe('sample attachment bytes')
+    } finally {
+      await s.close()
+    }
+  })
+})
+
 describe('deleting a connection that syncs only part of the vault on this device', () => {
   it.each(['scope_deleted', 'unauthorized'] as const)(
     'finishes without ending keys through the one that is gone (%s)',

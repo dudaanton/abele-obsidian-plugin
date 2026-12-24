@@ -1309,7 +1309,9 @@ export class TokenUi {
         // Its own scope is already deleted: it never syncs again, and nothing is left to take.
         !one.state['abele-sync-token-state:scope-deleted']
     )
-    if (!records.length) return async () => {}
+    // Even the last connection may take a file that one which has left keeps only on the server.
+    if (!records.length && !(await this.offloadLedgers()).some((one) => one.files.length))
+      return async () => {}
     const ids = records.map((one) => one.id)
     const identities = new Map(
       records.map((record) => [
