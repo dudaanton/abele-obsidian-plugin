@@ -4,7 +4,7 @@ import { DATE_FORMAT } from '@/constants/dates'
 import { wikilinkToPath } from '@/helpers/pathsHelpers'
 import { GlobalStore } from '@/stores/GlobalStore'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce, type Debouncer, EventRef, normalizePath, TFile } from 'obsidian'
+import { debounce, type Debouncer, EventRef, normalizePath, TFile, TFolder } from 'obsidian'
 import { ref, toRaw } from 'vue'
 import { AccountsList } from './AccountsList'
 import { Transaction } from './Transaction'
@@ -395,10 +395,12 @@ export class BalanceIndex {
 
     // A short link to a moved account still reads the same, so no 'changed' follows the rename
     this.eventRefs.push(
-      app.vault.on('rename', (_file, oldPath) => {
+      app.vault.on('rename', (file, oldPath) => {
         const path = normalizePath(oldPath)
+        // Only a folder has notes under it: a moved file is not compared with every one tracked.
         const moved = (tracked: Map<string, unknown>) =>
-          tracked.has(path) || [...tracked.keys()].some((key) => key.startsWith(`${path}/`))
+          tracked.has(path) ||
+          (file instanceof TFolder && [...tracked.keys()].some((key) => key.startsWith(`${path}/`)))
         if (moved(this.transactionsList.transactions) || moved(this.accountsList.accounts)) {
           awaitingResolve = true
         }

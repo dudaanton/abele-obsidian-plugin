@@ -4,12 +4,14 @@
  * Built from a fake vault of account and transaction notes, so the index resolves links and
  * reads frontmatter exactly as it does in the app.
  */
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { TFile, TFolder } from 'obsidian'
 import dayjs from 'dayjs'
 import { AccountsList } from '@/entities/AccountsList'
 import { TransactionsList } from '@/entities/TransactionsList'
 import { BalanceIndex } from '@/entities/BalanceIndex'
-import type { FakeFileSpec } from '../helpers/fakeVault'
+import { GlobalStore } from '@/stores/GlobalStore'
+import type { FakeApp, FakeFileSpec } from '../helpers/fakeVault'
 import { useVault } from '../helpers/testEnv'
 
 const account = (name: string, accountType: string, currency?: string): FakeFileSpec => ({
@@ -137,5 +139,32 @@ describe('BalanceIndex — two wallets of the same name', () => {
 
     expect(bi.getBalanceAtDate('Home/Wallet.md', at)).toBe(-30)
     expect(bi.getBalanceAtDate('Work/Wallet.md', at)).toBe(-12)
+  })
+})
+
+describe('BalanceIndex — files moved elsewhere in the vault', () => {
+  it('looks through the tracked notes for a moved folder only', () => {
+    build([account('Cash', 'asset', 'EUR'), tx({ from: '[[Cash]]', amount: 1, currency: 'EUR' })])
+    const { app } = GlobalStore.getInstance() as unknown as { app: FakeApp }
+    const { transactions } = lists!.tl
+    const { accounts } = lists!.al
+    const looked = [vi.spyOn(transactions, 'keys'), vi.spyOn(accounts, 'keys')]
+    const note = Object.assign(new TFile(), { path: 'Archive/plain.md' })
+    app.emit('vault', 'rename', note, 'Notes/plain.md')
+    for (const keys of looked) expect(keys).not.toHaveBeenCalled()
+
+    // Its transactions take their new paths when the metadata settles, and the sums follow then.
+    const rebuild = vi.spyOn(
+      lists!.bi as unknown as { debouncedRebuild(): void },
+      'debouncedRebuild'
+    )
+    app.emit('metadataCache', 'resolved')
+    rebuild.mockClear()
+    app.emit('vault', 'rename', note, 'Notes/plain.md')
+    app.emit('metadataCache', 'resolved')
+    expect(rebuild).not.toHaveBeenCalled()
+    app.emit('vault', 'rename', Object.assign(new TFolder(), { path: 'Money' }), 'Transactions')
+    app.emit('metadataCache', 'resolved')
+    expect(rebuild).toHaveBeenCalledOnce()
   })
 })
