@@ -720,3 +720,58 @@ describe('the places in a file in the vault, which every device writes', () => {
     expect(from.saved()['id:a'].cfi).toBe('a-2')
   })
 })
+
+describe('a book with an identifier renamed on one of two devices', () => {
+  const OLD = 'Books/sample.epub'
+  const NEW = 'Books/renamed.epub'
+  const read = (path: string, at: number, cfi = 'first') => ({ cfi, fraction: 0.5, path, at })
+  /** Two devices with one record of the book, renamed on the first; the file reaches the second. */
+  const renamedOnOne = async () => {
+    vi.useFakeTimers({ now: 1000 })
+    const first = memory(JSON.stringify({ 'id:sample': read(OLD, 100) }))
+    const second = memory(first.store.data)
+    const phone = new BookPlaces(first.storage)
+    const computer = new BookPlaces(second.storage)
+    await computer.get('id:sample')
+    await phone.renamed(OLD, NEW)
+    await phone.flush()
+    second.store.data = first.store.data
+    return { first, second, phone, computer }
+  }
+  const pathIn = async (data: string | null) =>
+    (await new BookPlaces(memory(data).storage).get('id:sample'))?.path
+
+  it('is known by its new name on both, after the other writes a page of another book', async () => {
+    const { second, computer } = await renamedOnOne()
+    await computer.refresh()
+    await computer.set('id:other', { cfi: 'other', fraction: 0.1, path: 'Books/other.epub' })
+    await computer.flush()
+    expect(await pathIn(second.store.data)).toBe(NEW)
+  })
+
+  it('keeps the new name when the other read on before the renaming reached it', async () => {
+    const { first, second, phone, computer } = await renamedOnOne()
+    second.store.data = JSON.stringify({ 'id:sample': read(OLD, 100) })
+    vi.setSystemTime(2000)
+    await computer.set('id:sample', { cfi: 'further', fraction: 0.6, path: OLD })
+    await computer.flush()
+    first.store.data = second.store.data
+    await phone.refresh()
+    await phone.flush()
+    expect(await phone.get('id:sample')).toMatchObject({ cfi: 'further', path: NEW })
+    expect(await pathIn(first.store.data)).toBe(NEW)
+  })
+
+  it('takes a later name, and one a book is found under without a renaming', async () => {
+    const { first, phone } = await renamedOnOne()
+    vi.setSystemTime(3000)
+    await phone.opened('id:sample', 'Shelf/moved.epub', {})
+    await phone.flush()
+    expect(await pathIn(first.store.data)).toBe('Shelf/moved.epub')
+    first.store.data = JSON.stringify({
+      'id:sample': { ...read('Shelf/again.epub', 100), pathAt: 4000 },
+    })
+    await phone.refresh()
+    expect((await phone.get('id:sample'))?.path).toBe('Shelf/again.epub')
+  })
+})

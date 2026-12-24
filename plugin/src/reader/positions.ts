@@ -19,6 +19,8 @@ export interface BookPlace {
   fraction: number
   /** The path the book had when it was last read. */
   path: string
+  /** When `path` last changed; the page read last says nothing of the newest name. */
+  pathAt?: number
   /** When its saved place last changed, ms since the epoch. */
   at: number
   /** Last successful reader open; unlike at, not a page-turn clock. */
@@ -70,9 +72,16 @@ const measureTime = (place: BookPlace): number => place.measureAt ?? place.opene
 const sameMeasure = (a: BookPlace['measure'], b: BookPlace['measure']): boolean =>
   a?.kind === b?.kind && a?.count === b?.count
 
-/** Position, opening metadata and engine measurement are three independent registers. */
+/** Position, path, opening metadata and engine measurement are independent registers. */
 function mergedPlace(mine: BookPlace, incoming: BookPlace): BookPlace {
   const position = (incoming.at ?? 0) > (mine.at ?? 0) ? incoming : mine
+  // A record whose name never changed since names had a time of their own says none.
+  const named =
+    (incoming.pathAt ?? 0) === (mine.pathAt ?? 0)
+      ? position
+      : (incoming.pathAt ?? 0) > (mine.pathAt ?? 0)
+        ? incoming
+        : mine
   const opening = (incoming.openedAt ?? 0) > (mine.openedAt ?? 0) ? incoming : mine
   const other = opening === mine ? incoming : mine
   let measured = mine
@@ -89,9 +98,10 @@ function mergedPlace(mine: BookPlace, incoming: BookPlace): BookPlace {
     ...mine,
     cfi: position.cfi,
     fraction: position.fraction,
-    path: position.path,
+    path: named.path,
     at: position.at,
   }
+  if (named.pathAt !== undefined) out.pathAt = named.pathAt
   if (opening.openedAt !== undefined) out.openedAt = opening.openedAt
   const title = opening.title ?? other.title
   const author = opening.author ?? other.author
@@ -106,6 +116,7 @@ function mergedPlace(mine: BookPlace, incoming: BookPlace): BookPlace {
     out.cfi === mine.cfi &&
     out.fraction === mine.fraction &&
     out.path === mine.path &&
+    out.pathAt === mine.pathAt &&
     out.at === mine.at &&
     out.openedAt === mine.openedAt &&
     out.title === mine.title &&
@@ -138,6 +149,10 @@ const ahead = (places: Places, file: Places | null): boolean =>
 
 /** How many books are remembered; the ones read longest ago go first. */
 export const MAX_PLACES = 500
+
+/** The time of a name a known book is now under, when it is not the one it had. */
+const nameChanged = (known: BookPlace | undefined, path: string): Pick<BookPlace, 'pathAt'> =>
+  known && known.path !== path ? { pathAt: Math.max(Date.now(), (known.pathAt ?? 0) + 1) } : {}
 
 /** The key a book's place is kept under. */
 export function bookKey(identifier: unknown, path: string): string {
@@ -321,6 +336,7 @@ export class BookPlaces {
       fraction: 0,
       at: 0,
       ...known,
+      ...nameChanged(known, path),
       path,
       openedAt: Date.now(),
       title: meta.title ?? known?.title,
@@ -350,6 +366,7 @@ export class BookPlaces {
       fraction: 0,
       at: 0,
       ...known,
+      ...nameChanged(known, path),
       path,
       measure: { ...measure },
       measureAt: Math.max(Date.now(), (known?.measureAt ?? 0) + 1),
@@ -381,7 +398,12 @@ export class BookPlaces {
     const moved = !known || known.cfi !== place.cfi || known.path !== place.path
     const measured = place.measure && !sameMeasure(known?.measure, place.measure)
     if (!moved && !measured) return
-    this.places[key] = { ...known, ...place, at: moved ? Date.now() : known!.at }
+    this.places[key] = {
+      ...known,
+      ...nameChanged(known, place.path),
+      ...place,
+      at: moved ? Date.now() : known!.at,
+    }
     // Relocating without a measurement must not erase one cached earlier.
     if (!place.measure && known?.measure) this.places[key].measure = { ...known.measure }
     if (measured) this.places[key].measureAt = Math.max(Date.now(), (known?.measureAt ?? 0) + 1)
@@ -398,7 +420,7 @@ export class BookPlaces {
     let changed = false
     for (const [key, place] of Object.entries(this.places)) {
       if (place.path !== oldPath) continue
-      place.path = newPath
+      Object.assign(place, nameChanged(place, newPath), { path: newPath })
       if (key === `path:${oldPath}`) {
         delete this.places[key]
         this.places[`path:${newPath}`] = place
