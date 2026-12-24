@@ -766,7 +766,10 @@ export class ChatStorage {
         prepared.snapshot,
         baseRevision === this.pageRevision(file) ? baseRevision : undefined,
         undefined,
-        downgraded
+        downgraded,
+        undefined,
+        undefined,
+        wouldLose
       )
     })
   }
@@ -1017,7 +1020,8 @@ export class ChatStorage {
     checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
     revalidateAppend = false,
     missing?: (data: string) => string,
-    onWrite?: () => void
+    onWrite?: () => void,
+    wouldLose?: (snapshot: ParsedChat) => boolean
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1220,6 +1224,22 @@ export class ChatStorage {
       const recordedContent = checkpoint
         ? undefined
         : (verifiedWrite ?? (await app.vault.read(existingFile)))
+      // An unguarded append goes to whatever file is there by then. Where that is another version
+      // of it, and these records do not belong after it, they are taken back and joined with it.
+      if (
+        plan.kind === 'append' &&
+        writePath === 'append' &&
+        recordedContent !== committedContent &&
+        recordedContent?.endsWith(plan.data)
+      ) {
+        const theirs = recordedContent.slice(0, -plan.data.length)
+        const found = await parseChatCooperatively(theirs)
+        // Records are only added to a log: what is not one was cut short in its first line.
+        if (wouldLose && (found.version !== 2 || wouldLose(found))) {
+          await rewriteChat(app, existingFile, theirs, undefined, recordedContent)
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        }
+      }
       const cacheRevision =
         readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
       // A successful host append at the expected file and byte size can advance

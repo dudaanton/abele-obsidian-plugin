@@ -731,6 +731,49 @@ describe('a line nobody can read', () => {
   })
 })
 
+it('takes back an append that landed on another version of the file', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await session.sendMessage('first')
+  const append = app.vault.append.bind(app.vault)
+  const older = serializeChat(start)
+  // File sync puts the older version in place between the check of the file and the append.
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(target, older)
+    await append(target, data)
+  })
+  await session.sendMessage('second')
+  await session.save()
+  const { messages, internalMessages } = parseChat(await app.vault.read(file))
+  expect(messages.slice(-4).map((m) => m.content)).toEqual([
+    'first',
+    'reply to first',
+    'second',
+    'reply to second',
+  ])
+  const rows = internalMessages
+    .filter((row) => row.role !== 'system')
+    .map((row) => row.chatMessageId)
+  expect(rows).toEqual(messages.map((m) => m.id))
+})
+
+it('does not count an append to a file cut in its first line as saved', async () => {
+  const start = conversation(2)
+  const { session } = await open(serializeChat(start))
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(target, (await app.vault.read(target)).slice(0, 40))
+    await append(target, data)
+  })
+  await session.sendMessage('first')
+  expect(session.unsaved.value).toBeNull()
+  expect(contents(await afterReload(session))).toEqual([
+    ...start.messages.map((m) => m.content),
+    'first',
+    'reply to first',
+  ])
+})
+
 it('saves a highlight whose own write failed, with nothing more said', async () => {
   const { session, file } = await open(serializeChat(conversation(2)))
   const process = app.vault.process.bind(app.vault)
