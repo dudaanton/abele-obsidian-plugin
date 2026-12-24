@@ -53,6 +53,7 @@ import { bookCallbacks, type BookActions } from './bookCallbacks'
 import { bookKey } from './positions'
 import { onReaderEvent } from './readerEvents'
 import { bookPlaces, followPlace } from './places'
+import { openAtPlace } from './openAtPlace'
 import { onLookedAgain, type PlaceFollow } from './placeFollow'
 import { bookmarksFor, type PageBookmarks } from './pageBookmarks'
 import { progressOf } from './readingProgress'
@@ -658,15 +659,7 @@ export class BookView extends FileView {
       this.model.toc = tocEntries(opened.book.toc)
       const place = await bookPlaces()?.get(this.key)
       if (token !== this.loadToken) return
-      try {
-        await reader.init({ lastLocation: place?.cfi ?? null, showTextStart: true })
-      } catch (e) {
-        // A place the book no longer has — another edition of it under the same identifier —
-        // opens it at its start rather than not at all.
-        if (!place?.cfi || token !== this.loadToken) throw e
-        console.warn('[Abele] the book’s place was not found in it, opened at the start', e)
-        await reader.init({ lastLocation: null, showTextStart: true })
-      }
+      await openAtPlace(reader, place ?? null, () => token === this.loadToken)
       if (token !== this.loadToken) return
       this.followPlaceOf(reader)
       const asked = this.pendingPlace
