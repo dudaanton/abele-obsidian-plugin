@@ -9,7 +9,8 @@ function visibleRows(source: string, labels: ReadonlySet<string>) {
   const [, left, top, width, height] = windowFrame.map(Number)
   return lines
     .flatMap((line) => {
-      const label = line.match(/\blabel: '(.*?)'(?=, \w+:|$)/)?.[1]
+      // A checked row ends in a bare trait: label: 'Sample', Selected
+      const label = line.match(/\blabel: '(.*?)'(?=, (?:\w+:|[A-Z])|$)/)?.[1]
       const bounds = line.match(frame)
       if (!label || !labels.has(label) || !bounds || /\bWebView,/.test(line)) return []
       const [, x, y, w, h] = bounds.map(Number)

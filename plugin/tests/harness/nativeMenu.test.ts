@@ -88,3 +88,13 @@ it('does not swipe when every menu row is already visible', async () => {
     'was not reachable after 0 swipes'
   )
 })
+
+it('taps the checked menu row', async () => {
+  const driver = vi.fn(async ([command]: string[]) => {
+    if (command === 'source')
+      return visibleMenu.replace("label: 'Duplicate sample'", "label: 'Duplicate sample', Selected")
+    return command === 'exists' ? '{"exists":true}' : '{}'
+  })
+  await tapNativeMenuItem(driver, 'Duplicate sample', labels, pause)
+  expect(driver.mock.calls.map(([[command]]) => command)).toEqual(['source', 'exists', 'tap'])
+})
