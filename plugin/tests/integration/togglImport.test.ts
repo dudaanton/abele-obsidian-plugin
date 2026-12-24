@@ -99,3 +99,33 @@ describe('a second import of the same entries', () => {
     expect(timeNotes()).toHaveLength(1)
   })
 })
+
+describe('an entry whose note cannot be made under its name', () => {
+  it('takes the next name when another note has just taken its own', async () => {
+    answer([entry(12, '', 12)])
+    const create = app.vault.create.bind(app.vault)
+    let taken = ''
+    vi.spyOn(app.vault, 'create').mockImplementationOnce(async (path) => {
+      taken = path
+      await create(path, 'Arrived first')
+      throw new Error('File already exists.')
+    })
+
+    expect(await run()).toMatchObject({ entriesCreated: 1, skipped: 0, errors: [] })
+    expect(await app.vault.read(app.vault.getFileByPath(taken)!)).toBe('Arrived first')
+    const own = app.vault.getFileByPath(taken.replace('.md', ' (1).md'))!
+    expect(await app.vault.read(own)).toContain('togglId: 12')
+  })
+
+  it('is told of as failed, not counted as imported, and the rest still come in', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer([entry(12, '', 12), entry(13, '', 13)])
+    vi.spyOn(app.vault, 'create').mockRejectedValueOnce(new Error('locked'))
+
+    const result = await run()
+    expect(result).toMatchObject({ entriesCreated: 1, skipped: 0 })
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]).toContain('locked')
+    expect(timeNotes()).toHaveLength(1)
+  })
+})

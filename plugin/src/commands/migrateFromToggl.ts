@@ -259,7 +259,10 @@ export async function migrateFromToggl(
       const template = new TimeEntryNoteTemplate(app)
       await template.createNoteWithTemplate(
         { start, end, groups, entryName, entryFolder, togglId: entry.id },
-        false
+        false,
+        false,
+        // One that could not be written is told of below, not counted.
+        { rethrow: true, newNote: { path: availablePath } }
       )
 
       result.entriesCreated++
