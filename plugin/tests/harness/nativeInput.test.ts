@@ -276,6 +276,7 @@ it('retires a port when its owner proxy reports a released context', async () =>
 it.each([false, true])(
   'frees a closed audience gesture when its proxy never reports destruction (cleanup rejects: %s)',
   async (cleanupRejects) => {
+    vi.useFakeTimers()
     const lock = join(dir, 'silent-audience.lock')
     let closed = false
     const owner = new (await import('node:events')).EventEmitter()
@@ -308,7 +309,7 @@ it.each([false, true])(
       'freed',
       `return ${source}`
     )
-    await expect(
+    const finished = expect(
       execute(
         Module.createRequire(import.meta.url),
         api,
@@ -322,6 +323,10 @@ it.each([false, true])(
         }
       )
     ).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(19)
+    expect(existsSync(lock)).toBe(true)
+    await vi.advanceTimersByTimeAsync(41)
+    await finished
     expect(next.sendCommand).toHaveBeenCalledOnce()
   }
 )
@@ -413,6 +418,7 @@ it('does not transform unrelated workspace detach methods or wrap a port twice',
 })
 
 it('serves an already waiting gesture before a newly arriving gesture', async () => {
+  vi.useFakeTimers()
   const lock = join(dir, 'fair.lock')
   const events: string[] = []
   let finish!: () => void
@@ -423,13 +429,15 @@ it('serves an already waiting gesture before a newly arriving gesture', async ()
   const waiting = withNativeInput(() => {
     events.push('waiting')
   }, lock)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await vi.advanceTimersByTimeAsync(20)
   finish()
   await first
   const newcomer = withNativeInput(() => {
     events.push('newcomer')
   }, lock)
-  await Promise.all([waiting, newcomer])
+  const both = Promise.all([waiting, newcomer])
+  await vi.advanceTimersByTimeAsync(200)
+  await both
   expect(events).toEqual(['waiting', 'newcomer'])
 })
 
@@ -501,6 +509,7 @@ it('leaves renderer job setup and post-release settlement outside the gesture le
 })
 
 it('keeps complete input sequences together, not individual events', async () => {
+  vi.useFakeTimers()
   const events: string[] = []
   const lock = join(dir, 'input.lock')
   let release!: () => void
@@ -515,10 +524,13 @@ it('keeps complete input sequences together, not individual events', async () =>
   const second = withNativeInput(() => {
     events.push('down-b', 'up-b')
   }, lock)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // Let the second sequence poll the held lane more than once.
+  await vi.advanceTimersByTimeAsync(120)
   expect(events).toEqual(['down-a'])
   release()
-  await Promise.all([first, second])
+  const both = Promise.all([first, second])
+  await vi.advanceTimersByTimeAsync(100)
+  await both
   expect(events).toEqual(['down-a', 'up-a', 'down-b', 'up-b'])
 })
 
@@ -549,6 +561,7 @@ it('serializes sequences in independent worker processes', async () => {
   })
   const lock = join(dir, 'process.lock'),
     log = join(dir, 'events')
+  const children: ReturnType<typeof spawn>[] = []
   const worker = (name: string) =>
     new Promise<void>((resolve, reject) => {
       const child = spawn(
@@ -558,22 +571,32 @@ it('serializes sequences in independent worker processes', async () => {
           '-e',
           `
       import { withNativeInput } from ${JSON.stringify(bundle)}
-      import { appendFileSync } from 'node:fs'
+      import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+      const log = ${JSON.stringify(log)}
+      const entries = () => readFileSync(log, 'utf8').trim().split('\\n').length
       await withNativeInput(async () => {
-        appendFileSync(${JSON.stringify(log)}, 'down-${name}\\n')
-        await new Promise(r => setTimeout(r, 100))
-        appendFileSync(${JSON.stringify(log)}, 'up-${name}\\n')
+        appendFileSync(log, 'down-${name}\\n')
+        // The first owner holds the lane until the other process is queued behind
+        // it (or has wrongly entered), however long that process takes to start.
+        while (entries() === 1 && !readdirSync(${JSON.stringify(lock + '.queue')}).length)
+          await new Promise(r => setTimeout(r, 5))
+        appendFileSync(log, 'up-${name}\\n')
       }, ${JSON.stringify(lock)})
     `,
         ],
         { stdio: 'pipe' }
       )
+      children.push(child)
       child.on('error', reject)
       child.on('close', (code) =>
         code === 0 ? resolve() : reject(new Error('input worker exited: ' + code))
       )
     })
-  await Promise.all([worker('a'), worker('b')])
+  try {
+    await Promise.all([worker('a'), worker('b')])
+  } finally {
+    for (const child of children) child.kill()
+  }
   const events = readFileSync(log, 'utf8').trim().split('\n')
   expect(events).toEqual(
     events[0] === 'down-a'
@@ -718,6 +741,9 @@ it('reports zero queue time when a clock tick occurs during a queue read', async
 it.each([false, true])(
   'reports matrix lane wait separately from the active input deadline (measurement: %s)',
   async (measure) => {
+    // Every clock and timer below is virtual, so the 100 ms budget is spent only
+    // by the waits written here, never by a busy machine.
+    vi.useFakeTimers()
     const lock = join(dir, 'deadline.lock')
     let release!: () => void
     const held = withNativeInput(
@@ -727,7 +753,8 @@ it.each([false, true])(
         }),
       lock
     )
-    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(release).toBeTypeOf('function')
     const source = `(async () => {
     const cdp = (method, params) => debuggerApi.sendCommand(method, params)
     ${script('long', 'text', true, 0, measure)
@@ -742,8 +769,10 @@ it.each([false, true])(
     if (deadline !== originalDeadline) throw Error('Deadline was extended')
     const queued = nativeQueuedMs
     const backgroundPassed = await background
+    // The queue wait neither consumed the 100 ms budget nor added to it.
+    await wait(99)
     let expired = false
-    try { await wait(130) } catch (error) { expired = error.message.includes('Matrix case exceeded') }
+    try { await wait(2) } catch (error) { expired = error.message.includes('Matrix case exceeded') }
     return { queued, backgroundPassed, expired }
   })()`
     const nodeRequire = Module.createRequire(import.meta.url)
@@ -763,15 +792,18 @@ it.each([false, true])(
         readQueueTime = read
       }
     )
-    // Keep a live owner in front of the probe's queued gesture.
-    await new Promise((resolve) => setTimeout(resolve, 160))
+    const settled = Promise.allSettled([pending])
+    // Keep a live owner in front of the probe's queued gesture. The wait is
+    // reported while it lasts, and ends at the first 50 ms poll after release.
+    await vi.advanceTimersByTimeAsync(160)
+    expect(readQueueTime?.()).toBe(160)
     release()
     await held
-    const result = await pending
-    expect(result.queued).toBeGreaterThanOrEqual(150)
-    expect(readQueueTime?.()).toBeGreaterThanOrEqual(150)
-    expect(result.backgroundPassed).toBe(true)
-    expect(result.expired).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await settled).toEqual([
+      { status: 'fulfilled', value: { queued: 200, backgroundPassed: true, expired: true } },
+    ])
+    expect(readQueueTime?.()).toBe(200)
   }
 )
 
@@ -886,6 +918,7 @@ it('ends an interrupted gesture before the probe detaches its debugger', async (
 })
 
 it('gives admission a fresh budget even after an earlier body clock has elapsed', async () => {
+  vi.useFakeTimers()
   const action = vi.fn()
   // Body work and previous queue waits cannot consume the next admission's budget.
   await withNativeInputDeadline(Date.now() - 849, () =>
@@ -917,6 +950,7 @@ it('cancels a host admission when its test is cancelled without sending late inp
 })
 
 it('gives a renderer admission its own clock instead of an exhausted probe budget', async () => {
+  vi.useFakeTimers()
   const api = { sendCommand: vi.fn(async () => 'sent') }
   const source = nativeInputSource(
     "(async () => nativeInputCommand(api, 'Input.insertText', {text:'sample'}))()",
