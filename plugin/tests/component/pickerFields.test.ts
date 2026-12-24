@@ -5,6 +5,8 @@ import dayjs from 'dayjs'
 import Input from '@/components/obsidian/Input.vue'
 import DateTimePicker from '@/components/DateTimePicker.vue'
 import DateRangePicker from '@/components/DateRangePickerModal.vue'
+import Checkbox from '@/components/obsidian/Checkbox.vue'
+import Icon from '@/components/obsidian/Icon.vue'
 import RecurrencePicker from '@/components/RecurrencePicker.vue'
 import { useVault } from '../helpers/testEnv'
 
@@ -173,6 +175,29 @@ describe('picker field behaviour', () => {
     await view.get('input[placeholder="e.g. 1, 15"]').setValue('2, 20')
     ;(view.vm as unknown as { confirm: () => void }).confirm()
     expect(view.emitted('confirm')).toEqual([['every 3 month on 2, 20 from completion']])
+    view.unmount()
+  })
+  it.each([
+    ['every year', 'every year from completion'],
+    ['every 2 years', 'every 2 year from completion'],
+    ['every first day of year', 'every first day of year from completion'],
+    ['on Monday, Fri', 'every week on Mon, Fri from completion'],
+    ['on 1, 15', 'every month on 1, 15 from completion'],
+  ])('reads %s into the controls, so one edit keeps the rest of it', async (from, to) => {
+    const view = mount(RecurrencePicker, { props: { initialPattern: from } })
+    await view.getComponent(Checkbox).vm.$emit('toggle')
+    ;(view.vm as unknown as { confirm: () => void }).confirm()
+    expect(view.emitted('confirm')).toEqual([[to]])
+    view.unmount()
+  })
+  it('chooses between the same date and the first or last day of a year', async () => {
+    const view = mount(RecurrencePicker, { props: { initialPattern: 'every year' } })
+    const choice = (text: string) =>
+      view.findAllComponents(Icon).find((icon) => icon.props('textRight') === text)!
+    await choice('First/Last day').vm.$emit('click')
+    expect(view.get('.abele-recurrence-picker__pattern').text()).toBe('every first day of year')
+    await choice('Same date').vm.$emit('click')
+    expect(view.get('.abele-recurrence-picker__pattern').text()).toBe('every year')
     view.unmount()
   })
   it('normalizes a reversed typed range without changing day boundaries', async () => {

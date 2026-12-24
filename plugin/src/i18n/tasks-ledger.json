@@ -329,6 +329,21 @@
     "context": "Task, calendar, finance or property presentation; stored values stay unchanged",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "area.sameDate": {
+    "englishHash": "89745fc9b0a6c4ea4cba43412ad622c27ba1edd028c8647c59e7a6662aca4182",
+    "context": "A choice in the dialog that sets how a task repeats, shown when the repeat unit is a year. The task repeats on its own date.",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "area.repeatOnTheSameDateOfTheYear": {
+    "englishHash": "ffebde558312574164a2c81500befd4f971bb27efd4aa763178f9a5b4b0b7bab",
+    "context": "Tooltip of the \"Same date\" choice for a yearly repeat.",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "area.chooseTheFirstOrLastDayOfTheYear": {
+    "englishHash": "09e0eb9720357618cdf455553dc4171dfb4f2c6ff6945fa4e37d1d5572ea0120",
+    "context": "Tooltip of the \"First/Last day\" choice for a yearly repeat.",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "area.fromCompletion": {
     "englishHash": "1ec8a7e4be311e7a7065a33e128b1670037123adbc74d046f397a5269613ddce",
     "context": "Task, calendar, finance or property presentation; stored values stay unchanged",

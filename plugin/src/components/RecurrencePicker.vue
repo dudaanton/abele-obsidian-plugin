@@ -102,7 +102,24 @@
       :title="t('area.on')"
       class="abele-recurrence-picker__year-options"
     >
-      <div class="abele-recurrence-picker__positional">
+      <div class="abele-recurrence-picker__month-modes">
+        <ObsidianIcon
+          :text-right="t('area.sameDate')"
+          with-bg
+          :active="yearMode === 'date'"
+          :tooltip="t('area.repeatOnTheSameDateOfTheYear')"
+          @click="yearMode = 'date'"
+        />
+        <ObsidianIcon
+          :text-right="t('area.firstLastDay')"
+          with-bg
+          :active="yearMode === 'boundary'"
+          :tooltip="t('area.chooseTheFirstOrLastDayOfTheYear')"
+          @click="yearMode = 'boundary'"
+        />
+      </div>
+
+      <div v-if="yearMode === 'boundary'" class="abele-recurrence-picker__positional">
         <ObsidianDropdown
           :model-value="position"
           :options="positionOptions"
@@ -130,7 +147,7 @@
 import { t } from '@/i18n'
 import dayjs from 'dayjs'
 import { areaDate } from '@/helpers/areaDateFormat'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import ObsidianIcon from './obsidian/Icon.vue'
 import ObsidianDropdown from './obsidian/Dropdown.vue'
 import Checkbox from './obsidian/Checkbox.vue'
@@ -155,6 +172,7 @@ const intervalValue = ref(1)
 const intervalUnit = ref<IntervalUnitType>('day')
 const selectedWeekdays = ref<number[]>([])
 const monthMode = ref<'days' | 'positional' | 'boundary'>('days')
+const yearMode = ref<'date' | 'boundary'>('date')
 const monthDaysInput = ref('')
 const position = ref<PositionType>('first')
 const positionalWeekday = ref('1')
@@ -241,6 +259,7 @@ if (props.initialPattern) {
     position.value = dayOfPeriodMatch[1] as 'first' | 'last'
     intervalUnit.value = dayOfPeriodMatch[2] as 'month' | 'year'
     if (intervalUnit.value === 'month') monthMode.value = 'boundary'
+    else yearMode.value = 'boundary'
   }
 
   const posMatch = !dayOfPeriodMatch && p.match(/every\s+(first|last)\s+(\w+day)/)
@@ -256,6 +275,10 @@ if (props.initialPattern) {
       intervalValue.value = intMatch[1] ? parseInt(intMatch[1]) : 1
       intervalUnit.value = intMatch[2] as any
     }
+
+    // Days named with no interval repeat every week, or every month when they are numbers.
+    const bareDays = !intMatch && !dayOfPeriodMatch ? p.match(/^on\s+(\d)?/) : null
+    if (bareDays) intervalUnit.value = bareDays[1] ? 'month' : 'week'
 
     const weekMatch = p.match(/on\s+([\w,\s]+?)(?:\s+from|$)/)
     if (weekMatch && intervalUnit.value === 'week') {
@@ -286,7 +309,27 @@ const weekdayName = (day: number): string => {
   return englishWeekdays.find((d) => d.value === day)?.label ?? ''
 }
 
+// A rule nobody touched goes back as it was written: the controls cannot show every valid one.
+const touched = ref(false)
+watch(
+  [
+    intervalValue,
+    intervalUnit,
+    selectedWeekdays,
+    monthMode,
+    yearMode,
+    monthDaysInput,
+    position,
+    positionalWeekday,
+    fromCompletion,
+  ],
+  () => (touched.value = true),
+  { deep: true, flush: 'sync' }
+)
+
 const pattern = computed(() => {
+  if (props.initialPattern && !touched.value) return props.initialPattern
+
   let result = 'every'
 
   if (intervalUnit.value === 'month' && monthMode.value === 'positional') {
@@ -296,7 +339,7 @@ const pattern = computed(() => {
     result += ` ${position.value} ${dayName}`
   } else if (intervalUnit.value === 'month' && monthMode.value === 'boundary') {
     result += ` ${position.value} day of month`
-  } else if (intervalUnit.value === 'year') {
+  } else if (intervalUnit.value === 'year' && yearMode.value === 'boundary') {
     result += ` ${position.value} day of year`
   } else {
     if (intervalValue.value > 1) {

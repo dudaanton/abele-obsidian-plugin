@@ -95,6 +95,10 @@ it('keeps recurrence parsing and emitted patterns English in every UI language',
       'every 2 week on Mon, Fri',
       'every first Monday',
       'every last day of year from completion',
+      'every year',
+      'every 2 years',
+      'on Monday',
+      'on 1, 15',
     ]) {
       const picker = mount(RecurrencePicker, {
         props: { initialPattern: pattern },
