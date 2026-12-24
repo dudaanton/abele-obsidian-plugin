@@ -230,7 +230,9 @@ ignored.
 A script with parameters asks for them in a form when a person runs it, and takes them as
 arguments when an agent or another script calls it. From a form, a link, a button, an automation
 or its own default a value arrives as the type declared: `number` a number, `boolean` true or
-false. An optional number left blank is not in `params` at all.
+false. An optional number left blank in a form is `0`. Links, buttons, automations and their
+defaults used to pass text, so a script that compares a flag with `'true'` or calls a string method
+on a number has to be changed to `if (params.flag)` and plain arithmetic.
 
 ## Writing one
 

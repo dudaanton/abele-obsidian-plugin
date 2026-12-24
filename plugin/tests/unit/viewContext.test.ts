@@ -161,7 +161,7 @@ describe("a script's own parameters", () => {
     )
   })
 
-  it('come back as declared, with an optional number left blank left out', async () => {
+  it('come back as declared, with an optional number left blank as zero', async () => {
     const params = [
       { name: 'limit', type: 'number' as const, required: false, description: 'Limit' },
       { name: 'depth', type: 'number' as const, required: false, description: 'Depth' },
@@ -177,6 +177,6 @@ describe("a script's own parameters", () => {
       },
       ''
     )
-    expect(answers).toEqual({ depth: 3, dryRun: false })
+    expect(answers).toEqual({ limit: 0, depth: 3, dryRun: false })
   })
 })

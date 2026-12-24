@@ -156,6 +156,10 @@ describe('what a startup script is given', () => {
     expect(startupParams(script)).toEqual({ n: 5, on: true, s: 'x' })
   })
 
+  it('is zero for a number whose default is blank', () => {
+    expect(startupParams(parsed('// @name P\n// @param n number? "N" = ""'))).toEqual({ n: 0 })
+  })
+
   it('is nothing at all when a required value has no default: the script is not run', () => {
     expect(startupParams(parsed('// @name P\n// @param q string "Query"'))).toBeNull()
   })

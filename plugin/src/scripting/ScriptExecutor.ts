@@ -8,7 +8,7 @@ import { buildScriptContext } from './ScriptContext'
 
 import { showFormModal } from './formModal'
 import { waitForScript } from './abort'
-import { paramValue } from './paramValue'
+import { filledParamValue } from './paramValue'
 import { ScriptRuns, type RunSource } from './ScriptRuns'
 
 import type { ParsedScript, FormField } from './types'
@@ -579,7 +579,7 @@ export class ScriptExecutor {
 
     const typed: Record<string, unknown> = {}
     for (const p of script.meta.params) {
-      const value = paramValue(p, result[p.name])
+      const value = filledParamValue(p, result[p.name])
       if (value !== undefined) typed[p.name] = value
     }
     return typed
