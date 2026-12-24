@@ -416,6 +416,7 @@
     "ai/session/ChatWakes.ts",
     "ai/CommentService.ts",
     "ai/comments/ParentChats.ts",
+    "ai/comments/followNoteRename.ts",
     "ai/agents/types.ts",
     "ai/chatHistoryOrder.ts",
     "ai/chatNavigationDiscussionSearch.ts",
