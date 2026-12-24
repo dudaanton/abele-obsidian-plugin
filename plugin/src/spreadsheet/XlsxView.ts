@@ -154,12 +154,11 @@ export class XlsxView extends FileView {
         },
         editorState: (open: boolean) => {
           this.editing = open
-          if (!open && !this.closing && this.externalChange && this.file === file)
-            void this.onLoadFile(file)
+          if (open || this.closing || this.file !== file) return
+          if (this.externalChange || this.behind) void this.onLoadFile(file)
         },
         save: async (...edits: WorkbookEdit[]) => {
-          if (Platform.isMobile || book.readOnly)
-            throw new Error(t('screens.tabs.sheetDesktop'))
+          if (Platform.isMobile || book.readOnly) throw new Error(t('screens.tabs.sheetDesktop'))
           if (this.file !== file || this.workbook !== book)
             throw new Error(t('screens.tabs.sheetGone'))
           // Written once, with all of them or none.

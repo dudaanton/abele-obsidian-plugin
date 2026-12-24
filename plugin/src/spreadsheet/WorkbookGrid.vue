@@ -479,15 +479,18 @@ const typedEdits = (): WorkbookEdit[] =>
     ? [...(valueChanged() ? [valueEdit()] : []), ...(formatChanged.size ? [formatEdit()] : [])]
     : []
 
-/** Saves the edits and closes the editor when they are its own; says why when it cannot. */
-async function send(edits: () => WorkbookEdit[], ofEditor = editorChanged()) {
+/** Saves the edits and closes the editor when they are its own; says why when it cannot. Tells
+ *  whether they were saved. */
+async function send(edits: () => WorkbookEdit[], ofEditor = editorChanged()): Promise<boolean> {
   busy.value = true
   error.value = ''
   try {
     await props.save(...edits())
     if (ofEditor) editing.value = false
+    return true
   } catch (e) {
     error.value = (e as Error).message
+    return false
   } finally {
     busy.value = false
   }
@@ -744,16 +747,22 @@ async function saveTyped(): Promise<string | undefined> {
     await commitInCell()
     note()
   }
-  if (editing.value) {
-    const formatted = formatChanged.size > 0
+  if (editorChanged()) {
+    // Each for itself; the editor stays with the one refused, should the app stay open.
+    let refused = ''
     if (valueChanged()) {
-      await send(() => [valueEdit()], true)
+      const typed = { type: editType.value, value: editValue.value }
+      if (await send(() => [valueEdit()], false)) editorWas = typed
+      else refused = error.value
       note()
     }
-    if (formatted) {
-      await send(() => [formatEdit()], true)
+    if (formatChanged.size) {
+      if (await send(() => [formatEdit()], false)) formatChanged.clear()
+      else refused ||= error.value
       note()
     }
+    if (refused) error.value = refused
+    else editing.value = false
   }
   return failed || undefined
 }

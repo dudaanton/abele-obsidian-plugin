@@ -364,6 +364,68 @@ describe('quitting with a workbook open', () => {
     expect((await cells()).get('B1')?.value).toBe(11)
   })
 
+  /** The editor on A1 with a value, a type and Italic pressed, as the app quits and stays. */
+  async function quitWithEditor(kind: string, refuse = 0) {
+    const all = await opened()
+    const { app, view, contentEl } = all
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    await flushPromises()
+    const area = () => contentEl.querySelector('textarea')
+    area()!.value = 'Sample title'
+    area()!.dispatchEvent(new Event('input'))
+    const select = contentEl.querySelector<HTMLSelectElement>('.abele-workbook-editor select')!
+    select.value = kind
+    select.dispatchEvent(new Event('change'))
+    const italic = () =>
+      contentEl.querySelector<HTMLElement>('.abele-workbook-editor [aria-label="Italic"]')
+    italic()!.click()
+    await flushPromises()
+    const real = app.vault.modifyBinary.bind(app.vault)
+    let write = 0
+    vi.spyOn(app.vault, 'modifyBinary').mockImplementation(async (...args) => {
+      if (++write === refuse) throw new Error('Sample failure')
+      return real(...args)
+    })
+    await quit(view)
+    await flushPromises()
+    const save = async () => {
+      contentEl.querySelector<HTMLElement>('.abele-workbook-editor [type="submit"]')!.click()
+      await vi.waitFor(() => expect(area()).toBeNull())
+      return (await all.cells()).get('A1')
+    }
+    return { ...all, area, select, save, status: '.abele-workbook-status' }
+  }
+
+  it('keeps the editor with a value that was refused though its format was saved', async () => {
+    const { area, select, save, cells, contentEl, status } = await quitWithEditor('number')
+    expect((await cells()).get('A1')?.style.italic).toBe(false)
+    expect(area()?.value).toBe('Sample title')
+    expect(contentEl.querySelector(status)?.textContent?.trim()).not.toBe('')
+    select.value = 'text'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(await save()).toMatchObject({ value: 'Sample title', style: { italic: false } })
+  })
+
+  it('keeps the editor with a format that was refused though its value was saved', async () => {
+    const { area, save, cells } = await quitWithEditor('text', 2)
+    expect((await cells()).get('A1')).toMatchObject({
+      value: 'Sample title',
+      style: { italic: true },
+    })
+    expect(area()?.value).toBe('Sample title')
+    expect(await save()).toMatchObject({ value: 'Sample title', style: { italic: false } })
+  })
+
+  it('shows what was saved once the editor kept open is closed', async () => {
+    const { area, contentEl, cell } = await quitWithEditor('text', 2)
+    ;[...contentEl.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Cancel')!
+      .click()
+    await vi.waitFor(() => expect(cell('A1')?.textContent?.trim()).toBe('Sample title'))
+    expect(area()).toBeNull()
+  })
+
   it('goes on saving a workbook that stayed open', async () => {
     const { view, type, cells, field, press } = await opened()
     await type('A1', '1')
