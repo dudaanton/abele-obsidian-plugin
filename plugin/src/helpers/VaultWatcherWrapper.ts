@@ -1,4 +1,4 @@
-import { TAbstractFile, EventRef } from 'obsidian'
+import { TAbstractFile, EventRef, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { getFileNameFromPath, isPath, normalizePath } from './pathsHelpers'
 
@@ -62,7 +62,12 @@ export class VaultWatcherWrapper {
   private entries: Map<symbol, { keys: string[]; callback: Callback }> = new Map()
   // subscribers that do their own, non-comparePaths filtering and must see every event
   private wildcards: Map<symbol, Callback> = new Map()
+  // Entities whose properties come from the metadata cache, by the same keys as `index`. Kept
+  // apart: most subscribers handle a change of the file and must not run again for its indexing.
+  private metadataIndex: Map<string, Map<symbol, () => void>> = new Map()
+  private metadataEntries: Map<symbol, string[]> = new Map()
   private eventRefs: EventRef[] = []
+  private metadataRef: EventRef | null = null
   private isActive = false
 
   private static instance: VaultWatcherWrapper = null
@@ -104,8 +109,41 @@ export class VaultWatcherWrapper {
     return id
   }
 
+  /** Also tells this subscriber when Obsidian has indexed the note at its path. */
+  registerMetadataCallback(id: symbol, callback: () => void, filePath: string) {
+    this.metadataRef ??=
+      GlobalStore.getInstance().app.metadataCache.on?.('changed', (file: TFile) => {
+        const callbacks: (() => void)[] = []
+        for (const key of pathKeys(file?.path, true))
+          this.metadataIndex.get(key)?.forEach((callback) => callbacks.push(callback))
+        for (const callback of callbacks) callback()
+      }) ?? null
+    const keys = pathKeys(filePath, false)
+    this.metadataEntries.set(id, keys)
+    for (const key of keys) {
+      const bucket = this.metadataIndex.get(key) ?? new Map<symbol, () => void>()
+      bucket.set(id, callback)
+      this.metadataIndex.set(key, bucket)
+    }
+  }
+
+  private removeMetadataCallback(id: symbol): (() => void) | undefined {
+    let callback: (() => void) | undefined
+    for (const key of this.metadataEntries.get(id) ?? []) {
+      const bucket = this.metadataIndex.get(key)
+      callback ??= bucket?.get(id)
+      bucket?.delete(id)
+      if (bucket?.size === 0) this.metadataIndex.delete(key)
+    }
+    this.metadataEntries.delete(id)
+    return callback
+  }
+
   /** Re-keys a registered callback after its watched path changed (e.g. rename) */
   updateCallbackPath(id: symbol, filePath: string) {
+    const onMetadata = this.removeMetadataCallback(id)
+    if (onMetadata) this.registerMetadataCallback(id, onMetadata, filePath)
+
     const entry = this.entries.get(id)
     if (!entry) return
 
@@ -118,6 +156,7 @@ export class VaultWatcherWrapper {
   }
 
   removeCallback(id: symbol) {
+    this.removeMetadataCallback(id)
     this.wildcards.delete(id)
 
     const entry = this.entries.get(id)
@@ -228,6 +267,8 @@ export class VaultWatcherWrapper {
     })
 
     this.eventRefs = []
+    if (this.metadataRef) GlobalStore.getInstance().app.metadataCache.offref(this.metadataRef)
+    this.metadataRef = null
     this.isActive = false
   }
 }

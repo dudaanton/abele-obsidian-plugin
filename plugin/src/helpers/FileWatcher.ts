@@ -18,7 +18,16 @@ export class FileWatcher {
   private callbackId: symbol
   private isActive = false
 
-  constructor(app: App, filePath: string, callback: (event: FileChangeEvent) => void) {
+  /**
+   * `onMetadata` runs when Obsidian has indexed the note, which may be long after its `modify`:
+   * what a reader took from the metadata cache before then is the previous version.
+   */
+  constructor(
+    app: App,
+    filePath: string,
+    callback: (event: FileChangeEvent) => void,
+    private readonly onMetadata?: () => void
+  ) {
     this.app = app
     this.filePath = filePath
     this.callback = callback
@@ -69,6 +78,12 @@ export class FileWatcher {
       }
       // never pass undefined: that would register this watcher as a wildcard subscriber
     }, this.filePath ?? '')
+    if (this.onMetadata)
+      VaultWatcherWrapper.getInstance().registerMetadataCallback(
+        this.callbackId,
+        this.onMetadata,
+        this.filePath ?? ''
+      )
 
     this.isActive = true
   }

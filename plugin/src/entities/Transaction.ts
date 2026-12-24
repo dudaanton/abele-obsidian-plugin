@@ -59,6 +59,8 @@ export class Transaction {
   private fileWatcher: FileWatcher = null
 
   private cleanedUp = false
+  /** Set by the list that holds this entry; see `TypedEntityList.onChange`. */
+  public onReload?: () => void
 
   constructor(data: TransactionCreateDTO & { id?: string; wikilink: string; filePath?: string }) {
     this.id = data.id || genid()
@@ -153,6 +155,27 @@ export class Transaction {
     new TransactionNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite)
   }
 
+  /** Everything a balance is reckoned from. */
+  private figures(): string {
+    return JSON.stringify([
+      this.date?.valueOf(),
+      this.from,
+      this.to,
+      this.amount,
+      this.currency,
+      this.foreignAmount,
+      this.foreignCurrency,
+      this.category,
+    ])
+  }
+
+  private reload() {
+    if (this.cleanedUp) return
+    const before = this.figures()
+    void this.load(true)
+    if (this.figures() !== before) this.onReload?.()
+  }
+
   initWatcher() {
     if (this.watcherInitialized) {
       return
@@ -167,12 +190,14 @@ export class Transaction {
             this._transactionName = getNameFromPath(event.newPath)
           }
 
-          this.load(true)
+          this.reload()
           this.loadContent()
         },
         AbeleConfig.getInstance().refreshDelay,
         true
-      )
+      ),
+      // The note may be indexed after the reload above has run on its old properties.
+      debounce(() => this.reload(), AbeleConfig.getInstance().refreshDelay, true)
     )
 
     this.watcherInitialized = true

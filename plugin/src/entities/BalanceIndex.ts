@@ -30,6 +30,7 @@ export class BalanceIndex {
   public readonly version = ref(0)
 
   private eventRefs: EventRef[] = []
+  private stopLists: (() => void)[] = []
   private debouncedRebuild: Debouncer<[], void>
 
   constructor(transactionsList: TransactionsList, accountsList: AccountsList) {
@@ -420,6 +421,12 @@ export class BalanceIndex {
       })
     )
 
+    // The events above only say a note changed; the entries read it later, each on its own
+    // timer, and new ones join a list when indexing ends. The sums follow what was really read.
+    this.stopLists = [this.transactionsList, this.accountsList].map((list) =>
+      list.onChange(() => this.debouncedRebuild())
+    )
+
     // Rebuild when tracked transaction or account files are deleted
     this.eventRefs.push(
       app.vault.on('delete', (file) => {
@@ -442,6 +449,8 @@ export class BalanceIndex {
       app.metadataCache.offref(rawRef)
     })
     this.eventRefs = []
+    for (const stop of this.stopLists) stop()
+    this.stopLists = []
 
     this.accountEntries.clear()
     this.prefixSums.clear()

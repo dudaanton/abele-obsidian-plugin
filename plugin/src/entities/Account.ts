@@ -40,6 +40,8 @@ export class Account {
   private fileWatcher: FileWatcher = null
 
   private cleanedUp = false
+  /** Set by the list that holds this entry; see `TypedEntityList.onChange`. */
+  public onReload?: () => void
 
   constructor(data: { id?: string; wikilink: string }) {
     this.id = data.id || genid()
@@ -97,6 +99,24 @@ export class Account {
     return this._accountName
   }
 
+  /** Everything a balance is reckoned from. */
+  private figures(): string {
+    return JSON.stringify([
+      this.accountType,
+      this.currency,
+      this.startingBalance,
+      this.startingBalanceDate?.valueOf(),
+      this.excludeFromTotal,
+    ])
+  }
+
+  private reload() {
+    if (this.cleanedUp) return
+    const before = this.figures()
+    void this.load(true)
+    if (this.figures() !== before) this.onReload?.()
+  }
+
   initWatcher() {
     if (this.watcherInitialized) {
       return
@@ -111,12 +131,14 @@ export class Account {
             this._accountName = getNameFromPath(event.newPath)
           }
 
-          this.load(true)
+          this.reload()
           this.loadContent()
         },
         AbeleConfig.getInstance().refreshDelay,
         true
-      )
+      ),
+      // The note may be indexed after the reload above has run on its old properties.
+      debounce(() => this.reload(), AbeleConfig.getInstance().refreshDelay, true)
     )
 
     this.watcherInitialized = true

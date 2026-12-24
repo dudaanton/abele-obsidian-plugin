@@ -181,6 +181,55 @@ describe('BalanceIndex deferred events', () => {
     expect(bi.version.value).toBe(version)
   })
 
+  it('counts the last of two writes close together, though it is read after the first rebuild', async () => {
+    const file = app.vault.getFileByPath('Tx.md')!
+    const write = () => {
+      app.emit('vault', 'modify', file)
+      app.emit('metadataCache', 'changed', file)
+    }
+    app.setFrontmatter('Tx.md', {
+      type: 'transaction',
+      date: '2024-03-01',
+      to: '[[Cash]]',
+      amount: 3,
+    })
+    write()
+    await vi.advanceTimersByTimeAsync(100)
+    write()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(bi.getBalanceAtDate('Cash.md', at)).toBe(13)
+  })
+
+  it('counts a write whose metadata arrives long after the note was read again', async () => {
+    const file = app.vault.getFileByPath('Tx.md')!
+    app.emit('vault', 'modify', file)
+    await vi.advanceTimersByTimeAsync(1000)
+    app.setFrontmatter('Tx.md', {
+      type: 'transaction',
+      date: '2024-03-01',
+      to: '[[Cash]]',
+      amount: 3,
+    })
+    app.emit('metadataCache', 'changed', file)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(bi.getBalanceAtDate('Cash.md', at)).toBe(13)
+  })
+
+  it('counts a new transaction listed only after the rebuild its indexing started', async () => {
+    const file = await GlobalStore.getInstance().app.vault.create('New.md', '')
+    app.setFrontmatter('New.md', {
+      type: 'transaction',
+      date: '2024-03-01',
+      to: '[[Cash]]',
+      amount: 5,
+    })
+    app.emit('metadataCache', 'changed', file)
+    await vi.advanceTimersByTimeAsync(300)
+    app.emit('metadataCache', 'resolved')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(bi.getBalanceAtDate('Cash.md', at)).toBe(17)
+  })
+
   it('cancels a scheduled rebuild on cleanup', () => {
     app.emit('metadataCache', 'changed', app.vault.getFileByPath('Tx.md'))
     const version = bi.version.value
