@@ -176,3 +176,38 @@ it('does not draw a workbook again when another took its place while it was writ
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(load.mock.calls.map(([loaded]) => loaded.path)).not.toContain(file.path)
 })
+
+it('leaves the focus with a note clicked into while the saved sheet is drawn', async () => {
+  const { view, type, field, press, cells, cell } = await opened()
+  const outside = document.createElement('input')
+  document.body.append(outside)
+  await type('A1', '1')
+  const load = view.onLoadFile.bind(view)
+  let drawn = false
+  view.onLoadFile = async (...args) => {
+    outside.focus()
+    await load(...args)
+    drawn = true
+  }
+  press(field()!, 'Enter')
+  await vi.waitFor(async () => expect((await cells()).get('A1')?.value).toBe(1))
+  await vi.waitFor(() => expect(drawn && cell('A2')).toBeTruthy())
+  await flushPromises()
+  expect(document.activeElement).toBe(outside)
+  outside.remove()
+})
+
+it('leaves the focus where it went when a cell is left unchanged', async () => {
+  const { cell, press, field } = await opened()
+  const outside = document.createElement('input')
+  document.body.append(outside)
+  cell('A1')!.focus()
+  press(cell('A1')!, 'Enter')
+  await flushPromises()
+  expect(document.activeElement).toBe(field())
+  outside.focus()
+  await flushPromises()
+  expect(field()).toBeNull()
+  expect(document.activeElement).toBe(outside)
+  outside.remove()
+})

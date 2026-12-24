@@ -655,7 +655,7 @@ async function commitInCell(move?: { row: number; column: number }) {
     committing.value = false
   }
   if (inCell.value === null) focusSelected()
-  else if (move) void focusField()
+  else if (move && mayFocus()) void focusField()
 }
 
 function cancelInCell() {
@@ -670,10 +670,18 @@ function step(rows: number, columns: number) {
   selected.value = cellAddress(row, column)
 }
 
+/** The focus moves within the sheet, or is taken when nothing has it: never from elsewhere. */
+function mayFocus() {
+  const page = viewport.value?.ownerDocument
+  const active = page?.activeElement
+  return !active || active === page.body || viewport.value.contains(active)
+}
+
 function focusSelected() {
-  void nextTick(() =>
+  void nextTick(() => {
+    if (!mayFocus()) return
     viewport.value?.querySelector<HTMLElement>(`button[data-cell="${selected.value}"]`)?.focus()
-  )
+  })
 }
 
 /** On a chosen cell: arrows move, Enter or F2 writes in it, a letter starts it afresh. */
