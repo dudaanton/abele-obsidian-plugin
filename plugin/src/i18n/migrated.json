@@ -435,6 +435,7 @@
     "components/AiSkillPromptPicker.vue",
     "components/AiSubAgentRun.vue",
     "components/AiToolApproval.vue",
+    "components/toolApproval/CommitPreview.vue",
     "components/toolApproval/DocumentPreview.vue",
     "components/toolApproval/NodeFilePreview.vue",
     "components/toolApproval/commandEvidence.ts",

@@ -143,40 +143,13 @@
 
     <NodeFilePreview v-else-if="nodeFileApproval" :message="message" :params="params" />
 
-    <template v-else-if="message.toolName === 'node_git_commit'">
-      <p>{{ params.message }}</p>
-      <p v-if="commitPreviewError" role="status" :title="commitPreviewError">
-        {{ nodeErrorWords(commitPreviewError) }}
-      </p>
-      <Button
-        v-if="commitPreviewError"
-        class="abele-tool-approval__refresh"
-        :text="t('node.commit.refresh')"
-        :disabled="disabled"
-        @click="commitRefresh++"
-      />
-      <p v-else-if="!commitPreview">{{ t('kit.loading') }}</p>
-      <template v-else>
-        <p>{{ t('node.files.fileCount', { count: commitPreview.files.length }) }}</p>
-        <Disclosure
-          v-for="file in commitPreview.files"
-          :key="file.path"
-          :label="file.path"
-          :model-value="!!commitDiffs[file.path]"
-          data-node-commit-diff
-          @update:model-value="commitDiffs[file.path] = $event"
-        >
-          <p v-if="file.pending" data-node-commit-loading role="status">{{ t('kit.loading') }}</p>
-          <p v-else-if="file.error">{{ nodeErrorDetails(file.error) }}</p>
-          <pre v-else class="abele-tool-approval__code"><code>{{ file.patch }}</code></pre>
-        </Disclosure>
-      </template>
-      <Disclosure v-model="originalOpen" :label="t('node.manager.evidence')">
-        <pre
-          class="abele-tool-approval__code"
-        ><code>{{ JSON.stringify({ ...params, ...(commitPreviewError ? { preview_error: commitPreviewError } : {}) }, null, 2) }}</code></pre>
-      </Disclosure>
-    </template>
+    <CommitPreview
+      v-else-if="message.toolName === 'node_git_commit'"
+      v-model:original-open="originalOpen"
+      :preview="commit"
+      :params="params"
+      :disabled="disabled"
+    />
     <template v-else-if="message.toolName === 'node_delegate'">
       <Setting
         :name="promptString(params.title)"
@@ -443,6 +416,8 @@ import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { openMessagingChats } from '@/ai/chatMessaging'
 import SyntaxText from './SyntaxText.vue'
+import CommitPreview from './toolApproval/CommitPreview.vue'
+import { useCommitPreview } from './toolApproval/useCommitPreview'
 import DocumentPreview from './toolApproval/DocumentPreview.vue'
 import NodeFilePreview from './toolApproval/NodeFilePreview.vue'
 import NodePromptBody from './toolApproval/NodePromptBody.vue'
@@ -477,8 +452,6 @@ import { describeSettingsWrite } from '@/ai/tools/SettingsTools'
 import HttpSendPreview from './debugger/http/HttpSendPreview.vue'
 import Setting from './obsidian/Setting.vue'
 import MetaLine from './obsidian/MetaLine.vue'
-import { nodeCommitPreview } from '@/node/nodeCommitPreview'
-import { nodeErrorDetails, nodeErrorWords } from '@/node/errorWords'
 import { providerLabel } from '@/node/providers'
 
 /** Tools whose effect on a vault document is worked out and shown before it is allowed. */
@@ -556,15 +529,6 @@ const exactCommand = computed(() =>
     : visibleText(promptString(params.value.command)) ||
       `${promptString(params.value.source_branch)} → ${promptString(params.value.target_branch)}`
 )
-const commitPreview = ref<Awaited<ReturnType<typeof nodeCommitPreview>> | null>(null)
-const commitPreviewError = ref('')
-const commitRefresh = ref(0)
-const commitBlocked = computed(
-  () =>
-    props.message.toolName === 'node_git_commit' &&
-    (!commitPreview.value || !!commitPreviewError.value)
-)
-const commitDiffs = ref<Record<string, boolean>>({})
 const questionList = computed(() =>
   Array.isArray(params.value.questions)
     ? params.value.questions.flatMap((value) => {
@@ -619,45 +583,13 @@ const effectiveParams = computed(() => {
     return {}
   }
 })
-watch(
-  [
-    session,
-    params,
-    () => props.message.toolCallId ?? props.message.id,
-    () =>
-      JSON.stringify(
-        ['node', 'project', 'workspace', 'target_kind', 'expected_head'].map(
-          (key) => effectiveParams.value[key]
-        )
-      ),
-    () => props.message.toolName,
-    commitRefresh,
-  ],
-  async ([owner, _args, _call, _target, name], _previous, cleanup) => {
-    commitPreview.value = null
-    commitDiffs.value = {}
-    commitPreviewError.value = ''
-    if (!owner || name !== 'node_git_commit') return
-    const controller = new AbortController()
-    cleanup(() => controller.abort())
-    try {
-      const preview = await nodeCommitPreview(
-        owner,
-        { ...effectiveParams.value },
-        undefined,
-        controller.signal,
-        (listed) => {
-          if (!controller.signal.aborted) commitPreview.value = listed
-        }
-      )
-      if (!controller.signal.aborted) commitPreview.value = preview
-    } catch (error) {
-      if (!controller.signal.aborted)
-        commitPreviewError.value = error instanceof Error ? error.message : String(error)
-    }
-  },
-  { immediate: true }
-)
+const commit = useCommitPreview({
+  message: () => props.message,
+  session,
+  params,
+  effectiveParams,
+})
+const { commitBlocked } = commit
 // The summary and action share the same unresolved snapshot. Unsaved MCP edits must
 // not silently replace the request the person saw before clicking trust.
 const currentKeyRequest = () => {
