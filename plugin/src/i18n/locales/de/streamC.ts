@@ -1,12 +1,12 @@
 export const streamC = {
   'sync.sections.storageUnavailable':
-    'Abele konnte den Einstellungsspeicher dieses Geräts nicht öffnen. Es werden Standardwerte verwendet. Das Laden und Speichern von Einstellungen ist zum Schutz gerätelokaler Einstellungen pausiert. Lade Abele erneut oder schließe und öffne den Vault, um es noch einmal zu versuchen.',
+    'Abele konnte den Einstellungsspeicher dieses Geräts nicht öffnen. Es werden Standardwerte verwendet. Das Laden und Speichern von Einstellungen ist angehalten, um die Einstellungen zu schützen, die nur auf diesem Gerät liegen. Laden Sie Abele neu oder schließen und öffnen Sie den Vault, um es noch einmal zu versuchen.',
   'sync.sections.retryStorage': 'Erneut versuchen und Abele neu laden',
   'sync.deviceScope.keyName': 'Zugriffsschlüssel dieses Geräts',
   'sync.deviceScope.copyKey': 'Zugriffsschlüssel des Geräts kopieren',
   'sync.deviceScope.key': 'Zugriffsschlüssel dieses Geräts: {id}',
   'sync.deviceScope.preparing': 'Gerätezugriff wird vorbereitet…',
-  'sync.deviceScope.choose': 'Wähle mindestens einen Ordner, eine Gruppe oder eine Datei.',
+  'sync.deviceScope.choose': 'Wählen Sie mindestens einen Ordner, eine Gruppe oder eine Datei.',
   'sync.deviceScope.retains':
     'Abgewählte Dateien bleiben auf diesem Gerät und auf dem Server. Nichts wird gelöscht.',
   'sync.deviceScope.addedOne': 'Wird synchronisiert: {name}.',
@@ -26,10 +26,9 @@ export const streamC = {
   'sync.deviceScope.missingServer': 'Noch nicht auf dem Server',
   'sync.deviceScope.sending': '{completed} von {total} werden gesendet',
   'sync.deviceScope.beforeKey':
-    'Noch nicht auf dem Server: {count} Dateien. Zuerst werden sie gesendet, dann wird der Schlüssel erstellt.',
-  'sync.deviceScope.afterSend':
-    'Der Schlüssel wird erstellt, sobald die Dateien auf dem Server sind.',
-  'sync.scopePicker.findKind': 'Was suchen',
+    'Noch nicht auf dem Server: {count} Dateien. Zuerst werden sie gesendet, dann wird das Token erstellt.',
+  'sync.deviceScope.afterSend': 'Das Token wird erstellt, sobald die Dateien auf dem Server sind.',
+  'sync.scopePicker.findKind': 'Suchbegriff',
   'sync.scopePicker.noNotes': 'noch keine Notizen',
   'sync.scopePicker.noteCount': '{count} Notizen',
   'sync.scopePicker.folder.title': 'Ordner',
@@ -48,9 +47,9 @@ export const streamC = {
   'sync.scopePicker.group.tip': 'Gruppen: jede Notiz und die zugehörigen Notizen',
   'sync.scopePicker.file.tip': 'Dateien: einzelne Notizen und Anhänge',
   'sync.nativeMutationStuckNotice':
-    'Das Speichern in diesem Vault ist blockiert, weil ein Dateivorgang nicht abgeschlossen wurde. Beende Obsidian vollständig und starte es neu. Das Neuladen des Plugins behebt das Problem nicht.',
+    'Das Speichern in diesem Vault ist blockiert, weil ein Dateivorgang nicht abgeschlossen wurde. Beenden Sie Obsidian vollständig und starten Sie es neu. Das Neuladen des Plugins behebt das Problem nicht.',
   'sync.nativeMutationRestart':
-    'Ein Dateivorgang ist nicht abgeschlossen. Beende Obsidian vollständig und starte es neu, bevor du es erneut versuchst.',
+    'Ein Dateivorgang ist nicht abgeschlossen. Beenden Sie Obsidian vollständig und starten Sie es neu, bevor Sie es erneut versuchen.',
   'debug.requestsImporting': 'Anfragen werden importiert…',
   'debug.httpIncoming': 'Eingehend',
   'debug.httpOutgoing': 'Ausgehend',
@@ -66,22 +65,23 @@ export const streamC = {
     one: 'Synchronisierung: {count} Konfliktkopie',
     other: 'Synchronisierung: {count} Konfliktkopien',
   },
-  'sync.phone.review': 'Synchronisierung: {count} warten auf dich',
+  'sync.phone.review': 'Synchronisierung: {count} warten auf Sie',
   'sync.window.progress': '{completed} von {total}',
   'sync.window.notSent': 'Nicht gesendet',
   'sync.window.conflicts': 'Konfliktkopien',
   'sync.window.conflictsDesc':
-    'Beide Versionen bleiben erhalten. Öffne die Kopie, übernimm das Benötigte und lösche sie anschließend.',
+    'Beide Versionen bleiben erhalten. Öffnen Sie die Kopie, übernehmen Sie, was Sie brauchen, und löschen Sie sie danach.',
   'sync.window.openCopy': 'Konfliktkopie öffnen',
-  'sync.window.waiting': 'Wartet auf dich',
+  'sync.window.waiting': 'Wartet auf Sie',
   'sync.window.trusted': 'Vertrauenswürdig',
   'sync.window.trustedDesc':
     'Installiert eingehenden Code automatisch und teilt verknüpfte private Dateien auf diesem Gerät ohne Rückfrage.',
   'sync.window.recent': 'Zuletzt',
   'sync.window.recentDesc':
-    'Hier werden die letzten Aktivitäten dieser Sitzung angezeigt. Öffne die Synchronisierungseinstellungen über die Befehlspalette für die Diagnose.',
+    'Hier werden die letzten Aktivitäten dieser Sitzung angezeigt. Öffnen Sie die Synchronisierungseinstellungen über die Befehlspalette für die Diagnose.',
   'sync.window.disconnect': 'Trennen…',
-  'sync.window.disconnectTip': 'Diese Verbindung beenden; die Dateien bleiben auf diesem Gerät',
+  'sync.window.disconnectTip':
+    'Diese Verbindung nicht mehr synchronisieren; die Dateien bleiben auf diesem Gerät',
   'sync.window.close': 'Schließen',
   'sync.window.closeTip': 'Dieses Fenster schließen',
   'sync.window.share': 'Teilen…',
@@ -103,9 +103,9 @@ export const streamC = {
   'sync.status.waitingForObsidian': 'Wartet auf Obsidian',
   'sync.status.conflicts': { one: '{count} Konflikt', other: '{count} Konflikte' },
   'sync.status.heldLine': {
-    one: 'Die Löschung von {count} Datei auf diesem Gerät wurde noch nicht an die anderen Geräte gesendet, weil so viele auf einmal gelöscht wurden. Entscheide im Tab Synchronisierung, ob sie überall gelöscht oder wiederhergestellt werden.',
+    one: '{count} auf diesem Gerät gelöschte Datei wird von den anderen Geräten zurückgehalten, weil so viele auf einmal verschwunden sind. Entscheiden Sie im Tab Synchronisierung, ob sie überall gelöscht oder wiederhergestellt wird.',
     other:
-      'Die Löschung von {count} Dateien auf diesem Gerät wurde noch nicht an die anderen Geräte gesendet, weil so viele auf einmal gelöscht wurden. Entscheide im Tab Synchronisierung, ob sie überall gelöscht oder wiederhergestellt werden.',
+      '{count} auf diesem Gerät gelöschte Dateien werden von den anderen Geräten zurückgehalten, weil so viele auf einmal verschwunden sind. Entscheiden Sie im Tab Synchronisierung, ob sie überall gelöscht oder wiederhergestellt werden.',
   },
   'sync.status.stagedLine':
     'Wartende Einstellungen ({count}) — im Tab Synchronisierung anwenden und neu laden.',
@@ -120,11 +120,11 @@ export const streamC = {
     other: '{count} Änderungen warten auf das Senden',
   },
   'sync.status.copies': {
-    one: '{count} Konfliktkopie wurde neben dem Original gespeichert. Öffne sie im Tab Synchronisierung.',
+    one: '{count} Konfliktkopie wurde neben dem Original gespeichert. Öffnen Sie sie im Tab Synchronisierung.',
     other:
-      '{count} Konfliktkopien wurden neben dem Original gespeichert. Öffne sie im Tab Synchronisierung.',
+      '{count} Konfliktkopien wurden neben dem Original gespeichert. Öffnen Sie sie im Tab Synchronisierung.',
   },
-  'sync.status.decision': '{count} warten im Tab Synchronisierung auf deine Entscheidung.',
+  'sync.status.decision': '{count} warten im Tab Synchronisierung auf Ihre Entscheidung.',
   'sync.status.connecting': 'Verbindung zum Synchronisierungsserver wird hergestellt.',
   'sync.status.last': 'Letzte Synchronisierung: {when}',
   'sync.when.never': 'nie',
@@ -136,11 +136,12 @@ export const streamC = {
   'sync.arrived.later': 'Später',
   'sync.arrived.laterTip': 'Schließen; die Einstellungen warten weiter im Tab Synchronisierung',
   'sync.qr.title': 'QR-Code lesen',
-  'sync.qr.description': 'Fotografiere den Code mit dem Telefon oder wähle ein Bild davon.',
+  'sync.qr.description':
+    'Fotografieren Sie den Code mit dem Telefon oder wählen Sie ein Bild davon.',
   'sync.qr.read': 'QR lesen…',
   'sync.qr.readTip': 'Kamera verwenden oder QR-Bild auswählen',
   'sync.qr.missing':
-    'Kein Verbindungstoken gefunden. Halte die Kamera näher, damit der Code fast das ganze Bild ausfüllt, oder füge das Token ein.',
+    'Kein Verbindungstoken gefunden. Halten Sie die Kamera näher, damit der Code fast das ganze Bild ausfüllt, oder fügen Sie das Token ein.',
   'sync.qr.error':
-    'Das Bild konnte nicht gelesen werden. Versuche ein anderes Bild oder füge das Token ein.',
+    'Das Bild konnte nicht gelesen werden. Versuchen Sie ein anderes Bild oder fügen Sie das Token ein.',
 } as const

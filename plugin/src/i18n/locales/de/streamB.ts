@@ -948,7 +948,7 @@ export const streamB = {
   'streamB.chooseAnAnswer.8cf0e3': 'Antwort wählen',
   'streamB.approveExactlyThisActionOrAnswerThis.518d23':
     'Genau diese Aktion einmal genehmigen oder diese Frage einmal beantworten',
-  'streamB.doNotAllowThisAction.90f17c': 'Diese Aktion nicht zulassen',
+  'streamB.doNotAllowThisAction.90f17c': 'Diese Aktion nicht erlauben',
   'streamB.permission.229efc': 'Berechtigung',
   'streamB.decisionDeliveredToProvider.784839': 'Entscheidung an Anbieter übermittelt',
   'streamB.decisionSavedDeliveryNotConfirmed.75c4c8':
