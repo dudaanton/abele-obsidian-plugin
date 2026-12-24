@@ -12,7 +12,12 @@
           would not bring back leaves every other one on the list and still restorable.
         -->
         <p v-if="error !== null" class="abele-deleted-files__error">{{ error }}</p>
-        <RestoreSince v-if="items.length > 0" :items="items" @restored="dropRestored" />
+        <RestoreSince
+          v-if="items.length > 0"
+          :items="items"
+          :client-of="clientOf"
+          @restored="dropRestored"
+        />
       </div>
 
       <div class="abele-deleted-files__list">
@@ -138,7 +143,9 @@ let line: Promise<void> = Promise.resolve()
 
 const root = useTemplateRef<HTMLElement>('root')
 
-let client: V2EngineClient | null = null
+/** Which item's client listed each file: only that one may bring it back. */
+const holders = new Map<string, V2EngineClient>()
+const clientOf = (item: TrashItem): V2EngineClient | null => holders.get(item.file_id) ?? null
 
 /** When it went, and how much comes back with it. */
 const metaOf = (item: TrashItem): string[] => {
@@ -171,7 +178,7 @@ const buttonTooltip = (item: TrashItem): string => {
  * A press into an empty line starts a fresh account of what went wrong.
  */
 function restore(item: TrashItem): Promise<void> {
-  if (client === null || waiting.value.has(item.file_id)) return line
+  if (clientOf(item) === null || waiting.value.has(item.file_id)) return line
   if (waiting.value.size === 0) error.value = null
   waiting.value.add(item.file_id)
   line = line.then(() => restoreOne(item))
@@ -179,6 +186,7 @@ function restore(item: TrashItem): Promise<void> {
 }
 
 async function restoreOne(item: TrashItem): Promise<void> {
+  const client = clientOf(item)
   if (client === null) return
   busy.value = item.file_id
   try {
@@ -194,7 +202,7 @@ async function restoreOne(item: TrashItem): Promise<void> {
     }
     sync.note(`restored ${result.path} from the trash`)
     // The file is back on the server; the pull is what puts it back in the vault.
-    await sync.syncNow()
+    await sync.syncNow([client])
     // The server's path, not the one that was asked for: the old name may have been taken
     // since, and then the file comes back beside it under the next free one.
     new Notice(
@@ -228,21 +236,35 @@ function dropRestored(fileIds: string[]): void {
 }
 
 onMounted(async () => {
-  client = sync.client()
-  if (client === null) {
+  const clients = sync.clients()
+  if (clients.length === 0) {
     notice.value = t('streamC.ebcf4e46c56fc5c5')
     return
   }
-  try {
-    const listed = await client.trash()
-    // Newest first: what somebody came here to undo is what they deleted last.
-    items.value = [...listed].sort((a, b) => b.deleted_at.localeCompare(a.deleted_at))
-    notice.value = items.value.length === 0 ? EMPTY : null
-  } catch (failure) {
-    if (failure instanceof SyncCancelled) return
-    notice.value = null
-    error.value = t('streamC.fe2c18869159b80f', { v1: String(reasonOf(failure)) })
-  }
+  const listed: TrashItem[] = []
+  let failed = false
+  await Promise.all(
+    clients.map(async (client) => {
+      try {
+        for (const item of await client.trash()) {
+          // Two items may hold the same file; it is listed once.
+          if (holders.has(item.file_id)) continue
+          holders.set(item.file_id, client)
+          listed.push(item)
+        }
+      } catch (failure) {
+        failed = true
+        if (failure instanceof SyncCancelled) return
+        error.value = t('streamC.fe2c18869159b80f', { v1: String(reasonOf(failure)) })
+      }
+    })
+  )
+  // Newest first: what somebody came here to undo is what they deleted last.
+  items.value = listed.sort((a, b) => b.deleted_at.localeCompare(a.deleted_at))
+  // An item that could not be read is not an empty trash.
+  if (items.value.length > 0) notice.value = null
+  else if (!failed) notice.value = EMPTY
+  else if (error.value !== null) notice.value = null
 })
 </script>
 

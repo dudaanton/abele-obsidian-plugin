@@ -99,9 +99,16 @@ export function registerWorkspaceEvents(plugin: Plugin) {
       // name, never its server address: Obsidian's own Sync adds a plain "Open version history"
       // to the same menu, and two entries under one name cannot be told apart.
       const ui = tokenUi.value
-      const holders = (ui?.rows.value ?? []).filter((row) => {
-        const runtime = ui?.runtimes.get(row.id)
-        return !!runtime?.historyClient && !!runtime.acceptsLocal?.(file.path, file.stat.size)
+      // A connection's items may sync in records with no row: the history is the record's that
+      // holds this file, once per connection and under that item's own name.
+      const holders = (ui?.rows.value ?? []).flatMap((row) => {
+        const id = ui.connectionRecords(row.id).find((one) => {
+          const runtime = ui.runtimes.get(one)
+          return !!runtime?.historyClient && !!runtime.acceptsLocal?.(file.path, file.stat.size)
+        })
+        if (id === undefined) return []
+        if (id === row.id) return [row]
+        return [ui.registry.records().find((one) => one.id === id) ?? { ...row, id }]
       })
       const names = holders.map((row) => scopeShortName(row.scope, settingsSyncText))
       for (const [index, row] of holders.entries()) {

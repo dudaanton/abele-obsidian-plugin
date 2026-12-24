@@ -61,6 +61,7 @@ import { t } from '@/i18n'
 import { computed, ref, useTemplateRef } from 'vue'
 import { SyncActionNotice } from '@/sync/actionNotice'
 import { TRASH_RESTORE_MAX, type CommitOpResult, type TrashItem } from '@abele/sync-sdk/protocol'
+import type { V2EngineClient } from '@abele/sync-sdk/core'
 import Setting from '../obsidian/Setting.vue'
 import Dropdown from '../obsidian/Dropdown.vue'
 import Input from '../obsidian/Input.vue'
@@ -83,7 +84,11 @@ const PRESETS: { value: Preset; display: string }[] = [
 /** How many paths the question names; the rest are counted. */
 const NAMED = 5
 
-const props = defineProps<{ items: TrashItem[] }>()
+const props = defineProps<{
+  items: TrashItem[]
+  /** The client that listed a file, where the connection has several items. */
+  clientOf?: (item: TrashItem) => V2EngineClient | null
+}>()
 
 const emit = defineEmits<{
   /** These files are out of the trash now — back, or gone from it meanwhile. */
@@ -221,10 +226,29 @@ function tally(items: TrashItem[], results: CommitOpResult[]) {
   return { restored: restored + renamed, renamed, failed }
 }
 
+/** The files in the order they are sent: apart for each client, a thousand at most at once. */
+function batchesOf(items: TrashItem[]): { client: V2EngineClient; items: TrashItem[] }[] {
+  const byClient = new Map<V2EngineClient, TrashItem[]>()
+  for (const item of items) {
+    const client = props.clientOf ? props.clientOf(item) : sync.client()
+    if (client === null) continue
+    const own = byClient.get(client)
+    if (own) own.push(item)
+    else byClient.set(client, [item])
+  }
+  return [...byClient].flatMap(([client, own]) =>
+    Array.from({ length: Math.ceil(own.length / TRASH_RESTORE_MAX) }, (_, n) => ({
+      client,
+      items: own.slice(n * TRASH_RESTORE_MAX, (n + 1) * TRASH_RESTORE_MAX),
+    }))
+  )
+}
+
 async function restore(): Promise<void> {
-  const client = sync.client()
-  const items = asked.value
-  if (client === null || busy.value || items.length === 0) return
+  const batches = batchesOf(asked.value)
+  const items = batches.flatMap((one) => one.items)
+  const clients = [...new Set(batches.map((one) => one.client))]
+  if (busy.value || items.length === 0) return
   busy.value = true
   error.value = null
   const results: CommitOpResult[] = []
@@ -232,11 +256,14 @@ async function restore(): Promise<void> {
     t('streamC.1a415e759c80f3bc', { v1: '0', v2: String(items.length) })
   )
   try {
-    for (let at = 0; at < items.length; at += TRASH_RESTORE_MAX) {
-      progress.value = t('streamC.1a415e759c80f3bc', { v1: String(at), v2: String(items.length) })
+    for (const batch of batches) {
+      progress.value = t('streamC.1a415e759c80f3bc', {
+        v1: String(results.length),
+        v2: String(items.length),
+      })
       notice.update(progress.value)
-      const ids = items.slice(at, at + TRASH_RESTORE_MAX).map((one) => one.file_id)
-      results.push(...(await client.restoreDeletedMany(ids, keyOf(ids))))
+      const ids = batch.items.map((one) => one.file_id)
+      results.push(...(await batch.client.restoreDeletedMany(ids, keyOf(ids))))
     }
   } catch (failure) {
     if (failure instanceof SyncCancelled) {
@@ -253,7 +280,7 @@ async function restore(): Promise<void> {
     if (results.length > 0) {
       emit('restored', gone(items, results))
       // What came back is on the server; a pull puts it here now rather than at the next poll.
-      await sync.syncNow()
+      await sync.syncNow(clients)
     }
     busy.value = false
     return
@@ -265,7 +292,7 @@ async function restore(): Promise<void> {
   )
   // The files are back on the server; a pull is what puts them back here.
   try {
-    await sync.syncNow()
+    await sync.syncNow(clients)
   } catch (failure) {
     error.value = reasonOf(failure)
     notice.finish(error.value)

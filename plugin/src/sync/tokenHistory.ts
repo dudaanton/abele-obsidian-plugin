@@ -1,24 +1,38 @@
 import { shallowRef } from 'vue'
+import type { V2EngineClient } from '@abele/sync-sdk/core'
 import { tokenUi } from './tokenUi'
 /** Shared selection for native history/trash; its identity remains local to this device. */
 export const historyConnection = shallowRef<string | null>(null)
 export function tokenHistory() {
   const ui = tokenUi.value
-  const id =
-    historyConnection.value ??
-    ui?.rows.value.find((one) => ui.runtimes.get(one.id)?.historyClient)?.id
-  const runtime = id ? ui?.runtimes.get(id) : null
+  // The running records behind a connection: a set's items sync apart, some with no row.
+  const liveOf = (one: string) =>
+    ui
+      ? ui.connectionRecords(one).flatMap((record) => {
+          const live = ui.runtimes.get(record)
+          return live?.historyClient ? [live] : []
+        })
+      : []
+  const id = historyConnection.value ?? ui?.rows.value.find((one) => liveOf(one.id).length > 0)?.id
+  const live = id ? liveOf(id) : []
+  const runtime = live[0]
   return {
     client: () => runtime?.historyClient ?? null,
+    /** One for each running item: together they reach everything the connection syncs. */
+    clients: () => live.flatMap((one) => (one.historyClient ? [one.historyClient] : [])),
     entryFor: async (path: string) => runtime?.entryFor?.(path) ?? null,
-    syncNow: async () => runtime?.sync(),
+    /** Sync the items these clients belong to, or all of them. */
+    syncNow: async (clients?: readonly V2EngineClient[]) => {
+      for (const one of live)
+        if (!clients || (one.historyClient && clients.includes(one.historyClient))) await one.sync()
+    },
     note: (_text: string) => {},
     status: {
       value: {
         get state() {
-          return id
-            ? (ui?.rows.value.find((one) => one.id === id)?.status ?? 'error')
-            : 'disconnected'
+          if (!id) return 'disconnected'
+          const own = (one: { id: string }) => one.id === id
+          return (ui?.rows.value.find(own) ?? ui?.registry.records().find(own))?.status ?? 'error'
         },
       },
     },

@@ -19,6 +19,8 @@ type Row = {
   scope: { kind: 'folder' | 'group'; id: string; path: string }
   holds?: (path: string) => boolean
   history?: boolean
+  /** Records behind this row that have no row of their own. */
+  members?: Row[]
 }
 
 /** Right-clicks `path` with these connections and returns the version-history items. */
@@ -31,15 +33,24 @@ function historyItems(rows: Row[], path: string) {
   ])
   Object.assign(app.workspace, { getActiveViewOfType: () => null, getMostRecentLeaf: () => null })
   tokenUi.value = {
-    rows: { value: rows.map(({ holds: _holds, history: _history, ...row }) => row) },
+    rows: {
+      value: rows.map(({ holds: _holds, history: _history, members: _members, ...row }) => row),
+    },
+    connectionRecords: (id: string) => [
+      id,
+      ...(rows.find((row) => row.id === id)?.members ?? []).map((one) => one.id),
+    ],
+    registry: { records: () => rows.flatMap((row) => [row, ...(row.members ?? [])]) },
     runtimes: new Map(
-      rows.map((row) => [
-        row.id,
-        {
-          ...(row.history === false ? {} : { historyClient: {} }),
-          acceptsLocal: (one: string) => row.holds?.(one) ?? false,
-        },
-      ])
+      rows
+        .flatMap((row) => [row, ...(row.members ?? [])])
+        .map((row) => [
+          row.id,
+          {
+            ...(row.history === false ? {} : { historyClient: {} }),
+            acceptsLocal: (one: string) => row.holds?.(one) ?? false,
+          },
+        ])
     ),
   } as never
   registerWorkspaceEvents({
@@ -134,4 +145,23 @@ it('tells apart two connections with the same short name', () => {
   ).map((item) => item.title)
   expect(new Set(titles).size).toBe(2)
   for (const title of titles) expect(title).not.toMatch(/http|a\.test|b\.test/)
+})
+
+it('opens the history of the hidden record that syncs the note, once per connection', () => {
+  const device: Row = {
+    id: 'device',
+    address: 'https://sync.example.test/abele',
+    scope: { kind: 'folder', id: 'root', path: '/' },
+    // Limited on this device: the visible record itself never runs.
+    history: false,
+    members: [
+      { ...books, id: 'member-group' },
+      { ...agents, id: 'member-folder' },
+    ],
+  }
+  const history = historyItems([device], 'Shared/both.md')
+  expect(history.map((item) => item.title)).toEqual(['Open version history · Books'])
+  history[0].run!()
+  expect(historyConnection.value).toBe('member-group')
+  expect(historyItems([device], 'elsewhere.md')).toEqual([])
 })
