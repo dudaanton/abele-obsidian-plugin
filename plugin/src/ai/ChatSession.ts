@@ -12,7 +12,7 @@ import {
   saveLocalNodeActionModes,
   nodeActionModes,
 } from './nodeActionPermissions'
-import { type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import { type UiMessage, UiError, presentUiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import type { ChatLetter, LetterChat } from '@/chats/chatLetters'
 import {
@@ -2084,7 +2084,25 @@ export class ChatSession
   /** null starts a sibling of the first message, with no conversation prefix. */
   createBranch(messageId: string | null): void {
     if (this.displayPages) {
-      void this.ensureCompleteHistory().then(() => this.createBranch(messageId))
+  /**
+   * The whole history, for a press that moves the conversation. False when it cannot be had now:
+   * the chat says why and stays as it is, and the press can be made again.
+   */
+  async readWholeHistory(): Promise<boolean> {
+    const { generation } = this
+    try {
+      if (this.displayPages) await this.ensureCompleteHistory()
+    } catch (error) {
+      console.error('[Abele] The whole history of a chat could not be read', error)
+      // Said no to reading a long chat on a phone: that needs no answer.
+      if (!(error instanceof DOMException && error.name === 'AbortError'))
+        new Notice(presentUiError(error))
+      return false
+    }
+    return !this.destroyed && generation === this.generation
+  }
+
+      void this.readWholeHistory().then((read) => read && this.createBranch(messageId))
       return
     }
     if (
@@ -2141,7 +2159,7 @@ export class ChatSession
 
   repeatMessage(messageId: string): void {
     if (this.displayPages) {
-      void this.ensureCompleteHistory().then(() => this.repeatMessage(messageId))
+      void this.readWholeHistory().then((read) => read && this.repeatMessage(messageId))
       return
     }
     if (this.busyFor('repeat', true)) return
@@ -2208,7 +2226,9 @@ export class ChatSession
 
   switchBranch(messageId: string, followContinuation = true): boolean {
     if (this.displayPages) {
-      void this.ensureCompleteHistory().then(() => this.switchBranch(messageId, followContinuation))
+      void this.readWholeHistory().then(
+        (read) => read && this.switchBranch(messageId, followContinuation)
+      )
       return false
     }
     if (this.isDestroyed || this.branchSwitchBlocked) return false

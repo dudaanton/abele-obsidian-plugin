@@ -54,7 +54,7 @@ export function useMessageReveal(options: MessageRevealOptions) {
     const s = session.value
     if (!s) return
     if (s.historyIsPaged && !s.messages.value.some((m) => m.id === messageId))
-      await s.ensureCompleteHistory()
+      if (!(await s.readWholeHistory())) return
     if (session.value !== s || generation !== revealing) return
     if (!s.messages.value.some((m) => m.id === messageId)) {
       if (currentBranchOnly) {

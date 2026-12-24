@@ -197,7 +197,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
   const openNavigation = async (forkId?: string) => {
     const owner = session.value
     if (!owner) return
-    if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+    if (owner.historyIsPaged && !(await owner.readWholeHistory())) return
     if (session.value !== owner || closed) return
     pruneNavigationReturns()
     const version = owner.conversationVersion.value
@@ -258,7 +258,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
   ) => {
     const intent = navigationIntent
     const version = owner.conversationVersion.value
-    if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+    if (owner.historyIsPaged && !(await owner.readWholeHistory())) return
     if (owner.conversationVersion.value !== version || intent !== navigationIntent) return
     if (session.value !== owner || !owner.allMessages.value.some((m) => m.id === id && !m.draft))
       return

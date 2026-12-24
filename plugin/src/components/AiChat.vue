@@ -982,7 +982,7 @@ const onCloneChat = (messageId: string) => {
 
 const onCreateBranch = async (messageId: string) => {
   const owner = session.value
-  if (owner?.historyIsPaged) await owner.ensureCompleteHistory()
+  if (owner?.historyIsPaged && !(await owner.readWholeHistory())) return
   if (session.value !== owner) return
   scroll.shouldAutoScroll = false
   session.value?.createBranch(messageId)
@@ -991,7 +991,7 @@ const onCreateBranch = async (messageId: string) => {
 const onSwitchBranch = async (childId: string) => {
   const owner = session.value
   if (!owner) return
-  if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+  if (owner.historyIsPaged && !(await owner.readWholeHistory())) return
   if (session.value !== owner) return
   scroll.shouldAutoScroll = false
   if (branchBlocked(owner)) {
@@ -1011,13 +1011,16 @@ const onSwitchBranch = async (childId: string) => {
 
 const onRepeatMessage = async (messageId: string) => {
   const owner = session.value
-  if (owner?.historyIsPaged) await owner.ensureCompleteHistory()
+  if (owner?.historyIsPaged && !(await owner.readWholeHistory())) return
   if (session.value !== owner) return
   scroll.shouldAutoScroll = true
   session.value?.repeatMessage(messageId)
 }
 
-const onRetryMessage = (messageId: string) => {
+const onRetryMessage = async (messageId: string) => {
+  const owner = session.value
+  if (owner?.historyIsPaged && !(await owner.readWholeHistory())) return
+  if (session.value !== owner) return
   scroll.shouldAutoScroll = true
   session.value?.retryFromMessage(messageId)
 }
@@ -1122,7 +1125,7 @@ watch(messages, () => {
 const onEditMessage = async (messageId: string) => {
   const s = session.value
   if (!s) return
-  if (s.historyIsPaged) await s.ensureCompleteHistory()
+  if (s.historyIsPaged && !(await s.readWholeHistory())) return
   if (session.value !== s) return
   const msg = s.allMessages.value.find((m) => m.id === messageId)
   if (!msg || msg.role !== 'user') return

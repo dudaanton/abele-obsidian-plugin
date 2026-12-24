@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { TFile } from 'obsidian'
+import { Notice, type TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { ChatService } from '@/ai/ChatService'
@@ -329,3 +329,52 @@ it('reads the active source first on repeated restores with warm display pages',
     ).toEqual(paths)
   }
 })
+
+const moves: [string, (session: ChatSession) => unknown][] = [
+  ['branching', (session) => session.createBranch('sample-500')],
+  ['switching a branch', (session) => session.switchBranch('sample-500', false)],
+  ['repeating a message', (session) => session.repeatMessage('sample-500')],
+  [
+    'answering again',
+    async (session) => (await session.readWholeHistory()) && session.retryFromMessage('sample-500'),
+  ],
+]
+it.each(moves)(
+  'says so and changes nothing when %s cannot read the history, and works the next time',
+  async (_name, move) => {
+    const { session } = await openPagedFixture('Unread')
+    vi.spyOn(session as never, 'runAgentLoop' as never).mockResolvedValue(undefined as never)
+    const unhandled: unknown[] = []
+    const listen = (reason: unknown) => void unhandled.push(reason)
+    process.on('unhandledRejection', listen)
+    const before = {
+      leaf: session.branchLeafId,
+      shown: session.messages.value.map((m) => m.id),
+      paged: session.historyIsPaged,
+    }
+    Notice.shown.length = 0
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(ChatStorage.getInstance(), 'loadChat').mockRejectedValueOnce(
+      new Error('Sample disk is busy')
+    )
+    try {
+      await move(session)
+      await vi.waitFor(() => expect(Notice.shown).toHaveLength(1))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      expect(unhandled).toEqual([])
+      expect(JSON.stringify(Notice.shown)).toContain('Sample disk is busy')
+      expect({
+        leaf: session.branchLeafId,
+        shown: session.messages.value.map((m) => m.id),
+        paged: session.historyIsPaged,
+      }).toEqual(before)
+
+      await move(session)
+      await vi.waitFor(() => expect(session.branchLeafId).not.toBe(before.leaf))
+      expect(Notice.shown).toHaveLength(1)
+    } finally {
+      process.off('unhandledRejection', listen)
+      session.destroy()
+    }
+  }
+)
