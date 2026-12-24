@@ -354,7 +354,7 @@ it('shows changed files, a missing worktree, the external worktree switch and a 
   } finally {
     try {
       await evalLong(
-        `(async()=>{${prelude}closeMenu();for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
+        `(async()=>{${prelude}closeMenu();for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});await app.workspace.requestSaveLayout.run();return 'cleaned'})()`
       )
     } catch {
       /* The daemon and proxy must still stop after a failed shell probe. */

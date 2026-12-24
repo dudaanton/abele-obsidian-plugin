@@ -148,7 +148,7 @@ it('retains a raced target-refused draft, shows the real target and sends only o
   } finally {
     try {
       await evalLong(
-        `(async()=>{${prelude}const chats=api.ChatService.getInstance();for(const id of [...chats.tabOrder.value])if(chats.getNodeSession(id)?.reference.registrationId===${JSON.stringify(registration)})await chats.closeTab(id);if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
+        `(async()=>{${prelude}const chats=api.ChatService.getInstance();for(const id of [...chats.tabOrder.value])if(chats.getNodeSession(id)?.reference.registrationId===${JSON.stringify(registration)})await chats.closeTab(id);if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});await app.workspace.requestSaveLayout.run();return 'cleaned'})()`
       )
     } finally {
       if (child && child.exitCode === null) {
@@ -157,7 +157,7 @@ it('retains a raced target-refused draft, shows the real target and sends only o
       }
       if (mobile) await reloadApp('app.emulateMobile(false)')
       await evalLong(
-        `(async()=>{${prelude}const chats=api.ChatService.getInstance();for(const id of [...chats.tabOrder.value])if(chats.getNodeSession(id)?.reference.registrationId===${JSON.stringify(registration)})await chats.closeTab(id);app.workspace.requestSaveLayout();await wait(1000);return 'desktop fixture roots cleared'})()`
+        `(async()=>{${prelude}const chats=api.ChatService.getInstance();for(const id of [...chats.tabOrder.value])if(chats.getNodeSession(id)?.reference.registrationId===${JSON.stringify(registration)})await chats.closeTab(id);await app.workspace.requestSaveLayout.run();return 'desktop fixture roots cleared'})()`
       )
       evalRaw(
         `require('@electron/remote').getCurrentWindow().setContentSize(${oldSize[0]},${oldSize[1]});'restored'`

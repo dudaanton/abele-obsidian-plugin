@@ -860,7 +860,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
         )
       )
       await evalLong(
-        `(async()=>{${prelude}for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();const old=${savedPreferences || '{}'};app.saveLocalStorage('abele-node-local-state-dir',old.directory);app.saveLocalStorage('abele-node-device-name',old.device);if(typeof old.aiEnabled==='boolean'){const config=api.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=old.aiEnabled});await config.saveSettings()}app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
+        `(async()=>{${prelude}for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();const old=${savedPreferences || '{}'};app.saveLocalStorage('abele-node-local-state-dir',old.directory);app.saveLocalStorage('abele-node-device-name',old.device);if(typeof old.aiEnabled==='boolean'){const config=api.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=old.aiEnabled});await config.saveSettings()}await app.workspace.requestSaveLayout.run();return 'cleaned'})()`
       )
     } catch {
       /* The daemon and proxy must still stop after a failed shell probe. */
@@ -884,7 +884,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
         )
       )
       await evalLong(
-        `(async()=>{for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();app.workspace.requestSaveLayout();await new Promise(r=>setTimeout(r,1000));return 'desktop roots cleared'})()`
+        `(async()=>{for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();await app.workspace.requestSaveLayout.run();return 'desktop roots cleared'})()`
       )
       // The chat this file opened to give access from the row menu, so later files find the tabs
       // the vault started with.

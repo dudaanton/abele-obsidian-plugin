@@ -202,7 +202,7 @@ it('opens files and history independently of a large recursive tree refresh agai
     try {
       await evalLong(releaseTree)
       await evalLong(
-        `(async()=>{${prelude}for(const type of ['abele-node-file','abele-node-history','abele-node-sidebar'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});delete window.__nodePathFixtureTree;app.workspace.requestSaveLayout();return 'fixture closed'})()`
+        `(async()=>{${prelude}for(const type of ['abele-node-file','abele-node-history','abele-node-sidebar'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});delete window.__nodePathFixtureTree;await app.workspace.requestSaveLayout.run();return 'fixture closed'})()`
       )
     } finally {
       try {
