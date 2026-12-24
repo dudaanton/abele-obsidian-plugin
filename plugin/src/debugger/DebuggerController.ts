@@ -3,8 +3,6 @@ import { t } from '@/i18n'
 import { z } from 'zod'
 import {
   DEBUGGER_LIMITS,
-  DebuggerActorSchema,
-  DebuggerBreakpointRequestSchema,
   DebuggerControlMethodSchemas,
   DebuggerReceiptSchema,
   DebuggerSnapshotSchema,
@@ -17,49 +15,20 @@ import {
 import type { DebuggerObservationState } from '@abele/node-client'
 import type { DebugAction, DebugSession, DebugVariable } from '@/components/debugger/types'
 import { formatTimestamp } from '@/helpers/displayFormat'
+import { AgentActions } from './AgentActions'
 import { pauseReason } from './pauseReason'
-type DebuggerReceipt = ReturnType<typeof DebuggerReceiptSchema.parse>
+import {
+  receiptMessage,
+  type DebuggerReceipt,
+  type Invocation,
+  type SessionControl,
+} from './sessionControl'
+export { receiptMessage } from './sessionControl'
 
-const ProposalSchema = z
-  .object({
-    key: z.string(),
-    principal_key: z.string(),
-    actor: z.unknown().transform((raw) => responseSchema(DebuggerActorSchema).parse(raw)),
-    method: z.string(),
-    params: z.record(z.string(), z.unknown()),
-    effective_breakpoints: z
-      .array(
-        z.unknown().transform((raw) => responseSchema(DebuggerBreakpointRequestSchema).parse(raw))
-      )
-      .optional(),
-    receipt: z.unknown().transform((raw) => responseSchema(DebuggerReceiptSchema).parse(raw)),
-  })
-  .strict()
-export const ApprovalPageSchema = z
-  .object({
-    proposals: z.array(ProposalSchema).max(128),
-    truncated: z.boolean(),
-    next: z.string().nullable(),
-  })
-  .strict()
-type Proposal = z.infer<typeof ProposalSchema>
-type Invocation = {
-  snapshot: DebuggerSnapshot
-  generation: number
-  frameHandles: string[]
-  frame: number
-  grantId?: string
-}
 export interface DebuggerTransport {
   rpc(method: string, params: unknown): Promise<unknown>
   command(method: string, params: unknown): Promise<unknown>
   cancelPending?(): void
-}
-/** What a refused or uncertain command says in the panel: words for the codes a person can act
- * on, the code itself for the rest. */
-export function receiptMessage(code: string): string {
-  if (code === 'build_identity_unverified') return t('streamC.991cd1e53c5b4624')
-  return code
 }
 export function breakpointMessage(message?: string | null): string | undefined {
   return message && /^(?:unbound breakpoint|breakpoint\.provisionalBreakpoint)$/i.test(message)
@@ -81,23 +50,26 @@ const empty = (): DebugSession => ({
 /** Shared-control presentation, independent of Obsidian and provider authority.
  * No command outbox or uncertain effect retry. Retained owner watch intents are renewed
  * only for paused frames. */
-export class DebuggerController {
+export class DebuggerController implements SessionControl {
   session = empty()
-  actions: DebugAction[] = []
+  private readonly agent = new AgentActions(this)
+  get actions(): DebugAction[] {
+    return this.agent.actions
+  }
+  set actions(actions: DebugAction[]) {
+    this.agent.actions = actions
+  }
   snapshot: DebuggerSnapshot | null = null
   error = ''
   grantId?: string
   modeUnavailableReason = 'This node does not expose a live-grant read API'
-  private proposals = new Map<string, Proposal>()
   private sources = new Map<string, string>()
   private ownerTail: Promise<unknown> = Promise.resolve()
-  private deciding = new Set<string>()
-  private submitted = new Set<string>()
   private historyAfter = 0
   private outputAfter = 0
   private inspections = new Map<string, { expression?: string; handle?: string }>()
   private lost = false
-  private serial = 0
+  serial = 0
   private disconnectTarget?: string
   private readonly pendingRequests = new Set<() => void>()
   get disconnectRequested() {
@@ -148,7 +120,7 @@ export class DebuggerController {
     readonly transport: DebuggerTransport,
     private readonly changed: () => void
   ) {}
-  private notify() {
+  notify() {
     this.changed()
   }
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -195,10 +167,6 @@ export class DebuggerController {
   mappedSource(file: string) {
     return [...this.sources].find(([id, path]) => id === file || path === file)
   }
-  private location() {
-    const s = this.snapshot
-    return s?.threads.find((t) => t.thread_id === s.selected_thread_id)?.stop?.location
-  }
   observe(observation: DebuggerObservationState) {
     if (!observation.snapshot || observation.observation !== 'current') {
       console.debug(
@@ -229,7 +197,7 @@ export class DebuggerController {
       this.watchesEpoch = undefined
       const restoredWatches = this.snapshot ? [] : this.session.watches
       ++this.serial
-      this.markSubmittedUnknown('Target replaced; approval outcome unknown')
+      this.agent.markSubmittedUnknown('Target replaced; approval outcome unknown')
       this.session = empty()
       this.session.watches = restoredWatches
       this.grantId = undefined
@@ -244,7 +212,7 @@ export class DebuggerController {
     }
     if (moved) {
       this.loadedStackEpoch = undefined
-      this.expireLocal()
+      this.agent.expireLocal()
       this.session.watches = this.session.watches.map((watch) => ({ ...watch, stale: true }))
       this.session.frames = []
       this.session.variables = []
@@ -283,7 +251,7 @@ export class DebuggerController {
           line: stop.location.line,
         },
       ]
-    if (this.lost) this.expireLocal()
+    if (this.lost) this.agent.expireLocal()
     this.notify()
   }
   disconnected() {
@@ -296,14 +264,14 @@ export class DebuggerController {
     )
       ? 'exited'
       : 'lost'
-    this.expireLocal()
-    this.markSubmittedUnknown('Outcome unknown; no action will be replayed')
+    this.agent.expireLocal()
+    this.agent.markSubmittedUnknown('Outcome unknown; no action will be replayed')
     this.notify()
   }
   get current() {
     return !!this.snapshot && !this.lost && !this.disconnectRequested
   }
-  private invocation(): Invocation {
+  invocation(): Invocation {
     if (!this.current || !this.snapshot) throw new Error('A fresh debugger snapshot is required')
     return {
       snapshot: this.snapshot,
@@ -313,7 +281,7 @@ export class DebuggerController {
       grantId: this.grantId,
     }
   }
-  private matches(invocation: Invocation) {
+  matches(invocation: Invocation) {
     return (
       this.current &&
       invocation.generation === this.serial &&
@@ -329,110 +297,26 @@ export class DebuggerController {
       expected_state_revision: s.state_revision,
     }
   }
-  private markSubmittedUnknown(reason: string) {
-    for (const a of this.actions)
-      if (a.status === 'asked' && a.awaitingResult) {
-        a.status = 'unknown'
-        a.awaitingResult = false
-        a.result = reason
-      }
-  }
-  private applyReceipt(
-    action: DebugAction,
-    receipt: ReturnType<typeof DebuggerReceiptSchema.parse>,
-    deny: boolean
-  ) {
-    action.awaitingResult = receipt.outcome === 'pending'
-    if (receipt.outcome === 'completed') {
-      action.status = 'done'
-      action.result = undefined
-    } else if (receipt.outcome === 'pending') action.status = 'asked'
-    else if (
-      deny &&
-      receipt.outcome === 'rejected' &&
-      receipt.dispatch === 'not_dispatched' &&
-      ['denied', 'approval_denied'].includes(receipt.code ?? '')
-    ) {
-      action.status = 'denied'
-      action.result = t('streamC.176a60da255fb23b')
-    } else if (receipt.dispatch !== 'not_dispatched' || receipt.outcome === 'outcome_unknown') {
-      action.status = 'unknown'
-      action.result = t('streamC.de044a672af115e3', { v1: String(receipt.code ?? receipt.outcome) })
-    } else {
-      action.status = 'expired'
-      action.result = receipt.code ?? receipt.outcome
-    }
-  }
-  private expireLocal() {
-    for (const a of this.actions)
-      if (a.status === 'asked' && !a.awaitingResult) a.status = 'expired'
-  }
-  private async expireRemote(proposals: Proposal[], invocation: Invocation) {
-    for (const p of proposals) {
-      if (!this.matches(invocation)) return
-      const hash = p.receipt.proposal_hash
-      if (!hash) throw new Error('Missing exact proposal hash')
-      const receipt = responseSchema(DebuggerReceiptSchema).parse(
-        await this.rpc('approve', {
-          principal_key: p.principal_key,
-          operation_id: p.receipt.operation_id,
-          proposal_hash: hash,
-          decision: 'deny',
-        })
-      )
-      if (!this.matches(invocation)) return
-      if (
-        receipt.outcome === 'pending' ||
-        receipt.outcome === 'outcome_unknown' ||
-        receipt.dispatch === 'possible'
-      )
-        throw new Error('Debugger proposal retirement is not confirmed')
-      if (receipt.outcome === 'completed') {
-        const action = this.actions.find((a) => this.proposals.get(a.id)?.key === p.key)
-        if (action) {
-          action.status = 'done'
-          action.result = 'Agent action completed; retirement was not confirmed'
-          this.notify()
-        }
-        throw new Error(
-          'Debugger proposal retirement was not confirmed; a fresh observation is required'
-        )
-      }
-    }
-  }
   /** Expire synchronously: even a click arriving before the RPC settles cannot run an old ask.
    * Retire exact node proposals before mode switches or mutations, not just their cards. */
   private human<T>(work: (invocation: Invocation) => Promise<T>): Promise<T | undefined> {
     if (!this.current) return Promise.resolve(undefined)
     const invocation = this.invocation()
-    const pending = this.actions
-      .filter((a) => a.status === 'asked' && !a.awaitingResult)
-      .map((a) => this.proposals.get(a.id))
-      .filter((p): p is Proposal => !!p)
-    this.expireLocal()
+    const pending = this.agent.waiting()
+    this.agent.expireLocal()
     // Submitted approval is not a cancellable ask. Do not wait behind its RPC or claim no execution.
-    this.markSubmittedUnknown('Owner move requested; approved action retirement needs a node fence')
+    this.agent.markSubmittedUnknown(
+      'Owner move requested; approved action retirement needs a node fence'
+    )
     this.notify()
     return this.enqueue(async () => {
       if (!this.matches(invocation)) return undefined
       try {
         const fresh = await this.refreshApprovals()
-        this.expireLocal()
+        this.agent.expireLocal()
         this.notify()
         if (!this.matches(invocation)) return undefined
-        await this.expireRemote(
-          [
-            ...new Map(
-              [...pending, ...fresh]
-                .filter(
-                  (p) =>
-                    !this.submitted.has(JSON.stringify([p.principal_key, p.receipt.operation_id]))
-                )
-                .map((p) => [p.key, p])
-            ).values(),
-          ],
-          invocation
-        )
+        await this.agent.retire([...pending, ...fresh], invocation)
         if (!this.matches(invocation)) return undefined
         return await work(invocation)
       } catch (e) {
@@ -452,76 +336,10 @@ export class DebuggerController {
     return this.pendingRequest(this.transport.rpc(`debugger.v1.${method}`, schema.parse(params)))
   }
   addProposal(raw: unknown) {
-    const p = ProposalSchema.parse(raw)
-    // A click is the owner's approval. Only agent requests belong in approval cards.
-    if (p.actor.kind !== 'agent') return
-    const schema =
-      DebuggerControlMethodSchemas[
-        `debugger.v1.${p.method}` as keyof typeof DebuggerControlMethodSchemas
-      ]
-    if (!schema || !p.receipt.proposal_hash) throw new Error('Invalid debugger proposal')
-    schema.parse(p.params)
-    if (p.receipt.snapshot.debug_session_id !== this.snapshot?.debug_session_id)
-      throw new Error('Debugger proposal session mismatch')
-    const id = JSON.stringify([p.principal_key, p.receipt.operation_id])
-    this.proposals.set(id, p)
-    const existing = this.actions.find((a) => a.id === id)
-    if (existing) return
-    const stale =
-      !this.current ||
-      p.params.incarnation !== this.snapshot?.incarnation ||
-      p.params.expected_state_revision !== this.snapshot?.state_revision
-    this.actions.push({
-      id,
-      timestamp: Date.parse(p.receipt.completed_at),
-      kind:
-        p.method === 'step'
-          ? `step-${p.params.kind === 'over' ? 'over' : p.params.kind === 'in' ? 'into' : 'out'}`
-          : ({ setVariable: 'set', 'breakpoints.patch': 'breakpoint', terminate: 'stop' }[
-              p.method
-            ] ?? p.method),
-      detail:
-        typeof p.params.expression === 'string'
-          ? p.params.expression
-          : p.method === 'setVariable' &&
-              typeof p.params.name === 'string' &&
-              typeof p.params.value === 'string'
-            ? `${p.params.name} = ${p.params.value}`
-            : undefined,
-      // Exact normalized arguments and complete breakpoint intent remain available in the card.
-      exact: JSON.stringify({
-        params: p.params,
-        ...(p.effective_breakpoints ? { effective_breakpoints: p.effective_breakpoints } : {}),
-      }),
-      at: this.location()
-        ? `${this.path(this.location().source_id) ?? this.location().source_id}:${this.location().line}`
-        : '',
-      status: stale ? 'expired' : 'asked',
-    })
-    this.notify()
+    this.agent.addProposal(raw)
   }
-  async refreshApprovals(current: () => boolean = () => this.current): Promise<Proposal[]> {
-    if (!current() || !this.snapshot) return []
-    const generation = this.serial,
-      sessionId = this.snapshot.debug_session_id
-    const proposals: Proposal[] = []
-    let after = ''
-    do {
-      const page = responseSchema(ApprovalPageSchema).parse(
-        await this.rpc('approvals', { debug_session_id: sessionId, after })
-      )
-      if (!current() || generation !== this.serial) return []
-      for (const p of page.proposals) {
-        this.addProposal(p)
-        proposals.push(p)
-      }
-      if (!page.truncated) break
-      if (!page.next || page.next === after)
-        throw new Error('Debugger approval cursor did not advance')
-      if (proposals.length >= 128) throw new Error('Too many pending debugger proposals')
-      after = page.next
-    } while (after !== '')
-    return proposals
+  refreshApprovals(current?: () => boolean) {
+    return this.agent.refreshApprovals(current)
   }
   private async ownerCommand(
     method: string,
@@ -556,46 +374,8 @@ export class DebuggerController {
       })
     )
   }
-  async decide(id: string, allow: boolean) {
-    const a = this.actions.find((a) => a.id === id),
-      p = this.proposals.get(id)
-    if (
-      !this.current ||
-      !a ||
-      a.status !== 'asked' ||
-      a.awaitingResult ||
-      !p?.receipt.proposal_hash ||
-      this.deciding.has(id)
-    )
-      return
-    const invocation = this.invocation()
-    this.deciding.add(id)
-    try {
-      await (async () => {
-        if (!this.matches(invocation) || a.status !== 'asked') return
-        a.awaitingResult = true
-        this.submitted.add(id)
-        this.notify()
-        const result = responseSchema(DebuggerReceiptSchema).parse(
-          await this.rpc('approve', {
-            principal_key: p.principal_key,
-            operation_id: p.receipt.operation_id,
-            proposal_hash: p.receipt.proposal_hash,
-            decision: allow ? 'approve' : 'deny',
-          })
-        )
-        if (!this.matches(invocation)) return
-        this.applyReceipt(a, result, !allow)
-        this.observe({ observation: 'current', snapshot: result.snapshot })
-        this.notify()
-      })()
-    } catch (e) {
-      if (!this.matches(invocation)) return
-      this.disconnected()
-      throw e
-    } finally {
-      this.deciding.delete(id)
-    }
+  decide(id: string, allow: boolean) {
+    return this.agent.decide(id, allow)
   }
   private async disconnect(method: 'detach' | 'terminate') {
     const invocation = this.invocation()
@@ -1053,55 +833,7 @@ export class DebuggerController {
     for (const entry of page.entries) {
       this.historyAfter = Math.max(this.historyAfter, entry.history_seq)
       const data = entry.requested_data as Record<string, unknown> | undefined
-      if (entry.actor.kind === 'agent' && entry.operation_id) {
-        const actorKey = JSON.stringify(entry.actor),
-          historyId = JSON.stringify(['history', entry.actor, entry.operation_id])
-        let a = this.actions.find((a) => {
-          const proposal = this.proposals.get(a.id)
-          return (
-            (proposal?.receipt.operation_id === entry.operation_id &&
-              JSON.stringify(proposal.actor) === actorKey) ||
-            a.id === historyId
-          )
-        })
-        if (!a) {
-          a = {
-            id: historyId,
-            awaitingResult: true,
-            timestamp: Date.parse(entry.observed_at),
-            kind: entry.operation,
-            at: '',
-            status: 'asked',
-          }
-          this.actions.push(a)
-        }
-        if (
-          ['completed', 'denied', 'rejected', 'outcome_unknown', 'failed'].includes(entry.outcome)
-        )
-          a.awaitingResult = false
-        if (entry.outcome === 'completed') a.status = 'done'
-        if (entry.outcome === 'denied') a.status = 'denied'
-        if (
-          entry.outcome === 'rejected' ||
-          entry.outcome === 'outcome_unknown' ||
-          entry.outcome === 'failed'
-        ) {
-          a.status =
-            entry.outcome === 'outcome_unknown' || a.status === 'unknown' ? 'unknown' : 'expired'
-          const detail =
-            typeof data?.code === 'string' ? data.code : entry.outcome.replaceAll('_', ' ')
-          a.result =
-            a.status === 'unknown' ? t('streamC.90e0c7eafb4fa1a1', { v1: String(detail) }) : detail
-        }
-        if (entry.outcome === 'completed' && entry.payload_status === 'expired')
-          a.result = t('streamC.293e117d569d3395')
-        if (entry.outcome === 'proposed' && entry.stop?.location)
-          a.at = `${this.path(entry.stop.location.source_id) ?? entry.stop.location.source_id}:${entry.stop.location.line}`
-        if (data) {
-          if (entry.outcome === 'proposed') a.exact = JSON.stringify(data)
-          else if (entry.outcome === 'completed') a.result = JSON.stringify(data)
-        }
-      }
+      this.agent.recordHistory(entry, data)
       const inspection = entry.operation_id ? this.inspections.get(entry.operation_id) : undefined
       if (
         inspection?.expression &&
