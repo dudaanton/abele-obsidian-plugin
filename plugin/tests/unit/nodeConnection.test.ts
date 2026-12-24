@@ -598,6 +598,48 @@ it('keeps an admitted node usable when a previously cached mailbox is revoked', 
   connection.destroy()
 })
 
+it.each([undefined, 'unauthorized'] as const)(
+  'finishes the ordinary admission after a revoked mailbox (tools refused: %s)',
+  async (refusal) => {
+    const description = { node_version: '9.9.9', capabilities: {} }
+    const client = {
+      connected: false,
+      connect: vi.fn(async () => {
+        client.connected = true
+        throw new ChannelError('unauthorized')
+      }),
+      describe: vi.fn(async () => description),
+      flush: vi.fn(async () => {}),
+      subscribe: vi.fn(async () => {
+        throw new ChannelError('unauthorized')
+      }),
+      disconnect: vi.fn(async () => {}),
+    }
+    const state = { cursors: { revoked: 1 } as Record<string, number> }
+    const connection = new NodeConnection(
+      client as never,
+      {
+        transaction: async (work: (s: typeof state) => unknown) => work(state),
+        close() {},
+      } as never
+    )
+    const connectionChanged = vi.fn(async (_description: unknown) => {
+      expect(connection.state.value).not.toBe('connected')
+      if (refusal) throw new ChannelError(refusal)
+    })
+    connection.obsidian = { connectionChanged, destroy: async () => {} } as never
+    try {
+      await connection.connect()
+      expect(connectionChanged).toHaveBeenCalledExactlyOnceWith(description)
+      expect(connection.version.value).toBe('9.9.9')
+      expect(connection.state.value).toBe('connected')
+      expect(connection.error.value).toMatch(/saved.*stream/i)
+    } finally {
+      connection.destroy()
+    }
+  }
+)
+
 it('does not overwrite refreshed authorization with a late old admission failure', async () => {
   let fail!: (error: Error) => void
   const client = {

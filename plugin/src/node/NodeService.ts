@@ -289,6 +289,15 @@ export class NodeConnection {
     }))
   }
 
+  /** What the node can do, read anew on every admitted transport. */
+  private async admitCapabilities(): Promise<void> {
+    if (!this.client.describe) return
+    const description = await this.client.describe()
+    this.recordVersion(description)
+    this.admitObsidianTools()
+    await this.obsidian?.connectionChanged(description)
+  }
+
   private admitObsidianTools(): void {
     if (
       !this.obsidian &&
@@ -384,12 +393,7 @@ export class NodeConnection {
         }
         await this.enableExecutionPolicy()
         // Re-negotiate capabilities on every admitted transport, before exposing it.
-        if (this.client.describe) {
-          const description = await this.client.describe()
-          this.recordVersion(description)
-          this.admitObsidianTools()
-          await this.obsidian?.connectionChanged(description)
-        }
+        await this.admitCapabilities()
         if (this.disposed || generation !== this.generation) {
           console.debug('[Abele node] disconnect: stale capability response')
           await this.client.disconnect()
@@ -433,6 +437,19 @@ export class NodeConnection {
             }
           }
           await this.client.flush()
+          // The rest of an ordinary admission, or vault tools stay off until the next one.
+          await this.admitCapabilities().catch((failure: unknown) => {
+            // One more refused stream must not take away the node that was just admitted.
+            if (!(failure instanceof ChannelError) || failure.code !== 'unauthorized') throw failure
+            console.debug('[Abele node] Obsidian tools were refused after recovery', failure)
+          })
+          if (this.disposed || generation !== this.generation) {
+            console.debug('[Abele node] disconnect: stale recovery')
+            await this.client.disconnect()
+            return
+          }
+          this.delegationDirty = true
+          nodeLogAvailable(this)
           this.state.value = 'connected'
           uiField(this.error, 'value', uiMessage('streamBError.64d6fbbc80'))
           return
