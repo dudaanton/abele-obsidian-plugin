@@ -27,7 +27,8 @@ import { CARD_SIZE, connectionAt } from './input'
 import { allInkEntries, inkEntries } from './core/ink'
 import { canvasVisibility } from './core/visibility'
 import type { CanvasSession, GraphTransform } from './core/session'
-import { CANVAS_TEXT_SCHEDULE, type CanvasWriteSchedule } from './core/writeScheduler'
+import type { CanvasWriteSchedule } from './core/writeScheduler'
+import { CanvasCardText } from './cardText'
 import { CanvasDocumentWrites } from './documentWrites'
 import type { CanvasViewer } from './Viewer'
 import { CanvasInput, OPPOSITE, type CanvasDrop, type CanvasInputTool } from './input'
@@ -141,7 +142,7 @@ export class CanvasEditor {
   private readonly inputAdapter: CanvasInput
   private geometry: { document: CanvasEditorDocument; generation: number; path: string } | null =
     null
-  private editing: string | null = null
+  private readonly words: CanvasCardText
   /** A connection let go over empty canvas, waiting for what to make at its end. */
   private drop: CanvasDrop | null = null
   /** A pen has touched this canvas, so it is a device with a Pencil. */
@@ -158,12 +159,8 @@ export class CanvasEditor {
   private spaceHeld = false
   /** Where the pointer last was over the canvas, in its own units: where a paste lands. */
   private pointerAt: [number, number] | null = null
-  private ownedDraft: CanvasEditorDocument | null = null
   /** Strokes drawn while the last change was being written, added one by one after it. */
   private held: CanvasOperation[] = []
-  private composing = false
-  private textTimer: number | null = null
-  private textFirst: number | null = null
   private waiting = false
   private destroyed = false
   private readonly writes: CanvasDocumentWrites
@@ -299,7 +296,7 @@ export class CanvasEditor {
         document: () => this.ports.document(),
         publish: (document) => this.ports.publish(document),
         settleText: (document) => {
-          if (this.ownedDraft === document) this.settleText()
+          if (this.words.owns(document)) this.words.settle()
         },
         fail: (error) => this.fail(error),
         refresh: () => this.refresh(),
@@ -500,39 +497,19 @@ export class CanvasEditor {
     this.button('Redo canvas change', 'Redo', () => this.history('redo'))
     this.button('Retry save', 'Retry save', () => this.retry())
     this.button('Discard local draft', 'Discard draft…', () => this.discard())
-    this.listen(this.text, 'compositionstart', () => {
-      this.composing = true
-      this.refresh()
-    })
-    this.listen(this.text, 'compositionend', () => {
-      this.composing = false
-      this.input()
-      this.refresh()
-    })
-    this.listen(this.text, 'input', () => this.input())
-    // The field stands on its card, so a press anywhere else leaves it: the card's words are
-    // written and editing ends. A field left mid-composition, as a phone's keyboard can be
-    // dismissed, has finished it: the words written so far are kept. After a failed write the
-    // card stays open with its words and waits for the person's Retry or Discard.
-    this.listen(this.text, 'blur', () => {
-      if (this.composing) {
-        this.composing = false
-        this.input()
-        this.refresh()
-      }
-      if (!this.writeFailing) void this.finishText()
-    })
-    // Esc, or Cmd+Enter, finishes writing on a card, as a tap beside it does.
-    this.listen(this.text, 'keydown', (event) => {
-      const e = event as KeyboardEvent
-      if (e.isComposing || this.composing) return
-      if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
-        e.preventDefault()
-        e.stopPropagation()
-        void this.finishText()
-          .catch((error) => this.fail(error))
-          .finally(() => this.viewer.el.focus({ preventScroll: true }))
-      }
+    this.words = new CanvasCardText(this.text, {
+      document: () => this.ports.document(),
+      textSchedule: ports.textSchedule,
+      update: (document, ops) => this.update(document, ops),
+      changed: (document) => this.writes.changed(document),
+      flush: () => this.flush(),
+      writeFailing: () => this.writeFailing,
+      waiting: () => this.waiting,
+      destroyed: () => this.destroyed,
+      focusCanvas: () => this.viewer.el.focus({ preventScroll: true }),
+      fail: (error) => this.fail(error),
+      refresh: () => this.refresh(),
+      listen: (el, type, fn) => this.listen(el, type, fn),
     })
     this.inputAdapter = new CanvasInput(viewer, {
       tool: () => (this.spaceHeld ? 'pan' : this.tool),
@@ -661,7 +638,7 @@ export class CanvasEditor {
       // Tapping the canvas ends text editing, as leaving a note does; the text is written.
       if (this.editing) {
         if (this.composing) return
-        void this.finishText()
+        void this.words.finish()
       }
       this.selected = new Set(node ? [node.id] : [])
       this.refresh()
@@ -755,6 +732,14 @@ export class CanvasEditor {
   }
   private graph(): CanvasGraph {
     return this.ports.document()?.session.graph ?? { nodes: [], edges: [] }
+  }
+  /** The card whose words are being written. */
+  private get editing(): string | null {
+    return this.words.editing
+  }
+  /** A word on it is still being composed. */
+  private get composing(): boolean {
+    return this.words.composing
   }
   private node() {
     return this.selected.size === 1
@@ -929,7 +914,7 @@ export class CanvasEditor {
       place = at ?? { ...this.location(260, 160), width: 260, height: 160 },
       parent = frameAround(document.session.graph, place)
     document.beginDraft()
-    this.ownedDraft = document
+    this.words.own(document)
     this.update(document, [
       {
         op: 'add_node',
@@ -948,13 +933,7 @@ export class CanvasEditor {
     this.selected = new Set([id])
     this.tool = 'select'
     this.palette.hidden = true
-    this.showText(id)
-  }
-  private showText(id: string): void {
-    this.editing = id
-    this.text.value = this.node()?.text ?? ''
-    this.refresh()
-    this.text.focus()
+    this.words.show(id, this.node()?.text ?? '')
   }
   private editText(): void {
     const document = this.ports.document(),
@@ -969,108 +948,8 @@ export class CanvasEditor {
     )
       return
     document.beginDraft()
-    this.ownedDraft = document
-    this.showText(node.id)
-  }
-  /** The field's text goes into the open draft at once; it is written after a pause. */
-  private input(): void {
-    if (!this.applyText()) return
-    if (this.composing) return
-    const now = Date.now(),
-      schedule = this.ports.textSchedule ?? CANVAS_TEXT_SCHEDULE,
-      view = this.viewer.el.ownerDocument.defaultView
-    this.textFirst ??= now
-    if (this.textTimer !== null) view.clearTimeout(this.textTimer)
-    const delay = Math.max(0, Math.min(schedule.idle, this.textFirst + schedule.max - now))
-    this.textTimer = view.setTimeout(() => {
-      this.textTimer = null
-      void this.saveText()
-    }, delay)
-  }
-  private applyText(): boolean {
-    if (!this.editing || !this.ownedDraft || this.ports.document() !== this.ownedDraft) return false
-    try {
-      this.update(this.ownedDraft, [
-        { op: 'update', id: this.editing, patch: { text: this.text.value } },
-      ])
-      return true
-    } catch (error) {
-      this.fail(error)
-      return false
-    }
-  }
-  private clearText(): void {
-    if (this.textTimer !== null)
-      this.viewer.el.ownerDocument.defaultView.clearTimeout(this.textTimer)
-    this.textTimer = null
-    this.textFirst = null
-  }
-  /**
-   * The text typed so far becomes one undo step, and editing goes on in a new draft of the same
-   * card. An unchanged text adds no step, so it neither writes nor clears redo.
-   */
-  private settleText(): CanvasEditorDocument | null {
-    const document = this.ownedDraft
-    if (
-      !this.editing ||
-      this.composing ||
-      !document ||
-      this.ports.document() !== document ||
-      !document.session.draft?.active
-    )
-      return null
-    this.clearText()
-    this.applyText()
-    try {
-      document.finishDraft()
-    } catch (error) {
-      this.fail(error)
-      return null
-    }
-    try {
-      document.beginDraft()
-    } catch (error) {
-      // The card cannot stay open (another writer is landing); what was typed is kept.
-      this.editing = null
-      this.ownedDraft = null
-      this.text.blur()
-      this.fail(error)
-    }
-    this.writes.changed(document)
-    return document
-  }
-  /** Typing paused or the field was left: write the text now, keep the card open. */
-  private async saveText(): Promise<void> {
-    if (this.waiting || this.destroyed) return
-    if (this.settleText()) await this.flush()
-  }
-  /** Ends text editing: the text is one last step, if it changed since the previous one. */
-  private endText(): CanvasEditorDocument | null {
-    if (!this.editing) return null
-    this.clearText()
-    this.applyText()
-    const document = this.ownedDraft
-    this.editing = null
-    this.ownedDraft = null
-    this.composing = false
-    try {
-      if (document?.session.draft?.active) document.finishDraft()
-    } catch (error) {
-      this.fail(error)
-    }
-    const doc = this.text.ownerDocument,
-      had = doc.activeElement === this.text
-    this.text.blur()
-    // The keys go back to the canvas, so the next letter takes a tool rather than going nowhere.
-    if (had || doc.activeElement === doc.body) this.viewer.el.focus({ preventScroll: true })
-    if (document) this.writes.changed(document)
-    else this.refresh()
-    return document
-  }
-  private async finishText(): Promise<void> {
-    if (this.waiting || this.composing) return
-    const document = this.endText()
-    if (document && this.ports.document() === document && !this.destroyed) await this.flush()
+    this.words.own(document)
+    this.words.show(node.id, this.node()?.text ?? '')
   }
   private async saving(action: () => Promise<unknown>): Promise<void> {
     this.waiting = true
@@ -1400,7 +1279,7 @@ export class CanvasEditor {
       this.composing ||
       document.session.publicationOutcome ||
       document.recovery ||
-      (document.session.busy && this.ownedDraft !== document)
+      (document.session.busy && !this.words.owns(document))
     )
       return
     const generation = document.session.generation
@@ -1414,10 +1293,7 @@ export class CanvasEditor {
         throw new Error('Canvas changed while confirmation was open; draft was kept')
       document.discardDraft()
       this.writes.settled(document)
-      this.clearText()
-      this.editing = null
-      this.ownedDraft = null
-      this.text.blur()
+      this.words.drop()
     })
   }
   /** The only human native exit: an explicit local retain/discard, never an implicit save. */
@@ -1426,7 +1302,7 @@ export class CanvasEditor {
     if (!document) return !this.waiting
     if (this.waiting || this.composing) return false
     this.inputAdapter.cancel()
-    if (this.editing) this.endText()
+    if (this.editing) this.words.end()
     // Native Canvas reads the file: write what is only in memory first.
     await this.writes.leave(document)
     if (this.destroyed || this.ports.document() !== document) return false
@@ -1677,7 +1553,7 @@ export class CanvasEditor {
     discard.hidden =
       !!this.geometry || !retained || !!document?.recovery || !!session?.publicationOutcome
     discard.disabled =
-      this.waiting || this.composing || (!!session?.busy && this.ownedDraft !== document)
+      this.waiting || this.composing || (!!session?.busy && !this.words.owns(document))
     const penHint = t('streamC.457e7e91a3fe2e28')
     const eraserHint = t('streamC.fcc47565254eaf00')
     this.status.textContent = this.geometry
@@ -2261,8 +2137,8 @@ export class CanvasEditor {
     if (this.destroyed) return Promise.resolve(true)
     const document = this.ports.document()
     this.inputAdapter.destroy()
-    if (this.ownedDraft === document) this.endText()
-    this.clearText()
+    if (this.words.owns(document)) this.words.end()
+    this.words.clearTimer()
     const written = document ? this.writes.leave(document) : Promise.resolve(true)
     this.writes.dispose()
     this.destroyed = true
