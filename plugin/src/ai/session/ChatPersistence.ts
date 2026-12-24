@@ -83,6 +83,8 @@ export interface PersistenceHost {
   readonly onPersist: (() => void) | null
   flush(): Promise<void>
   writeNow(): Promise<void>
+  /** The chat's file as it is on disk now. */
+  readChatFile(file: TFile): Promise<string>
   readonly commentId: string | null
   saveForRelease(): Promise<void>
   ensureModelHistory(interactive?: boolean): Promise<void>
@@ -1016,8 +1018,8 @@ export class ChatPersistence {
       else if (target && starting.length) {
         const disk = phone
           ? null
-          : await GlobalStore.getInstance()
-              .app.vault.read(toRaw(target))
+          : await this.host
+              .readChatFile(toRaw(target))
               .then(parseChatCooperatively)
               .catch((): null => null)
         for (const id of starting)
