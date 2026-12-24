@@ -42,8 +42,8 @@ import {
   type Ref,
 } from 'vue'
 import { TFile, Notice } from 'obsidian'
-import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
-import { displayAttention, type OpenChatPages } from './chatPages'
+import { settledAttention, type LocalAttention } from '@/agents/attention'
+import type { OpenChatPages } from './chatPages'
 import { callStarted, claimCall } from './startedCalls'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
@@ -230,6 +230,7 @@ import {
 import type { ChatService } from './ChatService'
 import { type TranscriptHost, ChatTranscript, linkToBubbles } from './session/ChatTranscript'
 import { type PersistenceHost, ChatPersistence } from './session/ChatPersistence'
+import { type AttentionStateHost, ChatAttentionState } from './session/ChatAttentionState'
 
 /** What a map tool hands back beside its text, for the chat to draw. */
 interface ToolMapDetails {
@@ -292,7 +293,13 @@ export interface SessionOptions {
 }
 
 export class ChatSession
-  implements SummarizerHost, InterceptorHost, AnchorStoragePort, TranscriptHost, PersistenceHost
+  implements
+    SummarizerHost,
+    InterceptorHost,
+    AnchorStoragePort,
+    TranscriptHost,
+    PersistenceHost,
+    AttentionStateHost
 {
   readonly createdAt = Date.now()
   private readonly delegateHost?: ToolContext['delegate']
@@ -325,6 +332,16 @@ export class ChatSession
   /** Why the conversation is not saved, for as long as it is not, and where its copy went. */
   readonly unsaved: ShallowRef<{ reason: string; copy?: string } | null> = this.persistence.unsaved
 
+  /** What waits for the person: approvals, questions, failures and interrupted work. */
+  readonly attentionState: ChatAttentionState = new ChatAttentionState(this, this.transcript)
+  readonly attention: ShallowRef<LocalAttention> = this.attentionState.attention
+  readonly pendingQuestions: Ref<{
+    questions: { question: string; options: string[] }[]
+    currentIndex: number
+    answers: string[]
+    resolve: (answers: string[] | null) => void
+  } | null> = this.attentionState.pendingQuestions
+
   private agentLoop: AgentLoop | null = null
   private turnAbortController: AbortController | null = null
   private turnAborted = false
@@ -347,7 +364,7 @@ export class ChatSession
    */
   private readonly startingTurns = ref(0)
   private fileTriggerChain: string[] = []
-  private automaticTurn = false
+  automaticTurn = false
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
   private autoRetryInProgress = false
@@ -495,210 +512,15 @@ export class ChatSession
   public readonly currentChatFile = shallowRef<TFile | null>(null)
   public readonly error = ref<string | null>(null)
   public readonly errorPresentation = shallowRef<UiMessage | null>(null)
-  // Publish attention as snapshots so synchronous subscribers never traverse the settled ledger.
-  public readonly attention = shallowRef<LocalAttention>({})
-  restoringAttention = false
-  readonly attentionAcks = new Set<string>()
-  committedAttention: LocalAttention = {}
   /** The call at the head of the queue that was allowed or refused and could not go on. */
   public readonly approvalFailure = shallowRef<{ call: string; reason: string } | null>(null)
-  /** Calls whose start, as the file has it, was recorded by this session and nobody else. */
-  readonly ownStarts = new Set<string>()
-  /** Calls that were waiting here and turned out to be answered, or started, somewhere else. */
-  readonly answeredCalls = new Set<string>()
 
   get attentionBusy(): boolean {
     return this.isBusy
   }
 
-  /** Disk-confirmed decisions update the holder without saving, approving, or resuming it. */
-  applyAttentionTruth(metadata: ChatMetadata, reconcileRequests = true): void {
-    const previous = this.restoringAttention
-    this.restoringAttention = true
-    try {
-      // The display page deliberately omits settled facts. A background disk scan can
-      // see the complete ledger, but must not put it back in the reactive chat view.
-      // Writes and model actions hydrate the authoritative history first.
-      const diskAttention = metadata.attention ?? {}
-      const settledRequests =
-        reconcileRequests &&
-        (this.pendingToolCalls.value.length || metadata.pendingToolCalls?.length)
-          ? settledAttention(diskAttention)
-          : null
-      this.committedAttention = mergeAttentionTruth(
-        this.displayPages ? displayAttention(diskAttention) : diskAttention,
-        this.committedAttention
-      )
-      const merged = mergeAttentionTruth(this.attention.value, this.committedAttention)
-      if (this.displayPages) {
-        this.committedAttention = displayAttention(this.committedAttention)
-      }
-      if (!this.isBusy) {
-        if (merged.tools)
-          merged.tools = Object.fromEntries(
-            Object.entries(merged.tools ?? {}).map(([id, status]) => [
-              id,
-              status === 'executing' ? 'interrupted' : status,
-            ])
-          )
-        if (merged.run?.status === 'running') merged.run = { ...merged.run, status: 'interrupted' }
-        if (merged.question?.status === 'waiting' && !this.pendingQuestions.value)
-          merged.question = { ...merged.question, status: 'interrupted' }
-      }
-      this.attention.value = this.displayPages ? displayAttention(merged) : merged
-      if (!reconcileRequests) return
-      const settled = settledRequests ?? settledAttention(this.attention.value)
-      const pending = this.pendingToolCalls.value.filter(
-        (tc) => !settled.has(tc.id) && !this.startedElsewhere(diskAttention, tc.id)
-      )
-      // Scans can land during a selection return. An equal filtered list is not a local
-      // change: replacing it would trip the synchronous revision watcher on every scan.
-      if (pending.length !== this.pendingToolCalls.value.length)
-        this.pendingToolCalls.value = pending
-      if (
-        !this.isBusy &&
-        !this.pendingToolCalls.value.length &&
-        metadata.pendingToolCalls?.length
-      ) {
-        const restored = metadata.pendingToolCalls
-          .filter((tc) => !settled.has(tc.id) && !this.attention.value.tools?.[tc.id])
-          .map((tc) => ({ ...tc, type: 'toolCall' as const }))
-        if (restored.length) {
-          this.automaticTurn = metadata.pendingAutomaticTurn ?? true
-          this.pendingToolCalls.value = restored
-        }
-      }
-    } finally {
-      this.restoringAttention = previous
-    }
-  }
-
-  private startedElsewhere(disk: LocalAttention, id: string): boolean {
-    const mark = disk.tools?.[id]
-    return (mark === 'executing' || mark === 'interrupted') && !this.ownStarts.has(id)
-  }
-
-  /**
-   * The calls waiting here that a file says were answered or started by somebody else, with the
-   * file's own row for each. `starting` are the ones this session is only now recording.
-   */
-  answeredIn(disk: ParsedChat, starting: string[] = []): Map<string, ChatMessage | null> {
-    const answered = new Map<string, ChatMessage | null>()
-    if (!this.pendingToolCalls.value.length) return answered
-    const attention = disk.metadata?.attention ?? {}
-    const settled = settledAttention(attention)
-    for (const { id } of this.pendingToolCalls.value) {
-      // By the row of this very call: a provider may have used its id before.
-      const row = this.allChatMessages.findLast((message) => message.toolCallId === id)
-      const theirs = row && disk.messages.find((message) => message.id === row.id)
-      const mark = starting.includes(id) && !!attention.tools?.[id]
-      if (
-        mark ||
-        settled.has(id) ||
-        this.startedElsewhere(attention, id) ||
-        (theirs && (theirs.toolResult !== undefined || theirs.toolStatus === 'rejected'))
-      )
-        answered.set(id, theirs ?? null)
-    }
-    return answered
-  }
-
-  /** What another file decided about a call stands, whatever becomes of the rest of the chat. */
-  withdrawAnswered(disk: ParsedChat): Map<string, ChatMessage | null> {
-    // A start this session tried to record and the file does not have was never recorded.
-    for (const { id } of this.pendingToolCalls.value)
-      if (!disk.metadata?.attention?.tools?.[id]) this.ownStarts.delete(id)
-    const answered = this.answeredIn(disk)
-    if (!answered.size) return answered
-    console.debug('[Abele] A tool call was answered elsewhere', [...answered.keys()])
-    for (const id of answered.keys()) this.answeredCalls.add(id)
-    this.pendingToolCalls.value = this.pendingToolCalls.value.filter((tc) => !answered.has(tc.id))
-    const tools = Object.entries(this.attention.value.tools ?? {})
-    this.attention.value = {
-      ...this.attention.value,
-      tools: Object.fromEntries(tools.filter(([id]) => !answered.has(id))),
-    }
-    return answered
-  }
-
-  /** The separate file says of a call answered in the first one what that one says. */
-  keepAnswers(answered: Map<string, ChatMessage | null>): void {
-    if (!answered.size || this.destroyed) return
-    for (const [id, theirs] of answered)
-      if (theirs)
-        this.updateChatMessage(
-          (message) => message.id === theirs.id && message.toolResult === undefined,
-          () => theirs
-        )
-      else
-        this.updateChatMessage(
-          (message) => message.toolCallId === id && message.toolStatus === 'approved',
-          (message) => ({ ...message, toolExecution: 'interrupted' as const })
-        )
-    this.attention.value = {
-      ...this.attention.value,
-      tools: {
-        ...this.attention.value.tools,
-        ...Object.fromEntries([...answered.keys()].map((id) => [id, 'done' as const])),
-      },
-    }
-  }
-
-  recordAttentionError(text: string): void {
-    this.attention.value = {
-      ...this.attention.value,
-      errors: [
-        ...(this.attention.value.errors ?? []),
-        {
-          id: nanoid(),
-          at: Date.now(),
-          text,
-          target: this.activeLeafId ?? undefined,
-        },
-      ],
-    }
-    // The ordinary end-of-turn save commits this together with the conversation.
-    this.dirty = true
-  }
-
-  async markFailuresSeen(indexedIds: string[] = []): Promise<void> {
-    const settled = settledAttention(this.attention.value)
-    const ids = [
-      ...new Set([
-        ...(this.attention.value.errors ?? []).filter((e) => !e.seen).map((e) => e.id),
-        ...indexedIds.filter((id) => !settled.has(id)),
-      ]),
-    ]
-    if (ids.length) await this.acknowledgeAttention(ids)
-  }
-
-  async markAttentionSeen(id: string): Promise<void> {
-    await this.acknowledgeAttention([id])
-  }
-
-  private async acknowledgeAttention(ids: string[]): Promise<void> {
-    // The visible state and its ledger remain unresolved until storage confirms this ack.
-    for (const id of ids) this.attentionAcks.add(id)
-    try {
-      await this.save()
-      const settled = settledAttention(this.committedAttention)
-      if (ids.some((id) => !settled.has(id)))
-        throw new UiError(uiMessage('streamBError.d132590f46'))
-    } finally {
-      for (const id of ids) this.attentionAcks.delete(id)
-    }
-  }
-
   // UI preferences
   public readonly hideReasoning = ref(false)
-
-  // Questions tool state
-  public readonly pendingQuestions = ref<{
-    questions: { question: string; options: string[] }[]
-    currentIndex: number
-    answers: string[]
-    resolve: (answers: string[] | null) => void
-  } | null>(null)
 
   /** Which agent this chat runs on. Everything not overridden is resolved from it on each read. */
   public readonly agentId = ref('')
@@ -1085,59 +907,7 @@ export class ChatSession
         },
         { deep: true, flush: 'sync' }
       )
-      watch(
-        () => this.isStreaming.value || this.isExecutingTool.value || !!this.retrying.value,
-        (working) => {
-          if (this.restoringAttention || this.destroyed || this.kind === 'run') return
-          const run = this.attention.value.run
-          this.attention.value = {
-            ...this.attention.value,
-            resolved:
-              run && (!working || run.status !== 'running')
-                ? [...new Set([...(this.attention.value.resolved ?? []), run.id])]
-                : this.attention.value.resolved,
-            run: working
-              ? run?.status === 'running'
-                ? run
-                : {
-                    id: nanoid(),
-                    at: Date.now(),
-                    status: 'running',
-                    target: this.activeLeafId ?? undefined,
-                  }
-              : run
-                ? { ...run, status: 'done' }
-                : undefined,
-          }
-          // The device-local index records this immediately; the next normal chat write
-          // carries it too, without an extra write per state change within a turn.
-          this.dirty = true
-        },
-        { flush: 'sync' }
-      )
-      watch(
-        this.pendingToolCalls,
-        (calls, previousCalls) => {
-          if (this.restoringAttention || this.destroyed || this.kind === 'run') return
-          if (!calls.length && !this.attention.value.approvals) return
-          this.attention.value = {
-            ...this.attention.value,
-            approvals: Object.fromEntries(
-              calls.map((p) => [p.id, this.attention.value.approvals?.[p.id] ?? Date.now()])
-            ),
-            resolved: [
-              ...new Set([
-                ...(this.attention.value.resolved ?? []),
-                ...previousCalls
-                  .filter((tc) => !calls.some((next) => next.id === tc.id))
-                  .map((tc) => tc.id),
-              ]),
-            ],
-          }
-          this.markDirty()
-        },
-        { flush: 'sync' }
-      )
+      this.attentionState.trackAttention()
       this.watchScope()
       this.watchCompaction()
       this.watchAnchoredNote()
@@ -2751,7 +2521,7 @@ export class ChatSession
         try {
           if (this.kind !== 'run') this.chatIdentity ??= crypto.randomUUID()
           // An attempt seen here that was interrupted before it began does not stand in the way.
-          if (this.attention.value.tools?.[tc.id]) this.ownStarts.add(tc.id)
+          if (this.attention.value.tools?.[tc.id]) this.attentionState.ownStarts.add(tc.id)
           this.attention.value = {
             ...this.attention.value,
             tools: { ...this.attention.value.tools, [tc.id]: 'executing' },
@@ -2761,7 +2531,8 @@ export class ChatSession
           // offer the same already-started tool as a fresh approval after restart.
           await this.save()
           if (!this.samePendingCall(tc)) {
-            if (this.answeredCalls.has(tc.id)) new Notice(t('chat.answeredElsewhere'), 0)
+            if (this.attentionState.answeredCalls.has(tc.id))
+              new Notice(t('chat.answeredElsewhere'), 0)
             this.showRemainingPending()
             return
           }
@@ -4211,81 +3982,6 @@ export class ChatSession
 
   // ── Questions tool ──────────────────────────────────────────────
 
-  askQuestions(questions: { question: string; options: string[] }[]): Promise<string[] | null> {
-    this.attention.value = {
-      ...this.attention.value,
-      question: {
-        id: nanoid(),
-        at: Date.now(),
-        target: this.activeLeafId ?? undefined,
-        status: 'waiting',
-        questions,
-        currentIndex: 0,
-        answers: [],
-      },
-    }
-    this.markDirty()
-    return new Promise((resolve) => {
-      this.pendingQuestions.value = {
-        questions,
-        currentIndex: 0,
-        answers: [],
-        resolve,
-      }
-    })
-  }
-
-  answerCurrentQuestion(answer: string): void {
-    const pq = this.pendingQuestions.value
-    if (!pq) return
-
-    const answers = [...pq.answers, answer]
-    const saved = this.attention.value.question
-    if (saved) {
-      this.attention.value = {
-        ...this.attention.value,
-        question: {
-          ...saved,
-          answers,
-          currentIndex: Math.min(pq.currentIndex + 1, pq.questions.length - 1),
-          status: pq.currentIndex + 1 < pq.questions.length ? 'waiting' : 'answered',
-        },
-        resolved:
-          pq.currentIndex + 1 < pq.questions.length
-            ? this.attention.value.resolved
-            : [...new Set([...(this.attention.value.resolved ?? []), saved.id])],
-      }
-      this.markDirty()
-    }
-    if (pq.currentIndex + 1 < pq.questions.length) {
-      this.pendingQuestions.value = {
-        ...pq,
-        currentIndex: pq.currentIndex + 1,
-        answers,
-      }
-    } else {
-      pq.resolve(answers)
-      this.pendingQuestions.value = null
-    }
-  }
-
-  abortQuestions(): void {
-    const pq = this.pendingQuestions.value
-    if (!pq) return
-    pq.resolve(null)
-    this.pendingQuestions.value = null
-    if (!this.destroyed && !this.restoringAttention && this.attention.value.question) {
-      this.attention.value = {
-        ...this.attention.value,
-        question: { ...this.attention.value.question, status: 'cancelled' },
-        resolved: [
-          ...new Set([...(this.attention.value.resolved ?? []), this.attention.value.question.id]),
-        ],
-      }
-      this.markDirty()
-    }
-  }
-
   async injectSkill(skillName: string, args?: string, accepted?: () => void): Promise<void> {
     // Not accepted while a turn is unfinished: the composer keeps the command, and it says why.
     const refused = () => {
@@ -4451,8 +4147,8 @@ export class ChatSession
     // After the last save of the old chat, whose refusal says nothing about the new one.
     this.persistence.startAnew()
     this.approvalFailure.value = null
-    this.ownStarts.clear()
-    this.answeredCalls.clear()
+    this.attentionState.ownStarts.clear()
+    this.attentionState.answeredCalls.clear()
     this.transcript.displayPages = null
     this.archivedMessageCount.value = 0
     this.queuedMessages.value = []
@@ -4482,7 +4178,7 @@ export class ChatSession
     this.errorPresentation.value = null
     this.error.value = null
     this.attention.value = {}
-    this.committedAttention = {}
+    this.attentionState.committedAttention = {}
     this.transcript.userMessageCount = 0
     this.chatTitle.value = ''
     this.manualTitle.value = false
@@ -5185,7 +4881,9 @@ export class ChatSession
   snapshot(): ChatSnapshot {
     const config = AbeleConfig.getInstance().ai
     const overrides = this.overrides.value
-    const resolved = [...new Set([...(this.attention.value.resolved ?? []), ...this.attentionAcks])]
+    const resolved = [
+      ...new Set([...(this.attention.value.resolved ?? []), ...this.attentionState.attentionAcks]),
+    ]
     const hasAttention = this.displayPages
       ? Object.values(this.attention.value).some((value) => value !== undefined)
       : Object.keys(this.attention.value).length > 0
@@ -5193,13 +4891,13 @@ export class ChatSession
     const metadata: ChatMetadata = {
       type: 'abele-chat',
       attention:
-        hasAttention || this.attentionAcks.size
+        hasAttention || this.attentionState.attentionAcks.size
           ? {
               ...(JSON.parse(JSON.stringify(this.attention.value)) as LocalAttention),
               // An unopened archive's ledger is absent, not an empty replacement ledger.
               resolved: resolved.length || !this.displayPages ? resolved : undefined,
               errors: this.attention.value.errors?.map((e) =>
-                this.attentionAcks.has(e.id) ? { ...e, seen: true } : { ...e }
+                this.attentionState.attentionAcks.has(e.id) ? { ...e, seen: true } : { ...e }
               ),
             }
           : undefined,
@@ -5365,7 +5063,7 @@ export class ChatSession
     recent?: OpenChatPages | null,
     interactive = true
   ): Promise<void> {
-    this.restoringAttention = true
+    this.attentionState.restoringAttention = true
     try {
       await this.reset()
       if (this.destroyed) return
@@ -5382,7 +5080,7 @@ export class ChatSession
       if (this.destroyed) return
       await CommentService.getInstance().inheritNodeScope(this)
     } finally {
-      this.restoringAttention = false
+      this.attentionState.restoringAttention = false
     }
   }
 
@@ -5425,7 +5123,7 @@ export class ChatSession
     this.bindingRecovery = result.metadata?.bindingRecovery
     this.bindingWriteBlocked = false
     const evidence = result.metadata?.attention ?? {}
-    this.committedAttention = evidence
+    this.attentionState.committedAttention = evidence
     // Saved failures use the same retry block as an in-memory failure, not a second card.
     const lastFailure = evidence.errors?.at(-1)
     this.error.value =
@@ -6243,6 +5941,33 @@ export class ChatSession
   }
   reconcileDiscussionIdentity(metadata: ChatMetadata): Promise<void> {
     return this.persistence.reconcileDiscussionIdentity(metadata)
+  }
+
+  // ── Attention and questions (ChatAttentionState) ──
+
+  get committedAttention(): LocalAttention {
+    return this.attentionState.committedAttention
+  }
+  applyAttentionTruth(metadata: ChatMetadata, reconcileRequests = true): void {
+    return this.attentionState.applyAttentionTruth(metadata, reconcileRequests)
+  }
+  recordAttentionError(text: string): void {
+    return this.attentionState.recordAttentionError(text)
+  }
+  markFailuresSeen(indexedIds: string[] = []): Promise<void> {
+    return this.attentionState.markFailuresSeen(indexedIds)
+  }
+  markAttentionSeen(id: string): Promise<void> {
+    return this.attentionState.markAttentionSeen(id)
+  }
+  askQuestions(questions: { question: string; options: string[] }[]): Promise<string[] | null> {
+    return this.attentionState.askQuestions(questions)
+  }
+  answerCurrentQuestion(answer: string): void {
+    return this.attentionState.answerCurrentQuestion(answer)
+  }
+  abortQuestions(): void {
+    return this.attentionState.abortQuestions()
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */

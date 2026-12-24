@@ -18,6 +18,7 @@ import { ChatSummarizer } from '../ChatSummarizer'
 import { projectBindingHistory } from '../chatBindingHistory'
 import { projectReplyHistory } from '../replyAnnotations'
 import type { ChatPersistence } from './ChatPersistence'
+import type { ChatAttentionState } from './ChatAttentionState'
 
 /** What the transcript asks of its chat: the file it was read from, and the state a full read refreshes. */
 export interface TranscriptHost {
@@ -27,11 +28,12 @@ export interface TranscriptHost {
   ensureCompleteHistory(): Promise<void>
   /** The file this chat is saved in; null until its first save. */
   readonly currentChatFile: ShallowRef<TFile | null>
-  committedAttention: LocalAttention
   readonly attention: ShallowRef<LocalAttention>
+  readonly committedAttention: LocalAttention
   /** Counts every local change; a reader that saw another value has a stale picture. */
   localRevision: number
   readonly persistence: Pick<ChatPersistence, 'writing'>
+  readonly attentionState: Pick<ChatAttentionState, 'committedAttention'>
 }
 
 /**
@@ -281,7 +283,7 @@ export class ChatTranscript {
           ])
       this.allChatMessages = letters.messages
       this.allInternalMessages = letters.history
-      this.host.committedAttention = complete.metadata?.attention ?? {}
+      this.host.attentionState.committedAttention = complete.metadata?.attention ?? {}
       this.host.attention.value = mergeAttentionTruth(
         this.host.attention.value,
         this.host.committedAttention

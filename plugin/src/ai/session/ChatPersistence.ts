@@ -28,6 +28,7 @@ import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { CommentService } from '../CommentService'
+import type { ChatAttentionState } from './ChatAttentionState'
 import type { ChatTranscript } from './ChatTranscript'
 
 /**
@@ -99,7 +100,6 @@ export interface PersistenceHost {
   readonly conversationVersion: Ref<number>
   /** Set once the chat is torn down; nothing may be published after it. */
   readonly destroyed: boolean
-  restoringAttention: boolean
   /** Adopts a parsed file into every part of the chat. */
   restoreLoadedChat(
     file: TFile,
@@ -115,14 +115,6 @@ export interface PersistenceHost {
   readonly pendingToolCalls: Ref<ToolCallContent[]>
   readonly approvalFailure: ShallowRef<{ call: string; reason: string } | null>
   readonly attention: ShallowRef<LocalAttention>
-  readonly attentionAcks: ReadonlySet<string>
-  committedAttention: LocalAttention
-  /** Calls whose start, as the file has it, was recorded by this session and nobody else. */
-  readonly ownStarts: Set<string>
-  /** Calls waiting here that a file says were answered or started by somebody else. */
-  answeredIn(disk: ParsedChat, starting?: string[]): Map<string, ChatMessage | null>
-  withdrawAnswered(disk: ParsedChat): Map<string, ChatMessage | null>
-  keepAnswers(answered: Map<string, ChatMessage | null>): void
   /** Names the conversation for its provider, its delegations and the files it can have. */
   chatIdentity: string | undefined
   bindingRecovery: ChatBindingRecovery[] | undefined
@@ -141,6 +133,16 @@ export interface PersistenceHost {
   readonly error: Ref<string | null>
   lastModelId: string
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
+  readonly attentionState: Pick<
+    ChatAttentionState,
+    | 'restoringAttention'
+    | 'attentionAcks'
+    | 'committedAttention'
+    | 'ownStarts'
+    | 'answeredIn'
+    | 'withdrawAnswered'
+    | 'keepAnswers'
+  >
 }
 
 /**
@@ -444,9 +446,9 @@ export class ChatPersistence {
     )
       return 'conflict'
     // Before anything can send the conversation to a file of its own, which would run them.
-    const answered = this.host.withdrawAnswered(disk)
+    const answered = this.host.attentionState.withdrawAnswered(disk)
     const conflict = () => {
-      this.host.keepAnswers(answered)
+      this.host.attentionState.keepAnswers(answered)
       return 'conflict' as const
     }
     if (
@@ -524,7 +526,7 @@ export class ChatPersistence {
     }
     if (JSON.stringify(before?.bindingRecovery) === JSON.stringify(this.host.bindingRecovery))
       this.host.bindingRecovery = theirs.bindingRecovery
-    this.host.committedAttention = theirs.attention ?? {}
+    this.host.attentionState.committedAttention = theirs.attention ?? {}
     // Takes up a request waiting there too, which a save without it would withdraw.
     this.host.applyAttentionTruth(theirs)
     this.transcript.updateVisibleMessages()
@@ -545,7 +547,7 @@ export class ChatPersistence {
     const { attention, commentId, commentLocation, ...now } = this.host.snapshot().metadata
     void [commentId, commentLocation]
     if (
-      this.host.attentionAcks.size ||
+      this.host.attentionState.attentionAcks.size ||
       Object.values(attention?.tools ?? {}).includes('executing') ||
       (attention?.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0)
     )
@@ -631,7 +633,7 @@ export class ChatPersistence {
     this.host.bindingWriteBlocked = false
     this.host.currentChatFile.value = saved
     this.chatTitle.value = separate.metadata.title ?? ''
-    this.host.committedAttention = {}
+    this.host.attentionState.committedAttention = {}
     this.host.applyAttentionTruth(separate.metadata, false)
     this.host.chatService.folders.noteFile(saved, separate.metadata.treeFolderId)
     this.host.mirrorNoteLinks()
@@ -848,8 +850,8 @@ export class ChatPersistence {
     this.persistTimer = null
     this.dirty = false
     this.persistFailed = false
-    const restoring = this.host.restoringAttention
-    this.host.restoringAttention = true
+    const restoring = this.host.attentionState.restoringAttention
+    this.host.attentionState.restoringAttention = true
     try {
       this.host.kind = metadata.kind === 'chat' ? 'chat' : 'comment'
       await this.host.restoreLoadedChat(file, saved, {
@@ -857,7 +859,7 @@ export class ChatPersistence {
         readOnly: true,
       })
     } finally {
-      this.host.restoringAttention = restoring
+      this.host.attentionState.restoringAttention = restoring
     }
     return { metadata, unchanged: false }
   }
@@ -966,9 +968,9 @@ export class ChatPersistence {
     const starting = this.host.pendingToolCalls.value
       .map(({ id }) => id)
       .filter((id) => snapshot.metadata.attention?.tools?.[id] === 'executing')
-      .filter((id) => !this.host.ownStarts.has(id))
+      .filter((id) => !this.host.attentionState.ownStarts.has(id))
     // Before the write, whose arrival is noticed before it returns.
-    for (const id of starting) this.host.ownStarts.add(id)
+    for (const id of starting) this.host.attentionState.ownStarts.add(id)
     let answered = false
     try {
       const file = await ChatStorage.getInstance().saveChat(
@@ -979,7 +981,7 @@ export class ChatPersistence {
         undefined,
         phone,
         (parsed) => {
-          answered = this.host.answeredIn(parsed, starting).size > 0
+          answered = this.host.attentionState.answeredIn(parsed, starting).size > 0
           return (
             answered || log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length)
           )
@@ -990,7 +992,7 @@ export class ChatPersistence {
     } catch (error) {
       // Refused before anything was written: the start found there is somebody else's. So is any
       // start found there later, when this one did not reach the file.
-      if (answered) for (const id of starting) this.host.ownStarts.delete(id)
+      if (answered) for (const id of starting) this.host.attentionState.ownStarts.delete(id)
       else if (target && starting.length) {
         const disk = phone
           ? null
@@ -1000,7 +1002,7 @@ export class ChatPersistence {
               .catch((): null => null)
         for (const id of starting)
           if (disk ? !disk.metadata?.attention?.tools?.[id] : revisionOf(target) === before)
-            this.host.ownStarts.delete(id)
+            this.host.attentionState.ownStarts.delete(id)
       }
       log.interrupted(plan)
       throw error
@@ -1084,15 +1086,15 @@ export class ChatPersistence {
     this.host.errorPresentation.value = null
     this.host.error.value = null
     this.host.lastModelId = ''
-    const restoring = this.host.restoringAttention
-    this.host.restoringAttention = true
+    const restoring = this.host.attentionState.restoringAttention
+    this.host.attentionState.restoringAttention = true
     try {
       await this.host.restoreLoadedChat(file, result, {
         keepLeaf: this.transcript.activeLeafId,
         readOnly: true,
       })
     } finally {
-      this.host.restoringAttention = restoring
+      this.host.attentionState.restoringAttention = restoring
     }
   }
 
