@@ -766,6 +766,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Apvienots: {v1}',
   'streamC.0084334e7798b7a9': '“{v1}” pārvietojas uz pašreizējās rindkopas beigām',
   'streamC.7e1efe342c6d71de': 'Nav saglabāts: {v1}',
+  'reader.highlight.not-removed': 'Izcēlumu neizdevās noņemt: {reason}',
+  'reader.highlight.chat-left': 'Izcēlums ir noņemts, bet tā saruna palika nemainīta: {reason}',
   'word.read-again': 'Nolasīt vēlreiz',
   'word.read-again-hint': 'Rādīt versiju no diska un ievietot tajā nesaglabāto tekstu',
   'word.no-place':

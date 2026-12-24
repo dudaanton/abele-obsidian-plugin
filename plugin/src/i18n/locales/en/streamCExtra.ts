@@ -754,6 +754,9 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Merged across {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» moves up onto its end',
   'streamC.7e1efe342c6d71de': 'Not saved: {v1}',
+  'reader.highlight.not-removed': 'The highlight could not be removed: {reason}',
+  'reader.highlight.chat-left':
+    'The highlight is removed, but its chat was left as it was: {reason}',
   'word.read-again': 'Read again',
   'word.read-again-hint': 'Show the version on disk and put your unsaved words into it',
   'word.no-place':

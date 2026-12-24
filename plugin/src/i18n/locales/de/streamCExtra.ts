@@ -778,6 +778,9 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Verbunden über {v1}',
   'streamC.0084334e7798b7a9': '„{v1}“ wird an das Ende dieses Absatzes angefügt',
   'streamC.7e1efe342c6d71de': 'Nicht gespeichert: {v1}',
+  'reader.highlight.not-removed': 'Die Hervorhebung konnte nicht entfernt werden: {reason}',
+  'reader.highlight.chat-left':
+    'Die Hervorhebung ist entfernt, aber ihr Chat blieb unverändert: {reason}',
   'word.read-again': 'Neu einlesen',
   'word.read-again-hint':
     'Die Version auf dem Datenträger zeigen und den nicht gespeicherten Text darin einsetzen',

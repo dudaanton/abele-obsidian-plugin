@@ -265,7 +265,8 @@ export class BookReading {
     return h
   }
 
-  async save(h: Highlight): Promise<void> {
+  /** Answers whether the highlight is in its note; when it is not, that is said. */
+  async save(h: Highlight): Promise<boolean> {
     try {
       const chat = h.discussion
         ? (await import('./bookDiscussions')).discussionPath(h.discussion)
@@ -273,8 +274,10 @@ export class BookReading {
       await saveHighlight(this.app, this.file, this.where(), h, chat)
       await this.loadHighlights()
       if (this.model.active?.cfi === h.cfi) this.model.active = { ...h }
+      return true
     } catch (e) {
       new Notice(t('screens.book.highlightFailed', { reason: (e as Error).message }))
+      return false
     }
   }
 
@@ -283,13 +286,21 @@ export class BookReading {
    * an ordinary chat, or deleted with the mark.
    */
   async remove(h: Highlight): Promise<void> {
-    if (h.discussion) {
-      const { askWhatToRemove, releaseDiscussion } = await import('./bookDiscussions')
-      const choice = await askWhatToRemove(h)
-      if (!choice) return
-      await releaseDiscussion(h.discussion, choice)
+    const discussions = h.discussion ? await import('./bookDiscussions') : null
+    const choice = discussions ? await discussions.askWhatToRemove(h) : null
+    if (discussions && !choice) return
+    try {
+      await deleteHighlight(this.app, this.file, this.where(), h.cfi)
+    } catch (e) {
+      new Notice(t('reader.highlight.not-removed', { reason: (e as Error).message }))
+      return
     }
-    await deleteHighlight(this.app, this.file, this.where(), h.cfi)
+    // Only now: a mark that stayed would lead to a chat that is gone.
+    try {
+      if (h.discussion && choice) await discussions?.releaseDiscussion(h.discussion, choice)
+    } catch (e) {
+      new Notice(t('reader.highlight.chat-left', { reason: (e as Error).message }))
+    }
     this.model.active = null
     await this.loadHighlights()
   }

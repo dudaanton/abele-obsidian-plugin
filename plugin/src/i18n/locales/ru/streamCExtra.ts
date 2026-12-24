@@ -769,6 +769,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Объединено: {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» переместится в конец текущего абзаца',
   'streamC.7e1efe342c6d71de': 'Не сохранено: {v1}',
+  'reader.highlight.not-removed': 'Выделение не удалось удалить: {reason}',
+  'reader.highlight.chat-left': 'Выделение удалено, но его чат остался как был: {reason}',
   'word.read-again': 'Прочитать заново',
   'word.read-again-hint': 'Показать версию с диска и внести в неё несохранённый текст',
   'word.no-place':

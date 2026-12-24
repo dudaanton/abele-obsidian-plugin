@@ -3439,6 +3439,16 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "reader.highlight.not-removed": {
+    "englishHash": "6565d299a6834cd3576832ababf45bf3cd03728f8479b2b85d692459bd0dc91e",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "reader.highlight.chat-left": {
+    "englishHash": "e472192ba5dcfc285e0c7b4169ef58f2c9c4e4951eff8d6c4c12b54e8a958b17",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "word.read-again": {
     "englishHash": "74de2bec5fe970082c9521212bff1026788a04f816fa028fed9354582abe1c64",
     "context": "Word page: takes the version on disk and puts the typed words back into it",

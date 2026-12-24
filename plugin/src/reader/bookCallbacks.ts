@@ -34,6 +34,13 @@ type Place = { cfi: string; label: string }
 
 export function bookCallbacks(a: BookActions): Record<string, unknown> {
   const { model } = a
+  /** A field closes once what was written in it is saved, and holds it until then. */
+  const keepOpen = async (field: 'commenting' | 'wording', h: Highlight): Promise<void> => {
+    const saved = await a.reading()?.save(h)
+    // Closed meanwhile, or open on another highlight.
+    if (model[field]?.cfi !== h.cfi) return
+    model[field] = saved ? null : h
+  }
   return {
     onStage: (el: HTMLElement): void => a.setStage(el),
     onGo: (href: string, fromPanel: boolean): void => {
@@ -80,8 +87,7 @@ export function bookCallbacks(a: BookActions): Record<string, unknown> {
       model.commenting = { ...h }
     },
     onSaveComment: (h: Highlight, comment: string): void => {
-      model.commenting = null
-      void a.reading()?.save({ ...h, comment })
+      void keepOpen('commenting', { ...h, comment })
     },
     onCancelComment: (): void => {
       model.commenting = null
@@ -90,8 +96,7 @@ export function bookCallbacks(a: BookActions): Record<string, unknown> {
       model.wording = { ...h }
     },
     onSaveForms: (h: Highlight, forms: string[]): void => {
-      model.wording = null
-      void a.reading()?.save({ ...h, forms: forms.length ? forms : undefined })
+      void keepOpen('wording', { ...h, forms: forms.length ? forms : undefined })
     },
     onCancelForms: (): void => {
       model.wording = null

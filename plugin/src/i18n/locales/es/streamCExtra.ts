@@ -778,6 +778,8 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Combinado en {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» se une al final del párrafo actual',
   'streamC.7e1efe342c6d71de': 'Sin guardar: {v1}',
+  'reader.highlight.not-removed': 'No se pudo quitar el resaltado: {reason}',
+  'reader.highlight.chat-left': 'El resaltado se quitó, pero su chat quedó como estaba: {reason}',
   'word.read-again': 'Volver a leer',
   'word.read-again-hint': 'Mostrar la versión del disco e incluir en ella el texto sin guardar',
   'word.no-place':
