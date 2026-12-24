@@ -64,6 +64,7 @@ const files = [
   'helpers/listenerFixture',
   'pdfExport',
   'galleryPdfPhone',
+  'canvasEmbedPhone',
 ]
 
 const cases = files.flatMap((file) =>
@@ -189,8 +190,13 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
       const raw =
         ts.isTaggedTemplateExpression(node.parent) && node.parent.tag.getText(tree) === 'String.raw'
       const text = node.getText(tree)
+      const canvasRunBody =
+        file === 'canvasEmbedPhone' &&
+        ts.isCallExpression(node.parent) &&
+        node.parent.expression.getText(tree) === 'run'
       // Page-local programs, rather than URL/copy templates or host diagnostics.
       if (
+        canvasRunBody ||
         /^(?:`\(async|`\(\(\) =>)/.test(text) ||
         text.includes('const probe=window.__abeleSelectionProbe')
       ) {
@@ -206,6 +212,50 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   }
   visit(tree)
   expect(count).toBeGreaterThan(0)
+})
+
+it('waits for the canvas leaf to settle before issuing Back', async () => {
+  const source = readFileSync('tests/e2e/canvasEmbedPhone.e2e.test.ts', 'utf8')
+  const start = source.indexOf('const leaf=window.__embedPhoneLeaf')
+  const body = source.slice(start, source.indexOf('`)', start))
+  const image = Object.assign(new EventTarget(), { naturalWidth: 240 })
+  const dir = 'Sample embed phone'
+  let type = 'abele-canvas'
+  const leaf = {
+    working: true,
+    view: {
+      getViewType: () => type,
+      getState: () => ({
+        file: dir + (type === 'markdown' ? '/sample-note.md' : '/sample.canvas'),
+      }),
+      contentEl: { querySelector: () => image },
+      containerEl: { querySelector: () => image },
+      file: { path: dir + '/sample-note.md' },
+    },
+    history: {
+      back: async () => {
+        expect(leaf.working).toBe(false)
+        const next = ['abele-canvas-image', 'markdown', 'markdown'][steps++]
+        type = next
+      },
+    },
+  }
+  let steps = 0
+  image.addEventListener('pointerup', () => (type = 'abele-canvas'))
+  const execute = new Function(
+    'window',
+    'wait',
+    'dir',
+    'PointerEvent',
+    'return (async () => {' + body + '})()'
+  )
+  let elapsed = 0
+  const wait = async (ms: number) => {
+    elapsed += ms
+    if (elapsed >= 400) leaf.working = false
+  }
+  await expect(execute({ __embedPhoneLeaf: leaf }, wait, dir, Event)).resolves.toBe(true)
+  expect(steps).toBe(3)
 })
 
 it('finds listener controls in the drawer and suspends both app and drawer documents', async () => {

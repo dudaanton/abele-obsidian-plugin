@@ -51,20 +51,31 @@ describe.skipIf(!available)('canvas embed phone navigation', () => {
       const note=await app.vault.create(dir+'/sample-note.md','![[sample.canvas]]')
       const leaf=(${createFixtureTab})(app.workspace);window.__embedPhoneLeaf=leaf
       await leaf.openFile(note,{state:{mode:'preview'}});await app.workspace.revealLeaf(leaf)
-      const until=async test=>{for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Phone image did not open')}
-      await until(()=>leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))
+      const until=async (step,test,timeout)=>{
+        for(let i=0;i<100;i++){if(test())return;await wait(100)}
+        if(timeout)throw Error(timeout())
+        throw Error(step+': '+leaf.view.getViewType()+' (working='+leaf.working+')')
+      }
+      await until('Open note embed',()=>!leaf.working&&leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))
       const image=leaf.view.containerEl.querySelector('.abele-canvas-embed-picture')
       for(const type of ['pointerdown','pointerup'])image.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'touch',clientX:30,clientY:20,bubbles:true,cancelable:true}))
-      await until(()=>leaf.view.getViewType()==='abele-canvas-image'&&leaf.view.contentEl.querySelector('.abele-gallery-viewer__image')?.naturalWidth>0)
-      await wait(200)
+      await until('Single tap: open canvas image',()=>!leaf.working&&leaf.view.getViewType()==='abele-canvas-image'&&leaf.view.contentEl.querySelector('.abele-gallery-viewer__image')?.naturalWidth>0)
       const edit=leaf.view.containerEl.querySelector('.view-action[aria-label="Edit"]')
-      const frame=leaf.view.contentEl.querySelector('.abele-gallery-viewer__image-wrap').getBoundingClientRect()
+      const wrap=leaf.view.contentEl.querySelector('.abele-gallery-viewer__image-wrap')
       const picture=leaf.view.contentEl.querySelector('.abele-gallery-viewer__image')
-      const bounds=picture.getBoundingClientRect()
       if(!edit)throw Error('Edit is missing')
+      await until('Center canvas image',()=>{
+        const frame=wrap.getBoundingClientRect()
+        const bounds=picture.getBoundingClientRect()
+        return Math.abs((bounds.left+bounds.right-frame.left-frame.right)/2)<=2 &&
+          Math.abs((bounds.top+bounds.bottom-frame.top-frame.bottom)/2)<=2
+      },()=>{
+        const frame=wrap.getBoundingClientRect()
+        const bounds=picture.getBoundingClientRect()
+        return 'Image is not centered: '+JSON.stringify({frame:frame.toJSON(),bounds:bounds.toJSON(),natural:[picture.naturalWidth,picture.naturalHeight],style:picture.getAttribute('style'),width:getComputedStyle(picture).width})
+      })
+      const frame=wrap.getBoundingClientRect()
       if(frame.left<0||frame.right>innerWidth+1)throw Error('Image overflows the phone')
-      if(Math.abs((bounds.left+bounds.right-frame.left-frame.right)/2)>2 || Math.abs((bounds.top+bounds.bottom-frame.top-frame.bottom)/2)>2)
-        throw Error('Image is not centered: '+JSON.stringify({frame:frame.toJSON(),bounds:bounds.toJSON(),natural:[picture.naturalWidth,picture.naturalHeight],style:picture.getAttribute('style'),width:getComputedStyle(picture).width}))
       return true
     `)
     ).toBe(true)
@@ -86,17 +97,28 @@ describe.skipIf(!available)('canvas embed phone navigation', () => {
     expect(
       run<boolean>(`
       const leaf=window.__embedPhoneLeaf
-      const until=async test=>{for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Phone Back failed: '+leaf.view.getViewType())}
-      await until(()=>leaf.view.getViewType()==='abele-canvas')
-      await wait(200);await leaf.history.back()
-      await until(()=>leaf.view.getViewType()==='abele-canvas-image'&&leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))
-      await wait(200);await leaf.history.back()
-      await until(()=>leaf.view.getViewType()==='markdown'&&leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))
+      const until=async (step,type,file,ready=()=>true)=>{
+        // The view type changes before Obsidian commits history. Back returns early on a busy leaf.
+        for(let i=0;i<100;i++){
+          if(!leaf.working&&leaf.view.getViewType()===type&&leaf.view.getState().file===dir+'/'+file&&ready())return
+          await wait(100)
+        }
+        throw Error(step+': '+leaf.view.getViewType()+' (working='+leaf.working+', file='+leaf.view.getState().file+')')
+      }
+      await until('Edit: open canvas','abele-canvas','sample.canvas')
+      await leaf.history.back()
+      await until('Back from canvas: restore image view','abele-canvas-image','sample.canvas')
+      await until('Back from canvas: render image','abele-canvas-image','sample.canvas',
+        ()=>leaf.view.contentEl.querySelector('.abele-gallery-viewer__image')?.naturalWidth>0)
+      await leaf.history.back()
+      await until('Back from image: restore note','markdown','sample-note.md')
+      await until('Back from image: render note embed','markdown','sample-note.md',
+        ()=>leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))
       const image=leaf.view.containerEl.querySelector('.abele-canvas-embed-picture')
       for(let i=0;i<2;i++)for(const type of ['pointerdown','pointerup'])image.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'touch',clientX:30,clientY:20,bubbles:true,cancelable:true}))
-      await until(()=>leaf.view.getViewType()==='abele-canvas')
-      await wait(200);await leaf.history.back()
-      await until(()=>leaf.view.getViewType()==='markdown')
+      await until('Double tap: open canvas','abele-canvas','sample.canvas')
+      await leaf.history.back()
+      await until('Back after double tap: restore note','markdown','sample-note.md')
       return leaf.view.file.path.endsWith('/sample-note.md')
     `)
     ).toBe(true)
