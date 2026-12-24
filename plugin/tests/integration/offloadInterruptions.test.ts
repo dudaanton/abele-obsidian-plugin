@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
 import { EXTERNAL_HELD } from '@/sync/notSyncedState'
 import { offloadHarness } from '../helpers/offloadHarness'
@@ -192,4 +192,26 @@ it('leaves other files alone while one stays held', async () => {
   } finally {
     s.close()
   }
+})
+
+it('offloads and downloads many files without re-reading the ones already done', async () => {
+  const reads = async (count: number) => {
+    const paths = Array.from({ length: count }, (_, index) => `Media/sample-${index}.bin`)
+    const s = await offloadHarness(paths)
+    const disk = vi.spyOn(s.app.vault.adapter, 'readBinary')
+    const ledger = vi.spyOn(s.state, 'byFileId')
+    try {
+      for (const one of paths) await s.port.evict(one)
+      const offloading = [disk.mock.calls.length, ledger.mock.calls.length]
+      for (const one of paths) await s.port.hydrate(one)
+      return [...offloading, disk.mock.calls.length, ledger.mock.calls.length]
+    } finally {
+      s.close()
+    }
+  }
+  const few = await reads(8),
+    many = await reads(16)
+  // Twice the files cost twice the reads, with a little room for the fixed part.
+  for (const [index, value] of many.entries())
+    expect(value, String([few, many])).toBeLessThanOrEqual(few[index] * 2.2)
 })

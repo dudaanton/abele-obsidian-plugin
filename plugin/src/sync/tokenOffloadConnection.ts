@@ -133,10 +133,12 @@ export async function tokenOffloadConnection(input: {
       available: input.available?.() ?? true,
     }
   }
-  const refresh = async () => {
-    await representation.refresh()
+  /** Everything is read once when the connection opens; afterwards only what an operation touched. */
+  const refresh = async (only?: string[]) => {
+    await representation.refresh(only)
     const document = external ? await external.snapshot() : null
     for (const file of document?.files ?? []) {
+      if (only && !only.includes(file.fileId)) continue
       if (file.representation === 'hydrated' || !file.lastProvenLocalBase) continue
       try {
         const detail = await describe(file.lastProvenLocalBase.path, file)
@@ -145,15 +147,9 @@ export async function tokenOffloadConnection(input: {
         console.debug('[abele-sync] external description is unavailable', error)
       }
     }
-    const heads = new Map<string, StateEntry>()
-    for (const file of document?.files ?? []) {
-      if (file.representation === 'hydrated' && !file.pendingOperationId) continue
-      const entry = await state.byFileId(file.fileId)
-      if (entry) heads.set(file.fileId, entry)
-    }
     manager.remember(
       ledgerId,
-      (document ? absentOriginals(document, (id) => heads.get(id)) : []).map((one) => ({
+      (document ? absentOriginals(document, (id) => representation.head(id)) : []).map((one) => ({
         ...one,
         path: toLocal(one.path),
       })),
@@ -276,7 +272,7 @@ export async function tokenOffloadConnection(input: {
             throw new Error('Offloaded source identity changed')
           return manager.download(ledgerId, { ...head, path: toLocal(head.path) })
         },
-        refreshed: refresh,
+        refreshed: (fileIds) => refresh(fileIds),
       })
     return attachments
   }
@@ -334,7 +330,7 @@ export async function tokenOffloadConnection(input: {
         })
       )
       if (result.status !== 'complete') throw new Error('File hydration stopped: ' + result.status)
-      await refresh()
+      await refresh([entry.fileId])
       await input.hydratedIdentity(toLocal(entry.path))
     } finally {
       stop()
@@ -415,7 +411,7 @@ export async function tokenOffloadConnection(input: {
       const entry = await head(path),
         api = await store()
       const result = await api.setPinned(entry.fileId, pinned)
-      await refresh()
+      await refresh([entry.fileId])
       if (pinned && result.status === 'cleanup-pending') await hydrate(path)
       return result.status === 'cleanup-pending'
         ? { ...result, status: 'complete' as const }
@@ -475,13 +471,13 @@ export async function tokenOffloadConnection(input: {
             .settleInterrupted(entry.fileId)
             .catch((failure) => console.debug('[abele-sync] offload is not settled', failure))
           await publishHeld()
-          await refresh()
+          await refresh([entry.fileId])
         }
         if (error instanceof ExternalFilePortError && error.reason === 'pinned')
           return { status: 'pinned' as const, reclaimedBytes: 0 }
         throw error
       })
-      await refresh()
+      await refresh([entry.fileId])
       return result
     },
     prepareDisconnect: async () => {

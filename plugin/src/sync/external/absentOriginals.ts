@@ -12,10 +12,18 @@ export function absentOriginals(
   head: (fileId: string) => Head | null | undefined = () => null
 ): FileInfo[] {
   const files: FileInfo[] = []
+  const byFile = new Map<string, ExternalDocument['operations']>()
+  for (const op of document.operations) {
+    const id = op.expected?.fileId
+    if (!id) continue
+    const known = byFile.get(id)
+    if (known) known.push(op)
+    else byFile.set(id, [op])
+  }
   for (const file of document.files) {
     const base = file.lastProvenLocalBase
     if (!base) continue
-    const operations = document.operations.filter((op) => op.expected?.fileId === file.fileId)
+    const operations = byFile.get(file.fileId) ?? []
     if (
       file.representation === 'hydrated' &&
       !operations.some((op) => op.kind === 'eviction' && op.phase === 'delete-ready')

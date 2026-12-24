@@ -139,7 +139,8 @@ export class AttachmentStore {
         size: number
         mtime: number
       } | null>
-      refreshed?(): Promise<void>
+      /** Which files a commit concerned, so that offloading many never re-reads them all. */
+      refreshed?(fileIds: string[]): Promise<void>
       consent?: { read(): Promise<string | null>; write(value: string): Promise<void> }
     }
   ) {}
@@ -199,7 +200,7 @@ export class AttachmentStore {
     return () => this.listeners.delete(listener)
   }
   private async changed(id: string): Promise<void> {
-    await this.options.refreshed?.()
+    await this.options.refreshed?.([id])
     const item = await this.snapshot(id)
     if (item) for (const listener of this.listeners) listener(item)
   }
@@ -1167,7 +1168,7 @@ export class AttachmentStore {
       this.stopped = true
       throw error
     }
-    await this.options.refreshed?.()
+    await this.options.refreshed?.(superseded.flatMap((op) => op.expected?.fileId ?? []))
   }
   private async settleWithEffects(id: string): Promise<Settlement> {
     const document = await this.document()

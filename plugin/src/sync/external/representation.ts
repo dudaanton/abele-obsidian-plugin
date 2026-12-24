@@ -226,11 +226,17 @@ export class ExternalRepresentation {
     this.options.state = state
     await this.refresh()
   }
-  async refresh(): Promise<void> {
+  /** The server version this file is known at. */
+  head(fileId: string): StateEntry | undefined {
+    return this.entries.get(fileId)
+  }
+  /** One operation concerns one file: only its records are read again. */
+  async refresh(only?: readonly string[]): Promise<void> {
     if (this.options.state) this.document = await this.options.state.snapshot()
     // Ordinary sync can discover identities after open(). Operation commits must refresh
     // their canonical heads as well as the external document, including scoped heads.
     for (const file of this.document.files) {
+      if (only && !only.includes(file.fileId)) continue
       const entry = await this.options.ledger.byFileId(file.fileId)
       if (entry) this.entries.set(file.fileId, entry)
       else this.entries.delete(file.fileId)
