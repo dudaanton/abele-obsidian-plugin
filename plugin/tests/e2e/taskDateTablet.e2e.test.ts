@@ -102,12 +102,30 @@ const probeScript = (label: string, keyboard: number): string => `(async () => {
     const add = header.querySelector('.abele-task-header-view__date')
     if (!add) throw new Error('no event date button')
     add.click()
-    await until(() => document.querySelector('.modal .abele-datetime-picker'), 3000)
+    if (!(await until(() => document.querySelector('.modal .abele-datetime-picker') && field(), 15000)))
+      throw new Error('the date dialog did not open')
     for (const el of document.querySelectorAll('.modal, .modal-container')) { el.style.transition = 'none'; el.style.animation = 'none' }
-    await wait(300)
+    await steady('after opening')
   }
 
   const field = () => document.querySelector('.modal .abele-datetime-picker__time input')
+  // The dialog has moved to where it stays: seven equal readings, 100 ms apart.
+  const steady = async (what) => {
+    const read = () => {
+      const dialog = document.querySelector('.modal'), time = field()
+      if (!dialog || !time) return null
+      return JSON.stringify([dialog, time].map((el) => { const r = el.getBoundingClientRect(); return [r.top, r.bottom] }))
+    }
+    let last = null, same = 0
+    const rested = await until(() => {
+      const now = read()
+      same = now !== null && now === last ? same + 1 : 0
+      last = now
+      return same >= 6
+    }, 15000)
+    if (!rested) throw new Error('the dialog never came to rest ' + what + ': ' + last)
+  }
+
   const edges = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)] }
 
   const keyboardTo = async (px) => {
@@ -116,7 +134,7 @@ const probeScript = (label: string, keyboard: number): string => `(async () => {
     const event = new Event(px > 0 ? 'keyboardWillShow' : 'keyboardWillHide')
     if (px > 0) event.keyboardHeight = px
     window.dispatchEvent(event)
-    await wait(600)
+    await steady('with a keyboard of ' + px)
   }
 
   // Measured without touching anything; the buttons only on request, as that scrolls.
@@ -144,15 +162,23 @@ const probeScript = (label: string, keyboard: number): string => `(async () => {
   const TASK = 'Tablet probe task.md'
   try {
     await closeDialog()
-    const file = await app.vault.create(TASK, '---\\ntype: task\\n---\\nTablet probe task\\n')
+    const text = '---\\ntype: task\\n---\\nTablet probe task\\n'
+    // A run stopped before its cleanup leaves this note behind; only the note it wrote goes.
+    const stale = app.vault.getAbstractFileByPath(TASK)
+    if (stale) {
+      if (await app.vault.read(stale) !== text) throw new Error('Unowned note in the way: ' + TASK)
+      await app.vault.delete(stale)
+    }
+    const file = await app.vault.create(TASK, text)
     await app.workspace.getLeaf(false).openFile(file)
-    await until(() => [...document.querySelectorAll('.abele-task-header-view')].some((el) => el.getBoundingClientRect().height > 0), 8000)
+    if (!(await until(() => [...document.querySelectorAll('.abele-task-header-view')].some((el) => el.getBoundingClientRect().height > 0), 15000)))
+      throw new Error('the task header never appeared')
 
     await openDialog()
     await measure('no-keyboard', false)
 
     field().focus()
-    await wait(300)
+    await steady('with the field focused')
     await keyboardTo(${BAR})
     await measure('bar', false)
 
@@ -170,7 +196,7 @@ const probeScript = (label: string, keyboard: number): string => `(async () => {
 
     await keyboardTo(0)
     field().blur()
-    await wait(600)
+    await steady('with the keyboard gone')
     await measure('closed', false)
   } catch (e) {
     report.error = String((e && e.message) || e)
@@ -267,7 +293,8 @@ describe.skipIf(!available)("the task's date dialog on an iPad, keyboard up", ()
       const whole = screen('no-keyboard')
       const s = screen('keyboard')
       const height = whole.dialog[1] - whole.dialog[0]
-      if (s.dialog[1] - s.dialog[0] < height - 1) expect(s.dialog[1]).toBeLessThanOrEqual(keyboardTop())
+      if (s.dialog[1] - s.dialog[0] < height - 1)
+        expect(s.dialog[1]).toBeLessThanOrEqual(keyboardTop())
       else expect(Math.abs(s.dialog[1] - s.dialog[0] - height)).toBeLessThanOrEqual(1)
       expect(s.dialog[0]).toBeGreaterThanOrEqual(0)
       if (whole.dialog[1] <= keyboardTop()) {

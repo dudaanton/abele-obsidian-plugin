@@ -34,6 +34,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import {
   activeVaultName,
+  enterPhone,
   evalJson,
   evalLong,
   evalRaw,
@@ -170,13 +171,31 @@ const probeScript = `(async () => {
     const add = header.querySelector('.abele-task-header-view__date')
     if (!add) throw new Error('no event date button')
     add.click()
-    await until(() => document.querySelector('.modal .abele-datetime-picker'), 3000)
+    if (!(await until(() => document.querySelector('.modal .abele-datetime-picker') && field(), 15000)))
+      throw new Error('the date dialog did not open')
     // Disable CSS transitions in hidden windows. Inline host springs are awaited by modalBounds.
     for (const el of document.querySelectorAll('.modal, .modal-container')) el.style.transition = 'none'
-    await wait(300)
+    await steady('after opening')
   }
 
   const field = () => document.querySelector('.modal .abele-datetime-picker__time input')
+
+  // The dialog has moved to where it stays: seven equal readings, 100 ms apart.
+  const steady = async (what) => {
+    const read = () => {
+      const dialog = document.querySelector('.modal'), time = field()
+      if (!dialog || !time) return null
+      return JSON.stringify([dialog, time].map((el) => { const r = el.getBoundingClientRect(); return [r.top, r.bottom] }))
+    }
+    let last = null, same = 0
+    const rested = await until(() => {
+      const now = read()
+      same = now !== null && now === last ? same + 1 : 0
+      last = now
+      return same >= 6
+    }, 15000)
+    if (!rested) throw new Error('the dialog never came to rest ' + what + ': ' + last)
+  }
 
   const measure = async (label) => {
     const entry = { dialog: [0, 0], field: [0, 0], content: { scrollHeight: 0, clientHeight: 0 }, shot: '', error: '' }
@@ -228,8 +247,8 @@ const probeScript = `(async () => {
     await closeDialog()
     const file = await app.vault.create(TASK, ${JSON.stringify(TASK_TEXT)})
     await app.workspace.getLeaf(false).openFile(file)
-    await until(() => [...document.querySelectorAll('.abele-task-header-view')].some(
-      (el) => el.getBoundingClientRect().height > 0), 8000)
+    if (!(await until(() => [...document.querySelectorAll('.abele-task-header-view')].some(
+      (el) => el.getBoundingClientRect().height > 0), 15000))) throw new Error('the task header never appeared')
 
     // Nothing covers the screen.
     await openDialog()
@@ -240,8 +259,9 @@ const probeScript = `(async () => {
       const f = field().getBoundingClientRect()
       await host.tap(f.left + f.width / 2, f.top + f.height / 2)
       const kb = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
-      await until(() => kb() > 0, 5000)
+      if (!(await until(() => kb() > 0, 5000))) throw new Error('the keyboard did not come up')
       await wait(800)
+      await steady('over the real keyboard')
       await measure('real-keyboard')
       report['real-keyboard'].keyboard = kb()
       report['real-keyboard'].screen = window.innerHeight
@@ -256,7 +276,7 @@ const probeScript = `(async () => {
     container.style.bottom = 'auto'
     container.style.height = '${ROOM}px'
     field().focus()
-    await wait(400)
+    await steady('in the shorter page')
     await measure('page-shrinks')
     field().blur()
     container.style.removeProperty('height')
@@ -273,7 +293,7 @@ const probeScript = `(async () => {
     field().focus()
     viewport.height = ${ROOM}
     viewport.dispatchEvent(new Event('resize'))
-    await wait(400)
+    await steady('in the shorter viewport')
     await measure('viewport-shrinks')
     field().blur()
     await closeDialog()
@@ -287,11 +307,12 @@ const probeScript = `(async () => {
     const shown = new Event('keyboardWillShow')
     shown.keyboardHeight = ${KEYBOARD}
     window.dispatchEvent(shown)
-    await wait(600)
+    await steady('over the announced keyboard')
     await measure('keyboard-height')
 
     // The diagnostics panel over the same screen, for a picture of what the owner will see.
     window.__abeleTest.setKeyboardDiagnostics(true)
+    await until(() => document.querySelector('.abele-keyboard-diagnostics')?.textContent.trim(), 5000)
     await wait(600)
     const panel = document.querySelector('.abele-keyboard-diagnostics')
     const p = panel && panel.getBoundingClientRect()
@@ -359,8 +380,9 @@ describe.skipIf(!available)("the task's date dialog on a phone, keyboard up", ()
   beforeAll(async () => {
     size = windowSize()
     await cleanupFixtures()
-    await setMobile(true)
-    await setWindowSize(PHONE.width, PHONE.height)
+    // Sized before the reload that makes it a phone, and checked: a page laid out at the old
+    // size is resized under the dialog otherwise.
+    if (!onPhone()) await enterPhone(PHONE.width, PHONE.height)
     report = JSON.parse(await evalLong(probeScript, 170_000)) as Report
 
     const lines = Object.entries(report).map(
