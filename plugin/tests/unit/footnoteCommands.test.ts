@@ -76,4 +76,36 @@ describe('removing a footnote from a note', () => {
 
     expect(withoutFootnote(before, 'missing')).toBe(before)
   })
+
+  it('leaves what is written in code as it is', () => {
+    const before = [
+      'A claim[^1], written as `[^1]`.',
+      '',
+      '```md',
+      'Sample[^1]',
+      '',
+      '[^1]: A sample.',
+      '  with more',
+      '```',
+      '',
+      '[^1]: The source, `code` and all.',
+      '  continued.',
+      '',
+    ].join('\n')
+
+    expect(withoutFootnote(before, '1')).toBe(
+      [
+        'A claim, written as `[^1]`.',
+        '',
+        '```md',
+        'Sample[^1]',
+        '',
+        '[^1]: A sample.',
+        '  with more',
+        '```',
+        '',
+        '',
+      ].join('\n')
+    )
+  })
 })

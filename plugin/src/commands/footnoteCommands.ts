@@ -123,10 +123,12 @@ export async function removeFootnote(label: string): Promise<void> {
 
 /**
  * The note without a footnote: every `[^label]` reference dropped from the prose, and the
- * `[^label]: …` definition dropped along with the indented lines that continue it.
+ * `[^label]: …` definition dropped along with the indented lines that continue it. Code is left
+ * as it is.
  */
 export function withoutFootnote(content: string, label: string): string {
   const lines = content.split('\n')
+  const prose = withoutCode(content).split('\n')
   const escapedLabel = escapeRegex(label)
   const refRe = new RegExp(`\\[\\^${escapedLabel}\\]`, 'g')
   const defRe = new RegExp(`^\\[\\^${escapedLabel}\\]:\\s*`)
@@ -134,14 +136,20 @@ export function withoutFootnote(content: string, label: string): string {
   let i = 0
 
   while (i < lines.length) {
-    if (defRe.test(lines[i])) {
+    if (defRe.test(prose[i])) {
       // Skip the definition and its continuation lines
       i++
       i = skipContinuationLines(lines, i)
       continue
     }
 
-    result.push(lines[i].replace(refRe, ''))
+    let line = ''
+    let copied = 0
+    for (const match of prose[i].matchAll(refRe)) {
+      line += lines[i].slice(copied, match.index)
+      copied = match.index + match[0].length
+    }
+    result.push(line + lines[i].slice(copied))
     i++
   }
 
