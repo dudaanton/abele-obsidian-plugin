@@ -257,6 +257,25 @@ it('brings a file renamed on the server back once when its folder is prepared af
   }
 })
 
+it('follows the download of a file renamed only in case', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    await s.host.evict(media.id, path)
+    media.server.rename(path, 'Media/Sample.bin')
+    await s.ui.sync(media.id)
+    const manager = tokenOffloadsOf(s.app.vault, pathCoordinatorOf(s.app.vault))
+    const seen: number[] = []
+    manager.subscribe(() => seen.push(manager.transfer(path)?.done ?? -1), path)
+    await s.host.hydrate(path)
+    expect(await s.app.vault.adapter.read('Media/Sample.bin')).toBe(content)
+    expect(seen).toContain(content.length)
+    expect(manager.transfer(path)).toBeUndefined()
+  } finally {
+    await s.close()
+  }
+})
+
 describe('offloaded files while something else about the connections changes', () => {
   const stub = path + '.abele-ref'
   it('keeps them on the server while an unrelated shared item is deleted', async () => {

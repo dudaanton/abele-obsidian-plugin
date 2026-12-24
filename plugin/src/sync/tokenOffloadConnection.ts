@@ -8,6 +8,7 @@ import {
   type StateEntry,
   type V2EngineClient,
 } from '@abele/sync-sdk/core'
+import { caseKey } from '@abele/sync-sdk/protocol'
 import { sha256 } from './external/hash'
 import { devicePinned } from './external/devicePins'
 import { ExternalFilePortError } from './external/filesystem'
@@ -324,9 +325,10 @@ export async function tokenOffloadConnection(input: {
     signal?.addEventListener('abort', cancel, { once: true })
     if (signal?.aborted) cancel()
     const current = toLocal(entry.path)
-    const names = [...new Set([path, current])]
+    // Names that differ only in case are one name to whoever follows the transfer.
+    const names = caseKey(path) === caseKey(current) ? [current] : [path, current]
     const stops = names.map((name) => manager.cancellable(name, cancel))
-    if (path !== current)
+    if (names.length > 1)
       // Whoever still shows the old name follows the same transfer.
       stops.push(
         manager.subscribe((change) => {
