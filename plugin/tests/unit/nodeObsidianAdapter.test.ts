@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { TFile } from 'obsidian'
 import { useVault } from '../helpers/testEnv'
+import { contentHash, READ_FIRST } from '@/ai/readGuard'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
@@ -97,6 +99,26 @@ it('exports ordinary schemas and effective core permissions, including default-O
   expect(snapshot.find((tool) => tool.name === 'create')?.inputSchema).toMatchObject({
     required: ['path', 'content'],
   })
+})
+it('does not let write replace words saved after the read guard accepted the call', async () => {
+  adapter.destroy()
+  AgentRegistry.getInstance().update(agentId, { toolModes: { write: 'auto' } })
+  const app = useVault([{ path: 'sample.md', content: 'Before' }])
+  adapter = new NodeObsidianAdapter(agentId, 'revision-1', async () => [
+    { path: 'sample.md', hash: contentHash('Before'), at: 1, via: 'read' },
+  ])
+  const process = app.vault.process.bind(app.vault)
+  app.vault.process = async (file: TFile, change: (text: string) => string) => {
+    await app.vault.modify(file, 'Before\nmine')
+    return process(file, change)
+  }
+  const invocation = call('write', { path: 'sample.md', content: 'After' })
+  await expect(adapter.execute(invocation, true, new AbortController().signal)).rejects.toThrow(
+    READ_FIRST
+  )
+  expect(await app.vault.read(app.vault.getAbstractFileByPath('sample.md') as TFile)).toBe(
+    'Before\nmine'
+  )
 })
 it('executes ordinary create and read handlers and retains their structured results', async () => {
   const invocation = call('create', { path: 'created.md', content: 'Created text' })

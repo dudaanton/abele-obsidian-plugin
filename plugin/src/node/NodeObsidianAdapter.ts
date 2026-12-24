@@ -19,6 +19,7 @@ import { contentHash, ReadGuard } from '@/ai/readGuard'
 import type { AgentTool, AgentToolResult, Message, ReadMark } from '@/ai/client'
 import { ResultStore, createReadResultTool } from '@/ai/resultStore'
 import { GlobalStore } from '@/stores/GlobalStore'
+import type { ToolContext } from '@/ai/toolContext'
 import { toolPermissionKey } from '@/ai/mcp/permissions'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ANSWER_FORM_TOOL } from '@/ai/scriptAnswers'
@@ -299,7 +300,8 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       )
     this.guard.settle()
     this.guard.note(await this.marks(i.session_id, i.run_id))
-    const refused = await this.guard.check(tool.name, i.arguments)
+    const judged: Pick<ToolContext, 'seenHash'> = {}
+    const refused = await this.guard.check(tool.name, i.arguments, judged)
     if (refused) throw new ObsidianNotExecuted(refused)
     const scope = this.scope.snapshot()
     // The per-action approval widens only this invocation's ordinary handler context.
@@ -308,6 +310,7 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
     try {
       signal.throwIfAborted()
       const result = await tool.execute(i.invocation_id, i.arguments, signal, {
+        ...judged,
         scope,
         agentId: this.agentId,
         formOwner: nodeFormOwner(i.session_id),
