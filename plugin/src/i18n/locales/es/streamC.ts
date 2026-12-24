@@ -10,7 +10,7 @@ export const streamC = {
   'sync.deviceScope.retains':
     'Los archivos excluidos permanecen en el dispositivo y en el servidor. No se elimina nada.',
   'sync.deviceScope.addedOne': 'Se sincronizará: {name}.',
-  'sync.deviceScope.addedMany': 'Se sincronizarán {count} elementos más.',
+  'sync.deviceScope.addedMany': 'Elementos más que se sincronizarán: {count}',
   'sync.deviceScope.every': 'Se sincronizan todos los archivos de la bóveda.',
   'sync.deviceScope.accessOnly': 'Este acceso solo permite estos elementos.',
   'sync.deviceScope.onlyDevice': 'En este dispositivo solo se sincronizan estos elementos.',
@@ -30,7 +30,7 @@ export const streamC = {
   'sync.deviceScope.afterSend': 'La clave se crea cuando los archivos están en el servidor.',
   'sync.scopePicker.findKind': 'Qué buscar',
   'sync.scopePicker.noNotes': 'aún no hay notas',
-  'sync.scopePicker.noteCount': '{count} notas',
+  'sync.scopePicker.noteCount': 'notas: {count}',
   'sync.scopePicker.folder.title': 'Carpetas',
   'sync.scopePicker.folder.add': 'Añadir carpeta…',
   'sync.scopePicker.folder.find': 'Buscar carpeta',
@@ -81,7 +81,8 @@ export const streamC = {
   'sync.window.recentDesc':
     'Aquí se guarda la actividad reciente de esta sesión. Abre los ajustes de sincronización desde la paleta de comandos para ver el diagnóstico.',
   'sync.window.disconnect': 'Desconectar…',
-  'sync.window.disconnectTip': 'Detener esta conexión; los archivos permanecen en este dispositivo',
+  'sync.window.disconnectTip':
+    'Dejar de sincronizar esta conexión; los archivos permanecen en este dispositivo',
   'sync.window.close': 'Cerrar',
   'sync.window.closeTip': 'Cerrar esta ventana',
   'sync.window.share': 'Compartir…',
@@ -106,10 +107,10 @@ export const streamC = {
     other: '{count} conflictos',
   },
   'sync.status.heldLine': {
-    one: 'La eliminación de {count} archivo en este dispositivo no se ha enviado a los demás porque se eliminaron demasiados a la vez. Decide en la pestaña Sincronización si se eliminan en todas partes o se restauran.',
-    many: 'La eliminación de {count} archivos en este dispositivo no se ha enviado a los demás porque se eliminaron demasiados a la vez. Decide en la pestaña Sincronización si se eliminan en todas partes o se restauran.',
+    one: 'La eliminación de {count} archivo en este dispositivo no se ha enviado a los demás porque se eliminaron muchos a la vez. Decide en la pestaña Sincronización si se elimina en todas partes o se restaura.',
+    many: 'La eliminación de {count} archivos en este dispositivo no se ha enviado a los demás porque se eliminaron muchos a la vez. Decide en la pestaña Sincronización si se eliminan en todas partes o se restauran.',
     other:
-      'La eliminación de {count} archivos en este dispositivo no se ha enviado a los demás porque se eliminaron demasiados a la vez. Decide en la pestaña Sincronización si se eliminan en todas partes o se restauran.',
+      'La eliminación de {count} archivos en este dispositivo no se ha enviado a los demás porque se eliminaron muchos a la vez. Decide en la pestaña Sincronización si se eliminan en todas partes o se restauran.',
   },
   'sync.status.stagedLine':
     'Ajustes en espera ({count}) — aplícalos y recarga en la pestaña Sincronización.',
@@ -130,7 +131,7 @@ export const streamC = {
     other: '{count} cambios están esperando para enviarse',
   },
   'sync.status.copies': {
-    one: 'Se guardó {count} copia en conflicto junto al original. Ábrelas en la pestaña Sincronización.',
+    one: 'Se guardó {count} copia en conflicto junto al original. Ábrela en la pestaña Sincronización.',
     many: 'Se guardaron {count} copias en conflicto junto al original. Ábrelas en la pestaña Sincronización.',
     other:
       'Se guardaron {count} copias en conflicto junto al original. Ábrelas en la pestaña Sincronización.',
