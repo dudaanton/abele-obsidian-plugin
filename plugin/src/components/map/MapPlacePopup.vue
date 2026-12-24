@@ -7,6 +7,7 @@
 <script setup lang="ts">
 // The inside of the popup a pressed place opens on an interactive map, rendered into the
 // popup's own element and patched as the lookup goes rather than replaced. Flat and prop-only.
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import type { PlaceState } from './placeState'
 
@@ -16,8 +17,8 @@ const title = computed(() =>
   props.place.kind === 'place'
     ? props.place.title
     : props.place.kind === 'loading'
-      ? 'Looking up this place…'
-      : 'Place details unavailable'
+      ? t('screens.mapPlace.loading')
+      : t('screens.mapPlace.unavailable')
 )
 const details = computed(() => (props.place.kind === 'place' ? props.place.details : []))
 </script>

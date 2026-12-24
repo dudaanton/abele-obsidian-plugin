@@ -74,7 +74,7 @@
           :error="release.error.value"
           empty=""
           :all-url="source?.github?.listUrl('releases')"
-          all-tooltip="Open every release on GitHub in the browser"
+          :all-tooltip="t('screens.tabs.allReleases')"
           all-external
           @retry="release.load"
         />
@@ -84,9 +84,9 @@
           :title="t('streamB.openPullRequests.c9293d')"
           :rows="pullRows"
           :error="pulls.error.value"
-          empty="No open pull requests."
+          :empty="t('screens.tabs.noPulls')"
           :all-url="source?.github?.listUrl('pulls')"
-          all-tooltip="Every pull request, with filters, in a tab"
+          :all-tooltip="t('screens.tabs.allPulls')"
           @open="open"
           @retry="pulls.load"
         />
@@ -96,9 +96,9 @@
           :title="t('streamB.openIssues.28aa00')"
           :rows="issueRows"
           :error="issues.error.value"
-          empty="No open issues."
+          :empty="t('screens.tabs.noIssues')"
           :all-url="source?.github?.listUrl('issues')"
-          all-tooltip="Every issue, with filters, in a tab"
+          :all-tooltip="t('screens.tabs.allIssues')"
           @open="open"
           @retry="issues.load"
         />

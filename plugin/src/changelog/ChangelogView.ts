@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { workspaceTab } from '@/helpers/workspaceTab'
 import { ItemView, type App, type ViewStateResult } from 'obsidian'
 import { reactive } from 'vue'
@@ -18,7 +19,7 @@ export class ChangelogView extends ItemView {
     return CHANGELOG_VIEW_TYPE
   }
   getDisplayText(): string {
-    return 'Abele changelog'
+    return t('screens.tabs.changelog')
   }
   getIcon(): string {
     return 'list'

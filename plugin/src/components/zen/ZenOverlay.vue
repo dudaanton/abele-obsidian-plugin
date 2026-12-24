@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import { Platform, setTooltip } from 'obsidian'
 import { ZEN_MIN_WIDTH, ZEN_WIDTH, zenWidth } from '@/zen/zenLayout'
@@ -42,7 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:width': [width: number] }>()
 
 const SIDES = ['start', 'end'] as const
-const EDGE_TIP = 'Drag to change the width · double-click to reset'
+const EDGE_TIP = t('screens.zenEdge.tip')
 const phone = Platform.isPhone
 const doc = props.document ?? document
 const win = doc.defaultView!

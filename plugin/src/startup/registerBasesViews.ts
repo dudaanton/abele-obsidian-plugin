@@ -12,7 +12,7 @@ import { printableBasesView } from '@/bases/PrintView'
 export function registerBasesViews(plugin: Plugin) {
   // Custom Bases view types for finance
   plugin.registerBasesView(CHART_VIEW_ID, {
-    name: 'Chart',
+    name: t('screens.bases.chart'),
     icon: 'chart-line',
     // Inside an offscreen probe host the same id reads a base's rows for the analytics tools
     // instead of drawing them — see `analytics/sources/baseProbe.ts`.
@@ -26,54 +26,54 @@ export function registerBasesViews(plugin: Plugin) {
       {
         key: 'chartType',
         type: 'dropdown' as const,
-        displayName: 'Chart type',
+        displayName: t('screens.bases.chartType'),
         default: 'line',
         options: {
-          line: 'Line',
-          bar: 'Bar',
-          scatter: 'Scatter',
+          line: t('screens.bases.line'),
+          bar: t('screens.bases.bar'),
+          scatter: t('screens.bases.scatter'),
         },
       },
       {
         key: 'dateProperty',
         type: 'property' as const,
-        displayName: 'Date property (X axis)',
-        placeholder: 'Leave empty to use file name',
+        displayName: t('screens.bases.dateX'),
+        placeholder: t('screens.bases.dateXHint'),
       },
       {
         key: 'groupProperty',
         type: 'property' as const,
-        displayName: 'Group by property',
-        placeholder: 'Optional — split into separate series',
+        displayName: t('screens.bases.group'),
+        placeholder: t('screens.bases.groupHint'),
       },
       {
         key: 'showDots',
         type: 'toggle' as const,
-        displayName: 'Show data points on lines',
+        displayName: t('screens.bases.dots'),
         default: false,
       },
       {
         key: 'logScale',
         type: 'toggle' as const,
-        displayName: 'Logarithmic scale',
+        displayName: t('screens.bases.log'),
         default: false,
       },
       {
         key: 'dualAxis',
         type: 'toggle' as const,
-        displayName: 'Separate Y axis per series',
+        displayName: t('screens.bases.dual'),
         default: false,
       },
       {
         key: 'timeAxis',
         type: 'toggle' as const,
-        displayName: 'Proportional time axis',
+        displayName: t('screens.bases.timeAxis'),
         default: false,
       },
       {
         key: 'chartHeight',
         type: 'slider' as const,
-        displayName: 'Chart height',
+        displayName: t('screens.bases.height'),
         default: 500,
         min: 200,
         max: 1000,
@@ -83,7 +83,7 @@ export function registerBasesViews(plugin: Plugin) {
   })
 
   plugin.registerBasesView(FIND_AND_REPLACE_VIEW_ID, {
-    name: 'Find and replace',
+    name: t('screens.replace.title'),
     icon: 'replace-all',
     factory: (controller, containerEl) =>
       printableBasesView(new FindAndReplaceView(controller, containerEl), containerEl),
@@ -91,7 +91,7 @@ export function registerBasesViews(plugin: Plugin) {
 
   // The notes a base finds on a month, a week or a year, placed by a date property.
   plugin.registerBasesView(CALENDAR_VIEW_ID, {
-    name: 'Calendar',
+    name: t('area.calendar'),
     icon: 'calendar-days',
     factory: (controller, containerEl) =>
       printableBasesView(new CalendarView(controller, containerEl), containerEl),
@@ -100,7 +100,7 @@ export function registerBasesViews(plugin: Plugin) {
 
   // History: people, events and eras on one line of years, placed by dates as notes write them.
   plugin.registerBasesView(TIMELINE_VIEW_ID, {
-    name: 'Timeline',
+    name: t('area.timeline'),
     icon: 'gantt-chart',
     factory: (controller, containerEl) =>
       printableBasesView(new TimelineView(controller, containerEl), containerEl),

@@ -13,6 +13,7 @@
  * - The move made to follow is not this device's reading, so it is not written back as its place:
  *   written with a fresh time, it would reach the other device as newer than where that one is.
  */
+import { t } from '@/i18n'
 import { followViewWindow } from '@/helpers/viewDocument'
 import { Notice, type ItemView } from 'obsidian'
 import type { BookPlaces } from './positions'
@@ -20,7 +21,7 @@ import type { BookPlaces } from './positions'
 /** How long after its last page turn a tab counts as being read. */
 export const READING_MS = 60_000
 
-export const FOLLOWED_NOTICE = 'Moved to where this book was left on another device.'
+export const FOLLOWED_NOTICE = 'screens.book.followed'
 
 type Store = Pick<BookPlaces, 'get' | 'onNewer'>
 
@@ -73,7 +74,7 @@ export class PlaceFollow {
     }
     if (this.said) return
     this.said = true
-    new Notice(FOLLOWED_NOTICE)
+    new Notice(t(FOLLOWED_NOTICE))
   }
 
   /**

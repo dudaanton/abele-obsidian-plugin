@@ -160,10 +160,10 @@ const Sidebar = defineComponent({
       const m = model.value
       const offline = !!m?.state.error && connection.value?.state.value !== 'connected'
       const notice = !c
-        ? 'Choose the project of a node whose requests to show.'
+        ? t('screens.request.chooseProject')
         : m?.state.error && !offline
           ? /unsupported_method/.test(m.state.error)
-            ? 'This node does not keep saved requests yet. Update it.'
+            ? t('screens.request.oldNode')
             : m.state.error
           : undefined
       const collections: HttpCollection[] = (m?.state.collections ?? []).map((col) => ({
@@ -266,7 +266,7 @@ export class RequestsView extends ItemView {
     return REQUESTS_VIEW
   }
   getDisplayText() {
-    return 'Requests'
+    return t('streamC.ada27592c9578e90')
   }
   getIcon() {
     return 'send-horizontal'
@@ -302,11 +302,11 @@ export class RequestTab extends ItemView {
     super(leaf)
     // Obsidian puts each action before the last: added right to left, they read terminal,
     // duplicate, reveal, then its own ⋯, where Rename and Delete are.
-    this.addAction('locate', 'Reveal in collection', () => {
+    this.addAction('locate', t('screens.request.reveal'), () => {
       const s = this.current.value
       if (s) void revealRequest(s, s.id).catch(say)
     })
-    this.addAction('copy-plus', 'Duplicate', () => {
+    this.addAction('copy-plus', t('screens.request.duplicate'), () => {
       const s = this.current.value
       if (s)
         void RequestsService.instance()
@@ -315,7 +315,7 @@ export class RequestTab extends ItemView {
           .then((copy) => openRequestTab(s, copy))
           .catch(say)
     })
-    this.addAction('terminal', 'Copy as curl', () => {
+    this.addAction('terminal', t('screens.request.copyCurl'), () => {
       const s = this.current.value
       if (s) void copyCurl(RequestsService.instance().model(s), s.id).catch(say)
     })
@@ -325,14 +325,14 @@ export class RequestTab extends ItemView {
     if (s && !s.id.startsWith('file:')) {
       menu.addItem((i) =>
         i
-          .setTitle('Rename')
+          .setTitle(t('screens.request.rename'))
           .setIcon('pencil')
           .setSection('action')
           .onClick(() => void rename(s, s.id).catch(say))
       )
       menu.addItem((i) =>
         i
-          .setTitle('Delete')
+          .setTitle(t('kit.delete'))
           .setIcon('trash-2')
           .setSection('danger')
           .setWarning(true)
@@ -346,7 +346,7 @@ export class RequestTab extends ItemView {
   }
   getDisplayText() {
     const s = this.current.value
-    if (!s) return 'Request'
+    if (!s) return t('streamC.59f03d642b41e22f')
     const name =
       RequestsService.instance().model(s).entry(s.id).doc?.name ??
       s.id
@@ -467,12 +467,12 @@ export class RequestTab extends ItemView {
         setup() {
           return () => {
             const s = current.value
-            if (!s) return h(EmptyState, { text: 'No request' })
+            if (!s) return h(EmptyState, { text: t('screens.request.none') })
             const service = RequestsService.instance()
             const model = service.model(s)
             const entry = model.entry(s.id)
             const doc = entry.doc
-            if (!doc) return h(EmptyState, { text: entry.error ?? 'Reading the request…' })
+            if (!doc) return h(EmptyState, { text: entry.error ?? t('screens.request.reading') })
             const recording = service.recording(s, originOf(addressOf(doc, model.vars(doc)))).value
             const binding = DebuggerService.instance.active.value
             if (binding) void binding.revision.value
@@ -582,7 +582,7 @@ export class RequestTab extends ItemView {
                 void import('@/scripting/runScript').then(({ findScriptByName }) => {
                   const script = findScriptByName(name)
                   if (script) void app().workspace.openLinkText(script.path, '', 'tab')
-                  else new Notice(`There is no script named ${name}`)
+                  else new Notice(t('screens.request.noScript', { name }))
                 })
               },
               onOpenKeys: (): void => {
@@ -648,7 +648,7 @@ export async function importFromClipboard() {
   const service = RequestsService.instance()
   const c = service.context.value
   if (!c) {
-    new Notice('Choose a project in the requests view first')
+    new Notice(t('screens.request.chooseFirst'))
     return
   }
   importing = true
@@ -670,7 +670,7 @@ export async function importFromClipboard() {
       }
     new Notice(importWords(outcome, model.state.environment), 10000)
   } catch (e) {
-    say(e, 'Nothing imported')
+    say(e, t('screens.request.nothingImported'))
   } finally {
     importing = false
     progress.hide()

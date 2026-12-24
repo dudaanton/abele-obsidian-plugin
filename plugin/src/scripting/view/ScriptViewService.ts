@@ -164,7 +164,7 @@ export class ScriptViewService implements ViewHost {
       // again once scripts are turned on.
       const { ai } = AbeleConfig.getInstance()
       if (!ai.enabled || !ai.scriptsEnabled || !ai.scriptsFolder) {
-        leafView.fail('Scripts are turned off in the settings')
+        leafView.fail(t('screens.tabs.scriptsOff'))
         return
       }
       await ScriptService.getInstance().ready
@@ -187,7 +187,7 @@ export class ScriptViewService implements ViewHost {
         source: 'view',
         restore: { leafId: leafView.id, state: saved.state },
       })
-      if (!this.bound.has(leafView.id)) leafView.fail('The script finished without opening a view')
+      if (!this.bound.has(leafView.id)) leafView.fail(t('screens.tabs.noView'))
     } catch (err) {
       leafView.fail(err instanceof Error ? err.message : String(err))
     } finally {

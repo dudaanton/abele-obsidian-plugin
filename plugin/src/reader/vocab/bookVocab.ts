@@ -7,6 +7,7 @@
  * link to this one. Every note's properties are looked at once when the book opens (Obsidian keeps
  * them parsed), then only the note Obsidian says changed.
  */
+import { t } from '@/i18n'
 import { Menu, TFile, type App } from 'obsidian'
 import { openLinkedNote, paneOf } from '../bookLinkedNotes'
 import type { BookReading } from '../BookReading'
@@ -153,7 +154,11 @@ export function openRules(
   if (alongside) {
     menu.addItem((item) =>
       item
-        .setTitle(alongside.kind === 'highlight' ? 'Highlight' : 'Notes linking here')
+        .setTitle(
+          alongside.kind === 'highlight'
+            ? t('screens.book.highlight')
+            : t('screens.book.linkingHere')
+        )
         .setIcon(alongside.kind === 'highlight' ? 'highlighter' : 'link')
         .onClick(() => alongside.open())
     )

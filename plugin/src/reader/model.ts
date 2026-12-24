@@ -2,6 +2,7 @@
  * What a book tab shows around the page — the contents, where the reader is, the note that is
  * open — as one reactive object the tab writes and its Vue side reads.
  */
+import { t } from '@/i18n'
 import type { FoliateTocItem } from '@/vendor/foliate-js/view.js'
 import type { SearchExcerpt } from '@/vendor/foliate-js/search.js'
 import type { Highlight } from './highlights'
@@ -140,7 +141,7 @@ export interface BookModel {
 export const emptyBookModel = (): BookModel => ({
   kind: 'epub',
   status: 'loading',
-  message: 'Opening the book…',
+  message: t('screens.book.opening'),
   title: '',
   key: '',
   toc: [],
@@ -179,7 +180,7 @@ export function tocEntries(items: FoliateTocItem[] | undefined, prefix = ''): To
   return (items ?? []).map((item, i) => {
     const key = prefix ? `${prefix}.${i}` : String(i)
     return {
-      label: (item.label ?? '').trim() || 'Untitled',
+      label: (item.label ?? '').trim() || t('screens.book.untitled'),
       href: item.href ?? '',
       key,
       children: tocEntries(item.subitems, key),

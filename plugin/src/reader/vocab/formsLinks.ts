@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 /**
  * A highlight's forms, in its note, shown as a link: tapped, the book opens with its search on
@@ -105,7 +106,7 @@ function linkEl(
   const href = formsHref(place)
   a.setAttribute('data-href', href)
   a.setAttribute('href', href)
-  a.setAttribute('aria-label', `Find ${place.forms.join(', ')} in the book`)
+  a.setAttribute('aria-label', t('screens.book.findForms', { words: place.forms.join(', ') }))
   a.textContent = text
   return a
 }

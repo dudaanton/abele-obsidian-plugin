@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   BasesView,
   Keymap,
@@ -99,36 +100,56 @@ export function calendarViewOptions(): BasesAllOptions[] {
     {
       key: CALENDAR_OPTION.mode,
       type: 'dropdown' as const,
-      displayName: 'Layout',
+      displayName: t('screens.bases.layout'),
       default: 'month',
-      options: { month: 'Month', week: 'Week', year: 'Year', life: 'Life in weeks' },
+      options: {
+        month: t('area.month'),
+        week: t('area.week'),
+        year: t('area.year'),
+        life: t('screens.bases.life'),
+      },
     },
-    property(CALENDAR_OPTION.date, 'Date', CALENDAR_DEFAULTS.date, 'The day a note is on'),
-    property(CALENDAR_OPTION.time, 'Time', CALENDAR_DEFAULTS.time, 'Optional — its time'),
-    property(CALENDAR_OPTION.end, 'End date', CALENDAR_DEFAULTS.end, 'Optional — the last day'),
+    property(
+      CALENDAR_OPTION.date,
+      t('screens.bases.date'),
+      CALENDAR_DEFAULTS.date,
+      t('screens.bases.dateHint')
+    ),
+    property(
+      CALENDAR_OPTION.time,
+      t('screens.bases.time'),
+      CALENDAR_DEFAULTS.time,
+      t('screens.bases.timeHint')
+    ),
+    property(
+      CALENDAR_OPTION.end,
+      t('screens.bases.end'),
+      CALENDAR_DEFAULTS.end,
+      t('screens.bases.endHint')
+    ),
     property(
       CALENDAR_OPTION.endTime,
-      'End time',
+      t('screens.bases.endTime'),
       CALENDAR_DEFAULTS.endTime,
-      'Optional — when it ends'
+      t('screens.bases.endTimeHint')
     ),
     {
       key: CALENDAR_OPTION.doneLast,
       type: 'toggle' as const,
-      displayName: 'Done tasks last',
+      displayName: t('screens.bases.doneLast'),
       default: true,
     },
     {
       key: CALENDAR_OPTION.events,
       type: 'toggle' as const,
-      displayName: 'Show calendar events',
+      displayName: t('screens.bases.events'),
       default: false,
     },
     {
       key: CALENDAR_OPTION.lifeYears,
       type: 'text' as const,
-      displayName: 'Life expectancy',
-      placeholder: 'Years — empty uses the plugin settings',
+      displayName: t('screens.bases.lifeYears'),
+      placeholder: t('screens.bases.lifeYearsHint'),
     },
   ]
 }
@@ -237,7 +258,10 @@ export class CalendarView extends BasesView {
       grouped.forEach((group, i) => {
         const color = GROUP_COLORS[i % GROUP_COLORS.length]
         const key = group.key
-        const label = key == null || key instanceof NullValue ? 'None' : key.toString() || 'None'
+        const label =
+          key == null || key instanceof NullValue
+            ? t('screens.bases.none')
+            : key.toString() || t('screens.bases.none')
         groups.push({ label, color })
         for (const entry of group.entries) colorOf.set(entry, color)
       })

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   BasesView,
   Keymap,
@@ -96,22 +97,26 @@ export function timelineViewOptions(): BasesAllOptions[] {
     placeholder,
   })
   return [
-    property(TIMELINE_OPTION.start, 'Start', 'Guessed: start, born, date, year…'),
-    property(TIMELINE_OPTION.end, 'End', 'Guessed: end, died…'),
-    property(TIMELINE_OPTION.period, 'Period', 'A whole span in one field — guessed: period'),
-    property(TIMELINE_OPTION.kind, 'Kind', 'Optional — person, event, period or era'),
-    property(TIMELINE_OPTION.cover, 'Picture', 'Guessed: cover'),
-    property(TIMELINE_OPTION.weight, 'Importance', 'Optional — who is labelled first'),
+    property(TIMELINE_OPTION.start, t('screens.bases.start'), t('screens.bases.startHint')),
+    property(TIMELINE_OPTION.end, t('screens.bases.finish'), t('screens.bases.finishHint')),
+    property(TIMELINE_OPTION.period, t('screens.bases.period'), t('screens.bases.periodHint')),
+    property(TIMELINE_OPTION.kind, t('screens.bases.kind'), t('screens.bases.kindHint')),
+    property(TIMELINE_OPTION.cover, t('screens.bases.picture'), t('screens.bases.pictureHint')),
+    property(
+      TIMELINE_OPTION.weight,
+      t('screens.bases.importance'),
+      t('screens.bases.importanceHint')
+    ),
     {
       key: TIMELINE_OPTION.eras,
       type: 'text' as const,
-      displayName: 'Eras group',
-      placeholder: 'The group drawn behind as eras — guessed: era, эпоха',
+      displayName: t('screens.bases.eras'),
+      placeholder: t('screens.bases.erasHint'),
     },
     {
       key: TIMELINE_OPTION.approx,
       type: 'slider' as const,
-      displayName: 'Years in "about"',
+      displayName: t('screens.bases.about'),
       default: DEFAULT_ABOUT_YEARS,
       min: 1,
       max: 50,
@@ -253,7 +258,9 @@ export class TimelineView extends BasesView {
     const lanes: TimelineLane[] = []
     const placeOf = new Map<BasesEntry, { lane: number; color: KitColor | null; era: boolean }>()
     const labelOf = (key: { toString(): string } | null | undefined) =>
-      key == null || key instanceof NullValue ? 'None' : key.toString() || 'None'
+      key == null || key instanceof NullValue
+        ? t('screens.bases.none')
+        : key.toString() || t('screens.bases.none')
     const places = placeGroups(
       grouped.map((g) => labelOf(g.key)),
       eraName

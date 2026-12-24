@@ -16,6 +16,7 @@
  * them, how long it lasted, and how old the person was at the year under the pointer — or, with
  * someone picked, how old they were when this happened.
  */
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { formatYear, type HistLang } from '@/bases/historyDates'
 import { ageAt, isPoint, lifeOf, type TimelineItem } from '@/bases/timelineLayout'
@@ -31,7 +32,6 @@ const props = defineProps<{
 }>()
 
 const card = ref<HTMLElement>()
-const years = (n: number) => (n === 1 ? '1 year' : `${n} years`)
 
 const written = computed(() => {
   const { start, end } = props.item
@@ -42,10 +42,16 @@ const length = computed(() => {
   const item = props.item
   if (isPoint(item) || item.ending === 'none') return ''
   const life = lifeOf(item)
-  if (!life) return 'End unknown'
-  const n = Math.floor(life[1] - life[0] + 1e-9)
-  const about = item.start.fuzzy || item.end?.fuzzy ? 'about ' : ''
-  return item.kind === 'person' ? `Lived ${about}${years(n)}` : `Lasted ${about}${years(n)}`
+  if (!life) return t('screens.timeline.endUnknown')
+  const count = Math.floor(life[1] - life[0] + 1e-9)
+  const about = item.start.fuzzy || item.end?.fuzzy
+  if (item.kind === 'person')
+    return about
+      ? t('screens.timeline.livedAbout', { count })
+      : t('screens.timeline.lived', { count })
+  return about
+    ? t('screens.timeline.lastedAbout', { count })
+    : t('screens.timeline.lasted', { count })
 })
 
 const then = computed(() => {
@@ -53,11 +59,13 @@ const then = computed(() => {
   const picked = props.selected
   if (picked && picked !== item && isPoint(item)) {
     const age = ageAt(picked, item.start.at)
-    return age === null ? '' : `${picked.title} was ${age}`
+    return age === null ? '' : t('screens.timeline.ageThen', { name: picked.title, age })
   }
   if (item.kind !== 'person') return ''
   const age = ageAt(item, props.t)
-  return age === null ? '' : `Aged ${age} in ${formatYear(props.t, props.lang)}`
+  return age === null
+    ? ''
+    : t('screens.timeline.aged', { age, year: formatYear(props.t, props.lang) })
 })
 
 /** Beside the pointer, turned to the other side near the window's edges. */

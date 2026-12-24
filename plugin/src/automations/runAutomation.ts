@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Notice } from 'obsidian'
 import dayjs from 'dayjs'
 import { ScriptService } from '@/scripting/ScriptService'
@@ -51,7 +52,10 @@ function tell(rule: AutomationRule, message: string): void {
   const now = Date.now()
   if (now - (lastNotice.get(rule.id) ?? 0) < NOTICE_EVERY_MS) return
   lastNotice.set(rule.id, now)
-  new Notice(`Automation "${rule.name || rule.scriptName}" failed: ${message}`, 8000)
+  new Notice(
+    t('screens.automation.failed', { name: rule.name || rule.scriptName, reason: message }),
+    8000
+  )
 }
 
 export async function runAutomation(

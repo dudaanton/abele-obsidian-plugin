@@ -326,7 +326,7 @@ export class DeckView extends EditableFileView {
       }
       const audience = popout.view
       if (!(audience instanceof DeckView) || !audience.viewer)
-        throw new Error('Audience view could not be opened')
+        throw new Error(t('screens.tabs.audienceFailed'))
       this.audience = audience
       audience.show = show
       audience.viewer.follow(show)

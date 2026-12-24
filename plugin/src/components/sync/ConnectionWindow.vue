@@ -275,7 +275,7 @@ async function act(action: () => Promise<void>): Promise<void> {
   try {
     await action()
   } catch {
-    trustError.value = 'The action could not finish. Try again when the server is available.'
+    trustError.value = t('screens.tabs.actionFailed')
   }
 }
 
@@ -357,8 +357,8 @@ const line = computed(() =>
       ? setLine(
           setItems.value,
           setItems.value.every((item) => item.state.kind === 'detached')
-            ? 'No longer shared · your copy stays'
-            : 'Synced'
+            ? t('screens.share.detached')
+            : t('screens.share.synced')
         )
       : row.value
         ? connectionLine(row.value, activity.value, settingsSyncText, settingsSyncWhen)

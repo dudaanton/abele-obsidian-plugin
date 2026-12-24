@@ -13,6 +13,7 @@
  * from it and written to it (`entryComment.ts`). Highlights written before the choice changed stay where they
  * are: the book still shows them, and they are changed and removed there.
  */
+import { t } from '@/i18n'
 import { Notice, TFile, normalizePath, type App } from 'obsidian'
 import { compare } from '@/vendor/foliate-js/epubcfi.js'
 import { linkToPlace } from './bookLinks'
@@ -271,9 +272,7 @@ async function templateOf(
   const file = app.vault.getAbstractFileByPath(normalizePath(path))
   if (!(file instanceof TFile)) {
     if (!quiet)
-      new Notice(
-        `The highlights template ${path} is not there: the highlight is written without it.`
-      )
+      new Notice(t('screens.book.noTemplate', { path }))
     return null
   }
   return parseNoteTemplate(await app.vault.cachedRead(file))

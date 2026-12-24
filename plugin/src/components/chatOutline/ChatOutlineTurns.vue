@@ -40,7 +40,7 @@
                 tip(
                   el,
                   forkAt(i)
-                    ? `One of ${forkAt(i)!.choices.length} ways the chat went from here`
+                    ? t('screens.outlineFork.ways', { count: forkAt(i)!.choices.length })
                     : ''
                 )
             "
@@ -127,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { isHtmlElement } from '@/helpers/viewDocument'
 // The questions of one stretch of a chat, by day, each with what followed it folded under it.
 // Used for the conversation as it is now and again, inside a branch row, for another branch.

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { nanoid } from 'nanoid'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import type { AiSecret } from '@/ai/types'
@@ -24,26 +25,23 @@ import {
 } from './keyTransport'
 
 const CONSENT_ERRORS = {
-  address: 'Enter an HTTP(S) address without URL credentials.',
-  publicHttp: 'Public HTTP cannot receive keys. Use HTTPS.',
-  key: 'Choose a saved key available on this device.',
-  name: 'Enter a name and value for the new key.',
-  collision:
-    'A key already has that name. Choose another name; existing keys are never overwritten.',
-  changed: 'The selected key changed. Choose it again.',
-  unreadable:
-    'Could not save key permission. Settings cannot be read; restore the settings file and reload before saving permissions.',
-  persistence:
-    'Could not save key permission. No new permission was confirmed; check storage and retry.',
-}
+  address: 'screens.savedKey.address',
+  publicHttp: 'screens.savedKey.publicHttp',
+  key: 'screens.savedKey.chooseKey',
+  nameValue: 'screens.savedKey.nameValue',
+  collision: 'screens.savedKey.collision',
+  changed: 'screens.savedKey.changed',
+  unreadable: 'screens.savedKey.unreadable',
+  persistence: 'screens.savedKey.persistence',
+} as const
 class ConsentError extends Error {
   constructor(code: keyof typeof CONSENT_ERRORS) {
-    super(CONSENT_ERRORS[code])
+    super(t(CONSENT_ERRORS[code]))
   }
 }
 /** Only controlled validation messages may reach the dialog; native storage errors can contain keys. */
 export function keyConsentError(error: unknown): string {
-  return error instanceof ConsentError ? error.message : CONSENT_ERRORS.persistence
+  return error instanceof ConsentError ? error.message : t(CONSENT_ERRORS.persistence)
 }
 
 export interface KeyRecipientConsent {
@@ -264,7 +262,7 @@ export function removeKeyRecipient(
       (s) => s.keyId === keyId && s.allowedOrigins?.includes(origin)
     )
     if (!owned.length) throw new ConsentError('key')
-    const destination = { keyId, name: owned[0].name || 'Saved key', origin }
+    const destination = { keyId, name: owned[0].name || t('screens.savedKey.saved'), origin }
     const accepted = destinationAccepted(destination)
     const changed = new Map(
       owned.map((s) => [s, { ...s, allowedOrigins: s.allowedOrigins!.filter((o) => o !== origin) }])
@@ -315,7 +313,7 @@ async function persistConsent(request: KeyRecipientConsent, signal?: AbortSignal
   if (request.keyId && !selected) throw new ConsentError('key')
   const previous = selected ? config.ai.secrets.find((s) => s.keyId === selected.id) : undefined
   const name = request.newKey?.name.trim() || previous?.name || selected?.name || ''
-  if (!name || (request.newKey && !request.newKey.value)) throw new ConsentError('name')
+  if (!name || (request.newKey && !request.newKey.value)) throw new ConsentError('nameValue')
   if (!previous && config.ai.secrets.some((s) => s.name === name))
     throw new ConsentError('collision')
   let keyId = selected?.id ?? ''

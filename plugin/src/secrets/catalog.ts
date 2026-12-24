@@ -9,6 +9,9 @@
  * Only the settings screen uses this. Nothing an agent runs may import it (a test holds that
  * line): the list is a map of every key there is, and a value is one tap away from it.
  */
+import { t } from '@/i18n'
+import { settingsLabel } from '@/i18n/settingsLabels'
+import type { MessageKey } from '@/i18n/types'
 import type { AbeleSettings } from '@/services/AbeleConfig'
 import type { AiSettings } from '@/ai/types'
 import { DEFAULT_TRANSCRIPTION } from '@/ai/transcription'
@@ -59,17 +62,16 @@ export interface StoreView {
 }
 
 /** What a use of a key is called, by the section that declares it. */
-const KINDS: Partial<Record<SectionId, string>> = {
-  'ai-providers': 'AI provider',
-  'ai-image-providers': 'Image provider',
-  'ai-secrets': 'Stored key',
-  'ai-general': 'Web search',
-  'ai-voice': 'Voice input',
-  'ai-mcp-servers': 'MCP server',
-  finance: 'Finance',
-  github: 'GitHub',
-  'github-connections': 'GitHub connection',
-  calendars: 'Calendar',
+const KINDS: Partial<Record<SectionId, MessageKey>> = {
+  'ai-providers': 'screens.savedKey.provider',
+  'ai-image-providers': 'screens.savedKey.image',
+  'ai-secrets': 'screens.savedKey.stored',
+  'ai-general': 'screens.savedKey.search',
+  'ai-voice': 'screens.savedKey.voice',
+  'ai-mcp-servers': 'screens.savedKey.mcp',
+  finance: 'screens.savedKey.finance',
+  'github-connections': 'screens.savedKey.githubConnection',
+  calendars: 'screens.savedKey.calendar',
 }
 
 /**
@@ -78,10 +80,20 @@ const KINDS: Partial<Record<SectionId, string>> = {
  */
 const BLOCK_NAMES: Partial<Record<SectionId, string>> = {
   'ai-general': 'Brave Search',
-  'ai-voice': 'Voice input',
   finance: 'Firefly III',
   github: 'GitHub',
 }
+
+/** The section's kind in the interface language; GitHub is a service name in all of them. */
+function kindName(section: SectionId): string {
+  if (section === 'github') return 'GitHub'
+  const key = KINDS[section]
+  return key ? (t as (key: MessageKey) => string)(key) : settingsLabel(sectionLabel(section))
+}
+const blockName = (section: SectionId, label: string): string =>
+  section === 'ai-voice'
+    ? t('screens.savedKey.voice')
+    : BLOCK_NAMES[section] || settingsLabel(label)
 
 interface Use {
   kind: string
@@ -108,7 +120,10 @@ function usesOf(settings: AbeleSettings): Map<string, Use[]> {
     if (isDeviceOnly(entry.section)) continue
     for (const id of entry.secretIds ?? []) {
       if (entry.section === 'calendars') {
-        add(id, { kind: 'Calendar', name: calendarNames.get(id) ?? 'Calendar' })
+        add(id, {
+          kind: t('screens.savedKey.calendar'),
+          name: calendarNames.get(id) ?? t('screens.savedKey.calendar'),
+        })
         continue
       }
       // The notifications panel's own token travels in the GitHub block, beside the main one.
@@ -116,13 +131,13 @@ function usesOf(settings: AbeleSettings): Map<string, Use[]> {
         entry.section === 'github' &&
         id === (settings.github?.notifications?.boundKeyId ?? settings.github?.notifications?.keyId)
       ) {
-        add(id, { kind: 'GitHub', name: 'GitHub notifications' })
+        add(id, { kind: 'GitHub', name: t('screens.savedKey.githubNotifications') })
         continue
       }
       const block = entry.id === entry.section
       add(id, {
-        kind: KINDS[entry.section] ?? sectionLabel(entry.section),
-        name: (block && BLOCK_NAMES[entry.section]) || entry.label,
+        kind: kindName(entry.section),
+        name: block ? blockName(entry.section, entry.label) : entry.label,
       })
     }
   }
@@ -131,8 +146,8 @@ function usesOf(settings: AbeleSettings): Map<string, Use[]> {
   // touched, and untouched settings are no entry at all — the same as the store's own list.
   const ai = (settings.ai ?? {}) as Partial<AiSettings>
   add(ai.voice?.apiKeyId || DEFAULT_TRANSCRIPTION.apiKeyId, {
-    kind: 'Voice input',
-    name: 'Voice input',
+    kind: t('screens.savedKey.voice'),
+    name: t('screens.savedKey.voice'),
   })
 
   // The agents that talk through a provider use its key too: named, so a key is recognised
@@ -142,7 +157,7 @@ function usesOf(settings: AbeleSettings): Map<string, Use[]> {
     const through = [agent.providerId, agent.fallbackProviderId, agent.auxiliaryProviderId]
     for (const providerId of new Set(through)) {
       const keyId = providerId ? providers.get(providerId)?.apiKeyId : undefined
-      if (keyId) add(keyId, { kind: 'Agent', name: agent.name || agent.id })
+      if (keyId) add(keyId, { kind: t('screens.savedKey.agent'), name: agent.name || agent.id })
     }
   }
 

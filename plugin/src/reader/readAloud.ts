@@ -223,7 +223,7 @@ export class ReadAloud {
 
   toggle(from?: Range | null): void {
     if (!this.narrator) {
-      new Notice('Reading aloud is not available on this device.')
+      new Notice(t('screens.book.noSpeech'))
       return
     }
     if (from) void this.narrator.play(from)

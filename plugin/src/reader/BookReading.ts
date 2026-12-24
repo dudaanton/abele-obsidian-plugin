@@ -3,6 +3,7 @@
  * them, linking to a place, going to a place a link names, and searching. One per open book; the
  * tab makes it once the book is showing and drops it when the book closes.
  */
+import { t } from '@/i18n'
 import { MarkdownView, Notice, TFile, type App, type PaneType } from 'obsidian'
 import { flashLines } from '@/lineLinks/open'
 import { openNoteInTab } from '@/helpers/openLeaves'
@@ -199,9 +200,15 @@ export class BookReading {
         if (result.applied.some((cfi) => cfi === this.model.wording?.cfi)) this.model.wording = null
         await this.loadHighlights()
       }
-      new Notice(`Repaired ${result.applied.length} link(s); skipped ${result.skipped.length}; errors ${result.failed.length}.`)
+      new Notice(
+        t('screens.book.repaired', {
+          done: result.applied.length,
+          skipped: result.skipped.length,
+          failed: result.failed.length,
+        })
+      )
     } catch (e) {
-      if (!this.disposed) new Notice(`Highlight links could not be repaired: ${(e as Error).message}`)
+      if (!this.disposed) new Notice(t('screens.book.repairFailed', { reason: (e as Error).message }))
     } finally {
       this.repairing = false
     }
@@ -267,7 +274,7 @@ export class BookReading {
       await this.loadHighlights()
       if (this.model.active?.cfi === h.cfi) this.model.active = { ...h }
     } catch (e) {
-      new Notice(`The highlight could not be saved: ${(e as Error).message}`)
+      new Notice(t('screens.book.highlightFailed', { reason: (e as Error).message }))
     }
   }
 
@@ -409,19 +416,19 @@ export class BookReading {
 
   async copyLink(target?: { cfi: string; label: string }): Promise<void> {
     await navigator.clipboard.writeText(this.linkTo(target))
-    new Notice('Link copied')
+    new Notice(t('screens.panels.linkCopied'))
   }
 
   /** The words with a link to them, written into the note the person was last in. */
   quoteIntoNote(target: { cfi: string; label: string; text: string }): boolean {
     const view = recentNoteView(this.app)
     if (!view) {
-      new Notice('Open a note to put the quote in')
+      new Notice(t('screens.book.openNote'))
       return false
     }
     const end = insertOnOwnLine(view.editor, quoteWithLink(target.text, this.linkTo(target)))
     view.editor.setCursor(end)
-    new Notice(`Quote added to ${view.file?.basename ?? 'the note'}`)
+    new Notice(t('screens.book.quoteAdded', { name: view.file?.basename ?? t('screens.book.theNote') }))
     return true
   }
 
@@ -480,7 +487,7 @@ export class BookReading {
     if (!h.discussion) return false
     const { openDiscussion } = await import('./bookDiscussions')
     const opened = await openDiscussion(h.discussion)
-    if (!opened) new Notice('The chat of this discussion is gone. Ask here to start a new one.')
+    if (!opened) new Notice(t('screens.book.discussionGone'))
     return opened
   }
 
@@ -593,7 +600,7 @@ export class BookReading {
               this.model.search.progress = (n + page.progress) / queries.length
             else
               publish({
-                label: `Page ${page.index + 1}`,
+                label: t('screens.book.page', { number: page.index + 1 }),
                 hits: page.items.map((item) => ({
                   cfi: this.engine.getCFI(page.index),
                   index: page.index,
@@ -624,7 +631,7 @@ export class BookReading {
           if (typeof r.progress === 'number') this.model.search.progress = r.progress
           if (r.subitems)
             publish({
-              label: r.label?.trim() || 'Untitled',
+              label: r.label?.trim() || t('screens.book.untitled'),
               hits: r.subitems.map((s) => ({ cfi: s.cfi, excerpt: s.excerpt })),
             })
         }

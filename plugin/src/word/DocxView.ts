@@ -225,11 +225,11 @@ export class DocxView extends FileView {
     const file = this.file
     const run = this.pending.then(async () => {
       if (token !== this.token || !file || this.file !== file || !this.document)
-        throw new Error('Document is no longer open')
-      if (Platform.isMobile) throw new Error('Hand editing is desktop-only for Word documents')
+        throw new Error(t('screens.tabs.docGone'))
+      if (Platform.isMobile) throw new Error(t('screens.tabs.docDesktop'))
       if (this.state.save.state === 'failed') throw new Error(this.state.save.reason)
       const paragraph = this.place(edit.paragraph, since)
-      if (paragraph === null) throw new Error('Another edit changed this paragraph first')
+      if (paragraph === null) throw new Error(t('screens.tabs.docRace'))
       edit = { ...edit, paragraph }
       const doc = this.document
       this.state.save = { state: 'saving' }
@@ -238,8 +238,7 @@ export class DocxView extends FileView {
         const updated = await applyWordEdit(doc, edit, vaultWordResources(this.app))
         const next = await loadWordBytes(updated)
         const model = await wordPageModel(next)
-        if (token !== this.token || this.file !== file)
-          throw new Error('Document is no longer open')
+        if (token !== this.token || this.file !== file) throw new Error(t('screens.tabs.docGone'))
         await writeWordChange(this.app, file, doc.original, updated, signal)
         if (token !== this.token) return
         const moved = movedByEdit(doc.paragraphs, next.paragraphs, edit)
@@ -374,7 +373,7 @@ export class DocxView extends FileView {
           (change) => {
             if (token === this.token) return this.enqueue(change, since)
             // The document was read anew, or another took its place: the number means nothing.
-            const reason = 'Document changed while the picture was chosen. Choose it again.'
+            const reason = t('screens.tabs.pictureStale')
             new Notice(t('streamC.7e1efe342c6d71de', { v1: reason }))
           },
           (error: Error) => {

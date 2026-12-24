@@ -4,6 +4,7 @@
  * One place for every screen that copies a key — the list of all keys and each field a key is
  * entered in — so they all clear the clipboard the same way and say so in the same words.
  */
+import { t } from '@/i18n'
 import { Notice } from 'obsidian'
 import { copySecret, platformClipboard } from './clipboard'
 
@@ -13,12 +14,12 @@ export async function copyKey(text: string, what: string, win: Window): Promise<
     const { clears } = await copySecret(text, platformClipboard(win))
     new Notice(
       clears
-        ? `${what} copied. It is cleared from the clipboard in a minute.`
-        : `${what} copied. It stays on the clipboard until something else is copied.`
+        ? t('screens.savedKey.copiedClears', { what })
+        : t('screens.savedKey.copiedStays', { what })
     )
   } catch (e) {
     // The failure, never the text that was being copied.
     console.error('[Abele] a key could not be copied', (e as Error)?.message)
-    new Notice('The clipboard refused it: nothing was copied.')
+    new Notice(t('screens.savedKey.refused'))
   }
 }

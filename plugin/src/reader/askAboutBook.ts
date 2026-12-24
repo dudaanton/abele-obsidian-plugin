@@ -4,6 +4,7 @@
  * let read this one book when its scope would not already — the same grant "Chat about this"
  * gives a note — so the book tools can read around the words.
  */
+import { t } from '@/i18n'
 import { Notice, type TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { grantNote } from '@/commands/chatAboutNote'
@@ -36,7 +37,11 @@ export async function askAboutBook(book: TFile, link: string, text?: string): Pr
     return true
   } catch (e) {
     console.error('[Abele] Asking about a book failed:', e)
-    new Notice(`Could not open a chat: ${e instanceof Error ? e.message : String(e)}`)
+    new Notice(
+      t('screens.noteActions.openChatFailed', {
+        reason: e instanceof Error ? e.message : String(e),
+      })
+    )
     return false
   }
 }

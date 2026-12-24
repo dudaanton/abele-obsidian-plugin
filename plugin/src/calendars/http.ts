@@ -3,6 +3,7 @@
  * front of and which works the same on a phone. Behind a function of its own so tests can send
  * the same requests to a server they start themselves.
  */
+import { t } from '@/i18n'
 import { requestText, headerValue } from '@/helpers/http'
 import { SERVICE_REQUEST } from '@/secrets/destinations'
 
@@ -41,14 +42,14 @@ export function basicAuth(username: string, password: string): string {
 export function statusMessage(status: number, what: 'link' | 'server'): string {
   if (status === 401 || status === 403) {
     return what === 'link'
-      ? `The calendar refused the link (${status}). It may have been reset; copy it again.`
-      : `The server did not accept the username and password (${status}). For iCloud, use an app-specific password.`
+      ? t('screens.calendarFeed.linkRefused', { status })
+      : t('screens.calendarFeed.loginRefused', { status })
   }
   if (status === 404 || status === 410) {
     return what === 'link'
-      ? `There is no calendar at this link any more (${status}).`
-      : `The server has no calendar at this address (${status}).`
+      ? t('screens.calendarFeed.linkGone', { status })
+      : t('screens.calendarFeed.serverNone', { status })
   }
-  if (status >= 500) return `The calendar's server failed (${status}); it is tried again later.`
-  return `The calendar answered ${status}.`
+  if (status >= 500) return t('screens.calendarFeed.serverFailed', { status })
+  return t('screens.calendarFeed.answered', { status })
 }

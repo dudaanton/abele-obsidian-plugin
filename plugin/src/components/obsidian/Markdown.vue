@@ -8,6 +8,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { nodeMarkdownClick, nodeMarkdownPolicy } from '@/node/markdown'
 import { prepareNodeCodeLinks } from '@/node/markdown'
@@ -229,7 +230,7 @@ const renderContent = async () => {
     ...fresh.slice(same).map((node, i) => ({ node, sig: sigs[same + i] ?? null, owner: own })),
   ]
   if (pending) {
-    const placeholder = createDiv({ cls: 'abele-md-pending', text: PENDING_LABEL[pending] })
+    const placeholder = createDiv({ cls: 'abele-md-pending', text: t(PENDING_LABEL[pending]) })
     nextParts.push({ node: placeholder, sig: null, owner: own })
   }
 

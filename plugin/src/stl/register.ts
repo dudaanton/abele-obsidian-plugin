@@ -125,7 +125,7 @@ export class StlFileView extends FileView {
     return STL_VIEW_TYPE
   }
   getDisplayText(): string {
-    return this.file?.name ?? '3D model'
+    return this.file?.name ?? t('screens.tabs.model')
   }
   getIcon(): string {
     return 'box'

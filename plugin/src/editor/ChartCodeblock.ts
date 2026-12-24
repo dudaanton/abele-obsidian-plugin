@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { MarkdownPostProcessorContext, MarkdownRenderChild, parseYaml } from 'obsidian'
 import ChartBlock from '@/components/ChartBlock.vue'
 import { mountKit } from '@/components/obsidian/mount'
@@ -33,10 +34,10 @@ function mountChart(
 ): void {
   if (isPrintMode(el)) {
     try {
-      if (props.error || !props.config) el.textContent = props.error ?? 'No series defined'
+      if (props.error || !props.config) el.textContent = props.error ?? t('screens.chart.noSeries')
       else printChart(el, buildEchartsOption(props.config), props.config.height || 300)
     } catch (error) {
-      el.textContent = `Chart error: ${String(error)}`
+      el.textContent = t('screens.chart.error', { error: String(error) })
     }
     return
   }
@@ -70,11 +71,11 @@ export function registerChartCodeblock(
       )
       config = parseYaml(safeSource) as ChartConfig
     } catch (e) {
-      return mountChart(el, ctx, { error: `YAML parse error: ${e}` })
+      return mountChart(el, ctx, { error: t('screens.chart.yaml', { error: String(e) }) })
     }
 
     if (!config || !config.series?.length)
-      return mountChart(el, ctx, { error: 'No series defined' })
+      return mountChart(el, ctx, { error: t('screens.chart.noSeries') })
     mountChart(el, ctx, { config })
   })
 }

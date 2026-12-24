@@ -16,7 +16,7 @@ import { serverAddress } from './projectContext'
 
 export const REQUEST_TAB_VIEW = 'abele-request'
 
-export const say = (e: unknown, fallback = 'The node did not answer') => {
+export const say = (e: unknown, fallback = t('screens.request.noAnswer')) => {
   console.debug('[requests] Action failed', e)
   new Notice(e instanceof Error ? e.message : fallback)
 }
@@ -48,22 +48,22 @@ export async function openRequestTab(context: RequestsContext, id: string) {
 
 export function sendFromView(context: RequestsContext, id: string) {
   const model = RequestsService.instance().model(context)
-  void model.send(id, { interactive: true }).catch((e) => say(e, 'Not sent'))
+  void model.send(id, { interactive: true }).catch((e) => say(e, t('screens.request.notSent')))
 }
 
 export async function copyCurl(model: RequestsModel, id: string) {
   const out = await model.prepared(id)
   await navigator.clipboard.writeText(toCurl(out))
-  new Notice('Copied as curl, keys by name')
+  new Notice(t('screens.request.copied'))
 }
 
 export async function rename(context: RequestsContext, id: string) {
   const model = RequestsService.instance().model(context)
   const doc = model.entry(id).doc ?? (await model.rpc.get(model.projectId, id))
   const name = await promptDialog({
-    title: 'Rename request',
+    title: t('screens.request.renameTitle'),
     value: doc.name,
-    submitText: 'Rename',
+    submitText: t('screens.request.rename'),
   })
   if (!name || name === doc.name) return
   const to = await model.rename(id, name)
@@ -79,9 +79,9 @@ export async function remove(context: RequestsContext, id: string) {
   const name =
     model.state.collections.flatMap((c) => c.requests).find((r) => r.id === id)?.name ?? id
   const ok = await confirmDialog({
-    title: 'Delete request',
-    message: `${name} goes, its file and its history of sends with it.`,
-    confirmText: 'Delete',
+    title: t('screens.request.deleteTitle'),
+    message: t('screens.request.deleteText', { name }),
+    confirmText: t('kit.delete'),
   })
   if (!ok) return
   await model.remove(id)
@@ -96,7 +96,7 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
   const menu = new Menu()
   menu.addItem((i) =>
     i
-      .setTitle('Send')
+      .setTitle(t('screens.request.send'))
       .setIcon('send-horizontal')
       .onClick(() => {
         void openRequestTab(context, id).then(() => sendFromView(context, id))
@@ -104,7 +104,7 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
   )
   menu.addItem((i) =>
     i
-      .setTitle(model.files?.get(id) ? t('requests.file.saveCopy') : 'Duplicate')
+      .setTitle(model.files?.get(id) ? t('requests.file.saveCopy') : t('screens.request.duplicate'))
       .setIcon('copy-plus')
       .onClick(() => {
         void model
@@ -116,13 +116,13 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
   if (!model.files?.get(id))
     menu.addItem((i) =>
       i
-        .setTitle('Rename')
+        .setTitle(t('screens.request.rename'))
         .setIcon('pencil')
         .onClick(() => void rename(context, id).catch(say))
     )
   menu.addItem((i) =>
     i
-      .setTitle('Copy as curl')
+      .setTitle(t('screens.request.copyCurl'))
       .setIcon('terminal')
       .onClick(() => void copyCurl(model, id).catch(say))
   )
@@ -130,7 +130,7 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
     menu.addSeparator()
     menu.addItem((i) =>
       i
-        .setTitle('Delete')
+        .setTitle(t('kit.delete'))
         .setIcon('trash-2')
         .setWarning(true)
         .onClick(() => void remove(context, id).catch(say))
@@ -228,20 +228,20 @@ export function environmentMenu(model: RequestsModel, event: MouseEvent) {
   if (model.state.environments.length) menu.addSeparator()
   menu.addItem((i) =>
     i
-      .setTitle('Edit environment')
+      .setTitle(t('screens.request.editEnv'))
       .setIcon('pencil')
       .setDisabled(!model.state.env)
       .onClick(() => editEnvironment(model))
   )
   menu.addItem((i) =>
     i
-      .setTitle('New environment')
+      .setTitle(t('screens.request.newEnv'))
       .setIcon('plus')
       .onClick(() => {
         void promptDialog({
-          title: 'New environment',
+          title: t('screens.request.newEnv'),
           placeholder: 'local',
-          submitText: 'Create',
+          submitText: t('kit.create'),
         })
           .then((name) => (name ? model.createEnvironment(name) : undefined))
           .catch(say)
@@ -255,7 +255,7 @@ export async function projectMenu(event: MouseEvent) {
   const menu = new Menu()
   const contexts = await service.contexts().catch((): RequestsContext[] => [])
   if (!contexts.length)
-    menu.addItem((i) => i.setTitle('No connected node keeps saved requests').setDisabled(true))
+    menu.addItem((i) => i.setTitle(t('screens.request.noNode')).setDisabled(true))
   for (const c of contexts)
     menu.addItem((i) =>
       i
@@ -273,9 +273,9 @@ export async function projectMenu(event: MouseEvent) {
 export async function newRequest(context: RequestsContext) {
   const model = RequestsService.instance().model(context)
   const name = await promptDialog({
-    title: 'New request',
-    placeholder: 'Create order',
-    submitText: 'Create',
+    title: t('screens.request.newTitle'),
+    placeholder: t('screens.request.newPlaceholder'),
+    submitText: t('kit.create'),
   })
   if (!name) return
   await model.loadSaved()
@@ -285,16 +285,16 @@ export async function newRequest(context: RequestsContext) {
       binding?.registrationId === context.registrationId &&
       binding.controller.snapshot?.target.project_id === context.projectId
     const base = await promptDialog({
-      title: 'Server address',
+      title: t('screens.request.server'),
       value:
         (sameProject && serverAddress(binding.controller.session.output)) ||
         'http://localhost:3000',
       placeholder: 'http://localhost:3000',
-      submitText: 'Create environment',
+      submitText: t('screens.request.createEnv'),
     })
     if (!base) return
     const url = new URL(base)
-    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Enter an HTTP server address')
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error(t('screens.request.httpOnly'))
     if (model.state.env) {
       await model.saveEnvironment({
         ...model.state.env,
@@ -321,9 +321,9 @@ export async function newRequest(context: RequestsContext) {
 
 export async function newCollection(context: RequestsContext) {
   const name = await promptDialog({
-    title: 'New collection',
-    placeholder: 'Orders',
-    submitText: 'Create',
+    title: t('screens.request.newCollection'),
+    placeholder: t('screens.request.collectionPlaceholder'),
+    submitText: t('kit.create'),
   })
   if (name) await RequestsService.instance().model(context).createCollection(name)
 }

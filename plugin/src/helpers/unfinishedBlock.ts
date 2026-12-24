@@ -78,10 +78,10 @@ export function holdBackUnfinished(text: string): HeldBack {
 }
 
 /** What the placeholder says while the block is written. */
-export const PENDING_LABEL: Record<UnfinishedKind, string> = {
-  chart: 'Drawing a chart…',
-  map: 'Drawing a map…',
-  diagram: 'Drawing a diagram…',
-  gallery: 'Gathering pictures…',
-  view: 'Drawing a view…',
-}
+export const PENDING_LABEL = {
+  chart: 'screens.panels.drawChart',
+  map: 'screens.panels.drawMap',
+  diagram: 'screens.panels.drawDiagram',
+  gallery: 'screens.panels.drawGallery',
+  view: 'screens.panels.drawView',
+} as const satisfies Record<UnfinishedKind, string>

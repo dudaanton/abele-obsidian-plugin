@@ -30,6 +30,7 @@
  * The rows are laid out once per zoom bucket (`timelineScene`) and painted each frame
  * (`timelineDraw`), so a pinch redraws at full speed without bars jumping between lines.
  */
+import { t } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { TimelineLane } from '@/bases/TimelineView'
@@ -144,7 +145,11 @@ const ariaLabel = computed(() => {
   const n = props.items.length
   const t0 = xToT(props.view, 0)
   const t1 = xToT(props.view, areaWidth.value)
-  return `Timeline of ${n} notes, ${formatYear(t0, props.lang)} to ${formatYear(t1, props.lang)}`
+  return t('screens.timeline.label', {
+    count: n,
+    from: formatYear(t0, props.lang),
+    to: formatYear(t1, props.lang),
+  })
 })
 
 // ---- pictures ------------------------------------------------------------------------------

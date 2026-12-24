@@ -4383,5 +4383,895 @@
     "englishHash": "a29d496295d809a995a99eeb075878d103518146747187e6e00e59d6be7d59e0",
     "context": "Location and picked places on a map",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.title": {
+    "englishHash": "f7cd391f94e4ce9028926fb35d6ca5705df637f32608cebc4ef1a715d2d187e9",
+    "context": "Tab title before the file is known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.repaired": {
+    "englishHash": "694f9908cb27d6813851f5907ae52a48dde31a3d3b77230e65c74e1c0a8bdaf6",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.repairFailed": {
+    "englishHash": "cc97a15e7fcf2009d06a25f0c8ca7e57b14ec409242bf85fe092311563c2a235",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.highlightFailed": {
+    "englishHash": "5f2bd080a76f20433bf23ab3011915e59a2f76b22074d1792664059e8968a266",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.openNote": {
+    "englishHash": "c44543032a389dbc148aec94260ebb9fc53d957015dafacf3bb30eb7c412da33",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.quoteAdded": {
+    "englishHash": "a380eac1c12efde552cecb31056fdc8fbad4e7c64f9be6fc43962cadc79f1bf4",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.theNote": {
+    "englishHash": "f9156ec38e1d89385d0e23b5a86b56200df4c3f456db079079cce0976e0e954a",
+    "context": "Stands for the note in \"Quote added to …\"",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.discussionGone": {
+    "englishHash": "23d4430284dd1d0237ccce9731d6d4e0e11a7b4392fff6e2a38f286e6e5d31d0",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.page": {
+    "englishHash": "294fb30a009cc17186f82f3c8f112df0e28e0313d48b69de200cf330ced7470e",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.untitled": {
+    "englishHash": "6547a4c0c368042ab0318fbe21a34e21b8bf725afe426f20f79eb759b0447b2a",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.opening": {
+    "englishHash": "4db5f5e51effb2baeeb6b6276e57424f44fd114edd0160193e28d176ae8ed0bd",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.startFailed": {
+    "englishHash": "253292a0eef36b80634a2679af3c75d43b0e0deae3e1dc0a9a04a70023a0fe94",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.removeAsk": {
+    "englishHash": "da8fbef73caa917875b7112828681a5dbd947727631442ca2039084f170996d0",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.removeText": {
+    "englishHash": "031af16cd453cbc5172cee3f185c9431c4d9d1d08973f130afd06eaceba77ff0",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.keepChat": {
+    "englishHash": "9c666a2325a1555eb53491402a0a78b4436237fe0e9590544276d82ae307d7de",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.keepChatTip": {
+    "englishHash": "d49243ae7f04d74598b27d529d07e7d074627282bcce56c8df68020d5ce868e8",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.deleteChat": {
+    "englishHash": "f10cc76e7c77fce208bc0e4aeb62c914e40abdd56bf566aee289408a2b226c62",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.deleteChatTip": {
+    "englishHash": "ba80a7fe0c428b178a88d0ef98e02bc1dc7a03a189940b79ab2554fef5070ccb",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.cancelTip": {
+    "englishHash": "f1031198e644c9e16be1bfd34bd95dd08438a5ca0de76242317c2ab779860df2",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.chatKept": {
+    "englishHash": "cdbdf3c70b95bb9504022863231cde25fa0aad5696909e52a06e7dea3b4677e4",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.bookmarksStay": {
+    "englishHash": "57b24d6905bea52c50895e531bc8fa23bf266b6783783d59de902063fbd2e350",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.placesStay": {
+    "englishHash": "eb5b7051b12bfa127c26c3b8dd9432b06e785eac380dc8e0d702049a91b57775",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.noTemplate": {
+    "englishHash": "aa8dfa370467159dc4575cd8900d91390acd30ee03ff798148804b2a55816cab",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.followed": {
+    "englishHash": "dd288babff14a94f55a8496a6b1addaf583f7cc2e920594938bcb9678ff169e1",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.noSpeech": {
+    "englishHash": "8860324a57c81be87b25eb95ae7b9e0a4a6533cc5bffbd9edda91096c4186bf8",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.highlight": {
+    "englishHash": "6e7cc13210b9b32c761225b606def012e645e09ef4e4ca18140e1f6b1f53e026",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.linkingHere": {
+    "englishHash": "2e7b81e46282a40e6be804c456f391cd4a27ef3c52aae836b7ba6bd12d4be674",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.findForms": {
+    "englishHash": "74f89659cfd43f652ee09e673ed02bdcf40c4b52a99bde2ab59d26f4151d69f8",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.copied": {
+    "englishHash": "fd4d5fce35f517814a5aa4c27c8b49b6c33b04240fe4b5ed4dae8dd1c8366912",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.renameTitle": {
+    "englishHash": "d1967dd529434d4c10e1184486de9f0f5dc2bffe19fd21209b9b705caf9483f9",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.rename": {
+    "englishHash": "d6952b4e54d246ddccdbd03bb88c35d7d33e0845dc4120195a46a689297e9d12",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.deleteTitle": {
+    "englishHash": "1fb1121cd1d5f9ce80a45837b54af5ede8233cd87fcd5dc43658fe06387c13b5",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.deleteText": {
+    "englishHash": "91843a2c5d330262a0fd7a2bb7965eeabea351326abdf580ffaf610a3e450d7a",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.send": {
+    "englishHash": "31d32c960114af1dc0efd98d82131fa7151c75228df8ce575da0b5d0ecf1549b",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.duplicate": {
+    "englishHash": "34dc96fe77a31e5107001865fb7ceb8708b672694ba9ad5d4cc8db5c7500b62a",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.copyCurl": {
+    "englishHash": "f54cfcdba3ca0603bb84b3cc80ba5db25016c5d3e1c8289d6e245bca7e3d2b6f",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.editEnv": {
+    "englishHash": "dc58a12a037e99f1c07111eac3ceea28968d8cacd1c96413e42c43973dbe98c2",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.newEnv": {
+    "englishHash": "5dd01537b782cedcfd430d09de544391b7f664674e0f8633eb6032194cc06802",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.noNode": {
+    "englishHash": "342fe7ef5f6718c9bb27722c69f3e018687da903707af969b1e826d81b1667af",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.newTitle": {
+    "englishHash": "161007bc8f63bb5b928d050ca85adc0c9f8d4fae79aadb490b54f5ceb2759cae",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.newPlaceholder": {
+    "englishHash": "ed4e76d2e75dd47d4511426866fee9eb24644aa56b3ea64754d762b96272cb13",
+    "context": "Example name of a request",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.server": {
+    "englishHash": "9b24de03d98f8d13d2363a2fe5f4bf4dd6ef2f3d203cdb8421e8f45194798887",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.createEnv": {
+    "englishHash": "2f6a45708ae536939179ed0c139a35a91ac1c18f17d192892dde4c3d70109f22",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.httpOnly": {
+    "englishHash": "9e937da63f0474138efbe512df84f1015fc637643d9a780fa561d48788820c4a",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.newCollection": {
+    "englishHash": "c0bd3f373e017deaad8590da412fc401a8d5368a66cafa4b1a3bbcb574bb2e53",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.collectionPlaceholder": {
+    "englishHash": "d16dc43586380221225fd086742ccafebd172f2a93a9b622f0df75190a53aa73",
+    "context": "Example name of a collection of requests",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.none": {
+    "englishHash": "53ca4a9326a13f5ade416b89c9ff9a8c6cfc8f92e2051cd290af0379c4366ec0",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.reading": {
+    "englishHash": "4a36934e7c49e212e8843ab82c26ed4a77ff6527745853aab88e5dd1e8bc4246",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.noScript": {
+    "englishHash": "121910bc9e18fba92a2165636a59046fd91f75fef48cdae71da219f411c9681f",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.chooseFirst": {
+    "englishHash": "67380c278c86000895b9279e55c72562993f7da18a66cb887a55e157250f7e33",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.chooseProject": {
+    "englishHash": "239f60ed5de56f0fdbca5984b509c2e9e56cb1f6a9412694b4dfe6586a3a0c91",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.oldNode": {
+    "englishHash": "15606cd66773f9794ee524a61ddf7691ea4366ab6158fe8d652bbd7ebc0fefec",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.chart": {
+    "englishHash": "5785588a36f89781d63a5e073742021fdaa7f9558cdeb79b9158c46fc414b223",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.chartType": {
+    "englishHash": "afc3150435a12f6e0cea07fe3b293252f982836ccd203680c324d029ad1b2909",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.line": {
+    "englishHash": "1a849e52a46d508707f16993c09f51aea3825ff19251410c336ac562a99b691e",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.bar": {
+    "englishHash": "9cf3754f15467c507012911cc590ee7a571bdb4c6bba30c605868304033db330",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.scatter": {
+    "englishHash": "b26dcee9cdaf6a564926392bbe6d2a5605df4bf35c6ea9f747f258fbbf5f9547",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.dateX": {
+    "englishHash": "7d084a743787257958f1c3d5d5bf941410c8bcbc782db9f8bc62d9d62e6a47c6",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.dateXHint": {
+    "englishHash": "826807f5b3f4656cbcccf63ce2b72cfd237bdf07222f9d229b9ed37cc23ef082",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.group": {
+    "englishHash": "72057e38cb56e1c5a9c4dd513cbbef1dda3e0e4dc8562a9f7eb2464a0df5c796",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.groupHint": {
+    "englishHash": "085ca5e7ae0796249950dd7724550db5a3601e523d2670dc3e23f89949281db8",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.dots": {
+    "englishHash": "2c0da61d6c3ec698132ee972a71b45378ac2f4dd0520a10396b3250ae77d2e94",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.log": {
+    "englishHash": "7ac3c7beaba390742e36755905f5d5314d3506bebd581c38740b4288db874efe",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.dual": {
+    "englishHash": "e62849873268f1b498e0c98ae18d8dde2a7cf88e0859fb9ffa16edfe2eb0dae1",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.timeAxis": {
+    "englishHash": "bf49653f88d02afe21b5af4c85b373920d63dff1a12ec69ced333fd1ca8d6f91",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.height": {
+    "englishHash": "7d6df69d1e377eca7b11e1875d38603afd5f0eeaea90b1473f9d9f537ac34618",
+    "context": "Names and options of the Bases views",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.layout": {
+    "englishHash": "54800340a0eeab23c2ae0e9b2ccdd815c056f466d534207a4215ffde58d2c3a0",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.life": {
+    "englishHash": "a7b63ffba6efca0a0649ec3759704e9124c9365a1926d0e88ec0d18bc77209d4",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.date": {
+    "englishHash": "98d68066d929abb678894e7c4822d395585b13a0eb8d40156dccb8fcf55a85a8",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.dateHint": {
+    "englishHash": "82eebb0560dfc8a063ad9948d2c782ea0306660589f998c3fffe4c384f8a28bc",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.time": {
+    "englishHash": "bbf063c475b0d107605ddac47c920394773ea795f9ac2d25e3925d19c36d089f",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.timeHint": {
+    "englishHash": "16fbf2f82fbb6f493fa4af3ec450b97d1ae5c8741e48ac4b88a4abf48a19c13b",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.end": {
+    "englishHash": "9e994ff6c9427d81fbb84ca87ccebb8133b1979678e4f5738055c752c9ad4886",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.endHint": {
+    "englishHash": "3eb1422fccd5d1a712015963643c31b243033dac283122e67d55e162c66762b4",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.endTime": {
+    "englishHash": "315b6e0f24ed8a34b0a730ca0bf7132333f22da4556f385c799a74fadfc67b6a",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.endTimeHint": {
+    "englishHash": "fcf1ac649d1313ee4e412f5f32fac8c1c74533c0b5c4cab472e4aef351abab16",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.doneLast": {
+    "englishHash": "b2a9a14b93cc4d7e976b3d9cd3755ec40e9df5bbb69d34c0d28e09cdae09c736",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.events": {
+    "englishHash": "a3d4569dcbb2296873c0c9d02c197ffeafb5309d574b2d6ded993f2e624aa5d4",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.lifeYears": {
+    "englishHash": "0550642531e60397de1b3924f4840c301b86b6f7d1782ed8117fdf39ac0e2d52",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.lifeYearsHint": {
+    "englishHash": "65abca4aec021b116aa977632c4d98a4e92e4e75c2f815ac3e80252cb1cc4c0d",
+    "context": "Options of the calendar view of a base",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.start": {
+    "englishHash": "0a26a1e61c8256608c36cc49a5c5c2a45398f73717eed959402732656bd2b787",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.startHint": {
+    "englishHash": "d86a9a7c0100139e0001532f0edcca41701f04a7cab9ea51a0fb1035d9243d05",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.finish": {
+    "englishHash": "135874d189176d139e2e54bd41286ec3bf7a216055cccfb7a78d2961aafd3e7f",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.finishHint": {
+    "englishHash": "78655946acad5dc862aefd3a1f51de3c00a065edfd0ffcc8ce6e501fe76c877f",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.period": {
+    "englishHash": "85f0ea3c427bf54a3376ca3111fa27323543a994173f34016e60f0a0a62eb6fa",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.periodHint": {
+    "englishHash": "5e2a16243661401b972866e6c2348c3811f68bddee0d695b76299c7cf7df110a",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.kind": {
+    "englishHash": "aa9d6710f4cac041f5279490060c51fa8426cf2defa660b5aaffad304f154781",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.kindHint": {
+    "englishHash": "901f487737751924ec03bfebceeb1b21db95e728f81abd541e312b6a8135ca9d",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.picture": {
+    "englishHash": "3ee270463954f5026f6c9afa7d6e48892147463233443e150ade7dff4aefbaae",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.pictureHint": {
+    "englishHash": "380484a4ce26c8229aaeedb508c375435f31b671fe0498e9fcb79ade8ee13b3e",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.importance": {
+    "englishHash": "332771216ed4b71d751a3d12a59e4dac04ae74c4a462af847c1b69c48d9bd20b",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.importanceHint": {
+    "englishHash": "fc7dbce798b38562e1d66a2d0ed3838382e901a8ef7c3c3bd10501b9b8929f74",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.eras": {
+    "englishHash": "a92c6af2e376ef1ba99709726e74565d59e69206102849558d2f93e9ece01d68",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.erasHint": {
+    "englishHash": "c38d279c7961603c899db9f2efa317065dbaf6c04a90ad6b82e8e542d69ffbee",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.about": {
+    "englishHash": "1d9ac57c963fdb5f687a258ce339ca2365dcbc64e7615e11ba84c7bead86eff4",
+    "context": "Options of the history timeline view of a base; property names after \"guessed\" stay as they are",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.provider": {
+    "englishHash": "26c2f2eb4299248d6ed16116bb57e604e8d5c087aec24404e5151ebe604dfa7b",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.image": {
+    "englishHash": "a1c621a4362f21cddce1925f9b63a17cce9da54925a589dd251d3b98d915cc2f",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.stored": {
+    "englishHash": "66a31a0f6d643fbdf185f3378ca1377150e806e4ed858441a1a52177b56bda3b",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.search": {
+    "englishHash": "a5c84c64c9100ceb00211b44e4d01d4a796ea963d7300f0fec5621421015b0cf",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.voice": {
+    "englishHash": "4c5ba13c740799fa031a42b95f3960dd3eb9f6822bf7f22518c91bf94c2c20ab",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.mcp": {
+    "englishHash": "b57d34d8baa1e84834c6cd2c223955d778c2eff43a537f1c4ab282aef8d30c87",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.finance": {
+    "englishHash": "a5a718fe610ba97267620b39803f6ad2827c00457943240dc942a5b2223a5f66",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.githubConnection": {
+    "englishHash": "5b75d3d4af6fa45fd06c153136fe2cc3cd76ef31d4e2e0f8117191471d9ed533",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.calendar": {
+    "englishHash": "727181e2e1586d2ca54157de3f85aa63268b8bdcc72197e0fd8ac921e16d22c8",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.githubNotifications": {
+    "englishHash": "e2d5caa5c89b56116668d7ebcb680961390ef2e902811b71917574d23e8b7b37",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.agent": {
+    "englishHash": "aa7e6ee1e235416d3a78563dacb10d0a1e28726e11174523a1b1c487e0387b5c",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.copiedClears": {
+    "englishHash": "6fa786aee4973029d3c6ade8c8cdccca88225be5d740d342f10fab02d8c234e9",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.copiedStays": {
+    "englishHash": "0448f86a52dcf76b10401c60c72f314a2e6e9d1be980ff3f855be205ae5d9379",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.refused": {
+    "englishHash": "6eb6a56ac17c12a8c52ca5d7b460374d44f095f74cf5e093c5b4a0f64db1dea0",
+    "context": "What a saved key is for, and copying it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.address": {
+    "englishHash": "2e187cebc24299b1b9a839db3838f51085962c4ac3e25cb4643b9394d86b2d96",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.publicHttp": {
+    "englishHash": "895987b04ca010db794e8a7bd312b3f9dbe61e489d1055add18311a82f19a816",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.chooseKey": {
+    "englishHash": "912c6bd5866d16a9cf5b0441376f42c2a62bbce18df776d1a8306ba8cb1ed93c",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.nameValue": {
+    "englishHash": "fcaa853871577ed501819cd36e93db8d32be45823a0750fc7cdfe093e455b097",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.collision": {
+    "englishHash": "8a4b0181eed7e669565a17747bee8a1d551e4c4d38628af166aa5781cb56b388",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.changed": {
+    "englishHash": "ccd72ba1d2a0d17db17229c7561a74d69ed3598e041478031ffb0d3c09bfbf58",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.unreadable": {
+    "englishHash": "0730b46eeafde14f95e6d4ca38a635915a826d6a81f7352f1bc7ba623bc6cfac",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.persistence": {
+    "englishHash": "ca1f9c15beea1e2422da57ba2711b809d143eb9b87c488ed96266b5624c91f40",
+    "context": "Why permission to send a key could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.automation.failed": {
+    "englishHash": "66a272d53434a70d2a57a8f4cc4b7cbb84bad5d62cd09f67aa6e6ad770dbd3c7",
+    "context": "A script that runs by itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.linkRefused": {
+    "englishHash": "b09741e6f3edf8cf33d722f65cc659f9da379956978cec4aa248022999c3aac4",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.loginRefused": {
+    "englishHash": "10228ac5cb2c1344a0d0db8c3f718e2ee4d7f5684b02844be82b7a681aefef94",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.linkGone": {
+    "englishHash": "aa2ff71389b46694180322c533caa37f2f141ccfacd4b16585487f6034839ade",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.serverNone": {
+    "englishHash": "b50c052d93a3b63620f3ee64daae236b7ba0696a94971de1f03827dd458aee6f",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.serverFailed": {
+    "englishHash": "ac8d733786ea57d9b743b52088449e8614d85e8e701aa900554ccf49e6846cac",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.calendarFeed.answered": {
+    "englishHash": "de80b39a2077ca8fc90e0b5ddae08833c792a900f0a25d728b180f24d227ed62",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.changelog": {
+    "englishHash": "df3012b880400bd5d1d54ef20c13dc08de380194387680d6b6c35ca6aca7b223",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.model": {
+    "englishHash": "5ad3f0662667e6ac3552a5976f36c6a108f598b99b6594dc3033f205fac1a696",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.external": {
+    "englishHash": "7f8e6d8216257aec39a57b0f4945cf5d419241371a26cf2221b66514ce49f039",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.offline": {
+    "englishHash": "4723b3722ada55d0ea8b7886678d3fc9e1ee69ef9043ba1d09649b334e9f6ee9",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.whatChanged": {
+    "englishHash": "8d9f1b5654e83a8581d0fb36dc2d0022a76c81072cc810166feed5acb7922536",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.wholeScript": {
+    "englishHash": "45db22b6b592f49b34010152136914854b25dc812079cf7391acc81a04619b5e",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.noPulls": {
+    "englishHash": "4e740cfe7938dcad758356a02ae9a46b5f94c49139ff56ea86847916465fed9a",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.noIssues": {
+    "englishHash": "f02c4cabdeea435ded99f5b51879a0314e62eaa80fc7d19311e8278786138fb2",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.allPulls": {
+    "englishHash": "4d8d11c418dea8db75dbb769560a3175aa084e91767a9cb6c23d3f2d3979731f",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.allIssues": {
+    "englishHash": "460712a4b74dc012cc58825a8af6e248228b024e90744ee11a9d57e55e8ccc93",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.actionFailed": {
+    "englishHash": "ed607efa40388c7299a3e07646a6cf2cbc430c6d645a9b6dcc581d846817291c",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.pictureStale": {
+    "englishHash": "bee3dfd8c4abb14340189d5b494c1fa5e111bf4bdd38b1adad1ab6762fbbbc7b",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.readAloud": {
+    "englishHash": "656a419d30716febd4862b31c1f74181920a5a9673c4e1af93344753c67718d5",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.searchIn": {
+    "englishHash": "dd66f4a1a89693be92cdc31f50e0d97f37264a74ffde241e8597ce843032b64d",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.panel": {
+    "englishHash": "6e35969b4b4c6c2670c36ca28fbe264f9f7919bda3ed0c3b31a7bcc1ce2c8d37",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.layout": {
+    "englishHash": "7d197fb30ceed45d6906ec553e8be639909674c445887acf58eb9a52c71bd3d1",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.mainWindow": {
+    "englishHash": "c7f87958244a3ef493a7c13274a07383ca2ceca9a86470eef69af4648febb5f2",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.notOpened": {
+    "englishHash": "53527c454ec560fb73552d4fc6759b18aefa09d9540bea5e306c6f76ce0b7026",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.book.pageOf": {
+    "englishHash": "e7b69e6b9f74659abd5a444ceb62fbb17c83c3f31450a5421e567264d8da11c2",
+    "context": "Reading a book: notices, search and its discussions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.reveal": {
+    "englishHash": "2c0a8e4dd3c0c61b45881776c6915e7b2461f58ca02fc2f286ea6fb779e51374",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.nothingImported": {
+    "englishHash": "7c6114cb31028165980772c226c792b9f2b8fec924a07aa265b03eb09cc8d9cf",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.noAnswer": {
+    "englishHash": "67be64d87147fd41ffb7005759f468d40d113c895fc368dfea78086cfb55da34",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.notSent": {
+    "englishHash": "7288052d76e9a693c425e73773e78e6d3de196dcd77c82cfdbb3552f5f60fab5",
+    "context": "Saved HTTP requests of a project",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.savedKey.saved": {
+    "englishHash": "60041d8e57e1cb48bdc62779c9b1a61b6f3ac54966b628004fe503b3a0ba3306",
+    "context": "Name of a key that has none",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.bases.none": {
+    "englishHash": "f2953d2931e36d0c55640f51865f8394ebe52194765d04e521017232558f871c",
+    "context": "Name of the group of notes with no value",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.drawChart": {
+    "englishHash": "799198880e598016a79c764b2ba8855e0bc0cf231bfceed09a163d709bf0d86b",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.drawMap": {
+    "englishHash": "00ec46786f3b7b5e7fa28b07f113b8e70a942192a96b386c897dcefef295d150",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.drawDiagram": {
+    "englishHash": "5b339c2a0bfde056a0f987172a97f745c4bd1b9e7c5191eb203283a7b807f0f3",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.drawGallery": {
+    "englishHash": "a9a32e6f7fc4677e0bfa5a103a9538d3059ba252f4427883a265a21f79f43efa",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.drawView": {
+    "englishHash": "a0906063e5e88ff469b350a555e210f32883537b822aacf9f2b0f8c8e0784503",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.allReleases": {
+    "englishHash": "924bc31534553832829d36dc495da22efdb3614fb041cc4d9a5bc6c4fc3a1d93",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.docGone": {
+    "englishHash": "1ef6269d35cbbe3dfb4c373afd485d3197c3728f04d568cade770c163d77f8cd",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.docDesktop": {
+    "englishHash": "426cfdbbd94512089f2d63b6ba31b5e0b4647b99cd83c7d6fed89f4db0db4429",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.docRace": {
+    "englishHash": "0521fd69adb52a9d1c7dc37cbee82ef9c48264bf25e6408d621c4b464f54cde2",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.scriptsOff": {
+    "englishHash": "956ebf954155f3e9f1fd48504f9a811c0c855856bca2e5b14978b1b1dd90d125",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.noView": {
+    "englishHash": "fea83ade6a8d215cd10ef29d4f8bb357ffc9ded9f0ce2d40b1277f788e0bf17e",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.sheetDesktop": {
+    "englishHash": "6ab00f9842e7c65c8ad9fb61de3ce6cf89342eeeef9d98991d83994a2bdca803",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.sheetGone": {
+    "englishHash": "52a1c842e79f19437e6da197b3836f17d5dfb98bb44dd28a7f7090a970e7706b",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.tabs.audienceFailed": {
+    "englishHash": "985df12ce960f911ce1236664bb12b4d8b6821f26ec8ea59a382d3e7f2e4efa7",
+    "context": "Titles of tabs and small texts found outside the catalogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.label": {
+    "englishHash": "c77379e5f4ee7a0567d3bb972f8801d9e56f82e3884074182218c3edbdfac49a",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.endUnknown": {
+    "englishHash": "07620b12d982313607b9cbae0fc209bd7dfaf88515482e688d175deaa09efe87",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.lived": {
+    "englishHash": "1875ebe0fb312f8c6cf5a1eeb9c487bf6c95734b1dac708603b1509015618a83",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.livedAbout": {
+    "englishHash": "7c76c657c0544924b83e8b70b97485cdb77a8afd1e51340ea84678a27e137f7a",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.lasted": {
+    "englishHash": "307f511b7df0e57cb570e5f091883720f28e8f53b4ca6c42c3361b02b9bf8c3a",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.lastedAbout": {
+    "englishHash": "2a6e554fae98d09cebc97504c55f58ebb64093d270f9c21373afdc3e72aa32fe",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.ageThen": {
+    "englishHash": "ff459a2c6b01ba1997f63be3314f93e0b08f08d7ffd6997f57127384e61d9575",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.aged": {
+    "englishHash": "b945fa530f78f6964cd65d16810b9bacba8901125294b8a7f60cbb44c21e3e5a",
+    "context": "Timeline of historical dates in a Base: the card beside a bar and the label read aloud",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chart.error": {
+    "englishHash": "ad66acb60e24a2e61307abe1f0b158a0fbfcba1ca945d4693ed864d29fad3d2e",
+    "context": "What a chart block shows instead of a chart",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chart.noSeries": {
+    "englishHash": "7f5b1969bb20eca0f2409088f228d16f73250048d3de4e609b27c8ca97ba5364",
+    "context": "What a chart block shows instead of a chart",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.loading": {
+    "englishHash": "3990432e35668b61fe5164d85fbc70135ed698804d636fabb368832cfaf017b5",
+    "context": "Card of a place tapped on the map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.unavailable": {
+    "englishHash": "7bb406412b1282e0c8a76c8743d9f435f256698ab3dc0f49e89737e5eb410beb",
+    "context": "Card of a place tapped on the map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.zenEdge.tip": {
+    "englishHash": "ced24571812ecd9f7d0ace427a96ec32b00a8f9216d05d85e6774717a653e798",
+    "context": "Tooltip of the draggable edge of the text column in zen mode",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.outlineFork.ways": {
+    "englishHash": "95daa0bedfc061fda9e39ed714912c41df34a91d6a10b976a2ecf02f4c45bc01",
+    "context": "Tooltip of a branch mark in the chat outline",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chart.yaml": {
+    "englishHash": "fc9e877623248a8d22f6e4513ff4ef00d6bfc7a45d4fe5a7bd222c7a3899fb96",
+    "context": "What a chart block shows instead of a chart",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

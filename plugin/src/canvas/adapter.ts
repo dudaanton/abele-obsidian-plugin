@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { workspaceTab } from '../helpers/workspaceTab'
 /** Obsidian is one client of the portable graph/presentation model and DOM viewer. */
 import {
@@ -320,7 +321,7 @@ export function hostCanvasViewer(app: App, el: HTMLElement, source: () => string
           })
           .catch((error) => {
             console.debug('[abele-sync] canvas file could not be opened', error)
-            new Notice('Unavailable offline or through current connections: ' + path)
+            new Notice(t('screens.tabs.offline', { path }))
           })
       } else if (node.type === 'link' && node.url && /^https?:\/\//i.test(node.url))
         openExternal(node.url, '_blank')

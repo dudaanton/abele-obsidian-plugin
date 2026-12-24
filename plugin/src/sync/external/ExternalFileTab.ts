@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { ItemView, Platform, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import { h, shallowRef } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
@@ -28,7 +29,7 @@ export class ExternalFileTab extends ItemView {
     return 'cloud'
   }
   getDisplayText(): string {
-    return this.path.split('/').at(-1) || 'External file'
+    return this.path.split('/').at(-1) || t('screens.tabs.external')
   }
   getState(): Record<string, unknown> {
     return { path: this.path, subpath: this.subpath }

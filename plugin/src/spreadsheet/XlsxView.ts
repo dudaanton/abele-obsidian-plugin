@@ -119,14 +119,13 @@ export class XlsxView extends FileView {
             void this.onLoadFile(file)
         },
         save: async (edit: WorkbookEdit) => {
-          if (Platform.isMobile || book.readOnly)
-            throw new Error('Hand editing is desktop-only for .xlsx files')
+          if (Platform.isMobile || book.readOnly) throw new Error(t('screens.tabs.sheetDesktop'))
           if (this.file !== file || this.workbook !== book)
-            throw new Error('Workbook is no longer open')
+            throw new Error(t('screens.tabs.sheetGone'))
           const calculated = await applyCalculatedEdit(current, edit, undefined, yieldWorkbookTask)
           const updated = calculated.bytes
           if (this.file !== file || this.workbook !== book)
-            throw new Error('Workbook is no longer open')
+            throw new Error(t('screens.tabs.sheetGone'))
           this.saving = true
           try {
             await writeWorkbookChange(this.app, file, current.original, updated)

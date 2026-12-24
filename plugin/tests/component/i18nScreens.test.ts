@@ -7,6 +7,7 @@ import PeriodSelector from '@/components/obsidian/PeriodSelector.vue'
 import ProtocolWriteModal from '@/components/protocol/ProtocolWriteModal.vue'
 import RemoveCopyModal from '@/components/sync/RemoveCopyModal.vue'
 import ShareDetail from '@/components/sync/ShareDetail.vue'
+import TimelineCard from '@/components/timelineBase/TimelineCard.vue'
 import { itemLine, setLine, setTitle } from '@/sync/shareSets'
 import { initializeLocale } from '../helpers/i18n'
 
@@ -168,5 +169,38 @@ describe('dates on screens', () => {
     expect(wrapper.text()).toContain('1 версия')
     expect(wrapper.text()).toContain('5 мар')
     expect(wrapper.text()).not.toMatch(/[A-Za-z]/)
+  })
+})
+
+describe('the card beside a bar of the timeline', () => {
+  const at = (year: number, fuzzy = false) => ({ at: year, text: String(year), fuzzy })
+  const card = (item: Record<string, unknown>, lang: 'en' | 'ru') =>
+    mount(TimelineCard, {
+      props: {
+        item: { title: 'Пример', ending: 'date', cover: null, ...item } as never,
+        x: 0,
+        y: 0,
+        t: 1840,
+        selected: null,
+        lang,
+      },
+    }).text()
+
+  it('says how long a life or an event lasted', () => {
+    const person = { kind: 'person', start: at(1800), end: at(1878), title: 'Sample' }
+    expect(card(person, 'en')).toContain('Lived 78 years')
+    expect(card(person, 'en')).toContain('Aged 40 in 1840')
+    expect(card({ ...person, start: at(1800, true) }, 'en')).toContain('Lived about 78 years')
+    expect(card({ ...person, kind: 'event', end: at(1801) }, 'en')).toContain('Lasted 1 year')
+    expect(card({ ...person, kind: 'event', end: at(3300) }, 'en')).toContain('Lasted 1500 years')
+    expect(card({ ...person, ending: 'fade', end: null }, 'en')).toContain('End unknown')
+  })
+
+  it('says it in Russian too', () => {
+    initializeLocale('ru')
+    const text = card({ kind: 'person', start: at(1800), end: at(1872, true) }, 'ru')
+    expect(text).toContain('Продолжительность жизни: около 72 лет')
+    expect(text).toContain('Возраст: 40, год: 1840')
+    expect(text).not.toMatch(/[A-Za-z]/)
   })
 })

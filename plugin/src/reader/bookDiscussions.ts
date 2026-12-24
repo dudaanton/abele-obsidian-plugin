@@ -8,6 +8,7 @@
  * chat again, after a restart or on another device too; asking again about the same words reuses
  * it. Nothing is ever written into the book.
  */
+import { t } from '@/i18n'
 import { App, Notice, type TFile } from 'obsidian'
 import { choiceDialog } from '@/components/obsidian/dialogs'
 import { CommentService } from '@/ai/CommentService'
@@ -40,7 +41,9 @@ export async function startDiscussion(
     return await CommentService.getInstance().createOnBook(book, cfi, quote)
   } catch (e) {
     console.error('[Abele] a discussion could not be started', e)
-    new Notice(`Could not start a discussion: ${e instanceof Error ? e.message : String(e)}`)
+    new Notice(
+      t('screens.book.startFailed', { reason: e instanceof Error ? e.message : String(e) })
+    )
     return null
   }
 }
@@ -117,19 +120,23 @@ export type RemoveChoice = 'keep' | 'delete' | null
  */
 export function askWhatToRemove(h: Highlight): Promise<RemoveChoice> {
   return choiceDialog<'keep' | 'delete'>({
-    title: 'Remove this discussion from the book?',
+    title: t('screens.book.removeAsk'),
     quote: h.text.length > 120 ? `${h.text.slice(0, 120)}…` : h.text,
-    message:
-      'The words stop being marked. Their chat can stay as an ordinary chat in the history, or go with the mark.',
+    message: t('screens.book.removeText'),
     choices: [
-      { value: 'keep', text: 'Keep the chat', cta: true, tooltip: 'Keep the chat in the history' },
+      {
+        value: 'keep',
+        text: t('screens.book.keepChat'),
+        cta: true,
+        tooltip: t('screens.book.keepChatTip'),
+      },
       {
         value: 'delete',
-        text: 'Delete the chat too',
+        text: t('screens.book.deleteChat'),
         warning: true,
-        tooltip: 'Delete the chat with the mark',
+        tooltip: t('screens.book.deleteChatTip'),
       },
-      { value: null, text: 'Cancel', tooltip: 'Keep the mark and its chat' },
+      { value: null, text: t('kit.cancel'), tooltip: t('screens.book.cancelTip') },
     ],
     modalClass: 'abele-book-discussion-remove',
   })
@@ -148,6 +155,6 @@ export async function releaseDiscussion(id: string, choice: 'keep' | 'delete'): 
   const session = await comments.load(id)
   if (session?.kind === 'comment') {
     const moved = await comments.expand(id)
-    if (moved !== 'moved') new Notice('The chat was kept; open it from the history.')
+    if (moved !== 'moved') new Notice(t('screens.book.chatKept'))
   }
 }

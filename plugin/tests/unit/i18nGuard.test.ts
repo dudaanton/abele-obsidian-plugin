@@ -76,10 +76,10 @@ it('detects prose, attributes, defaults, bindings and imperative UI sinks', () =
 
 // Every policy file is scanned once across these cases, keeping each scan below the
 // per-test deadline even when CI runs other workers at the same time.
-for (let part = 0; part < 4; part++) {
-  it(`keeps migrated surfaces free of untranslated presentation literals (${part + 1}/4)`, () => {
+for (let part = 0; part < 6; part++) {
+  it(`keeps migrated surfaces free of untranslated presentation literals (${part + 1}/6)`, () => {
     const candidates = policy.files
-      .filter((_path, index) => index % 4 === part)
+      .filter((_path, index) => index % 6 === part)
       .flatMap((path) => extract(path, readFileSync(resolve('src', path), 'utf8')))
     expect(checkMigrated(candidates)).toEqual([])
   })

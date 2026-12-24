@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 /**
  * A tab showing one book from the vault.
@@ -157,7 +158,7 @@ export class BookView extends FileView {
   }
 
   getDisplayText(): string {
-    return this.file?.basename ?? 'Book'
+    return this.file?.basename ?? t('screens.book.title')
   }
 
   canAcceptExtension(extension: string): boolean {
@@ -205,10 +206,14 @@ export class BookView extends FileView {
       words: () => this.selectedLines(),
     })
 
-    this.addAction('audio-lines', 'Read aloud', () => this.reading?.speech.toggle())
-    this.addAction('search', 'Search in the book', () => this.openSearch())
-    this.addAction('panel-right', 'Book panel', () => this.setPanel(!this.model.panel))
-    this.addAction('a-large-small', 'Text and layout', () => (this.model.settingsOpen = true))
+    this.addAction('audio-lines', t('screens.book.readAloud'), () => this.reading?.speech.toggle())
+    this.addAction('search', t('screens.book.searchIn'), () => this.openSearch())
+    this.addAction('panel-right', t('screens.book.panel'), () => this.setPanel(!this.model.panel))
+    this.addAction(
+      'a-large-small',
+      t('screens.book.layout'),
+      () => (this.model.settingsOpen = true)
+    )
 
     const stopSettings = followReaderSettings(() => this.applySettings())
     // Font files added, changed or removed in the fonts folder, here or on another device.
@@ -573,7 +578,7 @@ export class BookView extends FileView {
     this.teardown()
     const token = this.loadToken
     this.model.status = 'loading'
-    this.model.message = 'Opening the book…'
+    this.model.message = t('screens.book.opening')
     this.model.title = file.basename
     this.model.kind = file.extension === 'pdf' ? 'pdf' : 'epub'
     try {
@@ -609,7 +614,7 @@ export class BookView extends FileView {
       if (typeof reader.open !== 'function') {
         reader.remove()
         opened.destroy()
-        this.fail('Books open in the main window only.')
+        this.fail(t('screens.book.mainWindow'))
         return
       }
       const current = () => token === this.loadToken && this.reader === reader
@@ -698,7 +703,7 @@ export class BookView extends FileView {
       if (token !== this.loadToken) return
       console.error('[Abele] book did not open', e)
       this.teardown()
-      this.fail(`This book could not be opened. ${(e as Error).message ?? ''}`.trim())
+      this.fail(`${t('screens.book.notOpened')} ${(e as Error).message ?? ''}`.trim())
     }
   }
 
@@ -743,7 +748,10 @@ export class BookView extends FileView {
     const label = detail.tocItem?.label?.trim() ?? ''
     // A PDF's pages are its own measure: the page number first, the outline entry after it.
     const page = detail.section
-      ? `Page ${detail.section.current + 1} of ${detail.section.total}`
+      ? t('screens.book.pageOf', {
+          number: detail.section.current + 1,
+          total: detail.section.total,
+        })
       : ''
     this.model.chapter = this.isPdf && page ? [page, label].filter(Boolean).join(' · ') : label
     if (this.pdfZoom) this.model.zoom = this.pdfZoom.scale

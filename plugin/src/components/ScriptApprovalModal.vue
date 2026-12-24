@@ -31,8 +31,8 @@
           v-model="shown"
           class="abele-script-approval__tabs"
           :tabs="[
-            { id: 'changes', label: 'What changed' },
-            { id: 'whole', label: 'Whole script' },
+            { id: 'changes', label: t('screens.tabs.whatChanged') },
+            { id: 'whole', label: t('screens.tabs.wholeScript') },
           ]"
         />
         <Diff
