@@ -28,3 +28,15 @@ it('reads the vault embeds of a text and leaves web pictures out', () => {
     )
   ).toEqual(['a.png', 'Note', 'b c.png', '100%.png'])
 })
+
+it('reads an embed inside a table, with a title or with brackets in its name', () => {
+  expect(
+    embeddedLinks(
+      [
+        '| ![[a.png\\|200]] | ![[Note#Part\\|x]] |',
+        '![x](b.png "Title") ![x](c.png \'Title (old)\') ![x](d.png (Title))',
+        '![x](<e f.png> "Title") ![x](g(1).png) ![x]( h.png )',
+      ].join('\n')
+    )
+  ).toEqual(['a.png', 'Note', 'b.png', 'c.png', 'd.png', 'e f.png', 'g(1).png', 'h.png'])
+})

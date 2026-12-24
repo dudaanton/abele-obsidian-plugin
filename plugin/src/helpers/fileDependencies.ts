@@ -32,11 +32,19 @@ export class FileDependencies {
 
 const nameOf = (path: string) => (path.split('/').at(-1) ?? '').trim().normalize().toLowerCase()
 
+/** `![](…)` up to its closing bracket: a name or a title may hold a pair of its own. */
+const MARKDOWN_EMBED = /!\[[^\]]*\]\(\s*(<[^<>\n]*>|(?:[^()\n]|\([^()\n]*\))+)/g
+
 /** What a note's text embeds from the vault, as written: `![[…]]` and `![](…)`. */
 export function embeddedLinks(text: string): string[] {
-  const links = [...text.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)].map((m) => m[1])
-  for (const match of text.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
-    const path = match[1].replace(/^<|>$/g, '')
+  // Inside a table the pipe before a size is escaped, and the backslash is not part of the name.
+  const links = [...text.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)].map((m) =>
+    m[1].replace(/\\$/, '')
+  )
+  for (const match of text.matchAll(MARKDOWN_EMBED)) {
+    const path = match[1].startsWith('<')
+      ? match[1].replace(/^<|>$/g, '')
+      : match[1].replace(/\s+["'(].*$/, '')
     if (/^[a-z]+:/i.test(path)) continue
     try {
       links.push(decodeURIComponent(path))
@@ -44,5 +52,5 @@ export function embeddedLinks(text: string): string[] {
       links.push(path)
     }
   }
-  return links.map((link) => link.split('#')[0]).filter(Boolean)
+  return links.map((link) => link.split('#')[0].trim()).filter(Boolean)
 }
