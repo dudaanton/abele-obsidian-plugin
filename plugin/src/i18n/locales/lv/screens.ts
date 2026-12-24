@@ -1394,6 +1394,7 @@ export const screens = {
   'screens.said.closeStoreWindows': 'Aizveriet citus logus, kas izmanto šī mezgla datus',
   'screens.said.diffNeedsBase': 'Lai salīdzinātu komitus, vajadzīga repozitorija bāze.',
   'screens.said.noCommits': 'Zarā nav komitu, ko salīdzināt.',
+  'screens.said.runOfAnotherChat': 'Šī izpilde pieder citai sarunai',
   'screens.said.nodeClosed': 'Savienojums ar mezglu ir aizvērts',
   'screens.said.reconnectNode': 'Savienojiet šo mezglu no jauna mezglu iestatījumos',
   'screens.said.pasteNodeToken': 'Ielīmējiet mezgla instalācijas marķieri',

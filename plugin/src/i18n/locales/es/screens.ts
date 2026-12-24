@@ -1411,6 +1411,7 @@ export const screens = {
   'screens.said.closeStoreWindows': 'Cierra las otras ventanas que usan los datos de este nodo',
   'screens.said.diffNeedsBase': 'Para comparar commits hace falta una base del repositorio.',
   'screens.said.noCommits': 'La rama no tiene commits que comparar.',
+  'screens.said.runOfAnotherChat': 'Esta ejecución pertenece a otro chat',
   'screens.said.nodeClosed': 'Se cerró la conexión con el nodo',
   'screens.said.reconnectNode': 'Vuelve a conectar este nodo en los ajustes de nodos',
   'screens.said.pasteNodeToken': 'Pega un token de instalación del nodo',

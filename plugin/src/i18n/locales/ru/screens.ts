@@ -1443,6 +1443,7 @@ export const screens = {
   'screens.said.closeStoreWindows': 'Закройте другие окна, которые используют данные этой ноды',
   'screens.said.diffNeedsBase': 'Чтобы сравнить коммиты, нужна база репозитория.',
   'screens.said.noCommits': 'В ветке нет коммитов для сравнения.',
+  'screens.said.runOfAnotherChat': 'Этот запуск относится к другому чату',
   'screens.said.nodeClosed': 'Соединение с нодой закрыто',
   'screens.said.reconnectNode': 'Переподключите эту ноду в настройках нод',
   'screens.said.pasteNodeToken': 'Вставьте токен установки ноды',

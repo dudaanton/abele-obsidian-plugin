@@ -1387,6 +1387,7 @@ export const screens = {
     'Schließen Sie andere Fenster, die die Daten dieses Knotens verwenden',
   'screens.said.diffNeedsBase': 'Ein Vergleich von Commits braucht eine Basis im Repository.',
   'screens.said.noCommits': 'Der Branch hat keine Commits zum Vergleichen.',
+  'screens.said.runOfAnotherChat': 'Dieser Lauf gehört zu einem anderen Chat',
   'screens.said.nodeClosed': 'Die Verbindung zum Knoten wurde geschlossen',
   'screens.said.reconnectNode': 'Verbinden Sie diesen Knoten in den Knoten-Einstellungen neu',
   'screens.said.pasteNodeToken': 'Fügen Sie ein Installationstoken des Knotens ein',

@@ -5509,6 +5509,11 @@
     "context": "Error of a connected computer (node) or its debugger",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.said.runOfAnotherChat": {
+    "englishHash": "4515162e9972d8bbfa3619a72ddd758df4c818e3e86ad30c862baa77a0e422a5",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.said.nodeClosed": {
     "englishHash": "364aa535d836dc3fb09402566eeb03b39bce7f585d4dab229b0126dd7ee2314f",
     "context": "Error of a connected computer (node) or its debugger",

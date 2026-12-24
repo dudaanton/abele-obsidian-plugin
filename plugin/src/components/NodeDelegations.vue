@@ -43,6 +43,7 @@
     <NodeErrorLine
       v-if="error"
       :error="error"
+      :text="errorText"
       :registration-id="errorNode"
       :refresh="errorNode ? () => service.connection(errorNode).refreshDelegations() : undefined"
     />
@@ -53,6 +54,7 @@ import type { Prompt, QuestionnaireAnswer } from '@abele/node-client'
 import { answerOwnerPrompt } from '@/node/promptAnswers'
 import NodeManagerRunCard from './NodeManagerRunCard.vue'
 import NodeErrorLine from './nodeWork/NodeErrorLine.vue'
+import { errorWords } from '@/i18n/saidWords'
 import { computed, ref } from 'vue'
 import { NodeService } from '@/node/NodeService'
 import { ChatService } from '@/ai/ChatService'
@@ -81,6 +83,13 @@ const cards = computed(() =>
 )
 const error = ref('')
 const errorNode = ref('')
+/** Set only when the words say more than the kept error, whose codes the line explains itself. */
+const errorText = ref<string>()
+function showError(cause: unknown) {
+  error.value = cause instanceof Error ? cause.message : String(cause)
+  const words = errorWords(cause)
+  errorText.value = words === error.value ? undefined : words
+}
 async function retryCommand(item: (typeof runs.value)[number]) {
   const connection = service.connection(item.node.id)
   if (item.card.run.state === 'outcome_unknown') return
@@ -97,7 +106,7 @@ async function answerQuestionnaire(
     await service.connection(node).refreshDelegations()
   } catch (err) {
     errorNode.value = node
-    error.value = err instanceof Error ? err.message : String(err)
+    showError(err)
   }
 }
 const runs = computed(() =>
@@ -137,14 +146,9 @@ async function ownerAction(node: string, action: () => Promise<unknown>) {
   try {
     await action()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    showError(e)
   }
-  await service
-    .connection(node)
-    .refreshDelegations()
-    .catch((e) => {
-      error.value = e instanceof Error ? e.message : String(e)
-    })
+  await service.connection(node).refreshDelegations().catch(showError)
 }
 const answer = (node: string, prompt: Prompt, choice: 'allow' | 'deny', value?: string) =>
   ownerAction(node, () => {

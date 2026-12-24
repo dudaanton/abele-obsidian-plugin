@@ -1324,6 +1324,7 @@ export const screens = {
   'screens.said.closeStoreWindows': 'Close other windows using this node store',
   'screens.said.diffNeedsBase': 'A committed diff requires a repository base.',
   'screens.said.noCommits': 'The branch has no commits to compare.',
+  'screens.said.runOfAnotherChat': 'Run does not belong to this parent chat',
   'screens.said.nodeClosed': 'Node connection closed',
   'screens.said.reconnectNode': 'Reconnect this node in Nodes settings',
   'screens.said.pasteNodeToken': 'Paste a node installation token',
