@@ -19,7 +19,6 @@ import { isDeviceLocalPluginState } from './deviceLocalState'
 import { isHidden, isWireConfigDir } from './scope'
 import { durableHostOf } from './hostSyncStorage'
 import { SCAN_HASH_READY } from './progressiveLocalScan'
-import { finishRetainedWrites } from './privateRecovery'
 import { MemoryRetention, type RetentionIndex } from './retentionIndex'
 import { retainedFileStat } from './vaultPathLinks'
 import {
@@ -31,7 +30,6 @@ import {
 import {
   connectionHost,
   connectionPrivateRoot,
-  privateDownload,
   withinRoot,
   CONNECTION_ROOT_SYMLINK,
   CONNECTION_PRIVATE_SYMLINK,
@@ -46,9 +44,6 @@ import {
   EngineError,
   SyncCancelled,
   MAX_CHUNK_BYTES,
-  readReconciliation,
-  requestReconciliation,
-  retentionSnapshot,
   type FileInfo,
   type FileSystem,
   type StateStore,
@@ -76,20 +71,16 @@ import { adapterConfigRevision, observeAdapterConfig } from './adapterConfigChan
 import { vaultInstallationEpoch } from './installationEpoch'
 import { reconcileVaultFile } from './vaultMutationEvents'
 import { sha256 as receiptHash } from '@noble/hashes/sha2'
-import { pathCoordinatorOf } from './pathCoordinator'
 import type { LocalStorage } from './ledgerId'
 import { makeParents } from './vaultFolders'
 import { VaultDirectories } from './vaultDirectories'
 import {
   isAdapterTemp,
-  adapterWriteInFlight,
   isDroppableTemp,
   nativeOf,
   storageOf,
   VaultWriter,
   WriteJournal,
-  RecoveryHeld,
-  waitForAdapterWrite,
   bytesOf,
   type NativeFs,
 } from './vaultWrites'
@@ -109,6 +100,7 @@ import {
 import { CONFIG_WALK_DEPTH, VaultWalks } from './hostFs/vaultWalks'
 import { ContentProofs } from './hostFs/contentProofs'
 import { StagedWrites } from './hostFs/stagedWrites'
+import { WriteRecovery } from './hostFs/writeRecovery'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -753,6 +745,7 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly walks: VaultWalks
   private readonly content: ContentProofs
   private readonly staged: StagedWrites
+  private readonly recovery: WriteRecovery
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -798,10 +791,7 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly io: BoundedVaultIo
   private readonly conditional: ConditionalFiles
   private readonly conditionalRoot: string
-  /** Completed publications only; durable journal reads still authorize retirement. */
-  private readonly publications = new Map<string, string>()
   private readonly journal: WriteJournal
-  private readonly recoveryOwner?: string
   private readonly beforeEngineMutation: ((paths: string[]) => Promise<void>) | null
   private readonly runtimeFence: RuntimeFence | null
   private readonly privateRoot?: string
@@ -1097,7 +1087,6 @@ export class ObsidianFileSystem implements FileSystem {
     this.onEngineWrite = options.onEngineWrite ?? null
     this.yieldsToServer = options.yieldsToServer ?? null
     const journalOwner = options.journalOwner ?? options.connectionId
-    this.recoveryOwner = journalOwner
     this.journal = new WriteJournal(
       options.storage ?? storageOf(app),
       () => this.runtimeFence?.assertOwned(),
@@ -1209,11 +1198,7 @@ export class ObsidianFileSystem implements FileSystem {
       retainInstalled: !!options.ledger,
       retireAlias: (entry, remove) => this.retireInstalledAlias(entry, remove),
       published: (entry) => {
-        if (entry.temp)
-          this.publications.set(
-            entry.temp,
-            JSON.stringify(journalOwner === undefined ? entry : { ...entry, owner: journalOwner })
-          )
+        this.recovery.published(entry)
       },
       stagingDirectory: stagingDirectory(this.configDir, this.privateRoot),
       filesystem: this.guardedAdapter,
@@ -1443,6 +1428,29 @@ export class ObsidianFileSystem implements FileSystem {
       beginEngineMutation: (paths) => this.beginEngineMutation(paths),
       beforeEngineMutation: (paths) => this.beforeEngineMutation?.(paths),
       conditionalFile: (operation) => this.conditionalFile(operation),
+    })
+    this.recovery = new WriteRecovery({
+      app,
+      journal: this.journal,
+      writer: this.writer,
+      io: this.io,
+      staged: this.staged,
+      ledger: this.ledger,
+      privateRoot: this.privateRoot,
+      privateRemovalRoot: this.privateRemovalRoot,
+      recoveryOwner: journalOwner,
+      disk: () => this.disk,
+      native: () => this.native,
+      runtimeFence: () => this.runtimeFence,
+      signal: () => this.runIndexSignal ?? this.indexWaitSignal?.(),
+      scopedRoot: () => this.scopedRoot(),
+      withinFileScope: (path) => this.withinFileScope(path),
+      rawStat: (path) => this.rawStat(path),
+      beginEngineMutation: (paths) => this.beginEngineMutation(paths),
+      listPhase: (phase) => this.listPhase(phase),
+      recoverConditionalFiles: () => this.recoverConditionalFiles(),
+      retireInstalledAlias: (entry, remove) => this.retireInstalledAlias(entry, remove),
+      removalFiles: () => this[PRIVATE_REMOVAL_FILES](),
     })
     this.walks = new VaultWalks({
       vault: app.vault,
@@ -2198,329 +2206,34 @@ export class ObsidianFileSystem implements FileSystem {
       this.inventory.publishedParents?.clear()
     }
   }
-  async needsRecoveryHandshake(): Promise<boolean> {
-    return (
-      (await this.journal.currentEntries()).some(
-        (entry) => !entry.retiredGeneration && (!entry.streaming || entry.backup)
-      ) || (await this.journal.currentVaultRecovered()).length > 0
-    )
+  needsRecoveryHandshake(): Promise<boolean> {
+    return this.recovery.needsHandshake()
   }
   /** Called only after explicit Follow verified the destination file set. */
-  async followRecoveredRoot(from: string, to: string): Promise<void> {
-    this.runtimeFence?.assertReady()
-    assertPhysicalPath(from)
-    assertPhysicalPath(to)
-    const privateRoot = this.privateRoot
-    if (!privateRoot || from !== this.scopedRoot())
-      throw new EngineError('io', 'The recovery placement changed; sync remains stopped')
-    // Unfinished installs cannot be relabelled or replayed into a different placement.
-    if (
-      (await this.journal.currentEntries()).some((entry) => !withinRoot(entry.target, privateRoot))
-    )
-      throw new EngineError('io', 'Unfinished file recovery prevents following the folder')
-    const fullArchive = nativeChunkPort(this.disk)
-      .fullPath?.(privateRoot + '/recovery')
-      ?.replace(/\\/g, '/')
-    const backupSuffix = (backup: string): string | undefined => {
-      if (withinRoot(backup, privateRoot)) return backup.slice(privateRoot.length)
-      const native = backup.replace(/\\/g, '/')
-      return fullArchive && native.startsWith(fullArchive + '/')
-        ? '/recovery' + native.slice(fullArchive.length)
-        : undefined
-    }
-    if (
-      (await this.journal.currentRecovered()).some(
-        (entry) =>
-          (!withinRoot(entry.target, from) &&
-            !withinRoot(entry.target, to) &&
-            !withinRoot(entry.target, privateRoot)) ||
-          backupSuffix(entry.backup) === undefined
-      )
-    )
-      throw new EngineError('io', 'Unproven recovery copy prevents following the folder')
-    for (const entry of await this.journal.currentRecovered()) {
-      // Private evidence is outside the wire namespace; validate its relative suffix.
-      assertPhysicalPath(
-        withinRoot(entry.target, privateRoot)
-          ? 'Recovery' + entry.target.slice(privateRoot.length)
-          : entry.target
-      )
-      // Native archives retain absolute paths. Authorize only the exact owned archive root,
-      // then validate its suffix without granting access to any native path.
-      assertPhysicalPath('Recovery' + backupSuffix(entry.backup))
-    }
-    await this.journal.persist(() => this.journal.relocateRecoveredTargets(from, to))
+  followRecoveredRoot(from: string, to: string): Promise<void> {
+    return this.recovery.followRecoveredRoot(from, to)
   }
 
-  async recover(): Promise<void> {
-    for (;;) {
-      try {
-        await this.recoverOnce()
-        return
-      } catch (error) {
-        if (!(error instanceof RecoveryHeld)) throw error
-        // The writer must release its path lease before the edit can finish.
-        // Reinspect the journal only after leaving recovery's root lease.
-        this.listPhase('recovery: live backup settlement')
-        await waitForAdapterWrite(error.path, this.runIndexSignal ?? this.indexWaitSignal?.())
-      }
-    }
-  }
-  private async recoverOnce(): Promise<void> {
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertOwned()
-    this.listPhase('recovery: retained copies and placement lease')
-    await finishRetainedWrites(
-      this.app,
-      this.recoveryOwner,
-      () => this.runtimeFence?.assertOwned(),
-      signal
-    )
-    signal?.throwIfAborted()
-    this.listPhase('recovery: journal scope')
-    if (
-      this.scopedRoot() &&
-      [
-        ...(await this.journal.currentEntries()),
-        ...(await this.journal.currentVaultRecovered()),
-      ].some(
-        (entry) =>
-          !this.withinFileScope(entry.target) &&
-          !(this.privateRoot && withinRoot(entry.target, this.privateRoot)) &&
-          !(
-            'streaming' in entry &&
-            entry.streaming &&
-            !entry.backup &&
-            privateDownload(entry.target)
-          )
-      )
-    )
-      throw new EngineError(
-        'io',
-        'Sync recovery outside this connection is required; local files were kept'
-      )
-    this.listPhase('recovery: conditional files')
-    await this.recoverConditionalFiles()
-    signal?.throwIfAborted()
-    this.runtimeFence?.assertOwned()
-    this.listPhase('recovery: installation acknowledgements')
-    await this.retireSupersededPrivateSummaryIntents()
-    if (this.ledger?.readCommittedEntries) {
-      const paths = (await this.journal.currentEntries())
-        .filter(
-          (entry) =>
-            entry.replacementSha &&
-            !entry.backup &&
-            !entry.retiredGeneration &&
-            this.withinFileScope(entry.target)
-        )
-        .map((entry) => entry.target)
-      if (paths.length)
-        await this.acknowledgeWrites(await this.ledger.readCommittedEntries([...new Set(paths)]))
-    }
-    if (
-      !(await this.journal.currentEntries()).length &&
-      !(this.native?.archiveBackup && (await this.journal.currentVaultRecovered()).length)
-    )
-      return
-    this.listPhase('recovery: writer placement lease')
-    await pathCoordinatorOf(this.app.vault).run(
-      [''],
-      async () => {
-        this.listPhase('recovery: writer journal')
-        // Recovery can touch journal-owned paths not known until its asynchronous inspection.
-        const release = this.beginEngineMutation([''])
-        try {
-          this.runtimeFence?.assertOwned()
-          const publishedTargets = new Set<string>()
-          if (this.native) {
-            const entries = await this.journal.currentEntries()
-            directEntryDurability(this.disk).resume(
-              entries.flatMap((entry) =>
-                [entry.target, entry.temp, entry.backup].filter(
-                  (path): path is string => !!path && !path.startsWith('/')
-                )
-              )
-            )
-          }
-          await this.writer.recover(publishedTargets)
-          if (publishedTargets.size && this.ledger?.readCommittedEntries)
-            await this.acknowledgeWrites(
-              await this.ledger.readCommittedEntries([...publishedTargets])
-            )
-          this.runtimeFence?.assertOwned()
-        } finally {
-          release()
-        }
-      },
-      () => this.runtimeFence?.assertOwned(),
-      signal
-    )
-    // Recovery itself can preserve a displaced inode; finish its private archive
-    // before the retained-byte safety check in this same startup.
-    this.listPhase('recovery: final retained copies')
-    await finishRetainedWrites(
-      this.app,
-      this.recoveryOwner,
-      () => this.runtimeFence?.assertOwned(),
-      signal
-    )
-  }
-
-  /** Private removal metadata has no server ledger row to acknowledge an anonymous install. */
-  private async retireSupersededPrivateSummaryIntents(): Promise<void> {
-    if (!this.privateRemovalRoot) return
-    const summary = this.privateRemovalRoot + '/retained-removals/summary.json'
-    // This local metadata is acknowledged by its validated successor, never a
-    // server-ledger entry. A conditional receipt still needs the same missing-stage
-    // and valid-summary proof here; ordinary conditional publications stay fenced.
-    for (const entry of await this.journal.currentEntries()) {
-      if (
-        entry.target !== summary ||
-        !entry.temp ||
-        !withinRoot(entry.temp, this.privateRemovalRoot + '/writes') ||
-        !entry.temp.endsWith('.tmp') ||
-        !entry.replacementSha ||
-        entry.backup ||
-        entry.streaming ||
-        entry.retiredGeneration
-      )
-        continue
-      if (this.staged.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp)) continue
-      if ((await this.rawStat(entry.temp)) !== null || (await this.rawStat(summary)) === null)
-        continue
-      // The stage is gone. Validate the current authoritative summary before dropping only
-      // the obsolete intent; neither the summary nor any retained victim is touched.
-      try {
-        await retentionSnapshot(this[PRIVATE_REMOVAL_FILES]())
-      } catch (cause) {
-        throw Object.assign(
-          new EngineError('io', 'cannot validate retained removal summary', cause),
-          {
-            recoveryRecord: {
-              kind: 'installation',
-              id: entry.temp.slice(entry.temp.lastIndexOf('/') + 1),
-              path: entry.target,
-            },
-          }
-        )
-      }
-      this.runtimeFence?.assertOwned()
-      await this.journal.persist(async () => {
-        if (await this.journal.isCurrent(entry)) this.journal.drop(entry)
-      })
-      console.debug('[abele-sync] retired superseded private removal summary intent')
-    }
+  recover(): Promise<void> {
+    return this.recovery.recover()
   }
 
   /** Called with committed rows, or a committed startup inventory, never overlay entries. */
-  async acknowledgeWrites(entries: readonly StateEntry[]): Promise<void> {
-    const byPath = new Map(entries.map((entry) => [entry.path, entry.sha]))
-    const installed: JournalEntry[] = []
-    for (const entry of await this.journal.currentForTargets([...byPath.keys()])) {
-      if (entry.prePublicationStage) {
-        await this.writer.retirePrePublication(entry.target)
-        continue
-      }
-      if (
-        entry.backup ||
-        // SDK receipts retire through discardInstallation, after their own
-        // settlement boundary. Ledger ACKs retire only anonymous publications.
-        entry.conditionalReceipt ||
-        entry.retiredGeneration ||
-        !entry.replacementSha ||
-        byPath.get(entry.target) !== entry.replacementSha
-      )
-        continue
-      if (
-        entry.temp &&
-        (this.staged.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp))
-      )
-        continue
-      if (entry.disposableSource && entry.temp) {
-        // An interrupted fresh batch can leave an uninstalled server-only cache.
-        // The matching committed row now owns that version; never touch the public name.
-        const temp = entry.temp
-        const remove = async () => {
-          if (await this.rawStat(temp)) await this.disk.remove(temp)
-          if (this.native) await this.native.syncPath(temp, true)
-        }
-        if (
-          this.native?.sameObject &&
-          (await this.rawStat(temp)) &&
-          (await this.native.sameObject(temp, entry.target))
-        )
-          await this.retireInstalledAlias(entry, remove)
-        else await remove()
-        installed.push(entry)
-        continue
-      }
-      const published = entry.temp && this.publications.get(entry.temp) === JSON.stringify(entry)
-      if (!entry.installed && !published && (!entry.temp || (await this.rawStat(entry.temp))))
-        continue
-      installed.push(entry)
-    }
-    if (!installed.length) return
-    await this.journal.persist(async () => {
-      for (const entry of installed)
-        if (await this.journal.isCurrent(entry)) this.journal.drop(entry)
-    })
-    for (const entry of installed) if (entry.temp) this.publications.delete(entry.temp)
+  acknowledgeWrites(entries: readonly StateEntry[]): Promise<void> {
+    return this.recovery.acknowledgeWrites(entries)
   }
 
-  async discardPrivateDownloads(): Promise<void> {
-    if (!this.privateRoot) return
-    for (const entry of await this.journal.currentEntries())
-      if (
-        !entry.retiredGeneration &&
-        entry.streaming &&
-        !entry.backup &&
-        entry.temp &&
-        !this.staged.stageOperations.has(entry.temp) &&
-        withinRoot(entry.target, this.privateRoot + '/placement-inbox') &&
-        withinRoot(entry.temp, this.privateRoot)
-      ) {
-        if ((await this.rawStat(entry.temp)) === null) {
-          // Creation and discard each have a durable-intent/missing-file crash window.
-          await this.journal.persist(() => this.journal.drop(entry))
-          this.staged.stages.delete(entry.temp)
-        } else await (await this.reopenStage(entry.temp)).discard()
-      }
+  discardPrivateDownloads(): Promise<void> {
+    return this.recovery.discardPrivateDownloads()
   }
 
-  async retireGeneration(
-    generation: string,
-    archive: (value: unknown) => Promise<void>
-  ): Promise<void> {
-    this.runtimeFence?.assertOwned()
-    this.io.retireReceipts()
-    await this.journal.retireGeneration(generation, archive)
-    this.publications.clear()
+  retireGeneration(generation: string, archive: (value: unknown) => Promise<void>): Promise<void> {
+    return this.recovery.retireGeneration(generation, archive)
   }
 
   /** A retained streaming source is not a pending destructive installation. */
-  async fenceRecovery(state: StateStore, head: number): Promise<void> {
-    const entries = (await this.journal.currentEntries()).filter(
-      (entry) => !entry.retiredGeneration && (!entry.streaming || entry.backup)
-    )
-    if (!entries.length) return
-    const reconciliation = await readReconciliation(state)
-    if (
-      head <= (await state.getCursor()) &&
-      (!reconciliation || reconciliation.phase === 'complete')
-    )
-      return
-    await requestReconciliation(
-      state,
-      'server advanced with pending local writes; possible restored profile'
-    )
-    const key =
-      'reconciliation-host-writes:' +
-      (await sha256(new TextEncoder().encode(JSON.stringify(entries))))
-    await this.retireGeneration('local-reconciliation', async (value) => {
-      if (!(await state.getMeta(key))) await state.setMeta(key, JSON.stringify(value))
-    })
+  fenceRecovery(state: StateStore, head: number): Promise<void> {
+    return this.recovery.fence(state, head)
   }
 
   /** Placement needs immutable copies of its targets, not another full vault scan. */
