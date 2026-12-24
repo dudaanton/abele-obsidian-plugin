@@ -248,6 +248,8 @@
     "components/debugger/http/RequestPairs.vue",
     "components/debugger/http/RequestScriptPicker.ts",
     "components/debugger/http/RequestView.vue",
+    "components/debugger/http/RequestAnswer.vue",
+    "components/debugger/http/RequestParts.vue",
     "components/debugger/http/RequestsPanel.vue",
     "components/debugger/trace/TracePointEditor.vue",
     "components/debugger/trace/TraceRunView.vue",
@@ -296,6 +298,15 @@
     "debugger/DebugValueTab.ts",
     "debugger/DebuggerController.ts",
     "debugger/DebuggerService.ts",
+    "debugger/AgentActions.ts",
+    "debugger/DebuggerBinding.ts",
+    "debugger/DebugSources.ts",
+    "debugger/PendingPoints.ts",
+    "debugger/savedSelection.ts",
+    "debugger/sessionControl.ts",
+    "debugger/SessionBreakpoints.ts",
+    "debugger/SourceAdmissions.ts",
+    "debugger/StopInspection.ts",
     "debugger/DebuggerView.vue",
     "debugger/attachProgram.ts",
     "debugger/register.ts",
@@ -1048,12 +1059,12 @@
       "reason": "DOM attribute name"
     },
     {
-      "path": "components/debugger/http/RequestView.vue",
+      "path": "components/debugger/http/RequestAnswer.vue",
       "text": "ms",
       "reason": "Technical unit"
     },
     {
-      "path": "components/debugger/http/RequestView.vue",
+      "path": "components/debugger/http/RequestAnswer.vue",
       "text": " ms",
       "reason": "Technical unit"
     },
