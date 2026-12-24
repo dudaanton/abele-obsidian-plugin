@@ -135,88 +135,7 @@
         </Setting>
       </Section>
 
-      <Section :title="t('settings.ai.GeneralSettings.secrets.d8707d41')">
-        <template #desc>
-          <I18nText :text="t('settings.rich.3cf5061d7d4aaae2', { slot0: '⟪slot0⟫' })"
-            ><template #slot0><code>${abele_key:name}</code></template></I18nText
-          >
-        </template>
-
-        <CardGrid>
-          <Card
-            v-for="(secret, sIdx) in secrets"
-            :key="secret.id"
-            :title="secret.name || t('settings.ai.GeneralSettings.unnamed.9edb143e')"
-            :subtitle="
-              editingSecretIdx === sIdx ? undefined : getSecretDisplay(secret.keyId) || '(not set)'
-            "
-            :clickable="editingSecretIdx !== sIdx"
-            @click="startEditSecret(sIdx)"
-          >
-            <!--
-              Clicks inside the open editor must not reach the card, which would read them as
-              "open me". Save and Cancel both close the card, and the browser runs a microtask
-              checkpoint between two listeners of one click — long enough for Vue to re-render
-              the card as clickable again before the click finishes bubbling into it.
-            -->
-            <div v-if="editingSecretIdx === sIdx" class="abele-ai-secret__editor" @click.stop>
-              <Input
-                :model-value="secret.name"
-                :placeholder="t('settings.ai.GeneralSettings.secret_name.5cdf573b')"
-                @update:model-value="(v: string) => updateSecretName(sIdx, v)"
-              />
-              <SecretField
-                :value="storedSecret(secret.keyId)"
-                :model-value="secretValueInputs[secret.id] || ''"
-                :placeholder="t('settings.ai.GeneralSettings.value.fb2e2c72')"
-                :replace-placeholder="t('settings.ai.GeneralSettings.value.fb2e2c72')"
-                @update:model-value="secretValueInputs[secret.id] = $event"
-                @save="applySecretValue(sIdx)"
-              />
-              <Setting
-                :name="t('settings.ai.GeneralSettings.allowed_addresses.0479f7eb')"
-                :desc="t('settings.ai.GeneralSettings.add_an_address_from_a.f1ab507c')"
-              >
-                <div>
-                  <div v-for="origin in secret.allowedOrigins || []" :key="origin">
-                    <span>{{ origin }}</span>
-                    <Button
-                      :text="t('settings.ai.GeneralSettings.remove.c3812fc4')"
-                      :tooltip="
-                        t('settings.ai.GeneralSettings.remove_this_address_from_the.e14aba72')
-                      "
-                      @click="removeSecretOrigin(sIdx, origin)"
-                    />
-                  </div>
-                  <span v-if="!secret.allowedOrigins?.length">{{
-                    t('settings.ai.GeneralSettings.none_yet.adb85cf2')
-                  }}</span>
-                </div>
-              </Setting>
-              <div class="abele-ai-secret__row">
-                <Icon
-                  icon="trash"
-                  :tooltip="t('settings.ai.GeneralSettings.remove_this_secret.42b31675')"
-                  @click="askRemoveSecret(sIdx)"
-                />
-                <Icon
-                  icon="x"
-                  :tooltip="t('settings.ai.GeneralSettings.cancel_leave_the_stored_value.ab838eaa')"
-                  @click="cancelEditSecret(sIdx)"
-                />
-              </div>
-            </div>
-          </Card>
-        </CardGrid>
-
-        <div class="abele-settings__ai-actions">
-          <Button
-            :text="t('settings.ai.GeneralSettings.add_secret.f57a23c6')"
-            :tooltip="t('settings.ai.GeneralSettings.add_another_named_secret.16c8806f')"
-            @click="addSecret"
-          />
-        </div>
-      </Section>
+      <SecretsSection :editor="secretsEditor" />
     </template>
 
     <template v-if="enabled && page === 'models'">
@@ -794,7 +713,6 @@
 <script setup lang="ts">
 import { settingsCount } from '@/i18n/settingsCounts'
 import { settingsLabel } from '@/i18n/settingsLabels'
-import I18nText from '@/components/obsidian/I18nText.vue'
 import { t } from '@/i18n'
 import { DEFAULT_REWIND_LIMIT_MB } from '@/ai/rewind/ChatRewind'
 import { mobileBackground } from '@/ai/mobileBackground'
@@ -808,7 +726,6 @@ import { secrets as secretStore } from '@/secrets/SecretStore'
 import { MEMORY_PLACEHOLDER } from '@/ai/agents/memory'
 import { ref, computed, reactive, watch, onBeforeUnmount } from 'vue'
 import { Notice, Platform, debounce } from 'obsidian'
-import { nanoid } from 'nanoid'
 import Setting from '../../obsidian/Setting.vue'
 import Input from '../../obsidian/Input.vue'
 import Button from '../../obsidian/Button.vue'
@@ -829,8 +746,8 @@ import StatusDot from '../../obsidian/StatusDot.vue'
 import SecretField from '../SecretField.vue'
 import ProviderSettings from './ProviderSettings.vue'
 import RetrySection from './RetrySection.vue'
+import SecretsSection from './SecretsSection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { savedKeysWithIds } from '@/ai/savedKeyIds'
 import { speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import {
   DEFAULT_VOICE_SETTINGS,
@@ -843,9 +760,10 @@ import { ChatStorage } from '@/ai/ChatStorage'
 import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { useRetrySettings } from '@/composables/useRetrySettings'
+import { storedSecret, useAiSecrets } from '@/composables/useAiSecrets'
 import { useAiProviderModels } from '@/composables/useAiProviderModels'
 import { useAiImageModels } from '@/composables/useAiImageModels'
-import type { AiProvider, AiPrompts, AiSecret } from '@/ai/types'
+import type { AiProvider, AiPrompts } from '@/ai/types'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { requestTimeoutSeconds, MAX_REQUEST_TIMEOUT_SECONDS } from '@/ai/requestTimeout'
 
@@ -927,10 +845,8 @@ const setImageTimeLimit = (value: string) => {
 const imageProviders = ref(JSON.parse(JSON.stringify(config.ai.imageProviders || [])))
 const defaultImageModel = ref(config.ai.defaultImageModel || '')
 const imgSecretInputs = reactive<Record<string, string>>({})
-const secretRows = (items: AiSecret[]) =>
-  savedKeysWithIds(JSON.parse(JSON.stringify(items)) as AiSecret[])
-const secrets = ref(secretRows(config.ai.secrets || []))
-const secretValueInputs = reactive<Record<string, string>>({})
+const secretsEditor = useAiSecrets({ config, save: () => save(), askRemoval })
+const { secrets } = secretsEditor
 const auxiliaryModelId = ref(config.ai.auxiliaryModelId)
 const sequentialAuxiliary = ref(config.ai.sequentialAuxiliary)
 const modelRequestTimeout = ref(requestTimeoutSeconds(config.ai.requestTimeoutSeconds))
@@ -1057,14 +973,7 @@ watch(config.version, () => {
   imageGenerationTimeLimitMinutes.value = config.ai.imageGenerationTimeLimitMinutes ?? 0
   imageProviders.value = JSON.parse(JSON.stringify(config.ai.imageProviders || []))
   defaultImageModel.value = config.ai.defaultImageModel || ''
-  secrets.value = secretRows(config.ai.secrets || [])
-  const retained = new Set(secrets.value.map((secret) => secret.id))
-  for (const id of Object.keys(secretValueInputs))
-    if (!retained.has(id)) delete secretValueInputs[id]
-  if (editingSecretId.value && !retained.has(editingSecretId.value)) {
-    editingSecretId.value = null
-    secretIsNew = false
-  }
+  secretsEditor.acceptIncoming()
   pendingRemoval.value = null
   prompts.value = JSON.parse(JSON.stringify(config.ai.prompts || {}))
   retrySettings.acceptIncoming()
@@ -1099,20 +1008,6 @@ const toggleSequentialAuxiliary = () => {
 }
 
 // ── Secret helpers ──────────────────────────────────────────
-
-/** The key stored under an id, re-read whenever the keys change. */
-const storedSecret = (secretId: string): string => {
-  void secretStore().version.value
-  return secretId ? secretStore().get(secretId) : ''
-}
-
-const getSecretDisplay = (secretId: string): string => {
-  if (!secretId) return ''
-  const secret = secretStore().get(secretId)
-  if (!secret) return ''
-  if (secret.length <= 8) return '••••••••'
-  return secret.slice(0, 4) + '••••' + secret.slice(-4)
-}
 
 const secretInputs = reactive<Record<string, string>>({})
 const braveSecretInput = ref('')
@@ -1251,117 +1146,6 @@ const {
   askRemoval,
 })
 
-// ── User secrets ────────────────────────────────────────────
-
-const editingSecretId = ref<string | null>(null)
-const editingSecretIdx = computed(() =>
-  secrets.value.findIndex((secret) => secret.id === editingSecretId.value)
-)
-
-/** The name the open card started with, so that cancelling puts it back. */
-let secretNameBefore = ''
-/** A secret added but never stored — cancelling it should leave nothing behind. */
-let secretIsNew = false
-
-const getSecretFullValue = (secretId: string): string => {
-  if (!secretId) return ''
-  return secretStore().get(secretId) || ''
-}
-
-const addSecret = () => {
-  secrets.value.push({ id: nanoid(), name: '', keyId: '' })
-  startEditSecret(secrets.value.length - 1)
-  secretIsNew = true
-}
-
-const startEditSecret = (idx: number) => {
-  const secret = secrets.value[idx]
-  editingSecretId.value = secret.id
-  secretNameBefore = secret.name
-  secretIsNew = false
-  secretValueInputs[secret.id] = secret.keyId ? getSecretFullValue(secret.keyId) : ''
-}
-
-/** Closes the card and undoes the sitting, unsaved edit — the name included. */
-const cancelEditSecret = (idx: number) => {
-  editingSecretId.value = null
-  secretValueInputs[secrets.value[idx].id] = ''
-  if (secretIsNew) {
-    secrets.value.splice(idx, 1)
-  } else {
-    secrets.value[idx].name = secretNameBefore
-  }
-  secretIsNew = false
-  save()
-}
-
-const askRemoveSecret = (idx: number) => {
-  const secret = secrets.value[idx]
-  askRemoval(
-    t('settings.ai.GeneralSettings.remove_secret.1422ca6e'),
-    t('settings.secrets.removeNamed', {
-      name: secret.name || t('settings.parts.9edb143e79ddd491'),
-    }),
-    () => {
-      const current = secrets.value.findIndex((entry) => entry.id === secret.id)
-      if (current !== -1) removeSecret(current)
-    }
-  )
-}
-
-const removeSecret = (idx: number) => {
-  const secret = secrets.value[idx]
-  if (secret.keyId) {
-    try {
-      secretStore().set(secret.keyId, '')
-    } catch {
-      // Invalid keyId from older version — skip keychain cleanup
-    }
-  }
-  secrets.value.splice(idx, 1)
-  // Row indices changed: neither an open editor nor a reveal choice belongs to its neighbour.
-  editingSecretId.value = null
-  secretIsNew = false
-  for (const key of Object.keys(secretValueInputs)) delete secretValueInputs[key]
-  save()
-}
-
-const removeSecretOrigin = (idx: number, origin: string) => {
-  secrets.value[idx].allowedOrigins = (secrets.value[idx].allowedOrigins ?? []).filter(
-    (entry: string) => entry !== origin
-  )
-  save()
-}
-
-const updateSecretName = (idx: number, name: string) => {
-  secrets.value[idx].name = name
-  save()
-}
-
-const applySecretValue = (idx: number) => {
-  const secret = secrets.value[idx]
-  if (!secret || secret.id !== editingSecretId.value) return
-  const value = secretValueInputs[secret.id]
-  if (!value) return
-  if (!secret.keyId || !/^[a-z0-9-]+$/.test(secret.keyId)) {
-    secret.keyId = `abele-secret-${nanoid(8)
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '0')}`
-  }
-  secretStore().set(secret.keyId, value)
-  secretValueInputs[secret.id] = ''
-  editingSecretId.value = null
-  secretIsNew = false
-  // Force re-render so getSecretDisplay() re-evaluates with the new keychain value
-  secrets.value = [...secrets.value]
-  save()
-  new Notice(
-    t('settings.ai.GeneralSettings.saved_value_to_the_keychain.9ec0f101', {
-      value0: String(secret.name || t('settings.terms.theSecret')),
-    })
-  )
-}
-
 const updateField = (field: string, value: string) => {
   switch (field) {
     case 'chatFolder':
@@ -1486,25 +1270,6 @@ const modelCount = (n: number) => (n === 1 ? settingsCount('model', 1) : setting
   width: 100%;
   font-family: var(--font-monospace);
   font-size: var(--font-ui-small);
-}
-
-/** Was a bare `<template>`; the wrapper keeps the card's own column layout. */
-.abele-ai-secret__editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-2-1);
-  min-width: 0;
-}
-
-.abele-ai-secret__row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-1);
-  min-width: 0;
-}
-
-.abele-settings__ai-actions {
-  margin-top: var(--size-4-4);
 }
 
 .abele-ai-provider__remote-models {
