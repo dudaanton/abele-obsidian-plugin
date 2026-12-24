@@ -250,6 +250,36 @@ describe('a delegated run', () => {
     expect(RunStorage.getInstance().current(written[0].runId)).toBeNull()
   })
 
+  it('can be watched while the chat that started it is still being saved', async () => {
+    const { worker } = seedAgents()
+    const parent = parentSession()
+    const saving = deferred()
+    vi.spyOn(parent, 'flush').mockImplementation(() => saving.promise)
+    const start = () =>
+      new DelegateRun({
+        agent: worker,
+        task: 'Do the thing',
+        items: ['alpha', 'beta'],
+        batchSize: 1,
+        parent,
+        parentToolCallId: 'tc1',
+      })
+    const run = start()
+    const operation = run.run()
+    const now = RunStorage.getInstance().current(run.runId)
+    expect(now?.status).toBe('running')
+    expect(now?.branches.map((b) => b.item)).toEqual(['alpha', 'beta'])
+    // Nothing is written before the chat it links back to is on disk.
+    expect(written).toHaveLength(0)
+    saving.resolve()
+    await operation
+
+    vi.spyOn(parent, 'flush').mockRejectedValue(new Error('Sample failure'))
+    const failed = start()
+    await expect(failed.run()).rejects.toThrow('Sample failure')
+    expect(RunStorage.getInstance().current(failed.runId)).toBeNull()
+  })
+
   it('records no internal messages, since a finished run is never resumed', async () => {
     await runDelegate()
 

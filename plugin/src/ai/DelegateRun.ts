@@ -55,17 +55,18 @@ export class DelegateRun {
   async run(): Promise<DelegateRunResult> {
     const { items } = this.options
 
-    // The run file links back to the chat that started it, so that chat has to be on disk
-    // before the link is written. Its own writes are otherwise deferred.
-    await this.options.parent.flush()
     // No items means the task itself is the one piece of work.
     const work = items.length ? items : [this.options.task]
 
     for (const item of work) {
       this.branches.push({ item, status: 'running', messages: [] })
     }
+    // Before anything is awaited: the chat already shows this run and looks for it at once.
     const forgetLive = RunStorage.getInstance().follow(this.runId, () => this.snapshot())
     try {
+      // The run file links back to the chat that started it, so that chat has to be on disk
+      // before the link is written. Its own writes are otherwise deferred.
+      await this.options.parent.flush()
       return await this.runBranches(work)
     } finally {
       forgetLive()
