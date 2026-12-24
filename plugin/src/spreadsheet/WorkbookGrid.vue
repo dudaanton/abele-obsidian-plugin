@@ -16,7 +16,7 @@
       <div class="abele-workbook-formula" :class="{ 'mod-error': selectedCell?.formulaProblem }">
         <span v-if="selectedCell?.formula" class="abele-workbook-fx">fx</span>
         <span class="abele-workbook-formula__text">{{
-          inCell
+          writing === selected
             ? inCellValue
             : selectedCell?.formulaProblem
               ? t('streamC.ae255f9c8846dfbc', { v1: selectedCell.formulaProblem })
@@ -96,7 +96,7 @@
     <!-- Said only when there is something to say: an error, a note, values out of date. -->
     <div
       class="abele-workbook-status"
-      :class="{ 'mod-error': error }"
+      :class="{ 'mod-error': error || unsaved }"
       role="status"
       :hidden="!statusText"
     >
@@ -211,7 +211,7 @@
           <template v-for="cell in rowCells(row)" :key="cell.address">
             <!-- Written in where it stands, as in Excel: the field takes the cell's place. -->
             <input
-              v-if="inCell === cell.address"
+              v-if="writing === cell.address"
               ref="inCellField"
               v-model="inCellValue"
               class="abele-workbook-cell abele-workbook-cell__field"
@@ -275,6 +275,7 @@ const book = computed(() => props.book)
 const statusText = computed(
   () =>
     error.value ||
+    unsaved.value ||
     props.book.calculationNote ||
     (props.book.stale ? t('streamC.32f0ac2f6e540bdc') : '')
 )
@@ -340,9 +341,13 @@ watch(
         scrollLeft.value = 0
         go()
         if (v === 1 && props.initialFocus) focusSelected()
+        if (returning) void focusField()
+        returning = false
       }
     } catch (e) {
-      if (v === version) error.value = (e as Error).message
+      if (v !== version) return
+      error.value = (e as Error).message
+      returning = false
     }
   },
   { immediate: true }
@@ -353,7 +358,25 @@ const canEdit = computed(
 )
 const editing = ref(false)
 /** The cell written in where it stands; it counts as open until what was typed is saved. */
-const inCell = ref<string | null>(null)
+const inCell = ref<{
+  sheet: string
+  address: string
+  /** What the cell held when the writing began. */
+  was: string
+  /** Why it could not be saved: the text waits in its own cell, on its own sheet. */
+  failed?: string
+} | null>(null)
+/** The address of the cell written in, while its sheet is the one shown. */
+const writing = computed(() =>
+  inCell.value?.sheet === sheetName.value ? inCell.value.address : null
+)
+const unsaved = computed(() =>
+  inCell.value?.failed
+    ? `${inCell.value.sheet}!${inCell.value.address}: ${inCell.value.failed}`
+    : ''
+)
+/** On the way back to the sheet where text waits to be saved. */
+let returning = false
 const committing = ref(false)
 watch(
   () => editing.value || inCell.value !== null || committing.value,
@@ -375,7 +398,7 @@ function markFormat(property: keyof CellFormat) {
 }
 watch(sheetName, () => {
   editing.value = false
-  selected.value = 'A1'
+  selected.value = returning ? inCell.value.address : 'A1'
 })
 function beginEdit() {
   const cell = selectedCell.value
@@ -398,7 +421,7 @@ function beginEdit() {
   editing.value = true
 }
 async function saveFormat() {
-  if (!canEdit.value || busy.value) return
+  if (!canEdit.value || busy.value || backToUnsaved()) return
   busy.value = true
   error.value = ''
   try {
@@ -442,7 +465,7 @@ function rowMenu(event: MouseEvent) {
 }
 
 async function changeRow(operation: 'row_add' | 'row_delete') {
-  if (!canEdit.value || busy.value) return
+  if (!canEdit.value || busy.value || backToUnsaved()) return
   busy.value = true
   error.value = ''
   try {
@@ -460,7 +483,7 @@ async function changeRow(operation: 'row_add' | 'row_delete') {
   }
 }
 async function recalculate() {
-  if (!canEdit.value || busy.value) return
+  if (!canEdit.value || busy.value || backToUnsaved()) return
   busy.value = true
   error.value = ''
   try {
@@ -477,7 +500,7 @@ async function recalculate() {
   }
 }
 async function saveCell() {
-  if (!canEdit.value || busy.value) return
+  if (!canEdit.value || busy.value || backToUnsaved()) return
   busy.value = true
   error.value = ''
   try {
@@ -595,12 +618,31 @@ function rowCells(row: number) {
 const inCellValue = ref('')
 const inCellField = ref<HTMLInputElement[] | HTMLInputElement>()
 
+/** What a cell holds, as it is typed. */
+function cellInput(address: string) {
+  const cell = sheet.value?.cells.get(address)
+  return cell?.formula !== undefined ? '=' + cell.formula : String(cell?.value ?? '')
+}
+
+/** Text that could not be saved is dealt with before anything that would take its place. */
+function backToUnsaved(): boolean {
+  if (!inCell.value) return false
+  if (inCell.value.sheet !== sheetName.value) {
+    returning = true
+    sheetName.value = inCell.value.sheet
+  } else {
+    selected.value = goAddress.value = inCell.value.address
+    go()
+    void focusField()
+  }
+  return true
+}
+
 async function startInCell(typed?: string) {
-  if (!canEdit.value || busy.value) return
-  const cell = selectedCell.value
-  inCell.value = selected.value
-  inCellValue.value =
-    typed ?? (cell?.formula !== undefined ? '=' + cell.formula : String(cell?.value ?? ''))
+  if (!canEdit.value || busy.value || backToUnsaved()) return
+  const was = cellInput(selected.value)
+  inCell.value = { sheet: sheetName.value, address: selected.value, was }
+  inCellValue.value = typed ?? was
   const field = await focusField()
   if (typed === undefined) field?.select()
 }
@@ -624,11 +666,10 @@ function typedValue(text: string): CellInput {
 }
 
 async function commitInCell(move?: { row: number; column: number }) {
-  const address = inCell.value
-  if (!address || committing.value) return
+  const open = inCell.value
+  if (!open || committing.value) return
   committing.value = true
-  const before = sheet.value?.cells.get(address)
-  const was = before?.formula !== undefined ? '=' + before.formula : String(before?.value ?? '')
+  const { sheet: name, address, was } = open
   const text = inCellValue.value
   inCell.value = null
   // Moved on before the save, not after: the save draws the grid anew, at the cell chosen now.
@@ -640,14 +681,14 @@ async function commitInCell(move?: { row: number; column: number }) {
     if (text !== was) {
       busy.value = true
       error.value = ''
-      await props.save?.({ sheet: sheetName.value, range: address, values: [[typedValue(text)]] })
+      await props.save?.({ sheet: name, range: address, values: [[typedValue(text)]] })
     }
   } catch (e) {
     error.value = (e as Error).message
     // What was typed stays in its cell, to be mended, tried again or let go with Esc.
     if (move) selected.value = address
     if (text !== '') {
-      inCell.value = address
+      inCell.value = { sheet: name, address, was, failed: error.value }
       inCellValue.value = text
     }
   } finally {
@@ -705,7 +746,12 @@ function cellKeys(e: KeyboardEvent) {
     focusSelected()
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && canEdit.value) {
     e.preventDefault()
-    inCell.value = selected.value
+    if (busy.value || backToUnsaved()) return
+    inCell.value = {
+      sheet: sheetName.value,
+      address: selected.value,
+      was: cellInput(selected.value),
+    }
     inCellValue.value = ''
     void commitInCell()
   } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {

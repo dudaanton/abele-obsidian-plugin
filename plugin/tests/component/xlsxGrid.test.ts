@@ -154,3 +154,73 @@ describe('workbook grid', () => {
     wrapper.unmount()
   })
 })
+
+describe('text a cell would not take', () => {
+  async function refused() {
+    const book = await openXlsx(sampleXlsx())
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Sample refusal'))
+      .mockResolvedValue(undefined)
+    const wrapper = mount(WorkbookGrid, {
+      props: { book, mobile: false, save },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await wrapper.find('[data-cell="B2"]').trigger('click')
+    await wrapper.find('[data-cell="B2"]').trigger('keydown', { key: '5' })
+    await flushPromises()
+    await wrapper.find('input[data-cell]').trigger('blur')
+    await flushPromises()
+    const field = () => wrapper.find<HTMLInputElement>('input[data-cell]')
+    expect(field().element.value).toBe('5')
+    return { wrapper, save, field }
+  }
+
+  it('stays with its own sheet, and says so on the others', async () => {
+    const { wrapper, save, field } = await refused()
+    await wrapper.find('select').setValue('Other')
+    await flushPromises()
+    expect(field().exists()).toBe(false)
+    expect(wrapper.find('.abele-workbook-status').text()).toBe('Sample!B2: Sample refusal')
+    expect(save).toHaveBeenCalledTimes(1)
+
+    await wrapper.find('select').setValue('Sample')
+    await flushPromises()
+    expect(field().element.dataset.cell).toBe('B2')
+    await field().trigger('blur')
+    await flushPromises()
+    expect(save).toHaveBeenLastCalledWith({ sheet: 'Sample', range: 'B2', values: [[5]] })
+    expect(field().exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each(['7', 'Delete'])('is gone back to instead of being replaced by %s', async (key) => {
+    const { wrapper, save, field } = await refused()
+    await wrapper.find('[data-cell="A1"]').trigger('click')
+    await wrapper.find('[data-cell="A1"]').trigger('keydown', { key })
+    await flushPromises()
+    expect(field().element.dataset.cell).toBe('B2')
+    expect(field().element.value).toBe('5')
+
+    // From another sheet too.
+    await wrapper.find('select').setValue('Other')
+    await flushPromises()
+    await wrapper.find('[data-cell="A1"]').trigger('keydown', { key })
+    await flushPromises()
+    expect(wrapper.find('select').element.value).toBe('Sample')
+    expect(field().element.value).toBe('5')
+    expect(document.activeElement).toBe(field().element)
+    expect(save).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('is not thrown away by an edit that draws the sheet anew', async () => {
+    const { wrapper, save, field } = await refused()
+    await wrapper.find('[aria-label^="Recalculate"]').trigger('click')
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(field().element)
+    wrapper.unmount()
+  })
+})
