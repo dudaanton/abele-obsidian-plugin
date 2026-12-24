@@ -167,9 +167,11 @@ const escape = (s: string) => s.replace(/[$]/g, '\\$')
 
 /** The declaring patterns for a name in one language, as one regular expression. */
 export function definitionPattern(lang: Lang, name: string): RegExp {
+  const N = escape(name)
   return new RegExp(
-    patterns(lang, escape(name))
-      .map((p) => `(?:${p})`)
+    patterns(lang, N)
+      // `\b` never holds after a name that ends in `$`.
+      .map((p) => `(?:${p.replaceAll(`${N}\\b`, () => `${N}(?![\\w$])`)})`)
       .join('|'),
     'gm'
   )

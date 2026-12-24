@@ -1174,11 +1174,12 @@ export class NodeRepositorySource implements RepositorySource {
     }
   }
   async definitions(ref: string, name: string, _fromPath: string, _limitBytes: number) {
+    const identifier = name.replace(/[^\w$]/g, '').replace(/[$]/g, '\\$&')
     const results = await this.search({
       ref,
       scope: 'repo',
       query: {
-        text: `(?:function|class|const|let|interface|type)\\s+${name.replace(/[^\w$]/g, '')}\\b`,
+        text: `(?:function|class|const|let|interface|type)\\s+${identifier}(?![\\w$])`,
         regex: true,
       },
       glob: '',

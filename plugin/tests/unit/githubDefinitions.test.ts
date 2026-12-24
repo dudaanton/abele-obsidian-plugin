@@ -194,6 +194,9 @@ describe('declaration patterns', () => {
 
   it('takes a name with a dollar sign', () => {
     expect(declares('ts', '$el', 'const $el = document.body')).toBe(true)
+    expect(declares('ts', 'items$', 'const items$ = stream()')).toBe(true)
+    expect(declares('ts', 'items$', 'export function items$() {')).toBe(true)
+    expect(declares('ts', 'items', 'const items$ = stream()')).toBe(false)
   })
 })
 

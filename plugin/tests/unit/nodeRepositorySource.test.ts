@@ -69,6 +69,21 @@ describe('node repository source through the validated client contract', () => {
     await expect(source.search(request)).rejects.toThrow()
     source.dispose()
   })
+  it.each([
+    ['$store', 'const $store = make()', 'const store = make()'],
+    ['items$', 'const items$ = make()', 'const items$x = make()'],
+    ['render', 'function render() {}', 'function rendered() {}'],
+  ])('looks up the definition of %s', async (name, declared, other) => {
+    const { client, source } = fixture()
+    const search = vi
+      .spyOn(client.repository, 'search')
+      .mockResolvedValue(matchPage(1, 0, null) as never)
+    await source.definitions(WORKING_TREE, name, 'app.ts', 0)
+    const pattern = new RegExp(search.mock.calls[0][0].query, 'i')
+    expect(pattern.test(declared)).toBe(true)
+    expect(pattern.test(other)).toBe(false)
+    source.dispose()
+  })
   it('re-observes a stale folder read after a watch-driven reread so its file opens at the newest revision', async () => {
     let stale = true
     const f = nodeRepositoryFixture({
