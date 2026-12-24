@@ -19,6 +19,8 @@ import CalendarsSettings from '@/components/settings/CalendarsSettings.vue'
 import SecretField from '@/components/settings/SecretField.vue'
 import Button from '@/components/obsidian/Button.vue'
 import Icon from '@/components/obsidian/Icon.vue'
+import Input from '@/components/obsidian/Input.vue'
+import Dropdown from '@/components/obsidian/Dropdown.vue'
 import ObsidianModal from '@/components/obsidian/Modal.vue'
 import ConfirmModal from '@/components/obsidian/ConfirmModal.vue'
 import { Task } from '@/entities/Task'
@@ -243,6 +245,10 @@ describe('the settings screen', () => {
   beforeEach(() => {
     config.applySettings(undefined)
     config.calendars = { refreshMinutes: 30, feeds: [] }
+    // A completed save moves the version on, and the screen reads the settings again on it.
+    vi.mocked(config.saveSettings).mockImplementation(async () => {
+      config.version.value++
+    })
   })
 
   const button = (view: VueWrapper, text: string) =>
@@ -270,6 +276,57 @@ describe('the settings screen', () => {
     expect(secrets().get(calendarKeyId(id))).toBe('https://example.com/secret/abc.ics')
     expect(config.calendars.feeds[0].keyId).toBe(calendarKeyId(id))
     expect(JSON.stringify(config.exportSettings())).not.toContain('example.com/secret')
+  })
+
+  it('keeps every field typed into a new account, across the saves in between', async () => {
+    wrapper = mount(CalendarsSettings)
+    await button(wrapper, 'Add calendar').trigger('click')
+    await flushPromises()
+    const view = wrapper
+    const input = (placeholder: string) =>
+      view
+        .findAllComponents(Input)
+        .find((i) => i.props('placeholder') === placeholder)!
+        .get('input')
+    await view.findAllComponents(Dropdown)[1].get('select').setValue('caldav')
+    await flushPromises()
+
+    await input('https://caldav.icloud.com').setValue('https://dav.test')
+    // Something else saves, or another device's settings arrive, before the typing is saved.
+    config.version.value++
+    await flushPromises()
+    await input('name@example.com').setValue('sample-user')
+    await pasteAndSave(wrapper, 'sample-password')
+
+    const [saved] = config.calendars.feeds
+    expect(saved).toMatchObject({
+      source: 'caldav',
+      server: 'https://dav.test',
+      username: 'sample-user',
+      keyId: calendarKeyId(saved.id),
+    })
+  })
+
+  it('keeps a change to an existing calendar made after an earlier one was saved', async () => {
+    config.calendars = { refreshMinutes: 30, feeds: [{ ...newFeed([]), id: 'one' }] }
+    wrapper = mount(CalendarsSettings)
+    await change(wrapper)
+    const colour = wrapper.findAllComponents(Dropdown)[0].get('select')
+    await colour.setValue('red')
+    await flushPromises()
+    await colour.setValue('green')
+    await flushPromises()
+    expect(config.calendars.feeds[0].color).toBe('green')
+  })
+
+  it('closes the window of a calendar removed on another device', async () => {
+    config.calendars = { refreshMinutes: 30, feeds: [{ ...newFeed([]), id: 'one' }] }
+    wrapper = mount(CalendarsSettings)
+    await change(wrapper)
+    config.calendars = { refreshMinutes: 30, feeds: [] }
+    config.version.value++
+    await flushPromises()
+    expect(wrapper.findComponent(ObsidianModal).exists()).toBe(false)
   })
 
   /** Types into the link field and presses its tick, the way a person does. */

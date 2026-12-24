@@ -303,7 +303,15 @@ const PASSWORD_HELP = t('settings.CalendarsSettings.for_icloud_an_app_specific.7
 
 const config = AbeleConfig.getInstance()
 const settings = reactive<CalendarSettings>(calendarSettingsFrom(config.calendars))
-watch(config.version, () => Object.assign(settings, calendarSettingsFrom(config.calendars)))
+/** Typed and still waiting for `saveLater`: per calendar, and the reading interval. */
+const waiting = new Map<string, Partial<CalendarFeed>>()
+let waitingMinutes: number | null = null
+// Read again on every save and on settings from another device, with what is waiting on top.
+watch(config.version, () => {
+  Object.assign(settings, calendarSettingsFrom(config.calendars))
+  for (const feed of settings.feeds) Object.assign(feed, waiting.get(feed.id))
+  if (waitingMinutes !== null) settings.refreshMinutes = waitingMinutes
+})
 
 /** What is being typed into each calendar's secret field, not yet saved. */
 const typed = reactive<Record<string, string>>({})
@@ -311,9 +319,17 @@ const typed = reactive<Record<string, string>>({})
 const problem = reactive<Record<string, string>>({})
 const found = reactive<Record<string, { calendars: CaldavCalendar[]; message: string }>>({})
 const finding = ref<string | null>(null)
-const removing = ref<CalendarFeed | null>(null)
+/** Held by id: every save makes the calendars new objects, and an edit of an old one is lost. */
+const feedRef = () => {
+  const id = ref('')
+  return computed<CalendarFeed | null>({
+    get: () => settings.feeds.find((feed) => feed.id === id.value) ?? null,
+    set: (feed) => (id.value = feed?.id ?? ''),
+  })
+}
+const removing = feedRef()
 /** The calendar open in its window. */
-const editing = ref<CalendarFeed | null>(null)
+const editing = feedRef()
 const reading = ref(false)
 
 const colorOptions = KIT_COLORS.filter((c) => c !== 'grey').map((color) => ({
@@ -326,6 +342,8 @@ const sourceOptions = [
 ]
 
 const save = async () => {
+  waiting.clear()
+  waitingMinutes = null
   const before = keyDestinations(config)
   config.calendars = calendarSettingsFrom(JSON.parse(JSON.stringify(settings)))
   acceptIntroducedDestinations(before, keyDestinations(config))
@@ -339,13 +357,14 @@ const update = (feed: CalendarFeed, patch: Partial<CalendarFeed>) => {
 }
 const updateLater = (feed: CalendarFeed, patch: Partial<CalendarFeed>) => {
   Object.assign(feed, patch)
+  waiting.set(feed.id, { ...waiting.get(feed.id), ...patch })
   saveLater()
 }
 
 const updateMinutes = (value: string) => {
   const minutes = Number(value.trim())
   if (!Number.isFinite(minutes) || minutes < MIN_REFRESH_MINUTES) return
-  settings.refreshMinutes = Math.round(minutes)
+  settings.refreshMinutes = waitingMinutes = Math.round(minutes)
   saveLater()
 }
 
