@@ -978,6 +978,8 @@ export default class AbelePlugin extends Plugin {
    */
   async onExternalSettingsChange() {
     if (!(await AbeleConfig.getInstance().reloadSettings())) return
+    // Unloaded meanwhile: what follows would put back on the page what unloading took off it.
+    if (this.unloaded) return
     // What arrived may hold another device's secrets, or have dropped this one's newest:
     // opening it again merges the two and writes back whatever the file is missing.
     await secrets()
@@ -985,7 +987,9 @@ export default class AbelePlugin extends Plugin {
       .catch((e) =>
         console.error('[Abele] the synced secrets could not be reopened', (e as Error)?.message)
       )
+    if (this.unloaded) return
     await AbeleConfig.getInstance().moveLegacySecrets()
+    if (this.unloaded) return
     AgentRegistry.getInstance().notifyConfigReloaded()
     GlobalStore.getInstance().applySettings()
     this.syncAiFeatures()
@@ -993,6 +997,7 @@ export default class AbelePlugin extends Plugin {
       await this.tokenEngines?.updateScriptsFolder(
         AbeleConfig.getInstance().ai.scriptsFolder || 'Scripts'
       )
+    if (this.unloaded) return
     applyQuickButton()
     applySettingsLook(AbeleConfig.getInstance())
   }
