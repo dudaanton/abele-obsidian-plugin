@@ -7,8 +7,14 @@
           <Input v-model="baseUrl" placeholder="https://firefly.example.com" />
         </Setting>
         <Setting name="Personal access token" desc="In Firefly III: Profile, then OAuth.">
-          <Input v-model="token" password placeholder="Token" />
+          <Input
+            :model-value="token"
+            password
+            placeholder="Token"
+            @update:model-value="typeToken"
+          />
         </Setting>
+        <KeyAddressNotice v-if="!tokenTyped" :key-ids="[FIREFLY_TOKEN_KEY_ID]" :address="baseUrl" />
         <Setting
           name="Account note names"
           desc="{{name}}, {{currency}} and {{accountType}} are filled in from each account."
@@ -138,9 +144,10 @@ import TreeItem from './obsidian/TreeItem.vue'
 import ResultMark from './obsidian/ResultMark.vue'
 import RunReport from './obsidian/RunReport.vue'
 import ShortList from './obsidian/ShortList.vue'
+import KeyAddressNotice from './settings/KeyAddressNotice.vue'
 import { computed, ref } from 'vue'
 import { request as requestUrl } from '@/helpers/http'
-import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
+import { allowTypedKey, editAsPerson, SERVICE_REQUEST } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import {
   migrateFromFirefly,
@@ -155,6 +162,12 @@ const config = AbeleConfig.getInstance()
 
 const baseUrl = ref(config.fireflyBaseUrl || '')
 const token = ref(fireflyToken())
+/** Entered here, not filled in from the keychain: only then does it speak for the address. */
+const tokenTyped = ref(false)
+const typeToken = (value: string) => {
+  token.value = value
+  tokenTyped.value = true
+}
 const accountNameTemplate = ref('{{name}} {{currency}}')
 const dryRun = ref(false)
 
@@ -210,8 +223,7 @@ const startMigration = async () => {
     config.fireflyBaseUrl = baseUrl.value.trim().replace(/\/$/, '')
     setFireflyToken(token.value)
   })
-  // Both are in this dialog and the person started the run with them.
-  allowTypedKey(config, FIREFLY_TOKEN_KEY_ID, config.fireflyBaseUrl)
+  if (tokenTyped.value) allowTypedKey(config, FIREFLY_TOKEN_KEY_ID, config.fireflyBaseUrl)
   await config.saveSettings()
 
   const migrationConfig: MigrationConfig = {
@@ -253,6 +265,7 @@ async function verifyBalances(migrationConfig: MigrationConfig): Promise<Verific
     const url = `${migrationConfig.baseUrl}/api/v1/accounts?type=asset`
     const response = await requestUrl({
       url,
+      keyConsent: SERVICE_REQUEST,
       headers: {
         Authorization: `Bearer ${migrationConfig.token}`,
         Accept: 'application/json',
