@@ -68,6 +68,9 @@ export const DISCONNECT_PROOF_KEY = 'external-disconnect-ready-v1'
 /** Phases with nothing left to do. Everything else is unfinished work of some run. */
 const SETTLED = ['complete', 'remote-only', 'hydrated']
 const PROJECTION = ['projection-update', 'projection-move']
+/** A departure being prepared. One that was withdrawn is only history. */
+const leaving = (document: ExternalDocument) =>
+  document.operations.some((op) => op.kind === 'disconnect-preparation' && op.phase !== 'complete')
 type Settlement = 'settled' | 'again' | 'effects' | 'held'
 type SettlementEffects = {
   effects: ExternalFileEffects
@@ -324,8 +327,7 @@ export class AttachmentStore {
     ])
   }
   async evict(id: string, opts: EvictOptions): Promise<OperationResult> {
-    if ((await this.document()).operations.some((op) => op.kind === 'disconnect-preparation'))
-      return this.result('busy')
+    if (leaving(await this.document())) return this.result('busy')
     if (!opts.operationId || !opts.expectedVersionId || !Number.isInteger(opts.expectedRevision))
       return this.result('ineligible')
     // Ordinary publication must finish OUTSIDE the exclusive queue. A sync that fails
@@ -400,8 +402,7 @@ export class AttachmentStore {
       async (effects) => {
         const doc = await this.document(),
           existing = doc.operations.find((op) => op.operationId === opts.operationId)
-        if (doc.operations.some((op) => op.kind === 'disconnect-preparation'))
-          return this.result('busy')
+        if (leaving(doc)) return this.result('busy')
         const head = await this.head(id)
         if (!head) return this.result('ineligible')
         if (existing) {
@@ -1434,6 +1435,28 @@ export class AttachmentStore {
     )
     return 'settled'
   }
+  /** The connection stays: a departure prepared earlier no longer describes its files. */
+  async withdrawDisconnect(): Promise<void> {
+    await this.options.serial.run(async () => {
+      const document = await this.document()
+      if (!leaving(document)) return
+      try {
+        await this.options.state.commit({
+          expectedRevision: document.revision,
+          operations: document.operations
+            .filter((op) => op.kind === 'disconnect-preparation' && op.phase !== 'complete')
+            .map((op) => ({
+              expectedRevision: op.revision,
+              next: { ...op, revision: op.revision + 1, phase: 'complete' },
+            })),
+          ledger: { metadata: [{ key: DISCONNECT_PROOF_KEY, value: null }] },
+        })
+      } catch (error) {
+        this.stopped = true
+        throw error
+      }
+    })
+  }
   async inspectDisconnect(): Promise<DisconnectCheck> {
     return this.options.serial.run(() => this.disconnectInventory())
   }
@@ -1498,8 +1521,7 @@ export class AttachmentStore {
       if (prior && prior.kind !== 'disconnect-preparation')
         throw new ExternalFilePortError('recovery-required')
       if (prior) return
-      if (doc.operations.some((op) => op.kind === 'disconnect-preparation'))
-        throw new ExternalFilePortError('busy')
+      if (leaving(doc)) throw new ExternalFilePortError('busy')
       await this.options.state.commit({
         expectedRevision: doc.revision,
         operations: [

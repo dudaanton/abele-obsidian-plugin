@@ -366,6 +366,14 @@ export async function tokenOffloadConnection(input: {
     if ((await state.getMeta(EXTERNAL_HELD)) !== saved)
       await run(() => state.setMeta(EXTERNAL_HELD, saved))
   }
+  /** Files may be offloaded again once this connection turns out to stay. */
+  const withdraw = async () => {
+    const document = await external.snapshot()
+    if (document.operations.some((op) => op.kind === 'disconnect-preparation'))
+      await (await store()).withdrawDisconnect()
+    if ((await state.getMeta('token-offload-disconnect')) !== null)
+      await run(() => state.setMeta('token-offload-disconnect', null))
+  }
   manager.hydrator(ledgerId, hydrate)
   await refresh()
   return {
@@ -422,6 +430,7 @@ export async function tokenOffloadConnection(input: {
     /** Settle what an earlier run left behind. Called before the first exchange, offline safe. */
     recover: async () => {
       if (!external) return
+      await withdraw()
       const document = await external.snapshot()
       if (
         document.operations.some(
@@ -487,9 +496,17 @@ export async function tokenOffloadConnection(input: {
         saved = await state.getMeta('token-offload-disconnect'),
         operationId = saved ?? crypto.randomUUID()
       if (!saved) await state.setMeta('token-offload-disconnect', operationId)
-      const result = await api.materializeForDisconnect({ operationId })
-      if (result.status !== 'complete')
-        throw new Error('Disconnect requires recovery: ' + result.status)
+      try {
+        const result = await api.materializeForDisconnect({ operationId })
+        if (result.status !== 'complete')
+          throw new Error('Disconnect requires recovery: ' + result.status)
+      } catch (error) {
+        // The connection stays for now, and so does everything it can do.
+        await withdraw().catch((failure) =>
+          console.debug('[abele-sync] cannot withdraw a disconnect preparation', failure)
+        )
+        throw error
+      }
       await refresh()
     },
     close: () => {

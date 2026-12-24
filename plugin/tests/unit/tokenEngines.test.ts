@@ -986,7 +986,7 @@ it('pauses sync before disconnect hydration needs its exclusive queue, keeping l
       await prepare()
       prepared = true
     })
-    await f.ui.stopRuntime(id)
+    await f.ui.stopRuntime(id, true)
     await syncing
     expect(aborted).toBe(true)
     expect(hydration).toHaveBeenCalledOnce()

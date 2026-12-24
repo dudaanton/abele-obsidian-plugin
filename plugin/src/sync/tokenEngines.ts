@@ -181,7 +181,7 @@ export class TokenEngines {
           const records = ui.registry.records()
           for (const record of records) {
             await ui.stopRuntime(record.id)
-            await ui.connectionChangeGuard(record.id)
+            await ui.connectionChangeGuard(record.id, undefined, undefined, undefined, true)
           }
           for (const record of records) {
             const store = await openTokenLedger(factoryOf(this.deps), ui.registry, record, () => {
@@ -272,14 +272,15 @@ export class TokenEngines {
       this.activityEpoch.delete(id)
       this.activityReports.delete(id)
     }
-    ui.stopRuntime = async (id) => {
+    ui.stopRuntime = async (id, leaving = false) => {
       const runtime = this.live.get(id)
       // Cancel producers before hydration waits for the engine's exclusive queue.
       // Pause keeps authenticated access and recovery ownership available for hydration.
       if (runtime && !this.drained.has(id)) await runtime.pauseForDisconnect()
       // Remote-only files still need authenticated hydration before transport is revoked.
       // This preparation shares the bounded deletion wait and retains every recovery guard.
-      await this.offloadPorts.get(id)?.prepareDisconnect()
+      // A connection that only pauses for a change elsewhere keeps its files on the server.
+      if (leaving) await this.offloadPorts.get(id)?.prepareDisconnect()
       // Abort network work, but keep the host's ownership and recovery ports until the
       // writer drains and departure safety is checked. Only disconnect removes the host.
       if (runtime) {
@@ -299,7 +300,7 @@ export class TokenEngines {
         this.drained.add(id)
         return
       }
-      if (this.live.has(id) && !this.drained.has(id)) await ui.stopRuntime(id)
+      if (this.live.has(id) && !this.drained.has(id)) await ui.stopRuntime(id, true)
     }
     ui.connectionForgotten = async (id) => {
       await this.engines.remove(id)
@@ -325,7 +326,13 @@ export class TokenEngines {
         assertCurrent()
       }
     }
-    ui.connectionChangeGuard = async (id, assertCurrent = () => {}, scope, phase) => {
+    ui.connectionChangeGuard = async (
+      id,
+      assertCurrent = () => {},
+      scope,
+      phase,
+      staying = false
+    ) => {
       assertCurrent()
       phase?.('installation')
       if (this.closed) throw new Error('Connection host closed; recovery required')
@@ -373,7 +380,7 @@ export class TokenEngines {
       // that preparation would ask a revoked port to mutate durable recovery state.
       if (id && !this.drained.has(id)) {
         if (!deleting) await this.live.get(id)?.prepareConnectionChange()
-        await this.offloadPorts.get(id)?.prepareDisconnect()
+        if (!staying) await this.offloadPorts.get(id)?.prepareDisconnect()
       }
       if (deleting || this.drained.has(id)) {
         const stopped = () => {
@@ -423,7 +430,8 @@ export class TokenEngines {
         factoryOf(this.deps),
         undefined,
         true,
-        id ? this.ui.registry.records().find((one) => one.id === id)?.ledgerId : undefined,
+        // Only a connection that leaves has to prove that everything it offloaded is back.
+        staying ? undefined : this.ui.registry.records().find((one) => one.id === id)?.ledgerId,
         assertCurrent,
         { stage: (label) => phase?.(label === 'Listing the vault' ? 'listing' : 'classification') },
         !inspecting,

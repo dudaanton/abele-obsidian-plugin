@@ -426,7 +426,9 @@ export class TokenUi {
     id?: string,
     assertCurrent?: () => void,
     scope?: V2Scope,
-    phase?: (phase: DeletionSafetyPhase) => void
+    phase?: (phase: DeletionSafetyPhase) => void,
+    /** The connection only pauses, so its offloaded files stay on the server. */
+    staying?: boolean
   ) => Promise<void> = async () => {}
   localOnlyChanged: () => void = () => {}
   forgetMissingKeptCopy: (path: string) => Promise<void> = async () => {}
@@ -439,8 +441,9 @@ export class TokenUi {
     await this.runtimes.get(id)?.disconnect()
   }
   prepareDisconnect: (id: string) => Promise<void> = async () => {}
-  /** Stop a connection's sync for good: abort its requests and wait for its effects to drain. */
-  stopRuntime: (id: string) => Promise<void> = async (id) => {
+  /** Stop a connection's sync: abort its requests and wait for its effects to drain. One that
+   * is leaving brings its offloaded files back first; any other keeps them where they are. */
+  stopRuntime: (id: string, leaving?: boolean) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
   }
   private readonly deletionStops = new Map<string, Promise<void>>()
@@ -1337,7 +1340,10 @@ export class TokenUi {
     }
     for (const record of records) {
       await this.stopForDeletion(record.id)
-      await this.waitForDeletion(this.connectionChangeGuard(record.id), 'safety')
+      await this.waitForDeletion(
+        this.connectionChangeGuard(record.id, undefined, undefined, undefined, true),
+        'safety'
+      )
       assertCurrent(record.id)
       const storage = this.registry.storage(record.id)
       const candidates = (await inventory(record.id)).filter(
@@ -1454,7 +1460,7 @@ export class TokenUi {
     this.publish(id, {
       error: 'Server deletion is awaiting confirmation. Retry Delete from the server.',
     })
-    await this.stopForDeletion(id)
+    await this.stopForDeletion(id, true)
     assertCurrent()
     const resumeOthers = await this.protectLocalFilesForItemDeletion(id, [id])
     let completed = false
@@ -1502,11 +1508,11 @@ export class TokenUi {
    * disconnected. A timeout releases the UI attempt, but retains the actual drain and its
    * ownership barrier. Retry joins that same drain; deletion never races an overdue writer.
    */
-  private async stopForDeletion(id: string): Promise<void> {
+  private async stopForDeletion(id: string, leaving = false): Promise<void> {
     let stopping = this.deletionStops.get(id)
     if (stopping === undefined) {
       stopping = Promise.resolve()
-        .then(() => this.stopRuntime(id))
+        .then(() => (leaving ? this.stopRuntime(id, true) : this.stopRuntime(id)))
         .catch((error: unknown) => {
           this.deletionStops.delete(id)
           console.debug('[Abele Sync] Connection stop before server deletion failed', id, error)
@@ -1552,7 +1558,7 @@ export class TokenUi {
     }
     await this.registry.flush()
     for (const recordId of ids) {
-      await this.stopRuntime(recordId)
+      await this.stopRuntime(recordId, true)
       this.registry.setStatus(recordId, 'scope_unavailable')
       this.publish(recordId, { error: SCOPE_DELETED })
     }

@@ -120,3 +120,78 @@ describe('starting beside unfinished offloaded files', () => {
     }
   )
 })
+
+describe('offloaded files while something else about the connections changes', () => {
+  const stub = path + '.abele-ref'
+  it('keeps them on the server while an unrelated shared item is deleted', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      const resume = await s.ui.protectLocalFilesForItemDeletion(media.id, [], ['Elsewhere'])
+      await resume(true)
+      await s.running(media.id)
+      expect(media.server.downloads).toEqual([])
+      expect(await s.app.vault.adapter.exists(path)).toBe(false)
+      expect(await s.app.vault.adapter.exists(stub)).toBe(true)
+      expect(await s.host.evict(media.id, 'Media/second.bin')).toMatchObject({ status: 'complete' })
+      // A real disconnect still brings both back first.
+      await s.ui.disconnect(media.id)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      expect(await s.app.vault.adapter.read('Media/second.bin')).toBe('second sample bytes')
+      expect(await s.app.vault.adapter.exists(stub)).toBe(false)
+      expect(s.registry.records()).toEqual([])
+    } finally {
+      await s.close()
+    }
+  })
+
+  it.each(['disconnect-preparing', 'disconnect-ready'])(
+    'offloads again after a restart that found a saved preparation at %s',
+    async (phase) => {
+      const s = await offloadConnections(files)
+      try {
+        const media = await s.add('media', 'Media')
+        await s.host.evict(media.id, path)
+        if (phase === 'disconnect-preparing')
+          s.dieWhen(reached('disconnect-preparation', phase, 'after'))
+        await s.ui.stopRuntime(media.id, true).catch(() => {})
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+        for (let start = 0; start < 2; start++) {
+          await s.restart()
+          await s.running(media.id)
+        }
+        expect((await s.document(media.id)).operations.at(-1)).toMatchObject({ phase: 'complete' })
+        expect(await s.host.evict(media.id, path)).toMatchObject({ status: 'complete' })
+        await s.ui.disconnect(media.id)
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
+  it('stays usable after a disconnect that could not bring a file back', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      media.server.intercept = (route) =>
+        route.endsWith('/content') ? Response.json({ error: 'gone' }, { status: 404 }) : null
+      await expect(s.ui.disconnect(media.id)).rejects.toThrow()
+      expect(s.registry.records()).toHaveLength(1)
+      expect(await s.app.vault.adapter.exists(stub)).toBe(true)
+      media.server.intercept = null
+      for (let start = 0; start < 2; start++) {
+        await s.restart()
+        await s.running(media.id)
+      }
+      expect(await s.host.evict(media.id, 'Media/second.bin')).toMatchObject({ status: 'complete' })
+      await s.ui.disconnect(media.id)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      expect(await s.app.vault.adapter.read('Media/second.bin')).toBe('second sample bytes')
+    } finally {
+      await s.close()
+    }
+  })
+})

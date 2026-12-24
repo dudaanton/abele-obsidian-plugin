@@ -564,7 +564,7 @@ export class TokenItemSets implements ShareSetSource {
     for (const item of this.store.get(id).items) {
       if (item.detached) {
         if (item.recordId && (changes.detached.includes(item.id) || !this.counts.has(item.id))) {
-          await this.ui.stopRuntime(item.recordId)
+          await this.ui.stopRuntime(item.recordId, true)
           this.ui.registry.setPaused(item.recordId, true)
           this.counts.set(item.id, await this.copyCounts(item.recordId))
         }
