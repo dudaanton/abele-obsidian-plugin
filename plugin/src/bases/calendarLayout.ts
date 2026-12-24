@@ -108,6 +108,13 @@ export function readDate(raw: unknown): ReadDate | null {
   return { day: m[1], minute: minute < MINUTES_IN_DAY ? minute : null }
 }
 
+const ZONE_RE =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i
+
+/** Whether a stored value names its time zone: the day it is drawn on may not be the day it says. */
+export const carriesZone = (raw: unknown): boolean =>
+  ZONE_RE.test(String((Array.isArray(raw) ? raw[0] : raw) ?? '').trim())
+
 const TIME_RE = /^(\d{1,2}):(\d{2})/
 
 /**

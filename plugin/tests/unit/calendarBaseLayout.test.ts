@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest'
 import {
   addDays,
   applyMove,
+  carriesZone,
   dayOrder,
   countByDay,
   heatLevel,
@@ -86,6 +87,26 @@ describe('reading values', () => {
     expect(readDate('null')).toBeNull()
     expect(readDate('')).toBeNull()
     expect(readDate('meeting on 2026-09-26')).toBeNull()
+  })
+
+  it('tells a time with a zone from one on the local clock', () => {
+    for (const zoned of [
+      '2026-09-26T09:30Z',
+      '2026-09-26T09:30:00.000Z',
+      '2026-09-26 09:30:00 +02:00',
+      '2026-09-26T09:30-0500',
+      ['2026-09-26T09:30Z'],
+    ])
+      expect(carriesZone(zoned)).toBe(true)
+    for (const local of [
+      '2026-09-26',
+      '2026-09-26T09:30',
+      '2026-09-26 09:30:15',
+      '2026-09-26 - 10:00',
+      '2026-09-26 Zoo',
+      null,
+    ])
+      expect(carriesZone(local)).toBe(false)
   })
 
   it('reads a time as text, and as the number YAML makes of an unquoted one', () => {
@@ -212,7 +233,11 @@ describe('a day lists', () => {
         { length: n },
         (_, i) =>
           new Proxy(
-            item({ title: `n${i}`, start: addDays('2026-01-01', i % 365), startMinute: (i * 7) % 1440 }),
+            item({
+              title: `n${i}`,
+              start: addDays('2026-01-01', i % 365),
+              startMinute: (i * 7) % 1440,
+            }),
             {
               get(target, key, receiver) {
                 reads++

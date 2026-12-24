@@ -21,6 +21,7 @@ import {
   dayNumber,
   dayOrder,
   newNoteFrontmatter,
+  carriesZone,
   readDate,
   toItem,
   type CalendarItem,
@@ -306,9 +307,11 @@ export class CalendarView extends BasesView {
     const write = (frontmatter: Record<string, unknown>) => {
       // Moved elsewhere since it was drawn, it still lands on the day it was let go on.
       const now = [keys.dateKey, keys.endKey]
-        .map((name) => (name ? readDate(frontmatter[name]) : null))
-        .find(Boolean)
-      const late = now ? dayNumber(item.start) - dayNumber(now.day) : 0
+        .map((name) => (name ? frontmatter[name] : null))
+        .find((value) => readDate(value))
+      // A value with a zone is drawn on this device's day, so its own day says nothing of a move.
+      const late =
+        now && !carriesZone(now) ? dayNumber(item.start) - dayNumber(readDate(now).day) : 0
       applyMove(frontmatter, keys, item, shift + late, minute)
     }
     await sayFailure('area.calendarNoteNotMoved', () =>

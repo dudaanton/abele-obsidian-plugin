@@ -50,12 +50,12 @@ const drag = (from: string, to: string) => {
 }
 
 /** The rows as the base hands them over: what the note said when it was last indexed. */
-const showRows = async () => {
+const showRows = async (drawn: Record<string, string> = {}) => {
   const yaml = getNoteRawFrontmatter(await app.vault.read(file()))
   const frontmatter = load(yaml) as Record<string, string>
   const entry = {
     file: file() as TFile,
-    getValue: (id: string) => frontmatter[id.slice('note.'.length)] ?? null,
+    getValue: (id: string) => ({ ...frontmatter, ...drawn })[id.slice('note.'.length)] ?? null,
   }
   Object.assign(calendar, { data: { data: [entry], groupedData: [] } })
   calendar.onDataUpdated()
@@ -122,4 +122,16 @@ it('draws the task on its new day once the base has seen the change', async () =
   await nextTick()
   expect(cell('2028-03-15').find('.abele-calendar-chip').exists()).toBe(true)
   expect(cell('2028-03-06').find('.abele-calendar-chip').exists()).toBe(false)
+})
+
+it.each([
+  ['UTC', '2028-03-06T23:30:00Z', '2028-03-08T23:30:00Z'],
+  ['an offset', '2028-03-06T21:30:00-02:00', '2028-03-08T21:30:00-02:00'],
+])('moves a date written in %s by the days it was carried', async (_, stored, moved) => {
+  await app.vault.modify(file(), text(stored, '2028-03-10'))
+  // The base shows such a value on this device's clock, here the day after the one written.
+  await showRows({ date: '2028-03-07T01:30:00' })
+  await nextTick()
+  drag('2028-03-07', '2028-03-09')
+  await vi.waitFor(async () => expect(await app.vault.read(file())).toBe(text(moved, '2028-03-12')))
 })
