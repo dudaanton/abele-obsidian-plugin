@@ -319,7 +319,8 @@ export class CanvasEditor {
       textSchedule: ports.textSchedule,
       update: (document, ops) => this.update(document, ops),
       changed: (document) => this.writes.changed(document),
-      flush: () => this.flush(),
+      // The words are settled by whoever asks.
+      flush: () => this.writes.flush(),
       writeFailing: () => this.writeFailing,
       waiting: () => this.waiting,
       destroyed: () => this.destroyed,
@@ -456,16 +457,17 @@ export class CanvasEditor {
     this.off.push(
       followViewWindow(viewer.el, (win) => {
         // Work whose write failed waits for the person's own Retry or Discard.
-        const leave = (): void => {
-          if (!this.writeFailing) void this.flush()
+        const leave = (hidden = false): void => {
+          if (!this.writeFailing) void this.flush(hidden)
         }
+        const blurred = () => leave()
         const hidden = () => {
-          if (win.document.visibilityState === 'hidden') leave()
+          if (win.document.visibilityState === 'hidden') leave(true)
         }
-        win.addEventListener('blur', leave)
+        win.addEventListener('blur', blurred)
         win.document.addEventListener('visibilitychange', hidden)
         return () => {
-          win.removeEventListener('blur', leave)
+          win.removeEventListener('blur', blurred)
           win.document.removeEventListener('visibilitychange', hidden)
         }
       })
@@ -528,8 +530,13 @@ export class CanvasEditor {
   get writeFailing(): boolean {
     return this.writes.failing
   }
-  /** Writes all unwritten work now; false when some is still only in memory. */
-  flush(): Promise<boolean> {
+  /**
+   * Writes all unwritten work now, the words typed so far with it; false when some is still only
+   * in memory. With no later to wait for (quitting, a phone's app put away), a word still being
+   * composed goes too.
+   */
+  flush(leaving = false): Promise<boolean> {
+    if (this.words.owns(this.ports.document())) this.words.settle(leaving)
     return this.writes.flush()
   }
   private canGesture(): boolean {

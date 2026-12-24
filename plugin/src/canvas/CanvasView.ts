@@ -109,7 +109,7 @@ export class CanvasView extends EditableFileView {
     this.registerEvent(
       this.app.workspace.on('quit', (tasks) => {
         const editor = this.editor
-        if (editor) tasks.add(() => editor.flush())
+        if (editor) tasks.add(() => editor.flush(true))
       })
     )
   }

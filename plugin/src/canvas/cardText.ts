@@ -128,13 +128,14 @@ export class CanvasCardText {
   }
   /**
    * The text typed so far becomes one undo step, and editing goes on in a new draft of the same
-   * card. An unchanged text adds no step, so it neither writes nor clears redo.
+   * card. An unchanged text adds no step, so it neither writes nor clears redo. A word still being
+   * composed waits for its end, unless there will be no later (`midWord`).
    */
-  settle(): CanvasEditorDocument | null {
+  settle(midWord = false): CanvasEditorDocument | null {
     const document = this.ownedDraft
     if (
       !this.editing ||
-      this.composing ||
+      (this.composing && !midWord) ||
       !document ||
       this.ports.document() !== document ||
       !document.session.draft?.active

@@ -1269,6 +1269,43 @@ describe('human canvas editor', () => {
     }
   )
 
+  it('writes the words typed so far when everything is written at once, as on quitting', async () => {
+    const s = setup(cards())
+    s.editor['selected'] = new Set(['alpha'])
+    s.editor.refresh()
+    s.button('Edit card text').click()
+    s.input('Typed just before quitting')
+    expect(await s.editor.flush()).toBe(true)
+    expect(s.document.session.committed.graph.nodes[0].text).toBe('Typed just before quitting')
+    // The card stays open, and writing again with nothing new typed is no further step.
+    expect(s.editor.controls.editing()).toBe('alpha')
+    expect(await s.editor.flush()).toBe(true)
+    expect(s.document.session.localHistory.undo).toBe(1)
+    expect(s.publish).toHaveBeenCalledTimes(1)
+  })
+  it.each(['quitting', 'hiding the app'])(
+    'writes a word still being composed on %s',
+    async (how) => {
+      const s = setup(cards())
+      s.editor['selected'] = new Set(['alpha'])
+      s.editor.refresh()
+      s.button('Edit card text').click()
+      s.field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      s.input('Half a wor')
+      if (how === 'quitting') expect(await s.editor.flush(true)).toBe(true)
+      else {
+        const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+        hidden.mockRestore()
+      }
+      await vi.waitFor(() =>
+        expect(s.document.session.committed.graph.nodes[0].text).toBe('Half a wor')
+      )
+      // The field is left alone, so the word goes on being composed.
+      expect(s.field().value).toBe('Half a wor')
+    }
+  )
+
   it('deletes and undoes through the shared history', async () => {
     const s = setup()
     s.button('Add text card').click()
