@@ -2,6 +2,7 @@ import { responseSchema } from '@abele/channel-protocol'
 import { t } from '@/i18n'
 import { z } from 'zod'
 import {
+  DEBUGGER_LIMITS,
   DebuggerActorSchema,
   DebuggerBreakpointRequestSchema,
   DebuggerControlMethodSchemas,
@@ -1031,7 +1032,16 @@ export class DebuggerController {
     })
   }
   async refreshHistory() {
-    if (!this.current || !this.snapshot) return
+    // A full page says more may follow. A page that moves nothing on ends the read.
+    for (;;) {
+      const after = this.historyAfter
+      const read = await this.refreshHistoryPage()
+      if (read < DEBUGGER_LIMITS.history_entries || this.historyAfter <= after) return
+    }
+  }
+  /** How many entries the page held; none when there is no longer a session to read. */
+  private async refreshHistoryPage(): Promise<number> {
+    if (!this.current || !this.snapshot) return 0
     const generation = this.serial
     const page = responseSchema(DebuggerHistoryResultSchema).parse(
       await this.rpc('history', {
@@ -1039,7 +1049,7 @@ export class DebuggerController {
         after: this.historyAfter,
       })
     )
-    if (!this.current || generation !== this.serial) return
+    if (!this.current || generation !== this.serial) return 0
     for (const entry of page.entries) {
       this.historyAfter = Math.max(this.historyAfter, entry.history_seq)
       const data = entry.requested_data as Record<string, unknown> | undefined
@@ -1148,6 +1158,7 @@ export class DebuggerController {
       }
     }
     this.notify()
+    return page.entries.length
   }
   async refreshOutput() {
     if (!this.current || !this.snapshot) return

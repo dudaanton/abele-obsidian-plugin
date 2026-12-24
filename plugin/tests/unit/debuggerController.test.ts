@@ -1842,6 +1842,47 @@ describe('debugger shared control', () => {
       expect(model.actions[0].status).toBe('unknown')
     }
   )
+  it('reads a long history to its end in one refresh', async () => {
+    const { model, rpc } = fixture()
+    const base = rpc.getMockImplementation()!
+    const entry = (history_seq: number) => ({
+      actor: { kind: 'agent', principal_id: 'sample-agent', run_id: 'sample-run' },
+      operation_id: `sample-operation-${history_seq}`,
+      operation: 'evaluate',
+      outcome: 'completed',
+      debug_session_id: 'sample-debug',
+      history_seq,
+      event_seq: 8,
+      stop: null as null,
+      observed_at: '2025-01-01T00:00:00.000Z',
+      incarnation: 'sample-incarnation',
+      stop_epoch: 3,
+      state_revision: 4,
+      target_id: 'sample-target',
+      build_identity: 'matched',
+      payload_status: 'absent',
+    })
+    const all = Array.from({ length: 201 }, (_, index) => entry(index + 1))
+    const reads: number[] = []
+    rpc.mockImplementation(async (method, params) => {
+      if (method !== 'debugger.v1.history') return base(method, params)
+      const { after } = params as { after: number }
+      reads.push(after)
+      return {
+        entries: all.filter((e) => e.history_seq > after).slice(0, 128),
+        truncated_before: 0,
+      } as never
+    })
+    await model.refreshHistory()
+    expect(reads).toEqual([0, 128])
+    expect(model.actions.at(-1)!.id).toContain('sample-operation-201')
+    // A node that keeps answering the same full page cannot hold the refresh forever.
+    rpc.mockImplementation(
+      async () => ({ entries: all.slice(0, 128), truncated_before: 0 }) as never
+    )
+    await model.refreshHistory()
+    expect(model.actions.at(-1)!.id).toContain('sample-operation-201')
+  })
   it('labels an evicted action result rather than presenting an empty success', async () => {
     const { model, rpc } = fixture()
     rpc.mockResolvedValueOnce({
