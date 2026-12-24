@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { analyzeTable } from '@/analytics/analyze'
-import type { Table } from '@/analytics/table'
+import type { Row, Table } from '@/analytics/table'
 
 const none = async (): Promise<Table> => {
   throw new Error('no other source')
@@ -24,6 +24,15 @@ const balances = (rows: [string, string, number, string?][]): Table => ({
     balance: Math.round(balance * 100),
     currency,
   })),
+  meta: {},
+})
+
+const steps = (values: number[]): Table => ({
+  columns: [
+    { name: 'date', type: 'date' },
+    { name: 'steps', type: 'number' },
+  ],
+  rows: values.map((v, i): Row => ({ date: `2025-0${i + 1}-15`, steps: v })),
   meta: {},
 })
 
@@ -87,5 +96,44 @@ describe('a balance total', () => {
   it('leaves one account alone as it was', async () => {
     const a = await analyzeTable(accounts, { by: 'account' }, none)
     expect((a.groups as Group[]).find((g) => g.group.startsWith('Card'))?.last).toBe(120.1)
+  })
+})
+
+describe('correlating with a balance', () => {
+  const ask = (other: Table, main: number[]) =>
+    analyzeTable(
+      steps(main),
+      {
+        period: 'month',
+        analyses: [{ type: 'correlate', with: { source: 'other', value: 'balance' } }],
+      },
+      async () => other
+    )
+
+  it('takes the level at the end of each period, however often it was written', async () => {
+    const constant = balances([
+      ['2025-01-01', 'Card', 1000],
+      ['2025-02-01', 'Card', 1000],
+      ['2025-02-02', 'Card', 1000],
+      ['2025-02-03', 'Card', 1000],
+      ['2025-03-01', 'Card', 1000],
+      ['2025-03-02', 'Card', 1000],
+    ])
+    const a = await ask(constant, [1, 3, 2])
+    expect(a.correlate).toMatchObject({ r: null, n: 3 })
+    expect((a.correlate as { hint: string }).hint).toContain('constant')
+  })
+
+  it('carries each account over its empty periods and adds the accounts up', async () => {
+    // Together 100, 200 (Card carried), 250: exactly as the steps go.
+    const two = balances([
+      ['2025-01-01', 'Card', 60],
+      ['2025-03-01', 'Card', 110],
+      ['2025-01-01', 'Savings', 40],
+      ['2025-02-01', 'Savings', 140],
+      ['2025-03-31', 'Savings', 140],
+    ])
+    const a = await ask(two, [100, 200, 250])
+    expect(a.correlate).toMatchObject({ r: 1, n: 3 })
   })
 })

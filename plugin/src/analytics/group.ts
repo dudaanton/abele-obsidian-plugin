@@ -295,25 +295,29 @@ export async function analyseGroup(
         // Of the same table, the other column is read from the rows this answer is about — the
         // question's filters and this group — not from the whole table.
         const rows = filterRows(other, w.where, w.source ? other.rows : points.map((p) => p.row))
-        const pts = rows.map((r) => ({
-          date: r[dcol.name] as string | null,
-          value:
-            typeof r[col.name] === 'number'
-              ? otherMoney
-                ? fromUnits(r[col.name] as number, col.scale ?? 2)
-                : (r[col.name] as number)
-              : null,
-        }))
-        const ys = resample(
-          pts.filter((p): p is { date: string; value: number | null } => !!p.date),
+        // Made into periods as the main value is: a balance by its level, not by adding up
+        // however many times it was written.
+        const scale = col.scale ?? 2
+        const agg = w.agg ?? (col.level ? 'last' : otherMoney ? 'sum' : 'mean')
+        const pts: Point[] = rows.map((row) => {
+          const raw = row[col.name]
+          const units = otherMoney && typeof raw === 'number' ? raw : null
+          const value = typeof raw !== 'number' ? null : otherMoney ? fromUnits(raw, scale) : raw
+          return { date: row[dcol.name] as string | null, value, units, row }
+        })
+        const ys = seriesOf(
+          pts,
           {
-            period: period,
-            agg: w.agg ?? (otherMoney ? 'sum' : 'mean'),
-            fill: (w.agg ?? (otherMoney ? 'sum' : 'mean')) === 'sum' ? 'zero' : 'none',
-            from: ctx.spec.from,
-            to: ctx.spec.to,
-            weekStartsOnMonday: ctx.weekStartsOnMonday,
-          }
+            ...ctx,
+            valueCol: col,
+            dateCol: dcol,
+            money: otherMoney,
+            scale,
+            agg,
+            fill: agg === 'sum' ? 'zero' : col.level && agg === 'last' ? 'previous' : 'none',
+            levelKey: levelKeyOf(col, other),
+          },
+          period
         )
         const byKey = new Map(ys.map((p) => [p.period, p.value]))
         const x = series.map((p) => p.value)
