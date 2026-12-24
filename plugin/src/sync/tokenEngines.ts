@@ -60,6 +60,7 @@ import { tokenOffloadsOf } from './tokenOffloadCoordinator'
 import { tokenOffloadConnection } from './tokenOffloadConnection'
 import { absentOriginals } from './external/absentOriginals'
 import { OnlyOnServer, offloadedFiles } from './external/onlyOnServer'
+import { SERVER_DELETE, type ServerDeletion } from './serverDeletion'
 import { tokenExternalBinding } from './tokenExternalBinding'
 import { TokenSettingsPort } from './tokenSettingsPort'
 import { TokenAttachmentHost } from './tokenAttachmentHost'
@@ -330,7 +331,7 @@ export class TokenEngines {
       const state = ui.registry.records().find((one) => one.id === id)?.state
       if (
         state?.['abele-sync-token-state:scope-deleted'] ||
-        state?.['abele-sync-token-state:server-delete'] ||
+        state?.[SERVER_DELETE] ||
         ui.itemSets.store.forRecord(id)?.item.detached
       )
         return
@@ -348,10 +349,7 @@ export class TokenEngines {
       const state = ui.registry.records().find((one) => one.id === id)?.state
       const stop = state?.[STARTUP_STOP]
       if (typeof stop === 'string') throw new Error(stop)
-      if (
-        state?.['abele-sync-token-state:server-delete'] ||
-        state?.['abele-sync-token-state:scope-deleted']
-      )
+      if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted'])
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
       const retry = this.retries.get(id)
       if (retry) await retry(assertCurrent)
@@ -410,7 +408,7 @@ export class TokenEngines {
             )
           : connectionJournalApp(this.app, id)
       const inspecting = this.startupCancels.has(id) && !ui.runtimes.has(id)
-      const deleting = !!record?.state?.['abele-sync-token-state:server-delete']
+      const deleting = !!record?.state?.[SERVER_DELETE]
       // A drained runtime's offload port was prepared before it closed. Repeating
       // that preparation would ask a revoked port to mutate durable recovery state.
       if (id && !this.drained.has(id)) {
@@ -425,7 +423,7 @@ export class TokenEngines {
             this.closed ||
             !this.drained.has(id) ||
             !current ||
-            (deleting && !current.state?.['abele-sync-token-state:server-delete'])
+            (deleting && !current.state?.[SERVER_DELETE])
           )
             throw new Error(
               'Server deletion is awaiting confirmation; this connection cannot restart.'
@@ -513,7 +511,7 @@ export class TokenEngines {
         !record.pending &&
         record.status !== 'needs-token' &&
         !record.state['abele-sync-token-state:scope-deleted'] &&
-        !record.state['abele-sync-token-state:server-delete']
+        !record.state[SERVER_DELETE]
       )
         this.ui.registry.setStatus(record.id, 'joining')
     this.ui.refresh()
@@ -593,6 +591,11 @@ export class TokenEngines {
     // Stages consume these barriers independently; observe rejection immediately.
     void documents.catch(() => {})
     void beforeOpening.catch(() => {})
+    void documents
+      .then((found) => {
+        if (!this.closed && this.dropUnsentDeletions(found)) this.start()
+      })
+      .catch(() => {})
     const records = this.ui.registry
       .records()
       .filter(
@@ -605,7 +608,7 @@ export class TokenEngines {
           one.status !== 'needs-token' &&
           !one.state['abele-sync-token-state:scope-deleted'] &&
           !one.state[STARTUP_STOP] &&
-          !one.state['abele-sync-token-state:server-delete']
+          !one.state[SERVER_DELETE]
       )
     this.engines.start(
       records.map((one) => one.id),
@@ -632,6 +635,25 @@ export class TokenEngines {
     void this.ui.deviceScopes
       .resume()
       .catch((error) => console.debug('[Abele Sync device scope]', error))
+  }
+  /** Earlier versions saved a deletion before preparing it and never said when it was sent. They
+   * sent it only once the connection had proven that all its files were back, so an attempt
+   * without that proof reached nobody and its connection goes on. */
+  private dropUnsentDeletions(found: Awaited<ReturnType<typeof activeExternalDocuments>>): boolean {
+    let dropped = false
+    for (const record of this.ui.registry.records()) {
+      const attempt = record.state[SERVER_DELETE] as ServerDeletion | undefined
+      if (!attempt || attempt.itemDeletion || attempt.phase || attempt.result) continue
+      const document = found.find((one) => one.ledgerId === record.ledgerId)
+      if (!document) continue
+      const proven = document.operations.some(
+        (op) => op.kind === 'disconnect-preparation' && op.phase === 'disconnect-ready'
+      )
+      if (proven && !offloadedFiles(document).length) continue
+      this.ui.dropUnsentDeletion(record.id)
+      dropped = true
+    }
+    return dropped
   }
   private failed(id: string, error: unknown): void {
     if (this.closed || !this.ui.registry.records().some((one) => one.id === id)) return
@@ -1551,10 +1573,7 @@ export class TokenEngines {
       const state = this.ui.registry.records().find((one) => one.id === record.id)?.state
       const stop = state?.[STARTUP_STOP]
       if (typeof stop === 'string') throw new Error(stop)
-      if (
-        state?.['abele-sync-token-state:server-delete'] ||
-        state?.['abele-sync-token-state:scope-deleted']
-      )
+      if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted'])
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
       this.drained.delete(record.id)
       active = true
@@ -1805,7 +1824,7 @@ export class TokenEngines {
     tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault)).changed()
     if (record.rootIssue) return
     if (record.state['abele-sync-token-state:scope-deleted']) return
-    if (record.state['abele-sync-token-state:server-delete']) return
+    if (record.state[SERVER_DELETE]) return
     const epoch = (this.activityEpoch.get(id) ?? 0) + 1
     this.activityEpoch.set(id, epoch)
     const reportEpoch = (this.activityReports.get(id) ?? 0) + (report ? 1 : 0)

@@ -348,7 +348,10 @@ export class V2Client {
       })
       .catch((error) => {
         if (error instanceof V2ClientError && [404, 405].includes(error.status))
-          throw new Error('This server is too old to delete a connection. Update the server first.')
+          throw Object.assign(
+            new Error('This server is too old to delete a connection. Update the server first.'),
+            { status: error.status }
+          )
         throw error
       })
   }

@@ -11,6 +11,13 @@ import { STARTUP_STOP } from './startupSafety'
 import { ActivityHistory, type ConnectionEvents } from './activityHistory'
 import { ServerDeleteWait, type DeletionSafetyPhase } from '@/components/sync/serverDelete'
 import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
+import {
+  ACCESS_OVER,
+  SERVER_DELETE,
+  mayHaveBeenSent,
+  savedDeletion,
+  type ServerDeletion,
+} from './serverDeletion'
 import { t } from '@/i18n'
 import { englishSyncText, type SyncText } from './presentation'
 import { MobileWholeReadLimitError } from './mobileWholeRead'
@@ -24,7 +31,7 @@ import {
   type TokenConnectionRecord,
 } from './tokenConnectionRegistry'
 import { V2Client, decodeAccessToken, V2ClientError } from './v2/client'
-import type { V2Scope, V2TokenInfo } from './v2/contract'
+import type { V2Manifest, V2Scope, V2TokenInfo } from './v2/contract'
 import type { ExecutableCandidate, ExecutableApplyPort } from './executableReview'
 import type { ConsentResolvePort, AttachmentQuestion } from './attachmentConsent'
 import type { openDeviceReviews } from './openDeviceReviews'
@@ -566,10 +573,8 @@ export class TokenUi {
         activity[row.id] = { error: SCOPE_DELETED }
         continue
       }
-      if (row.state['abele-sync-token-state:server-delete']) {
-        const deletion = row.state['abele-sync-token-state:server-delete'] as {
-          itemDeletion?: boolean
-        }
+      const deletion = savedDeletion(this.registry.storage(row.id))
+      if (deletion && (deletion.itemDeletion || mayHaveBeenSent(deletion))) {
         activity[row.id] = {
           error: deletion.itemDeletion
             ? 'Local files are protected for a server item deletion. Disconnect this connection before starting it again.'
@@ -1200,12 +1205,8 @@ export class TokenUi {
   async serverDeleteFacts(
     id: string
   ): Promise<import('@/components/sync/serverDelete').ServerDeleteFacts> {
-    const pending = this.registry
-      .storage(id)
-      .loadLocalStorage('abele-sync-token-state:server-delete') as {
-      facts?: import('@/components/sync/serverDelete').ServerDeleteFacts
-    } | null
-    if (pending?.facts) return pending.facts
+    const pending = savedDeletion(this.registry.storage(id))
+    if (pending?.facts && mayHaveBeenSent(pending)) return pending.facts
     const client = this.client(id)
     const authority = await client.connection()
     const tokens = await client.tokens()
@@ -1253,13 +1254,12 @@ export class TokenUi {
     const running = this.deletions.get(id)
     if (running !== undefined) return running
     // An earlier attempt may already have committed, even if this retry fails before sending.
-    let requested =
-      this.deletionDisconnects.has(id) ||
-      !!this.registry.records().find((one) => one.id === id)?.state[
-        'abele-sync-token-state:server-delete'
-      ]
-    const work = this.performServerDeletion(id, () => {
-      requested = true
+    const earlier = this.registry.records().find((one) => one.id === id)?.state[SERVER_DELETE] as
+      | ServerDeletion
+      | undefined
+    let requested = this.deletionDisconnects.has(id) || (!!earlier && mayHaveBeenSent(earlier))
+    const work = this.performServerDeletion(id, (sent) => {
+      requested = sent
     })
       .catch((error: unknown) => {
         throw Object.assign(error instanceof Error ? error : new Error('Server deletion failed'), {
@@ -1317,7 +1317,7 @@ export class TokenUi {
       )
         throw new Error('Connection changed during deletion')
     }
-    const slot = 'abele-sync-token-state:server-delete'
+    const slot = SERVER_DELETE
     const heldSlot = 'abele-sync-token-state:local-only'
     const pendingSlot = 'abele-sync-token-state:local-only-pending'
     const inventories = new Map<string, string[]>()
@@ -1449,14 +1449,13 @@ export class TokenUi {
     const items: { file_id: string; path: string }[] = []
     let next: string | null = null
     do {
-      const page: { items: { file_id: string; path: string }[]; next: string | null } =
-        await this.client(id)
-          .manifest(next)
-          .catch((error: unknown) => {
-            if (gone.includes((error as { code?: string })?.code ?? ''))
-              return { items: [], next: null }
-            throw error
-          })
+      let page: V2Manifest
+      try {
+        page = await this.client(id).manifest(next)
+      } catch (error) {
+        if (gone.includes((error as { code?: string })?.code ?? '')) break
+        throw error
+      }
       items.push(...page.items)
       next = page.next
     } while (next !== null)
@@ -1481,22 +1480,40 @@ export class TokenUi {
   private clearProtection(id: string, abandoned: (key?: string) => boolean): boolean {
     if (!this.registry.records().some((one) => one.id === id)) return false
     const storage = this.registry.storage(id)
-    const slot = 'abele-sync-token-state:server-delete'
-    const mark = storage.loadLocalStorage(slot) as { key?: string; itemDeletion?: boolean } | null
-    if (!mark?.itemDeletion || !abandoned(mark.key)) return false
-    storage.saveLocalStorage(slot, null)
+    const mark = savedDeletion(storage)
+    if (!mark || mayHaveBeenSent(mark) || !abandoned(mark.key)) return false
+    storage.saveLocalStorage(SERVER_DELETE, null)
     if (this.registry.records().find((one) => one.id === id)?.status !== 'needs-token')
       this.registry.setStatus(id, 'idle')
     this.publish(id, { error: undefined })
     return true
   }
-  /** The mark is always removed before the deletion is requested. One that outlived its attempt
-   * therefore belongs to a deletion that never happened, and must not keep sync stopped. */
+  /** An attempt that sent nothing and outlived the session or the call that made it belongs to
+   * a deletion that never happened, and must not keep sync stopped. */
   clearInterruptedProtection(): void {
     for (const { id } of this.registry.records())
       this.clearProtection(id, (key) => !key || !this.protecting.has(key))
   }
-  private async performServerDeletion(id: string, requesting: () => void): Promise<void> {
+  /** An earlier version saved this attempt, and it is now known that it sent nothing. */
+  dropUnsentDeletion(id: string): void {
+    const storage = this.registry.storage(id)
+    const attempt = savedDeletion(storage)
+    if (!attempt) return
+    storage.saveLocalStorage(SERVER_DELETE, { ...attempt, phase: 'preparing' })
+    this.clearProtection(id, () => true)
+  }
+  /** The person moved on from a deletion that is still being prepared: the connection goes on. */
+  private async cancelServerDeletion(id: string): Promise<void> {
+    if (this.deletions.has(id) || !this.registry.records().some((one) => one.id === id)) return
+    const attempt = savedDeletion(this.registry.storage(id))
+    if (!attempt || attempt.itemDeletion || mayHaveBeenSent(attempt)) return
+    await this.abandonProtection([id], attempt.key)
+    this.protecting.delete(attempt.key)
+  }
+  private async performServerDeletion(
+    id: string,
+    requesting: (sent: boolean) => void
+  ): Promise<void> {
     const disconnecting = this.deletionDisconnects.get(id)
     if (disconnecting !== undefined) return this.waitForDeletion(disconnecting, 'disconnect')
     const identity = () => {
@@ -1518,49 +1535,40 @@ export class TokenUi {
         throw new Error('Connection changed; open its deletion confirmation again.')
     }
     const storage = this.registry.storage(id)
-    const slot = 'abele-sync-token-state:server-delete'
-    const previous = storage.loadLocalStorage(slot) as {
-      key: string
-      identity?: string
-      result?: unknown
-      facts?: import('@/components/sync/serverDelete').ServerDeleteFacts
-      itemDeletion?: boolean
-    } | null
+    const previous = savedDeletion(storage)
     if (previous?.itemDeletion)
       throw new Error(
         'Local-copy protection is active for an item deletion; disconnect this connection to finish.'
       )
-    if (previous?.identity && previous.identity !== confirmed)
+    const resuming = previous && mayHaveBeenSent(previous) ? previous : null
+    if (resuming?.identity && resuming.identity !== confirmed)
       throw new Error('Connection changed; the earlier server deletion remains unresolved.')
-    const attempt = previous ?? {
-      key: crypto.randomUUID(),
-      identity: confirmed,
-      facts: this.deletionFacts.get(id),
-    }
+    // Only a running connection can bring its own files back, and once the attempt is saved it
+    // may not start any more.
+    if (!previous && !this.runtimes.has(id) && (await this.offloadedFiles(id)).length)
+      await this.waitForDeletion(this.connectionsChanged(), 'stop')
+    const attempt: ServerDeletion = resuming
+      ? { ...resuming, phase: 'sent' }
+      : {
+          key: previous?.key ?? crypto.randomUUID(),
+          identity: confirmed,
+          facts: this.deletionFacts.get(id),
+          phase: 'preparing',
+        }
     assertCurrent()
     const client = this.client(id)
-    storage.saveLocalStorage(slot, attempt)
+    let sent = !!resuming
+    this.protecting.add(attempt.key)
+    storage.saveLocalStorage(SERVER_DELETE, attempt)
     this.registry.setStatus(id, 'error')
     this.publish(id, {
       error: 'Server deletion is awaiting confirmation. Retry Delete from the server.',
     })
-    await this.stopForDeletion(id, true)
-    assertCurrent()
-    let taken: Promise<ReadonlySet<string>> | undefined
-    const resumeOthers = await this.protectLocalFilesForItemDeletion(
-      id,
-      [id],
-      undefined,
-      // A retry of a deletion the server already applied finds nothing more to take.
-      () =>
-        (taken ??= attempt.result
-          ? Promise.resolve(new Set<string>())
-          : this.serverInventory(id, ['scope_deleted', 'unauthorized']).then(
-              (items) => new Set(items.map((one) => one.file_id))
-            ))
-    )
-    let completed = false
     try {
+      await this.stopForDeletion(id, true)
+      assertCurrent()
+      const [left] = sent ? [] : await this.offloadedFiles(id)
+      if (left) throw new OnlyOnServer(left.path)
       let checking = this.deletionGuards.get(id)
       if (checking === undefined) {
         checking = Promise.resolve()
@@ -1577,26 +1585,71 @@ export class TokenUi {
       }
       await this.waitForDeletion(checking, 'safety', () => this.deletionSafetyPhases.get(id))
       assertCurrent()
-      if (!attempt.result) {
-        requesting()
-        attempt.result = await client.deleteScope(
-          attempt.key,
-          this.registry.records().find((one) => one.id === id)?.tokenId
-        )
+      let taken: Promise<ReadonlySet<string>> | undefined
+      const resumeOthers = await this.protectLocalFilesForItemDeletion(
+        id,
+        [id],
+        undefined,
+        // Deleting a scope ends its key in the same step. A key that is over after a request was
+        // sent therefore leaves nothing to take, and the receipt is all that is missing.
+        () =>
+          (taken ??= attempt.result
+            ? Promise.resolve(new Set<string>())
+            : this.serverInventory(id, sent ? ACCESS_OVER : ['scope_deleted']).then(
+                (items) => new Set(items.map((one) => one.file_id))
+              ))
+      )
+      let completed = false
+      try {
         assertCurrent()
-        storage.saveLocalStorage(slot, attempt)
+        if (!attempt.result) {
+          attempt.phase = 'sent'
+          storage.saveLocalStorage(SERVER_DELETE, attempt)
+          await this.registry.flush()
+          assertCurrent()
+          const first = !sent
+          sent = true
+          requesting(true)
+          attempt.result = await client
+            .deleteScope(attempt.key, this.registry.records().find((one) => one.id === id)?.tokenId)
+            .catch((error: unknown) => {
+              const { code, status = 0 } = error as { code?: string; status?: number }
+              // Someone else deleted the same scope, so there is no receipt and nothing left.
+              if (code === 'scope_deleted') return { deleted: true }
+              // The server read this very request and declined it.
+              if (first && [400, 403, 404, 405].includes(status)) {
+                sent = false
+                requesting(false)
+              }
+              throw error
+            })
+          assertCurrent()
+          storage.saveLocalStorage(SERVER_DELETE, attempt)
+        }
+        this.recordEvent(id, t('streamC.eb5f15550a0803de'))
+        assertCurrent()
+        const finishing = Promise.resolve()
+          .then(() => this.disconnect(id))
+          .finally(() => this.deletionDisconnects.delete(id))
+        this.deletionDisconnects.set(id, finishing)
+        await this.waitForDeletion(finishing, 'disconnect')
+        completed = true
+      } finally {
+        await resumeOthers(completed)
       }
-      this.recordEvent(id, t('streamC.eb5f15550a0803de'))
-      assertCurrent()
-      const finishing = Promise.resolve()
-        .then(() => this.disconnect(id))
-        .finally(() => this.deletionDisconnects.delete(id))
-      this.deletionDisconnects.set(id, finishing)
-      await this.waitForDeletion(finishing, 'disconnect')
-      completed = true
-    } finally {
-      await resumeOthers(completed)
+    } catch (error) {
+      // A step that is only slow goes on by itself, and trying again joins it. After anything
+      // else nothing was sent and nothing is under way, so the connection simply goes on.
+      if (!sent && !(error instanceof ServerDeleteWait)) {
+        if (savedDeletion(storage)) {
+          storage.saveLocalStorage(SERVER_DELETE, { ...attempt, phase: 'preparing' })
+          await this.abandonProtection([id], attempt.key)
+        }
+        this.protecting.delete(attempt.key)
+      }
+      throw error
     }
+    this.protecting.delete(attempt.key)
   }
   /**
    * Stop and await settlement before server deletion. The saved
@@ -1753,8 +1806,7 @@ export class TokenUi {
   private async syncRecord(id: string): Promise<void> {
     const record = this.registry.records().find((one) => one.id === id)
     if (record?.state['abele-sync-token-state:scope-deleted']) throw new Error(SCOPE_DELETED)
-    if (record?.state['abele-sync-token-state:server-delete'])
-      throw new Error('Server deletion is awaiting confirmation')
+    if (record?.state[SERVER_DELETE]) throw new Error('Server deletion is awaiting confirmation')
     if (!record) throw new Error('Sync connection is unavailable')
     if (record.paused) throw new Error('Sync connection is paused')
     let runtime = this.runtimes.get(id)
@@ -1774,15 +1826,13 @@ export class TokenUi {
     this.refresh()
   }
   async pause(id: string, paused: boolean): Promise<void> {
+    if (!paused) await this.cancelServerDeletion(id)
     if (this.deviceScopes.state(id)) {
       this.registry.setPaused(id, paused)
       await this.deviceScopes.pauseAuxiliary(id, paused)
     }
     const state = this.registry.records().find((one) => one.id === id)?.state
-    if (
-      state?.['abele-sync-token-state:scope-deleted'] ||
-      state?.['abele-sync-token-state:server-delete']
-    )
+    if (state?.['abele-sync-token-state:scope-deleted'] || state?.[SERVER_DELETE])
       throw new Error('This connection is stopped. Disconnect or finish the server deletion.')
     const set = this.itemSets.store.get(id)
     if (set) {
@@ -1820,6 +1870,7 @@ export class TokenUi {
       })
   }
   async disconnect(id: string): Promise<void> {
+    await this.cancelServerDeletion(id)
     await this.deviceScopes.remove(id)
     const set = this.itemSets.store.get(id)
     if (set) {
@@ -1937,10 +1988,7 @@ export class TokenUi {
       'Approved — will be installed as soon as the connection is available.'
     )
     const currentState = this.registry.records().find((one) => one.id === record.id)?.state
-    if (
-      currentState?.['abele-sync-token-state:server-delete'] ||
-      currentState?.['abele-sync-token-state:scope-deleted']
-    )
+    if (currentState?.[SERVER_DELETE] || currentState?.['abele-sync-token-state:scope-deleted'])
       return
     const installation = this.installApproval(candidate)
     if (!this.runtimes.has(candidate.source.id) && !record.paused)
@@ -1967,11 +2015,7 @@ export class TokenUi {
   }
   private installApproval(candidate: ExecutableCandidate): Promise<void> | undefined {
     const state = this.registry.records().find((one) => one.id === candidate.source.id)?.state
-    if (
-      state?.['abele-sync-token-state:server-delete'] ||
-      state?.['abele-sync-token-state:scope-deleted']
-    )
-      return
+    if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted']) return
     const existing = this.installing.get(candidate.id)
     if (existing !== undefined) return existing
     const runtime = this.runtimes.get(candidate.source.id)

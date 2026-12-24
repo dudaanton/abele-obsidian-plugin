@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { ServerDeleteWait } from '@/components/sync/serverDelete'
+import { SERVER_DELETE, type ServerDeletion } from '@/sync/serverDeletion'
 import { STARTUP_STOP } from '@/sync/startupSafety'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -152,6 +154,185 @@ describe('deleting a whole connection from the server', () => {
       await s.close()
     }
   })
+})
+
+describe('a connection deletion the app did not live to finish', () => {
+  const attempt = (s: Awaited<ReturnType<typeof offloadConnections>>, id: string) =>
+    s.registry.storage(id).loadLocalStorage(SERVER_DELETE) as ServerDeletion | null
+
+  it('leaves the connection running when the app was killed while its own files came back', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      s.dieWhen((document) => (document.operations.at(-1)?.kind === 'hydration' ? 'after' : null))
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'not-deleted',
+      })
+      // What a killed app would have left behind.
+      s.registry.storage(media.id).saveLocalStorage(SERVER_DELETE, {
+        key: 'sample-attempt',
+        phase: 'preparing',
+      })
+      await s.restart()
+      await s.running(media.id)
+      expect(attempt(s, media.id)).toBeNull()
+      expect(media.server.deletions).toEqual([])
+      await s.ui.deleteFromServer(media.id)
+      expect(s.registry.records()).toEqual([])
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('recognizes an attempt an earlier version saved and never sent', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.restart(() => {
+        s.registry.storage(media.id).saveLocalStorage(SERVER_DELETE, { key: 'sample-attempt' })
+        s.registry.setStatus(media.id, 'error')
+      })
+      await s.running(media.id)
+      expect(attempt(s, media.id)).toBeNull()
+      expect(media.server.deletions).toEqual([])
+      expect(await s.host.evict(media.id, second)).toMatchObject({ status: 'complete' })
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('keeps an attempt of an earlier version that may have been sent', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.ui.stopRuntime(media.id, true)
+      await s.restart(() =>
+        s.registry.storage(media.id).saveLocalStorage(SERVER_DELETE, { key: 'sample-attempt' })
+      )
+      for (let start = 0; start < 2; start++) await s.ui.connectionsChanged()
+      expect(attempt(s, media.id)).toEqual({ key: 'sample-attempt' })
+      expect(s.ui.runtimes.has(media.id)).toBe(false)
+      await s.ui.deleteFromServer(media.id)
+      expect(s.registry.records()).toEqual([])
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
+
+  it.each([
+    ['scope_deleted', false],
+    ['unauthorized', false],
+    ['unauthorized', true],
+  ] as const)(
+    'finishes from the receipt although the answer was lost and the key is %s (restart %s)',
+    async (ended, restart) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/'),
+          media = await s.add('media', 'Media', vault.server)
+        vault.server.deletedKeysAre = ended
+        await s.host.evict(vault.id, 'Notes/plain.txt')
+        s.loseAnswer('/v2/connection/delete')
+        await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+          deletionOutcome: 'unknown',
+        })
+        expect(vault.server.deletions).toEqual(['Media'])
+        if (restart) await s.restart()
+        await s.running(vault.id)
+        expect(attempt(s, media.id)).toMatchObject({ phase: 'sent' })
+        await s.ui.deleteFromServer(media.id)
+        expect(vault.server.deletions).toEqual(['Media'])
+        expect(s.registry.records().map((one) => one.id)).toEqual([vault.id])
+        expect(await s.app.vault.adapter.exists('Notes/plain.txt')).toBe(false)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
+  it('checks again what a request that never arrived would take', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/'),
+        media = await s.add('media', 'Media', vault.server)
+      vault.server.intercept = (route) =>
+        route === '/v2/connection/delete' ? new Response(null, { status: 502 }) : null
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'unknown',
+      })
+      await s.running(vault.id)
+      await s.host.evict(vault.id, path)
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toThrow()
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      vault.server.intercept = null
+      await s.ui.deleteFromServer(media.id)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      expect(s.registry.records().map((one) => one.id)).toEqual([vault.id])
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('goes on syncing when the server declines the request', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      media.server.intercept = (route) =>
+        route === '/v2/connection/delete'
+          ? Response.json({ error: { code: 'forbidden' } }, { status: 403 })
+          : null
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'not-deleted',
+      })
+      expect(attempt(s, media.id)).toBeNull()
+      await s.running(media.id)
+      await s.ui.sync(media.id)
+    } finally {
+      await s.close()
+    }
+  })
+
+  it.each(['resume', 'disconnect'] as const)(
+    'can be left behind while it is still being prepared (%s)',
+    async (choice) => {
+      const s = await offloadConnections(files)
+      try {
+        const media = await s.add('media', 'Media')
+        await s.host.evict(media.id, path)
+        s.ui.runtimeStopLimitMs = 20
+        let release!: () => void
+        const held = new Promise<void>((done) => (release = done))
+        const guard = s.ui.connectionChangeGuard
+        s.ui.connectionChangeGuard = async (...args) => {
+          await held
+          return guard(...args)
+        }
+        await expect(s.ui.deleteFromServer(media.id)).rejects.toBeInstanceOf(ServerDeleteWait)
+        expect(attempt(s, media.id)).toMatchObject({ phase: 'preparing' })
+        s.ui.runtimeStopLimitMs = 5000
+        release()
+        s.ui.connectionChangeGuard = guard
+        if (choice === 'resume') {
+          await s.ui.pause(media.id, false)
+          await s.running(media.id)
+          expect(attempt(s, media.id)).toBeNull()
+        } else {
+          await s.ui.disconnect(media.id)
+          expect(s.registry.records()).toEqual([])
+        }
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+        expect(media.server.deletions).toEqual([])
+      } finally {
+        await s.close()
+      }
+    }
+  )
 })
 
 it('does not give up a connection that is not running while it holds an offloaded file', async () => {
