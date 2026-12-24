@@ -89,7 +89,18 @@ const stopRunning = async (): Promise<boolean> => {
   if (!files.length) return false
 
   const now = dayjs()
-  for (const file of files) if (file instanceof TFile) await stopTimeEntryFile(file, now)
+  // One note that cannot be written leaves its own timer running, not the others too.
+  const failed: unknown[] = []
+  for (const file of files) {
+    if (!(file instanceof TFile)) continue
+    try {
+      await stopTimeEntryFile(file, now)
+      if (started?.file === file) started = null
+    } catch (error) {
+      failed.push(error)
+    }
+  }
+  if (failed.length) throw failed[0]
   started = null
 
   return true
