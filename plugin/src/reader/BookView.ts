@@ -668,13 +668,7 @@ export class BookView extends FileView {
         await reader.init({ lastLocation: null, showTextStart: true })
       }
       if (token !== this.loadToken) return
-      // Read further on another device while open here: the tab follows when it is not being read
-      // itself, rather than writing this older place back over it at the next page turn.
-      this.follow = followPlace(
-        this.key,
-        () => reader.lastLocation?.cfi,
-        (cfi) => reader.goTo(cfi)
-      )
+      this.followPlaceOf(reader)
       const asked = this.pendingPlace
       this.pendingPlace = null
       if (asked) await this.reading.goToPlace(asked)
@@ -701,6 +695,37 @@ export class BookView extends FileView {
       this.teardown()
       this.fail(`This book could not be opened. ${(e as Error).message ?? ''}`.trim())
     }
+  }
+
+  /**
+   * Read further on another device while open here: the tab follows when it is not being read
+   * itself, rather than writing this older place back over it at the next page turn.
+   */
+  private followPlaceOf(reader: FoliateView): void {
+    this.follow?.stop()
+    this.follow = followPlace(
+      this.key,
+      () => reader.lastLocation?.cfi,
+      (cfi) => reader.goTo(cfi)
+    )
+  }
+
+  /**
+   * The open book was renamed or moved. One without an identifier is known by its path: all that
+   * is kept of it moves to the new one (`register.ts`), and the tab goes on under it.
+   */
+  private renamed(file: TFile): void {
+    const { reader, opened } = this
+    if (!reader || !opened) return
+    const key = bookKey(opened.book.metadata?.identifier, file.path)
+    this.pdfZoom?.rekey(key)
+    // Not open far enough to have a key yet: it takes the new one when it does.
+    if (!this.model.key || key === this.key) return
+    this.key = key
+    this.model.key = key
+    this.bookmarks?.stop()
+    this.bookmarks = bookmarksFor(key, this.model, reader, this.isPdf ? opened.book : null)
+    if (this.follow) this.followPlaceOf(reader)
   }
 
   private onRelocate(detail: FoliateLocation): void {
@@ -869,6 +894,11 @@ export class BookView extends FileView {
       if (this.zenEsc(e)) return
       onKey(this.reader, e, inside ? 'tab' : 'app')
     })
+    this.registerEvent(
+      this.app.vault.on('rename', (file) => {
+        if (file instanceof TFile && file === this.file) this.renamed(file)
+      })
+    )
     // The tab takes the focus when it comes to the front, so the keys come to it rather than to
     // the file list a book was opened from.
     this.registerEvent(

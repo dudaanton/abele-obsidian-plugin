@@ -236,9 +236,17 @@ export class PdfZoom {
   constructor(
     private readonly host: PdfZoomHost,
     private readonly memory: ZoomMemory,
-    private readonly key: string
+    private key: string
   ) {
     this.value = memory.get(key)
+  }
+
+  /** The book is known by another key now: its zoom is kept under that one. */
+  rekey(key: string): void {
+    if (key === this.key) return
+    this.memory.set(this.key, null)
+    this.key = key
+    if (this.value !== null) this.memory.set(key, this.value)
   }
 
   /** The zoom the renderer is to have. */

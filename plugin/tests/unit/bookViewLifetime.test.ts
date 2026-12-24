@@ -103,6 +103,74 @@ afterEach(async () => {
   for (const fn of unload.splice(0)) fn()
 })
 
+/** The book renamed as the plugin hears it: its stores first, then the tab. */
+async function rename(to: string) {
+  const file = app.vault.getAbstractFileByPath(OLD) as TFile
+  await app.vault.rename(file, to)
+  void bookPlaces().renamed(OLD, to)
+  void bookBookmarks().renamed(OLD, to)
+  app.emit('vault', 'rename', file, OLD)
+  await vi.waitFor(async () => expect(await bookPlaces().get(`path:${OLD}`)).toBeNull())
+}
+
+describe('a book renamed while it is open', () => {
+  it('keeps its place, its bookmarks and what other devices say of it under its new name', async () => {
+    const reader = fakeReader()
+    const { view, show, turn } = tab(reader)
+    view.onload()
+    await show(OLD)
+    turn(4)
+    await view.bookmarks.toggle()
+    await vi.waitFor(() => expect(view.model.bookmarks).toHaveLength(1))
+    await rename(NEW)
+    expect(view.model.key).toBe(`path:${NEW}`)
+    await vi.waitFor(() => expect(view.model.bookmarks).toHaveLength(1))
+
+    reader.lastLocation = { cfi: 'epubcfi(/6/8)', index: 2 }
+    turn(8)
+    await view.bookmarks.toggle()
+    await vi.waitFor(async () =>
+      expect((await bookPlaces().get(`path:${NEW}`))?.cfi).toBe('epubcfi(/6/8)')
+    )
+    expect(await bookPlaces().get(`path:${OLD}`)).toBeNull()
+    expect(await bookBookmarks().list(`path:${NEW}`)).toHaveLength(2)
+    expect(await bookBookmarks().list(`path:${OLD}`)).toEqual([])
+    view.unload()
+  })
+
+  it('keeps the zoom it was left at', async () => {
+    const { view, show } = tab(fakeReader())
+    view.onload()
+    await show(OLD)
+    view.pdfZoom.set('fit-page', (s) => s)
+    await rename(NEW)
+    view.pdfZoom.set('fit-width', (s) => s)
+    const saved = JSON.parse(app.loadLocalStorage('abele-pdf-zoom') as string) as object
+    expect(saved).toEqual({ [`path:${NEW}`]: 'fit-width' })
+    view.unload()
+  })
+
+  it('stays as it is when another book is renamed, or when it is known by its identifier', async () => {
+    vi.mocked(openVaultBook).mockResolvedValue({
+      book: {
+        sections: [{}],
+        metadata: { identifier: 'sample-id' },
+        pageEvents: new EventTarget(),
+      },
+      destroy: () => {},
+    } as never)
+    const { view, show } = tab(fakeReader())
+    view.onload()
+    await show(OLD)
+    const { bookmarks } = view
+    app.emit('vault', 'rename', app.vault.getAbstractFileByPath('Papers/Other.pdf'), 'x.pdf')
+    await rename(NEW).catch(() => {})
+    expect(view.model.key).toBe('id:sample-id')
+    expect(view.bookmarks).toBe(bookmarks)
+    view.unload()
+  })
+})
+
 describe('a book closed while it opens', () => {
   it.each(['place', 'link'] as const)('leaves nothing listening, at its %s', async (at) => {
     const listening = vi.spyOn(bookPlaces(), 'onNewer')
