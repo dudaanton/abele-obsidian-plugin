@@ -119,7 +119,9 @@ export class ChatReplyEdits {
     try {
       await this.writeReplyChange(id, change)
     } finally {
-      void this.host.drainQueue()
+      this.host
+        .drainQueue()
+        .catch((error) => console.error('[Abele] Queued message not sent', error))
     }
   }
 

@@ -232,6 +232,21 @@ describe('sending while the chat is being compacted', () => {
     expect(turns).toEqual(['summarise these notes'])
   })
 
+  it('goes on waiting when the chat could not take it', async () => {
+    fakeLoop(() => false)
+    session.isCompacting.value = true
+    await session.sendMessage('keep this')
+    vi.spyOn(session, 'sendMessage').mockRejectedValueOnce(new Error('Sample unread history'))
+    session.isCompacting.value = false
+    await flushPromises()
+    expect(session.queuedMessages.value.map((q) => q.content)).toEqual(['keep this'])
+    expect(bubbles()).toEqual([])
+
+    await session.drainQueue()
+    expect(session.queuedMessages.value).toEqual([])
+    expect(bubbles()).toEqual(['keep this'])
+  })
+
   it('gets its turn when the compaction ends, rather than sitting there until the next message', async () => {
     await session.sendMessage('summarise these notes')
     await session.sendMessage('and also check the dates')

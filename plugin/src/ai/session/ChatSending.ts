@@ -139,6 +139,8 @@ export interface SendingHost {
  */
 export class ChatSending {
   activeMessageTurns = 0
+  /** Counts the sends that got past every refusal: the message is in the chat or its queue. */
+  private sendsTaken = 0
   /** Attachment preparation owns no visible bubbles or history until the batch commits. */
   queuePreparation: AbortController | null = null
   /** A stopped batch stays available until an explicit send or the composer takes it back. */
@@ -270,6 +272,7 @@ export class ChatSending {
         },
       ]
       accepted?.()
+      this.sendsTaken++
       // The new message owns the next turn. Settle the wait before any further retry fires.
       if (wasRetrying) {
         this.host.turn.retryStoppedByMessage = true
@@ -281,6 +284,7 @@ export class ChatSending {
     }
 
     accepted?.()
+    this.sendsTaken++
     // The interceptor looks first, when there is one and the message is its kind. Never in a
     // run, where nobody is there to send a draft on.
     if (!isCurrent && !fromChat && this.interceptorHolds(content)) {
@@ -524,7 +528,17 @@ export class ChatSending {
     if (!next) return
 
     this.queuedMessages.value = rest
-    await this.host.sendMessage(next.content, next.attachments, next.delegationWake, next.replyTo)
+    const { sendsTaken } = this
+    const { generation } = this.host
+    try {
+      await this.host.sendMessage(next.content, next.attachments, next.delegationWake, next.replyTo)
+    } catch (error) {
+      // Refused before it was in the conversation, where its history could not be read: it is
+      // nowhere but here, and goes on waiting.
+      if (this.sendsTaken === sendsTaken && generation === this.host.generation)
+        this.queuedMessages.value = [next, ...this.queuedMessages.value]
+      throw error
+    }
   }
 
   /**

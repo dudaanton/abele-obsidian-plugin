@@ -892,7 +892,9 @@ export class ChatSession
    */
   private watchCompaction(): void {
     // Both edges: `drainQueue` is the one that knows a chat still compacting is not ready.
-    watch(this.isCompacting, () => void this.drainQueue())
+    watch(this.isCompacting, () => {
+      this.drainQueue().catch((error) => console.error('[Abele] Queued message not sent', error))
+    })
   }
 
   /**
