@@ -562,6 +562,7 @@ export class TokenEngines {
         }
         manager.remember(
           document.ledgerId,
+      const records = this.ui.registry.records()
           absentOriginals(document).map((one) => ({ ...one, path: toLocal(one.path) })),
           [
             ...document.files.flatMap((one) =>
@@ -578,7 +579,6 @@ export class TokenEngines {
     // Stages consume these barriers independently; observe rejection immediately.
     void documents.catch(() => {})
     void beforeOpening.catch(() => {})
-      const records = this.ui.registry.records()
     const records = this.ui.registry
       .records()
       .filter(
