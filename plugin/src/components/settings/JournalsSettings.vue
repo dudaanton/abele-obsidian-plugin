@@ -65,7 +65,7 @@
                   : journal.dayOfPeriod
               "
               :placeholder="t('settings.JournalsSettings.path_template.ec234daf')"
-              @update:model-value="journal.dayOfPeriod = $event as JournalDTO['dayOfPeriod']"
+              @update:model-value="changeDayOfPeriod(journal, $event)"
             />
           </Setting>
           <Setting
@@ -166,6 +166,14 @@ const toggleJournalDefault = (journal: JournalDTO) => {
     j.isDefault = false
   })
   journal.isDefault = true
+}
+
+/** A field gives text, and a day is a word or a number; anything else is still being typed. */
+const changeDayOfPeriod = (journal: JournalDTO, value: string) => {
+  const text = value.trim()
+  if (text === 'first' || text === 'last') journal.dayOfPeriod = text
+  const day = /^\d+$/.test(text) ? Number(text) : 0
+  if (day >= 1 && day <= 366) journal.dayOfPeriod = day
 }
 
 const changeJournalReccurence = (journal: JournalDTO, value: JournalDTO['recurrence']) => {
