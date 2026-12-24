@@ -5,7 +5,9 @@
  * note it was about needed approval again, and a new note under the old name was open to it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
+import { sha256 } from '@abele/sync-sdk/core'
+import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -13,8 +15,9 @@ import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { boundRunToParent } from '@/ai/DelegateRun'
-import { parseChatMetadata, serializeChat } from '@/ai/ChatLog'
-import { followSavedScopeRename, followScopeRename } from '@/ai/scopeRenames'
+import { parseChatMetadata, serializeChat, serializeMetadata } from '@/ai/ChatLog'
+import { followScopeRename } from '@/ai/scopeRenames'
+import { forgetAccessRenames } from '@/ai/accessRenames'
 import { registerAiFeatures } from '@/startup/registerAiFeatures'
 import { DEFAULT_AI_SETTINGS, type ChatMessage, type ChatMetadata } from '@/ai/types'
 import type { AgentTool } from '@/ai/client'
@@ -39,6 +42,7 @@ beforeEach(() => {
     { path: A, content: 'alpha content\n' },
     { path: 'Notes/Other.md', content: 'other\n' },
   ])
+  Notice.shown.length = 0
   AgentRegistry.destroy()
   ChatStorage.destroy()
   CommentService.getInstance().destroy()
@@ -179,52 +183,237 @@ async function seed(name: string, metadata: Partial<ChatMetadata>): Promise<TFil
   return app.vault.getAbstractFileByPath(path) as TFile
 }
 const metadataOf = async (file: TFile) => parseChatMetadata(await app.vault.read(file))
+const files = (...paths: string[]) => paths.map((path) => ({ type: 'file' as const, path }))
+
+/** Opens a saved chat, as a tab does. */
+async function open(file: TFile): Promise<ChatSession> {
+  const session = newSession()
+  await session.load(file)
+  return session
+}
+/** Saves a chat that may reach `paths` through a real session, so it carries this device's mark. */
+async function savedWith(name: string, ...paths: string[]): Promise<TFile> {
+  const file = await seed(name, { overrides: { scope: files(...paths) } })
+  const session = await open(file)
+  session.recap.value = 'used'
+  await session.save()
+  session.destroy()
+  return file
+}
+/** As if the chat had last been saved elsewhere: its marks name a device this one does not know. */
+async function fromAnotherDevice(file: TFile): Promise<void> {
+  const text = await app.vault.read(file)
+  const { at, of } = (await metadataOf(file))!.scopeMarks!
+  const own = Object.keys(at)[0]
+  expect(of).toBeTruthy()
+  await app.vault.modify(file, text.replaceAll(own, 'another-device'))
+}
+const scopeOf = (session: ChatSession) => session.overrides.value.scope?.map((entry) => entry.path)
 
 describe('a saved chat', () => {
-  it('follows without having written to the note, and is otherwise left as it was', async () => {
-    const scope = [{ type: 'file' as const, path: A }]
-    const file = await seed('Reads', { overrides: { scope, permissionMode: 'allow-edit' } })
-    const old = await seed('Older', { scopeEntries: scope })
-    const apart = await seed('Apart', { overrides: { scope: [{ type: 'folder', path: 'X' }] } })
-    const untouched = await app.vault.read(apart)
+  it('follows when it is opened, and no rename reads or writes it before', async () => {
+    const file = await savedWith('Reads', A)
+    const before = await app.vault.read(file)
+    const read = vi.spyOn(app.vault, 'read')
+    const append = vi.spyOn(app.vault, 'append')
+    await rename(A, B)
+    expect(read).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+    expect(await app.vault.read(file)).toBe(before)
 
-    await followSavedScopeRename(A, B)
+    const session = await open(file)
+    expect(session.scopeResolver.isInScope(B)).toBe(true)
+    expect(session.scopeResolver.isInScope(A)).toBe(false)
+    await session.save()
+    expect((await metadataOf(file))?.overrides?.scope).toEqual(files(B))
+    // What was applied is not applied to the next file under that name.
+    await rename('Notes/Other.md', A)
+    expect(scopeOf(await open(file))).toEqual([B])
+  })
 
-    expect((await metadataOf(file))?.overrides).toEqual({
-      scope: [{ type: 'file', path: B }],
-      permissionMode: 'allow-edit',
+  it('is not misled by another file that took the old name', async () => {
+    const first = await savedWith('First', A)
+    await rename(A, B)
+    const later = await savedWith('Later', 'Notes/Other.md')
+    await rename('Notes/Other.md', A)
+    expect(scopeOf(await open(first))).toEqual([B])
+    expect(scopeOf(await open(later))).toEqual([A])
+  })
+
+  it('follows a note there and back, and a folder over it', async () => {
+    const file = await savedWith('Reads', A)
+    await rename(A, B)
+    await rename(B, A)
+    await rename(A, B)
+    expect(scopeOf(await open(file))).toEqual([B])
+    followScopeRename('Notes', 'Archive')
+    followScopeRename(B, 'Archive/B.md')
+    followScopeRename('Archive/B.md', 'Archive/C.md')
+    expect(scopeOf(await open(file))).toEqual(['Archive/C.md'])
+  })
+
+  it('keeps one record for a folder and everything in it', async () => {
+    followScopeRename('Pile', 'Heap')
+    const save = vi.spyOn(app, 'saveLocalStorage')
+    followScopeRename('Notes', 'Archive')
+    for (let i = 0; i < 2000; i++) followScopeRename(`Notes/${i}.png`, `Archive/${i}.png`)
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('follows a rename that came while it was loading', async () => {
+    const file = await savedWith('Reads', A)
+    const load = ChatStorage.getInstance().loadChat.bind(ChatStorage.getInstance())
+    vi.spyOn(ChatStorage.getInstance(), 'loadChat').mockImplementation(async (...args) => {
+      const result = await load(...args)
+      await rename(A, B)
+      return result
     })
-    expect(await app.vault.read(file)).toContain('hello')
-    expect((await metadataOf(old))?.scopeEntries).toEqual([{ type: 'file', path: B }])
-    expect(await app.vault.read(apart)).toBe(untouched)
+    expect(scopeOf(await open(file))).toEqual([B])
   })
 
-  it('follows several renames that come at once, in order', async () => {
-    const file = await seed('Reads', { overrides: { scope: [{ type: 'file', path: A }] } })
-    await Promise.all([
-      followSavedScopeRename(A, B),
-      followSavedScopeRename(B, 'Notes/C.md'),
-      followSavedScopeRename('Notes', 'Archive'),
-      followSavedScopeRename('Notes/C.md', 'Archive/C.md'),
-    ])
-    expect((await metadataOf(file))?.overrides?.scope).toEqual([
-      { type: 'file', path: 'Archive/C.md' },
-    ])
+  it('follows after the plugin was restarted', async () => {
+    const file = await savedWith('Reads', A)
+    await rename(A, B)
+    forgetAccessRenames()
+    expect(scopeOf(await open(file))).toEqual([B])
   })
 
-  it('ends where the last rename left the note when it went back and forth', async () => {
-    const file = await seed('Reads', { overrides: { scope: [{ type: 'file', path: A }] } })
-    await Promise.all([
-      followSavedScopeRename('Notes/Other.md', 'Notes/Else.md'),
-      followSavedScopeRename(A, B),
-      followSavedScopeRename(B, A),
-      followSavedScopeRename(A, B),
-    ])
-    expect((await metadataOf(file))?.overrides?.scope).toEqual([{ type: 'file', path: B }])
+  it('is not written just to move its mark', async () => {
+    const file = await savedWith('Reads', A)
+    await rename('Notes/Other.md', 'Notes/Else.md')
+    const session = await open(file)
+    const append = vi.spyOn(app.vault, 'append')
+    await session.save()
+    expect(append).not.toHaveBeenCalled()
+  })
+
+  it('passes its access and its mark to a copy of it', async () => {
+    const file = await savedWith('Reads', A)
+    const copy = (await open(file)).cloneSnapshot('m1')!
+    expect(copy.metadata.scopeMarks).toEqual((await metadataOf(file))!.scopeMarks)
+  })
+})
+
+describe('a chat saved before it carried a mark', () => {
+  it('follows, in the older form of the access too', async () => {
+    const file = await seed('Reads', { overrides: { scope: files(A) } })
+    const old = await seed('Older', { scopeEntries: files(A) })
+    await rename(A, B)
+    expect(scopeOf(await open(file))).toEqual([B])
+    expect(scopeOf(await open(old))).toEqual([B])
+    expect(Notice.shown).toEqual([])
+  })
+
+  it('loses a note whose name another file has now, and says so', async () => {
+    const file = await seed('Reads', { overrides: { scope: files(A) } })
+    await rename(A, B)
+    await rename('Notes/Other.md', A)
+    const session = await open(file)
+    expect(scopeOf(session)).toEqual([])
+    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown[0]).toContain(A)
+  })
+})
+
+describe('a chat last saved on another device', () => {
+  it('loses only what a rename here touched, and says so', async () => {
+    const file = await savedWith('Reads', A, 'Notes/Other.md')
+    await fromAnotherDevice(file)
+    await rename(A, B)
+    const session = await open(file)
+    expect(scopeOf(session)).toEqual(['Notes/Other.md'])
+    expect(session.scopeResolver.isInScope(A)).toBe(false)
+    expect(session.scopeResolver.isInScope(B)).toBe(false)
+    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown[0]).toContain(A)
+  })
+
+  it('follows when that device left the access as this one had it', async () => {
+    const file = await savedWith('Reads', A)
+    const { at, of } = (await metadataOf(file))!.scopeMarks!
+    const metadata = (await metadataOf(file))!
+    await app.vault.append(
+      file,
+      serializeMetadata({ ...metadata, scopeMarks: { of, at: { ...at, elsewhere: 5 } } }, metadata)
+    )
+    await rename(A, B)
+    expect(scopeOf(await open(file))).toEqual([B])
+  })
+
+  it('does not take this device’s mark for access that was changed since', async () => {
+    const file = await savedWith('Reads', A)
+    const metadata = (await metadataOf(file))!
+    await app.vault.append(
+      file,
+      serializeMetadata({ ...metadata, overrides: { scope: files('Notes/Other.md') } }, metadata)
+    )
+    await rename('Notes/Other.md', 'Notes/Else.md')
+    expect(scopeOf(await open(file))).toEqual([])
+    expect(Notice.shown).toHaveLength(1)
+  })
+
+  it('says once that a note it may reach is not in the vault, and keeps the access', async () => {
+    const file = await savedWith('Reads', A)
+    // How a rename made elsewhere arrives: the old file goes, a new one comes, no rename.
+    await app.vault.delete(app.vault.getAbstractFileByPath(A)!)
+    await app.vault.create(B, 'alpha content\n')
+    const session = await open(file)
+    expect(scopeOf(session)).toEqual([A])
+    expect(session.scopeResolver.isInScope(B)).toBe(false)
+    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown[0]).toContain(A)
+    session.recap.value = 'used again'
+    await session.save()
+    await open(file)
+    expect(Notice.shown).toHaveLength(1)
+  })
+})
+
+describe('a chat older than the record', () => {
+  const others = (count: number) => {
+    for (let i = 0; i < count; i++) followScopeRename(`Pile/${i}.md`, `Heap/${i}.md`)
+  }
+
+  it('keeps what no forgotten rename touched, and still follows the newer ones', async () => {
+    const file = await savedWith('Reads', A)
+    others(700)
+    await rename(A, B)
+    expect(scopeOf(await open(file))).toEqual([B])
+    expect(Notice.shown).toEqual([])
+  })
+
+  it('loses what a forgotten rename touched, and says so', async () => {
+    const file = await savedWith('Reads', A, 'Notes/Other.md')
+    await rename(A, B)
+    others(700)
+    forgetAccessRenames()
+    expect(scopeOf(await open(file))).toEqual(['Notes/Other.md'])
+    expect(Notice.shown).toHaveLength(1)
+  })
+
+  it('takes a bounded amount of space however many files are renamed', () => {
+    others(5000)
+    const kept = JSON.stringify(app.loadLocalStorage('abele-access-renames-v1'))
+    expect(kept.length).toBeLessThan(60_000)
   })
 })
 
 describe('the plugin’s rename listener', () => {
+  const register = () => {
+    Object.assign(app.workspace, { on: () => ({}), onLayoutReady: () => {} })
+    const plugin = {
+      app,
+      addCommand: vi.fn(),
+      addRibbonIcon: () => document.createElement('div'),
+      register: vi.fn(),
+      registerEvent: vi.fn(),
+    }
+    registerAiFeatures(plugin as never, () => {})
+    return () => {
+      for (const [watcher] of plugin.register.mock.calls) (watcher as () => void)()
+    }
+  }
+
   it.each([
     ['a note', A, B, A, B],
     [
@@ -237,18 +426,10 @@ describe('the plugin’s rename listener', () => {
     ['a folder', 'Notes', 'Archive', A, 'Archive/A.md'],
   ])('brings open and saved chats along with %s', async (_what, from, to, held, ends) => {
     await app.vault.createBinary('Notes/sample.png', new Uint8Array([1]).buffer)
-    const file = await seed('Reads', { overrides: { scope: [{ type: 'file', path: held }] } })
+    const file = await savedWith('Reads', held)
     const session = newSession()
     session.scopeResolver.addFile(held)
-    Object.assign(app.workspace, { on: () => ({}), onLayoutReady: () => {} })
-    const plugin = {
-      app,
-      addCommand: vi.fn(),
-      addRibbonIcon: () => document.createElement('div'),
-      register: vi.fn(),
-      registerEvent: vi.fn(),
-    }
-    registerAiFeatures(plugin as never, () => {})
+    const stop = register()
 
     const renamed = app.vault.getAbstractFileByPath(from)!
     await app.vault.rename(renamed, to)
@@ -256,10 +437,39 @@ describe('the plugin’s rename listener', () => {
 
     // At once for the open chat: the agent's next call may already be waiting.
     expect(session.overrides.value.scope).toEqual([{ type: 'file', path: ends }])
-    await vi.waitFor(async () =>
-      expect((await metadataOf(file))?.overrides?.scope).toEqual([{ type: 'file', path: ends }])
-    )
-    for (const [watcher] of plugin.register.mock.calls) (watcher as () => void)()
+    expect(scopeOf(await open(file))).toEqual([ends])
+    stop()
+  })
+
+  it('stays with a note that sync sets aside to put its new version in place', async () => {
+    const file = await savedWith('Reads', A)
+    const session = newSession()
+    session.scopeResolver.addFile(A)
+    const stop = register()
+    const aside: string[] = []
+    // A host that reports every move on disk as a rename, private folders included.
+    const move = app.vault.adapter.rename.bind(app.vault.adapter)
+    app.vault.adapter.rename = async (from: string, to: string) => {
+      await move(from, to)
+      if (from === A) aside.push(to)
+      const moved = Object.assign(new TFile(), { path: to, extension: to.split('.').at(-1) })
+      app.emit('vault', 'rename', moved, from)
+    }
+    const bytes = (text: string) => new TextEncoder().encode(text)
+    await app.vault.adapter.writeBinary(A, bytes('before').buffer, { mtime: 1000 })
+    const disk = new ObsidianFileSystem(app as never)
+    expect(
+      await disk.conditionalFile({
+        path: A,
+        expected: { size: 6, mtime: 1000, sha: await sha256(bytes('before')) },
+        effect: { kind: 'write', bytes: bytes('after'), mtime: 2000 },
+      })
+    ).toBe(true)
+    expect(aside).toHaveLength(1)
+    expect(aside[0].split('/').some((part) => part.startsWith('.'))).toBe(true)
+    expect(scopeOf(session)).toEqual([A])
+    expect(scopeOf(await open(file))).toEqual([A])
+    stop()
   })
 })
 

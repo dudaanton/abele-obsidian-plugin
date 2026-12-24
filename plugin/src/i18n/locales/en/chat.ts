@@ -28,6 +28,10 @@ export const chat = {
   'chat.listenerBranch': 'Open the original chat branch',
   'chat.listenerNever': 'No successful poll yet',
   'chat.listenerMove': 'To move, stop here before starting on another device.',
+  'chat.accessUnsure':
+    'The chat “{chat}” no longer has access to {files}: files were renamed, and it is not certain which one the chat was given. Add it again in the chat’s access if it is needed.',
+  'chat.accessMissing':
+    'The chat “{chat}” has access to files that are not in this vault: {files}. If they were renamed on another device, add them again under their new names.',
   'chat.backgroundScriptFailed': 'Script failed',
   'chat.backgroundScriptInterrupted': 'Script interrupted by restart',
   'chat.backgroundWaitingScript': 'Waiting for script output',

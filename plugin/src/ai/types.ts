@@ -1,5 +1,6 @@
 import type { UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
 import type { FileWake } from '@/automations/FileTriggers'
+import type { ScopeMarks } from './accessRenames'
 import type { SessionMark, SessionPlanEntry } from '@/node/sessionLive'
 import type { NodeAccessRefusal } from './tools/node/accessRefusal'
 import { DEFAULT_REQUEST_TIMEOUT_SECONDS } from './requestTimeout'
@@ -945,6 +946,8 @@ export interface ChatMetadata {
   summary?: string
   /** Only what this chat changed relative to its agent. */
   overrides?: SessionOverrides
+  /** How far `overrides.scope` has followed the renames each device has seen. */
+  scopeMarks?: ScopeMarks
   providerId: string
   modelId: string
   created: string

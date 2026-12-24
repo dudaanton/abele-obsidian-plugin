@@ -21,6 +21,8 @@ import { chatCopyPath } from '@/ai/chatCopy'
 import { CommentService } from '@/ai/CommentService'
 import { followChatBindingRename } from '@/ai/chatBindingRenames'
 import { ChatSession } from '@/ai/ChatSession'
+import { settleScope } from '@/ai/accessRenames'
+import { followScopeRename } from '@/ai/scopeRenames'
 import { conversationLines } from '@/ai/chatText'
 import { ChatLogWriter, parseChat } from '@/ai/ChatLog'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -1727,6 +1729,37 @@ it.each(['success', 'failure'])(
       session.destroy()
       tracker.uninstall()
     }
+  },
+  15000
+)
+
+it.each(['overrides', 'scopeEntries'])(
+  'writes access that followed a rename into a paged chat which kept it as %s',
+  async (field) => {
+    const sample = fixture()
+    const { file } = sample
+    const scope = [{ type: 'file', path: 'Notes/A.md' }]
+    const saved = field === 'overrides' ? { overrides: { scope } } : { scopeEntries: scope }
+    const disk = ranges(
+      sample,
+      header.replace(
+        '"type":"abele-chat"',
+        `"type":"abele-chat",${JSON.stringify(saved).slice(1, -1)}`
+      ) +
+        row +
+        padding
+    )
+    followScopeRename('Notes/A.md', 'Notes/B.md')
+    const session = new ChatSession(ChatService.getInstance())
+    await session.load(file)
+    expect(session.displayPages?.phone).toBeTruthy()
+    followScopeRename('Notes/Else.md', 'Notes/Other.md')
+    session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+    await session.saveForRelease()
+    session.destroy()
+    const { metadata } = parseChat(disk.bytes().toString())
+    expect(metadata!.overrides!.scope).toEqual([{ type: 'file', path: 'Notes/B.md' }])
+    expect(settleScope(metadata!.overrides!.scope!, metadata!.scopeMarks).unsure).toEqual([])
   },
   15000
 )

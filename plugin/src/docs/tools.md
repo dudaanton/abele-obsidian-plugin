@@ -607,7 +607,9 @@ Without native decoding, HEIC is attached as a binary file, not as pixels or dec
 Use its file label for the path, and tell the person conversion is available on iPhone/iPad.
 
 Every one of these is bounded by the agent's scope. A file or folder named in it keeps its place there
-when it is renamed or moved, by the agent or the person; a pattern stays as it is written.
+when it is renamed or moved, by the agent or the person; a pattern stays as it is written. A saved
+chat follows when it is next opened. When it is not certain which file its access was for, that
+access is taken off and the person is told; ask them to add the file again.
 
 ## Vault data
 

@@ -811,14 +811,22 @@ export class ChatLogWriter {
     const lines: string[] = []
 
     const meta = metaLine(snapshot.metadata)
+    let marksOnly = false
     if (meta !== this.metaLine) {
       const previous = parseChatMetadata(this.metaLine)
       // Restoring JSON can change key order without changing a field. Do not turn that
       // into an empty delta and a disk write, especially from a recent-page checkpoint.
-      if (!previous || !sameRecord(previous, snapshot.metadata))
+      if (!previous || !sameRecord(previous, snapshot.metadata)) {
         lines.push(
           (previous ? serializeMetadata(snapshot.metadata, previous) : meta + '\n').trimEnd()
         )
+        marksOnly =
+          !!previous &&
+          sameRecord(
+            { ...previous, scopeMarks: undefined },
+            { ...snapshot.metadata, scopeMarks: undefined }
+          )
+      }
     }
 
     for (const message of snapshot.messages) {
@@ -832,7 +840,8 @@ export class ChatLogWriter {
       yield
     }
 
-    if (lines.length === 0) return { kind: 'noop' }
+    // A mark on unchanged access is as true as the one the file has, and not worth a write.
+    if (lines.length === 0 || (lines.length === 1 && marksOnly)) return { kind: 'noop' }
 
     const records = this.records + lines.length
     const start = this.clean ? '' : '\n'

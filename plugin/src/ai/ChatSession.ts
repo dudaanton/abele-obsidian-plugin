@@ -105,6 +105,9 @@ import { loadSkillContent, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
 import { ScopeResolver } from './ScopeResolver'
 import { renamedScope, trackOpenScope } from './scopeEntries'
+import { markScope, settleScope, type ScopeMarks } from './accessRenames'
+import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
+import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 import { ReadGuard } from './readGuard'
 import { ChatRewind } from './rewind/ChatRewind'
 import { ResultStore } from './resultStore'
@@ -595,6 +598,12 @@ export class ChatSession
   // Per-session scope
   public readonly scopeResolver: ScopeResolver
   private readonly untrackScope: () => void
+  /** The marks the file had for the access it was loaded with; gone once that access changes. */
+  private scopeMarks: ScopeMarks | undefined
+  /** Paths in its access that were not in the vault when it was loaded; the person was told. */
+  private missingScope: string[] = []
+  /** Its access exactly as the file had it when it was loaded. */
+  private savedScope: ScopeEntry[] | undefined
 
   /** Title generation and compaction. Kept behind SummarizerHost, not reached into directly. */
   readonly summarizer: ChatSummarizer
@@ -863,6 +872,12 @@ export class ChatSession
    */
   private watchScope(): void {
     watch(
+      () => JSON.stringify(this.overrides.value.scope),
+      () => (this.scopeMarks = undefined),
+      { flush: 'sync' }
+    )
+
+    watch(
       () => this.agent.value?.scope,
       () => {
         if (!this.isOverridden('scope')) this.syncScopeFromAgent()
@@ -929,6 +944,36 @@ export class ChatSession
     this.overrides.value = { ...this.overrides.value, scope }
     this.syncScopeFromAgent()
     if (this.kind === 'run' || this.currentChatFile.value) this.markDirty()
+  }
+
+  /** The access a file holds, after the renames made since it was saved. */
+  private settleSavedScope(overrides: SessionOverrides, marks?: ScopeMarks): void {
+    if (!overrides.scope?.length) return
+    const { scope, unsure } = settleScope(overrides.scope, marks)
+    overrides.scope = scope
+    if (overrides.fullVaultAccess) return
+    const say = (key: 'chat.accessUnsure' | 'chat.accessMissing', paths: string[]) => {
+      console.debug('[Abele] Chat access', key, this.currentChatFile.value?.path, paths)
+      // Until it is dismissed: a chat can be opened with the app, before anyone looks.
+      new Notice(t(key, { chat: this.chatTitle.value, files: paths.join(', ') }), 0)
+    }
+    if (unsure.length)
+      say(
+        'chat.accessUnsure',
+        unsure.map((entry) => entry.path)
+      )
+    const { app } = GlobalStore.getInstance()
+    if (app.workspace?.layoutReady === false) return
+    const offloads = tokenOffloadsOf(app.vault, pathCoordinatorOf(app.vault))
+    const told = marks?.told ?? []
+    const missing = scope
+      .filter((entry) => entry.type === 'file' || entry.type === 'folder')
+      .map((entry) => entry.path)
+      .filter(
+        (path) => path && !app.vault.getAbstractFileByPath(path) && !offloads.isOffloaded(path)
+      )
+    if (missing.some((path) => !told.includes(path))) say('chat.accessMissing', missing)
+    this.missingScope = missing
   }
 
   private syncScopeFromAgent(): void {
@@ -1628,7 +1673,11 @@ export class ChatSession
         migrated = true
       }
     }
+    this.missingScope = []
+    this.savedScope = overrides.scope
+    this.settleSavedScope(overrides, metadata?.scopeMarks)
     this.overrides.value = overrides
+    this.scopeMarks = metadata?.scopeMarks
     this.syncScopeFromAgent()
     return migrated
   }
@@ -1741,6 +1790,9 @@ export class ChatSession
       // Only what this chat actually changed. Writing the resolved values instead would freeze
       // the chat against today's agent and defeat the whole point of resolving on read.
       overrides: Object.keys(overrides).length ? { ...overrides } : undefined,
+      scopeMarks: overrides.scope?.length
+        ? markScope(overrides.scope, this.scopeMarks, this.missingScope)
+        : undefined,
       // Kept for chats reopened by an older build, and for the history list, which shows the
       // model a chat ran on without loading the session.
       providerId: this.activeProviderId.value || config.activeProviderId,
@@ -2048,7 +2100,15 @@ export class ChatSession
         }))
     }
 
-    if (this.displayPages?.phone) this.log.adoptPageMetadata(this.snapshot().metadata)
+    if (this.displayPages?.phone) {
+      // Access that followed a rename is not in the file yet, and has to differ to be written.
+      const { overrides, ...baseline } = this.snapshot().metadata
+      this.log.adoptPageMetadata({
+        ...baseline,
+        overrides: overrides?.scope ? { ...overrides, scope: this.savedScope } : overrides,
+        scopeMarks: result.metadata?.scopeMarks,
+      })
+    }
 
     // Last, after everything the file said has been restored. This writes a fresh snapshot, so
     // anything not yet put back is written out as absent: run earlier it filed the chat under

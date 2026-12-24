@@ -73,6 +73,7 @@ export function cloneChatPath(source: ChatSnapshot, messageId: string): ChatSnap
     modelId: setup.modelId,
     agentId: setup.agentId,
     overrides: setup.overrides,
+    scopeMarks: setup.scopeMarks,
     revealedToolGroups: setup.revealedToolGroups,
     openToolSections: setup.openToolSections,
     customSystemPrompt: setup.customSystemPrompt,

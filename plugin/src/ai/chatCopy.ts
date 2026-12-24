@@ -76,22 +76,6 @@ export async function mayMention(
   return app.vault.adapter.exists(chatCopyPath(app, file.path))
 }
 
-/**
- * A chat's text when it may hold one of `values` as JSON text, else null, without parsing it. A
- * file that cannot be told from its own bytes — another copy of it waits, or it is escaped some
- * other way — may.
- */
-export async function readMentioning(
-  app: App,
-  file: TFile,
-  ...values: string[]
-): Promise<string | null> {
-  const text = await app.vault.read(file)
-  const held = values.some((value) => text.includes(JSON.stringify(value).slice(1, -1)))
-  if (held || /\\[u/]/.test(text)) return text
-  return (await app.vault.adapter.exists(chatCopyPath(app, file.path))) ? text : null
-}
-
 const activeByVault = new WeakMap<App['vault'], Map<string, Promise<void>>>()
 const recoveriesByVault = new WeakMap<App['vault'], Map<string, Promise<string>>>()
 type CheckedAppend = { prior: ChatPrefix; next: ChatPrefix; data: string; changed: Error }
