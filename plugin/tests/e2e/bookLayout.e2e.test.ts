@@ -25,7 +25,9 @@ import {
 } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildProseEpub, PROSE_BOOK_ID } from '../fixtures/books/proseBook'
+import { READER_REST } from './helpers/readerRest'
 import { shotDir } from './helpers/shots'
+import { until, WAIT_PRELUDE } from './helpers/wait'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader layout e2e'
@@ -33,7 +35,11 @@ const BOOK = `${DIR}/prose.epub`
 const PHONE = { width: 390, height: 844 }
 const SHOTS = shotDir('abele-phone')
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** The app drawn at the size its window has now: a screen can be too small for the one asked. */
+const SIZED = `(() => {
+  const [width, height] = require('@electron/remote').getCurrentWindow().getContentSize()
+  return innerWidth === width && innerHeight === height
+})()`
 const windowSize = (): [number, number] =>
   evalJson<[number, number]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
 const setWindowSize = async (width: number, height: number): Promise<void> => {
@@ -41,7 +47,10 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
     `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
     30_000
   )
-  await pause(1500)
+  if (!(await until(() => evalJson<boolean>(SIZED))))
+    throw new Error(
+      `The app did not take the size of its window: ${evalRaw('JSON.stringify([innerWidth, innerHeight])')}, asked for ${width}x${height}`
+    )
 }
 const reload = async (how: string): Promise<void> => {
   await reloadApp(how)
@@ -53,26 +62,19 @@ const reload = async (how: string): Promise<void> => {
 }
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 15000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
-    return null
-  }
+  ${WAIT_PRELUDE}
+  ${READER_REST}
   const win = require('@electron/remote').getCurrentWindow()
   const painted = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), new Promise((r) => setTimeout(r, 250))])
-  /** The page loaded with its fonts, and the engine, its page and its place unchanged for five polls. */
-  const laidOut = async (view) => {
-    let previous = null, still = 0
-    await until(() => {
-      const r = view.engine.renderer, doc = r.getContents()[0]?.doc
-      const ready = doc?.readyState === 'complete' && doc.fonts.status === 'loaded'
-      const b = r.getBoundingClientRect(), f = ready && doc.defaultView.frameElement?.getBoundingClientRect()
-      const key = ready && f ? JSON.stringify([b.width, b.height, f.left, f.top, f.width, f.height, r.start, r.size, view.engine.lastLocation?.cfi]) : null
-      still = key !== null && key === previous ? still + 1 : 0
-      previous = key
-      return still >= 4
-    }, 5000)
+  const sized = () => ${SIZED}
+  /**
+   * The step's change in place (applied), the page laid out for it and still, and painted. The
+   * change is waited for first: before it arrives the page is at rest too, laid out the old way.
+   */
+  const laidOut = async (view, label = 'The page', applied = () => true) => {
+    if (!await until(applied, 15000, 50)) throw new Error('Timed out waiting for the change: ' + label)
+    await painted()
+    await rest(view, { label })
     await painted()
   }
   const open = async () => {
@@ -84,7 +86,7 @@ const PRELUDE = `
     // After a mobile reload Obsidian may restore this tab as a deferred view, not a BookView.
     app.workspace.setActiveLeaf(leaf, { focus: true })
     if (leaf.loadIfDeferred) await leaf.loadIfDeferred()
-    if (!await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading))
+    if (!await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading, 15000, 50))
       throw Error('the fixture book did not become ready')
     await laidOut(leaf.view)
     return leaf.view
@@ -136,10 +138,24 @@ const PRELUDE = `
     }
   }
   const results = []
-  const check = async (view, name, settle = 1000) => {
-    await wait(settle)
+  const check = async (view, name, applied) => {
+    await laidOut(view, name, applied)
     results.push({ name, columns: R(view).columns, scrolled: R(view).scrolled, onPage: onPage(view), overlaps: overlaps(view).slice(0, 3) })
   }
+  /** Three pages on, each turned from a page at rest: a turn asked for during another is lost. */
+  const threeOn = async (view) => {
+    for (let i = 0; i < 3; i++) { await R(view).next(); await laidOut(view, 'Page ' + (i + 1) + ' of three on') }
+  }
+  /** Scrolled for a while in the page's box, from the paragraph on screen. */
+  const scroll = async (view) => {
+    R(view).setFlow('scrolled', anchor(view), true)
+    await laidOut(view, 'The chapter scrolled', () => R(view).scrolled)
+  }
+  const pages = (view) => {
+    R(view).setFlow('paginated', anchor(view), false)
+    return () => !R(view).scrolled
+  }
+  const panelOpen = (view) => !!view.contentEl.querySelector('.abele-book-reader__panel')
   /** A paragraph on the page shown, whole, as the place a flow change keeps. */
   const anchor = (view) => {
     const doc = docOf(view)
@@ -208,23 +224,26 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
   }, 90_000)
 
   afterAll(async () => {
-    evalRaw(
-      `(async () => {
-        for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-        const cfg = window.__abeleTest.AbeleConfig.getInstance()
-        cfg.reader = ${JSON.stringify(savedReader)}
-        await cfg.saveSettings()
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
-        // The fixture vault holds nothing of the tests' own afterwards.
-        const places = cfg.reader?.placesPath || 'abele-book-places.json'
-        if (await app.vault.adapter.exists(places)) await app.vault.adapter.remove(places)
-        return 'ok'
-      })()`,
-      60_000
-    )
-    if (evalJson<boolean>('app.isMobile')) await reload('app.emulateMobile(false)')
-    if (size[0]) await setWindowSize(size[0], size[1])
+    try {
+      evalRaw(
+        `(async () => {
+          for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
+          const cfg = window.__abeleTest.AbeleConfig.getInstance()
+          cfg.reader = ${JSON.stringify(savedReader)}
+          await cfg.saveSettings()
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
+          // The fixture vault holds nothing of the tests' own afterwards.
+          const places = cfg.reader?.placesPath || 'abele-book-places.json'
+          if (await app.vault.adapter.exists(places)) await app.vault.adapter.remove(places)
+          return 'ok'
+        })()`,
+        60_000
+      )
+    } finally {
+      if (evalJson<boolean>('app.isMobile')) await reload('app.emulateMobile(false)')
+      if (size[0]) await setWindowSize(size[0], size[1])
+    }
   }, 180_000)
 
   it('a place the book does not have, from another edition of it, opens it at its start', () => {
@@ -238,6 +257,7 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       }
       if (file) await app.vault.modify(file, JSON.stringify(places))
       else await app.vault.create(path, JSON.stringify(places))
+      // Time for the vault to tell the reader of the file; nothing shows when it has.
       await wait(1500)
       let leaf
       try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
@@ -259,10 +279,10 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       const style = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style')
       style.textContent = 'p { height: 1.5em; }'
       doc.head.append(style)
-      await wait(600)
+      await until(() => overlaps(view).length, 5000)
       const found = overlaps(view).length
       style.remove()
-      await wait(600)
+      await laidOut(view, 'The page without the short paragraphs', () => !overlaps(view).length)
       return { found }
     `)
     expect(r.error).toBeUndefined()
@@ -280,25 +300,28 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       const fixed = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style')
       fixed.textContent = 'h2 { line-height: 40px !important; font-size: 24px !important; white-space: nowrap; }'
       doc.head.append(fixed)
-      await wait(600)
+      await laidOut(view, 'The heading of a fixed size', () => doc.defaultView.getComputedStyle(h).lineHeight === '40px')
       const range = doc.createRange()
       range.setStart(h.firstChild, 0); range.setEnd(h.firstChild, h.firstChild.length)
       view.reading.marks.set([{ cfi: view.engine.getCFI(c.index, range), color: 'yellow' }])
-      await until(() => c.overlayer.element.querySelector('rect'))
+      if (!await until(() => c.overlayer.element.querySelector('rect'))) throw new Error('The highlight was not drawn before the font')
       const before = range.getBoundingClientRect().width
       const font = require('fs').readFileSync('/System/Library/Fonts/Supplemental/Arial Black.ttf').toString('base64')
       const late = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style')
       late.textContent = '@font-face { font-family: AbeleLateFace; src: url(data:font/ttf;base64,' + font + '); } h2 { font-family: AbeleLateFace !important; }'
       doc.head.append(late)
-      await until(() => [...doc.fonts].some((f) => f.family.includes('AbeleLateFace') && f.status === 'loaded'))
-      await wait(600)
+      if (!await until(() => [...doc.fonts].some((f) => f.family.includes('AbeleLateFace') && f.status === 'loaded')))
+        throw new Error('The late font did not load')
       const box = (x) => [x.left, x.top, x.width, x.height].map((n) => Math.round(n * 10) / 10)
-      const drawn = [...c.overlayer.element.querySelectorAll('rect')].map((e) =>
+      const boxes = () => [...c.overlayer.element.querySelectorAll('rect')].map((e) =>
         box({ left: +e.getAttribute('x'), top: +e.getAttribute('y'), width: +e.getAttribute('width'), height: +e.getAttribute('height') }))
-      const words = [...range.getClientRects()].map(box)
-      const moved = Math.abs(range.getBoundingClientRect().width - before)
+      const lines = () => [...range.getClientRects()].map(box)
+      const shift = () => Math.abs(range.getBoundingClientRect().width - before)
+      // Drawn again on its words within moments of the font; if not, where the two are is said.
+      await until(() => shift() > 5 && JSON.stringify(boxes()) === JSON.stringify(lines()), 5000, 50)
+      const drawn = boxes(), words = lines(), moved = shift()
       view.reading.marks.set([]); fixed.remove(); late.remove()
-      await wait(400)
+      await laidOut(view, 'The page without the late font')
       return { moved, drawn, words }
     `)
     expect(r.error).toBeUndefined()
@@ -314,9 +337,9 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       const left = app.workspace.leftSplit, right = app.workspace.rightSplit
       const wasLeft = left.collapsed, wasRight = right.collapsed
       left.collapse(); right.collapse(); view.model.panel = false
-      await check(view, 'wide, two columns', 1500)
+      await check(view, 'wide, two columns', () => sized() && !panelOpen(view))
       await shoot('desktop-wide')
-      for (let i = 0; i < 3; i++) { await r.next(); await wait(300) }
+      await threeOn(view)
       await check(view, 'three pages on')
       // Fonts arriving lay the columns out again; a page that was right does not move.
       const first = () => { const b = anchor(view).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.height)] }
@@ -325,32 +348,33 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       const watcher = new MutationObserver((m) => nudges.push(...m))
       watcher.observe(docOf(view).documentElement, { attributes: true, attributeFilter: ['style'] })
       docOf(view).fonts.dispatchEvent(new Event('loadingdone'))
-      await check(view, 'fonts arrived', 600)
+      await until(() => nudges.length >= 2, 3000, 50)
+      await check(view, 'fonts arrived')
       watcher.disconnect()
       results[results.length - 1].moved = JSON.stringify([r.start, ...first()]) !== JSON.stringify(before)
       results[results.length - 1].relaid = nudges.length >= 2
-      win.setContentSize(1300, 860); await check(view, 'narrower')
-      win.setContentSize(1700, 1040); await check(view, 'wider')
-      win.setContentSize(1512, 982); await check(view, 'back')
+      win.setContentSize(1300, 860); await check(view, 'narrower', sized)
+      win.setContentSize(1700, 1040); await check(view, 'wider', sized)
+      win.setContentSize(1512, 982); await check(view, 'back', sized)
       left.expand(); await check(view, 'left side panel open')
       right.expand(); await check(view, 'right side panel open')
       left.collapse(); right.collapse(); await check(view, 'side panels closed')
-      view.model.panel = true; await check(view, 'contents open')
-      view.model.panel = false; await check(view, 'contents closed')
+      view.model.panel = true; await check(view, 'contents open', () => panelOpen(view))
+      view.model.panel = false; await check(view, 'contents closed', () => !panelOpen(view))
       // Two columns: a selection carried on moves a column, then back to a page's edge.
       const two = r.columns
       await r.stepBy(r.size / 2); await check(view, 'a column on')
       await r.showAnchor(anchor(view)); await check(view, 'back to a page edge')
       // Scrolled for a while in the page's box, and pages again: in two columns, then in one.
-      r.setFlow('scrolled', anchor(view), true); await wait(800)
-      r.setFlow('paginated', anchor(view), false); await check(view, 'scrolled and back, ' + two + ' columns')
-      win.setContentSize(720, 860); await check(view, 'one column')
-      r.setFlow('scrolled', anchor(view), true); await wait(800)
-      await r.next(r.size / 2); await wait(500)
-      r.setFlow('paginated', anchor(view), false); await check(view, 'scrolled and back, one column')
-      r.setFlow('scrolled', anchor(view), true); await wait(800)
-      win.setContentSize(1512, 982); await wait(1000)
-      r.setFlow('paginated', anchor(view), false); await check(view, 'widened while scrolled, back to two')
+      await scroll(view)
+      await check(view, 'scrolled and back, ' + two + ' columns', pages(view))
+      win.setContentSize(720, 860); await check(view, 'one column', () => sized() && r.columns === 1)
+      await scroll(view)
+      await r.next(r.size / 2); await laidOut(view, 'Scrolled half a page on')
+      await check(view, 'scrolled and back, one column', pages(view))
+      await scroll(view)
+      win.setContentSize(1512, 982); await laidOut(view, 'The window widened while scrolled', sized)
+      await check(view, 'widened while scrolled, back to two', pages(view))
       await shoot('desktop-after')
       if (!wasLeft) left.expand()
       if (!wasRight) right.expand()
@@ -371,7 +395,7 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       app.workspace.setActiveLeaf(leaf, { focus: true })
       if (leaf.loadIfDeferred) await leaf.loadIfDeferred()
       const view = await open()
-      await check(view, 'restored', 1500)
+      await check(view, 'restored', sized)
       await R(view).next(); await check(view, 'restored, a page on')
       return { results }
     `)
@@ -388,13 +412,13 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       const r = run<{ error?: string; results: Checked[] }>(`
         const view = await open()
         const r = R(view)
-        await check(view, 'phone', 1500)
+        await check(view, 'phone')
         await shoot('phone')
-        for (let i = 0; i < 3; i++) { await r.next(); await wait(300) }
+        await threeOn(view)
         await check(view, 'phone, three pages on')
-        r.setFlow('scrolled', anchor(view), true); await wait(800)
-        await r.next(r.size / 2); await wait(500)
-        r.setFlow('paginated', anchor(view), false); await check(view, 'phone, scrolled and back')
+        await scroll(view)
+        await r.next(r.size / 2); await laidOut(view, 'Scrolled half a page on')
+        await check(view, 'phone, scrolled and back', pages(view))
         return { results }
       `)
       expect(r.error).toBeUndefined()
