@@ -45,6 +45,8 @@ describe('copies fenced for a deletion', () => {
     expect(read('one', LOCAL_ONLY_PENDING)).toEqual(['earlier.md'])
     expect(read('one', LOCAL_ONLY)).toEqual(['kept.md'])
     expect(read('one', FENCES_RELEASED)).toBe(1)
+    // Another connection that reaches the same copies passed over news about them as well.
+    expect(read('two', FENCES_RELEASED)).toBe(1)
     expect(fences.keys()).toEqual([])
   })
 

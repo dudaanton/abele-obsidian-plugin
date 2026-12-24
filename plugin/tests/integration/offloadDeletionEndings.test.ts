@@ -190,6 +190,38 @@ describe('files a deletion does not take', () => {
   })
 })
 
+describe('a paused connection beside one that syncs the same files', () => {
+  it.each([false, true])(
+    'gives them back once it is clear that nothing was deleted (restart %s)',
+    async (restart) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/'),
+          media = await s.add('media', 'Media', vault.server)
+        await s.ui.pause(media.id, true)
+        const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
+        vault.server.intercept = lost
+        await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
+        await vault.server.edit('Media/sample.bin', 'edited elsewhere')
+        if (restart) await s.restart()
+        await s.running(vault.id)
+        s.ui.deletionArrivalLimitMs = 0
+        // What the running connection was not told about meanwhile arrives,
+        await vi.waitFor(async () => {
+          await s.ui.sync(vault.id)
+          expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
+        })
+        // and it sends what changes here, while the other one stays paused.
+        await edits(s, vault.id, 'Media/sample.bin', 'edited here')
+        expect(s.registry.records().find((one) => one.id === media.id)?.paused).toBe(true)
+        await expect(s.ui.sync(media.id)).rejects.toThrow('paused')
+      } finally {
+        await s.close()
+      }
+    }
+  )
+})
+
 describe('a deletion whose answer was lost before a restart', () => {
   it.each([true, false])('can be given up by disconnecting (applied %s)', async (applied) => {
     const s = await offloadConnections(files)

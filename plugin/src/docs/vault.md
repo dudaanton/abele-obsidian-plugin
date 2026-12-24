@@ -3999,9 +3999,11 @@ its key, the server file id of each path, the paths nothing else excluded before
 the request may have left. A fence without `sent` proves that the server was never asked. An
 uncertain request retains only its own exclusions. They are settled by the server's inventory
 when nothing waits for that request any more and ten minutes have passed since it was sent.
-Exclusions saved by an earlier version, without a fence, are settled the same way.
-`abele-sync-token-state:deletion-fences-released` counts paths given back to sync; a change makes
-the connection read the whole server inventory again, since news about them was passed over.
+Exclusions saved by an earlier version, without a fence, are settled the same way, and so are
+those of a paused connection, which stays paused: a path one connection excludes is excluded for all.
+`abele-sync-token-state:deletion-fences-released` counts paths given back to sync, by
+whichever connection; a change makes each one read the whole server inventory again, since news
+about them was passed over.
 A copy may lie under the name its server file had before a move, which the connection's own
 ledger knows. It is excluded by that name, and server news about the same file id is not applied
 to it while it is excluded.

@@ -1590,8 +1590,11 @@ export class TokenUi {
       const attempt = one.state[SERVER_DELETE] as ServerDeletion | undefined
       return !!attempt && !attempt.itemDeletion && !known.has(attempt.key)
     })
+    let settled = false
     for (const { id, ledgerId, paused, state } of this.registry.records()) {
-      if (paused || state[SERVER_DELETE] || !this.runtimes.has(id)) continue
+      // What one connection keeps out of sync no other one syncs either, so a paused one gives
+      // it back too. Reading the server's list does not start it.
+      if (state[SERVER_DELETE] || (!paused && !this.runtimes.has(id))) continue
       if (!this.fences.late(id, keep) || (nameless && this.fences.nameless(id))) continue
       try {
         const listed = await this.serverInventory(id)
@@ -1599,9 +1602,18 @@ export class TokenUi {
         if (now?.ledgerId !== ledgerId || now.state[SERVER_DELETE]) continue
         this.fences.settle(id, listed, keep)
         this.localOnlyChanged()
-        await this.runtimes.get(id)?.sync()
+        settled = true
       } catch (error) {
         console.debug('[Abele Sync] Fenced copies are settled later', id, error)
+      }
+    }
+    if (!settled) return
+    for (const { id, paused, state } of this.registry.records()) {
+      if (paused || state[SERVER_DELETE]) continue
+      try {
+        await this.runtimes.get(id)?.sync()
+      } catch (error) {
+        console.debug('[Abele Sync] Released copies sync later', id, error)
       }
     }
   }

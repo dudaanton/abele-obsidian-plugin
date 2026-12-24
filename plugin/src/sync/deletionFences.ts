@@ -3,8 +3,8 @@ import type { TokenConnectionRegistry } from './tokenConnectionRegistry'
 export const LOCAL_ONLY = 'abele-sync-token-state:local-only'
 export const LOCAL_ONLY_PENDING = 'abele-sync-token-state:local-only-pending'
 const FENCES = 'abele-sync-token-state:deletion-fences'
-/** Counts the paths given back to sync. News about them was passed over meanwhile, so a changed
- * count makes the connection read the server's inventory again. */
+/** Counts the paths given back to sync. Every connection that reaches them passed over news about
+ * them meanwhile, so a changed count makes it read the server's inventory again. */
 export const FENCES_RELEASED = 'abele-sync-token-state:deletion-fences-released'
 
 type Fence = {
@@ -123,7 +123,7 @@ export class DeletionFences {
         LOCAL_ONLY_PENDING,
         pending.filter((path) => !released.includes(path))
       )
-      this.released(id, released)
+      this.released(released)
       this.save(id, FENCES, rest)
     }
   }
@@ -159,16 +159,15 @@ export class DeletionFences {
     const held = (this.registry.storage(id).loadLocalStorage(LOCAL_ONLY) ?? []) as string[]
     this.save(id, LOCAL_ONLY, [...new Set([...held, ...gone])])
     this.save(id, LOCAL_ONLY_PENDING, kept)
-    this.released(
-      id,
-      pending.filter((path) => alive(path) && !kept.includes(path))
-    )
+    this.released(pending.filter((path) => alive(path) && !kept.includes(path)))
     this.save(id, FENCES, fences.filter(keep))
   }
-  private released(id: string, paths: string[]): void {
+  private released(paths: string[]): void {
     if (!paths.length) return
-    const storage = this.registry.storage(id)
-    const before = storage.loadLocalStorage(FENCES_RELEASED)
-    storage.saveLocalStorage(FENCES_RELEASED, (typeof before === 'number' ? before : 0) + 1)
+    for (const { id } of this.registry.records()) {
+      const storage = this.registry.storage(id)
+      const before = storage.loadLocalStorage(FENCES_RELEASED)
+      storage.saveLocalStorage(FENCES_RELEASED, (typeof before === 'number' ? before : 0) + 1)
+    }
   }
 }
