@@ -2,11 +2,26 @@ import { noticeWithActions, type ActionNotice } from '@/components/obsidian/noti
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ScriptTrust, sha256 } from '@/scripting/ScriptTrust'
 import { reviewScript } from '@/scripting/reviewScript'
+import { scriptsNeedReview } from '@/scripting/trust/scriptReviewSwitch'
+import { AbeleConfig } from '@/services/AbeleConfig'
 import { parseTemplateVariables } from './TemplateParser'
 import type { UserTemplate } from './UserTemplate'
 
 /** Reuse a still-visible review notice, but never suppress one that the user dismissed. */
 const pending = new WeakMap<ScriptTrust, Map<string, ActionNotice>>()
+
+let watchingReview = false
+/** Nothing is left to confirm once the review is switched off, so the notices on screen go. */
+function closeWithReview(): void {
+  if (watchingReview) return
+  watchingReview = true
+  AbeleConfig.getInstance().onSaved(() => {
+    if (scriptsNeedReview()) return
+    const notices = pending.get(ScriptTrust.forTemplates())
+    for (const shown of notices?.values() ?? []) shown.hide()
+    notices?.clear()
+  })
+}
 
 export type TemplateExecutionSettings = Pick<
   UserTemplate,
@@ -68,6 +83,7 @@ export async function allowTemplateExecution(
     ]
   )
   notices.set(key, shown)
+  closeWithReview()
   return false
 }
 

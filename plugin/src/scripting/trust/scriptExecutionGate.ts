@@ -2,6 +2,7 @@ import type { App } from 'obsidian'
 import { sha256 } from '@abele/sync-sdk/core'
 import { parseScriptHeader, extractScriptBody } from '../ScriptParser'
 import {
+  assertScriptsNotShared,
   scriptTrustFor,
   SCRIPT_TRUST_KEY,
   ScriptTrustRecoveryRequired,
@@ -27,7 +28,8 @@ import {
   type ScriptProvenance,
 } from './ScriptProvenance'
 import type { ParsedScript } from '../types'
-import { agentScriptWaiting, confirmAgentScript } from './agentScriptWrites'
+import { agentScriptHeld, confirmAgentScript } from './agentScriptWrites'
+import { scriptsNeedReview } from './scriptReviewSwitch'
 
 export interface ScriptApprovalRequest {
   path: string
@@ -51,11 +53,17 @@ interface CheckedPermission {
 const permissions = new WeakMap<ParsedScript, CheckedPermission | null>()
 /** The connection context a plain local (provenance-free) script was checked under. */
 const localContexts = new WeakMap<ParsedScript, { connection: string; outside: boolean }>()
+/** Scripts let through because the review was off: good only for as long as it stays off. */
+const unreviewed = new WeakSet<ParsedScript>()
 
 /** Synchronous final fence: no awaited read separates policy validation from compilation. */
 export function assertScriptContext(app: App, script: ParsedScript): void {
+  if (unreviewed.has(script)) {
+    assertUnreviewedContext(app, script.path)
+    return
+  }
   assertScriptConnectionContext(app, script)
-  if (agentScriptWaiting(app, script.path, script.hash))
+  if (agentScriptHeld(app, script.path, script.hash))
     throw new Error('This exact script version needs device-local approval')
 }
 
@@ -102,6 +110,16 @@ function assertScriptConnectionContext(app: App, script: ParsedScript): void {
   }
   throw new Error('Script connection changed during the execution check')
 }
+/** With the review off nothing about approval is asked, only whether scripts may run here. */
+function assertUnreviewedContext(app: App, path: string): void {
+  if (!scriptsNeedReview()) {
+    assertNoScriptContextHold(storageOf(app))
+    assertScriptsNotShared(storageOf(app), path)
+    return
+  }
+  throw new Error('This exact script version needs device-local approval')
+}
+
 /** The non-sync part of scriptTrustFor: an isolated protected context still blocks. */
 async function localScriptContext(app: App): Promise<null> {
   assertNoScriptContextHold(storageOf(app))
@@ -114,13 +132,28 @@ const equal = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((value, at) => value === b[at])
 
 /** Every caller executes this snapshot's full bytes, never the discovery cache's body. */
-export async function scriptForExecution(
+export function scriptForExecution(
   app: App,
   path: string,
   confirm?: ScriptConfirmation
 ): Promise<ParsedScript> {
+  return withReason(path, () =>
+    scriptsNeedReview()
+      ? checkedScriptForExecution(app, path, confirm)
+      : unreviewedScriptForExecution(app, path)
+  )
+}
+
+/** The script when its approval is on record, asked even while the review is off. Else throws. */
+export async function approvedScript(app: App, path: string): Promise<ParsedScript> {
+  const script = await withReason(path, () => checkedScriptForExecution(app, path))
+  assertScriptContext(app, script)
+  return script
+}
+
+async function withReason(path: string, check: () => Promise<ParsedScript>): Promise<ParsedScript> {
   try {
-    return await checkedScriptForExecution(app, path, confirm)
+    return await check()
   } catch (error) {
     const original = error instanceof Error ? error : new Error(String(error ?? ''))
     const failure = original.message.trim()
@@ -138,6 +171,24 @@ export async function scriptForExecution(
   }
 }
 
+/** One whole snapshot of the file as it is. Reads no approval and records none. */
+async function unreviewedScriptForExecution(app: App, path: string): Promise<ParsedScript> {
+  await localScriptContext(app)
+  assertUnreviewedContext(app, path)
+  const read = async () => new Uint8Array(await app.vault.adapter.readBinary(path))
+  const bytes = await read()
+  const hash = await sha256(bytes)
+  const source = decode(bytes)
+  const meta = parseScriptHeader(source)
+  if (!meta) throw new Error('Current script has no name header')
+  if (!equal(bytes, await read()))
+    throw new Error('Script changed during the execution check; run it again')
+  const script = { path, meta, code: extractScriptBody(source), commandId: '', hash }
+  unreviewed.add(script)
+  assertScriptContext(app, script)
+  return script
+}
+
 async function checkedScriptForExecution(
   app: App,
   path: string,
@@ -149,7 +200,7 @@ async function checkedScriptForExecution(
   const outside = scriptOutsideEverySyncScope(storageOf(app), path)
   const bytes = await read()
   const fullHash = await sha256(bytes)
-  if (agentScriptWaiting(app, path, fullHash) && !confirm)
+  if (agentScriptHeld(app, path, fullHash) && !confirm)
     throw new Error('This exact script version needs device-local approval')
   let acceptedHash: string | undefined
   const prompt = confirm
@@ -327,7 +378,7 @@ async function checkedScriptForExecution(
     permissions.set(script, permission)
     if (!permission) localContexts.set(script, { connection, outside })
     assertScriptConnectionContext(app, script)
-    if (agentScriptWaiting(app, path, fullHash)) {
+    if (agentScriptHeld(app, path, fullHash)) {
       if (acceptedHash !== fullHash) {
         if (
           !confirm ||

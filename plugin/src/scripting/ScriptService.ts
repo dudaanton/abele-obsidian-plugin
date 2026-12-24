@@ -26,6 +26,7 @@ import { ref } from 'vue'
 import { scriptForExecution } from './trust/scriptExecutionGate'
 import { showScriptApproval } from './trust/scriptApprovalPrompt'
 import { agentScriptWaiting, confirmAgentScript } from './trust/agentScriptWrites'
+import { scriptsNeedReview } from './trust/scriptReviewSwitch'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 
 /**
@@ -116,6 +117,20 @@ export class ScriptService {
     }
   }
 
+  private stopWatchingReview: (() => void) | null = null
+
+  /** The review switched here or by settings from another device: its notice goes or comes. */
+  private watchReview(): void {
+    let on = scriptsNeedReview()
+    this.stopWatchingReview = AbeleConfig.getInstance().onSaved(() => {
+      if (scriptsNeedReview() === on) return
+      on = !on
+      console.debug(`[ScriptService] the review of scripts is ${on ? 'on' : 'off'}`)
+      this.waitingNotice.forget()
+      this.waitingNotice.announce()
+    })
+  }
+
   private initialized = false
   private disposed = false
   private standaloneLayoutQueued = false
@@ -140,6 +155,7 @@ export class ScriptService {
     this.toolbar = new ScriptToolbar(this)
     this.toolbar.start()
     this.registerReviewCommand()
+    this.watchReview()
   }
 
   private registerReviewCommand() {
@@ -225,6 +241,8 @@ export class ScriptService {
   private cleanup() {
     this.disposed = true
     this.execution.dispose()
+    this.stopWatchingReview?.()
+    this.stopWatchingReview = null
     this.waitingNotice.hide()
     this.discoverAgain = false
     this.markReady()
@@ -418,7 +436,8 @@ export class ScriptService {
   setConfirmForeign(on: boolean): void {
     const trust = ScriptTrust.getInstance()
     // Before the folder has been read there is nothing to take as it is: let the first read arm it.
-    if (on && this.indexed) trust.arm(this.trustedFiles())
+    // Nor while no script is reviewed: switching the review on takes them as they are then.
+    if (on && this.indexed && scriptsNeedReview()) trust.arm(this.trustedFiles())
     else if (on) trust.allowArming()
     else trust.disarm()
     this.waitingNotice.forget()

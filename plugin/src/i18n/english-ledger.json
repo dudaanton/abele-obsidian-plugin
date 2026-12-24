@@ -15249,6 +15249,26 @@
       "de"
     ]
   },
+  "settings.scripts.ScriptsGeneral.reviewScripts": {
+    "englishHash": "1aa2df49eb8ca83fa4a124e9f552c241f1047223aef303ab340a87377972e764",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.scripts.ScriptsGeneral.reviewScriptsDesc": {
+    "englishHash": "bcae75e46490d6e6c2cfd05fd2037c48d5ce2354b95ebaaa4229e8e8bb182dee",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea": {
     "englishHash": "a31266800380555911aa5a5b5582a34326a5b1287fefd5e03e2082fca6a5312e",
     "context": "Settings control, explanatory text, or display-only metadata",
@@ -16551,6 +16571,16 @@
   },
   "settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253": {
     "englishHash": "1f0f54463360edc22806ad4724c3073dae01f4e6da6eaeddec9987f727ea53a4",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.transfer.TransferScanModal.reviewStaysOn": {
+    "englishHash": "5f204d0346b226403a6aaa898115c9666421528299c1602df851dadcd2955acc",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",

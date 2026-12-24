@@ -4,9 +4,10 @@ import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { storageOf } from '@/sync/vaultWrites'
 import { newStateId } from '@/sync/ids'
 import { CONNECTION_KEY, inspectConnection } from '@/sync/connection'
-import { LEDGER_KEY } from '@/sync/ledgerId'
+import { LEDGER_KEY, type LocalStorage } from '@/sync/ledgerId'
 import { ScriptProvenance, type ScriptBinding } from './ScriptProvenance'
-import { assertCurrentScriptConnection } from './scriptConnection'
+import { selectedConnectionStorage } from '@/sync/connectionRegistry'
+import { assertCurrentScriptConnection, scriptOutsideEverySyncScope } from './scriptConnection'
 import { ScriptRevision } from './ScriptRevision'
 import { assertNoScriptContextHold, SCRIPT_CONTEXT_HOLD_FILE } from './scriptContextHold'
 import { localScriptVersions } from './localScriptUpgrade'
@@ -31,6 +32,24 @@ export class ScriptTrustRecoveryRequired extends Error {
     )
     this.name = 'ScriptTrustRecoveryRequired'
   }
+}
+
+/**
+ * A shared or agent connection never runs the vault's scripts, reviewed or not. Read from both
+ * the connection and the descriptor its engine wrote; anything but plainly personal refuses.
+ */
+export function assertScriptsNotShared(storage: LocalStorage | null, path: string): void {
+  if (!storage || scriptOutsideEverySyncScope(storage, path)) return
+  const descriptor = storage.loadLocalStorage(SCRIPT_TRUST_KEY) as {
+    binding?: { facet?: unknown; grantId?: unknown }
+  } | null
+  const connection = selectedConnectionStorage(storage).loadLocalStorage(CONNECTION_KEY) as {
+    facet?: unknown
+    grantId?: unknown
+  } | null
+  for (const one of [descriptor?.binding, connection])
+    if (one && ((one.facet ?? 'personal') !== 'personal' || one.grantId != null))
+      throw new Error('Shared and agent connections refuse script execution')
 }
 
 /** Explicit recovery only, with sync stopped. A marker is never itself an approval. */

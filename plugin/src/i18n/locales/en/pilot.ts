@@ -2346,6 +2346,9 @@ export const en = {
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
     'Vault folder containing .js script files.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'e.g. {literal0}',
+  'settings.scripts.ScriptsGeneral.reviewScripts': 'Review scripts before they run',
+  'settings.scripts.ScriptsGeneral.reviewScriptsDesc':
+    'A script an agent wrote, and a template that runs commands or plugin methods, waits until you have looked at its exact text and confirmed it. Switched off, every script and template runs as it is, whoever wrote or changed it and wherever it came from. The switch is the same on all your devices.',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
     'Confirm scripts from other devices',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
@@ -2541,6 +2544,8 @@ export const en = {
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Unlock',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
     'Open the transfer with this code',
+  'settings.transfer.TransferScanModal.reviewStaysOn':
+    'In this transfer the review of scripts is switched off. It stays on here: you can switch it off yourself in the settings, under Scripts.',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Apply',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'That transfer did not arrive whole. Read the codes again.',

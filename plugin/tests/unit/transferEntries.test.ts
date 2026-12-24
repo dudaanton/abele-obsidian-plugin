@@ -14,6 +14,7 @@ import {
   needsCode,
   planEntries,
   applyEntries,
+  keepsReviewOn,
   removedByReplace,
   SECTIONS,
 } from '@/transfer/entries'
@@ -264,6 +265,25 @@ describe('settings that arrived later than the transfer did', () => {
     expect(find(entries, 'scripts', 'scripts')?.data).toMatchObject({
       confirmForeignScripts: true,
     })
+  })
+
+  it('carries the review of scripts, and lets an import switch it on but never off', () => {
+    const off = settings()
+    off.ai = { ...off.ai, scriptsEnabled: true, reviewScripts: false }
+    const on = settings()
+    on.ai = { ...on.ai, scriptsEnabled: true, reviewScripts: true }
+    const sent = (from: AbeleSettings) => find(collectEntries(from), 'scripts', 'scripts')!
+    expect(sent(off).data).toMatchObject({ reviewScripts: false })
+
+    for (const mode of ['merge', 'replace'] as const) {
+      expect(applyEntries([sent(off)], on, mode).ai.reviewScripts).toBe(true)
+      expect(applyEntries([sent(off)], settings(), mode).ai.reviewScripts).not.toBe(false)
+      expect(applyEntries([sent(off)], off, mode).ai.reviewScripts).toBe(false)
+      expect(applyEntries([sent(on)], off, mode).ai.reviewScripts).toBe(true)
+    }
+    expect(keepsReviewOn([sent(off)], on)).toBe(true)
+    expect(keepsReviewOn([sent(off)], off)).toBe(false)
+    expect(keepsReviewOn([sent(on)], on)).toBe(false)
   })
 
   it('carries the startup scripts and their skip switch with the script settings', () => {

@@ -1,6 +1,7 @@
 import type { App } from 'obsidian'
 import { sha256 } from '@abele/sync-sdk/core'
 import { ref } from 'vue'
+import { scriptsNeedReview } from './scriptReviewSwitch'
 
 /** Device-local authority, independent of the optional foreign-script setting. */
 export const AGENT_SCRIPT_WRITES_KEY = 'abele-agent-script-writes'
@@ -33,7 +34,13 @@ function save(app: App, value: AgentScriptWrites): void {
   version.value++
 }
 
+/** Whether this version has to be reviewed before it runs; never while the review is off. */
 export function agentScriptWaiting(app: App, path: string, hash?: string): boolean {
+  return scriptsNeedReview() && agentScriptHeld(app, path, hash)
+}
+
+/** What the record says, whether or not the review is on: written by an agent, not approved. */
+export function agentScriptHeld(app: App, path: string, hash?: string): boolean {
   void version.value
   const value = state(app)
   return (

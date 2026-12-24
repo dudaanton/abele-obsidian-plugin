@@ -2448,6 +2448,9 @@ export const de = {
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
     'Vault-Ordner mit .js-Skriptdateien.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'z.B. {literal0}',
+  'settings.scripts.ScriptsGeneral.reviewScripts': 'Skripte vor dem Ausführen prüfen',
+  'settings.scripts.ScriptsGeneral.reviewScriptsDesc':
+    'Ein von einem Agenten geschriebenes Skript und eine Vorlage, die Befehle oder Plugin-Methoden ausführt, warten, bis Sie den genauen Text angesehen und bestätigt haben. Ausgeschaltet läuft jedes Skript und jede Vorlage so, wie sie ist, egal wer sie geschrieben oder geändert hat und woher sie kommt. Die Einstellung gilt für alle Ihre Geräte.',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
     'Bestätigen Sie Skripte von anderen Geräten',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
@@ -2651,6 +2654,8 @@ export const de = {
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Entsperren',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
     'Übertragene Einstellungen mit diesem Code öffnen',
+  'settings.transfer.TransferScanModal.reviewStaysOn':
+    'In dieser Übertragung ist die Prüfung von Skripten ausgeschaltet. Hier bleibt sie eingeschaltet: Sie können sie selbst in den Einstellungen unter „Skripte“ ausschalten.',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Anwenden',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Diese Überweisung kam nicht vollständig an. Lesen Sie die Codes erneut.',

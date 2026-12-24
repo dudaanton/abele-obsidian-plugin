@@ -26,6 +26,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { noteAgentScriptWrite } from '@/scripting/trust/agentScriptWrites'
 import ScriptsGeneral from '@/components/settings/scripts/ScriptsGeneral.vue'
 import type { ParsedScript } from '@/scripting/types'
+import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
 
 vi.mock('@/helpers/suggesters/RunnablePicker', () => ({
@@ -317,6 +318,59 @@ describe('scripts from other devices', () => {
     await box.vm.$emit('toggle')
     expect(setOn).toHaveBeenLastCalledWith(false)
     expect(config.ai.confirmForeignScripts).toBe(false)
+  })
+})
+
+describe('the review of scripts', () => {
+  const REVIEW = 'Review scripts before they run'
+  beforeEach(() => {
+    ScriptTrust.reset()
+    config.ai = { ...config.ai, reviewScripts: true }
+    vi.mocked(config.saveSettings).mockImplementation(async () => {
+      config.version.value++
+    })
+  })
+  afterEach(() => {
+    config.ai = { ...config.ai, reviewScripts: true }
+  })
+
+  it('is on by default, with the switch for other devices under it', () => {
+    expect(DEFAULT_AI_SETTINGS.reviewScripts).toBe(true)
+    const wrapper = mount(ScriptsGeneral, { global: { stubs: STUBS } })
+    const names = wrapper.findAllComponents(Setting).map((s) => s.props('name'))
+    expect(settingNamed(wrapper, REVIEW)!.findComponent(Checkbox).props('isEnabled')).toBe(true)
+    expect(names.indexOf('Confirm scripts from other devices')).toBe(names.indexOf(REVIEW) + 1)
+  })
+
+  it('switched off hides what belongs to a review, and shows it again when on', async () => {
+    const source = '// @name Archive\nreturn "sample result"\n'
+    const script = { ...archive, hash: await sha256(source), source }
+    const service = ScriptService.getInstance()
+    vi.spyOn(service, 'getAll').mockReturnValue([script])
+    service.scriptList.value = [script]
+    await noteAgentScriptWrite(GlobalStore.getInstance().app, script.path, source)
+    const library = mount(ScriptLibrary, { global: { stubs: STUBS } })
+    const general = mount(ScriptsGeneral, { global: { stubs: STUBS } })
+    const toggle = async () => {
+      await settingNamed(general, REVIEW)!.findComponent(Checkbox).vm.$emit('toggle')
+      await nextTick()
+    }
+    const shown = () => ({
+      foreign: !!settingNamed(general, 'Confirm scripts from other devices'),
+      policy: !!settingNamed(general, 'Synced script policy'),
+      count: general.find('.abele-scripts-waiting').exists(),
+      badge: cardTitled(library, 'Archive').text().includes('Waiting to be confirmed'),
+      action: library.find('.abele-script-review-action').exists(),
+    })
+    const all = (on: boolean) => ({ foreign: on, policy: on, count: on, badge: on, action: on })
+    expect(shown()).toEqual(all(true))
+    await toggle()
+    expect(config.ai.reviewScripts).toBe(false)
+    expect(config.saveSettings).toHaveBeenCalled()
+    expect(shown()).toEqual(all(false))
+    await toggle()
+    expect(config.ai.reviewScripts).toBe(true)
+    expect(shown()).toEqual(all(true))
   })
 })
 

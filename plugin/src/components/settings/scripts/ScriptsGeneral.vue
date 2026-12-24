@@ -9,6 +9,7 @@
 
     <template v-if="scriptsEnabled">
       <Setting
+        v-if="reviewed"
         :name="t('settings.scripts.ScriptsGeneral.synced_script_policy.a4d283f1')"
         :desc="t('settings.scripts.ScriptsGeneral.personal_sync_until_confirmed_on.6340833f')"
       />
@@ -29,6 +30,15 @@
       </Setting>
 
       <Setting
+        class="abele-review-scripts"
+        :name="t('settings.scripts.ScriptsGeneral.reviewScripts')"
+        :desc="t('settings.scripts.ScriptsGeneral.reviewScriptsDesc')"
+      >
+        <Checkbox :is-enabled="reviewed" @toggle="toggleReview" />
+      </Setting>
+
+      <Setting
+        v-if="reviewed"
         class="abele-confirm-foreign-scripts"
         :name="t('settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea')"
         :desc="CONFIRM_FOREIGN_DESC"
@@ -75,6 +85,7 @@ import { FolderSuggest } from '@/helpers/suggesters/FolderSuggester'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { ScriptTrust } from '@/scripting/ScriptTrust'
+import { scriptsNeedReview } from '@/scripting/trust/scriptReviewSwitch'
 import { useSettingsSave } from '@/composables/useSettingsSave'
 
 const config = AbeleConfig.getInstance()
@@ -86,8 +97,22 @@ const CONFIRM_FOREIGN_DESC = t('settings.scripts.ScriptsGeneral.a_script_that_ap
 // inside a computed that would change what it depends on.
 ScriptService.getInstance().waitingScripts()
 
-/** Whether this device checks: its own state, not the settings file, which syncs. */
+/** Moves with either switch at once, before the settings are written. */
 const switched = ref(0)
+
+/** Whether anything waits for a review at all: the synced setting, the same on every device. */
+const reviewed = computed(() => {
+  void switched.value
+  return scriptsNeedReview()
+})
+
+const toggleReview = () => {
+  config.ai = { ...config.ai, reviewScripts: !reviewed.value }
+  void config.saveSettings()
+  switched.value++
+}
+
+/** Whether this device checks: its own state, not the settings file, which syncs. */
 const confirmForeign = computed(() => {
   void trust.version.value
   void switched.value

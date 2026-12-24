@@ -2382,6 +2382,9 @@ export const lv = {
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
     'Vault mape, kurā ir .js skripta faili.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'piem. {literal0}',
+  'settings.scripts.ScriptsGeneral.reviewScripts': 'Pārskatīt skriptus pirms palaišanas',
+  'settings.scripts.ScriptsGeneral.reviewScriptsDesc':
+    'Aģenta rakstīts skripts un veidne, kas palaiž komandas vai spraudņu metodes, gaida, līdz apskatīsiet un apstiprināsiet precīzu tekstu. Ja izslēgts, katrs skripts un veidne darbojas tāds, kāds tas ir, neatkarīgi no tā, kas to rakstījis vai mainījis un no kurienes tas nācis. Iestatījums ir kopīgs visām jūsu ierīcēm.',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
     'Apstipriniet skriptus no citām ierīcēm',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
@@ -2581,6 +2584,8 @@ export const lv = {
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Atbloķēt',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
     'Atveriet pārsūtījumu ar šo kodu',
+  'settings.transfer.TransferScanModal.reviewStaysOn':
+    'Šajā pārsūtīšanā skriptu pārskatīšana ir izslēgta. Šeit tā paliek ieslēgta: to var izslēgt pats iestatījumos, sadaļā “Skripti”.',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Lietot',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Šis pārsūtījums nesanāca vesels. Izlasi vēlreiz kodus.',

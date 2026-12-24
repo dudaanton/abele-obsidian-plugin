@@ -336,3 +336,12 @@ it('keeps the vault alternative when explicitly sending this device version', ()
   expect(engine.kept[0].from).toBe('Sample computer')
   expect(engine.restore('reader', selected).reader).toEqual({ theme: 'vault' })
 })
+
+it('carries the review of scripts to the other device, off as well as on', () => {
+  const { engine } = fixture()
+  const scripts = (reviewScripts: boolean) =>
+    ({ ai: { scriptsEnabled: true, reviewScripts }, refreshDelay: 10 }) as unknown as AbeleSettings
+  expect(engine.receive(scripts(true)).ai.reviewScripts).toBe(true)
+  expect(engine.receive(scripts(false)).ai.reviewScripts).toBe(false)
+  expect(engine.receive(scripts(true)).ai.reviewScripts).toBe(true)
+})

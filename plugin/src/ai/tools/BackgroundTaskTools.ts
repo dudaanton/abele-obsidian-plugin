@@ -6,7 +6,7 @@ import { requireNodeActionPermission } from '../nodeActionPermissions'
 import { Platform } from 'obsidian'
 import { ScriptService } from '@/scripting/ScriptService'
 import { noteLocalScriptWrite } from '@/scripting/ScriptTrust'
-import { agentScriptWaiting } from '@/scripting/trust/agentScriptWrites'
+import { agentScriptHeld } from '@/scripting/trust/agentScriptWrites'
 import { appOf } from '../toolContext'
 import { launchListener, vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 import {
@@ -119,7 +119,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           throw new Error('Listener start interrupted')
         }
         try {
-          if (agentScriptWaiting(app, path, revision)) await noteLocalScriptWrite(path, source)
+          // The owner approved this exact version on its card, whether or not scripts are reviewed.
+          if (agentScriptHeld(app, path, revision)) await noteLocalScriptWrite(path, source)
           signal?.throwIfAborted()
           if (!current()) throw new Error('Listener chat changed')
           launchListener(session, app, id, chat, path, revision, true, current)

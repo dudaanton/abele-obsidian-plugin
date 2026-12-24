@@ -11,6 +11,8 @@ import { noteAgentScriptWrite } from '@/scripting/trust/agentScriptWrites'
 import { sha256 } from '@abele/sync-sdk/core'
 import { useVault, configureAbele } from '../helpers/testEnv'
 import type { ParsedScript } from '@/scripting/types'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 
 vi.mock('@/scripting/reviewScript', () => ({ reviewScript: vi.fn(async () => false) }))
 
@@ -150,4 +152,23 @@ it('receives persisted ownership from the chat file tool context', async () => {
   expect(document.querySelector('.notice')).toBeNull()
   view = mount(ChatScriptReview, { props: { chatId: 'sample-chat' } })
   expect(view.text()).toContain('Script changed: Sample')
+})
+
+it('goes from the chat when the review of scripts is switched off, and comes back with it', async () => {
+  vi.mocked(ScriptService.getInstance).mockRestore()
+  const config = AbeleConfig.getInstance()
+  config.ai = { ...DEFAULT_AI_SETTINGS, scriptsFolder: 'Scripts' }
+  const real = ScriptService.getInstance()
+  const script = { ...waiting.value[0], source: text }
+  vi.spyOn(real, 'getAll').mockReturnValue([script])
+  await noteAgentScriptWrite(app as never, script.path, text, 'sample-chat')
+  view = mount(ChatScriptReview, { props: { chatId: 'sample-chat' } })
+  expect(view.text()).toContain('Script changed: Sample')
+  for (const on of [false, true]) {
+    config.ai = { ...config.ai, reviewScripts: on }
+    config.version.value++
+    await nextTick()
+    expect(view.text().includes('Script changed: Sample')).toBe(on)
+  }
+  ScriptService.destroy()
 })

@@ -3,9 +3,13 @@ import { noteLocalScriptWrite } from '../ScriptTrust'
 import { noteAgentScriptWrite } from './agentScriptWrites'
 import { confirmAgentScript } from './agentScriptWrites'
 import { isScriptPath } from '../scriptPath'
-import { assertScriptContext, scriptForExecution } from './scriptExecutionGate'
+import { approvedScript } from './scriptExecutionGate'
+import { scriptsNeedReview } from './scriptReviewSwitch'
 
-/** Script API callers already have code-execution authority. Ordinary file tools do not. */
+/**
+ * Script API callers already have code-execution authority. Ordinary file tools do not. With
+ * the review off a running script may be one nobody looked at, so what it writes is held too.
+ */
 export function noteFileToolScriptWrite(
   app: App,
   path: string,
@@ -13,7 +17,7 @@ export function noteFileToolScriptWrite(
   scriptAuthor = false,
   chatId?: string
 ): Promise<void> {
-  return scriptAuthor
+  return scriptAuthor && scriptsNeedReview()
     ? noteLocalScriptWrite(path, text)
     : noteAgentScriptWrite(app, path, text, chatId)
 }
@@ -30,8 +34,7 @@ export async function noteFileToolScriptCopy(
   if (!to.endsWith('.js')) return
   if (isScriptPath(from)) {
     try {
-      const original = await scriptForExecution(app, from)
-      assertScriptContext(app, original)
+      const original = await approvedScript(app, from)
       confirmAgentScript(app, original.hash)
     } catch {
       // Copying unapproved code is allowed, but it receives no execution authority.

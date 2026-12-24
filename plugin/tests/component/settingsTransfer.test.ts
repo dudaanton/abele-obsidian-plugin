@@ -1090,3 +1090,31 @@ describe("the answer at the window's foot", () => {
     expect(rows.some((row) => row.includes('key-p1') && !row.includes('sk-the-secret'))).toBe(true)
   })
 })
+
+describe('a transfer with the review of scripts switched off', () => {
+  it('leaves the review on here, and says so before anything is applied', async () => {
+    const config = AbeleConfig.getInstance()
+    const payload: TransferPayload = {
+      v: 1,
+      at: '',
+      entries: [
+        {
+          section: 'scripts',
+          id: 'scripts',
+          label: 'Script settings',
+          data: { scriptsEnabled: true, reviewScripts: false },
+        },
+      ],
+      secrets: {},
+    }
+    const wrapper = open(TransferScanModal)
+    await clickButton(wrapper, 'Paste the text')
+    const frames = toFrames(await encodePayload(payload), 'TEST')
+    await wrapper.findComponent(Input).vm.$emit('update:model-value', frames.join('\n'))
+    await waitFor(() => wrapper.text().includes('to apply'))
+    expect(wrapper.text()).toContain('It stays on here')
+    await clickButton(wrapper, 'Apply')
+    expect(config.ai.scriptsEnabled).toBe(true)
+    expect(config.ai.reviewScripts).toBe(true)
+  })
+})

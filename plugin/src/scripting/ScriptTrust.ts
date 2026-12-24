@@ -19,6 +19,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { isScriptPath } from './scriptPath'
 import { localScriptWriteContext, noteManagedLocalScriptWrite } from './trust/localScriptWrite'
 import { confirmAgentScript } from './trust/agentScriptWrites'
+import { scriptsNeedReview } from './trust/scriptReviewSwitch'
 import {
   armedWith,
   armsFromSettings,
@@ -165,9 +166,11 @@ export class ScriptTrust {
   /**
    * Arms this device if the settings ask and it is not yet, taking `files` — the whole index —
    * as vouched for. Only ever called with an index that has been read: armed against an empty
-   * one, every script would wait.
+   * one, every script would wait. Nor while the review is off: the scripts are taken as they
+   * are when it is switched on, not as they were when the setting happened to arrive.
    */
   ensureArmed(files: TrustedFile[]): void {
+    if (!scriptsNeedReview()) return
     if (!armsFromSettings(this.current, this.wanted())) return
     this.put(armedWith(this.current, files))
   }
@@ -198,6 +201,7 @@ export class ScriptTrust {
   }
 
   verdict(path: string, hash: string | undefined): TrustVerdict {
+    if (!scriptsNeedReview()) return 'confirmed'
     const verdict = verdictOf(this.current, path, hash)
     if (
       verdict === 'waiting' &&

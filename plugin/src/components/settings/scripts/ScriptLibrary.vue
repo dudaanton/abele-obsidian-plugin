@@ -85,6 +85,7 @@
           </template>
           <template #actions>
             <Icon
+              v-if="scriptsNeedReview()"
               class="abele-script-review-action"
               icon="shield-check"
               :tooltip="
@@ -146,6 +147,7 @@ import EmptyState from '../../obsidian/EmptyState.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { ScriptTrust } from '@/scripting/ScriptTrust'
+import { scriptsNeedReview } from '@/scripting/trust/scriptReviewSwitch'
 import type { ParsedScript } from '@/scripting/types'
 import { toolbarPlace, toolbarScriptsFrom } from '@/scripting/scriptToolbar'
 import { setOnToolbar } from '@/scripting/toolbarButtons'

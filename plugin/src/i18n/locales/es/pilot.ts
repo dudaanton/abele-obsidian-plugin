@@ -2434,6 +2434,9 @@ export const es = {
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
     'Carpeta de Vault que contiene archivos de script .js.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'p.ej. {literal0}',
+  'settings.scripts.ScriptsGeneral.reviewScripts': 'Revisar los scripts antes de ejecutarlos',
+  'settings.scripts.ScriptsGeneral.reviewScriptsDesc':
+    'Un script escrito por un agente y una plantilla que ejecuta comandos o métodos de complementos esperan hasta que mires su texto exacto y lo confirmes. Si se desactiva, cada script y cada plantilla se ejecuta tal como está, sin importar quién lo escribió o cambió ni de dónde vino. El ajuste es el mismo en todos tus dispositivos.',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
     'Confirmar scripts de otros dispositivos',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
@@ -2635,6 +2638,8 @@ export const es = {
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Descubrir',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
     'Abre la transferencia con este código',
+  'settings.transfer.TransferScanModal.reviewStaysOn':
+    'En esta transferencia la revisión de scripts está desactivada. Aquí sigue activada: puedes desactivarla tú mismo en los ajustes, en Scripts.',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Aplicar',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Ese traslado no llegó entero. Lea los códigos nuevamente.',

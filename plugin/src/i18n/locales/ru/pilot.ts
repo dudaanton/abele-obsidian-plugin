@@ -2409,6 +2409,9 @@ export const ru = {
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
     'Папка хранилища с файлами скриптов .js.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'например {literal0}',
+  'settings.scripts.ScriptsGeneral.reviewScripts': 'Проверять скрипты перед запуском',
+  'settings.scripts.ScriptsGeneral.reviewScriptsDesc':
+    'Скрипт, который написал агент, и шаблон, который запускает команды или методы плагинов, ждут, пока вы не посмотрите их точный текст и не подтвердите его. Если выключить, любой скрипт и шаблон запускается как есть, кто бы его ни написал или изменил и откуда бы он ни пришёл. Настройка общая для всех ваших устройств.',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
     'Подтверждать скрипты с других устройств',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
@@ -2611,6 +2614,8 @@ export const ru = {
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Разблокировать',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
     'Открыть переданные настройки с этим кодом',
+  'settings.transfer.TransferScanModal.reviewStaysOn':
+    'В этом переносе проверка скриптов выключена. Здесь она останется включённой: выключить её можно самостоятельно в настройках, в разделе «Скрипты».',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Применить',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Передача получена не целиком. Прочитайте коды заново.',

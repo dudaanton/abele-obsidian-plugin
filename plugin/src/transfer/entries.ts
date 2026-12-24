@@ -278,6 +278,8 @@ export const SECTIONS: Section[] = [
     'chatSelectionScripts',
     'startupScripts',
     'startupScriptsPaused',
+    // Synced as it is; an import switches it on but never off, see `keepsReviewOn`.
+    'reviewScripts',
     // Arms the device it arrives on, unless that device was switched off by hand; see
     // `ScriptTrust.ts`. What was confirmed stays on each device and does not travel.
     'confirmForeignScripts',
@@ -720,6 +722,21 @@ function settingsToApply(entries: TransferEntry[]): TransferEntry[] {
   })
 }
 
+/**
+ * Whether these entries would switch off the review of scripts, which is on here. An import
+ * leaves it on and says so: running what nobody looked at is switched on by hand, not by a file.
+ */
+export function keepsReviewOn(entries: TransferEntry[], settings: AbeleSettings): boolean {
+  return (
+    settings.ai?.reviewScripts !== false &&
+    entries.some(
+      (entry) =>
+        entry.section === 'scripts' &&
+        (entry.data as { reviewScripts?: unknown } | null)?.reviewScripts === false
+    )
+  )
+}
+
 /** The settings as they would be with these entries in them. The original is left alone. */
 export function applyEntries(
   entries: TransferEntry[],
@@ -768,7 +785,8 @@ export function applyEntries(
     if (!section) continue
 
     if (section.kind === 'block') {
-      section.write(next, entry.data as Record<string, unknown>)
+      const data = entry.data as Record<string, unknown>
+      section.write(next, keepsReviewOn([entry], next) ? { ...data, reviewScripts: true } : data)
       continue
     }
 

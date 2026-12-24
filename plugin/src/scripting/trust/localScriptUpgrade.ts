@@ -5,7 +5,7 @@ import { TRUST_KEY } from '../ScriptTrust'
 import { trustStateFrom, hasExplicitReceipt } from '../trustState'
 import { assertNoScriptContextHold, SCRIPT_CONTEXT_HOLD_FILE } from './scriptContextHold'
 import { SCRIPT_SENTINEL, SCRIPT_TRUST_KEY } from './scriptTrustStorage'
-import { agentScriptWaiting } from './agentScriptWrites'
+import { agentScriptHeld } from './agentScriptWrites'
 
 /** Explicit local receipts before the first managed sync. Never a vault file. */
 export const LOCAL_SCRIPT_UPGRADE_KEY = 'abele-script-local-upgrade'
@@ -63,7 +63,7 @@ export async function preserveLocalScriptVersions(app: App): Promise<void> {
       const explicitlyReviewed = receipts.some((v) => v.path === file && v.sha === sha)
       if (
         (hasExplicitReceipt(state, sha) || explicitlyReviewed) &&
-        !agentScriptWaiting(app, file, sha)
+        !agentScriptHeld(app, file, sha)
       )
         versions.push({ path: file, sha, explicit: true })
     }

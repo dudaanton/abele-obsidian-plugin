@@ -306,6 +306,11 @@ export interface AiSettings {
   /** Skips every startup script until switched back: the way out when one breaks the start. */
   startupScriptsPaused: boolean
   /**
+   * Whether scripts an agent wrote, scripts from other devices and templates that run code wait
+   * for a review (`scripting/trust/scriptReviewSwitch.ts`). Off, nothing waits, on every device.
+   */
+  reviewScripts: boolean
+  /**
    * A script that appears or changes without being written on this device waits to be
    * confirmed here before anything runs it. Whether a device checks is kept on the device
    * (`ScriptTrust.ts`); this is what arms a device that has not said otherwise.
@@ -639,6 +644,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   chatSelectionScripts: [],
   startupScripts: [],
   startupScriptsPaused: false,
+  reviewScripts: true,
   confirmForeignScripts: false,
   defaultScope: [],
   defaultFullVaultAccess: false,

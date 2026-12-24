@@ -145,6 +145,9 @@
 
         <!-- What applying comes to, said once under the list, beside the Apply below it. -->
         <p class="abele-transfer-scan__hint">{{ acceptedSummary }}. {{ keysSummary }}</p>
+        <p v-if="reviewStaysOn" class="abele-transfer-scan__hint">
+          {{ t('settings.transfer.TransferScanModal.reviewStaysOn') }}
+        </p>
       </template>
 
       <p v-if="error" class="abele-transfer-scan__error">{{ error }}</p>
@@ -192,6 +195,7 @@ import { decodePayload, isEncrypted } from '@/transfer/payload'
 import {
   applyEntries,
   arrivingSecretIds,
+  keepsReviewOn,
   removedByReplace,
   filesOnly,
   planEntries,
@@ -392,6 +396,11 @@ const modeNote = computed(() => {
 
 const acceptedEntries = computed(() =>
   planned.value.filter((item) => accepted.value.has(id(item))).map((item) => item.entry)
+)
+
+/** The transfer would switch the review of scripts off; applying it leaves the review on. */
+const reviewStaysOn = computed(
+  () => !done.value && keepsReviewOn(acceptedEntries.value, settings())
 )
 
 const acceptedSummary = computed(() =>
