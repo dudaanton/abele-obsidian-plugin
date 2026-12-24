@@ -47,6 +47,8 @@ export type EvictOptions = {
   signal?: AbortSignal
 }
 export type HydrateOptions = {
+  /** An identical file already at its place counts as the download. */
+  acceptPresent?: boolean
   operationId: string
   expectedVersionId: string
   signal?: AbortSignal
@@ -606,7 +608,10 @@ export class AttachmentStore {
     const quarantine = staging.replace(/\.incoming$/, '.projection')
     const stub = (await this.snapshot(id))?.projectionPath
     let phase: 'none' | 'download-intent' | 'ready-to-install' | 'cleanup-pending' = 'none'
-    return this.options.host.run(
+    // Another connection may have delivered this very version already. Then nothing is fetched:
+    // only the stub goes, the way it does after a download that was cut short.
+    let present = false
+    const result = await this.options.host.run(
       this.options.serial,
       {
         operationId: opts.operationId,
@@ -730,7 +735,17 @@ export class AttachmentStore {
           return this.result('ineligible')
         if (this.eligible(head.path, head.size))
           return this.result(this.eligible(head.path, head.size))
-        if (await this.options.host.exists(head.path)) return this.result('collision')
+        present = await this.options.host.exists(head.path)
+        if (
+          present &&
+          !(
+            opts.acceptPresent &&
+            (await this.options.host.matches({ path: head.path, sha: head.sha, size: head.size }))
+          )
+        ) {
+          present = false
+          return this.result('collision')
+        }
         if (opts.signal?.aborted) return this.result('busy')
         try {
           if (this.options.authorizeHydration)
@@ -794,6 +809,7 @@ export class AttachmentStore {
           representation: 'pending-download' as const,
         }
         await this.commit(pending, op)
+        if (present) return this.result('complete')
         phase = 'download-intent'
         let bytes: Uint8Array | undefined
         let source: ChunkSource | undefined
@@ -935,6 +951,9 @@ export class AttachmentStore {
         return this.result('complete')
       }
     )
+    if (!present || result.status !== 'complete') return result
+    const { held } = await this.settleInterrupted(id)
+    return this.result(held.length ? 'recovery-required' : 'complete')
   }
   async read(
     id: string,

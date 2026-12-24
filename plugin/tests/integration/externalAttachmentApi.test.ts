@@ -1172,6 +1172,33 @@ describe('manual attachment store', () => {
     }
   })
 
+  it.each([true, false])(
+    'takes a file already in place for the download only when asked to and identical (%s)',
+    async (identical) => {
+      const s = await setup()
+      try {
+        await s.api.evict(s.base.fileId, {
+          operationId: 'sample-e1',
+          expectedRevision: 0,
+          expectedVersionId: s.base.versionId,
+        })
+        const present = identical ? content : new TextEncoder().encode('other sample bytes')
+        await s.fake.vault.adapter.writeBinary(path, present.slice().buffer as ArrayBuffer)
+        const result = await s.api.hydrate(s.base.fileId, {
+          operationId: 'sample-h1',
+          expectedVersionId: s.base.versionId,
+          acceptPresent: true,
+        })
+        expect(result.status).toBe(identical ? 'complete' : 'collision')
+        expect((await s.api.get(s.base.fileId))?.representation === 'hydrated').toBe(identical)
+        expect(new Uint8Array(await s.fake.vault.adapter.readBinary(path))).toEqual(present)
+        expect(s.download).not.toHaveBeenCalled()
+      } finally {
+        s.close()
+      }
+    }
+  )
+
   it('does not overwrite an occupied hydration destination, even with identical bytes', async () => {
     const s = await setup()
     try {

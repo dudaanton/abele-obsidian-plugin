@@ -309,7 +309,12 @@ export async function tokenOffloadConnection(input: {
     await download(path, entry, signal)
     return toLocal(entry.path)
   }
-  const download = async (path: string, entry: StateEntry, signal?: AbortSignal) => {
+  const download = async (
+    path: string,
+    entry: StateEntry,
+    signal?: AbortSignal,
+    acceptPresent = false
+  ) => {
     const api = await store()
     if ((await api.get(entry.fileId))?.pendingOperationId) {
       // Retrying after an interruption starts from what that attempt already achieved.
@@ -343,6 +348,7 @@ export async function tokenOffloadConnection(input: {
           operationId,
           expectedVersionId: entry.versionId,
           signal: controller.signal,
+          acceptPresent,
         })
       )
       if (result.status !== 'complete') throw new Error('File hydration stopped: ' + result.status)
@@ -505,7 +511,7 @@ export async function tokenOffloadConnection(input: {
         try {
           await api.settleInterrupted(fileId)
           if (entry && (await api.get(fileId))?.representation !== 'hydrated')
-            await download(shown, entry)
+            await download(shown, entry, undefined, true)
         } catch (error) {
           console.debug('[abele-sync] cannot bring an offloaded file back', error)
           throw new OnlyOnServer(shown, error)
@@ -526,7 +532,8 @@ export async function tokenOffloadConnection(input: {
       for (const file of (await external.snapshot()).files)
         if (file.representation !== 'hydrated' && file.lastProvenLocalBase) {
           const path = toLocal(file.lastProvenLocalBase.path)
-          await download(path, (await state.byFileId(file.fileId)) ?? (await head(path)))
+          const entry = (await state.byFileId(file.fileId)) ?? (await head(path))
+          await download(path, entry, undefined, true)
         }
       const api = await store(),
         saved = await state.getMeta('token-offload-disconnect'),
