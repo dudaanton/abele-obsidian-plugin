@@ -39,6 +39,9 @@ export interface ScopeLeasePorts {
   activate(records: string[]): Promise<void>
   forget(records: string[]): Promise<void>
   revoke(id: string): Promise<void>
+  /** Who can still end the keys of a connection that leaves. `null`: the managing key itself is
+   * over, so nobody here can, and what a deletion on the server ended is ended already. */
+  manager?(): Promise<Pick<ScopeLeasePorts, 'tokens' | 'revoke'> | null>
 }
 
 /** Serialized, device-local ownership of the same scoped keys used by Share. */
@@ -68,10 +71,13 @@ export class DeviceScopeLease {
     this.queue = next
     return next
   }
-  private async clean(state: ScopeLeaseState): Promise<void> {
+  private async clean(
+    state: ScopeLeaseState,
+    manager: Pick<ScopeLeasePorts, 'revoke'> | null = this.ports
+  ): Promise<void> {
     while (state.cleanup.length) {
       const retiring = state.cleanup[0]
-      await this.ports.revoke(retiring.id)
+      await manager?.revoke(retiring.id)
       await this.ports.forget(retiring.records)
       await this.ports.drop(retiring.reference)
       state.cleanup.shift()
@@ -173,12 +179,15 @@ export class DeviceScopeLease {
         delete state.current
       }
       if (state.pending?.issued) state.cleanup.push(state.pending.issued)
-      else if (state.pending)
-        for (const token of await this.ports.tokens())
-          if (token.label === state.pending.label) await this.ports.revoke(token.id)
+      const issued = state.pending || state.cleanup.length
+      const manager = issued && this.ports.manager ? await this.ports.manager() : this.ports
+      if (!manager) console.debug('[Abele Sync] device scoped keys ended with their manager')
+      if (manager && state.pending && !state.pending.issued)
+        for (const token of await manager.tokens())
+          if (token.label === state.pending.label) await manager.revoke(token.id)
       delete state.pending
       this.save(state)
-      await this.clean(state)
+      await this.clean(state, manager)
       this.save(null)
     })
   }

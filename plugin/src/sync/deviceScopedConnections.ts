@@ -10,7 +10,8 @@ import {
 import type { ShareItem } from './shareSets'
 import type { ConnectionSet } from './connectionSets'
 import type { scopeInventory } from './deviceScopeInventory'
-import { V2Client, decodeAccessToken } from './v2/client'
+import { V2Client, decodeAccessToken, type ScopeItem } from './v2/client'
+import { ACCESS_OVER, SERVER_DELETE, type ServerDeletion } from './serverDeletion'
 import { DEVICE_SECRET_PREFIX } from '@/secrets/deviceSecret'
 
 export const SCOPE_SOURCE = 'abele-sync-token-state:scope-source'
@@ -71,6 +72,37 @@ export class DeviceScopedConnections {
       this.transport,
       primary?.id
     )
+  }
+  /** The managing key as far as it still works, or `null` when it is over. */
+  private async livingManager(id: string): Promise<V2Client | null> {
+    const record = this.source(id)
+    const receipt = (record.state[SERVER_DELETE] as ServerDeletion | undefined)?.result as
+      | { deleted?: boolean; revoked_tokens?: string[] }
+      | undefined
+    if (receipt?.deleted || receipt?.revoked_tokens?.includes(record.tokenId)) return null
+    const client = this.managementClient(id)
+    let items: ScopeItem[]
+    try {
+      items = (await client.itemClient().items()).items
+    } catch (error) {
+      const { code = '', status } = error as { code?: string; status?: number }
+      if (ACCESS_OVER.includes(code)) return null
+      // An older server has no such list. The key was accepted, and that is all this asks.
+      if (status === 404 || code === 'invalid-response') return client
+      throw error
+    }
+    const living = items.filter((one) => !one.removed_at)
+    const own = this.sourceItem(id)?.id
+    if (!items.length || !own || own.startsWith('primary:')) return client
+    if (living.some((one) => one.id === own)) return client
+    // The key goes on for its other items, and any of them can speak for it.
+    return living.length
+      ? new V2Client(
+          decodeAccessToken(this.ui.itemSets.encoded(record)),
+          this.transport,
+          living[0].id
+        )
+      : null
   }
   async delegationClient(id: string, item: ShareItem): Promise<V2Client> {
     const kind = item.kind === 'vault' ? 'folder' : item.kind
@@ -263,6 +295,17 @@ export class DeviceScopedConnections {
       forget: (records) => this.forget(records),
       revoke: async (tokenId) => {
         await this.managementClient(id).revoke(tokenId)
+      },
+      manager: async () => {
+        const client = await this.livingManager(id)
+        return (
+          client && {
+            tokens: async () => (await client.tokens()).items,
+            revoke: async (tokenId) => {
+              await client.revoke(tokenId)
+            },
+          }
+        )
       },
     })
     this.leases.set(id, lease)

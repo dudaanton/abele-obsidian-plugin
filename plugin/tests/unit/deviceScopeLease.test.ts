@@ -138,3 +138,39 @@ it('reuses a retained issued key after an interrupted enrollment instead of issu
   expect(f.events.filter((event) => event.startsWith('issue:'))).toHaveLength(1)
   expect(f.lease.snapshot()?.current?.records).toEqual(['record-a'])
 })
+
+it.each(['installed', 'uncertain'] as const)(
+  'leaves without asking a managing key that is over (%s)',
+  async (phase) => {
+    const f = fixture()
+    if (phase === 'uncertain') {
+      const issue = f.ports.issue
+      f.ports.issue = async (...args) => {
+        await issue(...args)
+        throw new Error('response lost')
+      }
+      await expect(f.lease.change(selection)).rejects.toThrow('response lost')
+    } else await f.lease.change(selection)
+    f.events.length = 0
+    f.ports.manager = async () => null
+    f.ports.tokens = f.ports.revoke = async () => {
+      throw new Error('revoked')
+    }
+    await f.lease.remove()
+    expect(f.events).toEqual(phase === 'uncertain' ? ['stop'] : ['stop', 'forget', 'drop'])
+    expect(f.lease.snapshot()).toBeNull()
+  }
+)
+
+it('keeps everything while nobody can say whether the managing key still works', async () => {
+  const f = fixture()
+  await f.lease.change(selection)
+  f.ports.manager = async () => {
+    throw new Error('unreachable')
+  }
+  await expect(f.lease.remove()).rejects.toThrow('unreachable')
+  expect(f.lease.snapshot()?.current?.id).toBe('owned-0')
+  delete f.ports.manager
+  await f.lease.remove()
+  expect(f.tokens).toEqual([])
+})

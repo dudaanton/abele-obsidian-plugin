@@ -142,10 +142,14 @@ export class SampleServer {
       scope.path === '/' || path === scope.path || path.startsWith(scope.path + '/')
     const lost = [...this.items.values()].filter((one) => inside(one.path))
     for (const one of lost) this.delete(one.path)
+    const ended: string[] = []
     for (const [key, one] of this.access)
-      if (!except.includes(key) && inside(one.path)) this.revoked.set(key, this.deletedKeysAre)
+      if (!except.includes(key) && inside(one.path) && !this.revoked.has(key)) {
+        this.revoked.set(key, this.deletedKeysAre)
+        ended.push([...this.tokens.values()].find((o) => o.key === key)?.id ?? 'token-' + one.id)
+      }
     this.deletions.push(scope.path)
-    return { cursor: this.cursor, files: lost.length, revoked_tokens: [] }
+    return { cursor: this.cursor, files: lost.length, revoked_tokens: ended }
   }
   async respond(url: URL, init?: RequestInit): Promise<Response> {
     const route = url.pathname

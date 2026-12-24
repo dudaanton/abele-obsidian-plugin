@@ -105,6 +105,31 @@ describe('a file offloaded through one connection and moved out of its folder si
   )
 })
 
+describe('deleting a connection that syncs only part of the vault on this device', () => {
+  it.each(['scope_deleted', 'unauthorized'] as const)(
+    'finishes without ending keys through the one that is gone (%s)',
+    async (ended) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/')
+        vault.server.deletedKeysAre = ended
+        const { file_id: id } = [...vault.server.items.values()].find(
+          (one) => one.path === 'Notes/plain.txt'
+        )!
+        await s.ui.deviceScopes.change(vault.id, [{ kind: 'file', id, path: 'Notes/plain.txt' }])
+        await s.ui.deleteFromServer(vault.id)
+        expect(vault.server.deletions).toEqual(['/'])
+        expect(vault.server.futileRevocations).toEqual([])
+        expect(s.registry.records()).toEqual([])
+        for (const { path, content } of files)
+          expect(await s.app.vault.adapter.read(path)).toBe(content)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+})
+
 describe('files a deletion does not take', () => {
   it('go on syncing after the server declined it', async () => {
     const s = await offloadConnections(files)
