@@ -79,6 +79,34 @@ describe('bounded whole-canvas asset loading', () => {
     await expect(load(graph, () => true, controller.signal)).rejects.toThrow()
     expect(createImage).not.toHaveBeenCalled()
   })
+  it.each([
+    '![[sample-image.png\\|200]]',
+    '![[sample-image.png|200]]',
+    '![Alt](sample-image.png "A title")',
+    "![Alt](sample-image.png 'A title (with brackets)')",
+    '![Alt](sample-image.png (A title))',
+    '![Alt](<sample-image.png> "A title")',
+    '![Alt](sample-image.png)',
+    '![Alt](sample%20picture%20(1).png)',
+    '![Alt](<sample picture (1).png>)',
+    '![Alt](sample picture (1).png)',
+  ])('finds the picture written as %s', async (text) => {
+    await app.vault.create('sample picture (1).png', 'Sample')
+    const node = { ...graph.nodes[0], type: 'text' as const, text, file: undefined }
+    const assets = await load({ ...graph, nodes: [node] })
+    // Found and read: refused only for the size it claims.
+    expect(assets.warnings.map((w) => w.message)).toEqual([expect.stringMatching(/decoded-memory/)])
+  })
+  it('still says a remote picture with a title is not fetched', async () => {
+    const node = {
+      ...graph.nodes[0],
+      type: 'text' as const,
+      text: '![Alt](https://sample.example/a.png "Title")',
+      file: undefined,
+    }
+    const assets = await load({ ...graph, nodes: [node] })
+    expect(assets.warnings.map((w) => w.code)).toEqual(['remote-image'])
+  })
   it('reports missing attachments rather than fetching remote replacements', async () => {
     const assets = await load({ ...graph, nodes: [{ ...graph.nodes[0], file: 'missing.png' }] })
     expect(assets.warnings[0].code).toBe('missing-file')

@@ -63,6 +63,9 @@ export function notePart(text: string, subpath?: string): string {
   )
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
+/** `![](…)`: the path, bare or in angle brackets, may hold brackets of its own; a title follows it. */
+const MARKDOWN_PICTURE =
+  /!\[[^\]]*\]\(\s*(<[^<>\n]*>|(?:[^()\n]|\([^()\n]*\))+?)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g
 const IMAGE = /^(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 export async function canvasAssets(
   app: App,
@@ -222,9 +225,10 @@ export async function canvasAssets(
         }
       }
       contents.set(node.id, text)
+      // In a table the bar before a size is escaped; the backslash is not part of the name.
       for (const match of text.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g))
-        await load(node.id, match[1].split('#')[0], relative)
-      for (const match of text.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
+        await load(node.id, match[1].replace(/\\$/, '').split('#')[0], relative)
+      for (const match of text.matchAll(MARKDOWN_PICTURE)) {
         const path = match[1].replace(/^<|>$/g, '')
         if (!/^[a-z]+:/i.test(path)) {
           let decoded = path
