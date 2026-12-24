@@ -55,15 +55,19 @@ export const titleStem = (content: string) =>
     .find((line) => line.trim())
     ?.replace(/- \[x\]/gi, '- [ ]')
     .trim() ?? ''
-export const occurrenceFolder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+
+const countsFromCompletion = (task: RecurringOccurrence) =>
+  !!parser.parse(task.recurrence || '')?.fromCompletion
+
+/** A task to be counted from its completion, with none stored: any later one may follow it. */
+const undated = (task: RecurringOccurrence) => countsFromCompletion(task) && !task.completedAt
 
 export function possiblePreviousOccurrence(
   current: RecurringOccurrence,
   candidate: RecurringOccurrence
 ): boolean {
   if (candidate.path === current.path || candidate.recurrence !== current.recurrence) return false
-  const fromCompletion = !!parser.parse(candidate.recurrence || '')?.fromCompletion
-  if (fromCompletion && !candidate.completedAt) {
+  if (undated(candidate)) {
     const currentDate = current.due || current.date
     const candidateDate = candidate.due || candidate.date
     return !!currentDate && !!candidateDate && candidateDate.isBefore(currentDate, 'day')
@@ -91,18 +95,18 @@ export function nextOccurrencePath(task: RecurringOccurrence): string | null {
   return getNewTaskPathFromString(getRecurrentTaskTitle(task.content, next.due || next.date))
 }
 
-/** Whether `next` is what completing `task` makes, as far as its name, title, rule and dates say. */
+/**
+ * Whether `next` is what completing `task` makes, as far as its name, title, rule and dates say.
+ * The one answer for both arrows, and for the tasks beside them that account for a match.
+ */
 function leadsTo(task: RecurringOccurrence, next: RecurringOccurrence): boolean {
-  if (task.path === next.path || task.recurrence !== next.recurrence) return false
+  if (!possiblePreviousOccurrence(next, task)) return false
   if (titleStem(task.content) !== titleStem(next.content)) return false
-  const dates = nextOccurrenceDates(task)
-  if (
-    !dates ||
-    !sameOccurrenceDay(dates.date, next.date) ||
-    !sameOccurrenceDay(dates.due, next.due)
-  )
-    return false
-  const generated = nextOccurrencePath(task)
+  const generated = undated(task)
+    ? getNewTaskPathFromString(
+        getRecurrentTaskTitle(task.content, next.due || next.date || undefined)
+      )
+    : nextOccurrencePath(task)
   return !!generated && matchesGeneratedPath(next.path, generated)
 }
 
@@ -126,7 +130,10 @@ function ownSeries(
   )
 }
 
-/** Whether a task stands beside this one: due the same days, or with the same days after it. */
+/**
+ * Whether a task stands beside this one: due the same days, or with the same days after it. Counted
+ * from completion, one of another series may be of any day.
+ */
 export function besideOccurrence(
   current: RecurringOccurrence,
   next: ReturnType<typeof nextOccurrenceDates>,
@@ -135,6 +142,7 @@ export function besideOccurrence(
   const same = (a: Pick<TaskDates, 'date' | 'due'>, b: Pick<TaskDates, 'date' | 'due'>) =>
     sameOccurrenceDay(a.date, b.date) && sameOccurrenceDay(a.due, b.due)
   if (same(candidate, current)) return true
+  if (countsFromCompletion(candidate) && !sameSeries(candidate, current)) return true
   const other = next && nextOccurrenceDates(candidate)
   return !!other && same(other, next)
 }
@@ -152,11 +160,7 @@ export function findNextOccurrencePath(
   if (!generated || !next) return null
   const generatedLike = candidates.filter(
     (candidate) =>
-      candidate.path !== current.path &&
-      occurrenceFolder(candidate.path) === occurrenceFolder(generated) &&
-      candidate.recurrence === current.recurrence &&
-      titleStem(candidate.content) === titleStem(current.content) &&
-      matchesGeneratedPath(candidate.path, generated) &&
+      leadsTo(current, candidate) &&
       sameOccurrenceDay(candidate.date, next.date) &&
       sameOccurrenceDay(candidate.due, next.due)
   )
@@ -178,21 +182,13 @@ export function previousOccurrencePath(
 ): string | null {
   if (typeof AbeleConfig.getInstance().tasksFolder !== 'string' || !current.content?.trim())
     return null
-  /** A task to be counted from its completion, with none stored: any earlier one may be it. */
-  const undated = (task: RecurringOccurrence) =>
-    !!parser.parse(task.recurrence || '')?.fromCompletion && !task.completedAt
-  const matches = candidates.filter((candidate) => {
-    if (!possiblePreviousOccurrence(current, candidate)) return false
-    if (titleStem(candidate.content) !== titleStem(current.content)) return false
-    const generated = undated(candidate)
-      ? getNewTaskPathFromString(
-          getRecurrentTaskTitle(candidate.content, current.due || current.date || undefined)
-        )
-      : nextOccurrencePath(candidate)
-    return !!generated && matchesGeneratedPath(current.path, generated)
-  })
+  const matches = candidates.filter((candidate) => leadsTo(candidate, current))
+  const day = (task: RecurringOccurrence) => task.due || task.date
+  // With no completion stored, one of a later day than this says nothing of what came first.
+  const accountedBy = (match: RecurringOccurrence, other: RecurringOccurrence) =>
+    leadsTo(match, other) && !(undated(match) && day(other)?.isAfter(day(current), 'day'))
   let nearestUndatedCompletion: RecurringOccurrence | null = null
-  for (const candidate of ownSeries(current, matches, candidates, leadsTo)) {
+  for (const candidate of ownSeries(current, matches, candidates, accountedBy)) {
     if (!undated(candidate)) return candidate.path
     if (
       !nearestUndatedCompletion ||

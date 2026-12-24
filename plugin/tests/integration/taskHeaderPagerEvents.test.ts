@@ -55,13 +55,14 @@ describe('the arrows of two series that share a title and dates', () => {
   })
   const OTHER = 'Tasks/Water seedlings (1).md'
   const OTHER_NEXT = 'Tasks/Water seedlings 2028-01-05 (1).md'
-  const arrowsOf = async (path: string, withOwnNext = true) => {
-    const all = [
+  const arrowsOf = async (path: string, withOwnNext = true) =>
+    arrowsAmong(path, [
       note(TASK_PATH, '2028-01-04', '[[Garden]]'),
       note(OTHER, '2028-01-04', '[[Balcony]]'),
       note(NEXT, '2028-01-05', '[[Garden]]'),
       ...(withOwnNext ? [note(OTHER_NEXT, '2028-01-05', '[[Balcony]]')] : []),
-    ]
+    ])
+  const arrowsAmong = async (path: string, all: ReturnType<typeof note>[]) => {
     const app = useVault(all)
     const file = app.vault.getFileByPath(path)!
     const text = await app.vault.read(file)
@@ -83,6 +84,28 @@ describe('the arrows of two series that share a title and dates', () => {
 
   it('lead nowhere while only the other series has gone on', async () => {
     expect(await arrowsOf(OTHER, false)).toEqual([null, null])
+  })
+
+  it('do not cross over to a reopened task counted from its completion', async () => {
+    const counted = (path: string, due: string, groups: string, completed?: string) => {
+      const made = note(path, due, groups)
+      const recurrence = 'every 3 days from completion'
+      return {
+        ...made,
+        frontmatter: { ...made.frontmatter, recurrence, ...(completed ? { completed } : {}) },
+      }
+    }
+    const sibling = 'Tasks/Water seedlings 2028-01-13 (1).md'
+    for (const [due, completed] of [['2028-01-13'], ['2028-01-10', '2028-01-20']]) {
+      const next = `Tasks/Water seedlings ${due}.md`
+      const all = [
+        counted(TASK_PATH, '2028-01-01', '[[Garden]]'),
+        counted(next, due, '[[Garden]]', completed),
+        counted(sibling, '2028-01-13', '[[Balcony]]'),
+      ]
+      expect(await arrowsAmong(sibling, all)).toEqual([null, null])
+      expect(await arrowsAmong(next, all)).toEqual([TASK_PATH, null])
+    }
   })
 })
 

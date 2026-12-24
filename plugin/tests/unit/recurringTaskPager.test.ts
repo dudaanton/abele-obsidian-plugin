@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
 import {
+  besideOccurrence,
   findNextOccurrencePath,
+  nextOccurrenceDates,
   nextOccurrencePath,
   possiblePreviousOccurrence,
   previousOccurrencePath,
@@ -235,6 +237,41 @@ describe('recurring task pager', () => {
         due: dayjs('2028-01-01'),
       }
       expect(previousOccurrencePath(regrouped, [renamed, first])).toBe(first.path)
+    })
+  })
+
+  describe('two series counted from completion, one task of which was reopened', () => {
+    const rule = 'every 3 days from completion'
+    const of = (path: string, due: string, series: string, completedAt: string | null = null) => ({
+      ...occurrence(path, due, rule),
+      series,
+      completedAt: completedAt ? dayjs(completedAt) : null,
+    })
+    const reopened = of('Sample/Sample task.md', '2028-01-01', 'Garden')
+    const balcony = of('Sample/Sample task 2028-01-13 (1).md', '2028-01-13', 'Balcony')
+
+    it('do not lead back to the other series, whose own next task is there', () => {
+      const next = of('Sample/Sample task 2028-01-13.md', '2028-01-13', 'Garden')
+      expect(previousOccurrencePath(next, [reopened, balcony])).toBe(reopened.path)
+      expect(previousOccurrencePath(balcony, [reopened, next])).toBeNull()
+    })
+
+    it('do not lead back to the other series when its next task is of an earlier day', () => {
+      const next = of('Sample/Sample task 2028-01-10.md', '2028-01-10', 'Garden', '2028-01-20')
+      expect(previousOccurrencePath(balcony, [reopened, next])).toBeNull()
+      expect(besideOccurrence(balcony, nextOccurrenceDates(balcony), next)).toBe(true)
+    })
+
+    it('do not lead on to the next task of a reopened one of the other series', () => {
+      const current = of('Sample/Other.md', '2028-01-05', 'Balcony', '2028-01-10')
+      const next = of('Sample/Sample task 2028-01-13.md', '2028-01-13', 'Garden')
+      expect(findNextOccurrencePath(current, [reopened, next])).toBeNull()
+      expect(findNextOccurrencePath(current, [next])).toBe(next.path)
+    })
+
+    it('still lead back from a task whose group was changed, with later ones after it', () => {
+      const later = of('Sample/Sample task 2028-01-16.md', '2028-01-16', 'Garden')
+      expect(previousOccurrencePath(balcony, [reopened, later])).toBe(reopened.path)
     })
   })
 
