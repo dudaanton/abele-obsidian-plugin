@@ -63,9 +63,12 @@ export function notePart(text: string, subpath?: string): string {
   )
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
-/** `![](…)`: the path, bare or in angle brackets, may hold brackets of its own; a title follows it. */
+/**
+ * `![](…)`: the path, bare or in angle brackets, may hold brackets of its own; a title follows it.
+ * Words and the spaces between them are told apart, so that an unfinished one is given up quickly.
+ */
 const MARKDOWN_PICTURE =
-  /!\[[^\]]*\]\(\s*(<[^<>\n]*>|(?:[^()\n]|\([^()\n]*\))+?)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g
+  /!\[[^\]]*\]\(\s*(<[^<>\n]*>|(?:[^()\s]|\([^()\n]*\))+(?:[^\S\n]+(?:[^()\s]|\([^()\n]*\))+)*?)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g
 const IMAGE = /^(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 export async function canvasAssets(
   app: App,

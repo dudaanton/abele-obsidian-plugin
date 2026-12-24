@@ -97,6 +97,16 @@ describe('bounded whole-canvas asset loading', () => {
     // Found and read: refused only for the size it claims.
     expect(assets.warnings.map((w) => w.message)).toEqual([expect.stringMatching(/decoded-memory/)])
   })
+  it.each([
+    ['before the name', (gap: string) => `![Alt](${gap}x`],
+    ['inside the name', (gap: string) => `![Alt](x${gap}y`],
+    ['before a title', (gap: string) => `![Alt](x${gap}"y`],
+  ])('reads an unfinished picture with many spaces %s at once', async (_where, write) => {
+    const node = { ...graph.nodes[0], type: 'text' as const, text: write(' '.repeat(2000)) }
+    const started = performance.now()
+    await load({ ...graph, nodes: [{ ...node, file: undefined }] })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
   it('still says a remote picture with a title is not fetched', async () => {
     const node = {
       ...graph.nodes[0],
