@@ -108,28 +108,34 @@ describe.skipIf(!available)('book comment marker placement', () => {
 
   afterAll(async () => {
     if (!backup) return
-    evalRaw(`(() => {
-      for (const leaf of app.workspace.getLeavesOfType('abele-book'))
-        if (leaf.view.file?.path === ${JSON.stringify(BOOK)}) leaf.detach()
-      return 'ok'
-    })()`)
-    evalRaw(`(async () => {
-      const saved = ${JSON.stringify(backup)}
-      const cfg = window.__abeleTest.AbeleConfig.getInstance()
-      cfg.reader = saved.reader; await cfg.saveSettings()
-      window.__abeleTest.reader.eink.set(saved.eink)
-      const folder = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-      if (folder) await app.vault.delete(folder, true)
-      const file = app.vault.getFileByPath(saved.places.path)
-      if (saved.places.text !== null) {
-        if (file) await app.vault.modify(file, saved.places.text)
-        else await app.vault.create(saved.places.path, saved.places.text)
-      } else if (file) await app.vault.delete(file)
-      if (!saved.panels[0]) app.workspace.leftSplit.expand()
-      if (!saved.panels[1]) app.workspace.rightSplit.expand()
-      ${!onPhone() && size ? `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); require('@electron/remote').getCurrentWebContents().setZoomFactor(${zoom})` : ''}
-      return 'ok'
-    })()`)
+    try {
+      evalRaw(`(() => {
+        for (const leaf of app.workspace.getLeavesOfType('abele-book'))
+          if (leaf.view.file?.path === ${JSON.stringify(BOOK)}) leaf.detach()
+        return 'ok'
+      })()`)
+      evalRaw(`(async () => {
+        const saved = ${JSON.stringify(backup)}
+        const cfg = window.__abeleTest.AbeleConfig.getInstance()
+        cfg.reader = saved.reader; await cfg.saveSettings()
+        window.__abeleTest.reader.eink.set(saved.eink)
+        const folder = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+        if (folder) await app.vault.delete(folder, true)
+        const file = app.vault.getFileByPath(saved.places.path)
+        if (saved.places.text !== null) {
+          if (file) await app.vault.modify(file, saved.places.text)
+          else await app.vault.create(saved.places.path, saved.places.text)
+        } else if (file) await app.vault.delete(file)
+        if (!saved.panels[0]) app.workspace.leftSplit.expand()
+        if (!saved.panels[1]) app.workspace.rightSplit.expand()
+        return 'ok'
+      })()`)
+    } finally {
+      if (!onPhone() && size)
+        evalRaw(
+          `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); require('@electron/remote').getCurrentWebContents().setZoomFactor(${zoom ?? 1}); return 'ok' })()`
+        )
+    }
   }, 90000)
 
   it('keeps mid-line, line-end and paragraph-end markers inside the column and clear of every glyph', async () => {
@@ -156,6 +162,9 @@ describe.skipIf(!available)('book comment marker placement', () => {
             c.doc?.getElementById('sample-passage') && c.overlayer?.element), 'chapter overlay')
           const doc = content.doc
           await doc.fonts.ready
+          // The lines are read once: from the page as laid out last, with nothing beside it.
+          await ready(() => !v.contentEl.querySelector('.abele-book-reader__panel') &&
+            v.layout.completed === v.layout.requested, 'page laid out')
           const p = doc.getElementById('sample-passage')
           const node = p.firstChild
           const makeRange = (from, to) => {
