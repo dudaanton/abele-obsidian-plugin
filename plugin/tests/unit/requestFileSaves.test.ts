@@ -44,6 +44,18 @@ async function opened(port: RequestFilePort) {
   return { node, model, ids, address }
 }
 
+it('keeps an edit just typed when its tab is opened again before it is written', async () => {
+  vi.useFakeTimers()
+  const { file, port } = slowFile(two, 0)
+  const { model, ids, address } = await opened(port)
+  address(ids[0], 'typed')
+  await model.open(ids[0])
+  expect(model.entry(ids[0]).doc?.url).toBe('https://example.test/typed')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(file.text).toContain('/typed')
+  model.destroy()
+})
+
 it('saves an edit made while the previous one is still being written', async () => {
   vi.useFakeTimers()
   const { file, port } = slowFile(two)

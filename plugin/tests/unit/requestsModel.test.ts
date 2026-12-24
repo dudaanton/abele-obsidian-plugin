@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   forgetRequestSecrets,
   RequestsModel,
@@ -538,4 +538,53 @@ it('restores saved requests and their environment before a slow file inventory f
     finish()
     await loaded
   }
+})
+
+describe('a request opened again moments after typing in it', () => {
+  const id = 'Samples/Create sample.http'
+  const typed = doc({ url: 'https://example.test/typed' })
+  const opened = async () => {
+    vi.useFakeTimers()
+    const node = fakeNode()
+    const model = new RequestsModel(node.rpc, 'project-1', ports())
+    await model.load()
+    await model.open(id)
+    return { node, model }
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('keeps what was typed, on screen and on the node', async () => {
+    const { node, model } = await opened()
+    model.change(id, typed)
+    await model.open(id)
+    expect(model.entry(id).doc?.url).toBe(typed.url)
+    // A send writes what the tab shows first.
+    await model.flush(id)
+    expect(node.files.get(id)?.url).toBe(typed.url)
+  })
+
+  it('keeps it when the edit is written while the node is still answering', async () => {
+    const { node, model } = await opened()
+    const read = await node.rpc.get('project-1', id)
+    let answer!: () => void
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    vi.spyOn(node.rpc, 'get').mockImplementation(async () => {
+      await held
+      return read
+    })
+    const opening = model.open(id)
+    model.change(id, typed)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(node.files.get(id)?.url).toBe(typed.url)
+    answer()
+    await opening
+    expect(model.entry(id).doc?.url).toBe(typed.url)
+  })
+
+  it('shows what another device wrote when nothing was typed here', async () => {
+    const { node, model } = await opened()
+    node.files.set(id, doc({ url: 'https://example.test/elsewhere' }))
+    await model.open(id)
+    expect(model.entry(id).doc?.url).toBe('https://example.test/elsewhere')
+  })
 })

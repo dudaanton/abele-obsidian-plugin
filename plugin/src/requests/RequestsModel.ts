@@ -138,6 +138,10 @@ export class RequestsModel {
     entries: {},
   })
   private readonly saves = new Map<string, { timer: number; work?: Promise<void> }>()
+  /** How often a request was typed in or written here: a read begun before that is behind it. */
+  private readonly touched = new Map<string, number>()
+  /** The write of a saved request on its way to the node. */
+  private readonly writing = new Map<string, Promise<unknown>>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
   /** The sends of a request side by side, in the order Send was pressed. The tab shows the last of
@@ -417,8 +421,10 @@ export class RequestsModel {
         await this.refreshFiles()
         const file = this.files?.get(id)
         if (!file) throw new Error('The request file is gone')
-        entry.doc = file.doc
-        entry.error = undefined
+        if (!this.saves.has(id)) {
+          entry.doc = file.doc
+          entry.error = undefined
+        }
         const answer = this.ports.prefs.get(`answer:${id}`)
         if ((!entry.outcome || entry.outcome.kind === 'unknown') && answer)
           await this.showSend(id, answer).catch((e) =>
@@ -426,8 +432,13 @@ export class RequestsModel {
           )
         return
       }
-      entry.doc = await this.rpc.get(this.projectId, id)
-      entry.error = undefined
+      const seen = this.touched.get(id)
+      const read = await this.rpc.get(this.projectId, id)
+      // An edit waiting to be written, or written while this was read, is newer than the answer.
+      if (!this.saves.has(id) && !this.writing.has(id) && this.touched.get(id) === seen) {
+        entry.doc = read
+        entry.error = undefined
+      }
       await this.readHistory(id)
     } catch (e) {
       entry.error = reasonOf(e)
@@ -470,6 +481,10 @@ export class RequestsModel {
     }
   }
 
+  private touch(id: string) {
+    this.touched.set(id, (this.touched.get(id) ?? 0) + 1)
+  }
+
   /** Edits are written once typing settles; the tab shows them at once. */
   change(id: string, doc: RequestDoc) {
     const entry = this.entry(id)
@@ -480,6 +495,7 @@ export class RequestsModel {
       entry.compare = undefined
     }
     this.files?.beginEdit(id)
+    this.touch(id)
     entry.error = undefined
     entry.doc = doc
     for (const collection of this.state.collections) {
@@ -523,11 +539,22 @@ export class RequestsModel {
   private async saveDoc(id: string, doc: RequestDoc) {
     try {
       if (id.startsWith('file:') && this.files) await this.files.save(id, doc)
-      else await this.rpc.save(this.projectId, id, doc)
+      else await this.write(id, doc)
       this.entry(id).error = undefined
     } catch (error) {
       this.entry(id).error = `Not saved: ${reasonOf(error)}`
       throw error
+    }
+  }
+
+  private async write(id: string, doc: RequestDoc) {
+    const work = this.rpc.save(this.projectId, id, doc)
+    this.writing.set(id, work)
+    try {
+      await work
+    } finally {
+      this.touch(id)
+      if (this.writing.get(id) === work) this.writing.delete(id)
     }
   }
 
