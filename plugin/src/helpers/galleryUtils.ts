@@ -13,6 +13,7 @@ export interface GalleryImageEntry {
 
 const GALLERY_HEADER_REGEX = /^::abele-gallery(?:\{([^}]*)\})?::$/
 const WIKILINK_IMAGE_REGEX = /^!\[\[([^\]]+)\]\]$/
+const SIZE_REGEX = /^\s*\d+(?:x\d+)?\s*$/
 const MARKDOWN_IMAGE_REGEX = /^!\[([^\]]*)\]\(([^)]+)\)$/
 
 export interface GalleryOptions {
@@ -129,12 +130,14 @@ export function linkCaption(text: string): string {
 /**
  * What follows the path in a wikilink: the caption, then the size. A bar inside the caption would
  * cut it short on the next read, so it becomes a slash; a size typed at the end stays a size, and
- * otherwise the one the line had is kept.
+ * otherwise the one the line had is kept, also where it stood alone in the caption's place.
  */
 function wikilinkSuffix(entry: GalleryImageEntry): string {
   const typed = linkCaption(entry.description).match(/^(.*?)(\|\s*\d+(?:x\d+)?\s*)?$/)
   const caption = (typed?.[1] ?? '').replace(/\s*\|\s*/g, ' / ')
-  const kept = entry.raw.match(WIKILINK_IMAGE_REGEX)?.[1].split('|').slice(2) ?? []
+  const [, second = '', ...rest] = entry.raw.match(WIKILINK_IMAGE_REGEX)?.[1].split('|') ?? []
+  const onlySize = rest.length === 0 && SIZE_REGEX.test(second)
+  const kept = onlySize && caption.trim() && !SIZE_REGEX.test(caption) ? [second] : rest
   const size = typed?.[2] ?? kept.map((part) => `|${part}`).join('')
   return caption || size ? `|${caption}${size}` : ''
 }

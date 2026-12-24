@@ -5,7 +5,7 @@
  * as the same galleries in both: same header, same pictures, same end of the block.
  */
 import { describe, it, expect } from 'vitest'
-import { findGalleryBlocks } from '@/helpers/galleryUtils'
+import { buildImageLine, findGalleryBlocks, parseImageLine } from '@/helpers/galleryUtils'
 
 describe('findGalleryBlocks', () => {
   it('takes the header and the embeds under it, blank lines included', () => {
@@ -46,5 +46,23 @@ describe('findGalleryBlocks', () => {
     expect(blocks[0].images).toEqual([])
     expect(blocks[1].layout).toBe('slider')
     expect(blocks[1].images[0].type).toBe('remote')
+  })
+})
+
+describe('a new caption on a picture that only had a size', () => {
+  const recaption = (line: string, description: string) =>
+    buildImageLine({ ...parseImageLine(line)!, description })
+
+  it.each([
+    ['![[a.png|300]]', 'Harbour', '![[a.png|Harbour|300]]'],
+    ['![[a.png|300x200]]', 'Harbour', '![[a.png|Harbour|300x200]]'],
+    ['![[a.png|300]]', 'Harbour|500', '![[a.png|Harbour|500]]'],
+    ['![[a.png|300]]', '400', '![[a.png|400]]'],
+    ['![[a.png|300]]', '300', '![[a.png|300]]'],
+    ['![[a.png|300]]', '', '![[a.png]]'],
+    ['![[a.png|Quay]]', 'Harbour', '![[a.png|Harbour]]'],
+    ['![[a.png|Quay|300]]', 'Harbour', '![[a.png|Harbour|300]]'],
+  ])('%s captioned "%s" becomes %s', (line, description, expected) => {
+    expect(recaption(line, description)).toBe(expected)
   })
 })
