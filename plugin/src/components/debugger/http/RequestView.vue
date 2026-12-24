@@ -175,6 +175,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 // A value that cannot be sent as it is
 // (a key the plugin does not have, a variable with no value) keeps Send off and says why in the
@@ -311,7 +312,7 @@ const blocked = computed(() => {
   const missing = [...props.request.params, ...props.request.headers].find(
     (p) => !p.off && p.missing
   )
-  if (missing) return missing.missing
+  if (missing) return missing.missing && saidWords(missing.missing)
   if (unsent.value) return t('requests.capture.blocked', { name: unsent.value.from.name })
   if (props.gone) return t('requests.file.gone', { file: props.request.origin?.file ?? '' })
   return unknownVar.value

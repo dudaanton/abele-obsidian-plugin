@@ -2,6 +2,7 @@ import { workspaceTab } from '../helpers/workspaceTab'
 // What the Requests view and a request's tab do on a click: open, send, the menus of a row, the
 // environment's dialog, new requests and collections. Obsidian's menus and dialogs over the model.
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { Menu, Notice, Platform } from 'obsidian'
 import type { HttpEnvironmentEdit as EnvironmentEdit } from '@/components/debugger/http/types'
 import { openComponentDialog } from '@/modal/componentDialog'
@@ -18,7 +19,7 @@ export const REQUEST_TAB_VIEW = 'abele-request'
 
 export const say = (e: unknown, fallback = t('screens.request.noAnswer')) => {
   console.debug('[requests] Action failed', e)
-  new Notice(e instanceof Error ? e.message : fallback)
+  new Notice(e instanceof Error ? nodeFailure(e, fallback) : fallback)
 }
 export const app = () => GlobalStore.getInstance().app
 

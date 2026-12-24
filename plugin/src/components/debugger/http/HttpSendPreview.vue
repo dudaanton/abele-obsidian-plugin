@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 
 import { ref, watch } from 'vue'
 
@@ -46,10 +47,7 @@ watch(
         request.value = r
         if (!r) error.value = t('streamC.e55d37bc11fb1072', { v1: String(id) })
       })
-      .catch(
-        (e: unknown) =>
-          (error.value = e instanceof Error ? e.message : t('streamC.9742efc95918fd55'))
-      )
+      .catch((e: unknown) => (error.value = nodeFailure(e, t('streamC.9742efc95918fd55'))))
   },
   { immediate: true }
 )

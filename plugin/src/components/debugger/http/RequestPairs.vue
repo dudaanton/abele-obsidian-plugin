@@ -76,6 +76,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 import { onMounted, onUpdated, ref } from 'vue'
 import { setTooltip } from 'obsidian'
@@ -107,7 +108,10 @@ function add(event: Event) {
 const secretEls = ref<HTMLElement[]>([])
 const tips = () => {
   for (const el of secretEls.value)
-    setTooltip(el, el.dataset.missing ?? t('streamC.252467dc4f58399e'))
+    setTooltip(
+      el,
+      el.dataset.missing ? saidWords(el.dataset.missing) : t('streamC.252467dc4f58399e')
+    )
 }
 onMounted(tips)
 onUpdated(tips)

@@ -147,7 +147,12 @@
           v-if="c.file?.problem"
           class="abele-requests-panel__problem"
           icon="file-warning"
-          :text="t('requests.file.line', { line: c.file.problem.line, text: c.file.problem.text })"
+          :text="
+            t('requests.file.line', {
+              line: c.file.problem.line,
+              text: saidWords(c.file.problem.text),
+            })
+          "
           :label="t('requests.file.openLine', { line: c.file.problem.line })"
           @click="emit('open-file', c.file.problem.file ?? c.file.path, c.file.problem.line)"
         />
@@ -161,6 +166,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 // The requests stand on their own: collections, environments, keys by name, scripts and the

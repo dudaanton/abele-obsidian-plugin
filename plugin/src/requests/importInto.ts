@@ -1,6 +1,8 @@
 // Brings imported requests into the project: each into its folder under a name not yet taken,
 // and the values the source named into the environment in use, never over one already there.
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
+import { agentText } from '@/i18n/streamBText'
 import type { RequestsModel } from './RequestsModel'
 import type { Imported } from './importers'
 import { freeName, reasonOf, requestIdFor } from './shapes'
@@ -73,20 +75,42 @@ export async function importInto(
   }
 }
 
-/** What an import did, in a line or two: `Imported 3 requests into Orders; 1 skipped.` */
-export function importWords(o: ImportOutcome, environment?: string): string {
-  const n = o.made.length
+/**
+ * What an import did, in a line or two: `Imported 3 requests into Orders; 1 skipped.` An agent
+ * reads it in English; the notice passes `t` for the person's language.
+ */
+export function importWords(
+  o: ImportOutcome,
+  environment?: string,
+  words: typeof t = agentText
+): string {
+  const own = (text: string) => (words === t ? saidWords(text) : text)
+  const count = o.made.length
+  const [first] = o.collections
   const where =
     o.collections.length > 1
-      ? `${o.collections[0]} and ${o.collections.length - 1} more`
-      : (o.collections[0] ?? 'the project')
+      ? words('screens.request.importedMore', {
+          name: first,
+          count: String(o.collections.length - 1),
+        })
+      : (first ?? words('screens.request.importedProject'))
   return [
-    `Imported ${n} request${n === 1 ? '' : 's'} into ${where}${o.skipped.length ? `; ${o.skipped.length} skipped` : ''}.`,
-    o.vars.length ? `Added to ${environment ?? 'the environment'}: ${o.vars.join(', ')}.` : '',
-    o.leftOut.length
-      ? `Left out, as they carried credentials: ${o.leftOut.join(', ')}. Put them back as saved keys, \${abele_key:name}.`
+    o.skipped.length
+      ? words('screens.request.importedSkipped', { count, where, skipped: o.skipped.length })
+      : words('screens.request.imported', { count, where }),
+    o.vars.length
+      ? words('screens.request.importedVars', {
+          environment: environment ?? words('screens.request.importedEnvironment'),
+          names: o.vars.join(', '),
+        })
       : '',
-    ...(o.warnings ?? []),
+    o.leftOut.length
+      ? words('screens.request.importedLeftOut', {
+          names: o.leftOut.map(own).join(', '),
+          example: '${abele_key:name}',
+        })
+      : '',
+    ...(o.warnings ?? []).map(own),
   ]
     .filter(Boolean)
     .join(' ')

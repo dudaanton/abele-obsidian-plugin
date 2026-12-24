@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 // The saved requests in Obsidian: a view of their own in the left sidebar, as Bookmarks, and each
 // request a tab of the main area, its answer beside it. Both read one model per project; neither
 // keeps a request in the saved layout, only where it is: the node, the project and the file.
@@ -164,7 +165,7 @@ const Sidebar = defineComponent({
         : m?.state.error && !offline
           ? /unsupported_method/.test(m.state.error)
             ? t('screens.request.oldNode')
-            : m.state.error
+            : nodeFailure(m.state.error, m.state.error)
           : undefined
       const collections: HttpCollection[] = (m?.state.collections ?? []).map((col) => ({
         name: col.name || 'Requests',
@@ -472,7 +473,8 @@ export class RequestTab extends ItemView {
             const model = service.model(s)
             const entry = model.entry(s.id)
             const doc = entry.doc
-            if (!doc) return h(EmptyState, { text: entry.error ?? t('screens.request.reading') })
+            if (!doc)
+              return h(EmptyState, { text: nodeFailure(entry.error, t('screens.request.reading')) })
             const recording = service.recording(s, originOf(addressOf(doc, model.vars(doc)))).value
             const binding = DebuggerService.instance.active.value
             if (binding) void binding.revision.value
@@ -495,7 +497,7 @@ export class RequestTab extends ItemView {
                 ...viewRequest(s.id, doc, checks),
                 ...(model.files?.get(s.id) ? { origin: model.files.get(s.id)!.origin } : {}),
               },
-              saveError: entry.error,
+              saveError: entry.error && nodeFailure(entry.error, entry.error),
               unsaved: entry.unsaved,
               onTakeTheirs: (): void => void model.takeTheirs(s.id).then(header).catch(say),
               onKeepMine: (): void => void model.keepMine(s.id).catch(say),
@@ -511,7 +513,7 @@ export class RequestTab extends ItemView {
                 if (file && model.files?.port instanceof NodeRequestFiles)
                   void model.files.port.open(file.origin.file, file.origin.line).catch(say)
               },
-              environment: model.state.environment ?? 'no environment',
+              environment: model.state.environment ?? t('screens.said.noEnvironment'),
               collection: collectionOf(s.id),
               vars: shownVars(model, doc),
               outcome,
@@ -668,7 +670,7 @@ export async function importFromClipboard() {
         ids: outcome.made.filter((id) => id.startsWith(`${main}/`)),
         at: Date.now(),
       }
-    new Notice(importWords(outcome, model.state.environment), 10000)
+    new Notice(importWords(outcome, model.state.environment, t), 10000)
   } catch (e) {
     say(e, t('screens.request.nothingImported'))
   } finally {

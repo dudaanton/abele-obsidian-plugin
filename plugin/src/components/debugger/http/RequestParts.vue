@@ -92,8 +92,9 @@
               :text="request.scripts[when]!"
               :note="WHEN[when]"
               :label="
-                scriptProblems[when] ??
-                t('streamC.3d5ce0e92464fbb0', { v1: String(request.scripts[when]) })
+                scriptProblems[when]
+                  ? saidWords(scriptProblems[when]!)
+                  : t('streamC.3d5ce0e92464fbb0', { v1: String(request.scripts[when]) })
               "
               @click="emit('open-script', request.scripts[when]!)"
             >
@@ -144,6 +145,7 @@
 // out of sight; what is folded is remembered for the tab.
 import { computed, reactive, watch } from 'vue'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import GithubCode from '../../github/GithubCode.vue'
 import CodeField from '../../obsidian/CodeField.vue'
 import FoldHeading from '../../obsidian/FoldHeading.vue'
