@@ -39,6 +39,11 @@ import { SESSION_WINDOW, catchUp, openWindow, readOlder, windowAt } from './sess
 import { StableMessages } from './stableMessages'
 import { flushControl, flushMessage } from './nodeOutbox'
 import { nodeAdvertisesMethod } from './advertisedMethods'
+import {
+  NodeChatArtifacts,
+  NORMALIZED_ARTIFACT_EVENTS,
+  readNodeArtifact,
+} from './NodeChatArtifacts'
 import { NodeChatHistory, type NodeHistoryAction, type NodeChatPreview } from './NodeChatHistory'
 import { restoredTranscript } from './restoredTranscript'
 import { activeNodeLetters } from './nodeChatLetters'
@@ -53,23 +58,6 @@ import {
   type ChatBinding,
 } from './expectedTarget'
 
-const NORMALIZED_ARTIFACT_EVENTS = new Set([
-  'claude.message.final',
-  'claude.tool.call',
-  'claude.tool.result',
-  'claude.thinking',
-  'claude.block.delta',
-  'pi.message.start',
-  'pi.message.delta',
-  'pi.message.final',
-  'pi.tool.call',
-  'pi.tool.update',
-  'pi.tool.result',
-])
-/** Immutable bytes that cannot be projected; transport/storage failures are retryable. */
-class UnusableArtifactError extends UiError {}
-/** Tool outputs kept on the device across all chats; the oldest leave first. */
-const ARTIFACT_CACHE = 256
 class OfflineTurnError extends UiError {}
 /** The longest an event waits to be shown while others keep arriving. */
 const REFRESH_MS = 50
@@ -118,7 +106,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
   readonly history: NodeChatHistory
   readonly historyBusy = ref(false)
   private historyDirty = true
-  private readonly inheritedPrefixes = new Map<string, Promise<JournalEvent[]>>()
   private readonly restoredPrefixComplete = ref(false)
   get hasRestoredHistory(): boolean {
     return this.restoredPrefixComplete.value
@@ -216,9 +203,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
   private refreshing?: Promise<void>
   private deliveryError = ''
   private dirty = false
-  private readonly unusableArtifacts = new Set<string>()
-  /** Outputs of the open transcript: the device cache is shared and may drop any of them. */
-  private outputs: Record<string, Record<string, unknown>> = {}
+  private readonly artifacts: NodeChatArtifacts
   private readonly interruptingRuns = new Set<string>()
   /** Local Stop evidence belongs to one turn; long-lived processes reuse their run id. */
   private readonly ownerStoppedTurnStarts = new Set<number>()
@@ -232,6 +217,12 @@ export class NodeChatPresenter implements ChatPresentationSession {
     readonly connection: NodeConnection
   ) {
     this.reference = NodeReferenceSchema.parse(reference)
+    this.artifacts = new NodeChatArtifacts({
+      client: () => connection.client,
+      nodeId: this.reference.nodeId,
+      shown: () => [...this.visibleEvents.values(), ...this.older.value],
+      report: (error) => this.report(error),
+    })
     this.control = new NodeSessionControl(() => connection.client, reference.sessionId, {
       rememberEffort: (effort) =>
         rememberNodeAgentEffort(reference.nodeId, this.provider.value, effort),
@@ -453,11 +444,11 @@ export class NodeChatPresenter implements ChatPresentationSession {
           }
         }
         const active = await restoredTranscript(visible, (source, before) =>
-          this.readPrefix(source, before)
+          this.artifacts.readPrefix(source, before)
         )
         this.restoredPrefixComplete.value = visible.some((event) => event.type === 'chat.restored')
-        const hydrated = await this.hydrateTranscript(active, artifactData)
-        this.outputs = artifactData
+        const hydrated = await this.artifacts.hydrate(active, artifactData)
+        this.artifacts.keep(artifactData)
         if (this.destroyed) return
         this.firstKept.value = visible[0]?.seq ?? firstKept
         const projection = reduceTranscript(hydrated, this.ownerStoppedTurnStarts)
@@ -605,108 +596,14 @@ export class NodeChatPresenter implements ChatPresentationSession {
       .filter((event) => event.seq <= head)
       .sort((a, b) => a.seq - b.seq)
     if (held.length === head) return this.projection.value
-    const events = await this.readPrefix(this.reference.sessionId, head, false, signal)
+    const events = await this.artifacts.readPrefix(this.reference.sessionId, head, false, signal)
     const active = await restoredTranscript(events, (source, before) =>
-      this.readPrefix(source, before, false, signal)
+      this.artifacts.readPrefix(source, before, false, signal)
     )
     return reduceTranscript(
-      await this.hydrateTranscript(active, {}, signal),
+      await this.artifacts.hydrate(active, {}, signal),
       this.ownerStoppedTurnStarts
     )
-  }
-
-  private async hydrateTranscript(
-    active: readonly JournalEvent[],
-    artifactData: Record<string, Record<string, unknown>>,
-    signal?: AbortSignal
-  ): Promise<JournalEvent[]> {
-    const client = this.connection.client
-    const hydrated: JournalEvent[] = []
-    for (const event of active) {
-      signal?.throwIfAborted()
-      const data = event.data as Record<string, unknown>
-      const id = data?.artifact_id
-      // A record the node mapped is shown through its updates: nothing to read back.
-      if (
-        typeof id === 'string' &&
-        data.mapped !== true &&
-        NORMALIZED_ARTIFACT_EVENTS.has(event.type)
-      ) {
-        if (!artifactData[id] && this.outputs[id]) artifactData[id] = this.outputs[id]
-        if (!artifactData[id]) {
-          const cached = await readStore(client.store, (state) => state.artifactData?.[id])
-          if (cached) artifactData[id] = { ...cached }
-        }
-        if (!artifactData[id] && client.connected && !this.unusableArtifacts.has(id)) {
-          try {
-            artifactData[id] = await this.cacheArtifact(
-              id,
-              await this.readArtifact(id, event.stream_id)
-            )
-          } catch (error) {
-            if (error instanceof UnusableArtifactError) this.unusableArtifacts.add(id)
-            this.report(error)
-          }
-        }
-        if (artifactData[id]) {
-          hydrated.push({
-            ...event,
-            data: {
-              ...artifactData[id],
-              run_id: data.run_id,
-              ...(data.late ? { late: true } : {}),
-            },
-          })
-          continue
-        }
-      }
-      hydrated.push(event)
-    }
-    return hydrated
-  }
-
-  private readPrefix(
-    session: string,
-    before: number,
-    cache = true,
-    signal?: AbortSignal
-  ): Promise<JournalEvent[]> {
-    const key = `${session}:${before}`
-    const cached = cache ? this.inheritedPrefixes.get(key) : undefined
-    if (cached) return cached
-    const pending = (async () => {
-      const events: JournalEvent[] = []
-      while (events.length < before) {
-        signal?.throwIfAborted()
-        const raw = await this.connection.client.request('stream.read', {
-          stream_id: session,
-          after_seq: events.length,
-          limit: Math.min(256, before - events.length),
-        })
-        const page = Array.isArray(raw)
-          ? raw.map((event) => responseSchema(NodeEventSchema).parse(event))
-          : []
-        const after = events.length
-        if (
-          !page.length ||
-          page.length > before - after ||
-          page.some(
-            (event, index) =>
-              event.seq !== after + index + 1 ||
-              event.stream_id !== session ||
-              event.node_id !== this.reference.nodeId
-          )
-        )
-          throw new Error(t('streamB.nodeHistoryCannotRead'))
-        events.push(...page)
-      }
-      return events
-    })().catch((error: unknown) => {
-      if (cache) this.inheritedPrefixes.delete(key)
-      throw error
-    })
-    if (cache) this.inheritedPrefixes.set(key, pending)
-    return pending
   }
 
   /** Persist on the node so its catalog and every device see the same title. */
@@ -946,7 +843,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
                     return block.update.text ?? ''
                   if (event.type === 'content.delta')
                     return block.artifact_id
-                      ? this.readArtifact(block.artifact_id, sessionId)
+                      ? readNodeArtifact(client, block.artifact_id, sessionId)
                       : (block.text ?? '')
                   throw new Error(t('chat.letterNode.empty'))
                 })
@@ -1499,7 +1396,11 @@ export class NodeChatPresenter implements ChatPresentationSession {
 
   async artifact(artifactId: string): Promise<string> {
     this.error.value = ''
-    const text = await this.readArtifact(artifactId)
+    const text = await readNodeArtifact(
+      this.connection.client,
+      artifactId,
+      this.reference.sessionId
+    )
     const normalized = await this.connection.client.store.transaction((raw) =>
       (raw.events[this.reference.sessionId] ?? []).some(
         (event) =>
@@ -1508,95 +1409,13 @@ export class NodeChatPresenter implements ChatPresentationSession {
       )
     )
     if (normalized) {
-      await this.cacheArtifact(artifactId, text)
-      this.unusableArtifacts.delete(artifactId)
+      await this.artifacts.cache(artifactId, text)
+      this.artifacts.retry(artifactId)
       // Do not await our own in-flight refresh when a manual read overlaps it.
       if (this.refreshing) this.dirty = true
       else await this.refresh()
     }
     return text
-  }
-
-  private async cacheArtifact(id: string, text: string): Promise<Record<string, unknown>> {
-    let payload: unknown
-    try {
-      payload = JSON.parse(text)
-    } catch {
-      throw new UnusableArtifactError(uiMessage('streamB.invalidNormalizedArtifactJson.e7d91a'))
-    }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload))
-      throw new UnusableArtifactError(uiMessage('streamB.invalidNormalizedArtifact.035180'))
-    const data = payload as Record<string, unknown>
-    await this.connection.client.store.transaction((raw) => {
-      const cache = ((raw as NodeClientState).artifactData ??= {})
-      delete cache[id]
-      cache[id] = data
-      // The node keeps the originals. What this chat shows stays, or it would be read again.
-      const shown = new Set(
-        [...this.visibleEvents.values(), ...this.older.value].map(
-          (event) => (event.data as Record<string, unknown> | undefined)?.artifact_id
-        )
-      )
-      let excess = Object.keys(cache).length - ARTIFACT_CACHE
-      for (const old of Object.keys(cache)) {
-        if (excess <= 0) break
-        if (old === id || shown.has(old)) continue
-        delete cache[old]
-        --excess
-      }
-    })
-    return data
-  }
-
-  private async readArtifact(
-    artifactId: string,
-    sessionId = this.reference.sessionId
-  ): Promise<string> {
-    const parts: Uint8Array[] = []
-    let offset = 0
-    while (true) {
-      const result = (await this.connection.client.request('artifact.read', {
-        session_id: sessionId,
-        artifact_id: artifactId,
-        offset,
-        length: 128 * 1024,
-      })) as { offset: number; total: number; base64: string }
-      if (
-        !result ||
-        result.offset !== offset ||
-        !Number.isSafeInteger(result.total) ||
-        result.total < offset ||
-        result.total > 1024 * 1024 ||
-        typeof result.base64 !== 'string'
-      )
-        throw new UnusableArtifactError(uiMessage('streamB.invalidNodeArtifact.2e5eda'))
-      let bytes: Uint8Array
-      try {
-        bytes = Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0))
-      } catch {
-        throw new UnusableArtifactError(uiMessage('streamB.invalidArtifactEncoding.f399e3'))
-      }
-      if (
-        bytes.length > 128 * 1024 ||
-        offset + bytes.length > result.total ||
-        (!bytes.length && offset < result.total)
-      )
-        throw new UnusableArtifactError(uiMessage('streamB.incompleteNodeArtifact.895d5f'))
-      parts.push(bytes)
-      offset += bytes.length
-      if (offset >= result.total) break
-    }
-    const all = new Uint8Array(offset)
-    let start = 0
-    for (const part of parts) {
-      all.set(part, start)
-      start += part.length
-    }
-    try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(all)
-    } catch {
-      throw new UnusableArtifactError(uiMessage('streamB.invalidArtifactEncoding.f399e3'))
-    }
   }
 
   private report(error: unknown): void {
@@ -1616,7 +1435,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
     this.stopWatch()
     this.stopDraftWatch()
     this.visibleEvents.clear()
-    this.inheritedPrefixes.clear()
-    this.outputs = {}
+    this.artifacts.clear()
   }
 }

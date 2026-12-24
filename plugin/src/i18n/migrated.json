@@ -591,6 +591,7 @@
     "github/tree/folder.ts",
     "github/tree/repoTree.ts",
     "github/users.ts",
+    "node/NodeChatArtifacts.ts",
     "node/NodeChatPresenter.ts",
     "node/NodePairingDialogHost.ts",
     "node/NodePathController.ts",
