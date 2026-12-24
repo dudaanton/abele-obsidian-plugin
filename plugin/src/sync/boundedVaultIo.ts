@@ -1,5 +1,4 @@
-import { nativeChunkPort } from './vaultPathLinks'
-import { guardedVaultAdapter, ensureVaultDirectory } from './vaultPathLinks'
+import { ensureVaultDirectory, guardedVaultAdapter, nativeChunkPort } from './vaultPathLinks'
 import type { DataAdapter, Stat } from 'obsidian'
 import {
   EngineError,
@@ -17,7 +16,7 @@ import {
   PHONE_FALLBACK_BYTES,
 } from './mobileWholeRead'
 import { openBoundedFile, stampOf, type BoundedFileHost } from './boundedFileSource'
-import { WriteReceipts, type WriteReceipt } from './writeReceipts'
+import { hexDigest, sameDigest, WriteReceipts, type WriteReceipt } from './writeReceipts'
 import { MobileFileAccess } from './mobileFileAccess'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { adapterInstallationEpoch } from './installationEpoch'
@@ -86,9 +85,7 @@ export class BoundedVaultIo {
       receipt.stamp.size !== expected.size
     )
       return false
-    const sha = Array.from(receipt.hash.clone().digest(), (b) =>
-      b.toString(16).padStart(2, '0')
-    ).join('')
+    const sha = hexDigest(receipt.hash)
     if (sha !== expected.sha) return false
     const current = await this.stat(path)
     return (
@@ -107,15 +104,11 @@ export class BoundedVaultIo {
     this.assertOwned()
     if (existingOnly) {
       const current = this.proofs.installations.get(path) ?? this.proofs.receipts.get(path)
-      const expectedHash = hash.clone().digest()
       if (
         !current?.installation ||
         !this.proofs.receiptStillBinds(current, path, current.stamp) ||
         current.stamp.size !== size ||
-        !current.hash
-          .clone()
-          .digest()
-          .every((byte, index) => byte === expectedHash[index])
+        !sameDigest(current.hash, hash)
       ) {
         this.proofs.receipts.delete(path)
         this.proofs.installations.delete(path)
@@ -167,11 +160,7 @@ export class BoundedVaultIo {
       const compound =
         steps.some((step) => step === 'appendBinary') && written?.size === bytes.length
       const actual = compound ? written.hash : hash
-      const digest = hash.clone().digest()
-      const installed = actual
-        .clone()
-        .digest()
-        .every((byte, index) => byte === digest[index])
+      const installed = sameDigest(actual, hash)
       const receipt = this.proofs.installationReceipt(
         actual,
         stamp,
@@ -320,9 +309,7 @@ export class BoundedVaultIo {
     if (this.proofs.receiptStillBinds(receipt, path, stat)) {
       const identity = {
         size: stat.size,
-        sha: Array.from(receipt.hash.clone().digest(), (byte) =>
-          byte.toString(16).padStart(2, '0')
-        ).join(''),
+        sha: hexDigest(receipt.hash),
       }
       if (
         acknowledged?.(identity) &&
@@ -384,7 +371,7 @@ export class BoundedVaultIo {
         return {
           ...before,
           size,
-          sha: Array.from(hash.digest(), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+          sha: hexDigest(hash),
         }
       } finally {
         await handle.close()
@@ -400,9 +387,7 @@ export class BoundedVaultIo {
       )
         return {
           ...stampOf(stat),
-          sha: Array.from(receipt.hash.clone().digest(), (byte) =>
-            byte.toString(16).padStart(2, '0')
-          ).join(''),
+          sha: hexDigest(receipt.hash),
         }
       this.proofs.receipts.delete(path)
       if (this.metadataReceipts && stat.size > PHONE_FALLBACK_BYTES)
@@ -500,11 +485,7 @@ export class BoundedVaultIo {
           throw new EngineError('conflict', 'Created staging file changed')
         const proof = mutation.proof()
         const actual = mutation.written()?.hash ?? hash
-        const digest = hash.clone().digest()
-        const matches = actual
-          .clone()
-          .digest()
-          .every((byte, index) => byte === digest[index])
+        const matches = sameDigest(actual, hash)
         if (proof) {
           const receipt = this.proofs.installationReceipt(
             actual,
@@ -615,14 +596,8 @@ export class BoundedVaultIo {
         const written = mutation.written()
         if (proof && (!written || written.size === stamp.size)) {
           const actual = written?.hash ?? intended
-          const digest = intended.clone().digest()
           const installed =
-            !!receipt.installation &&
-            mutation.owned() &&
-            actual
-              .clone()
-              .digest()
-              .every((byte, index) => byte === digest[index])
+            !!receipt.installation && mutation.owned() && sameDigest(actual, intended)
           this.proofs.receipts.set(
             path,
             this.proofs.installationReceipt(

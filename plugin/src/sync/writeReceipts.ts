@@ -21,6 +21,18 @@ export interface WriteReceipt {
   binding?: { revision: () => number; epoch: number }
   installation?: { revision: () => number; epoch: number }
 }
+/** Both hashes stay open for more bytes. */
+export function sameDigest(a: WriteReceipt['hash'], b: WriteReceipt['hash']): boolean {
+  const expected = b.clone().digest()
+  return a
+    .clone()
+    .digest()
+    .every((byte, index) => byte === expected[index])
+}
+/** The hash stays open for more bytes. */
+export function hexDigest(hash: WriteReceipt['hash']): string {
+  return Array.from(hash.clone().digest(), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 // Process-local acknowledgements only; changed content stamps require ordinary reads.
 const writeReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
 const installedReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
@@ -50,16 +62,12 @@ export class WriteReceipts {
     this.installations.clear()
   }
   invalidateInstallations(path = ''): void {
-    for (const [key, receipt] of this.receipts)
-      if (!path || key === path || key.startsWith(path + '/')) {
-        receipt.installation = undefined
-        receipt.binding = undefined
-      }
-    for (const [key, receipt] of this.installations)
-      if (!path || key === path || key.startsWith(path + '/')) {
-        receipt.installation = undefined
-        receipt.binding = undefined
-      }
+    for (const receipts of [this.receipts, this.installations])
+      for (const [key, receipt] of receipts)
+        if (!path || key === path || key.startsWith(path + '/')) {
+          receipt.installation = undefined
+          receipt.binding = undefined
+        }
   }
   installationReceipt(
     hash: WriteReceipt['hash'],
