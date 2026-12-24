@@ -13,7 +13,6 @@ import type { FakeStep, Prompt } from '@abele/node-client'
 import {
   type SessionCommand,
   PromptSchema,
-  NodeEventSchema,
   SessionSchema,
   TargetChangedRefusalSchema,
   validateParams,
@@ -28,14 +27,14 @@ import type { NodeConnection } from './NodeService'
 import { type NodeClientState, readStore } from './NodeClientStore'
 import { nodeQueueView } from './presentation'
 import { cancelOwnerManagerRun, promptAnswerStates, type PromptAnswerState } from './promptAnswers'
-import { FrameCodec, type JournalEvent } from '@abele/channel-protocol'
+import { FrameCodec } from '@abele/channel-protocol'
 import { NodeFilesModel, nodeResourceTarget, type CodeLineRange } from './NodeFilesModel'
 
 import type { PathTarget } from './NodePathModel'
 import { wirePathTarget } from './nodePathChat'
 import { nodeProviders, nodeDebuggerSupported } from './providers'
 import { NodeSessionControl } from './NodeSessionControl'
-import { SESSION_WINDOW, catchUp, openWindow, readOlder, windowAt } from './sessionWindow'
+import { readOlder } from './sessionWindow'
 import { StableMessages } from './stableMessages'
 import { flushControl, flushMessage } from './nodeOutbox'
 import { nodeAdvertisesMethod } from './advertisedMethods'
@@ -44,6 +43,7 @@ import {
   NORMALIZED_ARTIFACT_EVENTS,
   readNodeArtifact,
 } from './NodeChatArtifacts'
+import { NodeChatWindow } from './NodeChatWindow'
 import { NodeChatHistory, type NodeHistoryAction, type NodeChatPreview } from './NodeChatHistory'
 import { restoredTranscript } from './restoredTranscript'
 import { deliverChatLetter } from './nodeChatLetterDelivery'
@@ -118,15 +118,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
   /** The title the node has now: a rename on any device shows here. */
   readonly label = computed(() => this.projection.value.session?.title || this.reference.title)
   readonly provider = computed(() => this.projection.value.session?.provider ?? '')
-  /** The session as the node describes it: its record, when its first events are not held here. */
-  private readonly sessionRecord =
-    shallowRef<NonNullable<ReturnType<typeof reduceTranscript>['session']>>()
-  /** Earlier events read from the node page by page as the person scrolls back; never stored. */
-  private readonly older = shallowRef<JournalEvent[]>([])
-  /** Recent complete turns stay visible while the durable device window advances. */
-  private readonly visibleEvents = new Map<number, JournalEvent>()
-  private visibleHead = 0
-  private subscribedOnce = false
+  private readonly window: NodeChatWindow
+  private readonly visibleEvents: NodeChatWindow['events']
+  private readonly older: NodeChatWindow['older']
   /** The first event this device keeps for the session; earlier ones are on the node. */
   private readonly firstKept = ref(1)
   readonly olderState = ref<'idle' | 'loading' | 'failed'>('idle')
@@ -217,6 +211,14 @@ export class NodeChatPresenter implements ChatPresentationSession {
     readonly connection: NodeConnection
   ) {
     this.reference = NodeReferenceSchema.parse(reference)
+    this.window = new NodeChatWindow({
+      client: () => connection.client,
+      nodeId: this.reference.nodeId,
+      sessionId: this.reference.sessionId,
+      report: (error) => this.report(error),
+    })
+    this.visibleEvents = this.window.events
+    this.older = this.window.older
     this.artifacts = new NodeChatArtifacts({
       client: () => connection.client,
       nodeId: this.reference.nodeId,
@@ -273,7 +275,8 @@ export class NodeChatPresenter implements ChatPresentationSession {
         if (state === 'connected' && this.descriptionRequested)
           void this.describe().catch((e: unknown) => this.report(e))
         if (state === 'connected')
-          void this.subscribe()
+          void this.window
+            .subscribe()
             .then(() => this.refresh())
             .then(() => Promise.all([this.readLive(), this.readCommands()]))
             .catch((e: unknown) => this.report(e))
@@ -298,7 +301,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
     try {
       await this.connection.connect()
       if (this.destroyed) return
-      await this.subscribe()
+      await this.window.subscribe()
       await this.refresh()
       await this.describe()
       await this.readLive()
@@ -391,58 +394,10 @@ export class NodeChatPresenter implements ChatPresentationSession {
           }
         }
         this.answers.value = answers
-        const latest = this.visibleHead
+        const latest = this.window.head
         const first = firstKept
-        // A burst can overtake a device window between draws. Read the missing interval
-        // before joining it, so a partial tool call cannot swallow an intervening turn.
-        if (latest && first > latest + 1) {
-          if (!client.connected)
-            throw new UiError(uiMessage('streamB.couldNotReadEarlierMessages.5f0162'))
-          let after = latest
-          while (after < first - 1) {
-            const limit = Math.min(256, first - after - 1)
-            const raw = await client.request('stream.read', {
-              stream_id: this.reference.sessionId,
-              after_seq: after,
-              limit,
-            })
-            const page = Array.isArray(raw)
-              ? raw.map((e) => responseSchema(NodeEventSchema).parse(e))
-              : []
-            if (
-              !page.length ||
-              page.length > limit ||
-              page.some(
-                (e, i) =>
-                  e.seq !== after + i + 1 ||
-                  e.stream_id !== this.reference.sessionId ||
-                  e.node_id !== this.reference.nodeId
-              )
-            )
-              throw new UiError(uiMessage('streamB.couldNotReadEarlierMessages.5f0162'))
-            for (const event of page) this.visibleEvents.set(event.seq, event)
-            after = page.at(-1).seq
-          }
-        }
-        for (const event of history) {
-          this.visibleEvents.set(event.seq, event)
-          this.visibleHead = Math.max(this.visibleHead, event.seq)
-        }
-        let visible = [...this.visibleEvents.values()].sort((a, b) => a.seq - b.seq)
-        // A view left open for days must not become a second, unbounded journal. Evict
-        // complete old turns as live work advances; explicit paging does not move the tail.
-        // Keep an unfinished turn intact, including its tool calls and streamed deltas.
-        if (this.visibleHead > latest && visible.length > SESSION_WINDOW * 3) {
-          const cutoff = visible.length - SESSION_WINDOW * 3
-          const boundary = visible.slice(0, cutoff).findLast((e) => e.type === 'turn.completed')
-          if (boundary) {
-            for (const event of visible) {
-              if (event.seq <= boundary.seq) this.visibleEvents.delete(event.seq)
-            }
-            this.older.value = this.older.value.filter((e) => e.seq > boundary.seq)
-            visible = visible.filter((e) => e.seq > boundary.seq)
-          }
-        }
+        if (latest && first > latest + 1) await this.window.fillGap(latest, first)
+        const visible = this.window.join(history, latest)
         const active = await restoredTranscript(visible, (source, before) =>
           this.artifacts.readPrefix(source, before)
         )
@@ -475,8 +430,8 @@ export class NodeChatPresenter implements ChatPresentationSession {
         const current = responseSchema(SessionSchema).safeParse(record?.data)
         projection.session = current.success
           ? current.data
-          : (this.sessionRecord.value ?? projection.session)
-        if (projection.session) this.sessionRecord.value = projection.session
+          : (this.window.record.value ?? projection.session)
+        if (projection.session) this.window.record.value = projection.session
         projection.children = this.stable.children(projection.children)
         this.projection.value = projection
         if (projection.session && this.reference.title !== projection.session.title) {
@@ -578,7 +533,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       if (action === 'branch') this.openSession?.(result.session_id)
       else {
         this.historyDirty = true
-        await this.subscribe()
+        await this.window.subscribe()
         await this.refresh()
         await this.readLive()
         if (action === 'rewind' && !this.draft.value.text)
@@ -591,7 +546,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
 
   /** A gallery reads older evidence without expanding or scrolling the chat's render window. */
   async imageGalleryProjection(signal?: AbortSignal): Promise<ReturnType<typeof reduceTranscript>> {
-    const head = this.visibleHead
+    const head = this.window.head
     const held = [...this.visibleEvents.values()]
       .filter((event) => event.seq <= head)
       .sort((a, b) => a.seq - b.seq)
@@ -959,47 +914,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
     } catch (error) {
       this.report(error)
     }
-  }
-
-  /**
-   * Subscribes at the session's end: a long journal is not replayed to this device (see
-   * `sessionWindow.ts`); its record is read on its own, as its first events may not be here.
-   */
-  private async subscribe(): Promise<void> {
-    const client = this.connection.client
-    const id = this.reference.sessionId
-    const opening = !this.subscribedOnce
-    const adoptWindow = (window: Awaited<ReturnType<typeof openWindow>>) => {
-      // A new view may first show a stale device cache. The initial jump still opens at
-      // the tail; it must not turn that old cache into a request for the entire journal.
-      // Later reconnects preserve what the person has already been reading in this view.
-      if (!opening || !window?.jumped) return
-      this.visibleEvents.clear()
-      this.visibleHead = 0
-      this.older.value = []
-    }
-    let window = await openWindow(client, id)
-    adoptWindow(window)
-    // The window comes in pages, kept at once; the subscription then starts near the head.
-    if (window) await catchUp(client, id, window.head).catch((e: unknown) => this.report(e))
-    const answer = (await client.subscribe(id)) as { head_seq?: unknown } | undefined
-    // A node without stream.head says where the journal ends in the subscription's answer: a
-    // device far behind starts again at the window, before much of the journal has come.
-    if (!window && Number.isSafeInteger(answer?.head_seq)) {
-      window = await windowAt(client, id, answer.head_seq as number)
-      adoptWindow(window)
-      if (window.jumped) {
-        await catchUp(client, id, window.head).catch((e: unknown) => this.report(e))
-        await client.subscribe(id)
-      }
-    }
-    this.subscribedOnce = true
-    if (window && window.from > 1 && !this.sessionRecord.value)
-      try {
-        this.sessionRecord.value = await client.getSession(id)
-      } catch (error) {
-        console.debug('[Abele node] session record unavailable', error)
-      }
   }
 
   /** The page before what is shown, from the node; kept while the chat is open. */

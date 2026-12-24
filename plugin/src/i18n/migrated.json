@@ -593,6 +593,7 @@
     "github/users.ts",
     "node/NodeChatArtifacts.ts",
     "node/NodeChatPresenter.ts",
+    "node/NodeChatWindow.ts",
     "node/nodeChatLetterDelivery.ts",
     "node/NodePairingDialogHost.ts",
     "node/NodePathController.ts",
