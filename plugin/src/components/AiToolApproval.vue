@@ -111,106 +111,20 @@
         </ul>
       </div>
     </template>
-    <template v-else-if="nodePrompt && !obsidianCall">
-      <div v-if="backgroundWake" class="mod-muted">
-        {{ t('chat.backgroundTasks') }} · {{ backgroundWake }}
-      </div>
-      <div v-if="location && !justification" class="abele-tool-approval__path">
-        {{ managerApproval ? visibleText(location) : location }}
-      </div>
-      <Diff
-        v-for="(diff, index) in diffs ?? []"
-        :key="index"
-        :text-left="diff.old"
-        :text-right="diff.new"
-        :path="diff.path"
-      />
-      <div v-if="managerApproval" data-manager-approval>
-        <code v-if="integrationLine" data-manager-command
-          >{{ integrationLine.source }}
-          <span class="abele-integration-head">{{ integrationLine.sourceHead }}</span> →
-          {{ integrationLine.target }}
-          <span class="abele-integration-head">{{ integrationLine.targetHead }}</span></code
-        >
-        <code v-else data-manager-command>{{
-          managerApproval.argv ? commandLine(managerApproval.argv) : managerApproval.command
-        }}</code>
-        <MetaLine
-          v-if="integrationLine?.rebase"
-          :facts="[
-            {
-              key: 'rebase',
-              value: t('streamB.rebaseOnto.c43878', { v0: integrationLine.target }),
-            },
-          ]"
-        />
-        <p v-if="managerApproval.reason">{{ managerApproval.reason }}</p>
-        <div v-if="managerApproval.folder" class="abele-tool-approval__folder" data-command-folder>
-          <Icon icon="folder" size="xs" :interactive="false" />
-          <span class="abele-command-folder" :title="managerApproval.folder">{{
-            folderLabel || commandFolder(managerApproval.folder)
-          }}</span>
-        </div>
-        <MetaLine
-          v-if="nodePrompt?.input?.method === 'git.v1.integrate' && !nodePrompt.input.context_id"
-          :facts="[{ key: '0', value: t('node.manager.integrationLegacyApproval') }]"
-          data-integration-compatibility
-        />
-        <Disclosure
-          v-model="originalOpen"
-          :label="t('streamB.originalAction.67ccdf')"
-          data-manager-evidence
-        >
-          <pre class="abele-tool-approval__code"><code>{{ managerApproval.evidence }}</code></pre>
-        </Disclosure>
-      </div>
-      <template v-else>
-        <code data-node-command>{{
-          nodeCommand === undefined ? toolSummary(message) : visibleText(nodeCommand)
-        }}</code>
-        <pre
-          v-if="typeof nodePrompt.input?.content === 'string'"
-          class="abele-tool-approval__code"
-        ><code>{{ nodePrompt.input.content }}</code></pre>
-        <Disclosure v-model="originalOpen" :label="t('streamB.originalAction.67ccdf')">
-          <pre
-            class="abele-tool-approval__code"
-          ><code>{{ visibleJson(nodePrompt.input, 2) }}</code></pre>
-        </Disclosure>
-      </template>
-      <Dropdown
-        v-if="nodePrompt.kind === 'select'"
-        v-model="nodeValue"
-        :disabled="disabled || !!answerState"
-        :aria-label="t('streamB.questionAnswer.e9700c')"
-        :options="[
-          { value: '', display: t('streamB.chooseAnAnswer.8cf0e3') },
-          ...(nodePrompt.options ?? []).map((value) => ({ value, display: value })),
-        ]"
-      />
-      <Input
-        v-if="nodePrompt.kind === 'input'"
-        v-model="nodeValue"
-        as-text-area
-        :disabled="disabled || !!answerState"
-        :aria-label="t('streamB.questionAnswer.e9700c')"
-      />
-      <div v-if="answerState && nodePrompt.state === 'pending'" role="status">
-        {{
-          t('streamBMeta.7c3c58a4a0', {
-            p0:
-              answerState.choice === 'allow' ? t('streamB.allow.e213c1') : t('streamB.deny.05a2d7'),
-          })
-        }}
-        <template v-if="answerState.value !== undefined"> · {{ answerState.value }}</template>
-        <template v-if="answerState.state === 'pending'">{{
-          t('streamB.waitingForConfirmation.bc8582')
-        }}</template>
-        <template v-if="answerState.error"
-          >{{ t('streamB.notAccepted.0f11a8') }} {{ answerState.error }}</template
-        >
-      </div>
-    </template>
+    <NodePromptBody
+      v-else-if="nodePrompt && !obsidianCall"
+      v-model:answer="nodeValue"
+      v-model:original-open="originalOpen"
+      :message="message"
+      :node-prompt="nodePrompt"
+      :manager-approval="managerApproval"
+      :justified="!!justification"
+      :disabled="disabled"
+      :location="location"
+      :folder-label="folderLabel"
+      :answer-state="answerState"
+      :diffs="diffs"
+    />
     <template v-else-if="obsidianCall && message.toolName !== 'create' && message.toolDiff">
       <div class="abele-tool-approval__path">{{ params.path }}</div>
       <Diff
@@ -560,9 +474,7 @@
 
 <script setup lang="ts">
 import { ScriptService } from '@/scripting/ScriptService'
-import { commandLine, commandFolder } from '@/node/commandPresentation'
 import {
-  describeIntegration,
   describeManagerApproval,
   promptString,
   visibleJson,
@@ -574,6 +486,7 @@ import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { openMessagingChats } from '@/ai/chatMessaging'
 import SyntaxText from './SyntaxText.vue'
+import NodePromptBody from './toolApproval/NodePromptBody.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import {
   secretNames,
@@ -588,7 +501,6 @@ import {
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Input from './obsidian/Input.vue'
-import Dropdown from './obsidian/Dropdown.vue'
 import Diff from './Diff.vue'
 import ChatToolFiles from './chat/ChatToolFiles.vue'
 import RequestCard from './obsidian/RequestCard.vue'
@@ -725,7 +637,6 @@ watch(
   { immediate: true }
 )
 const justificationOpen = ref(false)
-const integrationLine = computed(() => describeIntegration(props.nodePrompt))
 const justification = computed(() => {
   if (
     !managerApproval.value &&
@@ -734,20 +645,6 @@ const justification = computed(() => {
     return ''
   const text = params.value.justification
   return typeof text === 'string' ? displayCommandJustification(text) : ''
-})
-const backgroundWake = computed(() => {
-  if (!managerApproval.value && props.message.toolName !== 'node_command_run') return ''
-  const policy = props.message.toolParams?.background as
-    | {
-        wake?: string
-        contains?: string
-        stream?: string
-      }
-    | undefined
-  if (!policy) return ''
-  return policy.wake === 'output'
-    ? [t('chat.backgroundWake'), policy.stream, policy.contains].filter(Boolean).join(' · ')
-    : t('chat.backgroundDone', { count: 1 })
 })
 const exactCommand = computed(() =>
   Array.isArray(params.value.argv)
