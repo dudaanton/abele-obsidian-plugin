@@ -781,6 +781,16 @@ export class RequestsModel {
         this.wait,
         options.signal
       )
+      // A long answer travels as its start; its script, checks and tab read it whole.
+      if (status.outcome.state === 'answered' && status.outcome.response.more) {
+        const response = status.outcome.response
+        try {
+          response.body = await wholeBody(this.rpc, this.projectId, started.send_id)
+        } catch (e) {
+          console.debug('[requests] Rest of the answer not read', e)
+          response.cut = true
+        }
+      }
       let outcome = outcomeOf(status.outcome, status.code_steps)
       if (status.outcome.state === 'answered') {
         const response = status.outcome.response

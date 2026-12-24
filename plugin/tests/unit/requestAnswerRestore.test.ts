@@ -288,3 +288,58 @@ it('shows the answer of a send whose script values could not be saved, and says 
   expect(model.state.sending).toEqual([])
   model.destroy()
 })
+
+/** An answer longer than what travels with a status: its start there, the rest in pages. */
+function longAnswer(node: ReturnType<typeof fakeNode>) {
+  const body = JSON.stringify({ rows: ['a'.repeat(200)], last: 'sample-end' })
+  const status = node.rpc.status.bind(node.rpc)
+  vi.spyOn(node.rpc, 'status').mockImplementation(async (...args) => {
+    const s = await status(...args)
+    if (s.outcome.state === 'answered')
+      Object.assign(s.outcome.response, { body: body.slice(0, 50), more: true })
+    return s
+  })
+  vi.spyOn(node.rpc, 'body').mockImplementation(async (_project, _send, from = 0) => ({
+    text: body.slice(from, from + 100),
+    bytes: body.length,
+    ...(from + 100 < body.length ? { next: from + 100 } : {}),
+  }))
+  return body
+}
+
+it('reads a long answer whole before its script, its checks and the tab see it', async () => {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  node.files.set(
+    id,
+    doc({ scripts: { after: 'Read answer' }, checks: ['body.last == "sample-end"'] })
+  )
+  const run = vi.fn(async () => undefined)
+  const model = new RequestsModel(node.rpc, 'sample-project', ports({ scripts: { run } }))
+  await model.load()
+  const body = longAnswer(node)
+  const outcome = await model.send(id, { interactive: true })
+  expect(outcome).toMatchObject({
+    response: { body, checks: [{ text: 'body.last == "sample-end"', passed: true }] },
+  })
+  expect(run).toHaveBeenCalledWith(
+    'Read answer',
+    expect.objectContaining({ response: expect.objectContaining({ body }) }),
+    true,
+    undefined
+  )
+  model.destroy()
+})
+
+it('still shows the start of a long answer whose rest cannot be read', async () => {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  await model.load()
+  const body = longAnswer(node)
+  vi.spyOn(node.rpc, 'body').mockRejectedValue(new Error('disconnected'))
+  await expect(model.send(id, { interactive: true })).resolves.toMatchObject({
+    response: { status: 201, body: body.slice(0, 50), cut: true },
+  })
+  model.destroy()
+})
