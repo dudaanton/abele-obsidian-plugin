@@ -1,5 +1,6 @@
 {
   "files": [
+    "components/settings/KeyAddressNotice.vue",
     "components/settings/SelectPropertiesSettings.vue",
     "components/properties/SelectPropertyModal.vue",
     "components/properties/SelectMark.vue",
