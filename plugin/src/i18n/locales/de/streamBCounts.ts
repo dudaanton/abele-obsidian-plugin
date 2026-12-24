@@ -140,7 +140,7 @@ export const streamBCounts = {
     other: '{count} Dateien geändert',
   },
   'streamBCount.missingComments': {
-    one: 'In der ursprünglichen Unterhaltung gibt es noch {count} Kommentar.',
-    other: 'In der ursprünglichen Unterhaltung gibt es noch {count} Kommentare.',
+    one: 'Im ursprünglichen Gespräch gibt es noch {count} Kommentar.',
+    other: 'Im ursprünglichen Gespräch gibt es noch {count} Kommentare.',
   },
 } as const

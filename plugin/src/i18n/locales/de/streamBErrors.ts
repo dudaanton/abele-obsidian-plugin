@@ -3,28 +3,29 @@ export const streamBErrors = {
     'Der Schlüssel für {name} wurde nicht gesendet: Ein Agent oder eine importierte Datei hat die Adresse {origin} eingetragen. Der Schlüssel wartet, bis Sie diese Adresse erlauben.',
   'streamBError.keyAddressRefused':
     'Der Schlüssel für {name} wurde nicht gesendet: Sie haben auf diesem Gerät die Erlaubnis für {origin} entfernt.',
-  'streamBError.speechAddress': 'Gib eine gültige URL für die Spracherkennung ein.',
-  'streamBError.speechModel': 'Gib den Namen eines Spracherkennungsmodells ein.',
-  'streamBError.speechTimeout': 'Der Server hat zu lange für die Antwort gebraucht.',
-  'streamBError.speechNetwork': 'Der Sprachserver ist nicht erreichbar. Prüfe URL und Verbindung.',
+  'streamBError.speechAddress': 'Geben Sie eine gültige URL für den Sprachserver ein.',
+  'streamBError.speechModel': 'Geben Sie den Namen eines Spracherkennungsmodells ein.',
+  'streamBError.speechTimeout': 'Der Sprachserver hat zu lange für die Antwort gebraucht.',
+  'streamBError.speechNetwork':
+    'Der Sprachserver ist nicht erreichbar. Prüfen Sie URL und Verbindung.',
   'streamBError.speechAuth':
-    'Der Sprachserver hat den Zugriff verweigert. Prüfe den gespeicherten Schlüssel.',
+    'Der Sprachserver hat den Zugriff verweigert. Prüfen Sie den gespeicherten Schlüssel.',
   'streamBError.speechNotFound':
     'Der Sprachserver hat den Endpunkt oder das Modell nicht gefunden.',
   'streamBError.speechTooLarge': 'Die Aufnahme überschreitet das Uploadlimit des Sprachservers.',
   'streamBError.speechRateLimit':
-    'Der Sprachserver erhält zu viele Anfragen. Versuche es später erneut.',
+    'Der Sprachserver erhält zu viele Anfragen. Versuchen Sie es später erneut.',
   'streamBError.speechServer': 'Der Sprachserver hat einen Fehler gemeldet (HTTP {v0}).',
-  'streamBError.speechResponse': 'Der Sprachserver hat unerwartet geantwortet. Prüfe die URL.',
+  'streamBError.speechResponse': 'Der Sprachserver hat unerwartet geantwortet. Prüfen Sie die URL.',
   'streamBError.speechEmpty': 'Der Sprachserver hat einen leeren Text zurückgegeben.',
   'streamBError.deviceIntentUnavailable':
     'Gespeicherte Berechtigungseinstellungen sind nicht verfügbar. Aktionen bleiben eingeschränkt. Abele versucht es bei der nächsten Nutzung erneut.',
   'streamBError.nodeRegistrySave':
-    'Die Knotenregistrierung konnte nicht gespeichert werden. Gib lokalen Speicherplatz frei und versuche es erneut.',
+    'Die Knotenregistrierung konnte nicht gespeichert werden. Geben Sie lokalen Speicherplatz frei und versuchen Sie es erneut.',
   'streamBError.diffLineBudget':
-    'Dieser Vergleich überschreitet die Zeilenbegrenzung. Öffne jede Seite einzeln.',
+    'Dieser Vergleich überschreitet die Zeilenbegrenzung. Öffnen Sie jede Seite einzeln.',
   'streamBError.diffDistinctLines':
-    'Zu viele unterschiedliche Zeilen für einen sicheren Vergleich. Öffne jede Seite einzeln.',
+    'Zu viele unterschiedliche Zeilen für einen sicheren Vergleich. Öffnen Sie jede Seite einzeln.',
   'streamBError.2858c527cf': 'Kein Token gesendet: {v0}',
   'streamBError.6e74ee0eb3': 'GitHub hat das Token bei der Anfrage nach {v0} nicht akzeptiert.',
   'streamBError.69e3e92a4b': 'GitHub benötigt ein Token, um {v0} anzuzeigen.',
@@ -89,28 +90,28 @@ export const streamBErrors = {
   'streamBError.46fc41c9da': 'Datei oder Referenz nicht vorhanden.',
   'streamBError.082cf53674': 'GitHub hat keine Inhaltskennung gesendet.',
   'streamBError.dfd0b68e6f':
-    'GitHub hat keine unterstützten Inhaltsdaten geliefert. Die API kann diese Datei begrenzen; öffne eine der Seiten auf GitHub.',
+    'GitHub hat keine unterstützten Inhaltsdaten geliefert. Möglicherweise begrenzt die API diese Datei; öffnen Sie eine der Seiten auf GitHub.',
   'streamBError.b2ceed2130':
-    'Diese Datei überschreitet das Speicherlimit für Vergleiche. Öffne jede Seite einzeln.',
+    'Diese Datei überschreitet das Speicherlimit für Vergleiche. Öffnen Sie jede Seite einzeln.',
   'streamBError.4f737e4ab7': 'Die Datei wurde im Vergleichsbaum nicht gefunden.',
   'streamBError.4e7bc5e16d':
     'Der Submodul-Commit hat sich geändert. Kein Repository wird automatisch geöffnet.',
   'streamBError.4d89c4f1ef':
-    'Die Dateigröße ist unbekannt oder überschreitet das Speicherlimit für Vergleiche. Öffne jede Seite einzeln.',
+    'Die Dateigröße ist unbekannt oder überschreitet das Speicherlimit für Vergleiche. Öffnen Sie jede Seite einzeln.',
   'streamBError.61af9130fa':
-    'Große Datei: Lade den Text ausdrücklich oder öffne jede Seite einzeln.',
+    'Große Datei: Laden Sie den Text ausdrücklich oder öffnen Sie jede Seite einzeln.',
   'streamBError.02c437689c':
     'Binärdatei oder nicht unterstützte Kodierung. Textzählungen sind nicht verfügbar (—).',
   'streamBError.71722fe4dc':
-    'Viele Zeilen: Lade den Diff ausdrücklich oder öffne jede Seite einzeln.',
+    'Viele Zeilen: Laden Sie den Diff ausdrücklich oder öffnen Sie jede Seite einzeln.',
   'streamBError.cb3497631d': 'Die Zeilenenden von Basis und Ziel unterscheiden sich (CRLF / LF).',
   'streamBError.f1497cb1f1':
     'Nur der Git-LFS-Zeigertext. Die Nutzdaten werden nicht heruntergeladen.',
   'streamBError.ed3d83967c': 'Nur der Symlink-Text. Dem Link wird nicht gefolgt.',
   'streamBError.a97a5c3772': 'Dieser Teil ist nicht für die Offline-Nutzung gespeichert. {v0}',
-  'streamBError.0e5771af81': 'Wähle einen konkreten Repository-Speicherort.',
+  'streamBError.0e5771af81': 'Wählen Sie einen konkreten Repository-Speicherort.',
   'streamBError.74656128ba':
-    'Nicht alle Commits des Pull Requests konnten aufgelistet werden. Öffne den Dienst, um den Rest zu lesen.',
+    'Nicht alle Commits des Pull Requests konnten aufgelistet werden. Öffnen Sie den Dienst, um den Rest zu lesen.',
   'streamBError.d4470c2927': 'Die Diskussion wurde nicht gefunden.',
   'streamBError.bcb47435bb':
     'GitHub hat das Repository nicht vollständig aufgelistet — es ist zu groß für einen Download zur Suche.',
@@ -119,53 +120,54 @@ export const streamBErrors = {
   'streamBError.908ff82a4d': 'Die GitHub-Codesuche wurde zurückgesetzt',
   'streamBError.d353a99eb4': 'Abgebrochen',
   'streamBError.6151f41d37':
-    'Die GitHub-Codesuche benötigt ein Token. Füge es in Abele-Einstellungen → GitHub hinzu.',
-  'streamBError.fc0bde16c0': 'GitHub hat keinen Baum für {v0} angegeben.',
+    'Die GitHub-Codesuche benötigt ein Token. Fügen Sie es unter Abele-Einstellungen → GitHub hinzu.',
+  'streamBError.fc0bde16c0': 'GitHub hat keinen Dateibaum für {v0} angegeben.',
   'streamBError.cae3891ed5':
-    'GitHub hat keinen vollständigen Baum für {v0} gesendet. Versuche es erneut, wenn er verfügbar ist.',
+    'GitHub hat keinen vollständigen Baum für {v0} gesendet. Versuchen Sie es erneut, wenn er verfügbar ist.',
   'streamBError.6ab83b4090': 'GitHub hat keinen Repository-Baum gesendet.',
   'streamBError.61746dfc8f': 'GitHub hat keinen vollständigen Baum der obersten Ebene gesendet.',
   'streamBError.9ae33c33a2':
-    'Die aktuellen Dateien haben sich während des Vergleichs geändert. Vergleiche sie erneut.',
+    'Die aktuellen Dateien haben sich während des Vergleichs geändert. Vergleichen Sie sie erneut.',
   'streamBError.a890b77334':
-    'Dieses Node-Repository ist nicht mehr verfügbar. Verbinde dich erneut oder wähle einen Arbeitsbereich.',
+    'Dieses Knoten-Repository ist nicht mehr verfügbar. Verbinden Sie sich erneut oder wählen Sie einen Arbeitsbereich.',
   'streamBError.1d3298ac1d':
-    'Die Repository-Berechtigung hat sich während des Lesens geändert. Aktualisiere ausdrücklich.',
+    'Die Repository-Berechtigung hat sich während des Lesens geändert. Aktualisieren Sie die Ansicht selbst.',
   'streamBError.b46591df0d':
-    'Diese Arbeitsbaum-Ansicht ist abgelaufen. Aktualisiere, um die aktuellen Dateien zu prüfen.',
-  'streamBError.1a2309dd33': 'Diese Repository-Revision ist abgelaufen. Aktualisiere ausdrücklich.',
+    'Diese Arbeitsbaum-Ansicht ist abgelaufen. Aktualisieren Sie, um die aktuellen Dateien zu prüfen.',
+  'streamBError.1a2309dd33':
+    'Diese Repository-Revision ist abgelaufen. Aktualisieren Sie die Ansicht selbst.',
   'streamBError.b930e16c73':
     'Diese Repository-Liste überschreitet das Anzeigelimit. Grenze den Pfad oder die Suche ein.',
-  'streamBError.df8a5b2002': 'Der Node konnte keine vollständige Liste zurückgeben.',
+  'streamBError.df8a5b2002': 'Der Knoten konnte keine vollständige Liste zurückgeben.',
   'streamBError.7de42eef4a':
-    'Es ist kein Standard-Branch bekannt. Wähle einen Branch zum Vergleichen.',
+    'Es ist kein Standard-Branch bekannt. Wählen Sie einen Branch zum Vergleichen.',
   'streamBError.696ab2ea7b':
-    'Dieser Arbeitsbereich fehlt oder ist nicht verfügbar. Wähle einen anderen.',
+    'Dieser Arbeitsbereich fehlt oder ist nicht verfügbar. Wählen Sie einen anderen.',
   'streamBError.888e010715': 'Diese aufbewahrte Datei ist zu groß für die automatische Anzeige.',
   'streamBError.6018e8db9e': 'Binärdatei · keine Textvorschau.',
   'streamBError.96018da9a1': 'Diese Datei ist zu groß für die automatische Anzeige.',
   'streamBError.88e5c20cd0':
-    'Dieser erste Commit überschreitet das Anzeigelimit für geänderte Dateien. Durchsuche stattdessen seinen Baum.',
+    'Dieser erste Commit überschreitet das Anzeigelimit für geänderte Dateien. Durchsuchen Sie stattdessen seinen Baum.',
   'streamBError.b0f4afdb21': 'Diese Datei überschreitet das Zeilenlimit für Diffs.',
   'streamBError.d2999e7b21': 'Für diese Datei ist kein Text-Patch verfügbar.',
   'streamBError.b2d5677c39':
-    'Dateien können sich während der Ansicht ändern. Aktualisiere die Daten.',
+    'Dateien können sich während der Ansicht ändern. Aktualisieren Sie die Daten.',
   'streamBError.f3d48d14b9': 'Änderungen seit dem gemeinsamen Vorfahren.',
-  'streamBError.9da9b97d87': 'Binärdatei oder große Datei · öffne jede Seite einzeln.',
+  'streamBError.9da9b97d87': 'Binärdatei oder große Datei · öffnen Sie jede Seite einzeln.',
   'streamBError.cace6bbbbf':
     'das Token ist für {v0} eingestellt (Server-Einstellung), dies liegt aber auf {v1}.',
   'streamBError.ad2081e8e0':
-    'ein Token ist eingestellt, aber im Schlüsselbund dieses Geräts fehlt es. Füge es erneut in Abele-Einstellungen → GitHub ein oder entsperre synchronisierte Schlüssel unter Abele-Einstellungen → Übertragen → Synchronisierte Schlüssel.',
+    'ein Token ist eingestellt, aber im Schlüsselbund dieses Geräts fehlt es. Fügen Sie es unter Abele-Einstellungen → GitHub erneut ein oder entsperren Sie synchronisierte Schlüssel unter Abele-Einstellungen → Übertragen → Synchronisierte Schlüssel.',
   'streamBError.bb2a67e714':
-    '„{v0}“ ist kein Repository. Gib Eigentümer/Name oder einen Link in das Repository an.',
+    '„{v0}“ ist kein Repository. Geben Sie owner/name oder einen beliebigen Link in das Repository an.',
   'streamBError.9cfa0264aa':
     '{v0} ist weder github.com noch der oben eingestellte Server und wird hier deshalb nicht gelesen.',
   'streamBError.a51346d01d': 'Auch über GraphQL angefragt und dort ebenfalls abgelehnt: „{v0}“',
   'streamBError.2eac8a11cd': 'Auch über GraphQL angefragt: {v0}',
   'streamBError.6b52eb9983':
-    'Dasselbe Token hat das Element selbst gelesen. Es fehlt also keine Token-Berechtigung: Der Server lehnt diese eine Anfrage ab. Der Rest wird angezeigt; öffne diesen Teil auf GitHub.',
+    'Dasselbe Token hat das Element selbst gelesen. Es fehlt also keine Token-Berechtigung: Der Server lehnt diese eine Anfrage ab. Der Rest wird angezeigt; öffnen Sie diesen Teil auf GitHub.',
   'streamBError.2528c26585':
-    'Dasselbe Token hat das Element selbst gelesen. Dafür ist {v0} (Lesen) nötig — eine der für diese Anfrage akzeptierten Berechtigungen. Es fehlt also keine Token-Berechtigung: Der Server lehnt diese eine Anfrage ab. Der Rest wird angezeigt; öffne diesen Teil auf GitHub.',
+    'Dasselbe Token hat das Element selbst gelesen. Dafür ist {v0} (Lesen) nötig — eine der für diese Anfrage akzeptierten Berechtigungen. Es fehlt also keine Token-Berechtigung: Der Server lehnt diese eine Anfrage ab. Der Rest wird angezeigt; öffnen Sie diesen Teil auf GitHub.',
   'streamBError.1209bb12ff': 'In dieser Version für diesen Dienst nicht verfügbar.',
   'streamBError.d4d581aba2': 'Der Dienst hat keinen unveränderlichen Commit zurückgegeben.',
   'streamBError.f1fe763173': 'Dieser Pfad ist eine Datei.',
@@ -180,7 +182,7 @@ export const streamBErrors = {
   'streamBError.0f69117eda': 'Zugangsdaten dürfen nicht in einer API-URL stehen.',
   'streamBError.de772eddd4': 'Der Forgejo-Dienst ist nicht erreichbar.',
   'streamBError.9759c8d4b7':
-    'Forgejo hat die Anfrage umgeleitet; prüfe die eingestellte Serveradresse.',
+    'Forgejo hat die Anfrage umgeleitet; prüfen Sie die eingestellte Serveradresse.',
   'streamBError.8988c7148a': 'Forgejo hat eine unlesbare Antwort zurückgegeben.',
   'streamBError.5f32006dc8': 'Ungültiges Forgejo-Seitenlimit.',
   'streamBError.31f4a37ff9': 'Ungültige Forgejo-Seitenantwort.',
@@ -191,9 +193,9 @@ export const streamBErrors = {
   'streamBError.3aef34f6c5': 'Für diese Anbieterversion gibt es keinen geprüften Schemavertrag.',
   'streamBError.48c142c51b': 'Die Forgejo-Verbindung wurde entfernt oder geändert.',
   'streamBError.7351aeb8ca':
-    'Die Forgejo-Verbindung wurde entfernt oder geändert; lade diesen Tab neu.',
+    'Die Forgejo-Verbindung wurde entfernt oder geändert; laden Sie diesen Tab neu.',
   'streamBError.233dcaa94f':
-    'Das Verbindungstoken ist auf diesem Gerät nicht verfügbar; entsperre synchronisierte Schlüssel oder füge das Token hinzu.',
+    'Das Verbindungstoken ist auf diesem Gerät nicht verfügbar; entsperren Sie synchronisierte Schlüssel oder fügen Sie das Token hinzu.',
   'streamBError.b83e5c8317': 'Ungültiger Forgejo-Pfadabschnitt.',
   'streamBError.8016408637': 'Ungültiges Forgejo-Repository.',
   'streamBError.43ad51d8f0': 'Forgejo hat die Anfrage abgelehnt ({v0}).',
@@ -206,10 +208,10 @@ export const streamBErrors = {
   'streamBError.1e226ce2d8': 'Das Konto konnte nicht geprüft werden.',
   'streamBError.90fa9dca4e': 'Die Zugriffsprüfung ist fehlgeschlagen.',
   'streamBError.ec18ec18e8':
-    'Verwende ein Token mit Lesezugriff für diesen Vorgang und dieses Repository.',
+    'Verwenden Sie ein Token mit Lesezugriff für diesen Vorgang und dieses Repository.',
   'streamBError.596c52f1eb': 'Verbindung fehlgeschlagen',
   'streamBError.78b93810bf': 'Ordner konnte nicht gelesen werden',
-  'streamBError.6097572d7b': 'Node konnte nicht geladen werden',
+  'streamBError.6097572d7b': 'Der Knoten konnte nicht geladen werden',
   'streamBError.2bf254e296': 'Datei konnte nicht gelesen werden',
   'streamBError.c4dfa2b119': 'Verlauf konnte nicht geladen werden',
   'streamBError.a11a2d3c13': 'Commit konnte nicht geladen werden',
@@ -217,85 +219,89 @@ export const streamBErrors = {
   'streamBError.921180cd63': 'Dieser Dienst liefert eine Dateiübersicht ohne Text-Patch.',
   'streamBError.3dd6c9269c': 'Der Dienst hat für diese Datei keinen Text-Patch bereitgestellt.',
   'streamBError.edafd9ed12':
-    'GitHub hat diesem Token die Diffs verweigert. Die Dateiliste kam über die GraphQL-API, die keine Diffs liefert; öffne den Pull Request auf GitHub, um sie zu lesen.',
+    'GitHub hat diesem Token die Diffs verweigert. Die Dateiliste kam über die GraphQL-API, die keine Diffs liefert; öffnen Sie den Pull Request auf GitHub, um sie zu lesen.',
   'streamBError.591f69a90b':
-    'GitHub hat diesem Token den Vergleich verweigert. Die Commits kamen über die GraphQL-API, die keine geänderten Dateien liefert; öffne den Vergleich auf GitHub, um sie zu lesen.',
+    'GitHub hat diesem Token den Vergleich verweigert. Die Commits kamen über die GraphQL-API, die keine geänderten Dateien liefert; öffnen Sie den Vergleich auf GitHub, um sie zu lesen.',
   'streamBError.c169cf0a0c':
-    'Die GitHub-API vergleicht nur ab der Verzweigung der Branches. Dies zeigt daher die Änderungen seitdem, nicht die beiden Versionen nebeneinander, wie die zwei Punkte im Link verlangen. Öffne dafür GitHub.',
+    'Die GitHub-API vergleicht nur ab der Verzweigung der Branches. Dies zeigt daher die Änderungen seitdem, nicht die beiden Versionen nebeneinander, wie die zwei Punkte im Link verlangen. Öffnen Sie dafür GitHub.',
   'streamBError.fa96a837ce': 'Der neue Chat-Tab wurde geschlossen.',
   'streamBError.93215f7df9': 'Das Kopieren des Chats wurde abgebrochen.',
   'streamBError.2f113794db':
-    'Das delegierte Protokoll ist nicht verfügbar. Öffne den Quellchat erneut und versuche es noch einmal.',
+    'Das delegierte Protokoll ist nicht verfügbar. Öffnen Sie den Quellchat erneut und versuchen Sie es noch einmal.',
   'streamBError.8f777786c2': 'Das delegierte Protokoll konnte nicht gespeichert werden.',
   'streamBError.f327a9464f': 'Der neue Chat konnte nicht gespeichert werden.',
   'streamBError.2e42fe1f95': 'Die kontextuelle Darstellung benötigt eine zugelassene Absicht.',
-  'streamBError.d132590f46': 'Die Bestätigung konnte nicht gespeichert werden. Versuche es erneut.',
+  'streamBError.d132590f46':
+    'Die Bestätigung konnte nicht gespeichert werden. Versuchen Sie es erneut.',
   'streamBError.e4184853d0': 'Der Eigentümer des ZIP-Aufrufs hat sich geändert',
   'streamBError.960fe81dfd': 'ZIP-Schreibvorgänge erfordern eine Genehmigung',
-  'streamBError.cf2e4ddaac': 'Die Branch-Grenze hat sich vor der Fortsetzung geändert',
+  'streamBError.cf2e4ddaac': 'Die Grenze des Zweigs hat sich vor der Fortsetzung geändert',
   'streamBError.55409a75b4':
     'Die Berechtigung konnte nicht gespeichert werden. Der Vorgang wurde nicht gestartet.',
-  'streamBError.854a5410e5': 'Dieser Chat arbeitet. Warte, bis sein Durchgang beendet ist.',
+  'streamBError.854a5410e5': 'Dieser Chat arbeitet. Warten Sie, bis sein Durchgang beendet ist.',
   'streamBError.3865c0186d': 'Die Antwort ist nicht mehr verfügbar.',
   'streamBError.c85c1160fb':
-    'Dieser Chat wurde andernorts geändert. Öffne ihn vor Änderungen erneut.',
+    'Dieser Chat wurde andernorts geändert. Öffnen Sie ihn vor Änderungen erneut.',
   'streamBError.c5908dd3f8':
-    'Diese Antwort wird gerade geändert. Versuche es nach Abschluss erneut.',
+    'Diese Antwort wird gerade geändert. Versuchen Sie es nach Abschluss erneut.',
   'streamBError.8d825ed127': 'Nur gespeicherte Modellantworten können hervorgehoben werden.',
   'streamBError.e6d5371478':
-    'Die erfasste Auswahlversion hat sich geändert. Wähle die Passage erneut aus.',
+    'Die erfasste Auswahlversion hat sich geändert. Wählen Sie die Passage erneut aus.',
   'streamBError.9ed6e7f6a7': 'Die Ankerkennung muss im Chat eindeutig sein.',
-  'streamBError.392bcbe1e7': 'Die erfasste Unterhaltung hat sich geändert.',
+  'streamBError.392bcbe1e7': 'Das erfasste Gespräch hat sich geändert.',
   'streamBError.a2091f71aa':
-    'Diese Nachricht wird gerade geändert. Versuche es nach Abschluss erneut.',
+    'Diese Nachricht wird gerade geändert. Versuchen Sie es nach Abschluss erneut.',
   'streamBError.0d2f0c2bed': 'Nur gespeicherte Chat-Nachrichten können Auswahlanker haben.',
   'streamBError.36e8bead5c':
     'Nur gespeicherte Benutzer- oder Modellnachrichten können Auswahlanker haben.',
   'streamBError.eda0e6622d':
-    'Die erfasste Unterhaltung hat sich geändert. Öffne sie vor dem Verknüpfen erneut.',
+    'Das erfasste Gespräch hat sich geändert. Öffnen Sie es vor dem Verknüpfen erneut.',
   'streamBError.c93dfca065':
-    'Speichere den übergeordneten Chat, bevor du die Node-Delegation genehmigst',
-  'streamBError.132388cd4d': 'Die übergeordnete Unterhaltung hat sich geändert',
+    'Speichern Sie den übergeordneten Chat, bevor Sie die Knotendelegation genehmigen',
+  'streamBError.132388cd4d': 'Das übergeordnete Gespräch hat sich geändert',
   'streamBError.7d35f0db1e':
-    'Das Ergebnis einer Link-Veröffentlichung ist unklar. Öffne den Chat erneut, um vor dem Schreiben die gespeicherte Quelle zu prüfen.',
-  'streamBError.e0774494e5': 'Wähle zuerst Wörter in einer Modellantwort aus.',
-  'streamBError.5d1f47524d': 'Wähle eine Hervorhebungsfarbe.',
+    'Das Ergebnis einer Link-Veröffentlichung ist unklar. Öffnen Sie den Chat erneut, um vor dem Schreiben die gespeicherte Quelle zu prüfen.',
+  'streamBError.e0774494e5': 'Wählen Sie zuerst Wörter in einer Modellantwort aus.',
+  'streamBError.5d1f47524d': 'Wählen Sie eine Hervorhebungsfarbe.',
   'streamBError.218b14f26c': 'Die Hervorhebung ist nicht mehr verfügbar.',
-  'streamBError.9b77d73c1b': 'Warte, bis dieser Chat seinen Durchgang beendet hat.',
+  'streamBError.9b77d73c1b': 'Warten Sie, bis dieser Chat seinen Durchgang beendet hat.',
   'streamBError.9390b6928f':
-    'Dieser Vorschlag wurde angenommen. Schließe die Anwendung ab und nutze dann Rückgängig bei der übergeordneten Antwort.',
+    'Dieser Vorschlag wurde angenommen. Schließen Sie das Anwenden ab und nutzen Sie dann „Rückgängig“ an der übergeordneten Antwort.',
   'streamBError.879f176aec': 'Dieser Vorschlag wartet nicht mehr auf eine Entscheidung.',
   'streamBError.dee0fd6565':
-    'Dieser Chat enthält noch ungespeicherte Änderungen. Versuche vor dem Schließen erneut zu speichern.',
+    'Dieser Chat enthält noch ungespeicherte Änderungen. Versuchen Sie vor dem Schließen erneut zu speichern.',
   'streamBError.80d27f4757':
-    'Die Erweiterung kann nicht bestätigt werden, während die Unterhaltung geändert wird.',
+    'Die Erweiterung kann nicht bestätigt werden, während das Gespräch geändert wird.',
   'streamBError.97188092c4':
     'Die gespeicherte Diskussion ist nicht verfügbar oder hat ihre Kennung geändert.',
   'streamBError.ab47750c92': 'Die Diskussion hat sich beim Bestätigen der Erweiterung geändert.',
   'streamBError.cfe8f23fc1':
-    'Die lokale Arbeit hat sich geändert. Bestätige die gespeicherte Unterhaltung, bevor du die Erweiterung erneut versuchst.',
+    'Die lokale Arbeit hat sich geändert. Bestätigen Sie das gespeicherte Gespräch, bevor Sie die Erweiterung erneut versuchen.',
   'streamBError.92f4905c24': 'Die Quelle der Auswahl ist nicht mehr geöffnet.',
   'streamBError.0bda7be5eb':
-    'Dieser Chat hat sich beim Zurückkehren geändert. Öffne den Link erneut.',
+    'Dieser Chat hat sich beim Zurückkehren geändert. Öffnen Sie den Link erneut.',
   'streamBError.4d4b0467c4':
-    'Dieser Chat wurde andernorts geändert. Beende oder speichere die lokale Arbeit, bevor du zur Auswahl zurückkehrst.',
+    'Dieser Chat wurde andernorts geändert. Beenden oder speichern Sie die lokale Arbeit, bevor Sie zur Auswahl zurückkehren.',
   'streamBError.963ca9ee5b': 'Die neue Diskussion konnte nicht geladen werden.',
   'streamBError.73cf5550f9':
     'Die Diskussionskennung für diese Datei konnte nicht ermittelt werden.',
-  'streamBError.1fa876b018': 'Der Kommentar wurde geöffnet. Versuche das Umbenennen erneut.',
+  'streamBError.1fa876b018': 'Der Kommentar wurde geöffnet. Versuchen Sie das Umbenennen erneut.',
   'streamBError.774edb1289': 'Der übergeordnete Chat ist nicht verfügbar.',
   'streamBError.d7e135b1f7': 'Die übergeordnete Antwort ist nicht verfügbar.',
   'streamBError.7190d9a20e':
-    'Die ausgewählte Passage ist nicht verfügbar. Beginne einen neuen Kommentar.',
-  'streamBError.e5ad2cbf8c': 'Der übergeordnete Chat wurde geöffnet. Prüfe den Vorschlag erneut.',
+    'Die ausgewählte Passage ist nicht verfügbar. Beginnen Sie einen neuen Kommentar.',
+  'streamBError.e5ad2cbf8c':
+    'Der übergeordnete Chat wurde geöffnet. Prüfen Sie den Vorschlag erneut.',
   'streamBError.8d7c0dc93d':
-    'Dieser Rückgängig-Plan gehört nicht mehr zu diesem Chat; öffne ihn erneut',
-  'streamBError.81d9f5765b': 'Die authentifizierte Node-Verbindung wurde nicht abgeschlossen.',
+    'Dieser Rückgängig-Plan gehört nicht mehr zu diesem Chat; öffnen Sie ihn erneut',
+  'streamBError.81d9f5765b':
+    'Die authentifizierte Verbindung zum Knoten wurde nicht abgeschlossen.',
   'streamBError.ce4159a6ef':
     'Für diese Datei ist kein Text-Patch verfügbar (binär, leer, umbenannt oder abgeschnitten).',
   'streamBError.cdc8d9cfa0':
-    'Die GitHub-Verbindung wurde geändert; versuche es mit den aktuellen Zugangsdaten erneut.',
-  'streamBError.2ea0bf550b': 'GitHub-Anfragen sind bis {v0} pausiert. Versuche es dann erneut.',
+    'Die GitHub-Verbindung wurde geändert; versuchen Sie es mit den aktuellen Zugangsdaten erneut.',
+  'streamBError.2ea0bf550b':
+    'GitHub-Anfragen sind bis {v0} pausiert. Versuchen Sie es dann erneut.',
   'streamBError.0eb5b3ed5a': 'Das Ziel der GitHub-Anfrage ist nicht zulässig.',
   'streamBError.1c867e3040': '{v0} ist nicht erreichbar.',
   'streamBError.6a1efa8857': 'GitHub hat diese Anfrage umgeleitet; sie wurde nicht wiederholt.',
@@ -305,14 +311,14 @@ export const streamBErrors = {
   'streamBError.a0ebbf6573': 'Ungültige Bild-URL.',
   'streamBError.04b71aa0cc': 'GitHub hat {v0} gesendet, wo ein Bild erwartet wurde.',
   'streamBError.147dd984fc':
-    'GitHub benötigt eine angemeldete Anfrage, um {v0} über GraphQL zu lesen. Füge ein Token in Abele-Einstellungen → GitHub hinzu.{v1}',
+    'GitHub benötigt eine angemeldete Anfrage, um {v0} über GraphQL zu lesen. Fügen Sie ein Token unter Abele-Einstellungen → GitHub hinzu.{v1}',
   'streamBError.c7437fbf46': 'GitHub hat eine leere Antwort zurückgegeben.',
   'streamBError.c2583399b1': 'Die GitHub-Verbindung wurde gelöscht oder ist unbekannt.',
   'streamBError.8e264bfe49': 'Dieser Anbieter ist im GitHub-Adapter nicht verfügbar.',
   'streamBError.74e2c88c85': 'Dieses Bild konnte nicht gelesen werden',
   'streamBError.fbba4c81db': 'Die Bilddekodierung ist auf diesem Gerät nicht verfügbar',
-  'streamBError.35732e49c9': 'In diesem Bild wurde keine Node-Einladung gefunden',
-  'streamBError.f5b8b2ba78': 'Die Unterhaltung konnte von diesem Dienst nicht gelesen werden.',
+  'streamBError.35732e49c9': 'In diesem Bild wurde keine Knoteneinladung gefunden',
+  'streamBError.f5b8b2ba78': 'Das Gespräch konnte von diesem Dienst nicht gelesen werden.',
   'streamBError.9acce75256':
     'Die Pull-Request-Reviews konnten von diesem Dienst nicht gelesen werden.',
   'streamBError.545311af41': 'Unbekannter Streaming-Fehler',
@@ -339,7 +345,7 @@ export const streamBErrors = {
     'Offline · aufbewahrte Version. Verbinden Sie sich erneut, um den aktuellen Inhalt abzurufen.',
   'streamBError.4566a5a6f4': 'Die Dateiantwort gehört zu einem anderen Ziel.',
   'streamBError.91f21e6d95':
-    'Der Knoten gibt nicht an, an welches Remote dieser Branch übertragen wird.',
+    'Der Knoten gibt nicht an, in welches Remote-Repository dieser Branch gepusht wird.',
   'streamBError.474dc449ab':
     'Ein Pull Request benötigt einen Branch statt eines losgelösten Commits.',
   'streamBError.9ca0d465a5':
@@ -388,30 +394,28 @@ export const streamBErrors = {
     'Der lokale Entwurf konnte nicht gespeichert werden. Lassen Sie dieses Fenster offen und kopieren Sie Ihren Text vor dem Schließen.',
   'streamBError.e61aa4bddc': 'Die Dateiansicht wurde vor der Zulassung des Speicherns geändert',
   'streamBError.3d0331c807': 'Die Dateiansicht wurde vor dem Abgleich des Entwurfs geändert',
-  'streamBError.896b98b01e': 'Es gibt keinen lokalen Entwurf zum Beibehalten',
+  'streamBError.896b98b01e': 'Es gibt keinen lokalen Entwurf, der behalten werden könnte',
   'streamBError.17dd70d322': 'invalid_anchor: wählen Sie höchstens 200 Zeilen pro Kommentar',
-  'streamBError.ad8aa99210': 'Warten auf die übermittelte Überprüfung',
+  'streamBError.ad8aa99210': 'Warten auf das gesendete Review',
   'streamBError.2d8481c0c6':
-    'Die Überprüfung überschreitet die Knotenlimits: höchstens 32 Kommentare, 200 Zeilen und 2000 Zeichen pro Kommentar',
+    'Das Review überschreitet die Knotenlimits: höchstens 32 Kommentare, 200 Zeilen und 2000 Zeichen pro Kommentar',
   'streamBError.7a17a125e6': 'Geben Sie einen Kommentar ein',
-  'streamBError.3bf18401ad':
-    'Öffnen Sie vor dem Senden einer Überprüfung eine Arbeitsbereichssitzung',
+  'streamBError.3bf18401ad': 'Öffnen Sie vor dem Senden eines Reviews eine Arbeitsbereichssitzung',
   'streamBError.535c73617c':
-    'Das Chat-Ziel ist nicht bereit. Es wurde nichts gesendet. Öffnen Sie die Überprüfung vor dem Senden erneut.',
+    'Das Chatziel ist nicht bereit. Es wurde nichts gesendet. Öffnen Sie das Review vor dem Senden erneut.',
   'streamBError.d7e2b0292d':
     'Der aufbewahrte Ordnervorgang hat sich geändert. Prüfen Sie ihn vor einem erneuten Versuch.',
   'streamBError.a0a1c7d80c':
-    'Das Löschresultat ist unbekannt. Verbinden Sie sich erneut und prüfen Sie den ursprünglichen Löschvorgang.',
+    'Ob gelöscht wurde, ist unbekannt. Verbinden Sie sich erneut und prüfen Sie den ursprünglichen Löschvorgang.',
   'streamBError.fcff0cdbbc':
     'Der ursprüngliche Löschvorgang wurde abgelehnt: {v0}. Seine Bestätigung bleibt erhalten.',
-  'streamBError.96b7c749ee':
-    'Dieser Client unterstützt das Entfernen verwalteter Arbeitsbäume nicht.',
+  'streamBError.96b7c749ee': 'Dieser Client unterstützt das Entfernen verwalteter Worktrees nicht.',
   'streamBError.35eb88371d':
-    'Das Löschresultat ist unbekannt. Behalten Sie das Ziel und prüfen Sie denselben Vorgang vor einem erneuten Versuch.',
+    'Ob gelöscht wurde, ist unbekannt. Behalten Sie das Ziel und prüfen Sie denselben Vorgang, bevor Sie es erneut versuchen.',
   'streamBError.8d6b5aefb7':
-    'Der Arbeitsbaum hat sich geändert. Aktualisieren und prüfen Sie ihn vor dem Löschen.',
+    'Der Worktree hat sich geändert. Aktualisieren und prüfen Sie ihn vor dem Löschen.',
   'streamBError.29f8c77828':
-    'Die Knotenregistrierung fehlt. Verbinden Sie ihn erneut über das Knotenpanel.',
+    'Die Registrierung dieses Knotens fehlt. Verbinden Sie ihn im Knotenbereich erneut.',
   'streamBError.eed78d87c1':
     'Der geschützte lokale Kanal muss eine exakte Loopback-Adresse verwenden.',
   'streamBError.5f035cba63': 'Ungültiger Port des lokalen Knotens',
@@ -419,8 +423,9 @@ export const streamBErrors = {
   'streamBError.576e97984e':
     'Der Knoten kennt den Status dieser Git-Aktion nicht mehr. Aktualisieren Sie vor einem erneuten Versuch, um das Ergebnis zu prüfen.',
   'streamBError.23563064bf': 'Aktualisieren Sie den Ordner vor dem Verwerfen.',
-  'streamBError.1248b93aec': 'Es gibt noch nichts zu übertragen: Der Branch enthält keine Commits.',
-  'streamBError.b2c46ecdf3': 'Aktualisieren Sie den Knoten, um Daten vom Remote abzurufen.',
+  'streamBError.1248b93aec': 'Es gibt noch nichts zu pushen: Der Branch enthält keine Commits.',
+  'streamBError.b2c46ecdf3':
+    'Aktualisieren Sie den Knoten, um Änderungen vom Remote-Repository abzurufen.',
   'streamBError.5e20368923': 'Aktualisieren Sie den Knoten, um hier einen Branch zu erstellen.',
   'streamBError.b43838f570': 'Es ist kein Tab in der linken Seitenleiste verfügbar.',
   'streamBError.4ec802bae5':
@@ -495,18 +500,18 @@ export const streamBErrors = {
     'Der Quellrenderer hat sich geändert. Wählen Sie die Quelle erneut aus.',
   'streamBError.b82437d2ea':
     'Dieser Link lässt sich mit dem aufgezeichneten inversen Vorgang nicht entfernen.',
-  'streamBError.04fe344540': 'Die Branch-Grenze stimmt nicht mehr mit ihrer Fortsetzung überein',
-  'streamBError.fa7d4d15ec': 'Die Branch-Grenze hat keine aufgezeichnete Fortsetzung',
+  'streamBError.04fe344540':
+    'Die Grenze des Zweigs stimmt nicht mehr mit seiner Fortsetzung überein',
+  'streamBError.fa7d4d15ec': 'Die Grenze des Zweigs hat keine aufgezeichnete Fortsetzung',
   'streamBError.9fdbe22680':
-    'Der ausgewählte Aufruf hat kein aufgezeichnetes Ergebnis für diese Branch-Grenze',
+    'Der ausgewählte Aufruf hat kein aufgezeichnetes Ergebnis für diese Zweiggrenze',
   'streamBError.c66ba4f778':
-    'Das ausgewählte Ergebnis passt nicht zum Durchgang an der Branch-Grenze',
+    'Das ausgewählte Ergebnis passt nicht zum Durchgang an der Zweiggrenze',
   'streamBError.c321617b3f': 'Das ausgewählte Ergebnis hat keinen Assistentendurchgang',
-  'streamBError.aba841b1a9':
-    'Die Branch-Grenze des Assistenten hat keinen aufgezeichneten Durchgang',
+  'streamBError.aba841b1a9': 'Die Zweiggrenze des Assistenten hat keinen aufgezeichneten Durchgang',
   'streamBError.2791c36446':
-    'Eine Branch-Kontextgrenze muss auf eine Assistentennachricht oder einen abgeschlossenen Aufruf folgen',
-  'streamBError.2a38171bba': 'Ein Aufruf vor der Branch-Grenze hat kein aufgezeichnetes Ergebnis',
+    'Eine Kontextgrenze eines Zweigs muss auf eine Assistentennachricht oder einen abgeschlossenen Aufruf folgen',
+  'streamBError.2a38171bba': 'Ein Aufruf vor der Zweiggrenze hat kein aufgezeichnetes Ergebnis',
   'streamBError.2b71f61299': 'Öffnen Sie diesen Chat vor Änderungen erneut.',
   'streamBError.065c492383':
     'Dieser Chat wurde andernorts geändert. Öffnen Sie ihn vor dem Speichern erneut.',
