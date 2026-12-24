@@ -55,7 +55,10 @@ Every change is marked `ABELE PATCH` at its site.
      the page without it, not the book without the page; a drawing repeated in a part shows each
      time.
    - `mobi.js`, old Mobipocket: a header too short to hold the flags of trailing bytes has none.
-   - `fb2.js`: a poem's title, a section's annotation, and emphasis and note links in verse show.
+   - `mobi.js`: metadata that counts more entries than it has is an error, not a loop to that count.
+   - `fb2.js`: a poem's title, a section's annotation, and emphasis and note links in verse show;
+     the words of a line of verse in a tag the format does not have stay.
+   - `progress.js`: the start and the end of a book are its first and last part with a page.
    - `comic-book.js`: a picture's extension counts in any case, and a Mac's `._` files are no pages.
 
 5. **The engine's elements are named per load of the plugin** (`elements.js`, new; `view.js`,
@@ -103,7 +106,8 @@ Every change is marked `ABELE PATCH` at its site.
    drew at, which the host's zoom steps from.
 
    A chapter that cannot be loaded leaves the reader in the one it was in (`paginator.js`,
-   `#goTo`). Upstream lost track of the chapter shown, and no page could be turned after it.
+   `#goTo`). Upstream lost track of the chapter shown, and no page could be turned after it. A
+   page turn that meets such a chapter goes on to the next one that opens.
 
 9. **An annotation's key and its place can differ** (`view.js`, `addAnnotation`). An annotation
    carrying `cfi` is drawn there and kept under its `value`, so the marks of notes linking to
