@@ -265,6 +265,104 @@ describe('task completion in a card and in the note header', () => {
     })
   })
 
+  describe('ticked again on another day', () => {
+    const rule = 'every 3 days from completion'
+    const paths = (env: ReturnType<typeof taskHarness>) =>
+      env.app.vault.getMarkdownFiles().map((file) => file.path)
+    const note = (path: string, props: Record<string, unknown>) => ({
+      path,
+      frontmatter: { type: 'task', created: '2028-01-01', recurrence: rule, ...props },
+      content: TASK_BODY,
+    })
+    const nextDay = () => vi.setSystemTime(new Date('2028-02-02T10:00:00+01:00'))
+
+    it.each([
+      ['card', 'from completion', { due: '2028-01-05', recurrence: rule }],
+      ['header', 'from completion', { due: '2028-01-05', recurrence: rule }],
+      ['card', 'with no date', { recurrence: 'every day' }],
+      ['header', 'with no date', { recurrence: 'every day' }],
+      ['card', 'with no date from completion', { recurrence: rule }],
+    ] as const)('%s keeps the occurrence made before, %s', async (surface, _name, props) => {
+      const env = taskHarness(props)
+      const task = surface === 'card' ? card() : header()
+      await task.load()
+      await task.toggle()
+      const made = paths(env)
+      expect(made).toHaveLength(2)
+      await task.toggle()
+      nextDay()
+      await task.toggle()
+      expect(task.completedAt?.format('YYYY-MM-DD')).toBe('2028-02-02')
+      expect(paths(env)).toEqual(made)
+    })
+
+    it('keeps an occurrence moved to another day by hand', async () => {
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' })
+      const task = card()
+      await task.toggle()
+      const next = env.app.vault.getMarkdownFiles().find((file) => file.path !== TASK_PATH)!
+      await env.app.fileManager.processFrontMatter(next, (fm) => {
+        fm.due = '2028-02-05'
+      })
+      await task.toggle()
+      await task.toggle()
+      expect(paths(env)).toHaveLength(2)
+    })
+
+    it('makes a new one when the one made before is done', async () => {
+      const env = taskHarness({ due: '2028-01-05', recurrence: rule })
+      const task = card()
+      await task.toggle()
+      await task.toggle()
+      const next = env.app.vault.getMarkdownFiles().find((file) => file.path !== TASK_PATH)!
+      await env.app.fileManager.processFrontMatter(next, (fm) => {
+        fm.completed = '2028-02-02'
+      })
+      nextDay()
+      await task.toggle()
+      expect(paths(env)).toContain('Tasks/Water seedlings 2028-02-05.md')
+    })
+
+    it('keeps it after a restart too', async () => {
+      const env = taskHarness({ due: '2028-01-05', recurrence: rule }, [
+        note('Tasks/Water seedlings 2028-02-03.md', { due: '2028-02-03' }),
+      ])
+      nextDay()
+      await card().toggle()
+      expect(paths(env)).toHaveLength(2)
+    })
+
+    it.each([
+      ['another finished task made', {}, true],
+      ['is of another group', { groups: ['[[Balcony]]'] }, false],
+    ])('after a restart makes its own beside one that %s', async (_name, props, finished) => {
+      const env = taskHarness({ due: '2028-01-05', recurrence: rule }, [
+        note('Tasks/Water seedlings 2028-02-03.md', { due: '2028-02-03', ...props }),
+        ...(finished
+          ? [
+              note('Tasks/Water seedlings (1).md', {
+                due: '2028-01-07',
+                completed: '2028-01-31',
+              }),
+            ]
+          : []),
+      ])
+      nextDay()
+      await card().toggle()
+      expect(paths(env)).toContain('Tasks/Water seedlings 2028-02-05.md')
+    })
+
+    it('after a restart leaves alone a dated task somebody wrote for later', async () => {
+      const env = taskHarness({ due: '2028-01-05', recurrence: rule }, [
+        // Later than anything completing this one could have made, and one with a name of its own.
+        note('Tasks/Water seedlings 2028-03-01.md', { due: '2028-03-01' }),
+        note('Tasks/Water seedlings (2).md', { due: '2028-02-01' }),
+      ])
+      await card().toggle()
+      expect(paths(env)).toContain('Tasks/Water seedlings 2028-02-03.md')
+    })
+  })
+
   it('card recurrence from completion uses the instant just checked, not its old due date', async () => {
     const env = taskHarness({ due: '2028-01-05', recurrence: 'every 3 days from completion' })
     const task = card()

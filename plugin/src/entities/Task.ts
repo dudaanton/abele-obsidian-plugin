@@ -362,7 +362,9 @@ export class Task {
   /**
    * Whether the next occurrence this task made is still open. Another series may have the same
    * title and dates, so a note is taken for this task's own only when it was made from it, or,
-   * where that is no longer known, when it looks the same and no other task accounts for it.
+   * where that is no longer known, when it looks the same and no other task accounts for it. One
+   * made on another day stays the next one, though a rule counted from completion says a later
+   * day now.
    */
   private async hasOpenOccurrence(
     own: TFile | null,
@@ -375,32 +377,30 @@ export class Task {
     const files = app.vault.getMarkdownFiles()
     // Tasks whose own next occurrence is known, and so is not among the ones counted here.
     const settled = new Set<TFile | null>([own])
-    let alike = 0
-    let open = false
+    const alike: (Pick<TaskDates, 'date' | 'due'> & { open: boolean })[] = []
     for (const file of files) {
-      if (!matchesGeneratedPath(file.path, generated)) continue
+      const source = madeOccurrences.get(file)
+      if (source && source === own) {
+        const note = await this.readSameTitle(file)
+        if (note && !note.completed) return true
+        continue
+      }
+      const earlier = this.madeEarlier(file, date, due)
+      if (!earlier && !matchesGeneratedPath(file.path, generated)) continue
       // Only a note Obsidian knows, or one made here a moment ago and not indexed yet: a file
       // left by a write that failed is no occurrence to rely on.
       const known = madeOccurrences.has(file)
       if (!known && !getFrontmatterFromCache(file.path)) continue
       const note = await this.readSameTitle(file)
-      if (
-        !note ||
-        !sameOccurrenceDay(parseDateOrNull(note.date), date) ||
-        !sameOccurrenceDay(parseDateOrNull(note.due), due)
-      )
+      if (!note) continue
+      const dates = readTaskDates(note)
+      if (!earlier && (!sameOccurrenceDay(dates.date, date) || !sameOccurrenceDay(dates.due, due)))
         continue
-      const source = madeOccurrences.get(file)
-      if (source && source === own) {
-        if (!note.completed) return true
-      } else if (source) {
-        settled.add(source)
-      } else if (this.looksLikeSeriesOf(note)) {
-        alike++
-        if (file !== own && !note.completed) open = true
-      }
+      if (source) settled.add(source)
+      else if (this.looksLikeSeriesOf(note))
+        alike.push({ ...dates, open: file !== own && !note.completed })
     }
-    if (!open) return false
+    if (!alike.some((note) => note.open)) return false
 
     // Each finished task of a series just like this one made one of those.
     for (const file of files) {
@@ -410,7 +410,9 @@ export class Task {
       const note = await this.readSameTitle(file)
       if (!note?.completed || !this.looksLikeSeriesOf(note)) continue
       const dates = readTaskDates(note)
-      const next =
+      const completed = parseDateOrNull(note.completed)
+      // The note keeps the day it was done, not the hour: a rule of hours may end a day later.
+      const made = [completed, completed?.endOf('day') ?? null].map((completedAt) =>
         dates.date || dates.due
           ? nextOccurrenceDates({
               path: file.path,
@@ -418,12 +420,48 @@ export class Task {
               recurrence: this.recurrence,
               date: dates.date,
               due: dates.due,
-              completedAt: parseDateOrNull(note.completed),
+              completedAt,
             })
           : { date: null, due: null }
-      if (next && sameOccurrenceDay(next.date, date) && sameOccurrenceDay(next.due, due)) alike--
+      )
+      const isMade = (one: Pick<TaskDates, 'date' | 'due'>) =>
+        made.some(
+          (next) =>
+            next && sameOccurrenceDay(next.date, one.date) && sameOccurrenceDay(next.due, one.due)
+        )
+      // One already done first, so that an open one is left only when there is one for each.
+      const closed = alike.findIndex((one) => !one.open && isMade(one))
+      const at = closed < 0 ? alike.findIndex(isMade) : closed
+      if (at >= 0) alike.splice(at, 1)
     }
-    return alike > 0
+    return alike.some((note) => note.open)
+  }
+
+  /**
+   * Whether a note may be the occurrence made when this task was ticked on an earlier day, by a
+   * rule counted from completion: named after its own day, which is past this task's and not past
+   * the one the rule says now.
+   */
+  private madeEarlier(file: TFile, date: dayjs.Dayjs | null, due: dayjs.Dayjs | null): boolean {
+    const from = this.due ?? this.date
+    const upTo = due ?? date
+    if (!from || !upTo || !new RecurrenceParser().parse(this.recurrence ?? '')?.fromCompletion)
+      return false
+    const frontmatter = getFrontmatterFromCache(file.path)
+    if (frontmatter?.type !== 'task' || frontmatter.recurrence !== this.recurrence) return false
+    const found = readTaskDates(frontmatter)
+    const day = found.due ?? found.date
+    return (
+      !!day &&
+      !found.due === !due &&
+      !found.date === !date &&
+      day.isAfter(from, 'day') &&
+      !day.isAfter(upTo, 'day') &&
+      matchesGeneratedPath(
+        file.path,
+        getNewTaskPathFromString(getRecurrentTaskTitle(this.content, day))
+      )
+    )
   }
 
   /** The note when it is a task of this one's title and rule. */
