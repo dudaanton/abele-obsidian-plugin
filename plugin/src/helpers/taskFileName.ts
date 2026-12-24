@@ -1,6 +1,7 @@
 import type { App, TFile } from 'obsidian'
 import { parseNoteContent } from './notesUtils'
 import { getFolderFromPath, resolvePath } from './pathsHelpers'
+import { renamedElsewhere } from './renamedElsewhere'
 import { cleanTaskName } from './tasksUtils'
 import { getAvailablePath } from './vaultUtils'
 
@@ -97,10 +98,9 @@ export async function taskFileTarget(
   // The name already is this line, as the file system keeps it: some drop the dots at the end.
   if (sameName(title, file.basename)) return null
 
-  const newPath = await getAvailablePath(
-    resolvePath(getFolderFromPath(file.path), title),
-    file.path
-  )
+  const wanted = resolvePath(getFolderFromPath(file.path), title)
+  if (await renamedElsewhere(app, file, wanted)) return null
+  const newPath = await getAvailablePath(wanted, file.path)
   return newPath === file.path ? null : newPath
 }
 

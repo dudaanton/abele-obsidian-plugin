@@ -4,6 +4,7 @@ import { DATE_FORMAT } from '@/constants/dates'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { parseNoteContent, renderTemplate } from './notesUtils'
 import { cleanFileName } from './pathsHelpers'
+import { renamedElsewhere } from './renamedElsewhere'
 import { cleanTaskName } from './tasksUtils'
 import { getAvailablePath } from './vaultUtils'
 
@@ -53,6 +54,7 @@ export async function transactionFileTarget(app: App, file: TFile): Promise<stri
   // The name already is this, as the file system keeps it: some drop the dots at the end.
   if (samePath(rendered, file.path)) return null
 
+  if (await renamedElsewhere(app, file, rendered)) return null
   const newPath = await getAvailablePath(rendered, file.path)
   return newPath === file.path ? null : newPath
 }

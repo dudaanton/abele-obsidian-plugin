@@ -18,6 +18,7 @@ import dayjs from 'dayjs'
 import updateLocale from 'dayjs/plugin/updateLocale'
 import { getAvailablePath } from '@/helpers/vaultUtils'
 import { syncTaskFileName } from '@/helpers/taskFileName'
+import { renamedElsewhere } from '@/helpers/renamedElsewhere'
 import { transactionFileTarget } from '@/helpers/transactionFileName'
 import { VaultWatcher, type FileChangeEvent } from '@/helpers/VaultWatcher'
 import { AbeleConfig, DEFAULT_SETTINGS } from '@/services/AbeleConfig'
@@ -258,6 +259,7 @@ export class GlobalStore {
           let rendered = renderTemplate(config.timeEntryPathTemplate, data)
           if (!rendered.endsWith('.md')) rendered += '.md'
 
+          if (await renamedElsewhere(this.app, event.file, rendered)) return
           const newPath = await getAvailablePath(rendered, event.file.path)
 
           if (newPath !== event.file.path) {
