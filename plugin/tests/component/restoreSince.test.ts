@@ -312,6 +312,34 @@ describe('restoring them', () => {
     expect(service.syncNow).toHaveBeenCalled()
   })
 
+  it('takes restored files off the list when only the pull after them fails', async () => {
+    service.syncNow.mockRejectedValueOnce(new Error('the connection was lost'))
+    const view = open()
+    await button(view, 'Restore')!.trigger('click')
+    view.findComponent(ConfirmModal).vm.$emit('confirm')
+    await flushPromises()
+    expect(view.emitted('restored')).toEqual([[['f1', 'f2']]])
+    expect(view.text()).not.toContain('the connection was lost')
+    expect(Notice.shown.at(-1)).toContain('at the next sync that gets through')
+    expect(button(view, 'Restore')!.props('disabled')).toBe(false)
+  })
+
+  it('can restore again after a later batch and the pull both failed', async () => {
+    const many = Array.from({ length: 1001 }, (_, n) => item(`m${n}`, `Notes/m${n}.md`, at(14, 50)))
+    client.restoreDeletedMany
+      .mockImplementationOnce(async (ids: string[]) =>
+        ids.map((id) => applied(id, `Notes/${id}.md`))
+      )
+      .mockRejectedValueOnce(new Error('the server went away'))
+    service.syncNow.mockRejectedValueOnce(new Error('the connection was lost'))
+    const view = open(many)
+    await button(view, 'Restore')!.trigger('click')
+    view.findComponent(ConfirmModal).vm.$emit('confirm')
+    await flushPromises()
+    expect(view.text()).toContain('Restoring stopped after 1000 of 1001')
+    expect(button(view, 'Restore')!.props('disabled')).toBe(false)
+  })
+
   it('says what went wrong, and restores nothing more, when the server fails', async () => {
     client.restoreDeletedMany.mockRejectedValue(new Error('the server went away'))
     const view = open()

@@ -68,6 +68,7 @@ import Input from '../obsidian/Input.vue'
 import Button from '../obsidian/Button.vue'
 import ConfirmModal from '../obsidian/ConfirmModal.vue'
 import { tokenHistory } from '@/sync/tokenHistory'
+import { pullRestored } from '@/sync/pullRestored'
 import { reasonOf } from '@/sync/format'
 import { RestoreKeys } from '@/sync/restoreKeys'
 import type { LocalStorage } from '@/sync/ledgerId'
@@ -280,7 +281,7 @@ async function restore(): Promise<void> {
     if (results.length > 0) {
       emit('restored', gone(items, results))
       // What came back is on the server; a pull puts it here now rather than at the next poll.
-      await sync.syncNow(clients)
+      await pullRestored(sync, clients)
     }
     busy.value = false
     return
@@ -291,16 +292,8 @@ async function restore(): Promise<void> {
     `restored ${restored} file(s) deleted since ${new Date(cutoff.value ?? 0).toISOString()}`
   )
   // The files are back on the server; a pull is what puts them back here.
-  try {
-    await sync.syncNow(clients)
-  } catch (failure) {
-    error.value = reasonOf(failure)
-    notice.finish(error.value)
-    busy.value = false
-    return
-  }
+  const state = await pullRestored(sync, clients)
   const summary = t('streamC.86b087f0e635342a', { v1: restored, v2: renamed, v3: failed })
-  const state = sync.status.value.state
   notice.finish(
     state === 'paused'
       ? t('streamC.dde0f92cc68c6d75', { v1: String(summary) })

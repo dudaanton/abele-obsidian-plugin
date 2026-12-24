@@ -98,6 +98,7 @@ import Icon from '../obsidian/Icon.vue'
 import EmptyState from '../obsidian/EmptyState.vue'
 import RestoreSince from './RestoreSince.vue'
 import { tokenHistory } from '@/sync/tokenHistory'
+import { pullRestored } from '@/sync/pullRestored'
 import { formatWhen, reasonOf, restoredNotice } from '@/sync/format'
 import { formatBytes } from '@/helpers/reduceImage'
 
@@ -202,12 +203,12 @@ async function restoreOne(item: TrashItem): Promise<void> {
     }
     sync.note(`restored ${result.path} from the trash`)
     // The file is back on the server; the pull is what puts it back in the vault.
-    await sync.syncNow([client])
+    const state = await pullRestored(sync, [client])
     // The server's path, not the one that was asked for: the old name may have been taken
     // since, and then the file comes back beside it under the next free one.
     new Notice(
       restoredNotice(
-        sync.status.value.state,
+        state,
         t('streamC.70be0bef773b3912', { v1: String(result.path) }),
         t('streamC.89e923bafc4dfd29', { v1: String(result.path) })
       )

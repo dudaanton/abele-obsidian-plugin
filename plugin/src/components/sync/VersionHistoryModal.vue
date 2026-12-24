@@ -145,6 +145,7 @@ import ScrollMore from '../obsidian/ScrollMore.vue'
 import ConfirmModal from '../obsidian/ConfirmModal.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { tokenHistory } from '@/sync/tokenHistory'
+import { pullRestored } from '@/sync/pullRestored'
 import { mergeLine, reasonOf, restoredNotice } from '@/sync/format'
 import dayjs from '@/helpers/dateLibrary'
 import { unifiedDiff } from '@/sync/diff'
@@ -423,10 +424,10 @@ async function restore(): Promise<void> {
     sync.note(`restored ${props.path} to version #${version.no}`)
     // The commit is on the server; the file on disk is still the old one until the engine
     // fetches it, and there is no reason to make somebody wait for the next trigger.
-    await sync.syncNow()
+    const state = await pullRestored(sync)
     new Notice(
       restoredNotice(
-        sync.status.value.state,
+        state,
         t('streamC.657a26320c1cc594', { v1: String(result.path), v2: String(version.no) }),
         t('streamC.4337c467c01b5298', { v1: String(result.path), v2: String(version.no) })
       )

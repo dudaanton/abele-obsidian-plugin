@@ -277,6 +277,17 @@ describe('bringing a file back', () => {
     ])
   })
 
+  it('says the file is restored on the server when only the pull after it fails', async () => {
+    service.syncNow.mockRejectedValueOnce(new Error('the connection was lost'))
+    const screen = open()
+    await flushPromises()
+    await restoreFor(screen, 'Notes/older.md')?.trigger('click')
+    await flushPromises()
+    expect(errorLine(screen)).toBe('')
+    expect(titles(screen)).not.toContain('Notes/older.md')
+    expect(Notice.shown.at(-1)).toContain('at the next sync that gets through')
+  })
+
   /** Restoring puts a file back; it destroys nothing, so nothing is asked before it. */
   it('does not ask a question before an action that takes nothing away', async () => {
     const screen = open()

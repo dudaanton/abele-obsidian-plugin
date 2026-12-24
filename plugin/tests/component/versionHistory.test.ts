@@ -502,6 +502,16 @@ describe('putting an old version back', () => {
     ])
   })
 
+  it('says the version is restored on the server when only the pull after it fails', async () => {
+    service.syncNow.mockRejectedValueOnce(new Error('the connection was lost'))
+    const screen = open()
+    await flushPromises()
+    await confirmRestore(screen, 2)
+    expect(screen.text()).not.toContain('the connection was lost')
+    expect(Notice.shown.at(-1)).toContain('at the next sync that gets through')
+    expect(screen.emitted('close')).toHaveLength(1)
+  })
+
   /** A restore retried under the key it was first sent with is the first answer again. */
   it('sends a key of its own so a retried restore is not a second version', async () => {
     const screen = open()
