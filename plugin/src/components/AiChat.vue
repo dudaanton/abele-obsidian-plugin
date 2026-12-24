@@ -349,6 +349,7 @@
               v-if="hasFallbackModel"
               :text="t('streamB.retryOn.47fd64', { v0: String(fallbackModelName) })"
               quiet
+              :disabled="savingAddress"
               @click="onRetryWithFallback"
             />
             <Button
@@ -356,7 +357,7 @@
               data-testid="chat-allow-address"
               :text="t('settings.keyAddress.allowAndContinue')"
               accent
-              :disabled="allowingAddress"
+              :disabled="!!allowingIn"
               :tooltip="
                 t('settings.keyAddress.allowTooltip', {
                   name: waitingAddress.name,
@@ -369,6 +370,7 @@
               v-else
               :text="retrying ? t('streamB.retryNow.5148c3') : t('streamB.retry.942087')"
               accent
+              :disabled="savingAddress"
               @click="onRetryRequest"
             />
           </div>
@@ -1661,7 +1663,12 @@ const fallbackModelName = computed(
   () => session.value?.resolveModel({ fallback: true })?.name ?? ''
 )
 
+/** The chat whose failed key is being allowed: its other retries wait for the save. */
+const allowingIn = shallowRef<ChatSession | null>(null)
+const savingAddress = computed(() => !!allowingIn.value && allowingIn.value === session.value)
+
 const onRetryRequest = async () => {
+  if (savingAddress.value) return
   await session.value?.retryRequest()
 }
 
@@ -1673,26 +1680,35 @@ const waitingAddress = computed(() => {
   const key = waitingKeyOf(session.value?.errorPresentation?.value)
   return waitingServiceFor(failed, AbeleConfig.getInstance(), key)?.destination
 })
-const allowingAddress = ref(false)
 const onAllowAddress = async () => {
   const destination = waitingAddress.value
   const asked = session.value
-  if (!destination || allowingAddress.value) return
-  allowingAddress.value = true
+  if (!destination || !asked || allowingIn.value) return
+  allowingIn.value = asked
+  // Any change is the end of this failure, even when the next one says the same words.
+  let current = true
+  const stop = watch(
+    [asked.error, () => asked.errorPresentation?.value, () => asked.conversationVersion?.value],
+    () => {
+      current = false
+    },
+    { flush: 'sync' }
+  )
   try {
     await allowWaitingService(destination)
   } catch (error) {
     new Notice(keyConsentError(error))
     return
   } finally {
-    allowingAddress.value = false
+    stop()
+    allowingIn.value = null
   }
-  await asked?.retryRequest()
+  if (current) await asked.retryRequest()
 }
 
 const onRetryWithFallback = async () => {
   const s = session.value
-  if (!s || !s.useFallbackModel()) return
+  if (!s || savingAddress.value || !s.useFallbackModel()) return
   await s.retryRequest()
 }
 

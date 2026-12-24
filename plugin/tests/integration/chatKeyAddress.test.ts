@@ -152,3 +152,75 @@ it('offers no button when a reopened chat cannot tell which of two keys failed',
     wrapper.unmount()
   }
 })
+
+/** The permission is in memory at once; its save is what takes the time. */
+const slowSave = () => {
+  let saved!: () => void
+  vi.mocked(AbeleConfig.getInstance().saveSettings).mockImplementation(
+    () => new Promise<void>((resolve) => (saved = resolve))
+  )
+  return async () => {
+    saved()
+    await flushPromises()
+  }
+}
+
+it('holds every other retry of the failure while the permission is being saved', async () => {
+  const registry = AgentRegistry.getInstance()
+  registry.update(session.agent.value!.id, { fallbackProviderId: 'two', fallbackModelId: 'big' })
+  const wrapper = mount(AiChat)
+  try {
+    await session.sendMessage('a sample question')
+    await flushPromises()
+    const finish = slowSave()
+    const retry = vi.spyOn(session, 'retryRequest')
+    await wrapper.get('[data-testid="chat-allow-address"]').trigger('click')
+    await flushPromises()
+
+    const buttons = wrapper.findAll('.abele-ai-chat__error-actions button')
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) {
+      expect(button.attributes('disabled')).toBeDefined()
+      await button.trigger('click')
+    }
+    expect(retry).not.toHaveBeenCalled()
+
+    await finish()
+    await vi.waitFor(() =>
+      expect(session.allMessages.value.at(-1)).toMatchObject({ content: 'Sample answer' })
+    )
+    expect(retry).toHaveBeenCalledOnce()
+    expect(fetched).toHaveBeenCalledOnce()
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('does not go on once the failure it was allowed for is over', async () => {
+  const wrapper = mount(AiChat)
+  try {
+    await session.sendMessage('a sample question')
+    await flushPromises()
+    const finish = slowSave()
+    await wrapper.get('[data-testid="chat-allow-address"]').trigger('click')
+    await flushPromises()
+
+    // Asked again from elsewhere, and failed again in the very same words.
+    const { error, errorPresentation } = session
+    const [said, shown] = [error.value, errorPresentation.value]
+    errorPresentation.value = null
+    error.value = null
+    errorPresentation.value = shown
+    error.value = said
+    const retry = vi.spyOn(session, 'retryRequest')
+    await finish()
+
+    expect(retry).not.toHaveBeenCalled()
+    expect(fetched).not.toHaveBeenCalled()
+    // The new failure can be retried as any other.
+    const [button] = wrapper.findAll('.abele-ai-chat__error-actions button')
+    expect(button.attributes('disabled')).toBeUndefined()
+  } finally {
+    wrapper.unmount()
+  }
+})
