@@ -114,6 +114,11 @@ describe('subtask parent chooser', () => {
         frontmatter: { type: 'task' },
         content: 'Sample parent body',
       },
+      {
+        path: 'Tasks/Sample final step.md',
+        frontmatter: { type: 'task', groups: ['[[Sample parent]]'] },
+        content: 'Sample task body',
+      },
     ])
     const parent = task('Sample parent')
     const child = task('Sample final step', ['[[Sample parent]]'])

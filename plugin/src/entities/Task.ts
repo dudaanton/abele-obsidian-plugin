@@ -488,14 +488,23 @@ export class Task {
     const shown = this.completedAt
     // The card answers the click at once; the note is read before anything is written to it.
     this.completedAt = shown ? null : dayjs()
+    const notSaved = (error: unknown) => {
+      // The note is as it was, so the card is too, and no parent follows it.
+      this.completedAt = shown
+      new Notice(
+        t('area.taskNotSaved', { error: error instanceof Error ? error.message : String(error) })
+      )
+    }
     let note: Awaited<ReturnType<Task['readNote']>>
     try {
       note = await this.readNote()
+      // Before a next occurrence is made of a task that is no longer there.
+      if (!note) throw new Error(t('area.taskNotFound'))
     } catch (error) {
-      this.completedAt = shown
+      notSaved(error)
       throw error
     }
-    if (!shown && note?.completedAt) {
+    if (!shown && note.completedAt) {
       // Done elsewhere already, its next occurrence made there.
       this.completedAt = note.completedAt
       return
@@ -513,11 +522,7 @@ export class Task {
         },
       })
     } catch (error) {
-      // The note is as it was, so the card is too, and no parent follows it.
-      this.completedAt = shown
-      new Notice(
-        t('area.taskNotSaved', { error: error instanceof Error ? error.message : String(error) })
-      )
+      notSaved(error)
       throw error
     }
     await completeTaskParents(this)
@@ -528,8 +533,7 @@ export class Task {
    * time beside them, or inside them, stays as it is.
    */
   async shiftDays(days: number) {
-    await this.readNote()
-    if (this.taskNotFound) throw new Error('Task no longer exists')
+    if (!(await this.readNote())) throw new Error('Task no longer exists')
     for (const field of ['date', 'due', 'dateTime', 'dueTime'] as const)
       if (this[field]) this[field] = this[field].add(days, 'day')
     const { date, due } = this
@@ -546,7 +550,10 @@ export class Task {
     if (written) Object.assign(this, written)
   }
 
-  /** With `change`, an existing note keeps everything but the properties the change touches. */
+  /**
+   * With `change`, the note keeps everything but the properties the change touches, and one that is
+   * gone is not made again. Without it the note is written whole, made if there is none.
+   */
   async writeTaskToFile(
     focus = false,
     overwrite = true,
@@ -554,8 +561,9 @@ export class Task {
   ) {
     const { app } = GlobalStore.getInstance()
     const { change } = options
-    const file = change ? getFileByPath(this.taskPath) : null
-    if (change && file) {
+    if (change) {
+      const file = getFileByPath(this.taskPath)
+      if (!file) throw new Error(t('area.taskNotFound'))
       await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
         frontmatter.type = 'task'
         change(frontmatter)

@@ -165,6 +165,7 @@ describe('timeline task dragging', () => {
     'removes expansion compensation after %s',
     async (ending) => {
       const current = sample('sample-current', '2030-06-15')
+      await current.writeTaskToFile()
       vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
       await render([current])
       useDragClock()
@@ -227,6 +228,7 @@ describe('timeline task dragging', () => {
     'cancels edge scrolling and restores the list on %s',
     async (ending) => {
       const current = sample('sample-current', '2030-06-15')
+      await current.writeTaskToFile()
       const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
       await render([current, sample('sample-past', '2030-06-14')])
       useDragClock()
@@ -274,6 +276,7 @@ describe('timeline task dragging', () => {
     'hides the overdue control during drag and restores it after %s without removing its row',
     async (ending) => {
       const current = sample('sample-current', '2030-06-15')
+      await current.writeTaskToFile()
       vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
       await render([current, sample('sample-past', '2030-06-14')])
       useDragClock()
@@ -388,6 +391,7 @@ describe('timeline task dragging', () => {
       dueTime: current.dueTime,
       content: current.content,
     }
+    await current.writeTaskToFile()
     const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
     const done = sample('sample-done', '2030-06-13', true)
     await render([
@@ -424,6 +428,7 @@ describe('timeline task dragging', () => {
 
   it('uses the task persistence API on drop and keeps the landing day when history is hidden', async () => {
     const current = sample('sample-current', '2030-06-15')
+    await current.writeTaskToFile()
     const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
     await render([current, sample('sample-done', '2030-06-13', true)])
     await pointer('pointerdown', 80, 190, row().element)
@@ -468,6 +473,7 @@ describe('timeline task dragging', () => {
         current.date = null
         current.dateTime = null
       }
+      await current.writeTaskToFile()
       const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
       await render([current])
       await pointer('pointerdown', 80, 190, row().element)
@@ -505,6 +511,7 @@ describe('timeline task dragging', () => {
 
   it('rolls the in-memory dates back and restores filters if persistence fails', async () => {
     const current = sample('sample-current', '2030-06-15')
+    await current.writeTaskToFile()
     const write = vi
       .spyOn(current, 'writeTaskToFile')
       .mockRejectedValue(new Error('sample write failure'))
@@ -545,6 +552,7 @@ describe('timeline task dragging', () => {
 
   it('cancels a drop outside, a cancelled pointer, and disposal without writing', async () => {
     const current = sample('sample-current', '2030-06-15')
+    await current.writeTaskToFile()
     const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
     await render([current])
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(document.body)

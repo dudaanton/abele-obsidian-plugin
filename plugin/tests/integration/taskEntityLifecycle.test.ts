@@ -6,6 +6,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
 import { gate, taskHarness, TASK_BODY, TASK_PATH } from '../helpers/taskHarness'
 import { getBacklinksByPath } from '@/helpers/vaultUtils'
+import { Notice } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { flushPromises } from '@vue/test-utils'
 import { dump, load } from 'js-yaml'
@@ -645,6 +646,50 @@ describe('changing a note that moved on since its card was drawn', () => {
     await expect(task.toggle()).rejects.toThrow('disk full')
     expect(task.completedAt).toBeNull()
     await expect(task.shiftDays(1)).rejects.toThrow('disk full')
+  })
+
+  describe('whose note was deleted meanwhile', () => {
+    /** A card still on screen, its note gone with nobody told yet. */
+    const orphan = async (body = true) => {
+      const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+      const task = make()
+      await task.load()
+      if (body) await task.loadContent()
+      Notice.shown.length = 0
+      return { env, task, remove: () => env.app.vault.delete(env.file) }
+    }
+
+    it.each([true, false])('is not written anew by a tick (text loaded: %s)', async (body) => {
+      const { env, task, remove } = await orphan(body)
+      await remove()
+      await expect(task.toggle()).rejects.toThrow()
+      expect(env.app.vault.getMarkdownFiles()).toEqual([])
+      expect(task.completedAt).toBeNull()
+      expect(Notice.shown).toEqual(['Could not save the task: Task not found'])
+    })
+
+    it('is not written anew by a drag to another day', async () => {
+      const { env, task, remove } = await orphan()
+      await remove()
+      await expect(task.shiftDays(1)).rejects.toThrow()
+      expect(env.app.vault.getMarkdownFiles()).toEqual([])
+      expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-01')
+    })
+
+    it.each(['toggle', 'shiftDays'] as const)(
+      'is not written anew when it goes between the read and the write of %s',
+      async (change) => {
+        const { env, task, remove } = await orphan()
+        const read = task.readNote.bind(task)
+        vi.spyOn(task, 'readNote').mockImplementationOnce(async () => {
+          const note = await read()
+          await remove()
+          return note
+        })
+        await expect(change === 'toggle' ? task.toggle() : task.shiftDays(1)).rejects.toThrow()
+        expect(env.app.vault.getFileByPath(TASK_PATH)).toBeNull()
+      }
+    )
   })
 
   it('answers two quick clicks in turn', async () => {
