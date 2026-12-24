@@ -192,3 +192,25 @@ it('writes unsaved changes to the same file when the plugin unloads', async () =
   await flushPromises()
   expect(chatFiles()).toHaveLength(before)
 })
+
+it('keeps the text already shown, and the queue, when the tab closes during a reply', async () => {
+  heldReply()
+  const tab = service.createTab()
+  const session = service.getSession(tab)!
+  void session.sendMessage('Sample question')
+  await streaming(session)
+  await session.sendMessage('Sample follow-up')
+  await session.flush()
+  const path = session.currentChatFile.value!.path
+
+  await service.closeTab(tab)
+  await flushPromises()
+
+  expect(service.getSession(tab)).toBeNull()
+  const saved = await read(path)
+  const contents = saved.messages.map((m) => m.content)
+  expect(contents).toContain('Partial answer')
+  expect(contents.at(-1)).toContain(STOPPED)
+  expect(saved.metadata?.queuedMessages?.map((q) => q.content)).toEqual(['Sample follow-up'])
+  expect(requests).toBe(1)
+})

@@ -4552,8 +4552,31 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
   }
 
+  /**
+   * Ends a reply that is being written, as Stop does, so a closing tab saves the text shown.
+   * What is queued stays with the chat, and background wakes are not paused: nobody asked for
+   * the chat to stop, only for its tab to go. Saving waits for the stopped reply to settle.
+   */
+  async stopReplyForClose(): Promise<void> {
+    if (!this.isStreaming.value || !(this.streamingContent.value || this.streamingThinking.value))
+      return
+    this.stopTurn(true)
+    // The stopped turn makes a save of its own as it ends; closing must not trip over it.
+    do await this.flush()
+    while (
+      (this.dirty || this.writing !== null) &&
+      !this.persistFailed &&
+      !this.bindingWriteBlocked
+    )
+  }
+
   abort(): void {
+    this.stopTurn(false)
+  }
+
+  private stopTurn(closing: boolean): void {
     const wasAborted = this.turnAborted
+    if (closing) this.stoppedQueuePreparation = true
     if (this.queuePreparation && this.queuedMessages.value.length)
       this.stoppedQueuePreparation = true
     const wasRunning =
@@ -4582,7 +4605,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.delegationWakeStopped = true
     ++this.delegationStopEpoch
     const parent = this.delegationParentId
-    if (parent && wasRunning) pauseBackgroundWakes(parent)
+    if (parent && wasRunning && !closing) pauseBackgroundWakes(parent)
     if (parent)
       void NodeService.stopDelegationWaiters(parent).catch((error) => {
         console.error('[Abele] Could not clear delegation waiters on Stop', error)
@@ -4629,7 +4652,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.queuedMessages.value.length && !this.destroyed) this.markDirty()
     // A batch preparing attachments still belongs to the queue. Direct Stop callers may
     // not have taken it back to the composer; keep it recoverable and do not auto-send it.
-    if (this.destroyed || (!this.queuePreparation && !wasAborted)) this.queuedMessages.value = []
+    if (this.destroyed || (!closing && !this.queuePreparation && !wasAborted))
+      this.queuedMessages.value = []
     else this.currentQueuedMessages()
   }
 

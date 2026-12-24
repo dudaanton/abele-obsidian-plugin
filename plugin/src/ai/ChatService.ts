@@ -870,6 +870,7 @@ export class ChatService {
 
     const intent = this.presentations.begin(session.currentChatFile.value?.path ?? tabId, false)
     this.rememberClosed(session)
+    if (!hasRunningListener(session.delegationParentId)) await session.stopReplyForClose()
     await this.saveForRelease(session)
     this.presentations.apply(intent, () => {
       if (this.sessions.get(tabId) !== session || session.isDestroyed) return
