@@ -22,12 +22,14 @@ import {
   type FakeGithub,
 } from './helpers/githubLive'
 import { OWNER, REPO, TAG } from './helpers/fakeGithubRepo'
+import { LEAF_HISTORY } from './helpers/leafHistory'
 import { shotDir } from './helpers/shots'
 
 const SHOTS = shotDir('abele-github-home')
 const available = isObsidianRunning() && hasTestApi()
 
 const HOME = `
+  ${LEAF_HISTORY}
   const home = (root) => root.querySelector('.abele-github-home')
   const listRows = (root, list) => [...root.querySelectorAll('[data-list="' + list + '"] .tree-item-self')]
     .map((r) => r.textContent.trim())
@@ -152,7 +154,7 @@ describe.skipIf(!available)("a repository's front page", () => {
         if (!(await until(() => loaded(leaf, 'Rework the widget loader'), 20000)))
           return { error: 'the pull request never opened' }
         const pullUrl = leaf.view.model.url
-        await leaf.history.back()
+        await stepLeafHistory(leaf, 'back')
         await until(() => homeLoaded(leaf), 20000)
         return { pullUrl, backUrl: leaf.view.model.url, tabs: githubLeaves().length }
       })()`

@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { startPairedNode, PAIRED_PRELUDE } from './helpers/pairedNode'
 import { evalLong, evalRaw } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
+import { LEAF_HISTORY } from './helpers/leafHistory'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 
@@ -15,6 +16,7 @@ targets('desktop')
 const shots = shotDir('abele-node-file-search')
 // A split comparison renders the read-only original first; editing targets its working pane.
 const prelude = `${PAIRED_PRELUDE}
+${LEAF_HISTORY}
 const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0&&!el.closest('.workspace-leaf.mod-hidden'));
 const file=()=>visible('.abele-file-view')??visible('.abele-node-main:has([data-node-find])');
 const content=()=>file()?.querySelector('.cm-content[contenteditable="true"]')??file()?.querySelector('.cm-content');`
@@ -179,7 +181,7 @@ async function fileSearchScenario(shell: 'desktop' | 'phone') {
         const jump=()=>{const row=file().querySelectorAll('.cm-line')[2],range=document.createRange();range.selectNodeContents(row);const box=range.getBoundingClientRect();row.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,clientX:box.left+box.width/2,clientY:box.top+box.height/2,metaKey:require('process').platform==='darwin',ctrlKey:require('process').platform!=='darwin'}))};jump();
         await until(()=>file()?.textContent.includes('export const sharedValue'),'Other-file definition');
         const destination=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.contentEl.contains(file()));if(destination!==current||app.workspace.getLeavesOfType('abele-node-file').length!==before)throw Error('Definition did not reuse its source tab');
-        await wait(200);await current.history.back();await until(()=>current.view.getState().path==='src/sample.ts'&&file()?.textContent.includes('export const sampleMarkerIdentifier'),'Return to source through history');jump();await until(()=>current.view.getState().path==='src/other.ts'&&file()?.textContent.includes('export const sharedValue'),'Reuse definition tab');if(app.workspace.getLeavesOfType('abele-node-file').length!==before)throw Error('Definition opened a duplicate destination');return 'cross-file definition and history'})()`)
+        await stepLeafHistory(current,'back');await until(()=>current.view.getState().path==='src/sample.ts'&&file()?.textContent.includes('export const sampleMarkerIdentifier'),'Return to source through history');jump();await until(()=>current.view.getState().path==='src/other.ts'&&file()?.textContent.includes('export const sharedValue'),'Reuse definition tab');if(app.workspace.getLeavesOfType('abele-node-file').length!==before)throw Error('Definition opened a duplicate destination');return 'cross-file definition and history'})()`)
       await capture(`${shell}-other-file-definition`)
       await closeFile()
       await sidebar('Files')

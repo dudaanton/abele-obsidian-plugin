@@ -24,6 +24,7 @@ import {
   type FakeGithub,
 } from './helpers/githubLive'
 import { HEAD_SHA } from './helpers/fakeGithubRepo'
+import { LEAF_HISTORY } from './helpers/leafHistory'
 import { shotDir } from './helpers/shots'
 
 const SHOTS = shotDir('abele-github-tree')
@@ -31,6 +32,7 @@ const available = isObsidianRunning() && hasTestApi()
 
 /** Rows of the folder listing and of the panel, by their paths. */
 const TREE = `
+  ${LEAF_HISTORY}
   const folderRows = (root) => [...root.querySelectorAll('.abele-github-folder .tree-item-self')]
     .map((r) => r.getAttribute('data-path'))
   const panelRow = (root, path) =>
@@ -136,7 +138,7 @@ describe.skipIf(!available)('folders of a repository in a GitHub tab', () => {
       root.querySelector('.abele-github-folder .tree-item-self[data-path="src/loader.ts"]').click()
       if (!(await until(() => loaded(leaf, 'src/loader.ts'), 20000))) return { ...report, error: 'the entry never opened' }
       report.fileUrl = leaf.view.model.url
-      await leaf.history.back()
+      await stepLeafHistory(leaf, 'back')
       await until(() => leaf.view.model.url.includes('/tree/') && folderRows(root).length, 15000)
       report.backUrl = leaf.view.model.url
       report.tabs = githubLeaves().length
@@ -208,7 +210,7 @@ describe.skipIf(!available)('folders of a repository in a GitHub tab', () => {
       panelRow(root, 'src/util').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true, ctrlKey: false }))
       await until(() => leaf.view.model.url.endsWith('/src/util') && folderRows(root).length, 15000)
       report.folderPage = leaf.view.model.url
-      await leaf.history.back()
+      await stepLeafHistory(leaf, 'back')
       if (!(await until(() => loaded(leaf, 'src/util/format.ts'), 15000))) return { ...report, error: 'back never returned' }
       input.dispatchEvent(new Event('input', { bubbles: true }))
       await until(() => panelRow(root, 'src/util/format.ts')?.classList.contains('is-active'), 10000)

@@ -21,12 +21,14 @@ import {
   startFakeGithub,
   type FakeGithub,
 } from './helpers/githubLive'
+import { LEAF_HISTORY } from './helpers/leafHistory'
 import { shotDir } from './helpers/shots'
 
 const SHOTS = shotDir('abele-github-lists')
 const available = isObsidianRunning() && hasTestApi()
 
 const LISTS = `
+  ${LEAF_HISTORY}
   const rowsOf = (root) => [...root.querySelectorAll('.abele-github-list-row .abele-github-list-row__name')]
     .map((r) => r.textContent.trim())
   const listReady = (leaf) => {
@@ -111,7 +113,7 @@ describe.skipIf(!available)("a repository's lists", () => {
       report.closedRows = rowsOf(root)
       // Obsidian writes the step into the tab's history once the navigation has settled.
       await until(() => leaf.history.backHistory.length >= 2, 5000)
-      await leaf.history.back()
+      await stepLeafHistory(leaf, 'back')
       await until(() => leaf.view.model.url.endsWith('/pulls') && listReady(leaf) && rowsOf(root).length, 20000)
       report.backUrl = leaf.view.model.url
       const author = root.querySelectorAll('.abele-github-list__filter input')[0]

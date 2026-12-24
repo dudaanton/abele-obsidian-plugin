@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { NODE_PANEL_FIXTURE } from './helpers/nodePanelFixture'
+import { LEAF_HISTORY } from './helpers/leafHistory'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 
@@ -13,6 +14,7 @@ it('returns through native history after language definition and reference jumps
   const result = JSON.parse(
     await evalLong(`(async () => {
     ${NODE_PANEL_FIXTURE}
+    ${LEAF_HISTORY}
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let phase='open';
     const until = async fn => { for(let i=0;i<160;i++){if(fn())return;await wait(50)} throw Error('Language history did not settle: '+phase+' '+fn+' state='+JSON.stringify(leaf?.view.getState())+' text='+leaf?.view.contentEl.textContent) };
@@ -48,15 +50,15 @@ it('returns through native history after language definition and reference jumps
         [...document.querySelectorAll('.menu-item-title')].find(el=>el.textContent.startsWith(title)).closest('.menu-item').click();
       };
       await menuJump('Go to definition',4);await at('src/definition.ts',7);
-      await wait(200);await leaf.history.back();await at('src/source.ts',4);
-      await leaf.history.forward();await at('src/definition.ts',7);
+      await stepLeafHistory(leaf,'back');await at('src/source.ts',4);
+      await stepLeafHistory(leaf,'forward');await at('src/definition.ts',7);
       await menuJump('Find references',7);
       const reference=()=>[...document.querySelectorAll('[data-reference-file="src/definition.ts"] [data-reference-row]')].find(el=>el.querySelector('.abele-github-search__number')?.textContent==='12');
       await until(()=>reference());
       reference().click();
       await at('src/definition.ts',12);
-      await wait(200);await leaf.history.back();await at('src/definition.ts',7);
-      await leaf.history.forward();await at('src/definition.ts',12);
+      await stepLeafHistory(leaf,'back');await at('src/definition.ts',7);
+      await stepLeafHistory(leaf,'forward');await at('src/definition.ts',12);
       const actions=[...leaf.containerEl.querySelectorAll('.view-action')].map(el=>el.getAttribute('aria-label'));
       const previous=actions.indexOf('Previous changed file'),next=actions.indexOf('Next changed file');
       if(previous<0||next!==previous+1)throw Error('Header arrow order: '+JSON.stringify(actions));
