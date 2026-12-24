@@ -15,7 +15,7 @@ import { chatPreview } from './chatPreview'
 import { deferChat } from './chatReadPolicy'
 import { isDiscussion } from './commentIdentity'
 import { RunStorage } from './RunStorage'
-import type { AiChatHistoryEntry, ChatMetadata, TouchedNote } from './types'
+import type { AiChatHistoryEntry, ChatMessage, ChatMetadata, TouchedNote } from './types'
 
 /** The same dates `messageTimes` reads from a file, from a conversation in memory. */
 export function snapshotTimes(snapshot: ChatSnapshot) {
@@ -524,6 +524,18 @@ export class ChatHistoryIndex {
     const entry = AbeleConfig.getInstance().ai.chatHistory?.find((e) => e.path === path)
     if (!entry) return
     Object.assign(entry, snapshotTimes(snapshot))
+  }
+
+  /** The same dates, moved on by the messages just appended rather than read from all of them. */
+  noteAppendedTimes(path: string, messages: ChatMessage[]): void {
+    const entry = this.getHistory().find((item) => item.path === path)
+    if (!entry) return
+    for (const message of messages) {
+      const at = conversationMessageTime(message)
+      if (!at) continue
+      if (!entry.firstMessageAt || at < entry.firstMessageAt) entry.firstMessageAt = at
+      if (!entry.lastMessageAt || at > entry.lastMessageAt) entry.lastMessageAt = at
+    }
   }
 
   /** Records a summary written for a chat that is not open, into its index entry. */

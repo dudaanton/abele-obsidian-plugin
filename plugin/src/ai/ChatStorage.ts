@@ -58,7 +58,6 @@ import {
   parseChat,
   parseChatCooperatively,
   parseColdChatDisplay,
-  conversationMessageTime,
   parseChatMetadata,
   parseChatMetadataCooperatively,
   serializeChat,
@@ -630,60 +629,7 @@ export class ChatStorage {
       return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
     const file = toRaw(existingFile)
     return this.discussions.withDiscussionFile(file, async () => {
-      if (phone) {
-        const { app } = GlobalStore.getInstance()
-        if (
-          plan.kind !== 'append' ||
-          (await app.vault.adapter.exists(chatCopyPath(app, file.path)))
-        )
-          needsDesktop()
-        const base = this.pageRevision(file)
-        const { vault } = app
-        const path = file.path
-        const backup = chatCopyPath(app, path)
-        // Share the publication lock with adapter writers. Only this append's
-        // receiver already owns the gate. Other vault calls still queue behind it.
-        const stamp = await adapterPathGate(vault.adapter).run([path, backup], async () => {
-          if (file.path !== path || (await vault.adapter.exists(backup)))
-            throw new UiError(uiMessage('streamBError.c85c1160fb'))
-          const receiver = new Proxy(vault, {
-            get(target, key) {
-              return key === 'adapter'
-                ? adapterEngineReceiver(target.adapter)
-                : Reflect.get(target, key)
-            },
-          })
-          return phone.append(plan.data, () => receiver.append(file, plan.data))
-        })
-        // The adapter can confirm the append while the vault still reports the
-        // old size. Publish only under the revision of the verified bytes.
-        const revision =
-          stamp && stamp.size !== file.stat.size
-            ? `${Math.round(stamp.mtime)}:${stamp.size}`
-            : this.pageRevision(file)
-        if (this.pages && phone.cached && base !== revision) {
-          try {
-            const written = await writtenChatMessages(plan)
-            await this.pages.append(
-              this.pageKey(file),
-              base,
-              revision,
-              snapshot.metadata,
-              written.messages,
-              written.hasInternalMessages,
-              () => this.pageRevision(file) === revision || this.pageRevision(file) === base
-            )
-          } catch (error) {
-            console.debug('[Abele] Could not advance phone display pages', error)
-          }
-        }
-        // The append has committed. Index failures must not replay it.
-        void this.refreshEntry(file, snapshot.metadata).catch((error) =>
-          console.debug('[Abele] Could not update opened chat history', error)
-        )
-        AgentsService.getInstance().saved(file.path, snapshot.metadata, false)
-        return file
-      }
+      if (phone) return this.appendFromPhone(file, snapshot, plan, phone)
       const baseRevision = this.pageRevision(file)
       const checkpoint = this.appendCheckpoints.get(file)
       const owner = appendOwner(plan) ?? file
@@ -744,160 +690,16 @@ export class ChatStorage {
           this.ordinaryAppends.delete(file)
         }
       }
-      if (revalidateAppend && plan.kind === 'append') {
-        const { app } = GlobalStore.getInstance()
-        let content = await app.vault.read(file)
-        assertChatTarget(content)
-        const attempt = this.uncertain.get(owner)
-        const base = attempt ?? this.appendSources.get(file)
-        const known =
-          base &&
-          content.length >= base.chars &&
-          (await compactionDigest(content.slice(0, base.chars))) === base.source
-        if (attempt && content.length < attempt.chars)
-          throw new UiError(uiMessage('streamBError.0550ea75bd'))
-        // Only a strict prefix of this exact write can be completed without
-        // merging. Compare under the guarded rewrite lock before repairing it.
-        if (known && attempt) {
-          const tail = content.slice(attempt.chars)
-          let partial =
-            tail.length > 0 && tail.length < attempt.data.length && attempt.data.startsWith(tail)
-          // A split UTF-8 character decodes as a replacement character. Only
-          // repair it if the actual bytes match our exact interrupted write.
-          if (tail.endsWith('\uFFFD')) {
-            const original = content.slice(0, attempt.chars)
-            const expected = await encodeRewriteCopy(file.path, original, original + attempt.data)
-            const bytes = new Uint8Array(await app.vault.readBinary(file))
-            partial =
-              bytes.length > expected.original.bytes &&
-              (await identifyRewriteBytes(expected, bytes)) === 'torn'
-          }
-          if (partial) {
-            content = await rewriteChat(
-              app,
-              file,
-              content.slice(0, attempt.chars) + attempt.data,
-              () => {
-                if (toRaw(app.vault.getAbstractFileByPath(file.path)) !== file)
-                  throw new UiError(uiMessage('streamBError.0550ea75bd'))
-              },
-              content
-            )
-          }
-        }
-        const parsed = await parseChatCooperatively(content)
-        if (wouldLose?.(parsed)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
-        const unchanged = known && content.length === base.chars
-        if (
-          !parsed.metadata ||
-          isDiscussion(parsed.metadata) ||
-          (parsed.metadata.chatId
-            ? parsed.metadata.chatId !== snapshot.metadata.chatId
-            : !known && !matchesRevision?.(parsed))
+      if (revalidateAppend && plan.kind === 'append')
+        return this.appendRevalidated(
+          file,
+          snapshot,
+          plan,
+          owner,
+          !!interrupted,
+          matchesRevision,
+          wouldLose
         )
-          throw new UiError(uiMessage('streamBError.0550ea75bd'))
-        let missing: ((data: string) => string) | undefined
-        let remainder = ''
-        const ownTail = attempt && known && content.slice(attempt.chars) === attempt.data
-        if (!unchanged) {
-          const stored = new Map(parsed.messages.map((message) => [message.id, message]))
-          const { messages } = await writtenChatMessages(plan)
-          const local = new Map(messages.map((message) => [message.id, message]))
-          for (const message of messages)
-            if (message.parentId && !stored.has(message.parentId) && !local.has(message.parentId))
-              throw new UiError(uiMessage('streamBError.0550ea75bd'))
-          const records = attempt
-            ? await finishChatWorkCooperatively(reconcileAttempt(attempt, content, !!known))
-            : new Map<string, number>()
-          const identical = new Set<string>()
-          for (const message of messages) {
-            const disk = stored.get(message.id)
-            if (!disk) continue
-            // The previous progress record is the writer's own verified
-            // intermediate state. Publish a newer result only after settling it.
-            if (attempt?.history.has(message.id)) continue
-            if (JSON.stringify(disk) !== JSON.stringify(message))
-              throw new UiError(uiMessage('streamBError.0550ea75bd'))
-            identical.add(message.id)
-          }
-          // The writer must still commit the complete delta, including records
-          // persisted before a failed confirmation. Only publish missing lines.
-          if (known && !attempt) {
-            // Last-wins parsing alone hides a conflicting update immediately
-            // before our own. Inspect every record past the verified boundary.
-            const intended = new Set(plan.data.split('\n'))
-            for (const line of content.slice(base.chars).split('\n')) {
-              if (!line) continue
-              if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
-                const id = recordId(line)
-                if (id && local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
-              }
-              records.set(line, (records.get(line) ?? 0) + 1)
-            }
-          }
-          if (!attempt && !known && content.endsWith(plan.data))
-            for (const line of plan.data.split('\n'))
-              if (line) records.set(line, (records.get(line) ?? 0) + 1)
-          missing = (data) => {
-            remainder = (attempt && data.startsWith('\n') ? data.slice(1) : data)
-              .split('\n')
-              .filter((line) => {
-                const count = records.get(line)
-                if (count) {
-                  records.set(line, count - 1)
-                  return false
-                }
-                return !line.startsWith('{"k":"msg"') || !identical.has(JSON.parse(line).id)
-              })
-              .join('\n')
-            return remainder
-          }
-          if (!ownTail) plan.unqualified = true
-        }
-        let publishing = false
-        let saved: TFile | null
-        try {
-          saved = await this.savePreparedChat(
-            snapshot,
-            plan,
-            file,
-            content,
-            undefined,
-            parsed,
-            undefined,
-            undefined,
-            true,
-            missing,
-            () => {
-              publishing = true
-            }
-          )
-        } catch (error) {
-          // A guarded retry can itself reach disk before confirmation fails.
-          // Only extend the contiguous evidence after the locked comparison.
-          if (publishing && attempt && (ownTail || unchanged)) {
-            const data = ownTail ? attempt.data + remainder : plan.data
-            const prefix = { chars: attempt.chars, parts: [content.slice(0, attempt.chars)] }
-            this.uncertain.set(
-              owner,
-              await finishChatWorkCooperatively(pendingAppend(prefix, attempt.source, data))
-            )
-          }
-          throw error
-        }
-        // Commit the intermediate state before the later records. The
-        // resulting writer digest then describes exactly what reached disk.
-        if (ownTail) {
-          plan.data = attempt.data + remainder
-          plan.records = parsed.records + remainder.split('\n').filter(Boolean).length
-        }
-        if (interrupted && !unchanged && !remainder) {
-          const source = await compactionDigest(content)
-          if (source) this.appendSources.set(file, { source, chars: content.length })
-        }
-        this.uncertain.delete(owner)
-        return saved
-      }
       const prepared = await this.discussions.prepareDiscussionLocked(
         file,
         undefined,
@@ -959,6 +761,236 @@ export class ChatStorage {
         downgraded
       )
     })
+  }
+
+  /**
+   * Appends to a chat a phone opened as pages: the phone's own reader proves the end of the file
+   * under the publication lock, since the whole of it was never read.
+   */
+  private async appendFromPhone(
+    file: TFile,
+    snapshot: ChatSnapshot,
+    plan: ChatWritePlan,
+    phone: PhoneHistory
+  ): Promise<TFile> {
+    const { app } = GlobalStore.getInstance()
+    if (plan.kind !== 'append' || (await app.vault.adapter.exists(chatCopyPath(app, file.path))))
+      needsDesktop()
+    const base = this.pageRevision(file)
+    const { vault } = app
+    const path = file.path
+    const backup = chatCopyPath(app, path)
+    // Share the publication lock with adapter writers. Only this append's
+    // receiver already owns the gate. Other vault calls still queue behind it.
+    const stamp = await adapterPathGate(vault.adapter).run([path, backup], async () => {
+      if (file.path !== path || (await vault.adapter.exists(backup)))
+        throw new UiError(uiMessage('streamBError.c85c1160fb'))
+      const receiver = new Proxy(vault, {
+        get(target, key) {
+          return key === 'adapter'
+            ? adapterEngineReceiver(target.adapter)
+            : Reflect.get(target, key)
+        },
+      })
+      return phone.append(plan.data, () => receiver.append(file, plan.data))
+    })
+    // The adapter can confirm the append while the vault still reports the
+    // old size. Publish only under the revision of the verified bytes.
+    const revision =
+      stamp && stamp.size !== file.stat.size
+        ? `${Math.round(stamp.mtime)}:${stamp.size}`
+        : this.pageRevision(file)
+    if (this.pages && phone.cached && base !== revision) {
+      try {
+        const written = await writtenChatMessages(plan)
+        await this.pages.append(
+          this.pageKey(file),
+          base,
+          revision,
+          snapshot.metadata,
+          written.messages,
+          written.hasInternalMessages,
+          () => this.pageRevision(file) === revision || this.pageRevision(file) === base
+        )
+      } catch (error) {
+        console.debug('[Abele] Could not advance phone display pages', error)
+      }
+    }
+    // The append has committed. Index failures must not replay it.
+    void this.refreshEntry(file, snapshot.metadata).catch((error) =>
+      console.debug('[Abele] Could not update opened chat history', error)
+    )
+    AgentsService.getInstance().saved(file.path, snapshot.metadata, false)
+    return file
+  }
+
+  /**
+   * Appends without a usable checkpoint: reads the file again and publishes only the records it
+   * does not hold yet, so an interrupted append is finished rather than repeated.
+   *
+   * `interrupted` is about an earlier save. The one just refused leaves evidence of its own.
+   */
+  private async appendRevalidated(
+    file: TFile,
+    snapshot: ChatSnapshot,
+    plan: Extract<ChatWritePlan, { kind: 'append' }>,
+    owner: object,
+    interrupted: boolean,
+    matchesRevision?: (snapshot: ParsedChat) => boolean,
+    wouldLose?: (snapshot: ParsedChat) => boolean
+  ): Promise<TFile | null> {
+    const { app } = GlobalStore.getInstance()
+    let content = await app.vault.read(file)
+    assertChatTarget(content)
+    const attempt = this.uncertain.get(owner)
+    const base = attempt ?? this.appendSources.get(file)
+    const known =
+      base &&
+      content.length >= base.chars &&
+      (await compactionDigest(content.slice(0, base.chars))) === base.source
+    if (attempt && content.length < attempt.chars)
+      throw new UiError(uiMessage('streamBError.0550ea75bd'))
+    // Only a strict prefix of this exact write can be completed without
+    // merging. Compare under the guarded rewrite lock before repairing it.
+    if (known && attempt) {
+      const tail = content.slice(attempt.chars)
+      let partial =
+        tail.length > 0 && tail.length < attempt.data.length && attempt.data.startsWith(tail)
+      // A split UTF-8 character decodes as a replacement character. Only
+      // repair it if the actual bytes match our exact interrupted write.
+      if (tail.endsWith('\uFFFD')) {
+        const original = content.slice(0, attempt.chars)
+        const expected = await encodeRewriteCopy(file.path, original, original + attempt.data)
+        const bytes = new Uint8Array(await app.vault.readBinary(file))
+        partial =
+          bytes.length > expected.original.bytes &&
+          (await identifyRewriteBytes(expected, bytes)) === 'torn'
+      }
+      if (partial) {
+        content = await rewriteChat(
+          app,
+          file,
+          content.slice(0, attempt.chars) + attempt.data,
+          () => {
+            if (toRaw(app.vault.getAbstractFileByPath(file.path)) !== file)
+              throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          },
+          content
+        )
+      }
+    }
+    const parsed = await parseChatCooperatively(content)
+    if (wouldLose?.(parsed)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+    const unchanged = known && content.length === base.chars
+    if (
+      !parsed.metadata ||
+      isDiscussion(parsed.metadata) ||
+      (parsed.metadata.chatId
+        ? parsed.metadata.chatId !== snapshot.metadata.chatId
+        : !known && !matchesRevision?.(parsed))
+    )
+      throw new UiError(uiMessage('streamBError.0550ea75bd'))
+    let missing: ((data: string) => string) | undefined
+    let remainder = ''
+    const ownTail = attempt && known && content.slice(attempt.chars) === attempt.data
+    if (!unchanged) {
+      const stored = new Map(parsed.messages.map((message) => [message.id, message]))
+      const { messages } = await writtenChatMessages(plan)
+      const local = new Map(messages.map((message) => [message.id, message]))
+      for (const message of messages)
+        if (message.parentId && !stored.has(message.parentId) && !local.has(message.parentId))
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+      const records = attempt
+        ? await finishChatWorkCooperatively(reconcileAttempt(attempt, content, !!known))
+        : new Map<string, number>()
+      const identical = new Set<string>()
+      for (const message of messages) {
+        const disk = stored.get(message.id)
+        if (!disk) continue
+        // The previous progress record is the writer's own verified
+        // intermediate state. Publish a newer result only after settling it.
+        if (attempt?.history.has(message.id)) continue
+        if (JSON.stringify(disk) !== JSON.stringify(message))
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        identical.add(message.id)
+      }
+      // The writer must still commit the complete delta, including records
+      // persisted before a failed confirmation. Only publish missing lines.
+      if (known && !attempt) {
+        // Last-wins parsing alone hides a conflicting update immediately
+        // before our own. Inspect every record past the verified boundary.
+        const intended = new Set(plan.data.split('\n'))
+        for (const line of content.slice(base.chars).split('\n')) {
+          if (!line) continue
+          if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
+            const id = recordId(line)
+            if (id && local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          }
+          records.set(line, (records.get(line) ?? 0) + 1)
+        }
+      }
+      if (!attempt && !known && content.endsWith(plan.data))
+        for (const line of plan.data.split('\n'))
+          if (line) records.set(line, (records.get(line) ?? 0) + 1)
+      missing = (data) => {
+        remainder = (attempt && data.startsWith('\n') ? data.slice(1) : data)
+          .split('\n')
+          .filter((line) => {
+            const count = records.get(line)
+            if (count) {
+              records.set(line, count - 1)
+              return false
+            }
+            return !line.startsWith('{"k":"msg"') || !identical.has(JSON.parse(line).id)
+          })
+          .join('\n')
+        return remainder
+      }
+      if (!ownTail) plan.unqualified = true
+    }
+    let publishing = false
+    let saved: TFile | null
+    try {
+      saved = await this.savePreparedChat(
+        snapshot,
+        plan,
+        file,
+        content,
+        undefined,
+        parsed,
+        undefined,
+        undefined,
+        true,
+        missing,
+        () => {
+          publishing = true
+        }
+      )
+    } catch (error) {
+      // A guarded retry can itself reach disk before confirmation fails.
+      // Only extend the contiguous evidence after the locked comparison.
+      if (publishing && attempt && (ownTail || unchanged)) {
+        const data = ownTail ? attempt.data + remainder : plan.data
+        const prefix = { chars: attempt.chars, parts: [content.slice(0, attempt.chars)] }
+        this.uncertain.set(
+          owner,
+          await finishChatWorkCooperatively(pendingAppend(prefix, attempt.source, data))
+        )
+      }
+      throw error
+    }
+    // Commit the intermediate state before the later records. The
+    // resulting writer digest then describes exactly what reached disk.
+    if (ownTail) {
+      plan.data = attempt.data + remainder
+      plan.records = parsed.records + remainder.split('\n').filter(Boolean).length
+    }
+    if (interrupted && !unchanged && !remainder) {
+      const source = await compactionDigest(content)
+      if (source) this.appendSources.set(file, { source, chars: content.length })
+    }
+    this.uncertain.delete(owner)
+    return saved
   }
 
   private async savePreparedChat(
@@ -1258,15 +1290,7 @@ export class ChatStorage {
       if (!checkpoint) this.history.noteMessageTimes(existingFile.path, snapshot)
       else if (plan.kind === 'append') {
         const delta = written ?? (await writtenChatMessages(plan))
-        const entry = this.getHistory().find((item) => item.path === path)
-        if (entry) {
-          for (const message of delta.messages) {
-            const at = conversationMessageTime(message)
-            if (!at) continue
-            if (!entry.firstMessageAt || at < entry.firstMessageAt) entry.firstMessageAt = at
-            if (!entry.lastMessageAt || at > entry.lastMessageAt) entry.lastMessageAt = at
-          }
-        }
+        this.history.noteAppendedTimes(path, delta.messages)
       }
       // Discussion publication still needs exact identity arbitration.
       let confirmedMetadata = recorded ?? metadata
@@ -1359,6 +1383,16 @@ export class ChatStorage {
       return existingFile
     }
 
+    return this.createChat(snapshot, plan, newDirectory)
+  }
+
+  private async createChat(
+    snapshot: ChatSnapshot,
+    plan: ChatWritePlan,
+    newDirectory?: string
+  ): Promise<TFile> {
+    const { app } = GlobalStore.getInstance()
+    let { metadata } = snapshot
     let content = plan.kind === 'rewrite' ? plan.content : serializeChat(snapshot)
     const title = metadata.title || `Chat ${dayjs().format('YYYY-MM-DD HH-mm')}`
     const defaultPath = this.resolveChatPath(title)
