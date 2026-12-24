@@ -41,6 +41,15 @@ const noteText = async () => (await app.vault.read(noteFile())) as string
 
 destroyChatsAfterEach()
 
+// The next test begins with another vault, and only then closes what this one left open. A chat
+// still unsaved there finds its file gone, and what was said in it would be kept in a new one.
+afterEach(async () => {
+  const { sessions } = ChatService.getInstance() as unknown as {
+    sessions: Map<string, ChatSession>
+  }
+  for (const session of sessions.values()) await session.flush()
+})
+
 beforeEach(() => {
   app = useVault([{ path: 'Notes/A.md', content: NOTE }])
   AgentRegistry.destroy()
