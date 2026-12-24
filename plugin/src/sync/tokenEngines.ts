@@ -562,6 +562,7 @@ export class TokenEngines {
     const documents = teardown.then(() => activeExternalDocuments(this.app, factoryOf(this.deps)))
     const beforeOpening = documents.then(async (found) => {
       const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
+      const records = this.ui.registry.records()
       for (const document of found) {
         if (this.closed) return
         const record = records.find((one) => one.ledgerId === document.ledgerId)
@@ -576,7 +577,6 @@ export class TokenEngines {
         }
         manager.remember(
           document.ledgerId,
-      const records = this.ui.registry.records()
           absentOriginals(document).map((one) => ({ ...one, path: toLocal(one.path) })),
           [
             ...document.files.flatMap((one) =>
