@@ -1,11 +1,9 @@
-import { mobileLargeFileGate } from './mobileLargeFileGate'
 import { nativeChunkPort } from './vaultPathLinks'
 import { guardedVaultAdapter, ensureVaultDirectory } from './vaultPathLinks'
 import type { DataAdapter, Stat } from 'obsidian'
 import {
   EngineError,
   MAX_CHUNK_BYTES,
-  EAGER_READ_CAP,
   fingerprintSource,
   type ChunkSource,
   type SourceStamp,
@@ -13,21 +11,16 @@ import {
 } from '@abele/sync-sdk/core'
 import { bytesOf } from './vaultWrites'
 import { sha256 } from '@noble/hashes/sha2'
-import { mobileReadMeter } from './mobileReadDiagnostics'
 import {
   MOBILE_WHOLE_READ_MAX,
   MobileWholeReadLimitError,
   PHONE_FALLBACK_BYTES,
 } from './mobileWholeRead'
-import { MobileFileAccess, readMobileChunk } from './mobileFileAccess'
-import { SyncTaskBudget, waitForSyncRead } from './syncTaskBudget'
+import { openBoundedFile, stampOf, type BoundedFileHost } from './boundedFileSource'
+import { MobileFileAccess } from './mobileFileAccess'
+import { SyncTaskBudget } from './syncTaskBudget'
 import { adapterInstallationEpoch } from './installationEpoch'
 
-const stampOf = (stat: Stat): SourceStamp => ({
-  size: stat.size,
-  mtime: stat.mtime,
-  generation: `${stat.size}:${stat.mtime}:${stat.ctime}`,
-})
 interface ByteWitness {
   size: number
   digest: Uint8Array
@@ -51,6 +44,7 @@ const installedReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
 export class BoundedVaultIo {
   private readonly taskBudget = new SyncTaskBudget()
   private readonly mobile: MobileFileAccess
+  private readonly host: BoundedFileHost
   constructor(
     readonly disk: DataAdapter,
     private readonly assertOwned: () => void = () => {},
@@ -64,6 +58,14 @@ export class BoundedVaultIo {
   ) {
     this.disk = guardedVaultAdapter(disk)
     this.mobile = new MobileFileAccess(this.disk, assertOwned, configDir, privateRoot)
+    this.host = {
+      disk: this.disk,
+      mobile: this.mobile,
+      taskBudget: this.taskBudget,
+      raw: () => this.raw,
+      stat: (path) => this.stat(path),
+      assertOwned: () => this.assertOwned(),
+    }
   }
   reuseCapabilitiesFrom(source: BoundedVaultIo): void {
     this.mobile.reuseCapabilitiesFrom(source.mobile)
@@ -483,14 +485,14 @@ export class BoundedVaultIo {
     return stat
   }
   openUploadRead(path: string, expected?: SourceStamp, signal?: AbortSignal): Promise<ChunkSource> {
-    return this.openSource(path, expected, true, signal)
+    return openBoundedFile(this.host, path, expected, true, signal)
   }
   openRead(path: string, expected?: SourceStamp, maxBytes?: number): Promise<ChunkSource> {
-    return this.openSource(path, expected, false, undefined, false, maxBytes)
+    return openBoundedFile(this.host, path, expected, false, undefined, false, maxBytes)
   }
   /** Legacy consumers still need complete bytes, but native results stay chunked. */
   async readAll(path: string): Promise<Uint8Array> {
-    const source = await this.openSource(path, undefined, true, undefined, true)
+    const source = await openBoundedFile(this.host, path, undefined, true, undefined, true)
     try {
       const bytes = new Uint8Array(source.size)
       for (let at = 0; at < bytes.length; at += MAX_CHUNK_BYTES) {
@@ -500,178 +502,6 @@ export class BoundedVaultIo {
       return bytes
     } finally {
       await source.close()
-    }
-  }
-  private async openSource(
-    path: string,
-    expected: SourceStamp | undefined,
-    wholeFileUpload: boolean,
-    signal?: AbortSignal,
-    requireChunks = false,
-    maxBytes?: number
-  ): Promise<ChunkSource> {
-    const original = stampOf(await this.stat(path))
-    // Enforce sweep admission before a mobile source can eagerly load bytes.
-    if (maxBytes !== undefined && original.size > maxBytes)
-      throw new EngineError('conflict', `${path} exceeds its admitted read size`)
-    if (expected && original.generation !== expected.generation)
-      throw new EngineError('conflict', `${path} changed before opening`)
-    const raw = this.raw
-    const handle = raw.open && raw.fullPath ? await raw.open(raw.fullPath(path), 'r') : null
-    // Keep inline allocations small; the larger legacy ceiling is not an inline-read budget.
-    const small = original.size <= 4 * 1024 * 1024
-    const access = handle || small ? null : await waitForSyncRead(this.mobile.mobile(), signal)
-    const files = access?.files
-    const resource = access && this.mobile.resourceMobile
-    const sequential =
-      access && this.mobile.streamMobile
-        ? this.mobile.streamMobile.open(path, original.size)
-        : !resource && files
-          ? this.mobile.sequentialMobile?.open(path, original.size)
-          : undefined
-    let fallback: Uint8Array | null = null
-    const meter = mobileReadMeter()
-    if (!handle && !access) {
-      if (requireChunks && !small)
-        throw new EngineError(
-          'io',
-          'Bounded file reads are unavailable; local bytes retained for retry'
-        )
-      const eagerLimit = maxBytes === undefined ? PHONE_FALLBACK_BYTES : EAGER_READ_CAP
-      if (!wholeFileUpload && original.size > eagerLimit)
-        throw new EngineError(
-          'io',
-          `Bounded file reads are unavailable; the fallback limit is ${eagerLimit / 1024 / 1024} MiB`
-        )
-      if (original.size > MOBILE_WHOLE_READ_MAX) throw new MobileWholeReadLimitError(original.size)
-    }
-    let releaseLarge: (() => void) | undefined
-    let closed = false
-    let loading: Promise<void> | undefined
-    const cancellation = !handle && !access && !small ? new AbortController() : undefined
-    const abort = () => cancellation?.abort(signal?.reason)
-    if (signal?.aborted) abort()
-    else if (cancellation) signal?.addEventListener('abort', abort, { once: true })
-    const loadFallback = async () => {
-      if (closed) throw new EngineError('io', 'bounded file source is closed')
-      const currentSignal = cancellation?.signal ?? signal
-      currentSignal?.throwIfAborted()
-      if (!small) releaseLarge = await mobileLargeFileGate.acquire(currentSignal, 'local upload')
-      try {
-        this.assertOwned()
-        currentSignal?.throwIfAborted()
-        if (!small) meter.wholeRead()
-        fallback = new Uint8Array(await this.disk.readBinary(path))
-        this.assertOwned()
-        currentSignal?.throwIfAborted()
-        if (fallback.length !== original.size)
-          throw new EngineError('conflict', `${path} changed while reading`)
-        if (!small) {
-          console.debug('[abele-sync] mobile whole-file read', { bytes: fallback.byteLength })
-          meter.opened()
-          meter.chunk(fallback.length, fallback.byteLength, MOBILE_WHOLE_READ_MAX)
-          meter.hold(fallback.byteLength)
-        }
-      } catch (error) {
-        fallback = null
-        meter.hold(0)
-        meter.closed()
-        releaseLarge?.()
-        releaseLarge = undefined
-        throw error
-      }
-    }
-    if (!handle && !access) {
-      // Legacy hosts without a streaming port retain their bounded-size upload fallback.
-      // Slice only the outgoing part: the bridge must never receive the whole backing buffer.
-      // Opening a queued source precedes its transfer-budget slot. Taking the
-      // buffer lease here can deadlock a scanner that already owns that slot.
-      // Large reads acquire only inside read(), like remote hydration sources.
-      if (small) loading = loadFallback()
-      if (loading !== undefined) await loading
-    }
-    const unchanged = async () => {
-      if (stampOf(await this.stat(path)).generation !== original.generation)
-        throw new EngineError('conflict', `${path} changed while reading`)
-    }
-    return {
-      size: original.size,
-      stamp: original,
-      read: async (offset, length, signal) => {
-        signal?.throwIfAborted()
-        this.assertOwned()
-        if (
-          closed ||
-          !Number.isSafeInteger(offset) ||
-          !Number.isSafeInteger(length) ||
-          offset < 0 ||
-          length < 0 ||
-          length > MAX_CHUNK_BYTES ||
-          offset + length > original.size
-        )
-          throw new EngineError('io', 'invalid bounded file read')
-        if (length === 0) return new Uint8Array()
-        let bytes: Uint8Array
-        if (handle) {
-          bytes = new Uint8Array(length)
-          let received = 0
-          while (received < length) {
-            signal?.throwIfAborted()
-            const { bytesRead } = await handle.read(
-              bytes,
-              received,
-              length - received,
-              offset + received
-            )
-            if (!bytesRead) throw new EngineError('io', 'truncated bounded file read')
-            received += bytesRead
-          }
-        } else if (resource) {
-          bytes = await resource.read(path, original.size, offset, length, signal)
-        } else if (sequential) {
-          bytes = await sequential.read(offset, length, signal)
-        } else if (files) {
-          bytes = await readMobileChunk(files, this.mobile.mobilePath(path), offset, length, signal)
-        } else {
-          const abortRead = () => cancellation?.abort(signal?.reason)
-          signal?.addEventListener('abort', abortRead, { once: true })
-          try {
-            await (loading ??= loadFallback())
-          } finally {
-            signal?.removeEventListener('abort', abortRead)
-          }
-          if (closed || !fallback) throw new EngineError('io', 'bounded file source is closed')
-          bytes = fallback.slice(offset, offset + length)
-          if (!small) {
-            meter.output(bytes.length)
-            meter.hold(fallback.byteLength + bytes.byteLength)
-            meter.hold(fallback.byteLength)
-          }
-        }
-        signal?.throwIfAborted()
-        this.assertOwned()
-        if (bytes.length !== length) throw new EngineError('io', 'truncated bounded file read')
-        await this.taskBudget.account(bytes.length, signal)
-        this.assertOwned()
-        return bytes
-      },
-      assertUnchanged: unchanged,
-      close: async () => {
-        if (closed) return
-        closed = true
-        cancellation?.abort(new Error('Bounded source closed'))
-        await loading?.catch(() => {})
-        fallback = null
-        meter.hold(0)
-        meter.closed()
-        await sequential?.close()
-        try {
-          await handle?.close()
-        } finally {
-          signal?.removeEventListener('abort', abort)
-          releaseLarge?.()
-        }
-      },
     }
   }
   private assertFingerprintEpoch(path: string, proof: NonNullable<WriteReceipt['binding']>) {
