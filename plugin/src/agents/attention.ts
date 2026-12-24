@@ -146,6 +146,15 @@ export function reconcileAttentionReasons(
   return [...next.values()]
 }
 
+function mergeTools(local: LocalAttention['tools'], disk: LocalAttention['tools']) {
+  const tools = { ...local, ...disk }
+  // An attempt the person has just allowed is newer than the one recorded as interrupted.
+  // Letting the old mark win would refuse that call on every press.
+  for (const [id, status] of Object.entries(local ?? {}))
+    if (status === 'executing' && tools[id] === 'interrupted') tools[id] = status
+  return tools
+}
+
 /** Merge disk decisions monotonically into a local holder, without resuming anything. */
 export function mergeAttentionTruth(local: LocalAttention, disk: LocalAttention): LocalAttention {
   const resolved = new Set([...settledAttention(local), ...settledAttention(disk)])
@@ -170,7 +179,7 @@ export function mergeAttentionTruth(local: LocalAttention, disk: LocalAttention)
       ? { errors: [...errors.values()] }
       : {}),
     ...(local.tools !== undefined || disk.tools !== undefined
-      ? { tools: { ...local.tools, ...disk.tools } }
+      ? { tools: mergeTools(local.tools, disk.tools) }
       : {}),
     ...(local.run || disk.run
       ? {
