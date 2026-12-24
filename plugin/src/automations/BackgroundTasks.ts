@@ -66,6 +66,27 @@ interface ListenerState extends ListenerDefinition {
   recent: string[]
 }
 
+/**
+ * Drops the output of finished tasks the person cleared. The task stays as a stub, so the call
+ * that started it is never run again. One whose end the chat has not been told yet keeps its
+ * output for that: it goes with the next clearing, or as soon as room is needed.
+ */
+function releaseCleared(state: TaskState): void {
+  const waiting = new Set(state.inbox.filter((row) => row.pending).map((row) => row.task))
+  const released = new Set<string>()
+  for (const [id, task] of state.tasks) {
+    if (!task.hidden || !task.terminal || task.cleared || waiting.has(id)) continue
+    state.bytes = Math.max(0, (state.bytes ?? 0) - (task.bytes ?? 0))
+    task.bytes = 0
+    task.cleared = true
+    delete task.partial
+    delete task.readCalls
+    delete task.readPosition
+    released.add(id)
+  }
+  if (released.size) state.inbox = state.inbox.filter((row) => !released.has(row.task))
+}
+
 function readyPage(state: TaskState, id: string) {
   const task = state.tasks.get(id)
   const page = task?.listener?.pages[0]
@@ -83,6 +104,8 @@ interface Task {
   createdAt?: number
   finishedAt?: number
   hidden?: boolean
+  /** Its output went when the finished tasks were cleared; the task itself stays known. */
+  cleared?: boolean
   observedState?: string
   gap?: boolean
   outputGap?: boolean
@@ -278,6 +301,7 @@ export class BackgroundTasks {
           record: { kind: 'stdout', text },
         })
       }
+      if ((state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT) releaseCleared(state)
       if (
         (task.bytes ?? 0) + bytes > MAX_TASK_OUTPUT ||
         (state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT ||
@@ -496,7 +520,7 @@ export class BackgroundTasks {
           task.readPosition = { through: page.through, offset: page.offset }
         }
       }
-      return page
+      return task.cleared ? { ...page, cleared: true } : page
     })
   }
 
@@ -504,6 +528,7 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       for (const task of state.tasks.values())
         if (task.command?.path === path && task.terminal) task.hidden = true
+      releaseCleared(state)
     })
   }
 
@@ -601,6 +626,7 @@ export class BackgroundTasks {
           (sum, record) => sum + (record.kind === 'exit' ? 0 : size(record.text) + 32),
           0
         )
+      if ((state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT) releaseCleared(state)
       if (
         (task.bytes ?? 0) + delta > MAX_TASK_OUTPUT ||
         (state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT

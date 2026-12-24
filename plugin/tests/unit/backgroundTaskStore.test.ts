@@ -59,3 +59,75 @@ it('does no disk work for unchanged snapshots and appends only new output', asyn
     await store.close()
   }
 })
+
+const command = {
+  node: 'sample-node',
+  nodeIdentity: 'sample-identity',
+  stream: 'sample-stream',
+  path: 'Chats/sample.abchat',
+}
+const chunk = 'x'.repeat(7 * 1024 * 1024)
+
+it('frees the output of finished tasks when they are cleared, and keeps the call known', async () => {
+  const factory = new IDBFactory()
+  const store = new BackgroundTaskStore(factory, 'example')
+  const tasks = new BackgroundTasks(store)
+  const policy = { wake: 'completion' as const }
+  await tasks.registerCommand('done', 'chat', policy, command, 0)
+  await tasks.registerCommand('going', 'chat', policy, command, 0)
+  await tasks.ingest('done', 0, 1, [
+    { kind: 'stdout', text: 'finished output' },
+    { kind: 'exit', code: 0 },
+  ])
+  await tasks.ingest('going', 0, 1, [{ kind: 'stdout', text: 'still coming' }])
+  await tasks.deliver('chat', { admit: async () => true })
+
+  await tasks.clearFinished(command.path)
+  await store.close()
+
+  const reopened = new BackgroundTaskStore(factory, 'example')
+  const recovered = new BackgroundTasks(reopened)
+  const { rows, bytes } = await reopened.inspect((state) => ({
+    rows: state.inbox.map((row) => row.task),
+    bytes: state.bytes,
+  }))
+  expect(rows).toEqual(['going'])
+  expect(bytes).toBe('still coming'.length + 32)
+  expect(await recovered.readCommand('chat', 'done')).toMatchObject({ cleared: true, more: false })
+  expect(await recovered.readCommand('chat', 'going')).toMatchObject({
+    record: { text: 'still coming' },
+  })
+  // The same call arriving again finds the task it already started.
+  await recovered.registerCommand('done', 'chat', policy, command, 0)
+  expect(await recovered.checkpoint('done')).toBeUndefined()
+  await reopened.close()
+})
+
+it('tells the chat how a cleared task ended before its output goes', async () => {
+  const store = new BackgroundTaskStore(new IDBFactory(), 'example')
+  const tasks = new BackgroundTasks(store)
+  const policy = { wake: 'completion' as const }
+  for (const id of ['a', 'b', 'c', 'd', 'e'])
+    await tasks.registerCommand(id, 'chat', policy, command, 0)
+  for (const id of ['a', 'b', 'c', 'd'])
+    await tasks.ingest(id, 0, 1, [
+      { kind: 'stdout', text: chunk },
+      { kind: 'exit', code: 0 },
+    ])
+  await tasks.clearFinished(command.path)
+  const admitted: number[] = []
+  await tasks.deliver('chat', {
+    admit: async (_chat, batch) => {
+      admitted.push(...batch.sequences)
+      return true
+    },
+  })
+  expect(admitted).toHaveLength(4)
+  expect(await tasks.readCommand('chat', 'a')).toMatchObject({ record: { kind: 'stdout' } })
+
+  // Room is needed: what was cleared goes, and the new task keeps its own output.
+  await tasks.ingest('e', 0, 1, [{ kind: 'stdout', text: chunk }])
+  expect(await tasks.readCommand('chat', 'e')).toMatchObject({ record: { kind: 'stdout' } })
+  expect(await tasks.readCommand('chat', 'a')).toMatchObject({ cleared: true })
+  await store.close()
+})
