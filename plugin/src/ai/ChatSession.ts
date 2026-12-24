@@ -86,7 +86,7 @@ import {
   type UserContentPart,
 } from './client'
 import { projectBranchCuts } from './chatBranchCuts'
-import { ChatStorage } from './ChatStorage'
+import { ChatStorage, wasDeletedHere } from './ChatStorage'
 import { cloneChatPath } from './chatClone'
 import {
   canClaimDelegationIdentity,
@@ -5782,14 +5782,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.closing = null
     if (!closing) return
     const { snapshot, whole, file, phone } = closing
-    // Deleting a chat closes it first: only one whose file is still there is kept.
-    if (file && !GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) return
+    const { vault } = GlobalStore.getInstance().app
+    const gone = () => !!file && !vault.getAbstractFileByPath(file.path)
+    // Deleting a chat closes it first. One whose file went away otherwise is kept for what was
+    // said since, as an open one is.
+    const unwanted = () =>
+      gone() &&
+      (wasDeletedHere(file) || !whole.messages.some((message) => this.log.pageChanged(message)))
+    if (unwanted()) return
     try {
+      if (gone()) throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (this.bindingWriteBlocked) throw new UiError(uiMessage('streamBError.7d35f0db1e'))
       const plan = await this.log.planCooperatively(snapshot)
       if (plan.kind !== 'noop') await this.store(snapshot, plan, file ?? undefined, phone)
     } catch (error) {
       if (!file) throw error
+      if (unwanted()) return
       console.warn('[Abele] A closing chat was refused by its file', error)
       await this.saveBeside(whole, file)
     }

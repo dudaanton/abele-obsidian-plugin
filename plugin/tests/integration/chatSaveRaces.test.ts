@@ -686,6 +686,49 @@ describe('closing', () => {
     expect(said((await parsedAt(copy!)).messages)).toContain('first')
   })
 
+  /** Closes the chat while a write is under way, with `gone` done to its file meanwhile. */
+  async function closeDuringWrite(gone: (file: TFile) => Promise<void>, text?: string) {
+    const { session, file } = await open(serializeChat(conversation(2)))
+    let release = () => {}
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    let entered = () => {}
+    const writing = new Promise<void>((resolve) => (entered = resolve))
+    vi.spyOn(app.vault, 'append').mockImplementationOnce(async () => {
+      entered()
+      await slow
+      throw new Error('Sample missing file')
+    })
+    if (!text) session.recap.value = 'sample recap'
+    const saving = text ? session.sendMessage(text) : session.save()
+    await writing
+    const leaving = session.flush()
+    session.destroy()
+    await gone(file)
+    release()
+    await Promise.all([leaving, saving.catch(() => {})])
+    await session.flush()
+  }
+
+  it('keeps what was said since its file was deleted somewhere else', async () => {
+    await closeDuringWrite((file) => app.vault.delete(file), 'first')
+    expect(chatFiles()).toHaveLength(1)
+    expect(said((await parsedAt(chatFiles()[0])).messages).slice(0, 5)).toEqual([
+      ...said(conversation(2).messages),
+      'first',
+    ])
+  })
+
+  it('brings back no file deleted somewhere else with nothing said since', async () => {
+    await closeDuringWrite((file) => app.vault.delete(file))
+    expect(chatFiles()).toEqual([])
+  })
+
+  it('brings back no chat that was deleted here', async () => {
+    Object.assign(app.fileManager, { trashFile: (file: TFile) => app.vault.delete(file) })
+    await closeDuringWrite((file) => storage().deleteChat(file.path, file), 'first')
+    expect(chatFiles()).toEqual([])
+  })
+
   it('writes what was said while an earlier write was still going on', async () => {
     const { session, file } = await open(serializeChat(conversation(2)))
     let release = () => {}

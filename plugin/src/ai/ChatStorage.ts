@@ -402,6 +402,11 @@ function* reconcileAttempt(
   return records
 }
 
+/** Chat files deleted here on purpose, not ones that went away by themselves. */
+const deletedHere = new WeakSet<TFile>()
+
+export const wasDeletedHere = (file: TFile): boolean => deletedHere.has(toRaw(file))
+
 export class ChatStorage {
   private readonly appendSources = new WeakMap<TFile, { source: string; chars: number }>()
   private readonly uncertain = new WeakMap<object, PendingAppend>()
@@ -2801,7 +2806,13 @@ export class ChatStorage {
         await RunStorage.getInstance().deleteRuns(runIds, assertCurrent)
       }
       assertCurrent()
-      await app.fileManager.trashFile(file)
+      deletedHere.add(toRaw(file))
+      try {
+        await app.fileManager.trashFile(file)
+      } catch (error) {
+        deletedHere.delete(toRaw(file))
+        throw error
+      }
     }
     this.removeHistoryEntry(path)
   }
