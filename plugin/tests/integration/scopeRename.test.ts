@@ -5,7 +5,7 @@
  * note it was about needed approval again, and a new note under the old name was open to it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Notice, TFile } from 'obsidian'
+import { Notice, TFile, type TFolder } from 'obsidian'
 import { sha256 } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { ChatSession } from '@/ai/ChatSession'
@@ -438,6 +438,46 @@ describe('the plugin’s rename listener', () => {
     // At once for the open chat: the agent's next call may already be waiting.
     expect(session.overrides.value.scope).toEqual([{ type: 'file', path: ends }])
     expect(scopeOf(await open(file))).toEqual([ends])
+    stop()
+  })
+
+  it('has links and access follow a moved folder without reading a chat for access', async () => {
+    const wrote = await savedWith('Wrote', A)
+    const writer = await open(wrote)
+    writer.touched.value = [{ path: A, at: 1 }]
+    await writer.save()
+    writer.destroy()
+    const marks = (await metadataOf(wrote))!.scopeMarks
+    const others = [await savedWith('Reads 1', A), await savedWith('Reads 2', 'Notes/Other.md')]
+    const stop = register()
+    const read = vi.spyOn(app.vault, 'read')
+    const reads = (file: TFile) => read.mock.calls.filter(([one]) => one === file).length
+
+    // The folder is told of first, then everything in it.
+    const folder = app.vault.getAbstractFileByPath('Notes') as TFolder
+    const inside = folder.children.map((file) => [file, file.path] as const)
+    await app.vault.rename(folder, 'Archive')
+    app.emit('vault', 'rename', folder, 'Notes')
+    for (const [file, from] of inside) app.emit('vault', 'rename', file, from)
+
+    await vi.waitFor(() => expect(others.map(reads)).toEqual([1, 1]))
+    // Long enough for a second pass, had anything asked for one.
+    await new Promise((resolve) => window.setTimeout(resolve, 50))
+    // The one read is the search for bound cards; access has none of its own.
+    expect(others.map(reads)).toEqual([1, 1])
+    read.mockRestore()
+
+    // The links were written into the file, and the access there still waits with its mark.
+    const saved = (await metadataOf(wrote))!
+    expect(saved.touched).toEqual([{ path: 'Archive/A.md', at: 1 }])
+    expect(saved.overrides?.scope).toEqual(files(A))
+    expect(saved.scopeMarks).toEqual(marks)
+    for (const [file, ends] of [
+      [wrote, 'Archive/A.md'],
+      [others[0], 'Archive/A.md'],
+      [others[1], 'Archive/Other.md'],
+    ] as const)
+      expect(scopeOf(await open(file))).toEqual([ends])
     stop()
   })
 
