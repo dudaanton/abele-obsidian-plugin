@@ -379,9 +379,9 @@ export const chat = {
   'chat.unsavedReason': 'Grund',
   'chat.saveCopy': 'Kopie speichern',
   'chat.approvalNotSaved':
-    'Es wurde nichts ausgeführt: Der Chat konnte nicht gespeichert werden, und ohne das könnte die Aktion zweimal laufen. {reason} Versuche es erneut oder drücke unten „Kopie speichern“ und erlaube sie dann.',
+    'Es wurde nichts ausgeführt: Der Chat konnte nicht gespeichert werden, und ohne das könnte die Aktion zweimal laufen. Versuchen Sie es erneut oder drücken Sie unten „Kopie speichern“ und erlauben Sie sie dann.',
   'chat.leaveUnsaved':
-    'Ein Chat enthält nicht gespeicherte Nachrichten. Speichere zuerst eine Kopie oder wiederhole die Aktion, um trotzdem zu gehen.',
+    'Ein Chat enthält nicht gespeicherte Nachrichten. Speichern Sie zuerst eine Kopie oder wiederholen Sie die Aktion, um trotzdem zu schließen.',
   'chat.answeredElsewhere':
     'Hier wurde nichts ausgeführt: Diese Anfrage wurde bereits an anderer Stelle beantwortet, zum Beispiel auf einem anderen Gerät.',
   'chat.callAlreadyStarted':

@@ -374,7 +374,7 @@ export const chat = {
   'chat.unsavedReason': 'Iemesls',
   'chat.saveCopy': 'Saglabāt kopiju',
   'chat.approvalNotSaved':
-    'Nekas netika palaists: sarunu neizdevās saglabāt, un bez tā darbība varētu izpildīties divreiz. {reason} Mēģini vēlreiz vai nospied zemāk “Saglabāt kopiju” un tad atļauj.',
+    'Nekas netika palaists: sarunu neizdevās saglabāt, un bez tā darbība varētu izpildīties divreiz. Mēģini vēlreiz vai nospied zemāk “Saglabāt kopiju” un tad atļauj.',
   'chat.leaveUnsaved':
     'Sarunā ir nesaglabātas ziņas. Vispirms saglabā kopiju vai atkārto darbību, lai tomēr izietu.',
   'chat.answeredElsewhere':

@@ -371,7 +371,7 @@ export const chat = {
   'chat.unsavedReason': 'Reason',
   'chat.saveCopy': 'Save a copy',
   'chat.approvalNotSaved':
-    'Nothing was run: the chat could not be saved, and without that the action could run twice. {reason} Try again, or press “Save a copy” below and then allow it.',
+    'Nothing was run: the chat could not be saved, and without that the action could run twice. Try again, or press “Save a copy” below and then allow it.',
   'chat.leaveUnsaved':
     'A chat has messages that are not saved. Save a copy of it first, or repeat this to leave anyway.',
   'chat.answeredElsewhere':

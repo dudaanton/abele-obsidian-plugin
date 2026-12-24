@@ -379,7 +379,7 @@ export const chat = {
   'chat.unsavedReason': 'Motivo',
   'chat.saveCopy': 'Guardar una copia',
   'chat.approvalNotSaved':
-    'No se ejecutó nada: no se pudo guardar el chat y, sin eso, la acción podría ejecutarse dos veces. {reason} Inténtalo de nuevo, o pulsa «Guardar una copia» abajo y luego permítela.',
+    'No se ejecutó nada: no se pudo guardar el chat y, sin eso, la acción podría ejecutarse dos veces. Inténtalo de nuevo, o pulsa «Guardar una copia» abajo y luego permítela.',
   'chat.leaveUnsaved':
     'Un chat tiene mensajes sin guardar. Guarda antes una copia o repite la acción para salir de todos modos.',
   'chat.answeredElsewhere':

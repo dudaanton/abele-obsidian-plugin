@@ -1366,7 +1366,7 @@ const failedAnswer = ref('')
 const answerFailure = computed(() => {
   const failure = session.value?.approvalFailure?.value
   if (!props.nodePrompt && failure && failure.call === props.message.toolCallId)
-    return t('chat.approvalNotSaved', { reason: failure.reason })
+    return t('chat.approvalNotSaved')
   return failedAnswer.value
 })
 

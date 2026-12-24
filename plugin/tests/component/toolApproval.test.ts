@@ -137,7 +137,8 @@ it.each([
     expect(wrapper.find('[role="alert"]').text()).toContain('Sample refusal')
     approvalFailure.value = { call: 'sample-call', reason: 'Sample disk is full.' }
     await nextTick()
-    expect(wrapper.find('[role="alert"]').text()).toContain('Sample disk is full.')
+    // Why the disk refused is said once, in the unsaved line below the card.
+    expect(wrapper.find('[role="alert"]').text()).not.toContain('Sample disk is full.')
     expect(wrapper.find('[role="alert"]').text()).toContain('Nothing was run')
   } finally {
     wrapper.unmount()
@@ -166,7 +167,7 @@ it('says nothing more on the card once the chat that refused it is saved', async
     } as never)
     await buttonSaying(wrapper, 'Allow')!.find('button').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[role="alert"]').text()).toContain('Sample disk is full.')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Nothing was run')
     approvalFailure.value = null
     await nextTick()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
