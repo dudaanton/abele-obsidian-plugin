@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Gallery } from '@/entities/Gallery'
-import { parseImageLine } from '@/helpers/galleryUtils'
+import { buildImageLine, parseImageLine } from '@/helpers/galleryUtils'
 import { templateHarness } from '../helpers/templateHarness'
 
 const first = '![[Media/one.png]]'
@@ -234,5 +234,35 @@ describe('Gallery editing against the current editor buffer', () => {
     expect(env.gallery.readonly).toBe(false)
     expect(env.gallery.mountEl).toBeNull()
     expect(env.gallery.id).not.toBe('detached')
+  })
+})
+
+describe('captions that carry the marks of a link', () => {
+  it('stay inside the gallery when they hold brackets', () => {
+    const env = setup()
+    env.gallery.updateDescription(0, 'View [north]')
+    expect(env.text()).toContain('![[Media/one.png|View (north)]]')
+    const remote = setup()
+    remote.gallery.updateDescription(1, 'View [south]')
+    expect(remote.text()).toContain('![View (south)](https://example.invalid/two.png)')
+  })
+
+  it('keep a size that was already there', () => {
+    const line = '![[Media/one.png|old|300]]'
+    const env = setup(`::abele-gallery::\n${line}`, [line])
+    env.gallery.updateDescription(0, 'new')
+    expect(env.text()).toBe('::abele-gallery::\n![[Media/one.png|new|300]]')
+  })
+
+  it('come back whole when they hold a bar or a line break, and may be cleared', () => {
+    const entry = parseImageLine('![[Media/one.png|old|300]]')!
+    const read = (description: string) => parseImageLine(buildImageLine({ ...entry, description }))!
+    expect(read('Day | night').description).toBe('Day / night')
+    expect(read('Day\nnight').description).toBe('Day night')
+    expect(buildImageLine({ ...entry, description: 'Wide|640x480' })).toBe(
+      '![[Media/one.png|Wide|640x480]]'
+    )
+    expect(read('').description).toBe('')
+    expect(buildImageLine({ ...parseImageLine(first)!, description: '' })).toBe(first)
   })
 })

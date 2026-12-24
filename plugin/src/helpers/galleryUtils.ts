@@ -118,11 +118,30 @@ export function isImageEmbed(line: string): boolean {
   return isMediaPath(entry.path)
 }
 
+/** Words that can stand inside a picture's link: a bracket or a line break would end it early. */
+export function linkCaption(text: string): string {
+  return text
+    .replace(/\[/g, '(')
+    .replace(/\]/g, ')')
+    .replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ')
+}
+
+/**
+ * What follows the path in a wikilink: the caption, then the size. A bar inside the caption would
+ * cut it short on the next read, so it becomes a slash; a size typed at the end stays a size, and
+ * otherwise the one the line had is kept.
+ */
+function wikilinkSuffix(entry: GalleryImageEntry): string {
+  const typed = linkCaption(entry.description).match(/^(.*?)(\|\s*\d+(?:x\d+)?\s*)?$/)
+  const caption = (typed?.[1] ?? '').replace(/\s*\|\s*/g, ' / ')
+  const kept = entry.raw.match(WIKILINK_IMAGE_REGEX)?.[1].split('|').slice(2) ?? []
+  const size = typed?.[2] ?? kept.map((part) => `|${part}`).join('')
+  return caption || size ? `|${caption}${size}` : ''
+}
+
 export function buildImageLine(entry: GalleryImageEntry): string {
-  if (entry.type === 'local') {
-    return entry.description ? `![[${entry.path}|${entry.description}]]` : `![[${entry.path}]]`
-  }
-  return `![${entry.description || ''}](${entry.path})`
+  if (entry.type === 'local') return `![[${entry.path}${wikilinkSuffix(entry)}]]`
+  return `![${linkCaption(entry.description)}](${entry.path})`
 }
 
 /** One gallery in a note: the header line, the image lines under it, and what the header asked for. */
