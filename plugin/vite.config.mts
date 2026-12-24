@@ -15,7 +15,9 @@ import { syncSdkBrowserPlugin } from './scripts/sync-sdk-browser.mjs'
 import { singleZodV3Plugin } from './scripts/single-zod-v3.mjs'
 import { hyperFormulaCataloguePlugin } from './scripts/hyperformula-catalogue.mjs'
 import { i18nAssetsPlugin } from './scripts/i18n-assets.mjs'
+import { asciiSourcePlugin } from './scripts/ascii-source.mjs'
 import { deferredPackagePlugin } from './scripts/deferred-package.mjs'
+import { lazySchemasPlugin } from './scripts/lazy-schemas.mjs'
 import { packedAssetsPlugin, packedCall, unpackImport } from './scripts/packed-assets.mjs'
 
 /**
@@ -128,6 +130,9 @@ export default defineConfig(async ({ mode }) => {
       singleZodV3Plugin(__dirname),
       hyperFormulaCataloguePlugin(),
       packedAssetsPlugin(),
+      lazySchemasPlugin(__dirname),
+      // Before the artifact is checked and reported on, so both see the bytes that ship.
+      asciiSourcePlugin(optimized),
       buildArtifactPlugin(path.resolve(__dirname, '..'), mode),
       // Qualification must measure the same Vue runtime as the distributable.
       vue({ isProduction: optimized }),
