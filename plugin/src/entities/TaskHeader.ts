@@ -86,15 +86,17 @@ export class TaskHeader {
 
   private async refreshPager() {
     const generation = ++this.pagerGeneration
-    this.previousOccurrence = null
-    this.nextOccurrence = null
+    // The arrows stay as they are until the new ones are known, not to vanish under a click.
     if (
       !this.recurrence ||
       (!this.date && !this.due) ||
       typeof AbeleConfig.getInstance().tasksFolder !== 'string' ||
       !this.content?.trim()
-    )
+    ) {
+      this.previousOccurrence = null
+      this.nextOccurrence = null
       return
+    }
     const app = GlobalStore.getInstance().app
     const current: RecurringOccurrence = {
       path: this.filePath,
@@ -139,6 +141,7 @@ export class TaskHeader {
         console.debug('Recurring task pager could not read a candidate', error)
         continue
       }
+      if (generation !== this.pagerGeneration) return
       candidates.push({ ...candidate, content: parsed.content })
     }
     if (generation === this.pagerGeneration && !this.cleanedUp) {
@@ -321,6 +324,17 @@ export class TaskHeader {
       reload()
     })
     const vault = GlobalStore.getInstance().app.vault
+    // Each scan walks every note, and a sync reports its files one by one: one scan a burst.
+    const scan = debounce(
+      () => {
+        if (this.cleanedUp) return
+        void this.refreshPager().catch((error) =>
+          console.debug('Recurring task pager refresh failed', error)
+        )
+      },
+      AbeleConfig.getInstance().refreshDelay,
+      true
+    )
     const refresh = (file?: { path: string }) => {
       if (file) {
         const ownFolder = this.filePath.slice(0, this.filePath.lastIndexOf('/') + 1)
@@ -333,9 +347,7 @@ export class TaskHeader {
         )
           return
       }
-      void this.refreshPager().catch((error) =>
-        console.debug('Recurring task pager refresh failed', error)
-      )
+      scan()
     }
     this.pagerRefs.push(
       vault.on('create', refresh),
