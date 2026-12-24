@@ -120,7 +120,9 @@ function importedEntries(): { ids: Set<number>; keys: Set<string> } {
       | undefined
     if (fm?.type !== 'time-entry') continue
     if (fm.togglId !== undefined && fm.togglId !== null) ids.add(Number(fm.togglId))
-    else if (Array.isArray(fm.groups)) keys.add(entryKey(fm.start, fm.end, fm.groups as string[]))
+    // One with neither a description nor a project was saved with no groups at all.
+    else if (Array.isArray(fm.groups ?? []))
+      keys.add(entryKey(fm.start, fm.end, (fm.groups ?? []) as string[]))
   }
   return { ids, keys }
 }
@@ -218,7 +220,6 @@ export async function migrateFromToggl(
       const end = dayjs(entry.stop)
 
       if (
-        groups.length &&
         imported.keys.has(
           entryKey(start.format(DATETIME_FORMAT), end.format(DATETIME_FORMAT), groups)
         )

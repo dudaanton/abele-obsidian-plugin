@@ -90,4 +90,12 @@ describe('a second import of the same entries', () => {
     expect(await run()).toMatchObject({ entriesCreated: 0, skipped: 1 })
     expect(timeNotes()).toHaveLength(1)
   })
+
+  it('knows them with neither a description nor a project too', async () => {
+    answer([entry(12, '', 12)])
+    await run((fm) => delete fm.togglId)
+
+    expect(await run()).toMatchObject({ entriesCreated: 0, skipped: 1 })
+    expect(timeNotes()).toHaveLength(1)
+  })
 })
