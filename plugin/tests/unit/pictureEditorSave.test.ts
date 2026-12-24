@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImageInkView } from '@/drawing/ImageInkView'
 import { wholePicture } from '@/drawing/crop'
 import { confirmDialog } from '@/components/obsidian/dialogs'
@@ -251,3 +251,54 @@ it.each(['image/png', 'image/webp'])(
     )
   }
 )
+
+describe('saving over a picture', () => {
+  const newer = new Uint8Array([9, 8, 7])
+  /** The view as it stands once the picture is open, with only its drawing surface left out. */
+  const opened = async () => {
+    const app = useVault([])
+    const file = (await app.vault.createBinary(
+      'Pictures/sample.png',
+      new Uint8Array([1, 2, 3]).buffer
+    )) as TFile
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 6, height: 4, close: vi.fn() }))
+    )
+    const view = Object.assign(Object.create(ImageInkView.prototype), {
+      app,
+      path: file.path,
+      loadVersion: 0,
+      opened: null,
+      image: null,
+      preview: null,
+      leaf: {},
+      editor: { crop: wholePicture(), dirty: false, status: null },
+      history: new PictureHistory(),
+      session: { load: vi.fn(), whenSized: vi.fn() },
+      picture: vi.fn(async () => new Blob([new Uint8Array([4, 5])], { type: 'image/png' })),
+    })
+    await view.loadPicture()
+    const bytes = async () => new Uint8Array(await app.vault.readBinary(file))
+    return { app, file, view: view as ImageInkView, bytes }
+  }
+  beforeEach(() => {
+    Notice.shown.length = 0
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('writes the drawing, and writes again after its own save', async () => {
+    const { file, view, bytes } = await opened()
+    expect(await view.saveOver(file, true)).toBe(true)
+    expect(await bytes()).toEqual(new Uint8Array([4, 5]))
+    expect(await view.saveOver(file, true)).toBe(true)
+  })
+
+  it('leaves a picture that was replaced since it was opened, and says how to keep the drawing', async () => {
+    const { app, file, view, bytes } = await opened()
+    await app.vault.adapter.writeBinary(file.path, newer.slice().buffer)
+    expect(await view.saveOver(file, true)).toBe(false)
+    expect(await bytes()).toEqual(newer)
+    expect(Notice.shown).toEqual([t('streamB.pictureChangedSinceOpened', { name: 'sample.png' })])
+  })
+})

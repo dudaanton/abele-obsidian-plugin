@@ -173,3 +173,36 @@ describe('reducing a whole gallery', () => {
     expect(Notice.shown.join('\n')).toContain('Reduced 2/3 images')
   })
 })
+
+describe('a picture replaced while it is being redrawn', () => {
+  const newer = new Uint8Array([9, 8, 7])
+  /** Another device's version lands after the picture was read, while the canvas encodes it. */
+  const replacedMeanwhile = () => {
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done, type) => {
+      void app.vault.adapter
+        .writeBinary('sample.png', newer.slice().buffer)
+        .then(() => done(new Blob([new Uint8Array(10)], { type })))
+    })
+  }
+  const bytes = async () => new Uint8Array(await app.vault.readBinary(file('png')))
+
+  it.each(['rotateImage', 'stripMetadata', 'reduceSize'])(
+    '%s leaves the newer picture and says so',
+    async (action) => {
+      replacedMeanwhile()
+      await press('png', action)
+      expect(await bytes()).toEqual(newer)
+      expect(Notice.shown).toEqual([
+        'sample.png changed in the meantime, so it was left as it is. Try again.',
+      ])
+    }
+  )
+
+  it.each(['rotateImage', 'stripMetadata', 'reduceSize'])(
+    '%s writes the redrawn picture when nothing else did',
+    async (action) => {
+      await press('png', action)
+      expect(await bytes()).toEqual(new Uint8Array(10))
+    }
+  )
+})

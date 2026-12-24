@@ -14,6 +14,10 @@ export const streamB = {
     'Nichts wurde entfernt: Die Notiz hat sich geändert und die Galerie wurde darin nicht gefunden. Bitte in der Galerie erneut versuchen.',
   'streamB.picturesLeftAsTheyWere':
     'Unverändert: {count}. GIF, SVG und Bilder, die hier nicht neu geschrieben werden können, werden nicht verkleinert.',
+  'streamB.pictureChanged':
+    '{name} hat sich inzwischen geändert und bleibt unverändert. Bitte erneut versuchen.',
+  'streamB.pictureChangedSinceOpened':
+    '{name} hat sich geändert, nachdem es hier geöffnet wurde, und wurde nicht ersetzt. Speichern Sie Ihre Fassung als neues Bild.',
   'streamB.pictureFormatKept':
     '{name} bleibt unverändert: Dieses Format hier neu zu schreiben würde das Bild beschädigen',
 

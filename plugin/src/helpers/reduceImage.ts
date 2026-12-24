@@ -1,6 +1,7 @@
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { VIDEO_EXTENSIONS } from '@/media/extensions'
+import { equalMediaBytes } from './mediaDeduplication'
 
 const MAX_DIM = 2000
 
@@ -60,6 +61,21 @@ export async function encodePicture(
   return blob
 }
 
+/**
+ * Writes a redrawn picture over the one it was made from. False, with nothing written, when the
+ * file is another picture by now: drawing takes a while, and a sync may land in it.
+ */
+export async function replacePicture(
+  file: TFile,
+  from: ArrayBuffer,
+  redrawn: ArrayBuffer
+): Promise<boolean> {
+  const { vault } = GlobalStore.getInstance().app
+  if (!equalMediaBytes(await vault.readBinary(file), from)) return false
+  await vault.modifyBinary(file, redrawn)
+  return true
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -70,6 +86,8 @@ export interface ReduceResult {
   reduced: boolean
   /** The file was left alone because its format could not be kept. */
   formatKept?: boolean
+  /** The file was left alone because it became another picture meanwhile. */
+  changed?: boolean
   originalSize: number
   newSize: number
 }
@@ -114,7 +132,8 @@ export async function reduceImageFile(file: TFile): Promise<ReduceResult> {
       return { reduced: false, originalSize: buffer.byteLength, newSize: buffer.byteLength }
     }
 
-    await app.vault.modifyBinary(file, reducedBuffer)
+    if (!(await replacePicture(file, buffer, reducedBuffer)))
+      return { ...leftAlone, formatKept: false, changed: true }
     return { reduced: true, originalSize: buffer.byteLength, newSize: reducedBuffer.byteLength }
   } finally {
     URL.revokeObjectURL(imgUrl)

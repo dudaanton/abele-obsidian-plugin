@@ -14,6 +14,10 @@ export const streamB = {
     'Nekas netika noņemts: piezīme ir mainījusies, un galerija tajā netika atrasta. Mēģiniet vēlreiz no galerijas.',
   'streamB.picturesLeftAsTheyWere':
     'Atstāts bez izmaiņām: {count}. GIF, SVG un attēli, ko šeit nevar pārrakstīt, netiek samazināti.',
+  'streamB.pictureChanged':
+    '{name} pa šo laiku ir mainījies, tāpēc atstāts bez izmaiņām. Mēģiniet vēlreiz.',
+  'streamB.pictureChangedSinceOpened':
+    '{name} ir mainījies pēc atvēršanas šeit, tāpēc netika aizstāts. Saglabājiet savu variantu kā jaunu attēlu.',
   'streamB.pictureFormatKept':
     '{name} netika mainīts: šī formāta pārrakstīšana šeit sabojātu attēlu',
 

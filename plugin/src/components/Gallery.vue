@@ -661,7 +661,7 @@ async function reduceAllImages() {
       left++
       continue
     }
-    if (result.formatKept) {
+    if (result.formatKept || result.changed) {
       left++
       continue
     }

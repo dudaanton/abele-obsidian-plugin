@@ -14,6 +14,9 @@ export const streamB = {
     'Nothing was removed: the note changed and the gallery was not found in it. Try again from the gallery.',
   'streamB.picturesLeftAsTheyWere':
     'Left as they were: {count}. GIF, SVG and pictures that cannot be rewritten here are not reduced.',
+  'streamB.pictureChanged': '{name} changed in the meantime, so it was left as it is. Try again.',
+  'streamB.pictureChangedSinceOpened':
+    '{name} changed after it was opened here, so it was not replaced. Save yours as a new picture.',
   'streamB.pictureFormatKept':
     '{name} was left as it was: rewriting this format here would spoil the picture',
 

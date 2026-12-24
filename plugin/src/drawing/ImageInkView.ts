@@ -33,6 +33,7 @@ import { emptyDrawingModel, type DrawingModel } from './model'
 import { keptDrawingThickness } from './penThickness'
 import { DRAWABLE_PICTURES, IMAGE_INK_VIEW_TYPE } from './viewType'
 import { vaultUrl } from '@/helpers/vaultUrl'
+import { hashMediaBytes } from '@/media/contentHash'
 import { relink, replaceEmbed, type EmbedAnchor } from './embedRelink'
 
 export { IMAGE_INK_VIEW_TYPE }
@@ -56,6 +57,8 @@ export class ImageInkView extends ItemView {
   private image: HTMLImageElement | ImageBitmap | null = null
   private preview: ImageBitmap | null = null
   private loadVersion = 0
+  /** What the file held when it was opened here, or when this view last wrote it. */
+  private opened: Promise<string> | null = null
   private readonly history = new PictureHistory()
   readonly editor: PictureSessionState = reactive({
     crop: wholePicture(),
@@ -270,10 +273,14 @@ export class ImageInkView extends ItemView {
     const session = this.session
     if (!(file instanceof TFile) || !session) return
     let image: HTMLImageElement | ImageBitmap
+    this.opened = null
     try {
+      const bytes = await this.app.vault.readBinary(file)
+      if (version !== this.loadVersion) return
+      this.opened = hashMediaBytes(bytes)
       if (typeof createImageBitmap === 'function') {
         try {
-          image = await createImageBitmap(new Blob([await this.app.vault.readBinary(file)]))
+          image = await createImageBitmap(new Blob([bytes]))
         } catch {
           image = new Image()
           image.src = vaultUrl(this.app, file)
@@ -450,7 +457,15 @@ export class ImageInkView extends ItemView {
       new Notice(t('streamB.pictureFormatKept', { name: file.name }))
       return false
     }
-    await this.app.vault.modifyBinary(file, await blob.arrayBuffer())
+    const drawn = await blob.arrayBuffer()
+    // Drawn on for minutes, it may have been replaced from another device since it was opened.
+    const opened = await this.opened
+    if (opened && opened !== (await hashMediaBytes(await this.app.vault.readBinary(file)))) {
+      new Notice(t('streamB.pictureChangedSinceOpened', { name: file.name }))
+      return false
+    }
+    await this.app.vault.modifyBinary(file, drawn)
+    this.opened = hashMediaBytes(drawn)
     new Notice(t('streamC.50152f270b1104e2', { v1: String(file.name) }))
     return true
   }

@@ -137,6 +137,7 @@ import {
   encodePicture,
   formatBytes,
   reduceImageFile,
+  replacePicture,
 } from '@/helpers/reduceImage'
 import { useFilesInAgent } from '@/helpers/useFilesInAgent'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -374,6 +375,10 @@ function noticeFormatKept(file: TFile) {
   new Notice(t('streamB.pictureFormatKept', { name: file.name }))
 }
 
+function noticePictureChanged(file: TFile) {
+  new Notice(t('streamB.pictureChanged', { name: file.name }))
+}
+
 async function rotateImage() {
   const file = resolveFile()
   if (!file) return
@@ -405,7 +410,10 @@ async function rotateImage() {
     }
     const rotatedBuffer = await rotatedBlob.arrayBuffer()
 
-    await app.vault.modifyBinary(file, rotatedBuffer)
+    if (!(await replacePicture(file, buffer, rotatedBuffer))) {
+      noticePictureChanged(file)
+      return
+    }
 
     // Force image reload in viewer and gallery grid
     urlOverride.value = vaultUrl(app, file)
@@ -447,7 +455,10 @@ async function stripMetadata() {
 
     const saved = cleanBuffer.byteLength
     const original = buffer.byteLength
-    await app.vault.modifyBinary(file, cleanBuffer)
+    if (!(await replacePicture(file, buffer, cleanBuffer))) {
+      noticePictureChanged(file)
+      return
+    }
 
     urlOverride.value = vaultUrl(app, file)
     emit('image-changed')
@@ -470,6 +481,10 @@ async function reduceSize() {
   const result = await reduceImageFile(file)
   if (result.formatKept) {
     noticeFormatKept(file)
+    return
+  }
+  if (result.changed) {
+    noticePictureChanged(file)
     return
   }
   if (!result.reduced) {

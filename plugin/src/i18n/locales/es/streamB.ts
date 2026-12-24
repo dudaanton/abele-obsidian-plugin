@@ -14,6 +14,10 @@ export const streamB = {
     'No se ha eliminado nada: la nota ha cambiado y no se ha encontrado la galería en ella. Inténtalo de nuevo desde la galería.',
   'streamB.picturesLeftAsTheyWere':
     'Sin cambios: {count}. Los GIF, SVG y las imágenes que no se pueden reescribir aquí no se reducen.',
+  'streamB.pictureChanged':
+    '{name} ha cambiado mientras tanto y se ha dejado como está. Inténtalo de nuevo.',
+  'streamB.pictureChangedSinceOpened':
+    '{name} ha cambiado después de abrirse aquí, así que no se ha reemplazado. Guarda tu versión como una imagen nueva.',
   'streamB.pictureFormatKept':
     '{name} se ha dejado como estaba: reescribir este formato aquí estropearía la imagen',
 
