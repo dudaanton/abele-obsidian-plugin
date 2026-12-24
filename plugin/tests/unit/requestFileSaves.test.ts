@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FileCollections,
   UnreadableRequestFile,
@@ -285,4 +285,49 @@ it('keeps the comment of a switched-off header the tab no longer holds', async (
   files.beginEdit(id)
   await files.save(id, { ...files.get(id).doc, headers: [{ key: 'X-Two', value: '3' }] })
   expect(contents['sample.http']).toBe('GET https://example.test/a\n# X-One: 1\nX-Two: 3\n')
+})
+
+describe('an environment of a project file changed while its dialog is open', () => {
+  const PUBLIC = 'http-client.env.json'
+  const PRIVATE = 'http-client.private.env.json'
+  const opened = async (extra: Record<string, string> = {}) => {
+    const contents: Record<string, string> = {
+      'sample.http': 'GET {{host}}/first',
+      [PUBLIC]: '{"dev":{"host":"https://one.example.test","path":"a"}}',
+      ...extra,
+    }
+    const files = project(contents)
+    await files.refresh()
+    const { doc: env, id } = files.environments[0]
+    const edited = JSON.parse(JSON.stringify(env)) as typeof env
+    edited.vars.find((v) => v.key === 'path')!.value = 'b'
+    return { contents, files, base: files.environmentBase(id), edited }
+  }
+
+  it('is not saved over what another device added, though the files were read again', async () => {
+    const { contents, files, base, edited } = await opened()
+    const theirs = '{"dev":{"host":"https://two.example.test","path":"a","region":"north"}}'
+    contents[PUBLIC] = theirs
+    await files.refresh()
+    await expect(files.saveEnvironment(edited, base)).rejects.toThrow(/changed/)
+    expect(contents[PUBLIC]).toBe(theirs)
+  })
+
+  it('leaves both its files alone when only the second one changed', async () => {
+    const { contents, files, base, edited } = await opened({
+      [PRIVATE]: '{"dev":{"region":"north"}}',
+    })
+    const before = contents[PUBLIC]
+    contents[PRIVATE] = '{"dev":{"region":"south"}}'
+    await files.refresh()
+    await expect(files.saveEnvironment(edited, base)).rejects.toThrow(/changed/)
+    expect(contents[PUBLIC]).toBe(before)
+  })
+
+  it('is saved when nothing changed', async () => {
+    const { contents, files, base, edited } = await opened()
+    await files.refresh()
+    await files.saveEnvironment(edited, base)
+    expect(JSON.parse(contents[PUBLIC]).dev.path).toBe('b')
+  })
 })

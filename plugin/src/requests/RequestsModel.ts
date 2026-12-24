@@ -9,7 +9,7 @@
 import { reactive } from 'vue'
 import { t } from '@/i18n'
 import { credential, SECRET_NAME, scrubSecrets, literalSecretParts } from './importers/shared'
-import { FileCollections } from './FileCollections'
+import { FileCollections, type FileEnvironmentBase } from './FileCollections'
 import type { HttpOutcome, HttpSend } from '@/components/debugger/http/types'
 import {
   addressOf,
@@ -341,9 +341,10 @@ export class RequestsModel {
     await this.selectEnvironment(env.name)
   }
 
-  async saveEnvironment(env: EnvironmentDoc) {
+  /** `base` is the project file as it was when the environment was opened for editing. */
+  async saveEnvironment(env: EnvironmentDoc, base?: FileEnvironmentBase) {
     if (this.files?.wasEnvironment(env.name)) {
-      const saved = await this.files.saveEnvironment(env)
+      const saved = await this.files.saveEnvironment(env, base)
       if (env.name === this.state.environment) this.state.env = saved
       return saved
     }

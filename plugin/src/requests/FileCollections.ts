@@ -52,6 +52,11 @@ export interface FileEnvironment {
   locations: Record<string, string>
   exposed: { key: string; file: string }[]
 }
+/** An environment as it was when somebody began to change it: what a save is compared against. */
+export interface FileEnvironmentBase {
+  environment: Pick<FileEnvironment, 'name' | 'file' | 'locations' | 'exposed'>
+  sources: Map<string, { text: string; contentId: string | null }>
+}
 export interface FileCollection {
   name: string
   file: { kind: 'http' | 'bruno'; path: string; folder?: string; problem?: FileProblem }
@@ -490,9 +495,27 @@ export class FileCollections {
     for (const collection of this.state.collections)
       collection.requests = collection.requests.map((r) => parsed.get(r.id) ?? r)
   }
-  async saveEnvironment(doc: EnvironmentDoc) {
-    const environment = this.environments.find((e) => e.id === doc.name)
-    if (!environment) throw new Error('The environment file is gone')
+  /** Taken when an environment is opened for editing: the files are followed meanwhile, and what
+   * they say by the time it is saved is not what the person changed. */
+  environmentBase(id: string): FileEnvironmentBase | undefined {
+    const found = this.environments.find((e) => e.id === id)
+    if (!found) return undefined
+    const { name, file, locations, exposed } = found
+    const paths = new Set([file, ...Object.values(locations)])
+    return {
+      environment: { name, file, locations: { ...locations }, exposed: [...exposed] },
+      sources: new Map(
+        [...paths].flatMap((path) => {
+          const source = this.sources.get(path)
+          return source ? [[path, { ...source }] as const] : []
+        })
+      ),
+    }
+  }
+  async saveEnvironment(doc: EnvironmentDoc, base = this.environmentBase(doc.name)) {
+    if (!base || !this.environments.some((e) => e.id === doc.name))
+      throw new Error('The environment file is gone')
+    const { environment, sources } = base
     if (
       environment.exposed.length ||
       doc.vars.some(
@@ -504,12 +527,16 @@ export class FileCollections {
       throw new Error('Move secrets to keys before saving this file')
     const paths = new Set(Object.values(environment.locations))
     if (!paths.size) paths.add(environment.file)
+    // All of them before any is written: a conflict in the second must not leave the first saved.
     for (const path of paths) {
-      const base = this.sources.get(path)
+      const source = sources.get(path)
       const current = await this.port.read(path)
-      if (current.contentId !== base.contentId || current.text !== base.text)
+      if (current.contentId !== source?.contentId || current.text !== source.text)
         throw new Error('The environment file changed; open it to review the conflict')
-      const data = JSON.parse(base.text)
+    }
+    for (const path of paths) {
+      const source = sources.get(path)!
+      const data = JSON.parse(source.text)
       const values = { ...data[environment.name] }
       for (const key of Object.keys(values))
         if (!doc.vars.some((v) => v.key === key)) delete values[key]
@@ -518,7 +545,7 @@ export class FileCollections {
           values[variable.key] = variable.value ?? ''
       data[environment.name] = values
       const text = JSON.stringify(data, null, 2) + '\n'
-      await this.port.write(path, base, text)
+      await this.port.write(path, source, text)
     }
     await this.refresh()
     return this.environments.find((e) => e.id === doc.name).doc

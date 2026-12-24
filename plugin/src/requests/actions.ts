@@ -141,6 +141,7 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
 export function editEnvironment(model: RequestsModel) {
   const env = model.state.env
   if (!env) return
+  const base = model.files?.environmentBase(env.name)
   const dialog = openComponentDialog(
     async () => (await import('@/components/debugger/http/EnvironmentDialog.vue')).default,
     {
@@ -181,11 +182,14 @@ export function editEnvironment(model: RequestsModel) {
       },
       onSave: (edit: EnvironmentEdit) => {
         void model
-          .saveEnvironment({
-            name: edit.name,
-            vars: edit.vars,
-            ...(edit.stepHeader ? { step_header: true } : {}),
-          })
+          .saveEnvironment(
+            {
+              name: edit.name,
+              vars: edit.vars,
+              ...(edit.stepHeader ? { step_header: true } : {}),
+            },
+            base
+          )
           .then(() => dialog.close())
           .catch(say)
       },
