@@ -112,6 +112,58 @@ describe('task completion in a card and in the note header', () => {
     }
   )
 
+  it.each(['card', 'header'] as const)(
+    '%s ticked again after an undo keeps the next occurrence it already made',
+    async (surface) => {
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' })
+      const task = surface === 'card' ? card() : header()
+      await task.load()
+      await task.toggle()
+      await task.toggle()
+      await task.toggle()
+      expect(task.completedAt).not.toBeNull()
+      expect(env.app.vault.getMarkdownFiles().map((file) => file.path)).toEqual([
+        TASK_PATH,
+        'Tasks/Water seedlings 2028-01-31.md',
+      ])
+    }
+  )
+
+  it('keeps a next occurrence made before the plugin was last started', async () => {
+    const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [
+      {
+        path: 'Tasks/Water seedlings 2028-01-31.md',
+        frontmatter: { type: 'task', due: '2028-01-31', recurrence: 'every day' },
+        content: 'Water seedlings\n',
+      },
+    ])
+    const task = card()
+    await task.load()
+    await task.toggle()
+    expect(env.app.vault.getMarkdownFiles()).toHaveLength(2)
+  })
+
+  it('makes a next occurrence beside one of the same name that is already done', async () => {
+    const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [
+      {
+        path: 'Tasks/Water seedlings 2028-01-31.md',
+        frontmatter: {
+          type: 'task',
+          due: '2028-01-31',
+          recurrence: 'every day',
+          completed: '2028-01-31',
+        },
+        content: 'Water seedlings\n',
+      },
+    ])
+    const task = card()
+    await task.load()
+    await task.toggle()
+    expect(env.app.vault.getMarkdownFiles().map((file) => file.path)).toContain(
+      'Tasks/Water seedlings 2028-01-31 (1).md'
+    )
+  })
+
   it('card recurrence from completion uses the instant just checked, not its old due date', async () => {
     const env = taskHarness({ due: '2028-01-05', recurrence: 'every 3 days from completion' })
     const task = card()

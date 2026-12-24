@@ -26,7 +26,7 @@ export function matchesGeneratedPath(actual: string, generated: string): boolean
   return actual.startsWith(stem) && /^ \([1-9]\d*\)\.md$/.test(actual.slice(stem.length))
 }
 
-const titleStem = (content: string) =>
+export const titleStem = (content: string) =>
   content
     .split('\n')
     .find((line) => line.trim())

@@ -12,7 +12,13 @@ import {
   wikilinkToPath,
 } from '@/helpers/pathsHelpers'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
-import { createTaskLinkRegex, getRecurrentTaskTitle, removeTaskLinks } from '@/helpers/tasksUtils'
+import { matchesGeneratedPath, sameOccurrenceDay, titleStem } from '@/helpers/recurringTaskPager'
+import {
+  createTaskLinkRegex,
+  getNewTaskPathFromString,
+  getRecurrentTaskTitle,
+  removeTaskLinks,
+} from '@/helpers/tasksUtils'
 import {
   DEFAULT_LABEL_PROPERTY,
   parseLabels,
@@ -31,7 +37,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce, Notice } from 'obsidian'
+import { debounce, Notice, type TFile } from 'obsidian'
 import { t } from '@/i18n'
 
 export interface TaskCreateDTO {
@@ -47,6 +53,9 @@ export interface TaskCreateDTO {
   content?: string
   oldProps?: Record<string, any>
 }
+
+/** Next occurrences written since the plugin started, known before their metadata is. */
+const madeOccurrences = new WeakSet<TFile>()
 
 /** The stored date moved to another day, any time written inside it kept. */
 function withDay(stored: unknown, day: dayjs.Dayjs): string {
@@ -254,7 +263,7 @@ export class Task {
     return file?.basename ?? this._taskName
   }
 
-  createNewRecurrentTask() {
+  async createNewRecurrentTask() {
     const recurrenceParser = new RecurrenceParser()
     if (this.recurrence && recurrenceParser.parse(this.recurrence)) {
       let newTaskDue: dayjs.Dayjs | null = null
@@ -270,9 +279,12 @@ export class Task {
 
       const newTaskTitle = getRecurrentTaskTitle(this.content, newTaskDue || newTaskDate)
 
+      // Ticked, unticked and ticked again: the occurrence made the first time is still there.
+      if (await this.hasOpenOccurrence(newTaskTitle, newTaskDate, newTaskDue)) return
+
       const cleanedContent = this.content?.replace(/- \[x\]/gi, '- [ ]') || ''
 
-      return createTask(
+      const made = await createTask(
         {
           ...this.toCreateDTO(),
           title: newTaskTitle,
@@ -284,7 +296,38 @@ export class Task {
         false,
         { rethrowWriteError: true }
       )
+      const file = made ? getFileByPath(made.task.taskPath) : null
+      if (file) madeOccurrences.add(file)
     }
+  }
+
+  private async hasOpenOccurrence(
+    title: string,
+    date: dayjs.Dayjs | null,
+    due: dayjs.Dayjs | null
+  ): Promise<boolean> {
+    const { app } = GlobalStore.getInstance()
+    const generated = getNewTaskPathFromString(title)
+    for (const file of app.vault.getMarkdownFiles()) {
+      if (file.path === this.taskPath || !matchesGeneratedPath(file.path, generated)) continue
+      // Only a note Obsidian knows, or one made here a moment ago and not indexed yet: a file
+      // left by a write that failed is no occurrence to rely on.
+      if (!madeOccurrences.has(file) && !getFrontmatterFromCache(file.path)) continue
+      const note = await getNoteData(file.path).catch((error: unknown): null => {
+        console.debug('Could not read a possible next occurrence', error)
+        return null
+      })
+      if (
+        note?.type === 'task' &&
+        !note.completed &&
+        note.recurrence === this.recurrence &&
+        sameOccurrenceDay(parseDateOrNull(note.date), date) &&
+        sameOccurrenceDay(parseDateOrNull(note.due), due) &&
+        titleStem(note.content) === titleStem(this.content)
+      )
+        return true
+    }
+    return false
   }
 
   /** Shared completion transition; each surface persists the original note in its own way. */
