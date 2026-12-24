@@ -220,7 +220,8 @@ function editorLinks(app: App): Extension {
       }
       update(u: ViewUpdate) {
         const reread = u.transactions.some((t) => t.effects.some((e) => e.is(framesRead)))
-        if (u.docChanged || u.viewportChanged || reread) this.decorations = build(u.view)
+        // The marks cover the whole note, so scrolling it changes nothing.
+        if (u.docChanged || reread) this.decorations = build(u.view)
       }
       destroy() {
         editors.delete(this.view)
