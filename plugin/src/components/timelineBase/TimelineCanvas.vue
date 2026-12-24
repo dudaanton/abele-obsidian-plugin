@@ -233,9 +233,9 @@ watch(
     if (probe.value) palette.value = readPalette(probe.value)
   }
 )
-// A new pick starts its list at the top.
+// A new pick starts its list at the top; the same one read again after a change does not.
 watch(
-  () => props.selected,
+  () => props.selected?.id,
   () => (scrollY.value = 0)
 )
 
