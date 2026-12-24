@@ -1,5 +1,6 @@
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { VIDEO_EXTENSIONS } from '@/media/extensions'
 
 const MAX_DIM = 2000
 
@@ -20,7 +21,10 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
 
 /** What a picture is written back as, or null when a canvas can only spoil it. */
 function pictureMime(extension: string): string | null {
-  switch (extension.toLowerCase()) {
+  const kind = extension.toLowerCase()
+  // Some engines load a video as an image: one frame of it would replace the whole film.
+  if (VIDEO_EXTENSIONS.includes(kind)) return null
+  switch (kind) {
     case 'png':
       return 'image/png'
     case 'webp':

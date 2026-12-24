@@ -9,7 +9,7 @@ import GalleryView from '@/components/Gallery.vue'
 import GalleryViewer from '@/components/GalleryViewer.vue'
 import { Gallery } from '@/entities/Gallery'
 import { parseImageLine } from '@/helpers/galleryUtils'
-import { reduceImageFile } from '@/helpers/reduceImage'
+import { canRewritePicture, reduceImageFile } from '@/helpers/reduceImage'
 import { useVault } from '../helpers/testEnv'
 
 let app: ReturnType<typeof useVault>
@@ -97,23 +97,23 @@ describe('reducing a picture', () => {
   })
 })
 
-describe('the viewer', () => {
-  async function press(ext: string, action: string) {
-    wrapper = mount(GalleryViewer, {
-      props: {
-        images: [
-          { url: `app://sample.${ext}`, path: `sample.${ext}`, alt: '', type: 'local' as const },
-        ],
-        startIndex: 0,
-        galleryFilePath: 'sample.md',
-      },
-      global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
-    })
-    await flushPromises()
-    await (wrapper.vm as any).$.setupState[action]()
-    await flushPromises()
-  }
+async function press(ext: string, action: string) {
+  wrapper = mount(GalleryViewer, {
+    props: {
+      images: [
+        { url: `app://sample.${ext}`, path: `sample.${ext}`, alt: '', type: 'local' as const },
+      ],
+      startIndex: 0,
+      galleryFilePath: 'sample.md',
+    },
+    global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
+  })
+  await flushPromises()
+  await (wrapper.vm as any).$.setupState[action]()
+  await flushPromises()
+}
 
+describe('the viewer', () => {
   it.each(['rotateImage', 'stripMetadata', 'reduceSize'])(
     '%s leaves a gif and an svg alone and says so',
     async (action) => {
@@ -130,6 +130,24 @@ describe('the viewer', () => {
     await press('webp', action)
     expect(encoded).toEqual(['image/webp'])
     expect(modify).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a video', () => {
+  it.each(['rotateImage', 'stripMetadata', 'reduceSize'])(
+    '%s never writes a picture over it, even where it loads as one',
+    async (action) => {
+      await press('mp4', action)
+      expect(encoded).toEqual([])
+      expect(modify).not.toHaveBeenCalled()
+      expect(Notice.shown.at(-1)).toContain('sample.mp4 was left as it was')
+    }
+  )
+
+  it.each(['mp4', 'webm', 'mov', 'mkv', 'avi', 'ogv', 'MP4'])('is told by .%s', (extension) => {
+    const video = file('mp4')
+    video.extension = extension
+    expect(canRewritePicture(video)).toBe(false)
   })
 })
 
