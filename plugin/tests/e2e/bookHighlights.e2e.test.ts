@@ -39,6 +39,18 @@ const PRELUDE = `
     await rest(view)
     return { leaf, view }
   }
+  /**
+   * Closes the books. With the last tab closed the app makes an empty one a moment later, and a
+   * tab asked for before that has nowhere to go; an empty phone workspace has no active tab at all.
+   */
+  const closeBooks = async () => {
+    for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
+    await need('a tab after the books were closed', () => {
+      let open = !app.workspace.activeLeaf
+      app.workspace.iterateRootLeaves(() => { open = true })
+      return open
+    })
+  }
   /** The boxes drawn over the chapter shown. */
   const drawnOn = (view) => view.engine.renderer.getContents()[0]?.overlayer?.element.querySelectorAll('rect').length ?? 0
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -292,7 +304,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       view.reading.quoteIntoNote({ ...view.model.selection })
       const quote = noteLeaf.view.editor.getValue()
       noteLeaf.detach()
-      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
+      await closeBooks()
       const linktext = link.slice(2, link.indexOf('|'))
       await app.workspace.openLinkText(linktext, ${JSON.stringify(BOOK_NOTE)}, 'tab')
       const arrivedView = await need('the link to open the book', () => app.workspace.getLeavesOfType('abele-book')[0]?.view, 5000)
@@ -366,7 +378,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       await view.reading.goToHit(view.model.search.groups[2].hits[0])
       await until(() => pageDoc(view)?.getSelection()?.toString(), 5000)
       const found = view.engine.renderer.index + ':' + pageDoc(view).getSelection().toString()
-      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
+      await closeBooks()
 
       // The link in the note, clicked in reading view, while PDFs open in Obsidian's viewer.
       const noteLeaf = (${createFixtureTab})(app.workspace)
