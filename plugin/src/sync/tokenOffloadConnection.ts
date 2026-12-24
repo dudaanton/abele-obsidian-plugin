@@ -351,7 +351,11 @@ export async function tokenOffloadConnection(input: {
           acceptPresent,
         })
       )
-      if (result.status !== 'complete') throw new Error('File hydration stopped: ' + result.status)
+      // Another download, or another connection's sync, may have been faster: it is back all the same.
+      const back =
+        result.status === 'complete' ||
+        (acceptPresent && (await api.get(entry.fileId))?.representation === 'hydrated')
+      if (!back) throw new Error('File hydration stopped: ' + result.status)
       await refresh([entry.fileId])
       await input.hydratedIdentity(current)
     } finally {

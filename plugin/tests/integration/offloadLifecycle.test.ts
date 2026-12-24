@@ -344,6 +344,20 @@ describe('offloaded files while something else about the connections changes', (
     }
   )
 
+  it('may come back in another way while their connection is leaving', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const { id } = await s.add('media', 'Media')
+      await s.host.evict(id, path)
+      const download = s.host.hydrate(path)
+      await Promise.all([s.ui.disconnect(id), download.catch(() => {})])
+      expect(s.registry.records()).toEqual([])
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
+
   it('stays usable after a disconnect that could not bring a file back', async () => {
     const s = await offloadConnections(files)
     try {
