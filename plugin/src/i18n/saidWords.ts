@@ -13,10 +13,72 @@ const SAID = 'screens.said.'
 /** Areas whose whole sentences may also arrive as stored text. */
 const EXACT = [SAID, 'settings.sync.presentation.', 'streamBError.']
 /** Sentences with values in them kept in other areas. */
-const TEMPLATES = ['screens.request.noScript', 'settings.sync.presentation.ceb8c1fa2307911c']
+const TEMPLATES = [
+  'screens.request.noScript',
+  'screens.protocol.notFound',
+  'settings.sync.presentation.ceb8c1fa2307911c',
+]
 /** Values that are sentences of their own. */
-const NESTED = new Set(['reason', 'other', 'what', 'stage'])
+const NESTED = new Set(['reason', 'other', 'what', 'stage', 'source'])
 const NUMBERS = new Set(['count', 'size', 'limit', 'status', 'seconds', 'present', 'known'])
+
+/**
+ * What a damaged file was found to have wrong inside. All of it means the same to a person, so
+ * the exact words follow one shared sentence as its detail.
+ */
+export const DAMAGED: ReadonlySet<string> = new Set([
+  'Too many or duplicate document parts',
+  'Invalid document part path',
+  'Invalid ZIP part size',
+  'Inconsistent or duplicate ZIP parts',
+  'Incomplete document archive',
+  'Too many saved document parts',
+  'Unsupported or invalid Office XML encoding',
+  'Invalid relationship path',
+  'XML contains a forbidden character',
+  'Invalid XML entities',
+  'Unsupported XML entities',
+  'DOCTYPE and entities are not supported',
+  'Malformed XML',
+  'Malformed XML closing tag',
+  'Malformed XML attributes',
+  'Undefined XML attribute namespace',
+  'Duplicate XML attribute',
+  'Undefined XML namespace',
+  'Multiple XML roots',
+  'Overlapping XML edits',
+  'No workbook relationship',
+  'External workbook parts are not supported',
+  'Unsupported sheet relationship',
+  'Invalid worksheet',
+  'Invalid, duplicate or out-of-order worksheet row',
+  'Invalid shared formula group',
+  'Invalid or duplicate worksheet cell',
+  'Invalid shared string',
+  'Too many merged ranges',
+  'Invalid column widths',
+  'Missing worksheet data',
+  'Missing cell style record',
+  'Missing font record',
+  'Number format ID limit exceeded',
+  'Invalid spreadsheet string surrogate',
+  'No text run',
+  'Invalid cell span',
+  'Invalid vertical merge',
+  'Canvas ink has an incompatible extension container',
+  'Canvas lines has an incompatible extension container',
+  'Invalid STL geometry',
+  'Invalid 3MF XML',
+  'Invalid 3MF number',
+  'Invalid 3MF transform',
+  'Invalid 3MF archive',
+  'Invalid 3MF model',
+  'Invalid 3MF colour',
+  'Invalid 3MF material index',
+  'Invalid 3MF component cycle',
+  'Invalid 3MF object reference',
+  'Invalid 3MF vertex reference',
+])
 
 interface Template {
   key: MessageKey
@@ -29,16 +91,20 @@ interface Template {
 
 const translate = t as (key: MessageKey, params?: Record<string, string>) => string
 
-let index: { exact: Map<string, MessageKey>; templates: Template[] } | undefined
-function sentences() {
-  if (index) return index
+interface Sentences {
+  exact: Map<string, MessageKey>
+  templates: Template[]
+}
+
+function collect(wholeAreas: string[], templateArea: string, extra: string[] = []): Sentences {
   const exact = new Map<string, MessageKey>()
   const templates: Template[] = []
   for (const [key, value] of Object.entries(english) as [MessageKey, unknown][]) {
     if (typeof value !== 'string') continue
     if (!value.includes('{')) {
-      if (EXACT.some((area) => key.startsWith(area)) && !exact.has(value)) exact.set(value, key)
-    } else if (key.startsWith(SAID) || TEMPLATES.includes(key)) {
+      if (wholeAreas.some((area) => key.startsWith(area)) && !exact.has(value))
+        exact.set(value, key)
+    } else if (key.startsWith(templateArea) || extra.includes(key)) {
       const names: string[] = []
       const parts = value.split(/\{\w+\}/)
       const source = value.replace(/\{(\w+)\}|[.*+?^$()|[\]\\/]/g, (found, name?: string) => {
@@ -57,11 +123,10 @@ function sentences() {
   }
   // The more a template says itself, the surer it is.
   templates.sort((a, b) => b.weight - a.weight)
-  return (index = { exact, templates })
+  return { exact, templates }
 }
 
-function known(text: string): string | undefined {
-  const { exact, templates } = sentences()
+function find({ exact, templates }: Sentences, text: string): string | undefined {
   const key = exact.get(text)
   if (key) return translate(key)
   for (const template of templates) {
@@ -79,6 +144,21 @@ function known(text: string): string | undefined {
     )
   }
   return undefined
+}
+
+let said: Sentences | undefined
+function known(text: string): string | undefined {
+  if (DAMAGED.has(text)) return t('screens.said.damagedInside', { details: text })
+  return find((said ??= collect(EXACT, SAID, TEMPLATES)), text)
+}
+
+/**
+ * The same lookup over the sentences of one area only, for text so short (`Added: …`) that
+ * looking for it in every error would find it where it was not meant.
+ */
+export function sentencesOf(area: string): (text: string) => string | undefined {
+  let own: Sentences | undefined
+  return (text) => find((own ??= collect([area], area)), text)
 }
 
 /** An error's English text in the interface language, or as it is when it is not one of ours. */

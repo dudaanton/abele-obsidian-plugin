@@ -6358,5 +6358,1795 @@
     "englishHash": "452ba781856447c9f4b4caf1c6840fc6e1004ebd666ed29edce30af4b0ea6c66",
     "context": "Why today’s exchange rates are missing",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.started": {
+    "englishHash": "b402926c563baa899fb60e87fd216a4d0fc63adefb063d81f2a13baad1fbd244",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.startedAgain": {
+    "englishHash": "ed8cb7292a8134bba5cc1046551249c8f34a24753f902f41c402e20f80059947",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.stopped": {
+    "englishHash": "199d3a35348a543961213ca0adaf1fce848f5602cf51f3cc2b0713416fef3bc1",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.ended": {
+    "englishHash": "50a8318c3d327b92f91f0eecb8277f64cd166ca4b6c84f18fc99cba757b5cbfc",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.uploaded": {
+    "englishHash": "69ec7df8c8697e1115e879b2687678f95d19b06cdca2161584d54c51c2738b87",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.downloaded": {
+    "englishHash": "071abbbbc1e42f700bbe8d6238f198daf96cb4978261fe39b938068790ee5eca",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.applied": {
+    "englishHash": "236aac11004218493826da1f86054654586f4752e3f8c0ea7a9bd093b538bbdc",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.deletedRemotely": {
+    "englishHash": "e7ca7974a7813c3697ded06eab51c1d2e743e516551d31796bdd407c42698d0e",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.deletedLocally": {
+    "englishHash": "f088ef376e9111a760f2cb00e9bfc113e8711716992246b00a2b3efee8c4e453",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.movedRemotely": {
+    "englishHash": "ff9938983f4cb023a53af1c9f85f4a12a0f588b79f89648de9105b21c1ddf188",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.movedLocally": {
+    "englishHash": "3922ddea2c48a715269548d24ed5e46c202694911bc035baf4f44f1074e1f190",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.review": {
+    "englishHash": "b227e5429c7d341c74c04fdb28f60cfc49d03f3d39f6cbd807412c3fc594d657",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.notSent": {
+    "englishHash": "80d49291c170e3b5f74090e3b43247bfb35e940cd3efac011a18d4ea626bd4e0",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.installed": {
+    "englishHash": "195d7728ee8ecf6f14ad544c596803c62a6d794ef6d509e95b64b926ea39f068",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.shared": {
+    "englishHash": "5869cacda9583d6dc75a5fe400dbe42aecf4f0c046c20bae383038fc9903a43d",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.added": {
+    "englishHash": "efb1162634ef6c4110cf72547b3c084668ef057c4d7af1f4f940ba85a3f5c2bb",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.detached": {
+    "englishHash": "c610d6c3c4631a51ab9f43e2f9d62472f9e779829e628720baca958b3f789810",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.error": {
+    "englishHash": "c099a9cf7c183351a638c8b8b3d09c2a5cb0bc29524674731ea396f7fb1eb303",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.cannotJudge": {
+    "englishHash": "62e9a7aa8812390a02c1792c8492f74fa253aa916c26ea75b9079f1706019d56",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.failed": {
+    "englishHash": "6e0905de5379bee4ab857b4a9342fe6a50a8ddf18cb3142756c0a4a3aa312edd",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.fileWaiting": {
+    "englishHash": "5663155fb2745668060d628a876cbf3e3532200fc190e32b7193af19c2165638",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.waiting": {
+    "englishHash": "8c8e5add59e4db689beacf2e6a4d11e1f7a6e54cfcb4c41e196b963d7cad39da",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.generation": {
+    "englishHash": "72b828d1bab9d89bf9d01a6a052f2b3f7d5365142a3609db3c626cb0173608b7",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.wentAway": {
+    "englishHash": "aa21b9d46f5fddd0f343daf491ed36561500d04e2328fedd0e32a0ed55e5dad5",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.quotaChanged": {
+    "englishHash": "cd8a12bc85a03f8ad6c18368908d3a54e0e82fb8d46d5a2c9ada4e093aef01c2",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.puttingBack": {
+    "englishHash": "5e8bb491bec8225309fd8ae2c360ba998249003c2e3fc6b4df5cb763ece69a89",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.stagedApplied": {
+    "englishHash": "613567569d30d702cace3edaa3a7ff62407c82b92df9a1464bf261230f14dc1d",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.cannotRemove": {
+    "englishHash": "7015ff36c2ec09711eb1399543552c2456959ebae8e9052ea2d5af4f1e1f8472",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.cannotWrite": {
+    "englishHash": "d1ee032aa1284cb5d103dc96176dfe9f04471e98e52509d7a9c2a6e7ec8f780f",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.cannotTake": {
+    "englishHash": "2ebe603f740522b3cbc86c4325339e49438b0aebb0d92b021d610d137f9acc88",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.held": {
+    "englishHash": "94a4c5282d2c4a24661c92f60a189119ebcb7f49db3d26d196b72eeb1979addc",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.holding": {
+    "englishHash": "ff66fdd50630be2fe8a7e45245248e82068988d9edc3f87e09f7f01c2f83a08b",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.passedOver": {
+    "englishHash": "9a7b97603641bf7267aafcf116d1e8ef5f293123b537cd0210b0cab2591a5914",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.deletedElsewhereEdit": {
+    "englishHash": "8182c1dea772ef56fcc8e3a2011b50a62a61aa6b4a5a49d309778abffef755e0",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.deletedElsewhere": {
+    "englishHash": "9017a7aabab152441d568f8f53360e8936cd55b328c49b2caafee045f8f42888",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.activity.skipped": {
+    "englishHash": "2ccc41d12917e96179d0833ce7ab9adba6aac9cb94780e8baa007996623077af",
+    "context": "Line of the recent activity list in a sync connection’s window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.details": {
+    "englishHash": "0d1f4fcc5aceefb11f4f687c7a469874c94a755636d69dc1bfea8adb07cc1675",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.key": {
+    "englishHash": "4cc8822d8fa5f36578c85ccff7316ec1c47c38f8fb714f6b66a856e4ae5d1ffa",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.forbidden": {
+    "englishHash": "e5c335ffffe0ff6c54cfccd175de4ec80607ea36bf16e3fc97e2b21649bab45b",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.credit": {
+    "englishHash": "1f1c8f990baae7eaf0a34396211a46fdfdf66fa1f08e69382c3da1e70ad4d1e6",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.tooLong": {
+    "englishHash": "fd27fa1bda7d7602068238cfdff314574fe1b027f93c3269e260476a647dc337",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.tooLarge": {
+    "englishHash": "cceb8566c43483b89df51ec57985b352adf5518480e51a9171d9fca2b079b897",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.rate": {
+    "englishHash": "ecf3902e97bc7d4defda0fbaa04d4240e91df5f3121d62f47e46634532ed9359",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.model": {
+    "englishHash": "5638964c588da79905d4f5db62dfa7be8d8b1a30722b2034f2d2d08db4d88b24",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.notFound": {
+    "englishHash": "f45860ab8025574061798b564d170f041c94e92c330db11384a452b0954107ad",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.slow": {
+    "englishHash": "133389e53c469a6fee5ce974aea1c66aca69c41c94019a0ce9540bab6b2846fb",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.provider.refused": {
+    "englishHash": "c7d426d4321046809dada0874d003daa9cfa480a711369949c90c5e2667f3954",
+    "context": "Answer of a chat model, image or speech provider, before its own words",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.fetchFailed": {
+    "englishHash": "af9d05a8267af6840c9098e3dccc4402ae2b70201e3f65e96334d7050c3f43c7",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noBody": {
+    "englishHash": "5422f8c763107fdc1285df3b3a60afcd46eebf8f51a9f63821b064096868cad6",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.streamError": {
+    "englishHash": "6e14d2a534d23cb9a0a8143662b8ac46f6fe891755e2e6cca2a8f10be79ff4ab",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.unknownStream": {
+    "englishHash": "7e99117ed63a16e33d9b4ef3f1a5c11a1f1f3fada4149251a2c1b29e458e16bd",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stopReason": {
+    "englishHash": "ec62d5a9c2b4a4a244612bf7dbc131ad45d3e310de6ea6040b311d980e3a28ac",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answerCut": {
+    "englishHash": "5d013dffe192518aa341b34f11c82d07aeace4e1fba941e7c8249a8b54699683",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answerCutSlow": {
+    "englishHash": "abd26d8405bc10eefddb42b7e1a2f2dda4295fab88c53586e1d88bfc6872ecea",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answerTooLarge": {
+    "englishHash": "2969c181ae3b27620c1837a5feb3b8703de0214bee2e6a5f0aabd810c6fe1893",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.partTooLarge": {
+    "englishHash": "71270f8a57a22a06cb9447c0211521ae0ea7384276f294559ebd7cd2d6ff9fe7",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.errorUnreadable": {
+    "englishHash": "7e676f3170cd6da6a64d33c8679bfa49571d8b0767a765e3deb4b8bffb7bbc2b",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelRedirects": {
+    "englishHash": "df58a503882f78e9fc4008bdb5747f94d02185d1334fbf0269251dfc29b0120b",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelRedirect": {
+    "englishHash": "f3431a06d0d251af531a0758160232056dc453f3983f7daec70e00b64619f5f8",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelRedirectKey": {
+    "englishHash": "b3a1bd4794fb79f1efbaea50e5695f2ba98f7b292cc34e5c3c1e5d1923b8f9c8",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.callCut": {
+    "englishHash": "6e84c14770c888d0d7aed2e3c77bbb3d2ec4617b960171c972d29d7ea9b81ab6",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.callArguments": {
+    "englishHash": "8bbbc6010146acb4892ddd8ea7ffe158c45854139b26641be2dd84e4c427c675",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.callUnknown": {
+    "englishHash": "cc6376098a5e3d0eb22712172af3f5c1efa5f792652e09184648af78bc9c27a4",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.callNoId": {
+    "englishHash": "942626acfc6e0def2401555fccdb07a9377afa082eb4cb5851a030821f6b21e3",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.compactTools": {
+    "englishHash": "2d99177900239ab4ea6548719f7bdf5c84471dbce9062ec466512d4dbeb5bc17",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.interceptorFailed": {
+    "englishHash": "a691f46ed58c8a8e8cb7fa868141506ef4c37f57e464745d38a5977d719f6c21",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.interceptorModel": {
+    "englishHash": "6949e610533c3569f918c32fc610a731ec6da494c613bccbb5e820faba5b1dbf",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noImageModel": {
+    "englishHash": "e5733b5008d70f1897d1e8a654e9a2c4f43c73c5b96d9761a7987b23a08b4100",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageModelGone": {
+    "englishHash": "24f289d6e687802159c6ff242154a5a5989e705b121c7e5bcd766f28e7d30dd1",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageKeyUnset": {
+    "englishHash": "856d3ac11420f50a14be53684285505d858156b188a60111063a6cbc42116c30",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageKeyGone": {
+    "englishHash": "116f3b8b4971de2b67a00be21fae92f157cc463817ba402ffce2e36a438b4a1f",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageNoData": {
+    "englishHash": "9030811c193601e39b42865936e05b39c0b53cfdd16e974be027a98ce38c7252",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageEmpty": {
+    "englishHash": "24d93025d6b26dfc2c6c6846bc0094e5aeb97238a5fabb1872094b7d6bd84af5",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageSilent": {
+    "englishHash": "72184704866d00e26ba108bc0b9d7e57775bb697ea728863032aebc2b66f2c57",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageInput": {
+    "englishHash": "354fd21a4bbd3438acfd66568a76f32b619e32f46f916f29d10962f3df0d4fe1",
+    "context": "Why a request to a chat model, image or speech provider failed",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.damagedInside": {
+    "englishHash": "7ea05d8ce2966894bd6498a405c25e626978878a07e1f31e37d5c99c3e25306d",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasBusy": {
+    "englishHash": "982144cc1c3ac4c8ffb6ac1412a0bf1aa347db0bf0a27df67b90c4545d4b29e0",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasPicker": {
+    "englishHash": "cc9c146944e73ff4c646d9c51720890cba0a3b3313e4920fa145dee74a81e139",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasLink": {
+    "englishHash": "c4478f3f17a5bea4299b29ef30612b417a363314018ca769370d6b9463132dc2",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasConfirm": {
+    "englishHash": "62e75128039eb7f287d4c4692d2ca98c2e9e88098fd5c133e63ab5bef463c134",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasClosed": {
+    "englishHash": "b282754e5fe3efdf4af7573c5351daebd1828a6a5282d97cc6b0b47da905a13a",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasWebAddress": {
+    "englishHash": "34d651862b503b413f1530008a5fad990a5c98e2cec8bfbf474df2910baedcf9",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasName": {
+    "englishHash": "ae453c311499c6637f2ed7021bedbe02c963f52da0db49dbf014b0f03286b001",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasPath": {
+    "englishHash": "36c8530f0d4a7ea29ab7def8efb166119d35835edfbd304106df248112694d3c",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNative": {
+    "englishHash": "2abf7ee6c63bdfa5eddb2d85a15e5e393e3370a256d42aa63c19707442740899",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasWriter": {
+    "englishHash": "a0f50bd549d1530bf814d7b45aff343d843b3e1c362e03d57514a9bfd2c873c9",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasDraft": {
+    "englishHash": "46d666a96edae58ac8523d6593f1ab7dbfa32c4a090e34b16e739ac74aeb9443",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRenamedLinks": {
+    "englishHash": "05a9fe041dc8de0adfdf50a6e25f87b03f5d6326e562131099c25fd73eac038a",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRenamedKept": {
+    "englishHash": "87021dcc252fd82401c45f7b7c770b4abd1d7e860c3f0759eb40c7758ff6827f",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStale": {
+    "englishHash": "41f709d0597780074e62580b5842f874b00bb409ec404ed4210aefc596cbd8f6",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStaleKept": {
+    "englishHash": "2ad9a42e9ecea254c98701b26da8c80cdacd75c38e95cbc0ebc885204188f62f",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStaleSource": {
+    "englishHash": "07cf9044226b98f085f93601ee454ba6a85da4c976f2596fbdc09b9020343ebf",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasReviewChanged": {
+    "englishHash": "c4e2094b95628807c22e9d8ff628a78d69737b855c0e8c773b02ebc1234e6305",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUnparsed": {
+    "englishHash": "112ebbb8770f71f3ae6a66e616cefcc9ca9f2ca4b7914b08ccfae8fe1b189b16",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasGone": {
+    "englishHash": "852c1d0f2161b06155c91d50a39718ce4c9d6bfae661e70d4f4e774d7c3c3752",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasExists": {
+    "englishHash": "d84167d2ce513954b45df286457671849ecd37b45c48556052169ec5696c06f8",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasTabs": {
+    "englishHash": "c33806705354017ace7666a24d94fae5267ea7dc823970207da34bf5227b56a4",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRenamedBefore": {
+    "englishHash": "2136b91adaea1bdc168e4c31e5a2f113cc5f97f8c5645222be3109bfd8074f23",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRenamedDuring": {
+    "englishHash": "0b9ffe8dc6248c10368024bbce51d2f26a51e6d50abd5599760a08e8c3ebc70a",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRefsDuring": {
+    "englishHash": "989f1e4dc6edc11a2009bce68c86224b1df373baa1a1093f1f7c7d7f7c6b4999",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNoProposal": {
+    "englishHash": "9d8c74dc7b0d9f0892f8ef784ed995c423b08aad3aad5d00ec28dce39f0a9dc3",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasOverlap": {
+    "englishHash": "61707b84d97758924a490541a49ea64e0ec71442e56794d5c59d9a454143304e",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNoSession": {
+    "englishHash": "b07716367b90dcb61054bac08460f79291513e5434df0630bf1ba3da63be4bd8",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNativeWrote": {
+    "englishHash": "a299273b0d43a807dbf1d234c8405f93e8d39e22ac536fd28f85e0609d358f22",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNotRun": {
+    "englishHash": "8b0bdf09e8f5acd1ff45fe4d3872548449b0469b88124805edd6211f9e02069b",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasConflict": {
+    "englishHash": "85e3f11586699bf2d35ff99dc7c761b96d53011c0a822fbeea1e957449ec8402",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUncertain": {
+    "englishHash": "b809fe0a437d2da5bc68d77e35e551db93ff09a2d624052aacf240b64bdcd6d8",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUnacknowledged": {
+    "englishHash": "2c3826d0890d5d855508f2771a3f12fab16f6ec79036d0e2f0c04828da6880bf",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUnreported": {
+    "englishHash": "d14f846a2eee94d93462d0f62f0dca06de6ca98174412d0a2c91a3ae6768d049",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasOpening": {
+    "englishHash": "ab8d6a22a8cde7238686c988849f51b1c67975c31292a4a30a68f48c9f2c3f85",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSessionBusy": {
+    "englishHash": "b858fd9126d37a355f264237bcc60c56c8b6c8ef0d62111bff3a002567a55870",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSessionConflict": {
+    "englishHash": "aa13b0b45501ef07d938c25b4f2546418456d8b717285daaa1674c9ce25d21d1",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSessionStale": {
+    "englishHash": "a2abd29e164337d917c1dda32689a7c5b4f03ff15ccc0a2c2d9275d3e85a963a",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSessionNoDraft": {
+    "englishHash": "03bad49534f692e133e40194b1880f440aff185e57e65edb6396327047e824dd",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSessionEmpty": {
+    "englishHash": "6f7c08f774dbbe3f3e430457ed2f51b51016d9ed184c73044bb39e23c19faa51",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasOp": {
+    "englishHash": "0e073abb75930a1d496356827d626c6d05c186a8fb3a0281a899b9921df0e0d1",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUnknownId": {
+    "englishHash": "eded7ff5a8c608f8db64020877b141a1e10159fd2fff2f6fa52242a2741ff3c6",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasDuplicate": {
+    "englishHash": "c9ac1e65c3da1cf4b000c6c8d81bedfa8ff633aa10ec0df0cefb8e7836357e02",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasParent": {
+    "englishHash": "2cf08afb01c4feba22c480dc42655fd32df5bcadd54c2327fd0caa27059f8bcb",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasCycle": {
+    "englishHash": "5f5de61d614d5ac0fa21aad66fdad96aeeaeaa4a5c848a2828b0aa375e0d5b11",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasGroupParent": {
+    "englishHash": "aa9fdcb85934b5ced3620903d6acfba6315ffd9d06306e5681bbc6a92df5db76",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasGroupOnly": {
+    "englishHash": "e832d2a60af38a8a64083285bbc7abdb6862a2b00b6dd9d6417c79cbc6ed20e5",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasCollapse": {
+    "englishHash": "2e5ebbb5262d2af3c0d928a8e935554ccae103d8954be80aaf9d7516569b9612",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUngroup": {
+    "englishHash": "c86117e3fec8a536d1cf0b0cbc47bc041b4db5d50551acb9997b7a04938cad58",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasUngroupInk": {
+    "englishHash": "740b3acfc4b0a994ea3ac711bb17750b6bbf88265c95a7ac526de91d8674bb3b",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasEnds": {
+    "englishHash": "702f42ed0ed46c43eca325c966fd595caf037943422048f165e622ed3b218e18",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRouteMany": {
+    "englishHash": "325bb15cba21a3cda63d90a389056b51bb330f28274b66bc1f4c704228abda5f",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRouteCovered": {
+    "englishHash": "0795e9b887a8e7e82d9cc2c622c0d1ea38f666770f3fb38766d6bc8906058732",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasRouteNone": {
+    "englishHash": "240fcca9a88c31a6dabef824dd933b0e5c9364fca903dc0c456589cb8da08818",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasGaps": {
+    "englishHash": "26fe14986a8139dbddbf9cccb56d65b3ecbce8d62891d3bbf77ec802d9785b22",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasNested": {
+    "englishHash": "3c285979ba5c29fc46be0836ac5b5e0c415c6ab7e3ddc6fd67e679957447a3a4",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasResize": {
+    "englishHash": "56c10cc24a44b277da67907cd2f118307b45039778df9095c916dfaf91e5913c",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasSteps": {
+    "englishHash": "94cdbb33eb2b59f4ade351a3365904cf983345c38b4975177fec983a2135b731",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStepTwice": {
+    "englishHash": "0e97dd80a76131c73e847e0c8c1d6e69c57f52e35d87d6291cc556ac04fd5ef8",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStepObject": {
+    "englishHash": "6fc1a5fefd757c2ee03983a1e576f358f2ff331c5236490b87b8540002986648",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.canvasStepUnknown": {
+    "englishHash": "bda387a62acab4fb125ad4d866fd1d52abd84d296c0bdbf6c7df3b61504092f2",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.embedStep": {
+    "englishHash": "f43bc62a687f0c5e106524f30b5a61b5d014b6b6e137ee665838f5fede86b2ec",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.embedNode": {
+    "englishHash": "894ed46e4720ee7f59ce255d298c466e5c55509f6a7bedd3d31c004159f69906",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.embedPart": {
+    "englishHash": "b607a8eacf6125c15371eee35e59d1c008ac9c07d2929efc12a2ef6b6e1df51f",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.embedGone": {
+    "englishHash": "b7da7746a8b04476327c4593a5de8e7dd13748f4d3559ec3207af210eb8ab950",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pngUnavailable": {
+    "englishHash": "4acd69257a4f5326791550d0ecc247ce4165d348aae9f691c77175dd7ccb32bd",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.svgEncoding": {
+    "englishHash": "87ad30c660c8a17a1b30be6608309fe5c4776ee82d376232b1be9106a03db1ac",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageEncoding": {
+    "englishHash": "b8ce0b309467f4663b89f1537507934b62ea40a81895a0488af8fc7be8b0c78a",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.exportExists": {
+    "englishHash": "916ce032fdf28112289d58002522edd7dcda72cd7251e40cb44b0208f322e198",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.exportGone": {
+    "englishHash": "797653e5f1cf49ae7849df3579773c118edeca0dc1fd73c595f122f0f61ed8dd",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.inkLate": {
+    "englishHash": "5ee239b9b0754541b210391c442d26d6c488bc41956576459ca7f357bb213746",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.filesNotHere": {
+    "englishHash": "2e5c58c3b158c964bb8f24c5eb114bd3f86268dfc8e0ff717d75b905ad65906c",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageBytes": {
+    "englishHash": "702324848e02ef51cd342b1ebc0734bb791545fa3f14be91c30d6343f6dc585d",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageBounds": {
+    "englishHash": "26a03fccff8f827c4fe865bcf2151470d75b31adcc98bd03d9b6adce73ed2349",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageMemory": {
+    "englishHash": "cb816a1d33d07d4ff9aaca33562d07548f3c014df04d3a15bdffc420081ad6d6",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageStopped": {
+    "englishHash": "6baf5060f155929ca98b3d7bd690b2bcb1787116c4571ebb8b5e1057188efae7",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageNotLoaded": {
+    "englishHash": "bbc8eb8adea5833d2f39ad40de17c06600f852c5fac3c3038a9bff80c01cf94c",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageNotDrawn": {
+    "englishHash": "80938f94115b512701b8a3dcb31ec2a69aae9bcf0eb06230b76c11783d5a47aa",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.imageMissing": {
+    "englishHash": "0025d72958ccb55032c78b2c01c8e21b2ab67a2b14d691f1375d585a73a25bd9",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noCanvas2d": {
+    "englishHash": "c2ea8072dfc068892bca63eca35cd6dd7b3db1094218f38cc9c4b9041b1d53be",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.no2dCanvas": {
+    "englishHash": "313ebfd8399a5537586d6896887c501dd8a5abee95e6e2627a5d32fb9f0cee67",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noDrawCanvas": {
+    "englishHash": "98805f240c5a42042bbbfca171999abcb6a0d63d34ee3e8182f72c1ef1ce4035",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pageSilent": {
+    "englishHash": "83618e08ae6f008641f90c558c1b24aadbbc437a8a6ea824fca2069d05fde3a6",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.localFailure": {
+    "englishHash": "6d4f23a1a269e17a202b0440c073596d16bda3c7050cd95452701fbef5142531",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.drawingNone": {
+    "englishHash": "4de50c8c54dc6fcb0e4e1df6c4b28e19a2a40aa17da473f8ff08aecb49e78d72",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.drawingJson": {
+    "englishHash": "43dd2bac01b76363052ce7b1e0bc45dfc25a260e0dfe2a327f5966190c891f72",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.drawingEmpty": {
+    "englishHash": "ec4996c9171124fefeed8a438d962a954a37378d7de7207f3f66e28759989d50",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.drawingOld": {
+    "englishHash": "52b5fe53de1f4a5021de9e833cabdcfe03bfd87a850ba5dfdbe8d99a47273e05",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fileExists": {
+    "englishHash": "4a503045511f826c731b67631b474cbf1c0ac8a33ab508becea0b29586c480ce",
+    "context": "Why a canvas could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docCompressed": {
+    "englishHash": "9e7285becd526af0a736fbb4811aa84495feb9b8642e230877fab25afc8ed1da",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docLimit": {
+    "englishHash": "703ffdd53c53e19a7833f223ca33cb7edc3f39ebd1224860abf855c598380e70",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docUnpacked": {
+    "englishHash": "b3ba1a505a10058330407959d7d6ba81ee7bd81b14ef9382994570ed27e4929e",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docXml": {
+    "englishHash": "c3dd4ee33be54bfba01a6d2c79cfec1f6e0ea587021c073b49aa1c1e3f44556b",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docSaved": {
+    "englishHash": "8c5fc575b51a5ec7d82be9e60043cb32c45b6e3104f2ea20bcd8afc22e8e550f",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docSavedUnpacked": {
+    "englishHash": "470d8ca63302ade9f7ee130f4ff43629653c6bb6999ec52c158d9638387b96d3",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docSavedXml": {
+    "englishHash": "2f2b7124352c76779182808979cf9989f644a21cffd000129d3ea4fabd5b2033",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docNoBody": {
+    "englishHash": "39a2f793328a1878362043e928932a19e3230150daddbffb1fb0ccede39e6a60",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docChanged": {
+    "englishHash": "02caab4dec875a3664791a1ec0740e7d6c69ea9c539f44a86c5c2696100b297d",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docChangedEditing": {
+    "englishHash": "e8a0893e0d9d1b3575192fea5f36718f9804cf658cfbf8105c96988c9a370736",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.docChangedSaving": {
+    "englishHash": "9552ebfa5f33be1da7864a4353a01862788502ac580b350b36279ff885db0efb",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordParagraph": {
+    "englishHash": "dd076c206ae54ca2f4b556ae0f0d458f97b98f9ae1692cd53229bf1b2ba314b3",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordText": {
+    "englishHash": "471c6bdb71a5fe4304d79db94c92076617638cebefa355e972282601180d34bf",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordTabs": {
+    "englishHash": "89edca65dc3976a19cb72691b70376659c0e9ec2d017a2327a2c7a70dfdfd499",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordRange": {
+    "englishHash": "b419ef7528f78ab9bcd1ec8946fd04c3ed0f66dc77e7c162116dcc1bf5151a0f",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordCharacter": {
+    "englishHash": "67feb05d3e3fc44830af4460dd11fb62bca357b431069124baaa0f9c80013d63",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordNoText": {
+    "englishHash": "2e3c378174e8ad05652436f4be7f6ec1a800dd898fff129c7d69af2498aba0a8",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordRevisions": {
+    "englishHash": "e4309e8e0a2f90f306435095bb2c99ec11fa506ce7ffabd40543d9fdff71ffc0",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordCrosses": {
+    "englishHash": "b3028ab892a4e9a75dc14ec912bf0c92178ad09972fb46002b16b6f6e0cff528",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordParts": {
+    "englishHash": "5cb4bb69b3935be9248a6a764ad7e215cbf3aa660c2020daf9ee30cd8164b80e",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordNonempty": {
+    "englishHash": "a5e2fee35748143e4c0c702fb95b906d1005ad4a978f723229dda6f88c260526",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordStyle": {
+    "englishHash": "7884fb6d02e3e79c1f88e86c32954e8cb9e944df75512e1ae0c7ecda2bed8211",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordSplit": {
+    "englishHash": "d11e5f99a5f4882f2d33bcadbdb007d0764f33af2aac3b650806660e1e493a76",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordMerge": {
+    "englishHash": "cbebce30cccbe8cf4b27cbcf28bdedfc2b5a1126d7a1cef55cc7254eb92e4b86",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLastParagraph": {
+    "englishHash": "828c5b8bae58f5d18820e68ab83f4fbd1f976986ecdd33c78e21dde38718f8e1",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordAfterTable": {
+    "englishHash": "6608fb88be978d620d61f5424da952b45ffbf64c9d6789003b5ef54b6cf3511e",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkText": {
+    "englishHash": "634658eda388edc2782c0238b60fd3b68d94606555661429b21fd56ea8065b46",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkWhole": {
+    "englishHash": "4eab0d81001abdd4c00f1dc53428e1b813687b5869d62787c1097dae8044670e",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkOne": {
+    "englishHash": "de99fade3582a88446ec6b233dd6d82a3a0925ba3942e2e3bebb08cffd293b1b",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkNone": {
+    "englishHash": "81f911983fc1aaae62215b5696023a92947e5b1ac90b4fed1d56a622b3256f3d",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkInvalid": {
+    "englishHash": "9f1093c1b17bf7f8d71b2d31452d7dc43ce3c12113edd400400fb2c9e7f41bcb",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordLinkScheme": {
+    "englishHash": "c51ea43037361c6467f91df58420a690af6171bce24e45a6ff6f8249ff0e9fe8",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordProtected": {
+    "englishHash": "c4ffe4c92e88f66c31d85c9b33e72c47c1925500f23c631ae9f6b139d13beac6",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordUnsupported": {
+    "englishHash": "f6e1cd7c27e809c3293974554aa6c88d1f8fa2eda58bf77e4d8b42eb1d158326",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordRunUnsupported": {
+    "englishHash": "5e19fe051dc9fccbcc622a73a93aaf35151b84dcbb04d2b2cbaba09f45cb58da",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPicture": {
+    "englishHash": "6ff247225775f728787697cdc6fdcc2cb15f30ac20294e7d8ab50d84617b338e",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureBytes": {
+    "englishHash": "9c0fdeb8788f2e18bc9bcbb1241705f97188e62ff8a9e1c4f057fc8e9a49a579",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureSize": {
+    "englishHash": "0a599a681d5517179edec64308a6352d9d23094d2dad865a75c4ec3d33040352",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureLocked": {
+    "englishHash": "f02e730a7c58369afec44cf16ea0c7b79003c3b204f98e412f5adcb717900338",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureElsewhere": {
+    "englishHash": "00bd72dbcd9a15ca69400294f5e1f4b0ae69960cfafbe80fca3efe3a77d3a4df",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureShape": {
+    "englishHash": "9bc29ba88f0ac11b407a45129f48380d0936c16c194cb4a213a0f3c0d7afeb30",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.wordPictureGone": {
+    "englishHash": "77ab0c4e291f96c2b8fdb9ea3e1afb0001a9a8f28185685774165e3cd6df06d4",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableGone": {
+    "englishHash": "78278d7a722b58ca3c0dc44d682034df0682368b2d118bb2460d3fdd41da922c",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableNested": {
+    "englishHash": "a6c0fcbe1795694a18bd0143f978b33d73d35962d9495e9b168d528d3b704dca",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableGrid": {
+    "englishHash": "a14800359fd5b2308884b4eba012a5f28531782a3d14164b17a8c5e9e6aa4160",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableProtected": {
+    "englishHash": "c297d920e373894b5c9fd14b75625b516dfc28a3b3eba54d7f1dffe50306cfae",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableOffset": {
+    "englishHash": "840fd000bf3f127b0e06e9f231c72216da9f753b72f9412ac45699a4f136b5f7",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableCell": {
+    "englishHash": "2b5c01b5e22286aec53351d3ddc7ace19ba9dde262940541ac03589693cb92b7",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableUneven": {
+    "englishHash": "1d3fad2cdfc9d251d014c462621e5bd55c4c7aca406e010c74303b97a6f8ff17",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableRowsMerged": {
+    "englishHash": "2109030f397095ded5e082f397ff59326bbe772a68bd7c609926055f16f5ce45",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableLastRow": {
+    "englishHash": "700bbd30059d72858f2d67823ae19e39a5a02805deabcdd2c22a64bdfe7924bc",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableRectangle": {
+    "englishHash": "c1cbbbb6ee4178d97c0dd7bed81ffaf05ddccd644b9284c36bea685881ea5f18",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableBoundaries": {
+    "englishHash": "cacb1b109f5e5ed6f5ec57f7cae17f0e5286eacab81d831799e3918bd1aaedab",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableFirstColumn": {
+    "englishHash": "9316e4600426280763851fa3e23338e13c0414bc4ed2d319eefd299248ab8f3f",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableVertical": {
+    "englishHash": "61817769c167bd9649f5f525fb6e1d2d3567b06cc360d6c59f7853ad1d2e421f",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tableNotMerged": {
+    "englishHash": "ae5976cbf30f74871958ec914ad79afb0c1216eb5cf778f12c4edb0b76b9c14c",
+    "context": "Why a Word document could not be opened, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookNotExcel": {
+    "englishHash": "3b7abbd8897310b04ba19ada1ccfd1fd4e04fc17b32f4a8759198fa734d127a4",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSheets": {
+    "englishHash": "4f144534671ab587b0c6600e9245828237d8bdc9d0bdbff688c15cf0067379c8",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSheetGone": {
+    "englishHash": "1b6372cee29bf5851120c055787d73c0f28ee3e7247ec24dac3eabdda9e3aa62",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSheetLarge": {
+    "englishHash": "abe63c3e0366d5933f97c2b74ba66b4d9486d35fbfbde47bc72ed5ce96551a24",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookMacros": {
+    "englishHash": "b7854fefd463f3baacda9fa14447b0e61e1fa1d3881e6be2d337aa1cfd25cd23",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookProtected": {
+    "englishHash": "1fec5202f309d7ffd94a68c4adcb2fbcb315b26741a1fddaaf09169351766332",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookChanged": {
+    "englishHash": "38e9354c659d6e2451bededd88d466dad58b045e8dfe9ac229a691ccd6cc730d",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookMerged": {
+    "englishHash": "1e573875a130cf79194818d1164e28ad5f7a9fd7dcb04cfbf1569902d344f587",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookDynamic": {
+    "englishHash": "3f99131efde87315bfaffa3836de5924e71fd6c6256e8b5a7eec3e3692f2a091",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookShared": {
+    "englishHash": "3b120d0d8bdf6d47480267ecb0eab0117ed5aeb5c41a6cd92eef9fc5bab0a6f7",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookArray": {
+    "englishHash": "d7b336953e40d2321e2dc09aa045b6db9afd45913ffb42217c519942b8b86ae6",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookText": {
+    "englishHash": "e56c458ee865a08748b83afdaab9eb49d3ed945b877c8d6e05a86ae3564ce674",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookFormulaEmpty": {
+    "englishHash": "722197e20b5c76e53d353f5572ba38e25dace3115bcd15e51d88380e9573717f",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookValue": {
+    "englishHash": "ce5fb587ea4699e861c81e77efe94bdbf38afc6ae539d2ea7c6c8a9bbcd5126c",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookNumber": {
+    "englishHash": "14ec446292d69d76cc3998512ddc866ae10beabc7c32cac2dc9670d82e43a4d6",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookAddress": {
+    "englishHash": "e74bd92f586df0bc9cd363dd6de8bf174ff019f102dbff933ae110556c59a133",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRangeNone": {
+    "englishHash": "c4fda5f407b9f0238abb8cb4cbfa2eb5fd257522fab4f8869668d42d704ec91f",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRange": {
+    "englishHash": "83d0bdc96a1f0a5ee57fbe1999d58641f84f361c34d5906db4c3f7b1ce0ba332",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRangeLarge": {
+    "englishHash": "16abb8fb260436e3c0246919834ec24a1cba64c9e656ba3d26eac3bd9ecbfb63",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSharedRefs": {
+    "englishHash": "312e4de923302e5abd604360ea1cecc5acea043a2ef9f15fcc14c7e481453e8c",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSharedAnchor": {
+    "englishHash": "7c9d4fe199291888e4cce50449e0472d1c068f04a535a1969c90e1c1cccf4d2d",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSharedOutside": {
+    "englishHash": "3edf72df22ff66c074fd3e3a427f8d394b5b3bab059802f99d0be30929487bff",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookSharedExpand": {
+    "englishHash": "d13175ba6ec643d1386e5c6880524328c8328e631e12aa6f164241e73c93e839",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookFill": {
+    "englishHash": "e226c64b843cadd6e342bc761900995031e3b387a4cfa531eac80e386244eb7c",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookFormat": {
+    "englishHash": "2bc906721057bdac806927933a56855e9532e1d171fb85f7fc3c0fa0210d38e2",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookStyles": {
+    "englishHash": "e99897452d50fcced9a7a5493bdfe4b3bbe7a42cc44684040a8faa3438616d30",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRowCount": {
+    "englishHash": "2782d93155c4fefa851fc5e0932b85f95872c41a6c390f6679437f1f85e1cf0e",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRowLimit": {
+    "englishHash": "74bb2551cd4369980c6c64ece2ab9ed0f37ed34ea45346188b1d1180ea979f10",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookLastRow": {
+    "englishHash": "7688e85cbb11a60eba65ad0d16946cba99c5819106a83ef02f66f59d6e36fe45",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRowRefs": {
+    "englishHash": "e96cf6ccb901a1e3406dc6f5f036d344f07c022b3af00b9da42e29228ecde741",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRowFormulas": {
+    "englishHash": "c385337d5c081f51993013143c414861a43a46b9367b60ec2dd7fcfa50099882",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookRowMany": {
+    "englishHash": "91bfb2f45ec129f5ca45dcc7da695d1f9072ebf16a2a79846aef7568b2ed281f",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteRows": {
+    "englishHash": "d37a65b1e3f7a47ec41fcfeb6475213afa1c576093376ee399d766abb409b174",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteFormat": {
+    "englishHash": "1acff03cc230f9aa92b988323efc4ffb6ff22a186987aaf598948e938e154981",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteNothing": {
+    "englishHash": "48434e1baa806604eaffa4c06954743229abbfafb572dbac9093c9b5d34512da",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteMany": {
+    "englishHash": "8cafdd00c9521c8d6b94d9354091d0cb70bbf9ed228c11bd6480efa69538bf36",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteArray": {
+    "englishHash": "c75fdf4a4bfb35f8b65415a1f053ce1f1c1eca5a9e5b1ea4c314dceff88be588",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteDepends": {
+    "englishHash": "4b94c00bf9ea4ca4cba819236d39367a236ccc0dd0acbf5bb6a2f656e1d5385b",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteFailed": {
+    "englishHash": "b921875816affa33a131153016719e2234db18a2ea29282e29e5c56efef36161",
+    "context": "Why a workbook could not be opened, changed or saved, or the note under its grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteDone": {
+    "englishHash": "756e892ac09a382dc1bed44599956126d74364b6b7d36b688d1656ecd2e04fa5",
+    "context": "The note under a workbook’s grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteErrors": {
+    "englishHash": "82f2022141d89cac32c670833609766a60d7ad46ed1bc01a55453bf36db2bd3f",
+    "context": "The note under a workbook’s grid",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.epubNot": {
+    "englishHash": "3859c7e1936def5006d72d01e9cdeaa13bb9838908f8ba7ba36f3cc966445d99",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.epubContainer": {
+    "englishHash": "017fb5dea56d6f1521d738b2343e35be1819ac71b7dfcc8731f7ecf182c4e8ef",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookDrm": {
+    "englishHash": "55fde49c1c84a15ee3acbd2b2a6858cbe1e182e2a70bb8182f0293a2d3811ceb",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fb2Zip": {
+    "englishHash": "ba8f60a9657d2645a5d310d482842ad6d6e141d3351d57f73d24cba6837a2f41",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fb2None": {
+    "englishHash": "32fbed50eac378ff88afa8cd86c6ce311a382d8d1a6ae929ceb62c868c07389a",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.comicNot": {
+    "englishHash": "e0f73ca7097cf21f835b671ca0b770b71ce899c240374c7529e5f58c14b190c5",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookKind": {
+    "englishHash": "ab77ec68460abf923d4109fc9537db26a94c43c18ae3526b640c34023bbc184e",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bookUnsafe": {
+    "englishHash": "87b8036ceb072cd3b7526664e988ac065af7d5b1a6e277fce9099e7776202eac",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pdfPlace": {
+    "englishHash": "91579078e3b436ede463969dfd7766db3d8295cf4bb9e41e1b27274f653cb612",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pdfRange": {
+    "englishHash": "d8cb4d7f889985f22ba11e6d137bae4ab3382f4ef70f6518e557539fd18d093a",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.archiveBad": {
+    "englishHash": "a00bb60b3f85682f0af21b3818e56b5865cd62a4ca77e4bfa7afab49b4cf0228",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.archiveBadWhy": {
+    "englishHash": "43d934480ba8548267afe1e1166d8320220b46378140bc271d31b7a74ef1ad6d",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.partLarge": {
+    "englishHash": "276f1da522faf845633b1cf44662be87c0620731411cdf6730a42de73058fcb0",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.pdfInvalid": {
+    "englishHash": "a61819b82867f4bf75f7ad54132cc1d88968ea6b0c95b4dea2a805d1852d2a91",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.pdfPassword": {
+    "englishHash": "cdb3d65c364e2d9a02d7365ff7e431d1ce3d9be66fa441bcce15f0e4b0a88b61",
+    "context": "Why a book or a PDF could not be opened",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.heic": {
+    "englishHash": "0db02887d9c1dfe3c7dc5f0433ec53fd9aacf14cc7df5ee0d5e163bb632bc75f",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noPixels": {
+    "englishHash": "cec13d0dbb077dc6967edc74ebe9002570f4b1e0882a90b113754b93abf7db8c",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pngFailed": {
+    "englishHash": "6c345fd32b4584ad0c0ac7c9822106b91b6f81b24ae67c470b77c703550fdfcd",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.blobFailed": {
+    "englishHash": "5425f0a7d76b737de4901fc0ea17c273f4a6d19e61fa92117676dffd45d8ada3",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noPicture": {
+    "englishHash": "51fb88df07f7d236a00e53420871abb498077a02839ca2a4f8c79131cfeefe22",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.emptyPicture": {
+    "englishHash": "3854eb5f42e4af4aa111c01e77fc07e9bbd63076f4cf2d6138a4babc3f114eb8",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bad3mf": {
+    "englishHash": "157e470115cfdca2b8eb9bec6ab5bc184b22b49a3d2cddae951ea22f285cb841",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.badStl": {
+    "englishHash": "31b402baa3dc3190b71d9c2bad27370de572b32e3049261c3769a5d8a78c2535",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelHidden": {
+    "englishHash": "cfd88ace0d4ba38ff73356ea316ca7ae9775721f5460b5c36ead8b9974af3cf9",
+    "context": "Why a picture could not be read, changed or saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptStopped": {
+    "englishHash": "705f86d6ecff48486ff42039bd3dd4f8363f41ebf61665dec52f600c73d65e2f",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptForm": {
+    "englishHash": "686b5a7a9b9fce5cda2cb00277ead7d0e9baad112e0e4affee9e7860d5c2ed16",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptInterceptor": {
+    "englishHash": "0f68950190a3156c9577892aca3297b9b35766b92e6057f4f606a435fda32c19",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNotInterceptor": {
+    "englishHash": "26278e56e5b79033d4e5308b778c89ec673ca661d7843b457e8888ed74849177",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNotRequest": {
+    "englishHash": "62ef429a21e88d17931465d15482026a5bda4110decc6a1a59f57067d2d00b56",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptBackgroundInput": {
+    "englishHash": "0f69558f9482ee4ab229ddf748411f771b0e29bfcd1f4617604cc36794166539",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptBackgroundOther": {
+    "englishHash": "bc18f15f5df7e0b9d3f3efeda9217ed55f1deb551005ddcbc9b10b1d655ae0a0",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptBackgroundView": {
+    "englishHash": "92690071db6524cb3835d4f3a1ebecb279e54b6e2258174498e4e65dc9c775c7",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOutput": {
+    "englishHash": "0547b726dec4560cfd98c334fcc089d84ad6ea76a095219402ffde95ddf74ee8",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptBeforeStart": {
+    "englishHash": "b851bd84ed92813e88fa57169b848224a5391fba15b0a0bc40d1b5fd893908e6",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptName": {
+    "englishHash": "07fea5e04bdf2fd7e7a0e312a1b42974e17e90972060460951af884246ab7941",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNameTaken": {
+    "englishHash": "6fa00ae92b18bd997b8c72806b2855bbee06e2174eabc90201ae96684e5f3f9a",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptFolder": {
+    "englishHash": "765a716f7b90d91edc89ba06f2af6716c9f9df7abb2a521ce65c57f746c4bd23",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptGone": {
+    "englishHash": "512a94f51b2e24e8759bfa4117ac503894c96c613d5de058d2bdf010d5ad132c",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptHeader": {
+    "englishHash": "75d206e4003daf216ebcfdf69e985b44eb51848e4b8d3b0fdcdaa90229516dc0",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptHeaderPath": {
+    "englishHash": "e6b991328fd38f5c3fa1a3b88b3dc0e33f131cad8bc3c4d7fa15db44d9ece2ee",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptReserved": {
+    "englishHash": "d07bedd5244269178f215e3c909868f20b9eb8025267f0181e901377e1ebf076",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptApproval": {
+    "englishHash": "25623700a8077e11d90d24cb85d9fc9abdd94c2e08b6b127bd8cc511210e7b67",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptApprovalLocal": {
+    "englishHash": "eec2d2f8f17d7458b9a31ed5609c6652ed36888a9682d5091fc3977cec20c6b0",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptRefused": {
+    "englishHash": "33022989ba136786cd57f2e74411a53439fcccb2a1e5a7f430b9474b7c6ca9b4",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptUnknown": {
+    "englishHash": "5421f84f8d6651744dc809b14545ada5010d43841cdb255033ff49bab7f352e1",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptSharedConnection": {
+    "englishHash": "306863f9b333b99f914d686c38789aff07b527f72050dab202d105c5807a5603",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptChangedCheck": {
+    "englishHash": "a3f25f3fe0f5a3fdbf31f069d8610e17c804dede7a8371d769eab0d84aefcd92",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptChangedApproval": {
+    "englishHash": "b1960ca9895c8d5bdce63ca344a4d168cfc71221d2a6ab4652e998a7d0e5fcfa",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptChangedRecovery": {
+    "englishHash": "44cdbaf8f9bef5a9facfbac231bd8ba42f401ccced342a08e8f25295074d0104",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptConnection": {
+    "englishHash": "622fd053c445d0a83b92cac86aaba916fa8be748604a6a523bc95a46a4a3048f",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptConnectionCheck": {
+    "englishHash": "ff58916661f376e008bc083cdb7f30d8532a1b0431da78ce7aa3ca3ee6980c6b",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptConnectionApproval": {
+    "englishHash": "84906647010b96cdb417f4c461f3a449d49fabcfa6821e52f74caffeaf61a842",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginApproval": {
+    "englishHash": "b8955de178b602343b4248aaab304ccc297daeff08a185dbf7ced054c6985602",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginCheck": {
+    "englishHash": "74e0c31daa3128198d368bf9a0ca8fc1b1f67deffa7d0a507ff879e784634aa4",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptApprovalCheck": {
+    "englishHash": "3bd0464c1efacf29cc6b5de66aa0752fadcf5ba4470ed7703b3051ea1d12c4e7",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginOrApproval": {
+    "englishHash": "cc413982cb1586ae2803ca36520cf520b4b25663f0dc8d92c0a73c2d8bb01a60",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptPolicyApproval": {
+    "englishHash": "e4c70646a2dc82aef50c5217afc7de361da0c57796d3c9d8c4c173230bb1a771",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptIsolated": {
+    "englishHash": "1ade90a627f27a91cdb38eed387be20d29bad2fe3807232a4afca55f910c328c",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptScoped": {
+    "englishHash": "f10c188773afd25de3df120592458555de6a0ad57c696acbb142786608cfce14",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginGone": {
+    "englishHash": "8433454993be345204f551241f31fcc3891e766185b06fade1da4f29220723a6",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginRecovery": {
+    "englishHash": "626641972cecb18057f1f45ef93234c9dabc8ce8656822fdef1fa766a401ae91",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginUnreadable": {
+    "englishHash": "58f39a2a4e5f644c91adefd42e422cb7549c54951566ba721d4176697e3f943b",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOriginOther": {
+    "englishHash": "3a748cd08ee968d72bafe2d8c4da9df21eba918232fdce7720f6e508d9dec315",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptDisconnect": {
+    "englishHash": "8928c01b40012a930e631f61538ea9e46a78a5324068fd16e171892146e4efb7",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptDeclined": {
+    "englishHash": "acb72eb1d0cc8c296ea868053b6b94b37ddd3fc781ac0dc63d2a01aefee783f0",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptApprovalNotKept": {
+    "englishHash": "29ae4c8aac7e073f121bcd701a6139d677c3e35d1f3adf87474a976494bd4c4c",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptApprovalLocalNotKept": {
+    "englishHash": "0d1f91d3d3b141214565432061fcad90c7fe9b9c2eb942136f83abca99e60241",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOpenView": {
+    "englishHash": "625090ddb6ecc20feff0470dd35e6573f656bcf89f26e844d67f20d01a6b8c50",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptOneLive": {
+    "englishHash": "52e9446114eabc611b093433e0fea93c34d8227ebc5ff79eb638b653c4dbb87f",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNoReason": {
+    "englishHash": "c8446ece35a6bcae7f4ef8e21c9cf333b43faf523f790dfa1d5609e8d48e8f64",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptAgentGone": {
+    "englishHash": "99de039dc0bc85ec70452828014865230e3a22bc8c374ddd345a3c1023e411bd",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNoAgent": {
+    "englishHash": "f65fee9fe0d7af85292d9b36e70aa2b9a4d9052dddfea2e1a2d5d100075e87b5",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptAgentModel": {
+    "englishHash": "faee1c7546a1d76abcd031aab3bbee1d753fb1113496079d56c61ee472dff715",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noteGone": {
+    "englishHash": "e578d9ba4bf7d3a70a494383c2f9f9b8329aa1510e4292ec0629b5d72a173e82",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.mediaGone": {
+    "englishHash": "3ddb1750038724f2cd97b2333324d5cd3e31c9f944ee3d08a278c3099042442d",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.videoGone": {
+    "englishHash": "07be019aa52685f55d1a7ac617a9a4367682bbf02adad6b5badda4b045613146",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.videoDecode": {
+    "englishHash": "7fe0717dc33721bbe852e9498309b2378b70efafdf64167f20638655cba56623",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.videoStopped": {
+    "englishHash": "e1542879827b3e5b258773b1726425ce3a94f1c0d334261cd92e6e8b82b988f9",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.archiveOver": {
+    "englishHash": "34029bdf276b04625f3f0a885852d977bf89893933a33d9482e59eb7f12100ff",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.archiveOverUnpacked": {
+    "englishHash": "ddb8d4cb68bf106ae2bdc5ac02d6658cb3fac4a63fec085beff90af416e450f3",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.selectionBook": {
+    "englishHash": "73fa12d1f0e3870f9b8b956a32d143b280d5db47893cbb3f563717651d20c0ac",
+    "context": "Why a script did not run, stopped or was refused",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentWhere": {
+    "englishHash": "a19122c91ade5e283d65838edced96673da2a4966f85f721c8201557037898cd",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentSelect": {
+    "englishHash": "755ea50226998088719f1370f3ebf800daeba894daf6efdc1873a296adc44c12",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentElsewhere": {
+    "englishHash": "e5d0a1b55e27ac4d1519023c8339e250089711acb7a8fd020ba7c29e9efcf1b4",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentElsewhereDelete": {
+    "englishHash": "a438cc7002920709fb67c37f28a80bf263f5f0a4afe4303bbd736dbf2959216f",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentElsewhereAgain": {
+    "englishHash": "f427c4bd6548fbe24abebfa5dc07f1eb58f5c1221264718ce700be55f03bf6e9",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentText": {
+    "englishHash": "a038549bf42880c88847042f3376b50dae859a7541f35fd993e7c33a79a19324",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentPassage": {
+    "englishHash": "394466f0e8b0c38f5e9beea227108c550bba0e39b6efcfa263ca835a85f6254c",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentRestore": {
+    "englishHash": "0f1911c9e0b2e46e8ad59827633615b4dc80639a49d3a0a1b0d5532a20b66e6d",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentSafe": {
+    "englishHash": "b33fe277f8eacdf5cf11e9ed95efd58d7a5dd0ae715a14324cb0a7d7d0190492",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentEntry": {
+    "englishHash": "8f3fa90da2d23575b5d16bf891aea96820939b78f80ba035294b04881bec49d8",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentFile": {
+    "englishHash": "04f83ea23ef8f598911b38e9ba14060d16c78761f8f0d5ac1fd2df100de6df36",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentNote": {
+    "englishHash": "440b812e0c29d1649f9f267cec19b04e8212a901d5fb2be797f106027080d5f9",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentDeleting": {
+    "englishHash": "39e52309525da1772afe103d38a68486099170a8d705efc9b48a40803d5ffc68",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentNotDeleted": {
+    "englishHash": "10a87b60da56035439e4662deddf5bfc71b82bef0f2759b66168f418399df5e1",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.commentMoved": {
+    "englishHash": "03b69429feda7f4db443cdcf40338314bbcff00e46d0659a354abc19a7199a8c",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.taskGone": {
+    "englishHash": "8f404b2c0ddcddbb92c5e3fd6ec14d13fcf5eee6bc2e71dd024eb09dac07fffd",
+    "context": "Why a comment on a note or a media file could not be saved",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

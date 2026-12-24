@@ -1628,4 +1628,458 @@ export const screens = {
   'screens.said.ratesSilent': 'no respondió',
   'screens.said.ratesAnswered': 'respondió con el código {status}',
   'screens.said.ratesNone': 'no hay tipos de cambio',
+  'screens.activity.started': '{stage}: iniciado',
+  'screens.activity.startedAgain': '{stage}: iniciado de nuevo (cambió la lista de archivos)',
+  'screens.activity.stopped': '{stage}: detenido en {progress}; continuará',
+  'screens.activity.ended': '{stage}: terminado',
+  'screens.activity.uploaded': 'Subido: {path}',
+  'screens.activity.downloaded': 'Descargado: {path}',
+  'screens.activity.applied': 'Aplicado el archivo del servidor: {path}',
+  'screens.activity.deletedRemotely': 'Eliminado en el servidor: {path}',
+  'screens.activity.deletedLocally': 'Eliminado en este dispositivo: {path}',
+  'screens.activity.movedRemotely': 'Movido en el servidor: {from} → {path}',
+  'screens.activity.movedLocally': 'Movido en este dispositivo: {from} → {path}',
+  'screens.activity.review': 'Recibido para revisar: {path}',
+  'screens.activity.notSent': 'No enviado: {path} ({code})',
+  'screens.activity.installed': 'Código instalado, origen: {source}: {path}',
+  'screens.activity.shared': 'Compartido: {path}',
+  'screens.activity.added': 'Añadido: {path}',
+  'screens.activity.detached': 'Ya no se comparte; se conserva la copia: {path}',
+  'screens.activity.error': 'Error: {reason}',
+  'screens.activity.cannotJudge':
+    'La comprobación de seguridad del inicio no pudo evaluar los archivos locales; la sincronización continúa sin detenerse: {reason}',
+  'screens.activity.failed': 'La sincronización falló: {reason}',
+  'screens.activity.fileWaiting': '{path} en espera: {reason}',
+  'screens.activity.waiting': 'En espera: {count}',
+  'screens.activity.generation':
+    'El servidor se restauró desde una copia; se comparan los datos y se conservan los archivos locales',
+  'screens.activity.wentAway':
+    '{path} desapareció mientras este dispositivo no lo sincronizaba; se conserva la copia del servidor',
+  'screens.activity.quotaChanged':
+    'El límite cambió; archivos rechazados que se vuelven a enviar: {count}',
+  'screens.activity.puttingBack': 'Se restauran archivos cuya eliminación estaba retenida: {count}',
+  'screens.activity.stagedApplied': 'Cambios aprobados aplicados: {count}',
+  'screens.activity.cannotRemove': 'No se pudo eliminar {path}: {reason}',
+  'screens.activity.cannotWrite': 'No se pudo escribir {path}: {reason}',
+  'screens.activity.cannotTake': 'No se pudo preparar {path} para enviarlo: {reason}',
+  'screens.activity.held': 'Pospuesto: {path}. {reason}',
+  'screens.activity.holding': 'Pospuesto por ahora: {path}. {reason}',
+  'screens.activity.passedOver':
+    'Omitido: {path}. Ese archivo no se sincroniza en este dispositivo',
+  'screens.activity.deletedElsewhereEdit':
+    '{path} se eliminó en otro dispositivo mientras aquí no se sincronizaba; la edición hecha aquí vuelve al servidor',
+  'screens.activity.deletedElsewhere':
+    '{path} se eliminó en otro dispositivo mientras aquí no se sincronizaba',
+  'screens.activity.skipped': 'Omitido en la comprobación: {path}. {reason}',
+  'screens.provider.details': '{reason} Respuesta del proveedor: {details}',
+  'screens.provider.key': 'El proveedor rechazó la clave. Compruébala en los ajustes.',
+  'screens.provider.forbidden':
+    'El proveedor denegó el acceso. Puede que la clave no incluya este modelo o que la región no esté admitida.',
+  'screens.provider.credit':
+    'Se agotó el saldo o la cuota en el proveedor. Comprueba allí el saldo y los límites.',
+  'screens.provider.tooLong':
+    'La conversación es demasiado larga para este modelo. Compáctala o elige un modelo con más contexto.',
+  'screens.provider.tooLarge': 'La solicitud es demasiado grande para el proveedor.',
+  'screens.provider.rate': 'Demasiadas solicitudes al proveedor. Inténtalo más tarde.',
+  'screens.provider.model':
+    'El proveedor no tiene este modelo. Comprueba su nombre en los ajustes.',
+  'screens.provider.notFound':
+    'El proveedor no encontró esta dirección o este modelo. Comprueba ambos en los ajustes.',
+  'screens.provider.slow': 'El proveedor tardó demasiado en responder. Inténtalo de nuevo.',
+  'screens.provider.refused': 'El proveedor no aceptó la solicitud (HTTP {status}).',
+  'screens.said.host.fetchFailed': 'no se pudo realizar la solicitud',
+  'screens.said.noBody': 'Respuesta vacía',
+  'screens.said.streamError': 'El proveedor interrumpió la respuesta con un error',
+  'screens.said.unknownStream': 'Error desconocido al recibir la respuesta',
+  'screens.said.stopReason': 'El proveedor detuvo la respuesta. Motivo: {details}',
+  'screens.said.answerCut': 'La respuesta del modelo se interrumpió. Repite la solicitud.',
+  'screens.said.answerCutSlow':
+    'La respuesta del modelo se interrumpió; puede que la conexión haya caducado. Repite la solicitud.',
+  'screens.said.answerTooLarge': 'La respuesta del modelo es demasiado grande',
+  'screens.said.partTooLarge': 'Una parte de la respuesta del modelo es demasiado grande',
+  'screens.said.errorUnreadable': 'La respuesta de error es ilegible o demasiado grande',
+  'screens.said.modelRedirects': 'El proveedor del modelo redirigió la solicitud demasiadas veces',
+  'screens.said.modelRedirect':
+    'El proveedor del modelo redirigió la solicitud a una dirección no válida',
+  'screens.said.modelRedirectKey':
+    'Al redirigir la solicitud al modelo, la clave guardada no puede ir en la dirección ni en el cuerpo',
+  'screens.said.callCut': 'El modelo no terminó la llamada a la herramienta. Repite la solicitud.',
+  'screens.said.callArguments':
+    'El modelo llamó a la herramienta con parámetros no válidos. Repite la solicitud.',
+  'screens.said.callUnknown':
+    'El proveedor envió parámetros de una llamada desconocida. Repite la solicitud.',
+  'screens.said.callNoId': 'El proveedor envió una llamada a una herramienta sin identificador',
+  'screens.said.compactTools':
+    'Al compactar la conversación, el modelo intentó llamar a una herramienta',
+  'screens.said.interceptorFailed': 'Falló la solicitud del interceptor',
+  'screens.said.interceptorModel':
+    'El interceptor «{name}» no tiene configurado un modelo utilizable',
+  'screens.said.noImageModel':
+    'No hay un modelo de imágenes configurado. Elige uno predeterminado en los ajustes.',
+  'screens.said.imageModelGone': 'No se encontró el modelo de imágenes: {name}',
+  'screens.said.imageKeyUnset':
+    'No hay una clave configurada para el proveedor de imágenes «{name}»',
+  'screens.said.imageKeyGone':
+    'En este dispositivo no está la clave del proveedor de imágenes «{name}»',
+  'screens.said.imageNoData': 'La respuesta del proveedor no contiene ninguna imagen',
+  'screens.said.imageEmpty': 'El modelo de imágenes devolvió una respuesta vacía',
+  'screens.said.imageSilent': 'El modelo de imágenes no respondió',
+  'screens.said.imageInput':
+    'El modelo «{name}» no aceptó la imagen; elige uno que admita imágenes. {details}',
+  'screens.said.damagedInside': 'El archivo está dañado o tiene una estructura inusual ({details})',
+  'screens.said.canvasBusy':
+    'El lienzo está ocupado o tiene cambios pendientes; resuélvelos antes de editar',
+  'screens.said.canvasPicker': 'El lienzo cambió mientras la lista estaba abierta; elige de nuevo',
+  'screens.said.canvasLink': 'La conexión cambió; selecciónala de nuevo antes de aplicar el estilo',
+  'screens.said.canvasConfirm':
+    'El lienzo cambió mientras se pedía la confirmación; se conservó el borrador',
+  'screens.said.canvasClosed': 'El lienzo ya no está abierto',
+  'screens.said.canvasWebAddress': 'Usa una dirección HTTP o HTTPS',
+  'screens.said.canvasName': 'Escribe un nombre de lienzo sin carpetas',
+  'screens.said.canvasPath':
+    'El nombre del lienzo contiene caracteres no permitidos o la ruta no es válida',
+  'screens.said.canvasNative':
+    'El lienzo está abierto en Obsidian Canvas; espera a que se guarde antes de editar aquí',
+  'screens.said.canvasWriter': 'El lienzo aún se está guardando; inténtalo un poco más tarde',
+  'screens.said.canvasDraft': 'Primero guarda o descarta los cambios pendientes del lienzo',
+  'screens.said.canvasRenamedLinks':
+    'Los enlaces del lienzo cambian tras el cambio de nombre; espera a que Obsidian termine',
+  'screens.said.canvasRenamedKept':
+    'Los enlaces del lienzo cambian tras el cambio de nombre; espera a que Obsidian termine. Tus cambios se conservan',
+  'screens.said.canvasStale': 'Los datos de esta pantalla están desactualizados; ábrela de nuevo',
+  'screens.said.canvasStaleKept':
+    'Los datos de esta pantalla están desactualizados; tus cambios no se descartaron',
+  'screens.said.canvasStaleSource':
+    'Los datos de esta pantalla están desactualizados: el archivo cambió o la pantalla se cerró',
+  'screens.said.canvasReviewChanged':
+    'El archivo del lienzo cambió mientras la pantalla estaba abierta',
+  'screens.said.canvasUnparsed': 'No se pudo interpretar el contenido del archivo',
+  'screens.said.canvasGone': 'No se encontró el archivo del lienzo: {path}',
+  'screens.said.canvasExists': 'El archivo del lienzo ya existe: {path}',
+  'screens.said.canvasTabs':
+    'Este diagrama está abierto en varias pestañas de Obsidian Canvas; cierra las que sobren',
+  'screens.said.canvasRenamedBefore':
+    'El lienzo cambió de nombre antes de guardarse; ábrelo de nuevo',
+  'screens.said.canvasRenamedDuring':
+    'El lienzo cambió de nombre mientras se guardaba; ábrelo de nuevo',
+  'screens.said.canvasRefsDuring':
+    'Los enlaces de la bóveda cambiaron mientras se guardaba; abre el lienzo de nuevo',
+  'screens.said.canvasNoProposal': 'Ya no hay cambios retenidos',
+  'screens.said.canvasOverlap':
+    'El lienzo se edita a la vez en Obsidian Canvas y en Abele; los cambios se conservan, inténtalo cuando quede una sola pestaña',
+  'screens.said.canvasNoSession':
+    'Para guardar o deshacer cambios, deja el lienzo abierto solo en Abele',
+  'screens.said.canvasNativeWrote':
+    'Al guardar, una pestaña de Obsidian Canvas tomó el lienzo; los cambios no se guardaron ni se descartaron',
+  'screens.said.canvasNotRun': 'No se pudo escribir el archivo del lienzo',
+  'screens.said.canvasConflict':
+    'El lienzo cambió desde que se leyó; no se aplicaron los cambios. Ábrelo de nuevo',
+  'screens.said.canvasUncertain':
+    'No se sabe si el lienzo se guardó; compara el archivo con tus cambios antes de seguir: {reason}',
+  'screens.said.canvasUnacknowledged':
+    'El lienzo se guardó, pero falta la confirmación; no lo guardes otra vez sin comprobarlo: {reason}',
+  'screens.said.canvasUnreported': 'El lienzo se guardó, pero falló el aviso: {reason}',
+  'screens.said.canvasOpening':
+    'Obsidian Canvas aún está guardando o recargando otra versión. Espera a que termine antes de abrir el visor; el cambio de vista no guardó ni descartó nada.',
+  'screens.said.canvasSessionBusy': 'El lienzo está ocupado con otro cambio',
+  'screens.said.canvasSessionConflict':
+    'El lienzo cambió en otro lugar y no coincide con estos cambios',
+  'screens.said.canvasSessionStale': 'El lienzo ya cambió; inténtalo de nuevo',
+  'screens.said.canvasSessionNoDraft': 'No hay cambios sin guardar',
+  'screens.said.canvasSessionEmpty': 'No hay nada más que deshacer o rehacer',
+  'screens.said.canvasOp': '{reason} (acción {count})',
+  'screens.said.canvasUnknownId': 'En el lienzo no existe el objeto {id}',
+  'screens.said.canvasDuplicate': 'Hay dos objetos con el mismo identificador en el lienzo: {id}',
+  'screens.said.canvasParent': '{id}: el objeto no está dentro de un grupo',
+  'screens.said.canvasCycle': 'Los grupos del lienzo se contienen unos a otros en círculo: {id}',
+  'screens.said.canvasGroupParent': 'Un objeto solo se puede colocar dentro de un grupo',
+  'screens.said.canvasGroupOnly': 'Solo se pueden agrupar tarjetas y dibujos',
+  'screens.said.canvasCollapse': 'Solo se pueden contraer los grupos',
+  'screens.said.canvasUngroup': 'Solo se pueden desagrupar los grupos',
+  'screens.said.canvasUngroupInk':
+    'No se puede desagrupar: falta la posición de un dibujo del grupo',
+  'screens.said.canvasEnds': 'Una conexión unida se mueve con sus tarjetas',
+  'screens.said.canvasRouteMany':
+    'La conexión solo puede rodear hasta 100 tarjetas; trázala con puntos',
+  'screens.said.canvasRouteCovered':
+    'Otra tarjeta tapa el extremo de la conexión; mueve las tarjetas o elige otro lado',
+  'screens.said.canvasRouteNone':
+    'La conexión no puede rodear las tarjetas; elige otros lados o trázala con puntos',
+  'screens.said.canvasGaps':
+    'No hay espacio suficiente para distribuir la selección sin solapamientos',
+  'screens.said.canvasNested': 'Selecciona el grupo o su contenido, no ambos',
+  'screens.said.canvasResize': 'Solo se puede cambiar el tamaño de las tarjetas, no de los grupos',
+  'screens.said.canvasSteps': 'La lista de pasos de la presentación no es válida',
+  'screens.said.canvasStepTwice': 'Hay dos pasos con el mismo identificador: {id}',
+  'screens.said.canvasStepObject': 'Paso {step}: en el diagrama no existe el objeto {id}',
+  'screens.said.canvasStepUnknown': 'El paso {step} no existe; pasos en total: {count}',
+  'screens.said.embedStep': 'El paso de la inserción debe ser un número a partir de 1',
+  'screens.said.embedNode': 'La inserción no indica el objeto del lienzo',
+  'screens.said.embedPart':
+    'La parte del lienzo se escribe como x,y,ancho,alto, con ancho y alto mayores que cero',
+  'screens.said.embedGone': 'Falta el diagrama insertado',
+  'screens.said.pngUnavailable': 'No se pudo crear el PNG',
+  'screens.said.svgEncoding': 'No se pudo crear el SVG',
+  'screens.said.imageEncoding': 'No se pudo crear la imagen',
+  'screens.said.exportExists': 'El archivo ya existe: {path}',
+  'screens.said.exportGone': 'El archivo exportado ya no está disponible',
+  'screens.said.inkLate': 'No se conservó una figura dibujada mientras se guardaba',
+  'screens.said.filesNotHere': 'Aquí no se pueden guardar archivos',
+  'screens.said.imageBytes': 'El archivo de imagen es demasiado grande para exportarlo',
+  'screens.said.imageBounds': 'No se pudo determinar el tamaño de la imagen para exportarla',
+  'screens.said.imageMemory': 'La imagen es demasiado grande para dibujarla al exportar',
+  'screens.said.imageStopped': 'Se interrumpió la carga de la imagen',
+  'screens.said.imageNotLoaded': 'La imagen de la bóveda no se cargó',
+  'screens.said.imageNotDrawn': 'No se pudo dibujar la imagen de la bóveda',
+  'screens.said.imageMissing': 'imagen no disponible',
+  'screens.said.noCanvas2d': 'El dispositivo no permite dibujar imágenes',
+  'screens.said.no2dCanvas': 'El dispositivo no pudo dibujar la imagen',
+  'screens.said.noDrawCanvas': 'No se pudo preparar el área de dibujo',
+  'screens.said.pageSilent': 'La página no respondió',
+  'screens.said.localFailure': 'Error en este dispositivo',
+  'screens.said.drawingNone': 'El archivo no contiene datos de dibujo',
+  'screens.said.drawingJson': 'Los datos del dibujo están dañados',
+  'screens.said.drawingEmpty': 'El dibujo no contiene ningún elemento',
+  'screens.said.drawingOld': 'Los datos del dibujo antiguo están incompletos o no se admiten',
+  'screens.said.fileExists': 'El archivo ya existe: {path}',
+  'screens.said.docCompressed': 'El documento es demasiado grande',
+  'screens.said.docLimit': 'El documento es demasiado grande: el límite es de 32 MB',
+  'screens.said.docUnpacked': 'El documento es demasiado grande una vez descomprimido',
+  'screens.said.docXml': 'El texto del documento es demasiado grande',
+  'screens.said.docSaved': 'Con este cambio el documento superaría los 32 MB',
+  'screens.said.docSavedUnpacked': 'Con este cambio el documento sería demasiado grande',
+  'screens.said.docSavedXml': 'Con este cambio el texto del documento sería demasiado grande',
+  'screens.said.docNoBody': 'El archivo no contiene un documento de Word',
+  'screens.said.docChanged': 'El documento cambió desde que se abrió. Ábrelo de nuevo.',
+  'screens.said.docChangedEditing':
+    'El documento cambió mientras lo editabas. Ábrelo de nuevo antes de guardar.',
+  'screens.said.docChangedSaving':
+    'El archivo cambió mientras se guardaba; ábrelo de nuevo para ver la última versión.',
+  'screens.said.wordParagraph': 'Ese párrafo no existe en el documento',
+  'screens.said.wordText': 'El texto es demasiado largo o contiene caracteres no permitidos',
+  'screens.said.wordTabs': 'Aquí no se pueden insertar saltos de línea ni tabulaciones',
+  'screens.said.wordRange': 'El fragmento de texto seleccionado no es válido',
+  'screens.said.wordCharacter': 'El límite de la selección cae dentro de un carácter',
+  'screens.said.wordNoText': 'En esta posición no hay texto editable',
+  'screens.said.wordRevisions': 'Las revisiones y los campos de este documento son de solo lectura',
+  'screens.said.wordCrosses': 'La selección contiene algo más que texto',
+  'screens.said.wordParts': 'Los encabezados, notas y demás partes adicionales son de solo lectura',
+  'screens.said.wordNonempty': 'Selecciona primero algún texto',
+  'screens.said.wordStyle': 'Elige un estilo de párrafo que exista en el documento',
+  'screens.said.wordSplit': 'Aquí no se puede dividir el párrafo',
+  'screens.said.wordMerge': 'Solo se pueden unir párrafos contiguos',
+  'screens.said.wordLastParagraph': 'No se puede eliminar el último párrafo',
+  'screens.said.wordAfterTable':
+    'El párrafo posterior a la tabla es necesario: la celda debe terminar con uno',
+  'screens.said.wordLinkText': 'Selecciona el texto del enlace',
+  'screens.said.wordLinkWhole': 'Selecciona el enlace completo para editarlo o quitarlo',
+  'screens.said.wordLinkOne': 'Selecciona un enlace completo o texto sin enlaces',
+  'screens.said.wordLinkNone': 'Aquí no hay ningún enlace que quitar',
+  'screens.said.wordLinkInvalid': 'La dirección del enlace no es válida',
+  'screens.said.wordLinkScheme': 'Ese tipo de dirección no se admite en los enlaces',
+  'screens.said.wordProtected': 'Esta parte del documento está protegida y es de solo lectura',
+  'screens.said.wordUnsupported': 'Esta parte del documento es compleja y es de solo lectura',
+  'screens.said.wordRunUnsupported': 'Este fragmento de texto es de solo lectura',
+  'screens.said.wordPicture': 'La imagen debe ser PNG, JPEG, GIF o WebP de hasta 10 MB',
+  'screens.said.wordPictureBytes': 'Este archivo no es una imagen PNG, JPEG, GIF o WebP',
+  'screens.said.wordPictureSize':
+    'El ancho y el alto de la imagen deben estar entre 1 y 20000 píxeles',
+  'screens.said.wordPictureLocked': 'Las imágenes flotantes o protegidas no se pueden modificar',
+  'screens.said.wordPictureElsewhere': 'La imagen no está en el párrafo seleccionado',
+  'screens.said.wordPictureShape': 'La forma de esta imagen no se puede modificar',
+  'screens.said.wordPictureGone': 'No se encontró la imagen en la bóveda',
+  'screens.said.tableGone': 'Esa tabla no existe en el documento',
+  'screens.said.tableNested': 'Las tablas dentro de otras tablas son de solo lectura',
+  'screens.said.tableGrid': 'La cuadrícula de esta tabla es compleja y es de solo lectura',
+  'screens.said.tableProtected': 'La tabla está protegida y es de solo lectura',
+  'screens.said.tableOffset': 'Las tablas con filas desplazadas son de solo lectura',
+  'screens.said.tableCell': 'El contenido de esta celda es complejo y es de solo lectura',
+  'screens.said.tableUneven': 'Las tablas con cuadrícula irregular son de solo lectura',
+  'screens.said.tableRowsMerged': 'La fila atraviesa celdas combinadas; divídelas primero',
+  'screens.said.tableLastRow': 'No se puede eliminar la última fila de la tabla',
+  'screens.said.tableRectangle': 'Selecciona un rectángulo de celdas',
+  'screens.said.tableBoundaries': 'La selección contiene celdas combinadas; divídelas primero',
+  'screens.said.tableFirstColumn': 'Elige la primera columna de la celda combinada',
+  'screens.said.tableVertical':
+    'Estas celdas están combinadas de forma irregular y son de solo lectura',
+  'screens.said.tableNotMerged': 'Esa celda no está combinada',
+  'screens.said.bookNotExcel': 'No es un libro de Excel compatible',
+  'screens.said.bookSheets': 'Las hojas están dañadas o hay más de 256',
+  'screens.said.bookSheetGone': 'Esa hoja no existe en el libro',
+  'screens.said.bookSheetLarge': 'La hoja es demasiado grande: el límite es de 200 000 celdas',
+  'screens.said.bookMacros': 'Los libros con macros (.xlsm) son de solo lectura',
+  'screens.said.bookProtected': 'El libro o la hoja están protegidos y son de solo lectura',
+  'screens.said.bookChanged': 'El libro cambió desde que se abrió. Ábrelo de nuevo.',
+  'screens.said.bookMerged': 'Edita la primera celda de la combinación',
+  'screens.said.bookDynamic': 'Las celdas con fórmulas dinámicas son de solo lectura',
+  'screens.said.bookShared': 'No se puede editar la fórmula compartida: {reason}',
+  'screens.said.bookArray':
+    'Las fórmulas de matriz y las tablas de datos son de solo lectura; edítalas en una aplicación de hojas de cálculo',
+  'screens.said.bookText':
+    'El texto de la celda supera los 32767 caracteres o contiene caracteres no permitidos',
+  'screens.said.bookFormulaEmpty': 'La fórmula no puede estar vacía',
+  'screens.said.bookValue': 'Ese valor no es válido para la celda',
+  'screens.said.bookNumber': 'Escribe un número finito',
+  'screens.said.bookAddress': 'La dirección de la celda no es válida',
+  'screens.said.bookRangeNone': 'Indica un rango, por ejemplo A1:B3',
+  'screens.said.bookRange': 'El rango no es válido',
+  'screens.said.bookRangeLarge': 'El rango no es válido o es demasiado grande',
+  'screens.said.bookSharedRefs': 'Las referencias de la fórmula compartida no se admiten',
+  'screens.said.bookSharedAnchor': 'Falta la celda inicial de la fórmula compartida',
+  'screens.said.bookSharedOutside': 'La celda está fuera del rango de la fórmula compartida',
+  'screens.said.bookSharedExpand': 'No se pudo expandir la fórmula compartida',
+  'screens.said.bookFill': 'El color de relleno se escribe como #RRGGBB; vacío para quitarlo',
+  'screens.said.bookFormat': 'El formato de número debe tener entre 1 y 255 caracteres',
+  'screens.said.bookStyles': 'El libro tiene demasiados estilos',
+  'screens.said.bookRowCount': 'El número de filas debe estar entre 1 y 1000',
+  'screens.said.bookRowLimit': 'La hoja alcanzó el límite de filas',
+  'screens.said.bookLastRow': 'La hoja debe conservar al menos una fila',
+  'screens.said.bookRowRefs':
+    'Hay referencias a estas filas; elimínalas en una aplicación de hojas de cálculo',
+  'screens.said.bookRowFormulas':
+    'Estas filas contienen fórmulas; elimínalas en una aplicación de hojas de cálculo',
+  'screens.said.bookRowMany': 'No se pueden eliminar más de 1000 celdas a la vez',
+  'screens.said.noteRows':
+    'Se actualizaron las últimas filas; las direcciones de las demás celdas no cambiaron.',
+  'screens.said.noteFormat':
+    'Se actualizó el formato de las celdas; los valores de las fórmulas no cambiaron.',
+  'screens.said.noteNothing': 'No hubo cambios en las celdas; el libro quedó como estaba.',
+  'screens.said.noteMany':
+    'Aquí se recalculan como máximo 20 000 celdas; los valores pueden estar desactualizados. Recalcula en una aplicación de hojas de cálculo.',
+  'screens.said.noteArray':
+    'Las fórmulas de matriz, las tablas de datos y las fórmulas dinámicas no se recalculan aquí; los valores pueden estar desactualizados.',
+  'screens.said.noteDepends':
+    'Las fórmulas tienen demasiadas dependencias o referencias dinámicas; los valores no se recalcularon. Recalcula en una aplicación de hojas de cálculo.',
+  'screens.said.noteFailed':
+    'No se pudo recalcular aquí: {reason}. Los valores pueden estar desactualizados.',
+  'screens.said.noteDone':
+    'Recalculado aquí; la aplicación de hojas de cálculo también recalcula al abrir.',
+  'screens.said.noteErrors':
+    'Recalculado aquí; errores de fórmula o nombres no admitidos: {count}. Las funciones no admitidas aparecen como #NAME?. Comprueba los resultados en una aplicación de hojas de cálculo.',
+  'screens.said.epubNot': 'Este archivo no es un libro EPUB.',
+  'screens.said.epubContainer': 'Este archivo no es un libro EPUB: falta la descripción del libro.',
+  'screens.said.bookDrm': 'El libro está protegido con DRM y el lector no puede abrirlo.',
+  'screens.said.fb2Zip': 'Este archivo no es un libro FB2 comprimido.',
+  'screens.said.fb2None': 'En este archivo comprimido no hay ningún libro FB2.',
+  'screens.said.comicNot': 'Este archivo no es un cómic comprimido.',
+  'screens.said.bookKind': 'El lector no abre archivos .{extension}.',
+  'screens.said.bookUnsafe':
+    'El libro no se puede abrir de forma segura: no se puede comprobar su contenido',
+  'screens.said.pdfPlace': 'Ese lugar no existe en este PDF',
+  'screens.said.pdfRange': 'No se pudo leer el PDF por completo',
+  'screens.said.archiveBad': 'El archivo comprimido no se puede leer',
+  'screens.said.archiveBadWhy': 'El archivo comprimido no se puede leer: {reason}',
+  'screens.said.partLarge': '{name} es demasiado grande para abrirlo',
+  'screens.said.host.pdfInvalid': 'El archivo PDF está dañado.',
+  'screens.said.host.pdfPassword': 'El PDF está protegido con contraseña',
+  'screens.said.heic': 'Este dispositivo no puede abrir HEIC',
+  'screens.said.noPixels': 'La imagen está vacía',
+  'screens.said.pngFailed': 'No se pudo convertir la imagen a PNG',
+  'screens.said.blobFailed': 'No se pudo guardar la imagen en el formato necesario',
+  'screens.said.noPicture': 'No se pudo crear la imagen',
+  'screens.said.emptyPicture': 'La imagen creada está vacía',
+  'screens.said.bad3mf': 'El archivo 3MF está dañado: {details}',
+  'screens.said.badStl': 'El archivo STL está dañado o incompleto',
+  'screens.said.modelHidden': 'El modelo ya no está visible',
+  'screens.said.scriptStopped': 'El script se detuvo',
+  'screens.said.scriptForm': 'No se pudo abrir el formulario del script',
+  'screens.said.scriptInterceptor':
+    'El script «{name}» es un interceptor: se ejecuta cuando un chat envía un mensaje, no por sí solo',
+  'screens.said.scriptNotInterceptor':
+    'El script «{name}» no es un interceptor: falta la línea @interceptor',
+  'screens.said.scriptNotRequest':
+    'El script «{name}» no se ejecuta con las solicitudes: necesita una línea @request',
+  'screens.said.scriptBackgroundInput': 'Un script en segundo plano no puede pedir datos',
+  'screens.said.scriptBackgroundOther': 'Un script en segundo plano no puede iniciar otro',
+  'screens.said.scriptBackgroundView': 'Un script en segundo plano no puede abrir vistas',
+  'screens.said.scriptOutput': 'El resultado del script es demasiado largo',
+  'screens.said.scriptBeforeStart': 'El script cambió antes de iniciarse en segundo plano',
+  'screens.said.scriptName':
+    'El nombre del script no puede contener barras ni caracteres de control',
+  'screens.said.scriptNameTaken': 'Ya existe un script llamado {name}',
+  'screens.said.scriptFolder': 'La carpeta de scripts no está configurada',
+  'screens.said.scriptGone': 'No se encontró el script: {name}',
+  'screens.said.scriptHeader': 'Al script le falta la línea con el nombre',
+  'screens.said.scriptHeaderPath': 'Al script le falta la línea con el nombre: {path}',
+  'screens.said.scriptReserved':
+    'El nombre «{name}» está reservado por la API de scripts; cámbialo en este script',
+  'screens.said.scriptApproval': 'Esta versión del script debe aprobarse en este dispositivo',
+  'screens.said.scriptApprovalLocal':
+    'Esta versión del script local debe aprobarse en este dispositivo',
+  'screens.said.scriptRefused': 'Este script está prohibido en este dispositivo',
+  'screens.said.scriptUnknown':
+    'Se desconoce el origen del script; ejecución bloqueada. Revísalo en Ajustes → Scripts → Biblioteca; espera antes a que termine la sincronización',
+  'screens.said.scriptSharedConnection':
+    'Los scripts de conexiones compartidas o de agentes no se ejecutan',
+  'screens.said.scriptChangedCheck': 'El script cambió durante la comprobación; ejecútalo de nuevo',
+  'screens.said.scriptChangedApproval': 'El script cambió mientras se pedía la aprobación',
+  'screens.said.scriptChangedRecovery':
+    'El script cambió mientras se pedía aprobar la recuperación',
+  'screens.said.scriptConnection': 'La conexión de sincronización cambió; ejecución bloqueada',
+  'screens.said.scriptConnectionCheck':
+    'La conexión de sincronización cambió durante la comprobación',
+  'screens.said.scriptConnectionApproval':
+    'La conexión de sincronización cambió mientras se pedía la aprobación',
+  'screens.said.scriptOriginApproval':
+    'El origen del script cambió mientras se pedía la aprobación',
+  'screens.said.scriptOriginCheck': 'El origen del script cambió durante la comprobación',
+  'screens.said.scriptApprovalCheck':
+    'Las aprobaciones de scripts cambiaron durante la comprobación',
+  'screens.said.scriptOriginOrApproval':
+    'El origen o la aprobación del script cambiaron durante la comprobación',
+  'screens.said.scriptPolicyApproval':
+    'El script o sus reglas cambiaron mientras se pedía la aprobación',
+  'screens.said.scriptIsolated':
+    'Los scripts están bloqueados mientras los datos protegidos están aislados',
+  'screens.said.scriptScoped': 'En una bóveda con acceso limitado no se ejecutan scripts',
+  'screens.said.scriptOriginGone':
+    'Faltan los datos de origen de los scripts; ejecución bloqueada hasta recuperarlos',
+  'screens.said.scriptOriginRecovery':
+    'Faltan los datos de origen de los scripts; hay que recuperarlos',
+  'screens.said.scriptOriginUnreadable': 'Los datos de origen de los scripts no se pueden leer',
+  'screens.said.scriptOriginOther': 'Los datos de origen de los scripts pertenecen a otra bóveda',
+  'screens.said.scriptDisconnect':
+    'Desconecta la sincronización, recupera la confianza en los scripts y vuelve a conectarla',
+  'screens.said.scriptDeclined': 'Se rechazó la recuperación de los scripts',
+  'screens.said.scriptApprovalNotKept': 'No se pudo guardar la aprobación del script',
+  'screens.said.scriptApprovalLocalNotKept': 'No se pudo guardar la aprobación del script local',
+  'screens.said.scriptOpenView': 'Esta vista ya está abierta',
+  'screens.said.scriptOneLive': 'En una diapositiva solo puede abrirse una vista',
+  'screens.said.scriptNoReason':
+    'Falló la comprobación del script «{path}»: {what} no indica el motivo',
+  'screens.said.scriptAgentGone': 'No se encontró el agente «{name}». Disponibles: {names}',
+  'screens.said.scriptNoAgent': 'No hay ningún agente configurado',
+  'screens.said.scriptAgentModel': 'El agente «{name}» no tiene configurado un modelo utilizable',
+  'screens.said.noteGone': 'No se encontró la nota: {path}',
+  'screens.said.mediaGone': 'No se encontró el archivo multimedia: {path}',
+  'screens.said.videoGone': 'No se encontró el vídeo: {path}',
+  'screens.said.videoDecode':
+    'No se puede leer el vídeo: el archivo está dañado o el códec no se admite',
+  'screens.said.videoStopped': 'Se detuvo la extracción de fotogramas',
+  'screens.said.archiveOver': 'El archivo comprimido supera los 64 MB',
+  'screens.said.archiveOverUnpacked': 'Descomprimido, el archivo supera los 512 MB',
+  'screens.said.selectionBook':
+    'El lugar del libro para el que se ejecutó el script ya no está disponible.',
+  'screens.said.commentWhere':
+    'Selecciona texto normal de la nota: no código, propiedades, tablas ni títulos de avisos',
+  'screens.said.commentSelect': 'Selecciona el texto que quieres comentar',
+  'screens.said.commentElsewhere':
+    'El comentario cambió en otro lugar. Ábrelo de nuevo antes de guardar',
+  'screens.said.commentElsewhereDelete':
+    'El comentario cambió en otro lugar. Ábrelo de nuevo antes de eliminarlo',
+  'screens.said.commentElsewhereAgain':
+    'El comentario cambió en otro lugar. Ábrelo de nuevo antes de devolverlo a la nota',
+  'screens.said.commentText':
+    'El texto seleccionado cambió. Restáuralo o selecciona el fragmento de nuevo',
+  'screens.said.commentPassage': 'El fragmento seleccionado cambió. Selecciónalo de nuevo',
+  'screens.said.commentRestore':
+    'Selecciona el fragmento exacto en la nota y añade un comentario para restaurar este hilo',
+  'screens.said.commentSafe': 'Selecciona texto normal de la nota para devolver el comentario',
+  'screens.said.commentEntry': 'Este comentario ya no está disponible',
+  'screens.said.commentFile': 'El archivo del comentario no está disponible',
+  'screens.said.commentNote': 'La nota no está disponible',
+  'screens.said.commentDeleting': 'El comentario ya se está eliminando',
+  'screens.said.commentNotDeleted': 'El comentario no se eliminó; su marca sigue en la nota',
+  'screens.said.commentMoved': 'El comentario se movió. Ábrelo de nuevo antes de eliminarlo',
+  'screens.said.taskGone': 'La tarea ya no está en {path}',
 }

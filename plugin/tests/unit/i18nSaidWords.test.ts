@@ -114,6 +114,26 @@ it('has every sentence it looks for still written in the code', () => {
     'Sync interrupted. Native': ["'Sync interrupted'", '. Native ${phase}'],
     'Case collision:': ['${kind} collision: ${', "'Case'"],
     'Normalization collision:': ['${kind} collision: ${', "'Normalization'"],
+    'Canvas source publication outcome is uncertain; use canvas_read and compare with the intended changes before any further edit; do not retry publication blindly:':
+      [
+        "'Canvas source publication outcome is uncertain; use canvas_read and compare with the intended changes before any further edit; do not retry publication blindly'",
+        '${status}: ${',
+      ],
+    'Canvas source was written and acknowledged, but local reporting failed:': [
+      "'Canvas source was written and acknowledged, but local reporting failed'",
+      '${status}: ${',
+    ],
+    'Canvas source was written, but local acknowledgment is pending; do not retry publication blindly:':
+      [
+        "'Canvas source was written, but local acknowledgment is pending; do not retry publication blindly'",
+        '${status}: ${',
+      ],
+    ...Object.fromEntries(
+      ['busy', 'conflict', 'stale', 'no-draft', 'empty-history'].map((code) => [
+        `Canvas session: ${code}`,
+        ['`Canvas session: ${code}`', `CanvasSessionError('${code}')`],
+      ])
+    ),
   }
   const lost = Object.entries(screens).flatMap(([key, value]) =>
     typeof value === 'string' &&

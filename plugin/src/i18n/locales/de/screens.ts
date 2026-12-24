@@ -1620,4 +1620,477 @@ export const screens = {
   'screens.said.ratesSilent': 'keine Antwort',
   'screens.said.ratesAnswered': 'Antwort mit Code {status}',
   'screens.said.ratesNone': 'keine Kurse',
+  'screens.activity.started': '{stage}: begonnen',
+  'screens.activity.startedAgain': '{stage}: neu begonnen (die Dateiliste hat sich geändert)',
+  'screens.activity.stopped': '{stage}: angehalten bei {progress} – wird fortgesetzt',
+  'screens.activity.ended': '{stage}: beendet',
+  'screens.activity.uploaded': 'Hochgeladen: {path}',
+  'screens.activity.downloaded': 'Heruntergeladen: {path}',
+  'screens.activity.applied': 'Datei vom Server übernommen: {path}',
+  'screens.activity.deletedRemotely': 'Auf dem Server gelöscht: {path}',
+  'screens.activity.deletedLocally': 'Auf diesem Gerät gelöscht: {path}',
+  'screens.activity.movedRemotely': 'Auf dem Server verschoben: {from} → {path}',
+  'screens.activity.movedLocally': 'Auf diesem Gerät verschoben: {from} → {path}',
+  'screens.activity.review': 'Zur Prüfung erhalten: {path}',
+  'screens.activity.notSent': 'Nicht gesendet: {path} ({code})',
+  'screens.activity.installed': 'Code installiert, Quelle – {source}: {path}',
+  'screens.activity.shared': 'Geteilt: {path}',
+  'screens.activity.added': 'Hinzugefügt: {path}',
+  'screens.activity.detached': 'Nicht mehr geteilt, Kopie behalten: {path}',
+  'screens.activity.error': 'Fehler: {reason}',
+  'screens.activity.cannotJudge':
+    'Die Sicherheitsprüfung beim Start konnte die lokalen Dateien nicht beurteilen; die Synchronisierung läuft ohne Stopp weiter: {reason}',
+  'screens.activity.failed': 'Synchronisierung fehlgeschlagen: {reason}',
+  'screens.activity.fileWaiting': '{path} wartet: {reason}',
+  'screens.activity.waiting': 'Wartend: {count}',
+  'screens.activity.generation':
+    'Der Server wurde aus einer Sicherung wiederhergestellt; der Abgleich läuft, lokale Dateien bleiben erhalten',
+  'screens.activity.wentAway':
+    '{path} verschwand, während dieses Gerät die Datei nicht synchronisierte; die Kopie auf dem Server bleibt erhalten',
+  'screens.activity.quotaChanged':
+    'Das Limit hat sich geändert; abgelehnte Dateien werden erneut gesendet: {count}',
+  'screens.activity.puttingBack':
+    'Dateien mit zurückgehaltener Löschung werden wiederhergestellt: {count}',
+  'screens.activity.stagedApplied': 'Übernommene freigegebene Änderungen: {count}',
+  'screens.activity.cannotRemove': '{path} konnte nicht gelöscht werden: {reason}',
+  'screens.activity.cannotWrite': '{path} konnte nicht geschrieben werden: {reason}',
+  'screens.activity.cannotTake': '{path} konnte nicht zum Senden gelesen werden: {reason}',
+  'screens.activity.held': 'Zurückgestellt: {path}. {reason}',
+  'screens.activity.holding': 'Vorerst zurückgestellt: {path}. {reason}',
+  'screens.activity.passedOver':
+    'Übersprungen: {path}. Diese Datei wird auf diesem Gerät nicht synchronisiert',
+  'screens.activity.deletedElsewhereEdit':
+    '{path} wurde auf einem anderen Gerät gelöscht, während die Datei hier nicht synchronisiert wurde; die hiesige Änderung geht zurück an den Server',
+  'screens.activity.deletedElsewhere':
+    '{path} wurde auf einem anderen Gerät gelöscht, während die Datei hier nicht synchronisiert wurde',
+  'screens.activity.skipped': 'Bei der Prüfung übersprungen: {path}. {reason}',
+  'screens.provider.details': '{reason} Antwort des Anbieters: {details}',
+  'screens.provider.key':
+    'Der Anbieter hat den Schlüssel abgelehnt. Prüfen Sie ihn in den Einstellungen.',
+  'screens.provider.forbidden':
+    'Der Anbieter hat den Zugriff verweigert. Möglicherweise gilt der Schlüssel nicht für dieses Modell oder die Region wird nicht unterstützt.',
+  'screens.provider.credit':
+    'Das Guthaben oder Kontingent beim Anbieter ist aufgebraucht. Prüfen Sie dort Guthaben und Limits.',
+  'screens.provider.tooLong':
+    'Die Unterhaltung ist für dieses Modell zu lang. Komprimieren Sie sie oder wählen Sie ein Modell mit größerem Kontext.',
+  'screens.provider.tooLarge': 'Die Anfrage ist für den Anbieter zu groß.',
+  'screens.provider.rate': 'Zu viele Anfragen an den Anbieter. Versuchen Sie es später erneut.',
+  'screens.provider.model':
+    'Der Anbieter hat dieses Modell nicht. Prüfen Sie den Namen in den Einstellungen.',
+  'screens.provider.notFound':
+    'Der Anbieter hat diese Adresse oder dieses Modell nicht gefunden. Prüfen Sie beides in den Einstellungen.',
+  'screens.provider.slow': 'Der Anbieter hat zu lange nicht geantwortet. Versuchen Sie es erneut.',
+  'screens.provider.refused': 'Der Anbieter hat die Anfrage nicht angenommen (HTTP {status}).',
+  'screens.said.host.fetchFailed': 'die Anfrage ist fehlgeschlagen',
+  'screens.said.noBody': 'Leere Antwort',
+  'screens.said.streamError': 'Der Anbieter hat die Antwort mit einem Fehler abgebrochen',
+  'screens.said.unknownStream': 'Unbekannter Fehler beim Empfang der Antwort',
+  'screens.said.stopReason': 'Der Anbieter hat die Antwort beendet. Grund: {details}',
+  'screens.said.answerCut': 'Die Antwort des Modells brach ab. Wiederholen Sie die Anfrage.',
+  'screens.said.answerCutSlow':
+    'Die Antwort des Modells brach ab; möglicherweise ist die Verbindung abgelaufen. Wiederholen Sie die Anfrage.',
+  'screens.said.answerTooLarge': 'Die Antwort des Modells ist zu groß',
+  'screens.said.partTooLarge': 'Ein Teil der Antwort des Modells ist zu groß',
+  'screens.said.errorUnreadable': 'Die Fehlerantwort ist unlesbar oder zu groß',
+  'screens.said.modelRedirects': 'Der Modellanbieter hat die Anfrage zu oft weitergeleitet',
+  'screens.said.modelRedirect':
+    'Der Modellanbieter hat die Anfrage an eine ungültige Adresse weitergeleitet',
+  'screens.said.modelRedirectKey':
+    'Bei einer Weiterleitung der Modellanfrage darf der gespeicherte Schlüssel weder in der Adresse noch im Inhalt stehen',
+  'screens.said.callCut':
+    'Das Modell hat den Werkzeugaufruf nicht beendet. Wiederholen Sie die Anfrage.',
+  'screens.said.callArguments':
+    'Das Modell hat ein Werkzeug mit ungültigen Parametern aufgerufen. Wiederholen Sie die Anfrage.',
+  'screens.said.callUnknown':
+    'Der Anbieter hat Parameter für einen unbekannten Werkzeugaufruf gesendet. Wiederholen Sie die Anfrage.',
+  'screens.said.callNoId': 'Der Anbieter hat einen Werkzeugaufruf ohne Kennung gesendet',
+  'screens.said.compactTools':
+    'Beim Komprimieren der Unterhaltung wollte das Modell ein Werkzeug aufrufen',
+  'screens.said.interceptorFailed': 'Die Anfrage des Interceptors ist fehlgeschlagen',
+  'screens.said.interceptorModel':
+    'Für den Interceptor „{name}“ ist kein nutzbares Modell eingestellt',
+  'screens.said.noImageModel':
+    'Es ist kein Bildmodell eingerichtet. Wählen Sie in den Einstellungen ein Standardmodell.',
+  'screens.said.imageModelGone': 'Bildmodell nicht gefunden: {name}',
+  'screens.said.imageKeyUnset': 'Für den Bildanbieter „{name}“ ist kein Schlüssel eingerichtet',
+  'screens.said.imageKeyGone': 'Auf diesem Gerät fehlt der Schlüssel für den Bildanbieter „{name}“',
+  'screens.said.imageNoData': 'Die Antwort des Anbieters enthält kein Bild',
+  'screens.said.imageEmpty': 'Das Bildmodell hat eine leere Antwort geschickt',
+  'screens.said.imageSilent': 'Das Bildmodell hat nicht geantwortet',
+  'screens.said.imageInput':
+    'Das Modell „{name}“ hat das Bild nicht angenommen; wählen Sie ein Modell, das Bilder unterstützt. {details}',
+  'screens.said.damagedInside': 'Die Datei ist beschädigt oder ungewöhnlich aufgebaut ({details})',
+  'screens.said.canvasBusy':
+    'Das Canvas ist beschäftigt oder hat ausstehende Änderungen; erledigen Sie diese vor dem Bearbeiten',
+  'screens.said.canvasPicker':
+    'Das Canvas hat sich geändert, während die Auswahl offen war; wählen Sie erneut',
+  'screens.said.canvasLink':
+    'Die Verbindung hat sich geändert; wählen Sie sie erneut aus, bevor Sie den Stil anwenden',
+  'screens.said.canvasConfirm':
+    'Das Canvas hat sich während der Bestätigung geändert; der Entwurf bleibt erhalten',
+  'screens.said.canvasClosed': 'Das Canvas ist nicht mehr geöffnet',
+  'screens.said.canvasWebAddress': 'Verwenden Sie eine HTTP- oder HTTPS-Adresse',
+  'screens.said.canvasName': 'Geben Sie einen Canvas-Namen ohne Ordner ein',
+  'screens.said.canvasPath':
+    'Der Canvas-Name enthält unzulässige Zeichen oder der Pfad ist ungültig',
+  'screens.said.canvasNative':
+    'Das Canvas ist in Obsidian Canvas geöffnet; warten Sie, bis es gespeichert ist, und bearbeiten Sie es dann hier',
+  'screens.said.canvasWriter': 'Das Canvas wird noch gespeichert; versuchen Sie es etwas später',
+  'screens.said.canvasDraft':
+    'Speichern oder verwerfen Sie zuerst die ausstehenden Canvas-Änderungen',
+  'screens.said.canvasRenamedLinks':
+    'Nach dem Umbenennen ändern sich die Links des Canvas; warten Sie, bis Obsidian fertig ist',
+  'screens.said.canvasRenamedKept':
+    'Nach dem Umbenennen ändern sich die Links des Canvas; warten Sie, bis Obsidian fertig ist. Ihre Änderungen bleiben erhalten',
+  'screens.said.canvasStale': 'Die Daten auf dieser Seite sind veraltet; öffnen Sie sie erneut',
+  'screens.said.canvasStaleKept':
+    'Die Daten auf dieser Seite sind veraltet; Ihre Änderungen wurden nicht verworfen',
+  'screens.said.canvasStaleSource':
+    'Die Daten auf dieser Seite sind veraltet: Die Datei hat sich geändert oder die Seite wurde geschlossen',
+  'screens.said.canvasReviewChanged':
+    'Die Canvas-Datei hat sich geändert, während die Seite offen war',
+  'screens.said.canvasUnparsed': 'Der Dateiinhalt konnte nicht gelesen werden',
+  'screens.said.canvasGone': 'Canvas-Datei nicht gefunden: {path}',
+  'screens.said.canvasExists': 'Canvas-Datei ist schon vorhanden: {path}',
+  'screens.said.canvasTabs':
+    'Dieses Diagramm ist in mehreren Tabs von Obsidian Canvas geöffnet; schließen Sie die überzähligen',
+  'screens.said.canvasRenamedBefore':
+    'Das Canvas wurde vor dem Speichern umbenannt; öffnen Sie es erneut',
+  'screens.said.canvasRenamedDuring':
+    'Das Canvas wurde während des Speicherns umbenannt; öffnen Sie es erneut',
+  'screens.said.canvasRefsDuring':
+    'Während des Speicherns haben sich Links im Vault geändert; öffnen Sie das Canvas erneut',
+  'screens.said.canvasNoProposal': 'Es gibt keine zurückgehaltenen Änderungen mehr',
+  'screens.said.canvasOverlap':
+    'Das Canvas wird gleichzeitig in Obsidian Canvas und in Abele bearbeitet; die Änderungen bleiben erhalten, versuchen Sie es mit nur einem Tab erneut',
+  'screens.said.canvasNoSession':
+    'Um Änderungen zu speichern oder rückgängig zu machen, lassen Sie das Canvas nur in Abele geöffnet',
+  'screens.said.canvasNativeWrote':
+    'Beim Speichern hat ein Tab von Obsidian Canvas das Canvas übernommen; die Änderungen wurden weder gespeichert noch verworfen',
+  'screens.said.canvasNotRun': 'Die Canvas-Datei konnte nicht geschrieben werden',
+  'screens.said.canvasConflict':
+    'Das Canvas hat sich seit dem Lesen geändert; es wurden keine Änderungen übernommen. Öffnen Sie es erneut',
+  'screens.said.canvasUncertain':
+    'Es ist unklar, ob das Canvas gespeichert wurde; vergleichen Sie die Datei mit Ihren Änderungen, bevor Sie fortfahren: {reason}',
+  'screens.said.canvasUnacknowledged':
+    'Das Canvas wurde gespeichert, die Bestätigung steht noch aus; speichern Sie nicht ungeprüft erneut: {reason}',
+  'screens.said.canvasUnreported':
+    'Das Canvas wurde gespeichert, aber die Meldung darüber schlug fehl: {reason}',
+  'screens.said.canvasOpening':
+    'Obsidian Canvas speichert noch oder lädt eine andere Version neu. Warten Sie, bevor Sie den Betrachter öffnen; der Wechsel hat nichts gespeichert oder verworfen.',
+  'screens.said.canvasSessionBusy': 'Das Canvas ist mit einer anderen Änderung beschäftigt',
+  'screens.said.canvasSessionConflict':
+    'Das Canvas wurde anderswo geändert und passt nicht zu diesen Änderungen',
+  'screens.said.canvasSessionStale':
+    'Das Canvas hat sich inzwischen geändert; versuchen Sie es erneut',
+  'screens.said.canvasSessionNoDraft': 'Es gibt keine ungespeicherten Änderungen',
+  'screens.said.canvasSessionEmpty': 'Es gibt nichts mehr rückgängig zu machen oder zu wiederholen',
+  'screens.said.canvasOp': '{reason} (Schritt {count})',
+  'screens.said.canvasUnknownId': 'Im Canvas gibt es kein Objekt {id}',
+  'screens.said.canvasDuplicate': 'Im Canvas haben zwei Objekte dieselbe Kennung: {id}',
+  'screens.said.canvasParent': '{id}: Das übergeordnete Objekt ist keine Gruppe',
+  'screens.said.canvasCycle': 'Gruppen im Canvas enthalten sich gegenseitig im Kreis: {id}',
+  'screens.said.canvasGroupParent': 'Ein Objekt lässt sich nur in eine Gruppe legen',
+  'screens.said.canvasGroupOnly': 'Gruppieren lassen sich nur Karten und Zeichnungen',
+  'screens.said.canvasCollapse': 'Nur Gruppen lassen sich einklappen',
+  'screens.said.canvasUngroup': 'Nur Gruppen lassen sich auflösen',
+  'screens.said.canvasUngroupInk':
+    'Diese Gruppe lässt sich nicht auflösen: Einer Zeichnung darin fehlt die Position',
+  'screens.said.canvasEnds': 'Eine verbundene Linie bewegt sich mit ihren Karten',
+  'screens.said.canvasRouteMany':
+    'Eine Linie kann höchstens 100 Karten umgehen; führen Sie sie über Punkte',
+  'screens.said.canvasRouteCovered':
+    'Das Ende der Linie wird von einer anderen Karte verdeckt; verschieben Sie Karten oder wählen Sie eine andere Seite',
+  'screens.said.canvasRouteNone':
+    'Die Linie findet keinen Weg um die Karten; wählen Sie andere Seiten oder führen Sie sie über Punkte',
+  'screens.said.canvasGaps': 'Der Platz reicht nicht, um die Auswahl ohne Überlappung zu verteilen',
+  'screens.said.canvasNested': 'Wählen Sie entweder die Gruppe oder ihren Inhalt aus',
+  'screens.said.canvasResize': 'Nur die Größe von Karten lässt sich ändern, nicht die von Gruppen',
+  'screens.said.canvasSteps': 'Die Liste der Präsentationsschritte ist ungültig',
+  'screens.said.canvasStepTwice': 'Zwei Präsentationsschritte haben dieselbe Kennung: {id}',
+  'screens.said.canvasStepObject': 'Schritt {step}: Im Diagramm gibt es kein Objekt {id}',
+  'screens.said.canvasStepUnknown': 'Schritt {step} gibt es nicht; Schritte insgesamt: {count}',
+  'screens.said.embedStep': 'Der Schritt in der Einbettung muss eine Zahl ab 1 sein',
+  'screens.said.embedNode': 'In der Einbettung fehlt das Canvas-Objekt',
+  'screens.said.embedPart':
+    'Der Canvas-Ausschnitt wird als x,y,Breite,Höhe angegeben; Breite und Höhe größer als null',
+  'screens.said.embedGone': 'Das eingebettete Diagramm fehlt',
+  'screens.said.pngUnavailable': 'PNG konnte nicht erstellt werden',
+  'screens.said.svgEncoding': 'SVG konnte nicht erstellt werden',
+  'screens.said.imageEncoding': 'Das Bild konnte nicht erstellt werden',
+  'screens.said.exportExists': 'Die Datei ist schon vorhanden: {path}',
+  'screens.said.exportGone': 'Die exportierte Datei ist nicht mehr vorhanden',
+  'screens.said.inkLate': 'Eine während des Speicherns gezeichnete Form wurde nicht übernommen',
+  'screens.said.filesNotHere': 'Hier lassen sich keine Dateien speichern',
+  'screens.said.imageBytes': 'Die Bilddatei ist für den Export zu groß',
+  'screens.said.imageBounds': 'Die Bildgröße ließ sich für den Export nicht bestimmen',
+  'screens.said.imageMemory': 'Das Bild ist zu groß, um es beim Export zu zeichnen',
+  'screens.said.imageStopped': 'Das Laden des Bildes wurde abgebrochen',
+  'screens.said.imageNotLoaded': 'Das Bild aus dem Vault wurde nicht geladen',
+  'screens.said.imageNotDrawn': 'Das Bild aus dem Vault konnte nicht gezeichnet werden',
+  'screens.said.imageMissing': 'Bild nicht verfügbar',
+  'screens.said.noCanvas2d': 'Das Gerät kann keine Bilder zeichnen',
+  'screens.said.no2dCanvas': 'Das Gerät konnte das Bild nicht zeichnen',
+  'screens.said.noDrawCanvas': 'Die Zeichenfläche konnte nicht vorbereitet werden',
+  'screens.said.pageSilent': 'Die Seite hat nicht geantwortet',
+  'screens.said.localFailure': 'Fehler auf diesem Gerät',
+  'screens.said.drawingNone': 'Die Datei enthält keine Zeichnungsdaten',
+  'screens.said.drawingJson': 'Die Zeichnungsdaten in der Datei sind beschädigt',
+  'screens.said.drawingEmpty': 'Die Zeichnung enthält keine Elemente',
+  'screens.said.drawingOld':
+    'Die Daten der alten Zeichnung sind unvollständig oder werden nicht unterstützt',
+  'screens.said.fileExists': 'Datei ist bereits vorhanden: {path}',
+  'screens.said.docCompressed': 'Das Dokument ist zu groß',
+  'screens.said.docLimit': 'Das Dokument ist zu groß: höchstens 32 MB',
+  'screens.said.docUnpacked': 'Das Dokument ist entpackt zu groß',
+  'screens.said.docXml': 'Der Text des Dokuments ist zu groß',
+  'screens.said.docSaved': 'Mit dieser Änderung wäre das Dokument größer als 32 MB',
+  'screens.said.docSavedUnpacked': 'Mit dieser Änderung wäre das Dokument zu groß',
+  'screens.said.docSavedXml': 'Mit dieser Änderung wäre der Text des Dokuments zu groß',
+  'screens.said.docNoBody': 'Die Datei enthält kein Word-Dokument',
+  'screens.said.docChanged':
+    'Das Dokument hat sich seit dem Öffnen geändert. Öffnen Sie es erneut.',
+  'screens.said.docChangedEditing':
+    'Das Dokument hat sich während der Bearbeitung geändert. Öffnen Sie es vor dem Speichern erneut.',
+  'screens.said.docChangedSaving':
+    'Die Datei hat sich beim Speichern geändert; öffnen Sie sie erneut, um die neueste Version zu sehen.',
+  'screens.said.wordParagraph': 'Diesen Absatz gibt es im Dokument nicht',
+  'screens.said.wordText': 'Der Text ist zu lang oder enthält unzulässige Zeichen',
+  'screens.said.wordTabs': 'Hier lassen sich keine Zeilenumbrüche oder Tabulatoren einfügen',
+  'screens.said.wordRange': 'Der ausgewählte Textbereich ist ungültig',
+  'screens.said.wordCharacter': 'Die Auswahl endet mitten in einem Zeichen',
+  'screens.said.wordNoText': 'An dieser Stelle gibt es keinen bearbeitbaren Text',
+  'screens.said.wordRevisions':
+    'Überarbeitungen und Felder in diesem Dokument sind schreibgeschützt',
+  'screens.said.wordCrosses': 'Die Auswahl enthält nicht nur Text',
+  'screens.said.wordParts': 'Kopfzeilen, Fußnoten und andere Zusatzteile sind schreibgeschützt',
+  'screens.said.wordNonempty': 'Wählen Sie zuerst Text aus',
+  'screens.said.wordStyle': 'Wählen Sie eine im Dokument vorhandene Absatzvorlage',
+  'screens.said.wordSplit': 'Hier lässt sich der Absatz nicht teilen',
+  'screens.said.wordMerge': 'Nur benachbarte Absätze lassen sich verbinden',
+  'screens.said.wordLastParagraph': 'Der letzte Absatz lässt sich nicht löschen',
+  'screens.said.wordAfterTable':
+    'Der Absatz nach der Tabelle muss bleiben: Eine Zelle muss mit einem Absatz enden',
+  'screens.said.wordLinkText': 'Wählen Sie den Linktext aus',
+  'screens.said.wordLinkWhole':
+    'Wählen Sie den ganzen Link aus, um ihn zu ändern oder zu entfernen',
+  'screens.said.wordLinkOne': 'Wählen Sie einen ganzen Link oder Text ohne Links aus',
+  'screens.said.wordLinkNone': 'Hier gibt es keinen Link zum Entfernen',
+  'screens.said.wordLinkInvalid': 'Die Linkadresse ist ungültig',
+  'screens.said.wordLinkScheme': 'Diese Art von Linkadresse wird nicht unterstützt',
+  'screens.said.wordProtected': 'Dieser Teil des Dokuments ist geschützt und schreibgeschützt',
+  'screens.said.wordUnsupported':
+    'Dieser Teil des Dokuments ist komplex aufgebaut und schreibgeschützt',
+  'screens.said.wordRunUnsupported': 'Dieser Textabschnitt ist schreibgeschützt',
+  'screens.said.wordPicture': 'Das Bild muss PNG, JPEG, GIF oder WebP sein, höchstens 10 MB',
+  'screens.said.wordPictureBytes': 'Diese Datei ist kein PNG-, JPEG-, GIF- oder WebP-Bild',
+  'screens.said.wordPictureSize':
+    'Breite und Höhe des Bildes müssen zwischen 1 und 20000 Pixeln liegen',
+  'screens.said.wordPictureLocked':
+    'Frei schwebende oder geschützte Bilder lassen sich nicht ändern',
+  'screens.said.wordPictureElsewhere': 'Das Bild befindet sich nicht im ausgewählten Absatz',
+  'screens.said.wordPictureShape': 'Die Form dieses Bildes lässt sich nicht ändern',
+  'screens.said.wordPictureGone': 'Das Bild wurde im Vault nicht gefunden',
+  'screens.said.tableGone': 'Diese Tabelle gibt es im Dokument nicht',
+  'screens.said.tableNested': 'Verschachtelte Tabellen sind schreibgeschützt',
+  'screens.said.tableGrid': 'Das Raster dieser Tabelle ist komplex und schreibgeschützt',
+  'screens.said.tableProtected': 'Die Tabelle ist geschützt und schreibgeschützt',
+  'screens.said.tableOffset': 'Tabellen mit versetzten Zeilen sind schreibgeschützt',
+  'screens.said.tableCell': 'Der Inhalt dieser Zelle ist komplex und schreibgeschützt',
+  'screens.said.tableUneven': 'Tabellen mit ungleichmäßigem Raster sind schreibgeschützt',
+  'screens.said.tableRowsMerged': 'Die Zeile durchquert verbundene Zellen; teilen Sie diese zuerst',
+  'screens.said.tableLastRow': 'Die letzte Tabellenzeile lässt sich nicht löschen',
+  'screens.said.tableRectangle': 'Wählen Sie ein Rechteck aus Zellen aus',
+  'screens.said.tableBoundaries': 'Die Auswahl enthält verbundene Zellen; teilen Sie diese zuerst',
+  'screens.said.tableFirstColumn': 'Wählen Sie die erste Spalte der verbundenen Zelle',
+  'screens.said.tableVertical': 'Diese Zellen sind ungewöhnlich verbunden und schreibgeschützt',
+  'screens.said.tableNotMerged': 'Diese Zelle ist nicht verbunden',
+  'screens.said.bookNotExcel': 'Das ist keine unterstützte Excel-Arbeitsmappe',
+  'screens.said.bookSheets': 'Die Blätter sind beschädigt oder es sind mehr als 256',
+  'screens.said.bookSheetGone': 'Dieses Blatt gibt es in der Arbeitsmappe nicht',
+  'screens.said.bookSheetLarge': 'Das Blatt ist zu groß: höchstens 200.000 Zellen',
+  'screens.said.bookMacros': 'Arbeitsmappen mit Makros (.xlsm) sind schreibgeschützt',
+  'screens.said.bookProtected':
+    'Die Arbeitsmappe oder das Blatt ist geschützt und schreibgeschützt',
+  'screens.said.bookChanged':
+    'Die Arbeitsmappe hat sich seit dem Öffnen geändert. Öffnen Sie sie erneut.',
+  'screens.said.bookMerged': 'Bearbeiten Sie die erste Zelle des Zellverbunds',
+  'screens.said.bookDynamic': 'Zellen mit dynamischen Formeln sind schreibgeschützt',
+  'screens.said.bookShared': 'Die gemeinsame Formel lässt sich nicht ändern: {reason}',
+  'screens.said.bookArray':
+    'Matrixformeln und Datentabellen sind hier schreibgeschützt; bearbeiten Sie sie in einer Tabellen-App',
+  'screens.said.bookText':
+    'Der Zelltext ist länger als 32767 Zeichen oder enthält unzulässige Zeichen',
+  'screens.said.bookFormulaEmpty': 'Die Formel darf nicht leer sein',
+  'screens.said.bookValue': 'Dieser Zellwert ist ungültig',
+  'screens.said.bookNumber': 'Geben Sie eine endliche Zahl ein',
+  'screens.said.bookAddress': 'Die Zelladresse ist ungültig',
+  'screens.said.bookRangeNone': 'Geben Sie einen Bereich an, zum Beispiel A1:B3',
+  'screens.said.bookRange': 'Der Bereich ist ungültig',
+  'screens.said.bookRangeLarge': 'Der Bereich ist ungültig oder zu groß',
+  'screens.said.bookSharedRefs': 'Die Bezüge der gemeinsamen Formel werden nicht unterstützt',
+  'screens.said.bookSharedAnchor': 'Die Ausgangszelle der gemeinsamen Formel fehlt',
+  'screens.said.bookSharedOutside': 'Die Zelle liegt außerhalb des Bereichs der gemeinsamen Formel',
+  'screens.said.bookSharedExpand': 'Die gemeinsame Formel konnte nicht aufgelöst werden',
+  'screens.said.bookFill': 'Die Füllfarbe wird als #RRGGBB angegeben; leer entfernt sie',
+  'screens.said.bookFormat': 'Das Zahlenformat muss 1 bis 255 Zeichen lang sein',
+  'screens.said.bookStyles': 'Die Arbeitsmappe enthält zu viele Formatvorlagen',
+  'screens.said.bookRowCount': 'Die Zeilenzahl muss zwischen 1 und 1000 liegen',
+  'screens.said.bookRowLimit': 'Das Blatt hat die Höchstzahl an Zeilen erreicht',
+  'screens.said.bookLastRow': 'Mindestens eine Zeile muss im Blatt bleiben',
+  'screens.said.bookRowRefs':
+    'Auf diese Zeilen wird verwiesen; löschen Sie sie in einer Tabellen-App',
+  'screens.said.bookRowFormulas':
+    'Diese Zeilen enthalten Formeln; löschen Sie sie in einer Tabellen-App',
+  'screens.said.bookRowMany': 'Es lassen sich höchstens 1000 Zellen auf einmal löschen',
+  'screens.said.noteRows':
+    'Die letzten Zeilen wurden aktualisiert; die übrigen Zelladressen haben sich nicht verschoben.',
+  'screens.said.noteFormat':
+    'Die Zellformatierung wurde aktualisiert; die Formelwerte blieben unverändert.',
+  'screens.said.noteNothing': 'Keine Zelle geändert; die Arbeitsmappe bleibt unverändert.',
+  'screens.said.noteMany':
+    'Hier werden höchstens 20.000 Zellen berechnet; Werte können veraltet sein. Berechnen Sie sie in einer Tabellen-App neu.',
+  'screens.said.noteArray':
+    'Matrixformeln, Datentabellen und dynamische Formeln werden hier nicht berechnet; Werte können veraltet sein.',
+  'screens.said.noteDepends':
+    'Die Formeln haben zu viele Abhängigkeiten oder dynamische Bezüge; die Werte wurden nicht neu berechnet. Berechnen Sie sie in einer Tabellen-App neu.',
+  'screens.said.noteFailed':
+    'Die Berechnung war hier nicht möglich: {reason}. Werte können veraltet sein.',
+  'screens.said.noteDone': 'Hier berechnet; die Tabellen-App berechnet beim Öffnen ebenfalls neu.',
+  'screens.said.noteErrors':
+    'Hier berechnet; Formelfehler oder nicht unterstützte Namen: {count}. Nicht unterstützte Funktionen erscheinen als #NAME?. Prüfen Sie die Ergebnisse in einer Tabellen-App.',
+  'screens.said.epubNot': 'Diese Datei ist kein EPUB-Buch.',
+  'screens.said.epubContainer': 'Diese Datei ist kein EPUB-Buch: Die Buchbeschreibung fehlt.',
+  'screens.said.bookDrm':
+    'Dieses Buch ist durch DRM geschützt und kann im Reader nicht geöffnet werden.',
+  'screens.said.fb2Zip': 'Diese Datei ist kein gepacktes FB2-Buch.',
+  'screens.said.fb2None': 'In diesem Archiv ist kein FB2-Buch.',
+  'screens.said.comicNot': 'Diese Datei ist kein Comic-Archiv.',
+  'screens.said.bookKind': 'Der Reader öffnet keine .{extension}-Dateien.',
+  'screens.said.bookUnsafe':
+    'Dieses Buch lässt sich nicht sicher öffnen: Der Inhalt kann nicht geprüft werden',
+  'screens.said.pdfPlace': 'Diese Stelle gibt es in der PDF-Datei nicht',
+  'screens.said.pdfRange': 'Die PDF-Datei konnte nicht vollständig gelesen werden',
+  'screens.said.archiveBad': 'Das Archiv ist nicht lesbar',
+  'screens.said.archiveBadWhy': 'Das Archiv ist nicht lesbar: {reason}',
+  'screens.said.partLarge': '{name} ist zu groß zum Öffnen',
+  'screens.said.host.pdfInvalid': 'Die PDF-Datei ist beschädigt.',
+  'screens.said.host.pdfPassword': 'Die PDF-Datei ist passwortgeschützt',
+  'screens.said.heic': 'Dieses Gerät kann HEIC nicht öffnen',
+  'screens.said.noPixels': 'Das Bild ist leer',
+  'screens.said.pngFailed': 'Das Bild konnte nicht in PNG umgewandelt werden',
+  'screens.said.blobFailed': 'Das Bild konnte nicht im gewünschten Format gespeichert werden',
+  'screens.said.noPicture': 'Das Bild konnte nicht erstellt werden',
+  'screens.said.emptyPicture': 'Das erstellte Bild ist leer',
+  'screens.said.bad3mf': 'Die 3MF-Datei ist beschädigt: {details}',
+  'screens.said.badStl': 'Die STL-Datei ist beschädigt oder unvollständig',
+  'screens.said.modelHidden': 'Das Modell ist nicht mehr sichtbar',
+  'screens.said.scriptStopped': 'Das Skript wurde angehalten',
+  'screens.said.scriptForm': 'Das Skriptformular konnte nicht geöffnet werden',
+  'screens.said.scriptInterceptor':
+    'Das Skript „{name}“ ist ein Interceptor: Es läuft, wenn ein Chat eine Nachricht sendet, und nicht von selbst',
+  'screens.said.scriptNotInterceptor':
+    'Das Skript „{name}“ ist kein Interceptor: Die Zeile @interceptor fehlt',
+  'screens.said.scriptNotRequest':
+    'Das Skript „{name}“ läuft nicht bei Anfragen: Es braucht eine Zeile @request',
+  'screens.said.scriptBackgroundInput': 'Hintergrundskripte können keine Eingaben anfordern',
+  'screens.said.scriptBackgroundOther': 'Hintergrundskripte können kein anderes Skript starten',
+  'screens.said.scriptBackgroundView': 'Hintergrundskripte können keine Ansichten öffnen',
+  'screens.said.scriptOutput': 'Das Skript hat ein zu langes Ergebnis geliefert',
+  'screens.said.scriptBeforeStart': 'Das Skript hat sich vor dem Start im Hintergrund geändert',
+  'screens.said.scriptName': 'Der Skriptname darf keine Schrägstriche oder Steuerzeichen enthalten',
+  'screens.said.scriptNameTaken': 'Es gibt bereits ein Skript namens {name}',
+  'screens.said.scriptFolder': 'Der Skriptordner ist nicht eingestellt',
+  'screens.said.scriptGone': 'Skript nicht gefunden: {name}',
+  'screens.said.scriptHeader': 'Dem Skript fehlt die Zeile mit dem Namen',
+  'screens.said.scriptHeaderPath': 'Dem Skript fehlt die Zeile mit dem Namen: {path}',
+  'screens.said.scriptReserved':
+    'Der Name „{name}“ ist für die Skript-API reserviert; benennen Sie ihn in diesem Skript um',
+  'screens.said.scriptApproval': 'Diese Skriptversion muss auf diesem Gerät freigegeben werden',
+  'screens.said.scriptApprovalLocal':
+    'Diese Version des lokalen Skripts muss auf diesem Gerät freigegeben werden',
+  'screens.said.scriptRefused': 'Dieses Skript ist auf diesem Gerät nicht erlaubt',
+  'screens.said.scriptUnknown':
+    'Die Herkunft des Skripts ist unbekannt; die Ausführung ist gesperrt. Prüfen Sie es unter Einstellungen → Skripte → Bibliothek; warten Sie zuerst das Ende der Synchronisierung ab',
+  'screens.said.scriptSharedConnection':
+    'Skripte aus geteilten Verbindungen und Agentenverbindungen werden nicht ausgeführt',
+  'screens.said.scriptChangedCheck':
+    'Das Skript hat sich während der Prüfung geändert; starten Sie es erneut',
+  'screens.said.scriptChangedApproval':
+    'Das Skript hat sich geändert, während die Freigabe offen war',
+  'screens.said.scriptChangedRecovery':
+    'Das Skript hat sich geändert, während die Wiederherstellung offen war',
+  'screens.said.scriptConnection':
+    'Die Synchronisierungsverbindung hat sich geändert; Ausführung gesperrt',
+  'screens.said.scriptConnectionCheck':
+    'Die Synchronisierungsverbindung hat sich während der Prüfung geändert',
+  'screens.said.scriptConnectionApproval':
+    'Die Synchronisierungsverbindung hat sich geändert, während die Freigabe offen war',
+  'screens.said.scriptOriginApproval':
+    'Die Herkunft des Skripts hat sich geändert, während die Freigabe offen war',
+  'screens.said.scriptOriginCheck':
+    'Die Herkunft des Skripts hat sich während der Prüfung geändert',
+  'screens.said.scriptApprovalCheck': 'Die Skriptfreigaben haben sich während der Prüfung geändert',
+  'screens.said.scriptOriginOrApproval':
+    'Herkunft oder Freigabe des Skripts haben sich während der Prüfung geändert',
+  'screens.said.scriptPolicyApproval':
+    'Das Skript oder seine Regeln haben sich geändert, während die Freigabe offen war',
+  'screens.said.scriptIsolated': 'Skripte sind gesperrt, solange geschützte Daten isoliert sind',
+  'screens.said.scriptScoped':
+    'In einem Vault mit eingeschränktem Zugriff werden keine Skripte ausgeführt',
+  'screens.said.scriptOriginGone':
+    'Die Herkunftsdaten der Skripte fehlen; Ausführung bis zur Wiederherstellung gesperrt',
+  'screens.said.scriptOriginRecovery':
+    'Die Herkunftsdaten der Skripte fehlen; sie müssen wiederhergestellt werden',
+  'screens.said.scriptOriginUnreadable': 'Die Herkunftsdaten der Skripte sind nicht lesbar',
+  'screens.said.scriptOriginOther': 'Die Herkunftsdaten der Skripte gehören zu einem anderen Vault',
+  'screens.said.scriptDisconnect':
+    'Trennen Sie die Synchronisierung, stellen Sie das Vertrauen in die Skripte wieder her und verbinden Sie sie erneut',
+  'screens.said.scriptDeclined': 'Die Wiederherstellung der Skripte wurde abgelehnt',
+  'screens.said.scriptApprovalNotKept': 'Die Skriptfreigabe konnte nicht gespeichert werden',
+  'screens.said.scriptApprovalLocalNotKept':
+    'Die Freigabe des lokalen Skripts konnte nicht gespeichert werden',
+  'screens.said.scriptOpenView': 'Diese Ansicht ist bereits geöffnet',
+  'screens.said.scriptOneLive': 'Auf einer Folie kann nur eine Ansicht geöffnet werden',
+  'screens.said.scriptNoReason':
+    'Die Prüfung des Skripts „{path}“ ist fehlgeschlagen: {what} nennt keinen Grund',
+  'screens.said.scriptAgentGone': 'Agent „{name}“ nicht gefunden. Verfügbar: {names}',
+  'screens.said.scriptNoAgent': 'Es ist kein Agent eingerichtet',
+  'screens.said.scriptAgentModel': 'Für den Agenten „{name}“ ist kein nutzbares Modell eingestellt',
+  'screens.said.noteGone': 'Notiz nicht gefunden: {path}',
+  'screens.said.mediaGone': 'Mediendatei nicht gefunden: {path}',
+  'screens.said.videoGone': 'Video nicht gefunden: {path}',
+  'screens.said.videoDecode':
+    'Das Video ist nicht lesbar: Datei beschädigt oder Codec nicht unterstützt',
+  'screens.said.videoStopped': 'Das Extrahieren der Bilder wurde angehalten',
+  'screens.said.archiveOver': 'Das Archiv ist größer als 64 MB',
+  'screens.said.archiveOverUnpacked': 'Entpackt ist das Archiv größer als 512 MB',
+  'screens.said.selectionBook':
+    'Die Buchstelle, für die das Skript gestartet wurde, ist nicht mehr verfügbar.',
+  'screens.said.commentWhere':
+    'Wählen Sie normalen Notiztext aus, nicht Code, Eigenschaften, Tabellen oder Callout-Titel',
+  'screens.said.commentSelect': 'Wählen Sie den Text aus, den Sie kommentieren möchten',
+  'screens.said.commentElsewhere':
+    'Der Kommentar wurde anderswo geändert. Öffnen Sie ihn vor dem Speichern erneut',
+  'screens.said.commentElsewhereDelete':
+    'Der Kommentar wurde anderswo geändert. Öffnen Sie ihn vor dem Löschen erneut',
+  'screens.said.commentElsewhereAgain':
+    'Der Kommentar wurde anderswo geändert. Öffnen Sie ihn, bevor Sie ihn wieder in die Notiz setzen',
+  'screens.said.commentText':
+    'Der ausgewählte Notiztext hat sich geändert. Stellen Sie ihn wieder her oder wählen Sie die Stelle erneut aus',
+  'screens.said.commentPassage':
+    'Die ausgewählte Stelle hat sich geändert. Wählen Sie sie erneut aus',
+  'screens.said.commentRestore':
+    'Wählen Sie genau diese Stelle in der Notiz aus und fügen Sie einen Kommentar hinzu, um die Diskussion wiederherzustellen',
+  'screens.said.commentSafe':
+    'Wählen Sie normalen Text in der Notiz aus, um den Kommentar zurückzusetzen',
+  'screens.said.commentEntry': 'Dieser Kommentar ist nicht mehr vorhanden',
+  'screens.said.commentFile': 'Die Kommentardatei ist nicht verfügbar',
+  'screens.said.commentNote': 'Die Notiz ist nicht verfügbar',
+  'screens.said.commentDeleting': 'Der Kommentar wird bereits gelöscht',
+  'screens.said.commentNotDeleted':
+    'Der Kommentar wurde nicht gelöscht; seine Markierung bleibt in der Notiz',
+  'screens.said.commentMoved':
+    'Der Kommentar wurde verschoben. Öffnen Sie ihn vor dem Löschen erneut',
+  'screens.said.taskGone': 'Die Aufgabe steht nicht mehr in {path}',
 }
