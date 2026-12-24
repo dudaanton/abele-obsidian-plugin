@@ -51,6 +51,27 @@ describe('migrating a note', () => {
     await migrateDataviewFields()
     expect(await read(file)).toBe('---\nstatus: done\n---\n\nAdded meanwhile\n')
   })
+
+  it('goes on past a note that cannot be written, and reports it as skipped', async () => {
+    const app = useVault([
+      { path: 'Notes/locked.md', content: '[status:: done]\n' },
+      { path: 'Notes/sample.md', content: '[status:: done]\n' },
+    ])
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'process').mockImplementation(async (file, change) => {
+      if (file.path === 'Notes/locked.md') throw new Error('locked')
+      return process(file, change)
+    })
+    const text = (path: string) => app.vault.read(app.vault.getFileByPath(path)!)
+    const result = await migrateDataviewFields()
+    expect(result).toEqual({
+      migratedPaths: ['Notes/sample.md'],
+      skippedPaths: ['Notes/locked.md'],
+    })
+    expect(await text('Notes/locked.md')).toBe('[status:: done]\n')
+    expect(await text('Notes/sample.md')).toContain('status: done')
+    expect(await text('dataview-migration-report.md')).toContain('## Skipped (1)')
+  })
 })
 
 describe('a value that looks like a number', () => {

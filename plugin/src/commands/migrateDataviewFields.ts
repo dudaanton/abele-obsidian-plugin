@@ -152,12 +152,18 @@ export async function migrateDataviewFields(dryRun = false): Promise<MigrateData
 
     // Worked out again from the note as it is when written: it may have changed since the read.
     let migrated = false
-    await app.vault.process(file, (current) => {
-      const next = migrateNote(current)
-      if (next === null || next === SKIP) return current
-      migrated = true
-      return next
-    })
+    try {
+      await app.vault.process(file, (current) => {
+        const next = migrateNote(current)
+        if (next === null || next === SKIP) return current
+        migrated = true
+        return next
+      })
+    } catch (error) {
+      // The rest are still migrated, and the report says which note was not.
+      migrated = false
+      console.error(`Could not migrate the Dataview fields of ${file.path}`, error)
+    }
     ;(migrated ? migratedPaths : skippedPaths).push(file.path)
   }
 
