@@ -1869,6 +1869,7 @@ export class ObsidianFileSystem implements FileSystem {
       },
       retirementStat: (path) => retainedFileStat(this.disk, path),
       fingerprint: async (path, signal) => conditionalIo.fingerprint(path, signal, true),
+      readsInChunks: () => conditionalIo.canReplayStage(),
       create: async (path, bytes, mtime) => {
         // ConditionalFiles flushes the complete record before acknowledging its intent.
         await conditionalIo.create(path, mtime, 'deferred')
@@ -1974,6 +1975,7 @@ export class ObsidianFileSystem implements FileSystem {
       withMutationCheck: undefined,
       stat: (path) => disk.stat(path),
       fingerprint: (path, signal) => io.fingerprint(path, signal, true),
+      readsInChunks: () => io.canReplayStage(),
       read: (path) => readConditionalRecord(disk, io, path),
       create: async (path, bytes, mtime) => {
         // The protocol flush is the durability barrier for this complete record.

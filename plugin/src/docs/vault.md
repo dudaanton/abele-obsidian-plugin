@@ -468,8 +468,9 @@ Fresh public content hashing and pending-save drainage happen before taking that
 After capture, the private victim is hashed again against the expected base before any
 publication or retirement; same-size, same-mtime edits are restored and refused.
 A replaced victim above 8 MiB is hashed after the gate instead, once the new file is in place:
-under the gate only its size and mtime are compared, since hashing it would outlast the lease.
+under the gate only its size and mtime are compared, since hashing it there would leave its path empty meanwhile.
 Bytes that then differ from the expected base return as a visible conflict copy beside the new file.
+A host that cannot read files in chunks retains such a victim unverified when its size and mtime match.
 Sync-owned adapter mutations use functions captured beneath the gate, including when
 a later third-party wrapper forwards to the gated public method. There is no ambient bypass flag.
 A checked lease ends when a save has waited behind it for two seconds, or when none of its

@@ -35,7 +35,7 @@ interface Intent {
   data: string
   kind: ConditionalFileOperation['effect']['kind']
 }
-/** The most a checked replacement hashes while it holds saves back (`CHECKED_LEASE_MS`). */
+/** The most a checked replacement hashes while the file is out of its place. */
 const LEASED_HASH_MAX_BYTES = 8 * 1024 * 1024
 interface CheckedLease {
   (): void
@@ -63,6 +63,8 @@ export interface ConditionalFileHost {
     path: string
   ): Promise<{ type: string; size: number; mtime: number; ctime?: number } | null>
   fingerprint(path: string, signal?: AbortSignal): Promise<FileVersion>
+  /** False when only a whole read could hash a large file, which `fingerprint` refuses. */
+  readsInChunks?(): Promise<boolean>
   create(path: string, bytes: Uint8Array, mtime: number): Promise<void>
   read(path: string): Promise<Uint8Array>
   mkdir(path: string): Promise<void>
@@ -263,12 +265,29 @@ export class ConditionalFiles {
     // authorizes retention as a settled base, never immediate unlinking.
     if (!intent.expected) return
     const info = await h.stat(victim)
-    const have =
-      !intent.unverifiedVictim && info?.type === 'file'
-        ? intent.expected.identity
+    let have: FileVersion | null = null
+    if (!intent.unverifiedVictim && info?.type === 'file')
+      try {
+        have = intent.expected.identity
           ? await this.pairedVersion(victim, intent.expected)
           : await h.fingerprint(victim)
-        : null
+      } catch (error) {
+        // Setting the file aside ended the receipt that vouched for it, and this host cannot
+        // read it again. Its size and date still match: retain it without an equality claim.
+        // The journal is not rewritten; a restart reaches the same answer from the same facts.
+        if (
+          !intent.checked ||
+          !(error instanceof EngineError && error.code === 'conflict' && !error.cause) ||
+          !h.readsInChunks ||
+          (await h.readsInChunks())
+        )
+          throw error
+        if (
+          info.size === intent.expected.size &&
+          wireMtime(info.mtime) === wireMtime(intent.expected.mtime)
+        )
+          intent = { ...intent, unverifiedVictim: true }
+      }
     if (
       !info ||
       info.type !== 'file' ||
@@ -1194,9 +1213,10 @@ export class ConditionalFiles {
         // The pre-gate hash is only a decision hint. Authenticate the captured bytes
         // before publication or retirement, including same-size, same-time edits.
         const info = await h.stat(victim)
-        // Hashing a large file outlasts the lease, which would put the old file back on every
-        // attempt. Its size and date are checked here; retirement below reads it in full once the
-        // new file is in place, and puts bytes nobody expected back as a visible copy.
+        // Hashing a large file here would leave its path empty for as long as that takes, and a
+        // waiting save or a killed app would then put the old file back on every attempt. Its
+        // size and date are checked here; retirement below reads it in full once the new file is
+        // in place, and puts bytes nobody expected back as a visible copy.
         const verifiedLater =
           replaces &&
           !retainUnknown &&
