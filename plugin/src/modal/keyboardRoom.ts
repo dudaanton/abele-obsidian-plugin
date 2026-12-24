@@ -30,6 +30,10 @@ const NOTE_FIELD = '.abele-note-editor-field'
  * as the keyboard covers it — see `keyboardLift.ts`.
  */
 const LIFTED = 'abele-keyboard-lift'
+
+/** A click follows its press within this of the finger lifting, where one follows at all. */
+const CLICK_AFTER_LIFT_MS = 400
+const PRESS_ENDS = ['pointerup', 'touchend', 'mouseup', 'touchcancel']
 /**
  * On a tablet's dialog of the shell still covered once moved as far up as it goes: held to
  * `--abele-keyboard-cap`, its body scrolling in that and its buttons above the keyboard.
@@ -500,21 +504,32 @@ export function attachKeyboardRoom(root: HTMLElement): () => void {
   const onActionPress = (event: Event) => {
     const target = (event.target as Element | null)?.closest?.('button, [role="button"]')
     if (!target || target.matches(':disabled, [aria-disabled="true"]')) return
-    if (dialog()?.contains(target) && focused()) holdingAction = true
+    if (!dialog()?.contains(target) || !focused()) return
+    win.clearTimeout(liftedTimer)
+    holdingAction = true
   }
   const endActionPress = () => {
     if (!holdingAction) return
+    win.clearTimeout(liftedTimer)
     queueMicrotask(() => {
       if (disposed) return
       holdingAction = false
       fit()
     })
   }
+  // A finger that slid off the button is lifted with no click to follow.
+  let liftedTimer: number | undefined
+  const onActionLifted = () => {
+    if (!holdingAction) return
+    win.clearTimeout(liftedTimer)
+    liftedTimer = win.setTimeout(endActionPress, CLICK_AFTER_LIFT_MS)
+  }
   doc.addEventListener('pointerdown', onActionPress, true)
   doc.addEventListener('touchstart', onActionPress, true)
   doc.addEventListener('mousedown', onActionPress, true)
   doc.addEventListener('click', endActionPress, true)
   doc.addEventListener('pointercancel', endActionPress, true)
+  for (const name of PRESS_ENDS) doc.addEventListener(name, onActionLifted, true)
 
   win.visualViewport?.addEventListener('resize', fit)
   win.visualViewport?.addEventListener('scroll', fit)
@@ -543,6 +558,8 @@ export function attachKeyboardRoom(root: HTMLElement): () => void {
     doc.removeEventListener('mousedown', onActionPress, true)
     doc.removeEventListener('click', endActionPress, true)
     doc.removeEventListener('pointercancel', endActionPress, true)
+    for (const name of PRESS_ENDS) doc.removeEventListener(name, onActionLifted, true)
+    win.clearTimeout(liftedTimer)
     win.visualViewport?.removeEventListener('resize', fit)
     win.visualViewport?.removeEventListener('scroll', fit)
     win.removeEventListener('resize', fit)

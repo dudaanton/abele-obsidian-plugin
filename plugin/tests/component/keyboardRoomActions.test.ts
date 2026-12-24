@@ -178,3 +178,28 @@ it('still centres a text field and fits the dialog above its keyboard on a phone
     document.querySelector('.modal-container')?.classList.contains('abele-keyboard-room')
   ).toBe(true)
 })
+
+it.each(['pointerup', 'touchend'])(
+  'fits the dialog again after a finger slid off a button (%s, no click)',
+  async (lifted) => {
+    document.body.classList.add('is-mobile', 'is-phone')
+    await open()
+    const search = document.querySelector<HTMLInputElement>('.search')!
+    search.focus()
+    document.documentElement.style.setProperty('--keyboard-height', '336px')
+    await settle()
+    const container = document.querySelector('.modal-container')!
+    expect(container.classList.contains('abele-keyboard-room')).toBe(true)
+
+    const button = document.querySelector<HTMLElement>('button.action')!
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    search.blur()
+    document.documentElement.style.removeProperty('--keyboard-height')
+    document.body.dispatchEvent(new Event(lifted, { bubbles: true }))
+    // The click of an ordinary press would still find the button where it was.
+    await vi.advanceTimersByTimeAsync(100)
+    expect(container.classList.contains('abele-keyboard-room')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(container.classList.contains('abele-keyboard-room')).toBe(false)
+  }
+)
