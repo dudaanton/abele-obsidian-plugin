@@ -7844,6 +7844,11 @@
     "context": "Server deletion safety check phase while preserving local recovery evidence",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "sync.deleteOnlyOnServer": {
+    "englishHash": "e897ff5ed849c8cb3b88fcd5b959f1961b4e5e0d4f9af230ebdba49ddecfba95",
+    "context": "Server deletion refused because the named file has no copy on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "sync.sections.title": {
     "englishHash": "1bd3156007485746fe329548d72b1a469dc46f5c057e09406a332b1ee1c5bd4e",
     "context": "Device settings section selection, retained versions, synced keys and read-only content comparison",

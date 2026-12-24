@@ -1838,6 +1838,8 @@ export const extra = {
   'sync.deleteSafetyListing':
     'Se están enumerando los archivos locales para las comprobaciones de recuperación.',
   'sync.deleteSafetyClassification': 'Se están comprobando los marcadores de recuperación locales.',
+  'sync.deleteOnlyOnServer':
+    '«{v1}» solo está en el servidor y no se pudo traer de vuelta a este dispositivo, así que no se envió la eliminación. Descarga el archivo e inténtalo de nuevo.',
   'sync.sections.title': 'Ajustes de Abele',
   'sync.sections.desc':
     'Las secciones marcadas viajan con los ajustes del complemento. Las demás se conservan en este dispositivo y no cambian al recibir ajustes.',

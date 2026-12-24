@@ -59,6 +59,7 @@ import {
 import { tokenOffloadsOf } from './tokenOffloadCoordinator'
 import { tokenOffloadConnection } from './tokenOffloadConnection'
 import { absentOriginals } from './external/absentOriginals'
+import { OnlyOnServer, offloadedFiles } from './external/onlyOnServer'
 import { tokenExternalBinding } from './tokenExternalBinding'
 import { TokenSettingsPort } from './tokenSettingsPort'
 import { TokenAttachmentHost } from './tokenAttachmentHost'
@@ -151,6 +152,18 @@ export class TokenEngines {
           found.push(path)
       }
       return found
+    }
+    ui.offloadedFiles = async (id) => {
+      const ledgerId = ui.registry.records().find((one) => one.id === id)?.ledgerId
+      const documents = await activeExternalDocuments(this.app, factoryOf(this.deps))
+      const document = documents.find((one) => one.ledgerId === ledgerId)
+      return document ? offloadedFiles(document) : []
+    }
+    ui.bringBack = async (id, files) => {
+      const port = this.offloadPorts.get(id)
+      // A connection that did not start or was stopped cannot download: the deletion has to wait.
+      if (!port || this.drained.has(id)) throw new OnlyOnServer(files[0].path)
+      await port.bringBack(files)
     }
     ui.forgetMissingKeptCopy = async (path) => {
       await this.localOnly.forgetMissing(

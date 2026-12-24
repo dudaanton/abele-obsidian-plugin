@@ -10,6 +10,7 @@ import { settingsSyncText } from '@/i18n/settingsSync'
 import { STARTUP_STOP } from './startupSafety'
 import { ActivityHistory, type ConnectionEvents } from './activityHistory'
 import { ServerDeleteWait, type DeletionSafetyPhase } from '@/components/sync/serverDelete'
+import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
 import { t } from '@/i18n'
 import { englishSyncText, type SyncText } from './presentation'
 import { MobileWholeReadLimitError } from './mobileWholeRead'
@@ -436,6 +437,10 @@ export class TokenUi {
   fencePublicationJournal: (id: string, paths: string[]) => Promise<void> = async () => {}
   existingLocalCopies: (id: string, paths: string[]) => Promise<string[]> = async (_id, paths) =>
     paths
+  /** Files a connection keeps on the server without an original on this device. */
+  offloadedFiles: (id: string) => Promise<OffloadedFile[]> = async () => []
+  /** Download these files, or fail with `OnlyOnServer` naming one that cannot come back. */
+  bringBack: (id: string, files: OffloadedFile[]) => Promise<void> = async () => {}
   connectionsChanged: (assertCurrent?: () => void) => Promise<void> = noConnectionHost
   disconnectRuntime: (id: string) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
@@ -1269,7 +1274,9 @@ export class TokenUi {
   async protectLocalFilesForItemDeletion(
     id: string,
     excluded: string[] = [],
-    affected?: string[]
+    affected?: string[],
+    /** What a connection's own deletion takes, when `affected` does not say it. */
+    deleting?: () => Promise<ReadonlySet<string>>
   ): Promise<(completed: boolean) => Promise<void>> {
     const issuer = this.registry.records().find((one) => one.id === id)
     if (!issuer) throw new Error('Connection is unavailable')
@@ -1315,21 +1322,29 @@ export class TokenUi {
     const pendingSlot = 'abele-sync-token-state:local-only-pending'
     const inventories = new Map<string, string[]>()
     const previousHolds = new Map<string, string[]>()
-    const inventory = async (recordId: string, allowGone = false) => {
-      const paths: string[] = []
-      let next: string | null = null
-      do {
-        const page = await this.client(recordId)
-          .manifest(next)
-          .catch((error: unknown): { items: { path: string }[]; next: string | null } => {
-            if (allowGone && (error as { code?: string })?.code === 'scope_deleted')
-              return { items: [], next: null }
-            throw error
-          })
-        paths.push(...page.items.map((one) => one.path))
-        next = page.next
-      } while (next !== null)
-      return paths
+    const inventory = (recordId: string, allowGone = false) =>
+      this.serverInventory(recordId, allowGone ? ['scope_deleted'] : [])
+    const taken = (path: string) =>
+      !affected ||
+      affected.some((root) => root === '/' || path === root || path.startsWith(root + '/'))
+    /** Of the files only the server has, those this deletion would take. */
+    const endangered = async (recordId: string, listed?: { file_id: string; path: string }[]) => {
+      const files = await this.offloadedFiles(recordId)
+      if (!files.length) return []
+      const lost =
+        (await deleting?.()) ??
+        new Set(
+          (listed ?? (await inventory(recordId)))
+            .filter((one) => taken(one.path))
+            .map((one) => one.file_id)
+        )
+      return files.filter((one) => lost.has(one.fileId))
+    }
+    // While every connection still runs: a refusal here leaves all of them as they were.
+    for (const record of records) {
+      const files = await endangered(record.id)
+      if (files.length) await this.bringBack(record.id, files)
+      assertCurrent(record.id)
     }
     const attempt = crypto.randomUUID()
     this.protecting.add(attempt)
@@ -1351,11 +1366,11 @@ export class TokenUi {
         )
         assertCurrent(record.id)
         const storage = this.registry.storage(record.id)
-        const candidates = (await inventory(record.id)).filter(
-          (path) =>
-            !affected ||
-            affected.some((root) => root === '/' || path === root || path.startsWith(root + '/'))
-        )
+        const listed = await inventory(record.id)
+        // A file may have been offloaded again before its connection stopped.
+        const [left] = await endangered(record.id, listed)
+        if (left) throw new OnlyOnServer(left.path)
+        const candidates = listed.map((one) => one.path).filter(taken)
         // The server manifest includes payloads a partial download never installed.
         // Only copies observed after the writer drain become new kept-copy obligations.
         // Earlier pending obligations remain fenced independently below.
@@ -1394,7 +1409,7 @@ export class TokenUi {
         // the authoritative manifest release only paths that are still on the server.
         try {
           if (completed) {
-            const remaining = new Set(await inventory(record.id, true))
+            const remaining = new Set((await inventory(record.id, true)).map((one) => one.path))
             assertCurrent(record.id)
             const held = [
               ...new Set([
@@ -1425,6 +1440,27 @@ export class TokenUi {
       await this.connectionsChanged()
       if (failure) throw failure
     }
+  }
+  /** Everything a connection reaches on the server now. The given refusals mean nothing is left. */
+  private async serverInventory(
+    id: string,
+    gone: readonly string[]
+  ): Promise<{ file_id: string; path: string }[]> {
+    const items: { file_id: string; path: string }[] = []
+    let next: string | null = null
+    do {
+      const page: { items: { file_id: string; path: string }[]; next: string | null } =
+        await this.client(id)
+          .manifest(next)
+          .catch((error: unknown) => {
+            if (gone.includes((error as { code?: string })?.code ?? ''))
+              return { items: [], next: null }
+            throw error
+          })
+      items.push(...page.items)
+      next = page.next
+    } while (next !== null)
+    return items
   }
   /** Nothing was sent, so every connection goes on. Paths already fenced as local-only stay
    * fenced: a copy held for too long is safe, one published by mistake is not. */
@@ -1510,7 +1546,19 @@ export class TokenUi {
     })
     await this.stopForDeletion(id, true)
     assertCurrent()
-    const resumeOthers = await this.protectLocalFilesForItemDeletion(id, [id])
+    let taken: Promise<ReadonlySet<string>> | undefined
+    const resumeOthers = await this.protectLocalFilesForItemDeletion(
+      id,
+      [id],
+      undefined,
+      // A retry of a deletion the server already applied finds nothing more to take.
+      () =>
+        (taken ??= attempt.result
+          ? Promise.resolve(new Set<string>())
+          : this.serverInventory(id, ['scope_deleted', 'unauthorized']).then(
+              (items) => new Set(items.map((one) => one.file_id))
+            ))
+    )
     let completed = false
     try {
       let checking = this.deletionGuards.get(id)

@@ -42,6 +42,8 @@ export class SampleServer {
   readonly commits: Op[] = []
   /** Answer a route differently for one test. */
   intercept: ((route: string, init?: RequestInit) => Response | null) | null = null
+  /** Which part of the same space each access key opens. */
+  readonly access = new Map<string, { kind: 'folder'; id: string; path: string }>()
   private cursor = 1
   constructor(
     readonly address: string,
@@ -90,21 +92,36 @@ export class SampleServer {
     const route = url.pathname
     const special = this.intercept?.(route, init)
     if (special) return special
+    const key = (new Headers(init?.headers).get('authorization') ?? '').replace('Bearer ', '')
+    const scope = this.access.get(key) ?? this.scope
+    const inside = (path: string) =>
+      scope.path === '/' || path === scope.path || path.startsWith(scope.path + '/')
+    if (route === '/v2/connection/delete') {
+      const lost = [...this.items.values()].filter((one) => inside(one.path))
+      for (const one of lost) this.delete(one.path)
+      return Response.json({ cursor: this.cursor, files: lost.length, revoked_tokens: [] })
+    }
     if (route === '/v2/connection')
       return Response.json({
         protocol: 2,
-        token_id: 'token-' + this.scope.id,
+        token_id: 'token-' + scope.id,
         space_id: 'space-' + this.scope.id,
-        scope: this.scope,
+        scope,
         status: 'active',
         limits: { max_file_bytes: 100000, quota_bytes: null },
       })
     if (route === '/v2/manifest')
-      return Response.json({ items: [...this.items.values()], cursor: this.cursor, next: null })
+      return Response.json({
+        items: [...this.items.values()].filter((one) => inside(one.path)),
+        cursor: this.cursor,
+        next: null,
+      })
     if (route === '/v2/changes') {
       const since = Number(url.searchParams.get('since') ?? 0)
       return Response.json({
-        items: this.events.filter((one) => (one.cursor as number) > since),
+        items: this.events.filter(
+          (one) => (one.cursor as number) > since && inside(one.path as string)
+        ),
         cursor: this.cursor,
         next: null,
       })
@@ -256,20 +273,20 @@ export async function offloadConnections(files: { path: string; content: string 
     get host() {
       return host
     },
-    add: async (name: string, folder: string) => {
-      const server = new SampleServer(`https://${name}.example`, {
-        kind: 'folder',
-        id: name,
-        path: folder,
-      })
+    /** With a server given, another access to the same space of that server. */
+    add: async (name: string, folder: string, shared?: SampleServer) => {
+      const scope = { kind: 'folder' as const, id: name, path: folder }
+      const server = shared ?? new SampleServer(`https://${name}.example`, scope)
+      const key = String.fromCharCode(97 + server.access.size).repeat(43)
+      server.access.set(key, scope)
       servers.set(server.address, server)
       const before = new Set(registry.records().map((one) => one.id))
       await ui.connect(
         encodeAccessToken({
           v: 1,
           address: server.address,
-          key: 'a'.repeat(43),
-          scope: server.scope,
+          key,
+          scope,
         })
       )
       const { id } = registry.records().find((one) => !before.has(one.id))!

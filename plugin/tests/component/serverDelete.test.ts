@@ -7,6 +7,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { AbeleError } from '@abele/sync-sdk/protocol'
 import { flushPromises, mount } from '@vue/test-utils'
 import ServerDeleteModal from '@/components/sync/ServerDeleteModal.vue'
+import { OnlyOnServer } from '@/sync/external/onlyOnServer'
 import type { ServerDeleteFacts } from '@/components/sync/serverDelete'
 import SyncSettings from '@/components/settings/SyncSettings.vue'
 import Icon from '@/components/obsidian/Icon.vue'
@@ -210,6 +211,15 @@ describe('ServerDeleteModal', () => {
       view.unmount()
     }
   })
+  it('names the file that is only on the server when the deletion is refused', async () => {
+    const wrapper = open(() => Promise.reject(new OnlyOnServer('Media/sample.bin')))
+    await flushPromises()
+    press('Delete from the server').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('“Media/sample.bin” is only on the server')
+    wrapper.unmount()
+  })
+
   it('explains a typed forbidden confirmation without exposing server text', async () => {
     const view = open(async () => {
       throw new AbeleError('forbidden', 'untrusted response detail')

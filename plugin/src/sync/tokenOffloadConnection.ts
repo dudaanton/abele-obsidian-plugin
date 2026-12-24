@@ -27,6 +27,7 @@ import type { LocalFolderPlacement } from './localFolderPlacement'
 import type { InspectionEntry } from './external/inspectionIdentity'
 import { placedExternalHost } from './placedExternalHost'
 import { absentOriginals } from './external/absentOriginals'
+import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
 import { EXTERNAL_HELD } from './notSyncedState'
 
 /** Composition of the existing durable external-file state machine with token authority. */
@@ -479,6 +480,30 @@ export async function tokenOffloadConnection(input: {
       })
       await refresh([entry.fileId])
       return result
+    },
+    /** The server is about to lose these files. Each must have its original here first. */
+    bringBack: async (files: readonly OffloadedFile[]) => {
+      const api = await store()
+      for (const { fileId, path } of files) {
+        const entry = await state.byFileId(fileId)
+        const shown = toLocal(entry?.path ?? path)
+        try {
+          await api.settleInterrupted(fileId)
+          if (entry && (await api.get(fileId))?.representation !== 'hydrated')
+            await download(shown, entry)
+        } catch (error) {
+          console.debug('[abele-sync] cannot bring an offloaded file back', error)
+          throw new OnlyOnServer(shown, error)
+        }
+        const now = await api.get(fileId)
+        if (
+          !entry ||
+          now?.representation !== 'hydrated' ||
+          now.pendingOperationId ||
+          !(await host.exists(entry.path))
+        )
+          throw new OnlyOnServer(shown)
+      }
     },
     prepareDisconnect: async () => {
       if (!external) return

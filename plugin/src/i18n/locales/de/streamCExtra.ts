@@ -1819,6 +1819,8 @@ export const extra = {
   'sync.deleteSafetyRetained': 'Aufbewahrte Wiederherstellungsdaten werden geprüft.',
   'sync.deleteSafetyListing': 'Lokale Dateien werden für Wiederherstellungsprüfungen aufgelistet.',
   'sync.deleteSafetyClassification': 'Lokale Wiederherstellungsmarkierungen werden geprüft.',
+  'sync.deleteOnlyOnServer':
+    '„{v1}“ liegt nur auf dem Server und konnte nicht auf dieses Gerät zurückgeholt werden, daher wurde die Löschung nicht gesendet. Lade die Datei herunter und versuche es erneut.',
   'sync.sections.title': 'Abele-Einstellungen',
   'sync.sections.desc':
     'Markierte Bereiche werden mit den Plugin-Einstellungen übertragen. Nicht markierte bleiben auf diesem Gerät unverändert.',

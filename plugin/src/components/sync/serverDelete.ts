@@ -1,5 +1,6 @@
 import { t } from '@/i18n'
 import { ExternalRecoveryRequired } from '@/sync/external/recovery'
+import { OnlyOnServer } from '@/sync/external/onlyOnServer'
 /**
  * What deleting one connection's files from the server would take: its whole scope (vault,
  * folder or group) goes to the server's trash, its key and every key inside it are revoked,
@@ -61,6 +62,8 @@ export function serverDeleteFailure(host: string, error: unknown): string {
     (error as { status?: number })?.status === 403
   )
     return t('screens.serverDelete.forbidden')
+  // Raised only before the request, and it names the file that has to come back first.
+  if (error instanceof OnlyOnServer) return error.message
   let reason: string | undefined
   if (error instanceof ServerDeleteWait) reason = error.message
   else if (error instanceof ExternalRecoveryRequired)
