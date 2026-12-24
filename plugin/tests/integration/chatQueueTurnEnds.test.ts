@@ -305,3 +305,22 @@ describe('a message sent before the turn it follows has begun to stream', () => 
     expect(held.seen).toEqual([['first', 'second']])
   })
 })
+
+it('does not refuse an approved tool that is already running when a message is sent', async () => {
+  model(asksToRunTheTool)
+  await session.sendMessage('add the cards')
+  duringTool = async () => {
+    // The composer refuses what is pending before it sends; this call is past refusing.
+    void session.rejectToolCall('User sent a new message')
+    await session.sendMessage('one more thing')
+    expect(session.queuedMessages.value.map((q) => q.content)).toEqual(['one more thing'])
+  }
+
+  await session.approveToolCall()
+
+  expect(turns).toEqual(['add the cards', 'toolResult', 'one more thing'])
+  const results = session.messagesForModel().filter((m) => m.role === 'toolResult')
+  expect(results).toHaveLength(1)
+  expect(results[0]).not.toMatchObject({ isError: true })
+  expect(session.allMessages.value.some((m) => m.toolStatus === 'rejected')).toBe(false)
+})

@@ -4339,7 +4339,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     let refused = false
     try {
       if (this.displayPages) await this.ensureModelHistory()
-      if (this.isStreaming.value) return
+      // An approved call stays at the head of the queue while it runs; it is no longer refusable.
+      if (this.isStreaming.value || this.isExecutingTool.value) return
       const tc = this.pendingToolCalls.value[0]
       if (!tc) return
 
