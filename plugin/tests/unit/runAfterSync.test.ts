@@ -120,6 +120,18 @@ describe('runAfterSync — Obsidian Sync that will not reach fully synced', () =
     expect(ran).toHaveBeenCalledOnce()
   })
 
+  it('waits between connecting and the first changes, when it calls itself synced', () => {
+    const ran = vi.fn()
+    sync = syncWith('Connecting to server', 'synced')
+    runAfterSync(appWith(sync), ran)
+    sync.become('Connecting to server')
+    expect(ran).not.toHaveBeenCalled()
+
+    sync.become('Fully synced')
+    expect(ran).toHaveBeenCalledOnce()
+    expect(sync.listeners('status-change')).toHaveLength(0)
+  })
+
   it('waits while its state is not read yet and while it works, failed files or not', () => {
     const ran = vi.fn()
     sync = syncWith('Uninitialized', 'uninitialized')

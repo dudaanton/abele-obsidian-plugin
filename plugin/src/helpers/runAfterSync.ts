@@ -29,12 +29,15 @@ interface ObsidianSync {
  * Whether Obsidian Sync has nothing in flight. Its instance is there even in a vault that never
  * used it, and paused, not connected to a vault or failing it will not say "fully synced" at
  * all. Until it has read its own data it knows none of this, and is waited for.
+ *
+ * Its `synced` status is not taken for settled: it says so for a moment on every connection too,
+ * before the server has sent what changed. Only the text tells the two apart.
  */
 function obsidianSyncSettled(sync: ObsidianSync): boolean {
   if (sync.syncStatus?.toLowerCase() === 'fully synced') return true
   if (sync.syncing) return false
   const status = sync.getStatus?.()
-  return status !== undefined && ['synced', 'paused', 'disconnected', 'error'].includes(status)
+  return status !== undefined && ['paused', 'disconnected', 'error'].includes(status)
 }
 
 /** Waits for Obsidian Sync to have nothing in flight; off or settled, it is not waited for. */
