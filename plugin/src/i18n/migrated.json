@@ -167,6 +167,7 @@
     "components/settings/ai/AgentMemoryEditor.vue",
     "components/settings/ai/AgentsSettings.vue",
     "components/settings/ai/GeneralSettings.vue",
+    "components/settings/ai/ImagesSection.vue",
     "components/settings/ai/InterceptorList.vue",
     "components/settings/ai/InterceptorSettings.vue",
     "components/settings/ai/McpServerModal.vue",
@@ -837,7 +838,7 @@
       "reason": "Brand, protocol, currency, identifier, or literal input example"
     },
     {
-      "path": "components/settings/ai/GeneralSettings.vue",
+      "path": "components/settings/ai/ImagesSection.vue",
       "text": "ID",
       "reason": "Brand, protocol, currency, identifier, or literal input example"
     },
@@ -912,12 +913,12 @@
       "reason": "Stable file-format identifier or provider brand"
     },
     {
-      "path": "components/settings/ai/GeneralSettings.vue",
+      "path": "components/settings/ai/ImagesSection.vue",
       "text": "OpenAI",
       "reason": "Stable file-format identifier or provider brand"
     },
     {
-      "path": "components/settings/ai/GeneralSettings.vue",
+      "path": "components/settings/ai/ImagesSection.vue",
       "text": "OpenRouter",
       "reason": "Stable file-format identifier or provider brand"
     },

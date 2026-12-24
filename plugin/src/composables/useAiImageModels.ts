@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, reactive, ref, type Ref } from 'vue'
 import type { AbeleConfig } from '@/services/AbeleConfig'
 import { collectEntries } from '@/transfer/entries'
 import { secrets as secretStore } from '@/secrets/SecretStore'
@@ -10,15 +10,15 @@ interface ImageModelsOptions {
   config: AbeleConfig
   imageProviders: Ref<ImageProvider[]>
   defaultImageModel: Ref<string>
-  imgSecretInputs: Record<string, string>
   voice: Ref<VoiceSettings>
   save: () => void
   askRemoval: AskSettingsRemoval
 }
 
 export function useAiImageModels(options: ImageModelsOptions) {
-  const { config, imageProviders, defaultImageModel, imgSecretInputs, voice, save, askRemoval } =
-    options
+  const { config, imageProviders, defaultImageModel, voice, save, askRemoval } = options
+  /** A key as it is being typed, by provider; empty again once it is stored. */
+  const imgSecretInputs = reactive<Record<string, string>>({})
   const imgEndpointDefault = (apiType: string) => {
     const defaults: Record<string, string> = {
       openai: 'https://api.openai.com/v1/images/generations',
@@ -141,6 +141,7 @@ export function useAiImageModels(options: ImageModelsOptions) {
   }
 
   return {
+    imgSecretInputs,
     imgEndpointDefault,
     imageModelOptions,
     addImageProvider,
