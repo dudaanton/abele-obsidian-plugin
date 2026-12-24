@@ -8,16 +8,23 @@ import {
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
 const folder = 'Sample checklist type probe'
 const shots = shotDir('task-link-type')
+/** The folder is this file's own; a run stopped before its cleanup leaves it behind. */
+const REMOVE = `
+  await (${closeFixtureLeaves.toString()})(app.workspace.getLeavesOfType('markdown')
+    .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(folder + '/')})))
+  const leftover = app.vault.getAbstractFileByPath(${JSON.stringify(folder)})
+  if (leftover) await app.vault.delete(leftover, true)
+`
 
 describe.runIf(isObsidianRunning() && hasTestApi())('linked checklist target types', () => {
   afterAll(async () => {
     await evalLong(`(async () => {
-      const folder = app.vault.getAbstractFileByPath(${JSON.stringify(folder)})
-      if (folder) await app.vault.delete(folder, true)
+      ${REMOVE}
       return 'ok'
     })()`)
   })
@@ -28,24 +35,25 @@ describe.runIf(isObsidianRunning() && hasTestApi())('linked checklist target typ
         String.raw`(async () => {
       const folder = ${JSON.stringify(folder)}
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-      const until = async fn => {
+      const until = async (fn, what) => {
         for (let i = 0; i < 100; i++) { if (fn()) return; await wait(100) }
-        throw new Error('Checklist render did not settle')
+        throw new Error('Checklist render did not settle: ' + what)
       }
+      ${REMOVE}
       await app.vault.createFolder(folder)
       const task = await app.vault.create(folder + '/Sample task.md', '---\ntype: task\n---\nSample task\n')
       const note = await app.vault.create(folder + '/Sample note.md', '---\ntype: note\n---\nSample note\n')
       const source = await app.vault.create(folder + '/Sample source.md',
         '- [ ] [[' + folder + '/Sample task]]\n- [ ] [[' + folder + '/Sample note]]\n\nEnd\n')
       await until(() => app.metadataCache.getFileCache(task)?.frontmatter?.type === 'task' &&
-        app.metadataCache.getFileCache(note)?.frontmatter?.type === 'note')
+        app.metadataCache.getFileCache(note)?.frontmatter?.type === 'note', 'note types indexed')
       const leaf = app.workspace.getLeaf(false)
       await leaf.openFile(source, { state: { mode: 'source', source: false } })
       const view = leaf.view
       view.editor.setCursor({ line: 3, ch: 0 })
       const cards = () => view.containerEl.querySelectorAll('.abele-task-widget-container').length
       const native = () => [...view.containerEl.querySelectorAll('.HyperMD-task-line')].some(el => el.textContent.includes('Sample note'))
-      await until(() => cards() === 1 && native())
+      await until(() => cards() === 1 && native(), 'one card and one ordinary link')
       const capture = async label => {
         await wait(600)
         const path = ${JSON.stringify(shots)} + '/' + label + '.png'
@@ -57,11 +65,11 @@ describe.runIf(isObsidianRunning() && hasTestApi())('linked checklist target typ
       }
       await capture(app.isMobile ? 'phone-links' : 'desktop-links')
       await app.fileManager.processFrontMatter(note, fm => { fm.type = 'task' })
-      await until(() => cards() === 2)
+      await until(() => cards() === 2, 'a card once the note is a task')
       await app.fileManager.processFrontMatter(note, fm => { fm.type = 'note' })
-      await until(() => cards() === 1 && native())
+      await until(() => cards() === 1 && native(), 'an ordinary link once it is a note again')
       await leaf.setViewState({ type: 'markdown', state: { file: source.path, mode: 'preview' } })
-      await until(() => view.containerEl.querySelectorAll('li.task-list-item').length === 2)
+      await until(() => view.containerEl.querySelectorAll('li.task-list-item').length === 2, 'both items in reading view')
       await capture(app.isMobile ? 'phone-reading' : 'desktop-reading')
       return JSON.stringify({ cards: true, ordinary: true, changed: true, reading: true })
     })()`,
@@ -81,9 +89,10 @@ describe.runIf(isObsidianRunning() && hasTestApi())('linked checklist target typ
             file: ${JSON.stringify(folder + '/Sample source.md')}, mode: 'source', source: false
           }, active: true })
           leaf.view.editor.setCursor({ line: 3, ch: 0 })
-          for (let i = 0; i < 100 && leaf.view.containerEl.querySelectorAll('.abele-task-widget-container').length !== 1; i++) await wait(100)
-          const cards = leaf.view.containerEl.querySelectorAll('.abele-task-widget-container').length
-          const native = [...leaf.view.containerEl.querySelectorAll('.HyperMD-task-line')].some(el => el.textContent.includes('Sample note'))
+          const cardCount = () => leaf.view.containerEl.querySelectorAll('.abele-task-widget-container').length
+          const hasNative = () => [...leaf.view.containerEl.querySelectorAll('.HyperMD-task-line')].some(el => el.textContent.includes('Sample note'))
+          for (let i = 0; i < 100 && !(cardCount() === 1 && hasNative()); i++) await wait(100)
+          const cards = cardCount(), native = hasNative()
           const win = require('@electron/remote').getCurrentWindow()
           const [w, h] = win.getContentSize()
           win.setContentSize(w + 2, h + 2)

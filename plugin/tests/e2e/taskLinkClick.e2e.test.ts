@@ -84,6 +84,19 @@ const script = `(async function* () {
     }
     return null
   }
+  // Laid out, scrolled and drawn for good: six equal readings, 100 ms apart. The editor goes on
+  // measuring and scrolling for a moment after a row is brought into view.
+  const atRest = async (row, what) => {
+    let last = '', same = 0
+    const rested = await until(() => {
+      const r = row.getBoundingClientRect()
+      const now = [r.x, r.y, r.width, r.height, row.textContent].join('|')
+      same = row.isConnected && r.height > 0 && now === last ? same + 1 : 0
+      last = now
+      return same >= 5
+    }, 15000)
+    if (!rested) throw Error(what + ': the row never came to rest; drawn: ' + row.isConnected)
+  }
   const folder = ${JSON.stringify(FOLDER)}
   const groupPath = folder + '/Sample link group.md'
   const taskPath = folder + '/Tasks/Sample linked task.md'
@@ -181,25 +194,22 @@ const script = `(async function* () {
   // Opens the place afresh, brings the row into view drawn, folded or unfolded as asked.
   const showRow = async function* (place, unfolded) {
     await closeOurs()
-    await wait(300)
     const row = await places[place]()
     if (!row) throw new Error(place + ': the task row never appeared')
     row.scrollIntoView({ block: 'center' })
     if (!(await until(() => row.querySelector('.abele-task-view__title a.external-link'), 10000)))
       throw new Error(place + ': the row never drew its name')
     const open = () => !!row.querySelector('.abele-task-view__description a.external-link')
-    // The editor goes on measuring and scrolling for a moment after the row is brought into
-    // view, and a press made meanwhile lands beside the chevron; it is made again only when
-    // nothing has happened.
+    // A press that lands beside the chevron is made again only when nothing has happened.
     for (let attempt = 0; attempt < 3 && open() !== unfolded; attempt++) {
       row.scrollIntoView({ block: 'center' })
-      await wait(1200)
+      await atRest(row, place)
       yield* press(() => pointOf(row.querySelector('.abele-entry-row__more')))
       await until(() => open() === unfolded, 3000)
     }
     if (open() !== unfolded) throw new Error(place + ': the row did not ' + (unfolded ? 'unfold' : 'fold'))
     row.scrollIntoView({ block: 'center' })
-    await wait(800)
+    await atRest(row, place)
     return row
   }
 
@@ -266,11 +276,11 @@ const script = `(async function* () {
         'Sample words [[Sample link target]] and [a site](https://example.invalid/sample) and #sample-tag\\n\\n' +
         'Described here [[Sample other target]] and [a page](https://example.invalid/page) and #other-tag\\n'
     )
-    await until(() => {
+    const linked = await until(() => {
       const links = app.metadataCache.resolvedLinks[taskPath]
       return links && Object.keys(links).length >= 3
     }, 20000)
-    await wait(1500)
+    if (!linked) throw Error('the links of the sample task were never resolved')
     for (const place of ['footer', 'timeline']) {
       report[place] = {}
       try { yield* run(place, report[place]) } catch (e) { report[place].error = String((e && e.message) || e) }
@@ -282,10 +292,16 @@ const script = `(async function* () {
     window.removeEventListener('click', atWindow)
     window.open = realOpen
     if (shell) shell.openExternal = realExternal
-    await closeOurs()
-    const f = app.vault.getAbstractFileByPath(folder)
-    if (f) await app.vault.delete(f, true)
-    await app.workspace.changeLayout(layout)
+    try {
+      await closeOurs()
+    } finally {
+      try {
+        const f = app.vault.getAbstractFileByPath(folder)
+        if (f) await app.vault.delete(f, true)
+      } finally {
+        await app.workspace.changeLayout(layout)
+      }
+    }
   }
   return JSON.stringify(report)
 })()`
@@ -307,9 +323,31 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
   await pause(1500)
 }
 
+/**
+ * A probe cancelled by its deadline can be stopped before its own cleanup is over, and leave its
+ * timeline or notes to the next file. Closes what was not in the main area before the suite.
+ */
+const removeLeftovers = async (before: string[]): Promise<void> => {
+  const raw = await evalLong(
+    `(async () => {
+      const before = ${JSON.stringify(before)}
+      const markdown = app.workspace.getLeavesOfType('markdown').filter((leaf) => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))
+      const timelines = app.workspace.getLeavesOfType('abele-timeline-sidebar-view')
+        .filter((leaf) => leaf.getRoot() === app.workspace.rootSplit && !before.includes(leaf.id))
+      await (${closeFixtureLeaves.toString()})([...markdown, ...timelines])
+      const folder = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
+      if (folder) await app.vault.delete(folder, true)
+      return 'removed'
+    })()`,
+    60_000
+  )
+  if (raw.startsWith('Error:')) throw Error('Task link fixture not removed: ' + raw)
+}
+
 const suite = (title: string, prepare: () => Promise<void>, restore: () => Promise<void>) =>
   describe(title, () => {
     let report: Report = {}
+    let before: string[] | undefined
     const setup = calendarTaskSetup()
     beforeEach(() => setup.assertReady())
 
@@ -317,6 +355,11 @@ const suite = (title: string, prepare: () => Promise<void>, restore: () => Promi
       () =>
         setup.run(async () => {
           if (!available) throw Error('The requested task link target is unavailable')
+          before = JSON.parse(
+            evalRaw(
+              `JSON.stringify(app.workspace.getLeavesOfType('abele-timeline-sidebar-view').filter((leaf) => leaf.getRoot() === app.workspace.rootSplit).map((leaf) => leaf.id))`
+            )
+          ) as string[]
           await prepare()
           report = await driveCalendarTaskProbe<Report>(
             title,
@@ -337,7 +380,13 @@ const suite = (title: string, prepare: () => Promise<void>, restore: () => Promi
       400_000
     )
 
-    afterAll(restore, 180_000)
+    afterAll(async () => {
+      try {
+        if (before) await removeLeftovers(before)
+      } finally {
+        await restore()
+      }
+    }, 180_000)
 
     it('runs to the end', () => {
       expect(report.error ?? '').toBe('')
