@@ -256,6 +256,15 @@ describe('forecasts', () => {
     expect(f.points[3].hi95).toBeCloseTo(11 + 1.959964 * Math.SQRT2, 4)
   })
 
+  it('passes over the periods it is told to, keeping each season in its place', () => {
+    const values = [10, 20, 30, 11, 21, 31]
+    const f = forecast(values, { method: 'seasonal', horizon: 2, season: 3, skip: 2 })
+    const whole = forecast(values, { method: 'seasonal', horizon: 4, season: 3 })
+    expect(f.horizon).toBe(2)
+    expect(f.points).toEqual(whole.points.slice(2).map((p) => ({ ...p, step: p.step - 2 })))
+    expect(f.points.map((p) => p.value)).toEqual([31, 11])
+  })
+
   it('carries a moving average forward', () => {
     const f = forecast([1, 2, 3, 4, 5, 6], { method: 'moving-average', horizon: 2, window: 3 })
     expect(f.points.map((p) => p.value)).toEqual([5, 5])

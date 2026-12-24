@@ -42,6 +42,11 @@ export interface ForecastOptions {
   window?: number
   /** Seasonal: the season length in periods (12 for months, 7 for days, 52 for weeks). */
   season?: number
+  /**
+   * How many periods right after the values to pass over (default 0): the answer starts after
+   * them, step 1 being the first one answered, and they take nothing from `horizon`.
+   */
+  skip?: number
 }
 
 const NOTE =
@@ -68,6 +73,7 @@ export function forecast(values: readonly (number | null)[], opts: ForecastOptio
   })
   const n = ys.length
   const horizon = Math.max(1, Math.min(Math.floor(opts.horizon), 120))
+  const skip = Math.max(0, Math.floor(opts.skip ?? 0))
   const points: ForecastPoint[] = []
   const band = (step: number, value: number, h80: number, h95: number): ForecastPoint => ({
     step,
@@ -96,7 +102,7 @@ export function forecast(values: readonly (number | null)[], opts: ForecastOptio
     const t80 = tQuantile(0.9, n - 2)
     const t95 = tQuantile(0.975, n - 2)
     for (let h = 1; h <= horizon; h++) {
-      const x0 = len - 1 + h
+      const x0 = len - 1 + skip + h
       const se = s * Math.sqrt(1 + 1 / n + (x0 - mx) ** 2 / sxx)
       points.push(band(h, intercept + slope * x0, t80 * se, t95 * se))
     }
@@ -143,9 +149,10 @@ export function forecast(values: readonly (number | null)[], opts: ForecastOptio
   }
   const s = rms(errors)
   for (let h = 1; h <= horizon; h++) {
-    const k = Math.floor((h - 1) / m)
+    const ahead = skip + h - 1
+    const k = Math.floor(ahead / m)
     // The same period a season back; further back if that one is empty.
-    let i = len - m + ((h - 1) % m)
+    let i = len - m + (ahead % m)
     let value = at(i)
     while (i >= 0 && value === null) {
       i -= m

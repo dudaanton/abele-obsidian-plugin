@@ -283,13 +283,14 @@ export async function analyseGroup(
             'Some periods are empty; the forecast works around them, each value kept in its own period. Fill them (fill: "zero" or "previous") if empty means zero or unchanged.'
           )
         const horizon = a.horizon ?? 3
-        const from = (part: PeriodValue[], ahead: number) =>
+        const from = (part: PeriodValue[], skip = 0) =>
           forecast(
             part.map((x) => x.value),
             {
               method:
                 a.method ?? (part.length >= 2 * SEASON[p] && SEASON[p] > 1 ? 'seasonal' : 'linear'),
-              horizon: ahead,
+              horizon,
+              skip,
               window: a.window,
               season: a.season ?? SEASON[p],
             }
@@ -298,19 +299,14 @@ export async function analyseGroup(
         if (open && closed) {
           try {
             // Counted from the last whole period, answered for the same ones that were asked for.
-            const ahead = from(closed, horizon + open)
-            f = {
-              ...ahead,
-              horizon: ahead.horizon - open,
-              points: ahead.points.slice(open).map((pt) => ({ ...pt, step: pt.step - open })),
-            }
+            f = from(closed, open)
             leftOut('forecast')
           } catch {
             // Too little is left without it: as before, rather than no forecast at all.
-            f = from(s, horizon)
+            f = from(s)
             tooFew('forecast')
           }
-        } else f = from(s, horizon)
+        } else f = from(s)
         let key = s[s.length - 1]?.period
         const labelled = f.points.map((pt) => {
           key = key ? nextPeriod(key, p) : String(pt.step)

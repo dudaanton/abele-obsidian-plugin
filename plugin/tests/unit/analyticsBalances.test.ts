@@ -248,4 +248,38 @@ describe('the period that is not over yet', () => {
     expect(a.trend).toMatchObject({ last: { value: 10 } })
     expect(a.warnings).toBeUndefined()
   })
+
+  // A hundred a day for ten days, a little so far today.
+  const days = amounts([
+    ...Array.from({ length: 10 }, (_, i): [string, number] => [
+      `2025-07-${String(i + 1).padStart(2, '0')}`,
+      100,
+    ]),
+    ['2025-07-11', 10],
+  ])
+  const ahead = (horizon?: number, method: 'linear' | 'moving-average' = 'linear') =>
+    ask(
+      days,
+      { period: 'day', to: '2025-12-31', analyses: [{ type: 'forecast', method, horizon }] },
+      '2025-07-11'
+    )
+
+  it('answers as many days as were asked for, however far ahead the range ends', async () => {
+    for (const method of ['linear', 'moving-average'] as const) {
+      const f = (await ahead(undefined, method)).forecast as Points & { horizon: number }
+      expect(f.horizon).toBe(3)
+      expect(f.points.map((p) => [p.period, p.step, p.value])).toEqual([
+        ['2026-01-01', 1, 100],
+        ['2026-01-02', 2, 100],
+        ['2026-01-03', 3, 100],
+      ])
+    }
+  })
+
+  it('answers no more than the most a forecast gives, and no fewer', async () => {
+    const f = (await ahead(500)).forecast as Points & { horizon: number }
+    expect(f.horizon).toBe(120)
+    expect(f.points).toHaveLength(120)
+    expect(f.points[119]).toMatchObject({ period: '2026-04-30', step: 120 })
+  })
 })
