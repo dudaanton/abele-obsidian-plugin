@@ -861,6 +861,7 @@ export class Paginator extends HTMLElement {
             if (dir) return this.#goTo({
                 index: this.#adjacentIndex(dir),
                 anchor: dir < 0 ? () => 1 : () => 0,
+                dir,
             })
         })
     }
@@ -1103,7 +1104,8 @@ export class Paginator extends HTMLElement {
     #canGoToIndex(index) {
         return index >= 0 && index <= this.sections.length - 1
     }
-    async #goTo({ index, anchor, select}) {
+    // `dir` is given for a page turn, the way it goes.
+    async #goTo({ index, anchor, select, dir }) {
         if (index === this.#index) await this.#display({ index, anchor, select })
         else {
             const oldIndex = this.#index
@@ -1123,6 +1125,10 @@ export class Paginator extends HTMLElement {
                     failure = e
                 })
             if (loaded) return this.#display(loaded)
+            // A page turn goes on to the next chapter that opens, or none after this one could be
+            // reached by turning.
+            const next = dir ? this.#adjacentIndex(dir, index) : null
+            if (next != null) return this.#goTo({ index: next, anchor, select, dir })
             if (!this.#view) throw failure
             // The turn had already gone past the chapter's text.
             if (!this.scrolled) await this.#scrollToPage(
@@ -1169,8 +1175,8 @@ export class Paginator extends HTMLElement {
     get atEnd() {
         return this.#adjacentIndex(1) == null && this.page >= this.pages - 2
     }
-    #adjacentIndex(dir) {
-        for (let index = this.#index + dir; this.#canGoToIndex(index); index += dir)
+    #adjacentIndex(dir, from = this.#index) {
+        for (let index = from + dir; this.#canGoToIndex(index); index += dir)
             if (this.sections[index]?.linear !== 'no') return index
     }
     async #turnPage(dir, distance) {
@@ -1190,6 +1196,7 @@ export class Paginator extends HTMLElement {
             if (shouldGo) await this.#goTo({
                 index: this.#adjacentIndex(dir),
                 anchor: prev ? () => 1 : () => 0,
+                dir,
             })
             if (shouldGo || !this.hasAttribute('animated')) {
                 this.#settling = wait(100)
