@@ -1,0 +1,217 @@
+/**
+ * Approving a listener in a chat: the card is asked for only when Allow can start the script,
+ * and what it allowed keeps working after a restart. The chats, their files and the background
+ * inbox are real; the scripts folder and the model are stood in for.
+ */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { IDBFactory } from 'fake-indexeddb'
+import type { TFile } from 'obsidian'
+import { ChatSession } from '@/ai/ChatSession'
+import { ChatService } from '@/ai/ChatService'
+import { ChatStorage } from '@/ai/ChatStorage'
+import { serializeChat } from '@/ai/ChatLog'
+import { AgentLoop } from '@/ai/client/AgentLoop'
+import type { Message, ToolCallContent } from '@/ai/client'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { DEFAULT_AI_SETTINGS, type AiProvider, type ToolMode } from '@/ai/types'
+import type { ToolContext } from '@/ai/toolContext'
+import { createBackgroundTaskTool } from '@/ai/tools/BackgroundTaskTools'
+import {
+  hasRunningListener,
+  startVaultBackgroundCommands,
+  vaultBackgroundCommands,
+} from '@/automations/VaultBackgroundCommands'
+import { ScriptService, type ExecuteOptions } from '@/scripting/ScriptService'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { useVault } from '../helpers/testEnv'
+import type { FakeApp } from '../helpers/fakeVault'
+
+const SCRIPT = 'Scripts/sample-inbox.js'
+const TOOL = 'script_sample-inbox'
+const provider: AiProvider = {
+  id: 'p1',
+  name: 'Provider',
+  baseUrl: 'http://localhost/v1',
+  apiKeyId: 'k',
+  models: [{ id: 'big', name: 'Big', contextWindow: 100, maxTokens: 10, supportsReasoning: false }],
+}
+
+let app: FakeApp
+let stop: () => void
+const start = () => (stop = startVaultBackgroundCommands(app as never))
+const execute = vi.fn()
+
+async function openChat(name: string, modes: Record<string, ToolMode>): Promise<ChatSession> {
+  const path = `AI/Chats/${name}.abchat`
+  await app.vault.create(
+    path,
+    serializeChat({
+      metadata: { type: 'abele-chat', created: '2026-01-01', title: name },
+      messages: [{ id: 'm1', role: 'user', content: 'hi', timestamp: 1 }],
+      internalMessages: [],
+    })
+  )
+  ChatStorage.getInstance().addHistoryEntry({ path, title: name, created: '2026-01-01' })
+  const session = new ChatSession(ChatService.getInstance())
+  await session.load(app.vault.getAbstractFileByPath(path) as TFile)
+  ChatService.getInstance().adoptSession(session)
+  session.toolModes.value = modes
+  return session
+}
+
+const run = (session: ChatSession | undefined, input: Record<string, unknown>) =>
+  createBackgroundTaskTool().execute('call', input, undefined, {
+    session,
+    app,
+    interactive: true,
+    approved: true,
+    listenerRevision: 'approved',
+  } as unknown as ToolContext)
+
+beforeEach(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  app = useVault([{ path: SCRIPT, content: '// @name Sample inbox' }])
+  Object.assign(app.workspace ?? ((app as unknown as { workspace: object }).workspace = {}), {
+    containerEl: document.body,
+    getActiveFile: () => null,
+    getLastOpenFiles: () => [],
+  })
+  AgentRegistry.destroy()
+  ChatStorage.destroy()
+  ChatService.getInstance().destroy()
+  AbeleConfig.getInstance().ai = {
+    ...DEFAULT_AI_SETTINGS,
+    enabled: true,
+    providers: [provider],
+    agents: [],
+    defaultAgentId: '',
+    chatHistory: [],
+    chatFolder: 'AI/Chats/{{name}}',
+    scriptsFolder: 'Scripts',
+  }
+  AbeleConfig.getInstance().saveSettings = vi.fn(async () => {})
+  const agents = AgentRegistry.getInstance()
+  agents.setDefault(agents.create({ name: 'Sample', providerId: 'p1', modelId: 'big' }).id)
+  vi.spyOn(ChatService.getInstance(), 'saveTabs').mockImplementation(() => {})
+  execute.mockReset()
+  const script = {
+    path: SCRIPT,
+    hash: 'approved',
+    source: 'sample',
+    meta: { name: 'Sample inbox' },
+  }
+  vi.spyOn(ScriptService, 'getInstance').mockReturnValue({
+    get: (path: string) => (path === SCRIPT ? script : undefined),
+    getAll: () => [script],
+    getEnabledToolScripts: () => [script],
+    refreshForReview: async () => {},
+    execute,
+  } as unknown as ScriptService)
+  start()
+})
+
+afterEach(() => {
+  stop()
+  ChatService.getInstance().destroy()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('starts an approved script that was never switched, resumes it after a reload and stops it when switched off', async () => {
+  let sent = 0
+  execute.mockImplementation(async (_path: string, _params: unknown, opts: ExecuteOptions) => {
+    if (opts.background!.listener!.op === 'ack') return 'true'
+    sent++
+    return JSON.stringify({
+      cursor: String(sent),
+      items: [{ id: `i${sent}`, data: 'x' }],
+      more: false,
+    })
+  })
+  const wake = vi.spyOn(ChatSession.prototype, 'wakeForBackgroundTasks').mockResolvedValue(true)
+  const session = await openChat('Inbox', { fetch: 'auto', create_script: 'off' })
+  expect(session.toolModes.value[TOOL]).toBeUndefined()
+  await run(session, { action: 'start_listener', script: SCRIPT })
+  const chat = session.delegationParentId!
+  expect(hasRunningListener(chat)).toBe(true)
+  await vi.waitFor(() => expect(wake).toHaveBeenCalled(), { timeout: 5000 })
+
+  stop()
+  expect(hasRunningListener(chat)).toBe(false)
+  const before = sent
+  wake.mockClear()
+  start()
+  await vi.waitFor(() => expect(sent).toBeGreaterThan(before), { timeout: 5000 })
+  await vi.waitFor(() => expect(wake).toHaveBeenCalled(), { timeout: 5000 })
+  expect(hasRunningListener(chat)).toBe(true)
+
+  const current = ChatService.getInstance()
+    .getAllSessions()
+    .find((s) => s.delegationParentId === chat)!
+  current.toolModes.value = { ...current.toolModes.value, [TOOL]: 'off' }
+  await vi.waitFor(() => expect(hasRunningListener(chat)).toBe(false), { timeout: 5000 })
+  await current.saveForRelease()
+  const last = sent
+  stop()
+  start()
+  // The restart looks at the switch again and gives up on its own.
+  await vi.waitFor(
+    async () =>
+      expect((await vaultBackgroundCommands().commands())[0].listener?.autoStart).toBe(false),
+    { timeout: 5000 }
+  )
+  expect(hasRunningListener(chat)).toBe(false)
+  expect(sent).toBe(last)
+}, 20000)
+
+it.each(['first', 'behind another call'])(
+  'refuses a switched-off script without a card when the call is %s',
+  async (place) => {
+    const session = await openChat('Refused', { create_script: 'ask', [TOOL]: 'off' })
+    const internals = session as unknown as { summarizer: Record<string, () => Promise<void>> }
+    for (const name of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
+      vi.spyOn(internals.summarizer, name).mockResolvedValue(undefined)
+    const call: ToolCallContent = {
+      type: 'toolCall',
+      id: 'sample',
+      name: 'manage_background_tasks',
+      arguments: { action: 'start_listener', script: SCRIPT },
+    }
+    let reason: string | undefined
+    let turn = 0
+    vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+      const messages = [...opts.messages]
+      if (!turn++) {
+        // The loop hands over the rest of a paused turn without asking about each call.
+        if (place !== 'first') return { messages, pausedAt: [call] }
+        const verdict = await opts.beforeToolCall?.(call.name, call.id, call.arguments)
+        if (verdict?.pause) return { messages, pausedAt: [call] }
+        reason = verdict?.reason
+      } else {
+        reason = messages
+          .flatMap((m) => (m.role === 'toolResult' ? m.content : []))
+          .map((part) => (part as { text?: string }).text)
+          .join('')
+      }
+      return {
+        messages: [
+          ...messages,
+          {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'done' }],
+            stopReason: 'stop',
+            timestamp: 2,
+          } as unknown as Message,
+        ],
+      }
+    })
+    await session.sendMessage('Start it')
+    expect(session.pendingToolCalls.value).toEqual([])
+    expect(session.listenerReview.value).toBeFalsy()
+    for (const word of ['Sample inbox', SCRIPT, 'Tools', 'Scripts']) expect(reason).toContain(word)
+    // The same words when it was switched off while the card was already open.
+    await expect(run(session, { action: 'start_listener', script: SCRIPT })).rejects.toThrow(reason)
+    expect(execute).not.toHaveBeenCalled()
+    await session.saveForRelease()
+  }
+)

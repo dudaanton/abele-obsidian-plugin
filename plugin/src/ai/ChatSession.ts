@@ -1,6 +1,7 @@
 import { confirmWholeChat, needsDesktop } from './phoneChatPages'
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
+import { listenerRefusal } from '@/automations/listenerPermission'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import {
@@ -2973,6 +2974,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           if (this.kind === 'run') {
             return { block: true, reason: this.refusalReason(toolName, args) }
           }
+          const switchedOff = listenerRefusal(this, toolName, args)
+          if (switchedOff) return { block: true, reason: switchedOff }
           const decided = await this.policyFor(_id, toolName, args, permissionKey, destinationKey)
           // Stopped while the script decided: ask, which a stopped turn never gets to.
           if (!this.turnPolicy.active) return { pause: true }
@@ -3105,10 +3108,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           continue
         }
 
-        const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
-        if (identityRefusal) {
+        const refusal =
+          pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers) ||
+          (!head && listenerRefusal(this, tc.name, tc.arguments))
+        if (refusal) {
           this.ensurePendingToolCallMessage(tc)
-          this.recordRefusal(tc, identityRefusal)
+          this.recordRefusal(tc, refusal)
           head = undefined
           continue
         }

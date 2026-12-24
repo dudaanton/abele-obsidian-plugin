@@ -147,7 +147,10 @@ return op==='ack'?true:reply.data`
       for(const name of ['generateTitle','generateSummary','generateRecap','autoCompactIfNeeded'])session.summarizer[name]=async()=>{}
       session.permissionMode.value='confirm-all'
       session.inheritToolSections(['web','delegation','scripts'])
-      session.toolModes.value={...session.toolModes.value,manage_background_tasks:'ask','script_sample-inbox':'auto',fetch:'auto'}
+      const modes={...session.toolModes.value,manage_background_tasks:'ask','script_sample-inbox':'auto',fetch:'auto'}
+      // The first chat never switched the script either way: Allow on the card is enough.
+      if(k===keys[0]){delete modes['script_sample-inbox'];modes.create_script='off'}
+      session.toolModes.value=modes
       await session.addUserNote('Sample inbox '+k)
       await session.saveForRelease()
       backup.paths.push(session.currentChatFile.value.path);save()

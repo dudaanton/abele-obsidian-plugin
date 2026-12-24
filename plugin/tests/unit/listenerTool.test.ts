@@ -20,6 +20,7 @@ it('starts only for the approving chat and keeps two copies of one script indepe
   } as unknown as App
   const stop = startVaultBackgroundCommands(app, () => false)
   const service = {
+    get: () => undefined,
     getEnabledToolScripts: () => [
       { path: 'sample.js', hash: 'approved', source: 'sample', meta: { name: 'Sample' } },
     ],
@@ -50,6 +51,7 @@ it('starts only for the approving chat and keeps two copies of one script indepe
         branchSelectionVersion: 0,
         currentChatFile: { value: { path: chat } },
         getToolMode: () => 'ask',
+        toolModes: { value: {} },
         ownsBackgroundBranch: () => true,
         ensureDelegationParentId: async () => chat,
         saveForRelease: async () => {},

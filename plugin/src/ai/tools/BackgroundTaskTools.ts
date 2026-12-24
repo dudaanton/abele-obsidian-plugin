@@ -5,11 +5,15 @@ import type { AgentTool } from '../client'
 import { requireNodeActionPermission } from '../nodeActionPermissions'
 import { Platform } from 'obsidian'
 import { ScriptService } from '@/scripting/ScriptService'
-import { scriptSlug } from '@/scripting/scriptSlug'
 import { noteLocalScriptWrite } from '@/scripting/ScriptTrust'
 import { agentScriptWaiting } from '@/scripting/trust/agentScriptWrites'
 import { appOf } from '../toolContext'
 import { launchListener, vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
+import {
+  listenerRefusal,
+  listenerSwitchedOff,
+  listenerTool,
+} from '@/automations/listenerPermission'
 import { backgroundPolicy } from './backgroundPolicy'
 import { requireDelegationScope } from './node/delegationScope'
 
@@ -72,12 +76,9 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         const { path, hash: revision, source } = selected
         if (context.listenerRevision !== revision)
           throw new Error('Listener script changed. Request approval again.')
-        const scriptTool = 'script_' + scriptSlug(selected.meta.name)
-        const allowed = () =>
-          session.getToolMode(scriptTool) !== 'off' ||
-          (session.toolModes.value[scriptTool] === undefined &&
-            session.getToolMode('create_script') !== 'off')
-        if (!allowed()) throw new Error('Listener script is disabled')
+        const refused = listenerRefusal(session, 'manage_background_tasks', { action, script })
+        if (refused) throw new Error(refused)
+        const scriptTool = listenerTool(selected.meta.name)
         const app = appOf(context)
         const registry = vaultBackgroundCommands()
         const anchor = session.branchLeafId
@@ -91,7 +92,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           session.branchSelectionVersion === branch &&
           !!anchor &&
           session.ownsBackgroundBranch(anchor) &&
-          allowed()
+          !listenerSwitchedOff(session, scriptTool)
         signal?.throwIfAborted()
         if (!anchor || !chatPath || !current()) throw new Error('Listener chat changed')
         let replay = false

@@ -1,6 +1,7 @@
 import type { ChatSession } from '@/ai/ChatSession'
 import { ScriptService } from '@/scripting/ScriptService'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { listenerSwitchedOff } from './listenerPermission'
 import { runListener, type ListenerCall } from './runListener'
 import { pageOpenChat } from '@/ai/chatReadPolicy'
 import { deferRecovery } from '@/ai/chatCopy'
@@ -103,9 +104,7 @@ export async function restartListener(id: string, interactive = true) {
       session.delegationParentId === task.chat &&
       branch === session.branchSelectionVersion &&
       session.ownsBackgroundBranch(source.branchAnchor) &&
-      (session.getToolMode(tool) !== 'off' ||
-        (session.toolModes.value[tool] === undefined &&
-          session.getToolMode('create_script') !== 'off'))
+      !listenerSwitchedOff(session, tool)
     if (!current()) {
       await tasks.setListener(id, { state: 'listener_branch', paused: true, autoStart: false })
       return
