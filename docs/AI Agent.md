@@ -593,12 +593,13 @@ expects. You can also enter a language code such as `en`, or leave the language 
 automatic detection.
 
 If the server needs a key, type it in **API key** in the same section and press Enter or the
-check mark, as for a model provider. The key is kept in the keychain, and typing it there allows
-it for that server's address. A new key typed in the same field replaces it; the trash icon
-forgets it. Leave the field blank for a server without authentication. If the address later
-changes by sync, import or an agent, the key is held until you type it again here or confirm the
-new address in **Review key destinations**. A home-network `http://` address also has to be
-allowed there before a key is sent to it. A saved key chosen in an earlier version keeps working;
+check mark, as for a model provider. The key is kept in the keychain and goes to the address set
+here, on every device these settings reach. A new key typed in the same field replaces it; the trash icon
+forgets it. Leave the field blank for a server without authentication. If an agent or
+an imported settings file changes the address, the key waits: the message has a button that allows
+exactly that address, and the recording is kept meanwhile. Model and image providers, calendars,
+Firefly and MCP servers follow the same rule. A home-network `http://` address also has to be
+allowed in **Review key destinations** before a key is sent to it. A saved key chosen in an earlier version keeps working;
 replacing or forgetting it here leaves it among the saved keys.
 
 Abele sends mono 16 kHz, 16-bit WAV, about 1.92 MB per minute, in a multipart upload.

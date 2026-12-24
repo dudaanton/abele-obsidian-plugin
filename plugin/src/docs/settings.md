@@ -1,10 +1,20 @@
 # Settings
 
-Service keys are bound to configured origins. An origin introduced by sync, import or
-`write_settings` is held until the person runs **Review key destinations** on this device.
-Saving an unrelated setting does not approve it. Editing the actual destination in its local
-settings screen does. Initial upgrade records existing destinations once; later approvals are
-device-local and never travel with settings. GitHub's connection transport is separate.
+The plugin's own services — model and image providers, voice input, web search, calendars,
+Firefly and MCP servers — send their key to the address in their settings, on every device and
+without a question. It makes no difference whether that address was typed here or came by sync.
+
+An address that an agent put there with `write_settings`, or that an imported settings file gave
+to a key already in use, is different: the key waits until the person allows that address. The
+wait is noted in the service's own `unconfirmedAddresses` (`fireflyUnconfirmedAddresses` for
+Firefly) and travels with the settings, so no other device sends the key either. A plugin version
+that does not know this note ignores it. An agent cannot remove the note. The person allows the
+address with the button where the message appears — the chat error, the voice card, the service's
+settings — or in **Review key destinations**, by typing the key again beside it, or by choosing
+another address on the settings screen. An address refused on this device stays refused.
+
+None of this lets a request of an agent or a script carry a service's key: such a request asks
+as before, on each device. GitHub's connection transport is separate.
 
 Named saved keys have an `allowedOrigins` list. It travels with their settings, but approvals
 do not: each device confirms newly arrived origins. The request confirmation can add an address;
@@ -455,6 +465,5 @@ In Models → Voice input, choose **Speech-to-text server** to send dictation to
 speech server. Enter its HTTPS base URL with the API prefix the server uses, such as `/v1`, or
 the full `/audio/transcriptions` URL. Enter the server's model name and optionally a language
 code. If the server requires a key, the person types it in **API key** in the same section, as for
-a model provider; that allows the key for that address. Blank means no key is sent. An address
-changed by sync, import or `write_settings` holds the key until the person types it again there
-or confirms the address in **Review key destinations**.
+a model provider. Blank means no key is sent. The key goes to the address in these settings on
+every device; an address an agent or an imported file put there waits for the person first.

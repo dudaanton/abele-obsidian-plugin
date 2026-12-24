@@ -1369,9 +1369,18 @@ hints as agent edits. Resizing changes the standard node geometry, not linked fi
 ## Device-local key destinations
 
 Obsidian's vault-scoped local storage holds `abele-key-destinations-v1`: key identifiers and
-approved HTTP(S) origins, never key values. It is not exported or synced. Existing service
-origins are recorded once on upgrade; a changed origin arriving elsewhere needs confirmation
-on this device. Deleting or changing ordinary notes does not approve a destination.
+approved HTTP(S) origins, never key values. It is not exported or synced. It decides about named
+saved keys and about requests an agent or a script makes with any key. Deleting or changing
+ordinary notes does not approve a destination. `abele-key-refused-v1` is a list of
+`{ keyId, origin }` pairs a person took the permission away from on this device.
+
+The plugin's own services do not need an entry there: their key goes to the address in the
+settings. A pair that waits for the person is stored with the service, in the plugin's settings:
+`unconfirmedAddresses`, a list of `{ keyId, origin }`, on an entry of `ai.providers`,
+`ai.imageProviders` or `ai.mcpServers`, on `ai.voice` and on a calendar feed, and
+`fireflyUnconfirmedAddresses` at the top level. It is there only while something waits, holds no
+secrets, and travels by sync and in a transfer. An older plugin version ignores it, sends the key,
+and may drop the note when it saves the settings.
 Named keys in `ai.secrets` store `allowedOrigins`, a list of recipient HTTP(S) origins beside
 the keychain identifier, not the secret value. This list travels in the stored-keys transfer
 section; local destination and HTTP approvals do not.

@@ -1288,7 +1288,8 @@ script nobody is answering, which is what dismissing its dialog would have done.
 The plugin's own settings, read and changed one key at a time. `read_settings` with no
 arguments lists them all; with a `path` it returns one. `write_settings` changes exactly one,
 and the setting has to exist already and keep its type. Keys, keychain ids and the chat index
-are neither readable nor writable.
+are neither readable nor writable. After a change of the address a service sends its key to, the
+key waits until the person allows that address; the answer says so, and nothing here can allow it.
 
 A list setting — agents, header buttons, automations, providers, journals — is changed one item
 at a time, not rewritten. An item is named in the path by its place, its id or its name:
