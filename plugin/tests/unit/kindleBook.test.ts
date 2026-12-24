@@ -77,6 +77,50 @@ describe('a Kindle book', () => {
     expect(book.sections[0].linear).toBe('no')
     expect(await textOf(book, 1)).toContain('After the empty one.')
   })
+
+  it('reads its parts right when several are asked for at once', async () => {
+    const parts = Array.from({ length: 6 }, (_, i) => ({
+      skeleton: page(),
+      fragment: `<p>${`part ${i} `.repeat(20)}</p>`,
+    }))
+    const data = new Blob([buildKf8({ parts, recordSize: 128 }) as BlobPart])
+    // A disk that answers a later request before an earlier one.
+    let asked = 0
+    const slow = {
+      size: data.size,
+      slice: (from?: number, to?: number) => ({
+        arrayBuffer: async () => {
+          for (let turns = asked++ % 2 ? 0 : 12; turns; turns--) await Promise.resolve()
+          return data.slice(from, to).arrayBuffer()
+        },
+      }),
+    }
+    const book = await new MOBI({ unzlib: (bytes) => bytes }).open(slow as unknown as Blob)
+    const read = await Promise.all(parts.map((_, i) => textOf(book, i)))
+    expect(read).toEqual(parts.map((_, i) => `part ${i} `.repeat(20)))
+  })
+
+  it('goes on reading rightly after its file could not be read once', async () => {
+    const fragment = `<p>${'steady words '.repeat(40)}</p>`
+    const data = new Blob([
+      buildKf8({ parts: [{ skeleton: page(), fragment }], recordSize: 128 }) as BlobPart,
+    ])
+    let fail = false
+    const flaky = {
+      size: data.size,
+      slice: (from?: number, to?: number) => ({
+        arrayBuffer: async () => {
+          if (fail) throw new Error('not readable now')
+          return data.slice(from, to).arrayBuffer()
+        },
+      }),
+    }
+    const book = await new MOBI({ unzlib: (bytes) => bytes }).open(flaky as unknown as Blob)
+    fail = true
+    await expect(textOf(book, 0)).rejects.toThrow('not readable now')
+    fail = false
+    expect(await textOf(book, 0)).toBe('steady words '.repeat(40))
+  })
 })
 
 it('a section without a page is left as it is by the cleaning', () => {

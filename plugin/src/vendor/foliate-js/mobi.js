@@ -958,6 +958,7 @@ class KF8 {
     #lastLoadedTail = -1
     #type = MIME.XHTML
     #inlineMap = new Map()
+    #reading = Promise.resolve() // ABELE PATCH: see loadRaw
     constructor(mobi) {
         this.mobi = mobi
     }
@@ -1121,7 +1122,14 @@ class KF8 {
     // NOTE: there doesn't seem to be a way to access text randomly?
     // how to know the decompressed size of the records without decompressing?
     // 4096 is just the maximum size
-    async loadRaw(start, end) {
+    // ABELE PATCH: one read at a time. Reads share what is unpacked so far, so two at once put
+    // records in the order they arrived; and a record counts as read only once it is.
+    loadRaw(start, end) {
+        const read = this.#reading.then(() => this.#readRaw(start, end))
+        this.#reading = read.catch(() => {})
+        return read
+    }
+    async #readRaw(start, end) {
         // here we load either from the front or back until we have reached the
         // required offsets; at worst you'd have to load half the book at once
         const distanceHead = end - this.#rawHead.length
@@ -1130,8 +1138,9 @@ class KF8 {
         // load from the start
         if (distanceHead < 0 || distanceHead < distanceEnd) {
             while (this.#rawHead.length < end) {
-                const index = ++this.#lastLoadedHead
+                const index = this.#lastLoadedHead + 1
                 const data = await this.mobi.loadText(index)
+                this.#lastLoadedHead = index
                 this.#rawHead = concatTypedArray(this.#rawHead, data)
             }
             return this.#rawHead.slice(start, end)
@@ -1139,8 +1148,9 @@ class KF8 {
         // load from the end
         while (this.#fullRawLength - this.#rawTail.length > start) {
             const index = this.mobi.headers.palmdoc.numTextRecords - 1
-                - (++this.#lastLoadedTail)
+                - (this.#lastLoadedTail + 1)
             const data = await this.mobi.loadText(index)
+            this.#lastLoadedTail++
             this.#rawTail = concatTypedArray(data, this.#rawTail)
         }
         const rawTailStart = this.#fullRawLength - this.#rawTail.length
