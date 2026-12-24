@@ -15,6 +15,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { boundRunToParent } from '@/ai/DelegateRun'
 import { parseChatMetadata, serializeChat } from '@/ai/ChatLog'
 import { followSavedScopeRename, followScopeRename } from '@/ai/scopeRenames'
+import { registerAiFeatures } from '@/startup/registerAiFeatures'
 import { DEFAULT_AI_SETTINGS, type ChatMessage, type ChatMetadata } from '@/ai/types'
 import type { AgentTool } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
@@ -24,6 +25,7 @@ import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 vi.mock('@/editor/CommentPlugin', () => ({
   dispatchCommentsChanged: vi.fn(),
   setCommentInfoSource: vi.fn(),
+  setCommentClickHandler: vi.fn(),
 }))
 
 const A = 'Notes/A.md'
@@ -138,29 +140,29 @@ describe('an open chat', () => {
   })
 })
 
-describe('a saved chat', () => {
-  async function seed(name: string, metadata: Partial<ChatMetadata>): Promise<TFile> {
-    const path = `AI/Chats/${name}.abchat`
-    const messages: ChatMessage[] = [{ id: 'm1', role: 'user', content: 'hello', timestamp: 1 }]
-    await app.vault.create(
-      path,
-      serializeChat({
-        metadata: {
-          type: 'abele-chat',
-          providerId: 'p',
-          modelId: 'm',
-          created: '2030-01-01',
-          title: name,
-          ...metadata,
-        },
-        messages,
-        internalMessages: [],
-      })
-    )
-    return app.vault.getAbstractFileByPath(path) as TFile
-  }
-  const metadataOf = async (file: TFile) => parseChatMetadata(await app.vault.read(file))
+async function seed(name: string, metadata: Partial<ChatMetadata>): Promise<TFile> {
+  const path = `AI/Chats/${name}.abchat`
+  const messages: ChatMessage[] = [{ id: 'm1', role: 'user', content: 'hello', timestamp: 1 }]
+  await app.vault.create(
+    path,
+    serializeChat({
+      metadata: {
+        type: 'abele-chat',
+        providerId: 'p',
+        modelId: 'm',
+        created: '2030-01-01',
+        title: name,
+        ...metadata,
+      },
+      messages,
+      internalMessages: [],
+    })
+  )
+  return app.vault.getAbstractFileByPath(path) as TFile
+}
+const metadataOf = async (file: TFile) => parseChatMetadata(await app.vault.read(file))
 
+describe('a saved chat', () => {
   it('follows without having written to the note, and is otherwise left as it was', async () => {
     const scope = [{ type: 'file' as const, path: A }]
     const file = await seed('Reads', { overrides: { scope, permissionMode: 'allow-edit' } })
@@ -201,6 +203,45 @@ describe('a saved chat', () => {
       followSavedScopeRename(A, B),
     ])
     expect((await metadataOf(file))?.overrides?.scope).toEqual([{ type: 'file', path: B }])
+  })
+})
+
+describe('the plugin’s rename listener', () => {
+  it.each([
+    ['a note', A, B, A, B],
+    [
+      'an attachment',
+      'Notes/sample.png',
+      'Notes/renamed.png',
+      'Notes/sample.png',
+      'Notes/renamed.png',
+    ],
+    ['a folder', 'Notes', 'Archive', A, 'Archive/A.md'],
+  ])('brings open and saved chats along with %s', async (_what, from, to, held, ends) => {
+    await app.vault.createBinary('Notes/sample.png', new Uint8Array([1]).buffer)
+    const file = await seed('Reads', { overrides: { scope: [{ type: 'file', path: held }] } })
+    const session = newSession()
+    session.scopeResolver.addFile(held)
+    Object.assign(app.workspace, { on: () => ({}), onLayoutReady: () => {} })
+    const plugin = {
+      app,
+      addCommand: vi.fn(),
+      addRibbonIcon: () => document.createElement('div'),
+      register: vi.fn(),
+      registerEvent: vi.fn(),
+    }
+    registerAiFeatures(plugin as never, () => {})
+
+    const renamed = app.vault.getAbstractFileByPath(from)!
+    await app.vault.rename(renamed, to)
+    app.emit('vault', 'rename', renamed, from)
+
+    // At once for the open chat: the agent's next call may already be waiting.
+    expect(session.overrides.value.scope).toEqual([{ type: 'file', path: ends }])
+    await vi.waitFor(async () =>
+      expect((await metadataOf(file))?.overrides?.scope).toEqual([{ type: 'file', path: ends }])
+    )
+    for (const [watcher] of plugin.register.mock.calls) (watcher as () => void)()
   })
 })
 
