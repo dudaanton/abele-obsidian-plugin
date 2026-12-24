@@ -67,3 +67,42 @@ it('shows Read but no Done and keeps mutations separate from opening', async () 
   expect(view.emitted('open')?.at(-1)).toEqual([row.url, true, 'tab'])
   view.unmount()
 })
+it('keeps the list on screen when a later check fails, but not once access is gone', async () => {
+  useVault([])
+  const row = {
+    id: '7',
+    repo: 'sample/project',
+    title: 'Sample notification',
+    type: 'Issue',
+    unread: true,
+    pinned: false,
+    updatedAt: '',
+    url: 'https://git.example.test/sample/project/issues/7',
+    tab: true,
+  }
+  const assertCurrent = vi.fn()
+  const inbox = {
+    client: { session: { assertCurrent } },
+    load: vi
+      .fn()
+      .mockResolvedValueOnce({ items: [row], cutoff: '', complete: true })
+      .mockRejectedValue(new Error('Could not reach the service')),
+  }
+  const view = mount(NativeNotifications, {
+    props: { inbox: inbox as never, state: { which: 'all', repo: '' } },
+  })
+  await flushPromises()
+  const refresh = async () => {
+    await view.find('[aria-label="Refresh notifications"]').trigger('click')
+    await flushPromises()
+  }
+  await refresh()
+  expect(view.text()).toContain('Sample notification')
+  expect(view.find('[role="alert"]').text()).toBe('Could not reach the service')
+  assertCurrent.mockImplementation(() => {
+    throw new Error('Access changed')
+  })
+  await refresh()
+  expect(view.text()).not.toContain('Sample notification')
+  view.unmount()
+})

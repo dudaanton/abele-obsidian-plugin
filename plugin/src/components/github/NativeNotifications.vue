@@ -123,7 +123,12 @@ async function refresh() {
     if (active && request === serial) snapshot.value = result
   } catch (problem) {
     if (active && request === serial) {
-      snapshot.value = undefined
+      // A failed check says nothing about the rows on screen, unless access itself is gone.
+      try {
+        props.inbox.client.session.assertCurrent()
+      } catch {
+        snapshot.value = undefined
+      }
       error.value = problem instanceof Error ? problem.message : String(problem)
     }
   } finally {
