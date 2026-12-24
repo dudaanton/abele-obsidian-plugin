@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
 import { EXTERNAL_HELD } from '@/sync/notSyncedState'
+import { ExternalPresentation } from '@/sync/external/presentation'
 import { offloadHarness } from '../helpers/offloadHarness'
 
 const path = 'Media/sample.bin',
@@ -214,4 +215,38 @@ it('offloads and downloads many files without re-reading the ones already done',
   // Twice the files cost twice the reads, with a little room for the fixed part.
   for (const [index, value] of many.entries())
     expect(value, String([few, many])).toBeLessThanOrEqual(few[index] * 2.2)
+})
+
+it('leaves the other embeds alone while one file is downloading', async () => {
+  const paths = Array.from({ length: 31 }, (_, index) => `Media/sample-${index}.bin`)
+  const s = await offloadHarness(paths)
+  const [moving, ...still] = paths
+  const embeds = still.map((one) => new ExternalPresentation(s.manager, one, () => true))
+  const own = new ExternalPresentation(s.manager, moving, () => true)
+  try {
+    for (const one of paths) await s.port.evict(one)
+    await Promise.all([own, ...embeds].map((one) => one.refresh()))
+    const disk = vi.spyOn(s.app.vault.adapter, 'readBinary')
+    const redrawn = vi.fn(),
+      followed = vi.fn()
+    for (const one of embeds) one.subscribe(redrawn)
+    own.subscribe(followed)
+    for (let done = 0; done < 100; done++) s.manager.progress(moving, { done, total: 100 })
+    s.manager.progress(moving, { done: 100, total: 100 })
+    expect(own.value).toMatchObject({ state: 'downloading', progress: { done: 100, total: 100 } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(disk).not.toHaveBeenCalled()
+    expect(redrawn).not.toHaveBeenCalled()
+    expect(followed.mock.calls.length).toBeLessThan(10)
+    s.manager.progress(moving)
+    await vi.waitFor(() => expect(own.value.state).toBe('remote'))
+    // The finished download reaches its own embed, and still no other one.
+    await s.port.hydrate(moving)
+    await vi.waitFor(() => expect(own.value).toMatchObject({ hydrated: true }))
+    expect(own.value.progress).toBeUndefined()
+    expect(redrawn).not.toHaveBeenCalled()
+  } finally {
+    for (const one of [own, ...embeds]) one.dispose()
+    s.close()
+  }
 })

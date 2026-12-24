@@ -61,3 +61,13 @@ it('keeps a bounded preview locally by content hash without creating a vault fil
     )
   ).toBeUndefined()
 })
+
+it('reads the stored previews once however often an embed redraws', async () => {
+  const app = buildFakeVault([{ path: 'Media/sample.png', content: 'sample image' }])
+  const sha = await sha256(new TextEncoder().encode('sample image'))
+  const image = 'data:image/jpeg;base64,c2FtcGxl'
+  await saveExternalPreview(app as never, 'Media/sample.png', sha, async () => image)
+  const load = vi.spyOn(app, 'loadLocalStorage')
+  for (let redraw = 0; redraw < 50; redraw++) expect(externalPreview(app as never, sha)).toBe(image)
+  expect(load).toHaveBeenCalledOnce()
+})

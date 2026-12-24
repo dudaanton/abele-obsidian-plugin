@@ -18,6 +18,7 @@ export class ExternalPresentation {
   private request = 0
   private controller: AbortController | null = null
   private known = false
+  private described = false
   constructor(
     private manager: TokenOffloadCoordinator,
     readonly path: string,
@@ -34,7 +35,14 @@ export class ExternalPresentation {
       state: 'remote',
       hydrated: false,
     }
-    this.off = manager.subscribe(() => void this.refresh())
+    this.off = manager.subscribe((change) => {
+      const progress = change === 'progress' ? manager.transfer(path) : undefined
+      // More bytes arrived: nothing about the file itself has to be read again.
+      if (progress && this.described) {
+        this.value = { ...this.value, progress, state: 'downloading' }
+        this.emit()
+      } else void this.refresh()
+    }, path)
   }
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -60,6 +68,7 @@ export class ExternalPresentation {
       }
       const detail = await this.manager.describe(this.path)
       if (this.stopped || request !== this.request) return
+      this.described = !!detail
       const progress = this.manager.transfer(this.path)
       const hydrated = !this.manager.isOffloaded(this.path)
       const file = detail

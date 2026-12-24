@@ -5,6 +5,7 @@ import { projectionMime } from './projection'
 
 const KEY = 'abele-external-previews-v1'
 const MAX_DATA = 56 * 1024
+const MAX_PREVIEWS = 128
 type Preview = { data: string; saved: number }
 function previews(app: App): Record<string, Preview> {
   const value: unknown = app.loadLocalStorage(KEY)
@@ -22,8 +23,19 @@ function previews(app: App): Record<string, Preview> {
     )
   )
 }
+/** Previews are named by content, so one that was read stays right. Reading them parses the
+ * whole store, which every visible embed would otherwise repeat on each redraw. */
+const shown = new WeakMap<App, Map<string, string>>()
 export function externalPreview(app: App, key: string): string | undefined {
-  return previews(app)[key]?.data
+  const known = shown.get(app) ?? new Map<string, string>()
+  shown.set(app, known)
+  const hit = known.get(key)
+  if (hit !== undefined) return hit
+  const data = previews(app)[key]?.data
+  if (data === undefined) return undefined
+  if (known.size >= MAX_PREVIEWS) known.delete(known.keys().next().value)
+  known.set(key, data)
+  return data
 }
 
 /** Only local app storage: a preview is neither a vault attachment nor sync input. */
@@ -40,7 +52,7 @@ export async function saveExternalPreview(
     if (!stat || stat.size > 50 * 1024 * 1024) return
     const bytes = new Uint8Array(await vaultDisk(app.vault).readBinary(path))
     if ((await sha256(bytes)) !== sha) return
-    if (externalPreview(app, sha)) return sha
+    if (previews(app)[sha]) return sha
     const data = await render(new Blob([bytes], { type: projectionMime(path) }))
     if (!data || data.length > MAX_DATA || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data))
       return
@@ -48,9 +60,9 @@ export async function saveExternalPreview(
     cache[sha] = { data, saved: Date.now() }
     const entries = Object.entries(cache)
       .sort(([, a], [, b]) => b.saved - a.saved)
-      .slice(0, 128)
+      .slice(0, MAX_PREVIEWS)
     app.saveLocalStorage(KEY, Object.fromEntries(entries))
-    return externalPreview(app, sha) === data ? sha : undefined
+    return previews(app)[sha]?.data === data ? sha : undefined
   } catch (error) {
     console.debug('[abele-sync] optional image preview unavailable', error)
     return undefined

@@ -15,6 +15,11 @@ import type { Projection } from './external/projection'
 export type ExternalDescription = Projection & { changed: boolean; available: boolean }
 export type TransferProgress = { done: number; total: number }
 
+/** A transfer moved on, or anything else about a file changed. */
+export type OffloadChange = 'progress' | 'changed'
+/** A reader follows a transfer well enough at this pace; every chunk would be a redraw. */
+const PROGRESS_INTERVAL_MS = 250
+
 type Provider = {
   ledger: StateStore
   assertOwned(): void
@@ -32,12 +37,17 @@ export class TokenOffloadCoordinator {
   private absent = new Map<string, { files: FileInfo[]; artifacts: string[] }>()
   private hydration = new Map<string, (path: string, signal?: AbortSignal) => Promise<void>>()
   private inflight = new Map<string, Promise<void>>()
-  private listeners = new Set<() => void>()
+  private listeners = new Set<(change: OffloadChange) => void>()
+  private pathListeners = new Map<string, Set<(change: OffloadChange) => void>>()
   private transfers = new Map<string, TransferProgress>()
+  private announced = new Map<string, number>()
   private cancellations = new Map<string, () => void>()
   private descriptions = new Map<string, ExternalDescription>()
   rememberDescription(description: ExternalDescription): void {
-    this.descriptions.set(caseKey(description.path), { ...description })
+    const key = caseKey(description.path)
+    const same = JSON.stringify(this.descriptions.get(key)) === JSON.stringify(description)
+    this.descriptions.set(key, { ...description })
+    if (!same) this.changed([description.path])
   }
   cancellable(path: string, cancel: () => void): () => void {
     const key = caseKey(path)
@@ -49,20 +59,46 @@ export class TokenOffloadCoordinator {
   cancel(path: string): void {
     this.cancellations.get(caseKey(path))?.()
   }
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+  /** With a path, only news about that file arrives; without one, news about any. */
+  subscribe(listener: (change: OffloadChange) => void, path?: string): () => void {
+    if (path === undefined) {
+      this.listeners.add(listener)
+      return () => this.listeners.delete(listener)
+    }
+    // A stub and its original are one file to whoever shows it.
+    const key = caseKey(path.replace(/\.abele-ref$/i, ''))
+    const known = this.pathListeners.get(key) ?? new Set()
+    this.pathListeners.set(key, known.add(listener))
+    return () => {
+      known.delete(listener)
+      if (!known.size && this.pathListeners.get(key) === known) this.pathListeners.delete(key)
+    }
   }
-  changed(): void {
-    for (const listener of this.listeners) listener()
+  changed(paths?: readonly string[], change: OffloadChange = 'changed'): void {
+    for (const listener of [...this.listeners]) listener(change)
+    const concerned = paths
+      ? [...new Set(paths.map(caseKey))].map((key) => this.pathListeners.get(key))
+      : [...this.pathListeners.values()]
+    for (const listeners of concerned)
+      for (const listener of [...(listeners ?? [])]) listener(change)
   }
   transfer(path: string): TransferProgress | undefined {
     return this.transfers.get(caseKey(path))
   }
   progress(path: string, value?: TransferProgress): void {
-    if (value) this.transfers.set(caseKey(path), value)
-    else this.transfers.delete(caseKey(path))
-    this.changed()
+    const key = caseKey(path)
+    if (!value) {
+      this.transfers.delete(key)
+      this.announced.delete(key)
+      this.changed([path])
+      return
+    }
+    this.transfers.set(key, value)
+    const now = performance.now(),
+      last = this.announced.get(key)
+    if (last !== undefined && value.done < value.total && now - last < PROGRESS_INTERVAL_MS) return
+    this.announced.set(key, now)
+    this.changed([path], 'progress')
   }
   async describe(path: string): Promise<ExternalDescription | null> {
     const providers = [...this.providers.values()].sort(
@@ -77,7 +113,8 @@ export class TokenOffloadCoordinator {
         }
         const detail = await provider.describe(path)
         if (detail) {
-          this.rememberDescription(detail)
+          // Whoever asked is told by the answer; announcing it would only make them ask again.
+          this.descriptions.set(caseKey(detail.path), { ...detail })
           return detail
         }
       }
@@ -93,6 +130,7 @@ export class TokenOffloadCoordinator {
     this.absent.clear()
     this.descriptions.clear()
     this.transfers.clear()
+    this.announced.clear()
     this.cancellations.clear()
     this.hydration.clear()
     this.changed()
@@ -106,8 +144,16 @@ export class TokenOffloadCoordinator {
     }
   }
   remember(id: string, files: FileInfo[], artifacts: string[]): void {
+    const row = (file: FileInfo) =>
+      [caseKey(file.path), JSON.stringify([file.path, file.size, file.mtime])] as const
+    const before = new Map(this.absent.get(id)?.files.map(row)),
+      after = new Map(files.map(row))
+    const first = !this.absent.has(id)
     this.absent.set(id, { files: structuredClone(files), artifacts: [...artifacts] })
-    this.changed()
+    const differing = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (key) => before.get(key) !== after.get(key)
+    )
+    if (first || differing.length) this.changed(first ? undefined : differing)
   }
   hydrator(id: string, work: (path: string, signal?: AbortSignal) => Promise<void>): void {
     this.hydration.set(id, work)
