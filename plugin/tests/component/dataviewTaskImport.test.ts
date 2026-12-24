@@ -157,3 +157,34 @@ it('keeps the line break before a task that moved by one character', async () =>
   await state.createTasksNotes()
   expect(await text()).toBe('Before!\n- [ ] [[Tasks/Water the plants|Water the plants]]\nAfter\n')
 })
+
+it.each([
+  ['after a blank line', '\n'],
+  ['in a note with Windows line ends', '\r\n'],
+])('finds a moved task %s', async (_, end) => {
+  const line = '- [ ] Water the plants'
+  const note = ['Before', '', line, 'After', ''].join(end)
+  await searchFor(note, line)
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, `A line added above${end}${note}`)
+  await state.createTasksNotes()
+  expect(await text()).toBe(
+    [
+      'A line added above',
+      'Before',
+      '',
+      '- [ ] [[Tasks/Water the plants|Water the plants]]',
+      'After',
+      '',
+    ].join(end)
+  )
+})
+
+it('still leaves a moved task alone when two places have its words', async () => {
+  const line = '- [ ] Water the plants'
+  await searchFor(`Before\n\n${line}\n`, line)
+  const now = `Added above\n\n${line}\n\n${line}\n`
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, now)
+  await state.createTasksNotes()
+  expect(await text()).toBe(now)
+  expect(state.processedTasksFailed).toBe(1)
+})

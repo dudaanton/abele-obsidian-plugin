@@ -237,7 +237,7 @@ const findTask = (content: string, task: DVTask): { start: number; end: number }
   if (standsAt(start.offset)) return { start: start.offset, end: end.offset }
 
   const places: number[] = []
-  for (const line of content.matchAll(/^([\s>]*?)(?=(?:[-*+]|\d+[.)])\s+\[.\])/gm)) {
+  for (const line of content.matchAll(/^([ \t>]*?)(?=(?:[-*+]|\d+[.)])\s+\[.\])/gm)) {
     const at = line.index + line[0].length
     if (standsAt(at)) places.push(at)
   }
