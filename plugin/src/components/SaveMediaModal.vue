@@ -51,7 +51,9 @@
               <input
                 type="checkbox"
                 class="abele-save-media__check"
-                :checked="(item.status === 'pending' || item.status === 'error') && chosen.has(keyOf(item))"
+                :checked="
+                  (item.status === 'pending' || item.status === 'error') && chosen.has(keyOf(item))
+                "
                 :disabled="item.status !== 'pending' && item.status !== 'error'"
                 :aria-label="`Save ${item.url}`"
                 @change="toggle(item)"
@@ -127,6 +129,7 @@ import ResultMark from './obsidian/ResultMark.vue'
 import Setting from './obsidian/Setting.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { createImportedBinary } from '@/media/importImageFile'
+import { linkCaption } from '@/helpers/galleryUtils'
 import { ensureAttachmentFolder } from '@/media/attachmentFolder'
 import type { ScopeEntry } from '@/ai/ScopeResolver'
 
@@ -548,29 +551,29 @@ const downloadItem = async (item: MediaItem) => {
   }
 }
 
-/**
- * Replace ALL occurrences of a URL in a note — handles markdown images,
- * HTML attributes, and frontmatter properties in one pass.
- */
+/** The same places the scan finds, and only those: the rest of the note keeps its addresses. */
+const pointAtSaved = (content: string, url: string, localPath: string): string => {
+  const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const source = new RegExp(`(src=["'])${escapedUrl}(?=["'])`, 'gi')
+  return getMediaPatterns().reduce(
+    (text, { regex, type }) =>
+      text.replace(regex, (whole: string, found: string) => {
+        if (found !== url) return whole
+        if (whole.startsWith('![')) {
+          const caption = linkCaption(whole.slice(2, whole.indexOf('](')))
+          return caption ? `![[${localPath}|${caption}]]` : `![[${localPath}]]`
+        }
+        if (type === 'property') return whole.replace(url, () => localPath)
+        return whole.replace(source, (_, lead: string) => lead + localPath)
+      }),
+    content
+  )
+}
+
 const replaceAllInNote = async (filePath: string, url: string, localPath: string) => {
   const file = app.vault.getAbstractFileByPath(filePath)
   if (!(file instanceof TFile)) return
-
-  const content = await app.vault.read(file)
-  const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-  // Replace markdown images: ![...](url) → ![[localPath]]
-  let updated = content.replace(
-    new RegExp(`!\\[[^\\]]*\\]\\(${escapedUrl}\\)`, 'g'),
-    `![[${localPath}]]`
-  )
-
-  // Replace remaining occurrences of the URL (HTML tags, frontmatter, etc.)
-  updated = updated.replaceAll(url, localPath)
-
-  if (updated !== content) {
-    await app.vault.modify(file, updated)
-  }
+  await app.vault.process(file, (content) => pointAtSaved(content, url, localPath))
 }
 
 const downloadAll = async () => {
