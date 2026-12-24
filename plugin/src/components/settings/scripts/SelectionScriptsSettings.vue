@@ -138,7 +138,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Section from '../../obsidian/Section.vue'
 import Setting from '../../obsidian/Setting.vue'
 import Button from '../../obsidian/Button.vue'
@@ -213,7 +213,7 @@ const addScript = async () => {
   )
   if (script) await add(script.meta.name)
 }
-const saveSoon = debounce(() => void config.saveSettings(), 500, true)
+const saveSoon = debounceSave(() => void config.saveSettings(), 500, true)
 const rename = (idx: number, name: string) => {
   update(stored().map((c, i) => (i === idx ? { ...c, name } : c)))
   saveSoon()

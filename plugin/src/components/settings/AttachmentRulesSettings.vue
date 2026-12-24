@@ -92,7 +92,7 @@ import { t } from '@/i18n'
  * field's tooltip.
  */
 import { nextTick, onMounted, reactive, ref, watch, type ComponentPublicInstance } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import { nanoid } from 'nanoid'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
@@ -154,7 +154,7 @@ const rows = reactive<Row[]>(config.attachmentRules.map(rowOf))
 /** Typed here and not yet handed to the settings. */
 let pending = false
 
-const debouncedSave = debounce(async () => {
+const debouncedSave = debounceSave(async () => {
   config.attachmentRules = rows.map(ruleOf)
   pending = false
   await config.saveSettings()

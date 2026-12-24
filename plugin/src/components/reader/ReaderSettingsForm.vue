@@ -266,6 +266,7 @@
 </template>
 
 <script setup lang="ts">
+import { beforeHidden } from '@/helpers/beforeHidden'
 import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
@@ -452,15 +453,19 @@ watch(
   (value) => (placesPath.value = value)
 )
 let placesTimer = 0
+let forgetPlaces: (() => void) | null = null
 const savePlacesPath = () => {
   uiTimers.clearTimeout(placesTimer)
   placesTimer = 0
+  forgetPlaces?.()
+  forgetPlaces = null
   if (placesPath.value.trim() !== settings.placesPath) set('placesPath', placesPath.value.trim())
 }
 const setPlacesPath = (value: string) => {
   placesPath.value = value
   uiTimers.clearTimeout(placesTimer)
   placesTimer = uiTimers.setTimeout(savePlacesPath, 500)
+  forgetPlaces ??= beforeHidden(savePlacesPath)
 }
 // Settings closed while typing: what was typed is kept.
 onBeforeUnmount(() => placesTimer && savePlacesPath())
@@ -472,9 +477,12 @@ watch(
   (value) => (fontsFolder.value = value)
 )
 let fontsTimer = 0
+let forgetFonts: (() => void) | null = null
 const saveFontsFolder = () => {
   uiTimers.clearTimeout(fontsTimer)
   fontsTimer = 0
+  forgetFonts?.()
+  forgetFonts = null
   if (fontsFolder.value.trim() !== settings.fontsFolder)
     set('fontsFolder', fontsFolder.value.trim())
 }
@@ -482,6 +490,7 @@ const setFontsFolder = (value: string) => {
   fontsFolder.value = value
   uiTimers.clearTimeout(fontsTimer)
   fontsTimer = uiTimers.setTimeout(saveFontsFolder, 500)
+  forgetFonts ??= beforeHidden(saveFontsFolder)
 }
 onBeforeUnmount(() => fontsTimer && saveFontsFolder())
 

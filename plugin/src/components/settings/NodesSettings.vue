@@ -144,7 +144,8 @@ import Button from '../obsidian/Button.vue'
 import Icon from '../obsidian/Icon.vue'
 import StatusDot from '../obsidian/StatusDot.vue'
 import ObsidianModal from '../obsidian/Modal.vue'
-import { Menu, Platform, debounce } from 'obsidian'
+import { Menu, Platform } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import { FolderSuggest } from '@/helpers/suggesters/FolderSuggester'
 import { chooseOutsideFolder, notesFolder } from '@/debugger/trace/notesFolder'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -153,7 +154,7 @@ const { t } = useI18n()
 const service = NodeService.getInstance()
 const config = AbeleConfig.getInstance()
 const traceNotesFolder = ref(config.traceNotesFolder)
-const saveTraceNotesFolder = debounce(async (value: string) => {
+const saveTraceNotesFolder = debounceSave(async (value: string) => {
   config.traceNotesFolder = value.trim()
   await config.saveSettings()
 }, 500)

@@ -90,7 +90,7 @@ import { settingsLabel } from '@/i18n/settingsLabels'
 import I18nText from '@/components/obsidian/I18nText.vue'
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
@@ -175,7 +175,7 @@ function describe(rule: LintRule): string {
 const save = async () => {
   await config.saveSettings()
 }
-const saveSoon = debounce(() => void save(), 500, true)
+const saveSoon = debounceSave(() => void save(), 500, true)
 
 /** Kept at once; written to disk at once, or once the typing stops. */
 const change = (rule: LintRule, patch: Partial<LintRuleSetting>, typing = false) => {

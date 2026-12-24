@@ -142,7 +142,7 @@
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { nanoid } from 'nanoid'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
@@ -237,7 +237,7 @@ const addScript = async () => {
 }
 
 // Typed a letter at a time: kept at once, written to disk once the typing stops.
-const saveSoon = debounce(() => void config.saveSettings(), 500, true)
+const saveSoon = debounceSave(() => void config.saveSettings(), 500, true)
 const rename = (idx: number, name: string) => {
   const now = stored()
   config.quickButton = {

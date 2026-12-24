@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { beforeHidden } from '@/helpers/beforeHidden'
 import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
@@ -180,9 +181,12 @@ const setTo = (value: string) => save('notesTo', value)
 
 let timer = 0
 let pending: [Field, string] | null = null
+let forget: (() => void) | null = null
 const flush = () => {
   uiTimers.clearTimeout(timer)
   timer = 0
+  forget?.()
+  forget = null
   if (pending) save(...pending)
   pending = null
 }
@@ -193,6 +197,7 @@ const type = (field: Field, value: string) => {
   pending = [field, value.trim()]
   uiTimers.clearTimeout(timer)
   timer = uiTimers.setTimeout(flush, 500)
+  forget ??= beforeHidden(flush)
 }
 // Closed while typing: what was typed is kept.
 onBeforeUnmount(flush)

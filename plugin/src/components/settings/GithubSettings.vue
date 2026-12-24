@@ -278,7 +278,7 @@ import { isNativeForge } from '@/forge/native'
 import { secrets } from '@/secrets/SecretStore'
 import SecretField from './SecretField.vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Setting from '../obsidian/Setting.vue'
 import Section from '../obsidian/Section.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
@@ -612,7 +612,7 @@ const toggle = (key: 'enabled' | 'openLinks') => {
   void save()
 }
 
-const saveServer = debounce((): void => void save(), 500)
+const saveServer = debounceSave((): void => void save(), 500)
 
 /** `owner/repo` of a pinned address, and the server it is on. */
 const pinName = (url: string) => {

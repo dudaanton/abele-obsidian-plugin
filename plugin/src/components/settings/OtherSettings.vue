@@ -167,7 +167,7 @@ import { viewDocument } from '@/helpers/viewDocument'
 import { settingsOptions } from '@/i18n/settingsLabels'
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Setting from '../obsidian/Setting.vue'
 import Section from '../obsidian/Section.vue'
 import Dropdown from '../obsidian/Dropdown.vue'
@@ -275,7 +275,7 @@ const applyHalfClass = (enabled: boolean) => {
 applyClass(fullWidthSidebars.value)
 applyHalfClass(halfWidthSidebars.value)
 
-const saveSnippetsFolder = debounce(async (value: string) => {
+const saveSnippetsFolder = debounceSave(async (value: string) => {
   config.snippetsFolder = value
   await config.saveSettings()
   await SnippetService.getInstance().reload()
@@ -286,7 +286,7 @@ const updateSnippetsFolder = (value: string) => {
   saveSnippetsFolder(value)
 }
 
-const saveMapProperty = debounce(async (value: string) => {
+const saveMapProperty = debounceSave(async (value: string) => {
   config.mapCoordinatesProperty = value.trim()
   await config.saveSettings()
 }, 500)
@@ -296,7 +296,7 @@ const updateMapProperty = (value: string) => {
   saveMapProperty(value)
 }
 
-const saveMapStyle = debounce(async (value: string) => {
+const saveMapStyle = debounceSave(async (value: string) => {
   config.mapStyleUrl = value.trim()
   savedMapStyleUrl.value = config.mapStyleUrl
   await config.saveSettings()

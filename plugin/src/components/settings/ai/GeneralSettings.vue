@@ -356,7 +356,8 @@ import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
 import { reviewKeyDestinations } from '@/secrets/destinationReview'
 import { secrets as secretStore } from '@/secrets/SecretStore'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { Notice, Platform, debounce } from 'obsidian'
+import { Notice, Platform } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Setting from '../../obsidian/Setting.vue'
 import Input from '../../obsidian/Input.vue'
 import Button from '../../obsidian/Button.vue'
@@ -507,7 +508,7 @@ const write = () => {
     .saveSettings()
     .catch((err) => console.error('[Abele] Failed to save AI settings', err))
 }
-const persist = debounce(write, 500, true)
+const persist = debounceSave(write, 500, true)
 const save = () => {
   config.editSettings(() => editAsPerson(config, applyFields))
   pendingSave = true
@@ -579,7 +580,7 @@ watch(config.version, () => {
 })
 
 onBeforeUnmount(() => {
-  persist.cancel?.()
+  persist.cancel()
   if (pendingSave) write()
 })
 

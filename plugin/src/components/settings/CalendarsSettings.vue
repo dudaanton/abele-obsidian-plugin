@@ -274,7 +274,7 @@ import { t } from '@/i18n'
  * `SecretField`); the settings keep only the name they are stored under.
  */
 import { computed, reactive, ref, watch } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
@@ -359,7 +359,7 @@ const save = async (typed?: CalendarFeed) => {
   if (typed?.source === 'caldav') allowTypedKey(config, typed.keyId, typed.server)
   await config.saveSettings()
 }
-const saveLater = debounce((): void => void save(), 600, true)
+const saveLater = debounceSave((): void => void save(), 600, true)
 
 const update = (feed: CalendarFeed, patch: Partial<CalendarFeed>) => {
   Object.assign(feed, patch)

@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, ref, unref } from 'vue'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
@@ -82,7 +82,7 @@ const changed = ref(0)
 
 const colorOptions = KIT_COLORS.map((color) => ({ value: color, display: KIT_COLOR_NAMES[color] }))
 
-const save = debounce(() => config.saveSettings(), 500)
+const save = debounceSave(() => config.saveSettings(), 500)
 
 /**
  * Every label worth offering a colour for: those tasks carry now — read from the task list

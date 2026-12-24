@@ -173,7 +173,7 @@ import { FolderSuggest } from '@/helpers/suggesters/FolderSuggester'
 import { FileSuggest } from '@/helpers/suggesters/FileSuggester'
 import { folderText, useSettingsFields } from '@/composables/useSettingsFields'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { debounce } from 'obsidian'
+import { debounceSave } from '@/helpers/beforeHidden'
 import dayjs from 'dayjs'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { exchangeRates, ratesStatus } from '@/finance/rates/exchangeRates'
@@ -196,7 +196,7 @@ const fetchRatesToggled = () => {
   void config.saveSettings()
 }
 
-const saveDisplay = debounce(async () => {
+const saveDisplay = debounceSave(async () => {
   await AbeleConfig.getInstance().saveSettings()
 }, 500)
 
