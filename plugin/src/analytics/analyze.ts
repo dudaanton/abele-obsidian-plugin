@@ -14,7 +14,7 @@
  *   one "other".
  */
 import { barChart, lineChart, type ChartLine } from './chartSpec'
-import { analyseGroup, total, type Ctx, type Point } from './group'
+import { analyseGroup, levelKeyOf, total, type Ctx, type Point } from './group'
 import { decimalsOf, fromUnits } from './money'
 import { sumMoney } from '@/helpers/moneySum'
 import type { Agg } from './resample'
@@ -68,10 +68,8 @@ export async function analyzeTable(
           ? 'previous'
           : 'none'),
     weekStartsOnMonday,
-    levelKey:
-      valueCol.level && spec.by !== 'account' && table.columns.some((c) => c.name === 'account')
-        ? 'account'
-        : undefined,
+    // Grouped by account too: the tail folded into "other" holds several.
+    levelKey: levelKeyOf(valueCol, table),
   }
   const warnings = new Set<string>()
 

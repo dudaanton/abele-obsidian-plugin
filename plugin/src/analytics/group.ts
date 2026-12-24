@@ -48,45 +48,54 @@ export interface Ctx {
   levelKey?: string
 }
 
+/** The column that tells one account's balance from another's, for a level. */
+export const levelKeyOf = (col: Column, table: Table): string | undefined =>
+  col.level && table.columns.some((c) => c.name === 'account') ? 'account' : undefined
+
 function exactSum(ctx: Ctx) {
   return ctx.money
     ? (vs: number[]) => fromUnits(sumUnits(vs.map((v) => toUnits(v, ctx.scale))), ctx.scale)
     : undefined
 }
 
+/** A level's points by the account they are of; one list when nothing tells accounts apart. */
+function byLevel(points: Point[], ctx: Ctx): Point[][] {
+  const key = ctx.valueCol.level ? ctx.levelKey : undefined
+  if (!key) return [points]
+  const byAccount = new Map<string, Point[]>()
+  for (const p of points) {
+    const k = String(p.row[key] ?? '')
+    let list = byAccount.get(k)
+    if (!list) byAccount.set(k, (list = []))
+    list.push(p)
+  }
+  return [...byAccount.values()]
+}
+
 function seriesOf(points: Point[], ctx: Ctx, period: Period): PeriodValue[] {
   // Several balances in one group (net worth by hand, three accounts asked for at once): each
   // account's level per period, carried over its own gaps, then the accounts added up — not
   // whichever account's balance happened to come last.
-  if (ctx.valueCol.level && ctx.levelKey) {
-    const key = ctx.levelKey
-    const byAccount = new Map<string, Point[]>()
-    for (const p of points) {
-      const k = String(p.row[key] ?? '')
-      let list = byAccount.get(k)
-      if (!list) byAccount.set(k, (list = []))
-      list.push(p)
-    }
-    if (byAccount.size > 1) {
-      // Every account over the same range, so one that stopped changing is still counted.
-      const dates = points
-        .map((p) => p.date)
-        .filter((d): d is string => !!d)
-        .sort()
-      const range = { from: ctx.spec.from ?? dates[0], to: ctx.spec.to ?? dates[dates.length - 1] }
-      const each = [...byAccount.values()].map((pts) => plainSeries(pts, ctx, period, range))
-      const periods = [...new Set(each.flatMap((s) => s.map((p) => p.period)))].sort()
-      const add = exactSum(ctx) ?? ((vs: number[]) => vs.reduce((a, b) => a + b, 0))
-      return periods.map((period) => {
-        const found = each.map((s) => s.find((p) => p.period === period)).filter((p) => !!p)
-        const values = found.map((p) => p.value).filter((v): v is number => v !== null)
-        return {
-          period,
-          value: values.length ? add(values) : null,
-          n: found.reduce((n, p) => n + p.n, 0),
-        }
-      })
-    }
+  const accounts = byLevel(points, ctx)
+  if (accounts.length > 1) {
+    // Every account over the same range, so one that stopped changing is still counted.
+    const dates = points
+      .map((p) => p.date)
+      .filter((d): d is string => !!d)
+      .sort()
+    const range = { from: ctx.spec.from ?? dates[0], to: ctx.spec.to ?? dates[dates.length - 1] }
+    const each = accounts.map((pts) => plainSeries(pts, ctx, period, range))
+    const periods = [...new Set(each.flatMap((s) => s.map((p) => p.period)))].sort()
+    const add = exactSum(ctx) ?? ((vs: number[]) => vs.reduce((a, b) => a + b, 0))
+    return periods.map((period) => {
+      const found = each.map((s) => s.find((p) => p.period === period)).filter((p) => !!p)
+      const values = found.map((p) => p.value).filter((v): v is number => v !== null)
+      return {
+        period,
+        value: values.length ? add(values) : null,
+        n: found.reduce((n, p) => n + p.n, 0),
+      }
+    })
   }
   return plainSeries(points, ctx, period)
 }
@@ -122,6 +131,15 @@ export function total(points: Point[], ctx: Ctx): number | null {
       ctx.scale
     )
   }
+  if (ctx.agg === 'first' || ctx.agg === 'last') {
+    // Several accounts' balances are added up, as their series is, not one of them picked.
+    const accounts = byLevel(points, ctx)
+    if (accounts.length > 1) {
+      const each = accounts.map((pts) => edge(pts, ctx.agg)).filter((v): v is number => v !== null)
+      const add = exactSum(ctx) ?? ((vs: number[]) => vs.reduce((a, b) => a + b, 0))
+      return each.length ? add(each) : null
+    }
+  }
   const s = summarize(values)
   switch (ctx.agg) {
     case 'sum':
@@ -135,10 +153,15 @@ export function total(points: Point[], ctx: Ctx): number | null {
     case 'max':
       return s.max
     case 'first':
-      return values[0] ?? null
     case 'last':
-      return values[values.length - 1] ?? null
+      return edge(points, ctx.agg)
   }
+}
+
+/** The first or the last value there is, in the order the rows came. */
+function edge(points: Point[], agg: Agg): number | null {
+  const values = points.map((p) => p.value).filter((v): v is number => v !== null)
+  return (agg === 'first' ? values[0] : values[values.length - 1]) ?? null
 }
 
 export async function analyseGroup(
