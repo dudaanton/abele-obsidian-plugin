@@ -67,6 +67,18 @@ describe('standard canvas references', () => {
     expect(nodeReferencesPath(node, 'sample-folder/sample.md')).toBe(true)
     expect(renameCanvasReferences({ nodes: [node], edges: [] }, [rename]).nodes[0].text).toBe(text)
   })
+  it.each([
+    '![Alt](sample-folder/sample%20(1).png)',
+    '![Alt](sample-folder/sample (1).png "A title")',
+    '![Alt](<sample-folder/sample (1).png> (A title))',
+    '[label](sample-folder/sample%20(1).png)',
+    '![[sample-folder/sample (1).png\\|200]]',
+    '![[sample (1).png\\|200]]',
+  ])('identifies a name with brackets, a title or an escaped size: %s', (text) => {
+    const node = { ...graph.nodes[0], type: 'text' as const, text }
+    expect(nodeReferencesPath(node, 'sample-folder/sample (1).png')).toBe(true)
+    expect(nodeReferencesPath(node, 'sample-folder/sample.png')).toBe(false)
+  })
   it('rewrites removed cards in history so undo cannot resurrect an old attachment path', () => {
     const session = new CanvasSession({ graph, revision: 'initial' })
     save(session, (g) => ({ ...g, nodes: g.nodes.filter((n) => n.id !== 'sample') }), 'deleted')

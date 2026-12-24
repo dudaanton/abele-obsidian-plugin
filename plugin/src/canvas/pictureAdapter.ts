@@ -14,6 +14,7 @@ import {
 } from './core/painter'
 import { defaultMetrics, type TextMetricsPort } from './core/scene'
 import { labelOf, type CanvasGraph, type Rect } from './core/model'
+import { MARKDOWN_PICTURE } from './core/references'
 import { EXPORT_LIMITS, imageDimensions } from './core/export'
 
 export function canvasTheme(doc: Document): CanvasTheme {
@@ -63,12 +64,6 @@ export function notePart(text: string, subpath?: string): string {
   )
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
-/**
- * `![](…)`: the path, bare or in angle brackets, may hold brackets of its own; a title follows it.
- * Words and the spaces between them are told apart, so that an unfinished one is given up quickly.
- */
-const MARKDOWN_PICTURE =
-  /!\[[^\]]*\]\(\s*(<[^<>\n]*>|(?:[^()\s]|\([^()\n]*\))+(?:[^\S\n]+(?:[^()\s]|\([^()\n]*\))+)*?)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g
 const IMAGE = /^(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 export async function canvasAssets(
   app: App,
@@ -232,7 +227,7 @@ export async function canvasAssets(
       for (const match of text.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g))
         await load(node.id, match[1].replace(/\\$/, '').split('#')[0], relative)
       for (const match of text.matchAll(MARKDOWN_PICTURE)) {
-        const path = match[1].replace(/^<|>$/g, '')
+        const path = match[2].replace(/^<|>$/g, '')
         if (!/^[a-z]+:/i.test(path)) {
           let decoded = path
           try {
