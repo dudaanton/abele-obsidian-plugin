@@ -6557,12 +6557,23 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return this.allChatMessages.find((m) => m.id === id)
   }
 
-  updateDraftContent(draftMsgId: string, content: string, replyTo?: ChatReplyTo[]): void {
+  updateDraftContent(
+    draftMsgId: string,
+    content: string,
+    replyTo?: ChatReplyTo[],
+    added: string[] = []
+  ): void {
     this.updateChatMessage(
       (m) => m.id === draftMsgId && !!m.draft,
       (m) => {
         const { replyTo: _old, ...rest } = m
-        return { ...rest, content, ...(replyTo?.length ? { replyTo } : {}) }
+        const attachments = [...new Set([...(m.attachments ?? []), ...added])]
+        return {
+          ...rest,
+          content,
+          ...(attachments.length ? { attachments } : {}),
+          ...(replyTo?.length ? { replyTo } : {}),
+        }
       }
     )
   }

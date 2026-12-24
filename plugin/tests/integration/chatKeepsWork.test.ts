@@ -214,3 +214,20 @@ it('keeps the text already shown, and the queue, when the tab closes during a re
   expect(saved.metadata?.queuedMessages?.map((q) => q.content)).toEqual(['Sample follow-up'])
   expect(requests).toBe(1)
 })
+
+it('adds files to a held draft beside the ones it already has', () => {
+  const session = service.getSession(service.createTab())!
+  ;(session as unknown as { appendChatMessage(m: unknown): void }).appendChatMessage({
+    id: 'sample-draft',
+    role: 'user',
+    content: 'Sample draft',
+    attachments: ['sample-first.png'],
+    draft: true,
+    timestamp: 1,
+  })
+  session.updateDraftContent('sample-draft', 'Edited', undefined, ['sample-image.png'])
+  expect(session.allMessages.value.find((m) => m.id === 'sample-draft')).toMatchObject({
+    content: 'Edited',
+    attachments: ['sample-first.png', 'sample-image.png'],
+  })
+})

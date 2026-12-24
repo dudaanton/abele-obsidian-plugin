@@ -1196,7 +1196,17 @@ const onReviewRevision = (id: string) => {
 
 /** The message being edited: its text is in the field, the chat stands before it. */
 const editingId = ref<string | null>(null)
-let editReturn: { leaf: string; text: string } | null = null
+let editReturn: { leaf: string; text: string; added: string[] } | null = null
+/** Puts the edited message's files beside the draft's own, in place of an earlier edit's. */
+const setEdited = (text: string, files: TFile[]) => {
+  const input = chatInput.value
+  if (!input || !editReturn) return
+  const added = editReturn.added
+  const own = input.takeDraft().attachments.filter((file) => !added.includes(file.path))
+  const incoming = files.filter((file) => !own.some((kept) => kept.path === file.path))
+  editReturn.added = incoming.map((file) => file.path)
+  input.putDraft({ text, attachments: [...incoming, ...own] })
+}
 const clearEdit = () => {
   editingId.value = null
   editReturn = null
@@ -1204,9 +1214,9 @@ const clearEdit = () => {
 /** Cancel only the edit: keep the prior draft and return to the exact continuation. */
 const cancelEdit = () => {
   const saved = editReturn
+  if (saved) setEdited(saved.text, [])
   clearEdit()
   if (!saved) return
-  chatInput.value?.setText(saved.text)
   void onSwitchBranch(saved.leaf)
 }
 watch([() => session.value?.id, () => attachmentOwner.value?.version], clearEdit, { flush: 'sync' })
@@ -1227,12 +1237,13 @@ const onEditMessage = async (messageId: string) => {
   editReturn ??= {
     leaf: s.branchLeafId ?? messageId,
     text: chatInput.value?.takeDraft().text ?? '',
+    added: [],
   }
   editingId.value = messageId
 
   // Branch from parent so user message and everything below disappears
   s.createBranch(msg.parentId ?? null)
-  chatInput.value?.setText(composerText(msg.content, msg.replyTo))
+  setEdited(composerText(msg.content, msg.replyTo), filesOf(msg.attachments))
 }
 
 /**
@@ -2120,7 +2131,9 @@ const onSend = async (content: string, attachments: string[] = [], replyTo?: Cha
 
   // Update draft content if editing
   if (s.draft.value.editingDraftId) {
-    if (replyTo?.length) s.updateDraftContent(s.draft.value.editingDraftId, content, replyTo)
+    if (attachments.length)
+      s.updateDraftContent(s.draft.value.editingDraftId, content, replyTo, attachments)
+    else if (replyTo?.length) s.updateDraftContent(s.draft.value.editingDraftId, content, replyTo)
     else s.updateDraftContent(s.draft.value.editingDraftId, content)
     delete s.draft.value.editingDraftId
     return
@@ -2128,7 +2141,18 @@ const onSend = async (content: string, attachments: string[] = [], replyTo?: Cha
 
   // Answer pending question with typed text
   if (s.pendingQuestions.value) {
-    s.answerCurrentQuestion(agentReplyText(content, replyTo))
+    // An answer is the tool's result, which is text. Its files go right behind it as a message
+    // of their own, which waits in the queue and reaches the agent in the same turn.
+    const files = attachments.length ? s.sendMessage('', attachments) : undefined
+    s.answerCurrentQuestion(
+      [
+        agentReplyText(content, replyTo),
+        attachments.length && `(attached: ${attachments.join(', ')})`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    )
+    await files
     return
   }
 

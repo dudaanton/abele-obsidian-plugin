@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { TFile } from 'obsidian'
 import AiChat from '@/components/AiChat.vue'
 import AiChatInput from '@/components/AiChatInput.vue'
+import AiChatMessage from '@/components/AiChatMessage.vue'
 import VoiceRecorder from '@/components/VoiceRecorder.vue'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -80,4 +81,53 @@ it('still sends dictated words from the chat in front', async () => {
   recorder.vm.$emit('send', 'spoken words')
   await flushPromises()
   expect(a.sendMessage).toHaveBeenCalledExactlyOnceWith('spoken words', [])
+})
+
+it.each(['This one', ''])('sends the files of an answer to a question (%j)', async (text) => {
+  const answerCurrentQuestion = vi.fn()
+  Object.assign(a, { answerCurrentQuestion })
+  a.pendingQuestions.value = { questions: [], currentIndex: 0, answers: [] }
+  input().vm.setText(text)
+  input().vm.addAttachment(image)
+  await send()
+  expect(a.sendMessage).toHaveBeenCalledExactlyOnceWith('', ['sample-image.png'])
+  expect(answerCurrentQuestion.mock.calls[0][0]).toContain(text)
+  expect(answerCurrentQuestion.mock.calls[0][0]).toContain('sample-image.png')
+})
+
+it('keeps files added to a held draft', async () => {
+  const updateDraftContent = vi.fn()
+  Object.assign(a, { updateDraftContent })
+  a.draft.value.editingDraftId = 'sample-draft'
+  input().vm.setText('Edited')
+  input().vm.addAttachment(image)
+  await send()
+  expect(updateDraftContent).toHaveBeenCalledExactlyOnceWith('sample-draft', 'Edited', undefined, [
+    'sample-image.png',
+  ])
+})
+
+it('brings back the files of a sent message being edited, and takes them away on cancel', async () => {
+  a.messages.value = [
+    {
+      id: 'q1',
+      role: 'user',
+      content: 'Describe this',
+      attachments: ['sample-image.png'],
+      timestamp: 1,
+    },
+  ]
+  await flushPromises()
+  const files = () => a.draft.value.attachments.map((file) => file.path)
+  wrapper.getComponent(AiChatMessage).vm.$emit('edit-message', 'q1')
+  await flushPromises()
+  expect(files()).toEqual(['sample-image.png'])
+  await wrapper.get('[aria-label="Cancel editing"]').trigger('click')
+  await flushPromises()
+  expect(files()).toEqual([])
+
+  wrapper.getComponent(AiChatMessage).vm.$emit('edit-message', 'q1')
+  await flushPromises()
+  await send()
+  expect(a.sendMessage).toHaveBeenCalledExactlyOnceWith('Describe this', ['sample-image.png'])
 })
