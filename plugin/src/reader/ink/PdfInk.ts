@@ -13,6 +13,7 @@ import type { NotesPlace } from '../companion'
 import type { BookModel } from '../model'
 import { InkHistory, type InkStep } from './inkHistory'
 import { InkOverlay, type InkOverlayHost, type InkPageHit } from './inkOverlay'
+import { mergeInk, sameInk } from './inkMerge'
 import { InkStore } from './inkStore'
 import { drawInk, pageSizeOf } from './inkLayer'
 import { routePointer } from './inkRoute'
@@ -43,6 +44,8 @@ const WRITE_AFTER = 600
 
 export class PdfInk {
   private readonly pages = new Map<number, InkPage>()
+  /** Each page's strokes as its file had them when it was last read or written here. */
+  private readonly base = new Map<number, readonly InkStroke[]>()
   private readonly history = new InkHistory()
   private readonly store: InkStore
   private readonly docIndex = new WeakMap<Document, number>()
@@ -73,13 +76,12 @@ export class PdfInk {
   }
 
   /** Reads the book's ink and draws it on the pages already showing. */
-  async load(): Promise<void> {
-    const all = await this.store.readAll()
-    if (this.disposed) return
-    for (const [index, page] of all) {
-      this.pages.set(index, page)
-      this.redraw(index)
-    }
+  load(): Promise<void> {
+    return this.queue(async () => {
+      // Taken even when the tab has closed meanwhile: a stroke drawn by then is still to be
+      // written, over what the file holds.
+      for (const [index, page] of await this.store.readAll()) this.take(index, this.baseOf(index), page)
+    }, 'the ink could not be read')
   }
 
   get on(): boolean {
@@ -188,12 +190,45 @@ export class PdfInk {
     this.timer = 0
     const pages = [...this.dirty]
     this.dirty.clear()
-    this.writing = this.writing
-      .then(async () => {
-        for (const index of pages) await this.store.write(index, this.pages.get(index))
-      })
-      .catch((e) => console.error('[Abele] the ink could not be saved', e))
+    return this.queue(async () => {
+      for (const index of pages) await this.write(index)
+    }, 'the ink could not be saved')
+  }
+
+  /** Reading and writing the files, one after another: each knows what the last one left. */
+  private queue(work: () => Promise<void>, failed: string): Promise<void> {
+    this.writing = this.writing.then(work).catch((e) => console.error(`[Abele] ${failed}`, e))
     return this.writing
+  }
+
+  private async write(index: number): Promise<void> {
+    const page = this.pages.get(index)
+    const mine = page && { ...page, strokes: [...page.strokes] }
+    // Strokes drawn while the file is written stay on top of what it holds now.
+    await this.store.write(index, mine, this.baseOf(index), (written) =>
+      this.take(index, mine?.strokes ?? [], written)
+    )
+  }
+
+  private baseOf(index: number): readonly InkStroke[] {
+    return this.base.get(index) ?? []
+  }
+
+  /**
+   * The page's file holds `disk` now: its changes since `since` are made to the page here, which
+   * keeps what was drawn and erased here in the meantime. Whether the page changed.
+   */
+  private take(index: number, since: readonly InkStroke[], disk: InkPage | null): boolean {
+    const page = this.pages.get(index)
+    const mine = page?.strokes ?? []
+    const strokes = mergeInk(since, mine, disk?.strokes ?? [])
+    this.base.set(index, disk?.strokes ?? [])
+    if (strokes.length === mine.length && strokes.every((s, i) => s === mine[i])) return false
+    const known = page ?? disk
+    if (known && strokes.length) this.pages.set(index, { ...known, strokes })
+    else this.pages.delete(index)
+    if (!this.disposed) this.redraw(index)
+    return true
   }
 
   // ————— What the sheet over the pages asks —————
@@ -348,17 +383,18 @@ export class PdfInk {
 
   /** A file in the vault changed: another device's ink for a page arrives. */
   private async fileChanged(path: string): Promise<void> {
-    if (this.disposed) return
-    const index = this.store.pageOf(path)
-    if (index === null || this.dirty.has(index)) return
-    const page = await this.store.changed(path)
-    if (this.disposed || page === undefined) return
-    if (page) this.pages.set(index, page)
-    else this.pages.delete(index)
-    // What undo holds names strokes that are no longer there.
-    this.history.clear()
-    this.sync()
-    this.redraw(index)
+    if (this.disposed || this.store.pageOf(path) === null) return
+    await this.queue(async () => {
+      const page = await this.store.changed(path)
+      const index = this.store.pageOf(path)
+      if (page === undefined || index === null) return
+      const since = this.baseOf(index)
+      const waiting = !sameInk(since, this.pages.get(index)?.strokes ?? [])
+      if (!this.take(index, since, page) || waiting || this.disposed) return
+      // What undo holds names strokes that are no longer there.
+      this.history.clear()
+      this.sync()
+    }, 'the ink that arrived could not be read')
   }
 }
 
