@@ -110,3 +110,63 @@ it('records the first assistant turn after publishing its history', async () => 
   expect(order.indexOf('history')).toBeLessThan(order.indexOf('durable acknowledgement'))
   expect(order.filter((event) => event === 'durable acknowledgement')).toHaveLength(1)
 })
+
+describe('the limit on requests in one turn', () => {
+  /** Asks for a tool `calls` times, then answers. Returns the errors the turn announced. */
+  const errorsAfter = async (calls: number, pauseOn = 0) => {
+    let request = 0
+    vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* () {
+      const id = `c${++request}`
+      yield {
+        type: 'done' as const,
+        message:
+          request > calls
+            ? assistant('all done')
+            : {
+                ...assistant(''),
+                content: [{ type: 'toolCall' as const, id, name: 'look', arguments: {} }],
+                stopReason: 'toolUse' as const,
+              },
+      }
+    } as never)
+    const errors: string[] = []
+    const loop = new AgentLoop()
+    loop.subscribe((e) => {
+      if (e.type === 'stream_event' && e.event.type === 'error') errors.push(e.event.error)
+    })
+    const result = await loop.run({
+      model,
+      systemPrompt: '',
+      messages: [user('go')],
+      tools: [
+        {
+          name: 'look',
+          label: 'Look',
+          description: '',
+          parameters: {},
+          execute: async () => ({ content: [{ type: 'text', text: 'seen' }] }),
+        },
+      ],
+      beforeToolCall: async () => (request === pauseOn ? { pause: true } : undefined),
+    })
+    return { errors, request, result }
+  }
+
+  it('says nothing when the hundredth request gives the answer', async () => {
+    const { errors, request } = await errorsAfter(99)
+    expect(request).toBe(100)
+    expect(errors).toEqual([])
+  })
+
+  it('says nothing when the hundredth request waits for an approval', async () => {
+    const { errors, result } = await errorsAfter(200, 100)
+    expect(result.pausedAt).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
+
+  it('says so when the hundredth request still wants more', async () => {
+    const { errors, request } = await errorsAfter(200)
+    expect(request).toBe(100)
+    expect(errors).toEqual(['Agent stopped: reached 100 turn limit'])
+  })
+})

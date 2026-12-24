@@ -275,7 +275,8 @@ export class AgentLoop {
         if (this._pausedToolCalls) break
       }
 
-      if (maxTurns <= 0) {
+      // Below zero only when the loop ran out: a turn that ends on its last request leaves zero.
+      if (maxTurns < 0) {
         this.emit({
           type: 'stream_event',
           event: {
