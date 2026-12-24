@@ -264,7 +264,12 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
                               bindings: [
                                 {
                                   name: 'sample',
-                                  keyId: mismatch ? 'other-sample-key' : 'sample-approval-key',
+                                  // The probe keeps its key under a name of its own each time.
+                                  keyId: mismatch
+                                    ? 'other-sample-key'
+                                    : (AbeleConfig.getInstance().ai?.secrets?.find(
+                                        (secret) => secret.name === 'sample'
+                                      )?.keyId ?? 'sample-approval-key'),
                                 },
                               ],
                             },
