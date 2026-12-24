@@ -354,8 +354,9 @@ function requestBackground() {
       }
     })
     .catch(() => {
-      if (disposed) return
-      if (generation === styleGeneration) lost = backgroundFailed = true
+      // One that another has replaced since says nothing of the background in use.
+      if (disposed || generation !== styleGeneration) return
+      lost = backgroundFailed = true
       emit('failure', 'offline')
     })
 }

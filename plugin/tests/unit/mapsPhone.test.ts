@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   fitBounds: vi.fn(),
   easeTo: vi.fn(),
   leaves: [] as any[],
+  style: undefined as undefined | ((style: unknown) => Promise<unknown>),
 }))
 vi.mock('obsidian', async (original) => ({
   ...(await original<object>()),
@@ -39,6 +40,14 @@ vi.mock('@/maps/layers', () => ({
     }
   },
 }))
+vi.mock('@/maps/backgroundStyle', async (original) => {
+  const real = await original<typeof import('@/maps/backgroundStyle')>()
+  return {
+    ...real,
+    loadBackgroundStyle: (...args: Parameters<typeof real.loadBackgroundStyle>) =>
+      fake.style?.(args[0]) ?? real.loadBackgroundStyle(...args),
+  }
+})
 vi.mock('@/helpers/loadMaplibre', async () => {
   const { LngLatBounds, LngLat } = await import('maplibre-gl')
   return {
@@ -104,6 +113,7 @@ afterEach(() => {
   wrapper = undefined
   ;(Platform as { isPhone: boolean }).isPhone = originalPhone
   fake.handlers.clear()
+  fake.style = undefined
   vi.clearAllMocks()
   if (originalFullscreen)
     Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', originalFullscreen)
@@ -236,4 +246,23 @@ it('leaves a background that could not be read at all to Retry', async () => {
   await w.setProps({ problem: 'offline' })
   fake.handlers.get('idle')!()
   expect(w.emitted('recovered')).toBeUndefined()
+})
+
+it('says nothing of a background that failed after another took its place', async () => {
+  const w = await view()
+  const style = { version: 8, sources: {}, layers: [] }
+  let fail!: (error: Error) => void
+  fake.style = () => new Promise((_, reject) => (fail = reject))
+  await w.setProps({ styleUrl: 'https://example.com/first.json' })
+  fake.style = async () => style
+  await w.setProps({ styleUrl: 'https://example.com/second.json' })
+  await flushPromises()
+  fail(new Error('offline'))
+  await flushPromises()
+  expect(w.emitted('failure')).toBeUndefined()
+  // The one in use still says so.
+  fake.style = () => Promise.reject(new Error('offline'))
+  await w.setProps({ styleUrl: 'https://example.com/third.json' })
+  await flushPromises()
+  expect(w.emitted('failure')).toEqual([['offline']])
 })
