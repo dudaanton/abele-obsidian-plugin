@@ -7,6 +7,7 @@ import { basename, join } from 'node:path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { READER_REST } from './helpers/readerRest'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { buildJustifiedEpub, JUSTIFIED_BOOK_ID } from '../fixtures/books/justifiedBook'
@@ -83,7 +84,8 @@ const backups: Partial<Record<Device, Backup>> = {}
 const exec = promisify(execFile)
 const PRELUDE = `
   const wait=ms=>new Promise(r=>setTimeout(r,ms))
-  const until=async f=>{for(let i=0;i<200;i++){const x=await f();if(x)return x;await wait(50)}throw Error('reader did not settle')}
+  const until=async(f,label)=>{for(let i=0;i<200;i++){const x=await f();if(x)return x;await wait(50)}throw Error('Timed out waiting for '+(label??String(f)))}
+  ${READER_REST}
   const cfg=window.__abeleTest.AbeleConfig.getInstance()
   const placesPath=()=>cfg.reader.placesPath||'abele-book-places.json'
   const leaf=()=>app.workspace.getLeavesOfType('abele-book').find(l=>l.getViewState().state?.file===${JSON.stringify(BOOK)})
@@ -181,8 +183,15 @@ async function snapshot(): Promise<Packet> {
   return run(
     'phone',
     `
-    await wait(2300)
-    const c=current(),places=JSON.parse(await app.vault.adapter.read(placesPath())),place=places[${JSON.stringify(KEY)}]
+    await rest(view())
+    // The page on screen, written: the reader writes it a while after the last turn.
+    const kept=()=>view().follow.store.get(${JSON.stringify(KEY)})
+    const place=await until(async()=>{
+      // A read during the write finds the file cut short: looked at again.
+      const mine=await kept(),all=await app.vault.adapter.read(placesPath()).then(JSON.parse).catch(()=>null),file=all?.[${JSON.stringify(KEY)}]
+      return mine?.cfi&&file?.cfi===mine.cfi&&file.at===mine.at&&file
+    },'the place on the phone to be written')
+    const c=current()
     if(!place?.cfi)throw Error('phone did not persist its place')
     const text=String(view().engine.resolveNavigation(place.cfi).anchor(c.doc))
     if(!text.trim())throw Error('phone persisted an empty visible text range')
@@ -265,6 +274,7 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
         device,
         `
         window.__abeleTest.reader.eink.set({on:false});app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()
+        const old=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(old)await app.vault.delete(old,true)
         await app.vault.createFolder(${JSON.stringify(DIR)})
         cfg.reader={...cfg.reader,flow:'paginated',font:'serif',fontSize:${device === 'phone' ? 135 : 110},lineHeight:1.5,columns:${device === 'phone' ? 1 : 2},margin:'normal',maxWidth:720,themeColors:true,bookStyles:true,notesTo:'book',bookNotes:{}}
         await cfg.saveSettings()
@@ -345,13 +355,14 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
       await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
       const v=await until(()=>l.view.model?.status==='ready'&&l.view.reading&&l.view);v.model.panel=false
       for(const target of targets){
-        const index=target.index;await v.engine.goTo(index);await wait(500)
+        const index=target.index;await v.engine.goTo(index);await rest(v,{index})
         const d=current().doc,r=range(d,target),cfi=v.engine.getCFI(index,r)
-        await v.engine.goTo(cfi);await wait(300)
+        await v.engine.goTo(cfi);await rest(v,{index})
         d.getSelection().removeAllRanges();d.getSelection().addRange(r)
-        await until(()=>v.model.selection?.text===String(r));await v.reading.highlight('yellow')
+        await until(()=>v.model.selection?.text===String(r));const had=v.model.highlights.length
+        await v.reading.highlight('yellow');await until(()=>v.model.highlights.length>had,'the highlight on the phone')
       }
-      await wait(700);return JSON.stringify(true)
+      return JSON.stringify(true)
     `
     )
     const first = await snapshot()
@@ -411,7 +422,7 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
     // It therefore wins the normal timestamp merge without modifying its clock in the test.
     await run(
       'phone',
-      `const v=view(),t=targets[0];await v.engine.goTo(t.index);await wait(400);await v.engine.goTo(v.engine.getCFI(t.index,range(current().doc,t)));return JSON.stringify(true)`
+      `const v=view(),t=targets[0];await v.engine.goTo(t.index);await rest(v,{index:t.index});await v.engine.goTo(v.engine.getCFI(t.index,range(current().doc,t)));return JSON.stringify(true)`
     )
     const second = await snapshot()
     expect(second.place.at).toBeGreaterThan(first.place.at)
