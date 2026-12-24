@@ -201,6 +201,7 @@ import {
   type WordPageModel,
   type WordPageParagraph,
   type WordSaveState,
+  type WordUnsaved,
 } from './pageModel'
 
 const props = withDefaults(
@@ -429,6 +430,8 @@ watch(
   (state) => {
     if (state === 'failed') {
       sent.clear()
+      // They are saved anew as they were asked for, each line a paragraph: see `unsaved`.
+      if (closing) return
       // What the open field held before counts as unsaved again.
       if (editing.value !== null) baseline.value = held(editing.value)
       const back = giveBack()
@@ -794,24 +797,31 @@ const onKeys = (e: KeyboardEvent) => {
 const zoom = ref(100)
 const zoomBy = (by: number) => (zoom.value = Math.min(200, Math.max(50, zoom.value + by)))
 
-/** What was typed and is not in the document, as edits that would put it there. They go from the
- *  end of the document, so the numbers of the others hold while each is written. Once the page is
- *  closing they are the caller's to save, and the page keeps nothing of them. */
-const unsaved = (): WordPageEdit[] => {
-  const edits = [...paragraphs.value].reverse().flatMap((p): WordPageEdit[] => {
+/** What was typed and is not in the document, a paragraph at a time, as edits that would put it
+ *  there. They go from the end of the document, so the numbers of the others hold while each is
+ *  written. Once the page is closing they are the caller's to save, and the page keeps nothing of them. */
+const unsaved = (): WordUnsaved[] => {
+  const all = [...paragraphs.value].reverse().flatMap((p): WordUnsaved[] => {
     const number = p.number
     const now = paragraphText(p)
     const text = pendingDrafts.get(number) ?? now
-    return [
+    const lines = waitingOn(number).reverse()
+    const edits = [
       ...(text === now ? [] : [paragraphTextEdit({ number, text: now }, text)]),
-      ...waitingOn(number).reverse().flatMap(asEdits),
+      ...lines.flatMap(asEdits),
     ]
+    if (!edits.length) return []
+    const whole = lines.reduce(
+      (words, one) => `${words.slice(0, one.offset)}\n${one.text}${words.slice(one.offset)}`,
+      text
+    )
+    return [{ text: whole, edits }]
   })
   if (closing) {
     pendingDrafts.clear()
     waiting.value = []
   }
-  return edits
+  return all
 }
 
 /** A paragraph not asked for yet, and its lines. */

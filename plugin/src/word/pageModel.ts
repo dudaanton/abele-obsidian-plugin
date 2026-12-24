@@ -66,6 +66,14 @@ export type WordSaveState =
 
 export type WordPageEdit = WordEdit
 
+/** A paragraph with what is not in the document yet. */
+export interface WordUnsaved {
+  /** All of it as it was written, a line for every paragraph it was parted into. */
+  text: string
+  /** What puts it there. Each counts on the one before it: without that one the next has no place. */
+  edits: WordPageEdit[]
+}
+
 export function tableCells(row: WordPageParagraph[]) {
   const cells: {
     number: number

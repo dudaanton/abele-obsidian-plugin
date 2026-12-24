@@ -482,3 +482,19 @@ it('does not read the document anew over paragraphs that are not saved yet', asy
   expect(await texts(app, file)).toEqual(['Sample one', 'Sample outside change'])
   expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*changed/)])
 })
+
+it('says so when a change the page keeps nothing of fails on closing, and saves the words', async () => {
+  const { app, file, view, edit } = await opened()
+  await type(view, 'Sample original draft')
+  const real = app.vault.modifyBinary.bind(app.vault)
+  vi.spyOn(app.vault, 'modifyBinary')
+    .mockImplementationOnce(async () => {
+      throw new Error('Sample failure')
+    })
+    .mockImplementation(real)
+  Notice.shown.length = 0
+  void edit({ operation: 'paragraph_add', paragraph: 1, text: '' }).catch(() => {})
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample original draft'])
+  expect(Notice.shown).toEqual(['Not saved: Sample failure'])
+})

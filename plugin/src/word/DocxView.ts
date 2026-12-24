@@ -9,7 +9,12 @@ import { sameBytes } from '@/ooxml/write'
 import { loadWordBytes, vaultWordResources, writeWordChange } from './vaultAdapter'
 import type { WordPackage } from './package'
 import { wordPageModel } from './pageAdapter'
-import { allParagraphs, type WordPageModel, type WordSaveState } from './pageModel'
+import {
+  allParagraphs,
+  type WordPageModel,
+  type WordSaveState,
+  type WordUnsaved,
+} from './pageModel'
 import { movedByEdit } from './movedParagraphs'
 import { pageControlsTitle } from './controlsTitle'
 import { insertSize, linkAsk, pictureSize } from './pageDialogs'
@@ -21,6 +26,17 @@ import WordLinkPrompt from './WordLinkPrompt.vue'
 import './word.css'
 
 export const DOCX_VIEW_TYPE = 'abele-word'
+interface WordPageHandle {
+  leave(): void
+  unsaved(): WordUnsaved[]
+}
+/** What the page asks for with these it keeps until it is in the document, and gives back as `unsaved`. */
+const KEPT_BY_PAGE: readonly WordEdit['operation'][] = [
+  'replace',
+  'insert',
+  'paragraph_split',
+  'paragraph_add',
+]
 export class DocxView extends FileView {
   document: WordPackage | null = null
   paragraph = 1
@@ -31,7 +47,9 @@ export class DocxView extends FileView {
   /** The file is being let go: what was typed is on its way to it, and nothing reloads the page. */
   private closing = false
   private vue: KitMount | null = null
-  private page: { leave(): void; unsaved(): WordEdit[] } | null = null
+  private page: WordPageHandle | null = null
+  /** Why a change the page keeps nothing of was not saved while the file was being closed. */
+  private lost = ''
   private controls: KitMount | null = null
   /** Closes the window open over the page, if one is. */
   private closeDialog: (() => void) | null = null
@@ -112,6 +130,7 @@ export class DocxView extends FileView {
     this.externalChange = false
     this.pending = Promise.resolve()
     this.moves = []
+    this.lost = ''
     this.contentEl.empty()
     this.contentEl.addClass('abele-word')
     const status = this.contentEl.createDiv({
@@ -156,15 +175,38 @@ export class DocxView extends FileView {
   private async saveBeforeClosing(): Promise<void> {
     this.closing = true
     this.page?.leave()
-    const shown = this.state.save.state === 'failed'
     await this.pending
-    const save = this.state.save
-    let reason = !shown && save.state === 'failed' ? save.reason : ''
+    let reason = this.lost
+    const words: string[] = []
     // The page hears of the last save before it is asked what is still missing.
     await nextTick()
-    for (const edit of this.page?.unsaved() ?? [])
-      await this.enqueue(edit).catch((error: Error) => (reason = error.message))
-    if (reason) new Notice(t('streamC.7e1efe342c6d71de', { v1: reason }))
+    // From the end of the document: what is left out of one paragraph moves none of the others.
+    for (const { text, edits } of this.page?.unsaved() ?? []) {
+      const failed = await this.saveInTurn(edits)
+      if (!failed) continue
+      reason = failed
+      words.unshift(text)
+    }
+    if (!reason) return
+    const told = t('streamC.7e1efe342c6d71de', { v1: [reason, ...words].join('\n') })
+    // The words are nowhere else now: they stay on the screen until the person has seen them.
+    if (words.length) new Notice(told, 0)
+    else new Notice(told)
+  }
+  /** Saves edits each of which counts on the one before it, and stops at the first that cannot be:
+   *  the paragraph the next one is for was not made then, and another has its number. A failure
+   *  that passes is given one more try. Tells why it stopped, when it did. */
+  private async saveInTurn(edits: WordEdit[]): Promise<string | undefined> {
+    for (const edit of edits)
+      try {
+        await this.enqueue(edit, undefined, true).catch((error: Error) => {
+          console.warn('[Abele] a Word change failed on closing, trying once more', error)
+          return this.enqueue(edit, undefined, true)
+        })
+      } catch (error) {
+        return (error as Error).message
+      }
+    return undefined
   }
   /** Where a paragraph stands now, given its number when only the first `since` edits were in;
    *  null when an edit after them took it apart or away. */
@@ -174,8 +216,9 @@ export class DocxView extends FileView {
       .reduce<number | null>((number, move) => (number === null ? null : move(number)), paragraph)
   }
   /** Serialize emitted operations: a flush followed by formatting uses the saved package. The
-   *  paragraph is the one it was made in, wherever the edits saved before it move that one. */
-  private enqueue(edit: WordEdit, since = this.moves.length): Promise<void> {
+   *  paragraph is the one it was made in, wherever the edits saved before it move that one.
+   *  `kept` is one the page gives back as `unsaved` when it fails. */
+  private enqueue(edit: WordEdit, since = this.moves.length, kept = false): Promise<void> {
     if (this.state.save.state === 'failed') this.state.save = { state: 'idle' }
     const token = this.token
     const signal = this.abort.signal
@@ -212,8 +255,10 @@ export class DocxView extends FileView {
       }
     })
     this.pending = run.catch((error) => {
-      if (token === this.token)
-        this.state.save = { state: 'failed', reason: (error as Error).message }
+      if (token !== this.token) return
+      const reason = (error as Error).message
+      this.state.save = { state: 'failed', reason }
+      if (this.closing && !kept) this.lost = reason
     })
     return run
   }
@@ -353,13 +398,14 @@ export class DocxView extends FileView {
       render: () =>
         h(WordPage, {
           ref: (page: unknown) => {
-            this.page = page as { leave(): void; unsaved(): WordEdit[] } | null
+            this.page = page as WordPageHandle | null
           },
           model: this.state.model,
           save: this.state.save,
           moved: this.state.moved,
           onEdit: (edit: WordEdit) => {
-            void this.enqueue(edit).catch(() => {})
+            const kept = KEPT_BY_PAGE.includes(edit.operation)
+            void this.enqueue(edit, undefined, kept).catch(() => {})
           },
           onAdvanced: (paragraph: number, picture: boolean) => {
             void this.advanced(paragraph, picture)
