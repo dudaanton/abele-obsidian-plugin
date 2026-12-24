@@ -149,6 +149,45 @@ describe('one damaged file beside healthy ones', () => {
       await s.close()
     }
   })
+
+  it.each([
+    ['Media', 1],
+    ['Media', 2],
+    ['/', 1],
+  ])(
+    'leaves %s after a partial download whose original came back another way (%i starts)',
+    async (folder, starts) => {
+      const s = await offloadConnections(files)
+      try {
+        const media = await s.add('media', folder)
+        await s.host.evict(media.id, path)
+        s.dieWhen(reached('hydration', 'ready-to-install', 'before'))
+        await expect(s.host.hydrate(path)).rejects.toThrow()
+        const incoming = (await s.document(media.id)).operations
+          .at(-1)!
+          .ownedArtifacts.find((one) => one.role === 'incoming')!.path
+        for (let start = 0; start < starts; start++) {
+          await s.restart(async () => {
+            if (start) return
+            await s.app.vault.adapter.write(incoming, content.slice(0, 5))
+            await s.app.vault.adapter.write(path, content)
+          })
+          await s.running(media.id)
+        }
+        const kept = (await s.document(media.id)).files[0]
+        expect(kept).toMatchObject({ representation: 'hydrated', pendingOperationId: null })
+        const texts = await Promise.all(
+          s.app.vault.getFiles().map((one) => s.app.vault.adapter.read(one.path))
+        )
+        expect(texts).toContain(content)
+        await s.ui.disconnect(media.id)
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+        expect(s.registry.records()).toEqual([])
+      } finally {
+        await s.close()
+      }
+    }
+  )
 })
 
 it('protects an offloaded file of a relocated folder while its own connection cannot start', async () => {
