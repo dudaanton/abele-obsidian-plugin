@@ -526,16 +526,20 @@ export class RequestsModel {
     this.stopFiles?.()
     this.stopFiles = undefined
     // An edit still waiting for typing to settle is written now: nothing comes after this.
+    const inFiles = new Map<string, RequestDoc>()
     for (const [id, save] of [...this.saves]) {
       if (save.work !== undefined) continue
       window.clearTimeout(save.timer)
       this.saves.delete(id)
       const doc = this.entry(id).doc
-      if (doc)
+      if (doc && id.startsWith('file:') && this.files?.port.writeLast) inFiles.set(id, doc)
+      else if (doc)
         void this.saveDoc(id, doc).catch((e) =>
           console.debug('[requests] Last edit not written', e)
         )
     }
+    for (const work of this.files?.saveLast(inFiles) ?? [])
+      void work.catch((e) => console.debug('[requests] Last edit not written', e))
   }
 
   async sendAll(path: string, options: SendOptions) {

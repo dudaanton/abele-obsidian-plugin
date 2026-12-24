@@ -201,10 +201,12 @@ export class RequestsService {
   }
   static destroy() {
     for (const model of this.current?.models.values() ?? []) model.destroy()
+    if (this.current) this.current.closed = true
     this.current = undefined
     forgetRequestSecrets()
   }
 
+  private closed = false
   private readonly models = new Map<string, RequestsModel>()
   private readonly destinations = new Map<
     string,
@@ -301,6 +303,8 @@ export class RequestsService {
                 ...c,
               },
               () => {
+                // Asked for after the unload, the node service would be made anew and stay.
+                if (this.closed) return Promise.reject(new Error('disconnected'))
                 const connection = NodeService.getInstance().connection(c.registrationId)
                 return connection.state.value === 'connected'
                   ? Promise.resolve()

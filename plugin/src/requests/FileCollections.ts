@@ -16,6 +16,13 @@ export interface RequestFilePort {
   list(): Promise<string[]>
   read(path: string): Promise<{ text: string; contentId: string | null }>
   write(path: string, base: { text: string; contentId: string | null }, text: string): Promise<void>
+  /** The last write as the plugin unloads: everything it needs of the connection is taken in this
+   * very call, and a file changed meanwhile stays as it is. */
+  writeLast?(
+    path: string,
+    base: { text: string; contentId: string | null },
+    text: string
+  ): Promise<void>
   /** Sensitive payloads and their baselines must stay out of persistent drafts and outboxes. */
   writeSensitive?(
     path: string,
@@ -390,6 +397,30 @@ export class FileCollections {
       if (this.saving.get(path) === settled) this.saving.delete(path)
     })
     return work
+  }
+  /** Edits still waiting as the plugin unloads, one write a file: nothing can be read first, and
+   * nothing comes after this turn. */
+  saveLast(docs: Map<string, RequestDoc>): Promise<void>[] {
+    const texts = new Map<
+      string,
+      { base: { text: string; contentId: string | null }; text: string }
+    >()
+    for (const [id, doc] of docs) {
+      const edit = this.edits.get(id)
+      if (!edit || edit.conflicted || this.get(id)?.gone) continue
+      const path = edit.request.origin.file
+      const file = texts.get(path) ?? { base: edit.base, text: edit.base.text }
+      if (file.base.text !== edit.base.text) continue
+      try {
+        // An edit before this one in the file may have moved the lines of its block.
+        const request = parseRequestFile(path, file.text).requests.find((r) => r.id === id)
+        if (!request) continue
+        texts.set(path, { ...file, text: replaceRequestBlock(file.text, request, doc) })
+      } catch (error) {
+        console.debug('[requests] Last edit cannot be written', error)
+      }
+    }
+    return [...texts].map(([path, { base, text }]) => this.port.writeLast!(path, base, text))
   }
   private async write(id: string, doc: RequestDoc, changes: number | undefined) {
     const edit = this.edits.get(id)

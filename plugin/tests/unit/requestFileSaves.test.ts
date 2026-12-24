@@ -196,3 +196,23 @@ it('keeps the other files refreshing beside one that is no text', async () => {
   ])
   expect(files.collections[0].file.problem).toMatchObject({ file: 'binary.http', line: 1 })
 })
+
+it('writes the last edits of a file at once when the plugin unloads', async () => {
+  const { file, port } = slowFile(two)
+  const last: { path: string; base: string; text: string }[] = []
+  port.writeLast = async (at, base, text) => {
+    last.push({ path: at, base: base.text, text })
+  }
+  const { model, ids, address } = await opened(port)
+  address(ids[0], 'one')
+  address(ids[1], 'other')
+  const read = vi.spyOn(port, 'read')
+  model.destroy()
+  // The connection is gone right after this call: nothing may wait for a later turn.
+  expect(last).toEqual([
+    { path, base: two, text: two.replace('/first', '/one').replace('/second', '/other') },
+  ])
+  await Promise.resolve()
+  expect(read).not.toHaveBeenCalled()
+  expect(file.writes).toBe(0)
+})

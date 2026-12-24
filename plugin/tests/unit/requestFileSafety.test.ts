@@ -421,3 +421,74 @@ it('retries a sensitive conflict from refreshed source without creating another 
   )
   expect(transient.disconnect).toHaveBeenCalledTimes(2)
 })
+
+/** A file's last write as the plugin unloads: the shared client closes right after the call. */
+async function unloading(state: 'saved' | 'conflict') {
+  const target = {
+    url: 'ws://127.0.0.1:7777/channel',
+    profile: 'local-token-v1' as const,
+    token: 'a'.repeat(64),
+  }
+  const durable = new NodeClient(target, new MemoryClientStore())
+  durable.repository.worktrees = vi.fn(async () => ({
+    entries: [{ kind: 'root', worktree_id: 'sample-copy' }],
+    cursor: null,
+  })) as typeof durable.repository.worktrees
+  const memory = new MemoryClientStore()
+  const transient = new NodeClient(target, memory)
+  transient.connect = vi.fn(async () => {})
+  transient.disconnect = vi.fn(async () => {})
+  Object.defineProperty(transient, 'connected', { get: () => true })
+  transient.repository.write = vi.fn(async (params, operation_id) => {
+    await memory.transaction((store) => {
+      store.results[operation_id!] = {
+        result: {
+          operation_id,
+          worktree_id: 'sample-copy',
+          path: 'sample.http',
+          state,
+          expected_content_id: params.expected_content_id,
+          predecessor_content_id: params.expected_content_id,
+          content_id: 'b'.repeat(64),
+          recovery_path: null,
+        },
+      }
+    })
+    return { operation_id: operation_id! }
+  })
+  let open = true
+  const connect = vi.fn(async () => {
+    if (!open) throw new Error('A service was made after the unload')
+  })
+  const files = new NodeRequestFiles(durable, identity, connect, undefined, () => {
+    if (!open) throw new Error('A service was made after the unload')
+    return transient
+  })
+  await files.ready()
+  const before = { contentId: base.contentId, text: 'GET https://example.test/first' }
+  const written = files.writeLast('sample.http', before, 'GET https://example.test/last')
+  open = false
+  return { written, transient, connect }
+}
+
+it('writes a last edit over a connection of its own, opened before the shared one closes', async () => {
+  const { written, transient, connect } = await unloading('saved')
+  await written
+  expect(transient.repository.write).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      path: 'sample.http',
+      expected_content_id: base.contentId,
+      text: 'GET https://example.test/last',
+    }),
+    expect.any(String)
+  )
+  expect(connect).toHaveBeenCalledOnce()
+  expect(transient.disconnect).toHaveBeenCalledOnce()
+})
+
+it('leaves a file changed meanwhile as it is when the last edit reaches it', async () => {
+  const { written, transient } = await unloading('conflict')
+  await expect(written).rejects.toThrow()
+  expect(transient.repository.write).toHaveBeenCalledOnce()
+  expect(transient.disconnect).toHaveBeenCalledOnce()
+})

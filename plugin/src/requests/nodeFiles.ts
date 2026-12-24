@@ -293,6 +293,37 @@ export class NodeRequestFiles implements RequestFilePort {
     this.sensitiveWork = work.catch(() => {})
     return work
   }
+  /** The shared connection closes as soon as this returns, before any of its answers: the write
+   * goes over one of its own, and only onto the version the edit was made to. */
+  async writeLast(path: string, base: { text: string; contentId: string | null }, text: string) {
+    const target = this.target.value
+    if (!target || !this.transientClient) throw new Error('The project root is unavailable')
+    if (this.conflicts.has(path)) throw new Error(t('requests.file.pendingEdit'))
+    const client = this.transientClient()
+    const reading = this.source.draft(path)
+    try {
+      const pending = await reading
+      if (pending && pending.status !== 'saved') throw new Error(t('requests.file.pendingEdit'))
+      await client.connect()
+      const source = new NodeDocumentSource(client, target.id, target.kind === 'worktree')
+      const draft = await source.edit(
+        path,
+        {
+          ...base,
+          size: new TextEncoder().encode(base.text).length,
+          binary: false,
+          large: false,
+          tooLarge: false,
+        },
+        text,
+        null
+      )
+      const saved = await source.save(path, draft)
+      if (saved?.status !== 'saved') throw new Error(t('requests.file.pendingEdit'))
+    } finally {
+      await client.disconnect()
+    }
+  }
   async resolved(path: string) {
     const revision = this.conflicts.get(path)
     if (!this.conflicts.has(path)) return false
