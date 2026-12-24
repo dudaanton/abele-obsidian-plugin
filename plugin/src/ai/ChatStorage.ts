@@ -40,7 +40,12 @@ import {
   type ChatPrefix,
 } from './chatRewriteIdentity'
 import { ChatService } from './ChatService'
-import { pendingAppend, reconcileAttempt, recordId, type PendingAppend } from './chatAppendEvidence'
+import {
+  pendingAppend,
+  reconcileAttempt,
+  readableId,
+  type PendingAppend,
+} from './chatAppendEvidence'
 import { appendOrdinary, ChatAppendRevisionChanged, chatStamp } from './chatTailAppend'
 import {
   ChatPages,
@@ -910,8 +915,12 @@ export class ChatStorage {
         // The previous progress record is the writer's own verified
         // intermediate state. Publish a newer result only after settling it.
         if (attempt?.history.has(message.id)) continue
-        if (JSON.stringify(disk) !== JSON.stringify(message))
+        if (JSON.stringify(disk) !== JSON.stringify(message)) {
+          // The writer has compared the two already: the file has the version it knows, or none
+          // of its own. A chat with an unreadable line never gets a base to tell that by.
+          if (!attempt && !known && wouldLose) continue
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        }
         identical.add(message.id)
       }
       // The writer must still commit the complete delta, including records
@@ -923,7 +932,8 @@ export class ChatStorage {
         for (const line of content.slice(base.chars).split('\n')) {
           if (!line) continue
           if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
-            const id = recordId(line)
+            // A line cut short says nothing, and must not refuse every save from now on.
+            const id = readableId(line)
             if (id && local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
           }
           records.set(line, (records.get(line) ?? 0) + 1)

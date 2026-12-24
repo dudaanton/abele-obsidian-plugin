@@ -35,6 +35,15 @@ export function recordId(line: string): string | undefined {
   }
 }
 
+/** The same where an unreadable line is only that: whatever it was, nobody can read it back. */
+export function readableId(line: string): string | undefined {
+  try {
+    return recordId(line)
+  } catch {
+    return undefined
+  }
+}
+
 const fingerprint = (line: string) => bytesToHex(sha256(new TextEncoder().encode(line)))
 
 // Only a failed native write needs historical evidence. Keep counts for

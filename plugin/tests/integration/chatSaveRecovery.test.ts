@@ -666,3 +666,30 @@ describe('in a file just made that is long already', () => {
     expect(chatFiles()).toHaveLength(1)
   })
 })
+
+describe('a line nobody can read', () => {
+  const withTornLine = (padding: number) =>
+    serializeChat(conversation(2, padding)) + '{"k":"msg","id":"cut\n'
+
+  it('does not refuse the messages that come after it', async () => {
+    const { session, file } = await open(serializeChat(conversation(2, 80_000)))
+    await session.sendMessage('first')
+    await app.vault.append(file, '{"k":"msg","id":"cut\n')
+    file.stat.size = Buffer.byteLength(await app.vault.read(file))
+    await session.sendMessage('second')
+    await session.sendMessage('third')
+    expect(session.unsaved.value).toBeNull()
+    expect(session.currentChatFile.value?.path).toBe(PATH)
+    expect(chatFiles()).toHaveLength(1)
+  })
+
+  it('does not refuse the result of a call', async () => {
+    const { session } = await open(withTornLine(80_000))
+    asks = [[{ type: 'toolCall', id: 'call-1', name: 'script_sample', arguments: {} }]]
+    await session.sendMessage('first')
+    await session.approveToolCall()
+    expect(ran).toHaveLength(1)
+    expect(session.unsaved.value).toBeNull()
+    expect(chatFiles()).toHaveLength(1)
+  })
+})
