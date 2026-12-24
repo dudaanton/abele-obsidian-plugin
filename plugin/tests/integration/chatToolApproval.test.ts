@@ -216,6 +216,36 @@ describe('stopping from an approval', () => {
     )
   })
 
+  it('keeps one result for an approved call that is rejected while it runs', async () => {
+    let finish!: () => void
+    const running = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    vi.spyOn(session as unknown as { getTools: () => AgentTool[] }, 'getTools').mockReturnValue([
+      {
+        ...demoTool(),
+        execute: async () => {
+          await running
+          return { content: [{ type: 'text' as const, text: 'done' }] }
+        },
+      },
+    ])
+    await askedAbout('one')
+    const approved = session.approveToolCall()
+    await vi.waitFor(() => expect(session.attention.value.tools?.one).toBe('executing'))
+
+    await session.rejectToolCall()
+    expect(session.pendingToolCalls.value.map((c) => c.id)).toEqual(['one'])
+    finish()
+    await approved
+
+    const results = session
+      .messagesForModel()
+      .filter((m) => m.role === 'toolResult' && m.toolCallId === 'one')
+    expect(results).toEqual([expect.objectContaining({ isError: false })])
+    expect(turns).toHaveBeenCalledTimes(2)
+  })
+
   it('does not let a stale request stop a different pending run', async () => {
     await askedAbout('new-call')
     session.stopFromApproval('old-call')
