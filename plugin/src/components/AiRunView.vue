@@ -22,12 +22,15 @@
 
     <div class="abele-run-view__body">
       <AiRunBranch
-        v-for="(branch, idx) in run.branches"
+        v-for="(branch, idx) in shown.branches"
         :key="idx"
         :branch="branch"
-        :show-item="run.branches.length > 1"
+        :show-item="shown.branches.length > 1"
       />
-      <EmptyState v-if="!run.branches.length" :text="t('streamB.thisRunRecordedNothing.0d338a')" />
+      <EmptyState
+        v-if="!shown.branches.length"
+        :text="t('streamB.thisRunRecordedNothing.0d338a')"
+      />
     </div>
   </div>
 </template>
@@ -42,7 +45,9 @@ import EmptyState from './obsidian/EmptyState.vue'
 import AiRunBranch from './AiRunBranch.vue'
 import { ChatService } from '@/ai/ChatService'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { isRunTranscript, type RunFile } from '@/ai/RunStorage'
+import { isRunTranscript, RunStorage, type RunFile } from '@/ai/RunStorage'
+import { useLiveRun } from '@/composables/useLiveRun'
+import { shallowRef, watch } from 'vue'
 
 /**
  * A delegated run, shown as a conversation you can read but not join.
@@ -51,6 +56,22 @@ import { isRunTranscript, type RunFile } from '@/ai/RunStorage'
  * dispatched, and a reply typed here would have nowhere to go.
  */
 const props = defineProps<{ run: RunFile }>()
+
+/** The run as last read: one opened while it works goes on filling in until it ends. */
+const shown = shallowRef(props.run)
+watch(
+  () => props.run,
+  (run) => (shown.value = run)
+)
+useLiveRun(
+  () => props.run.runId,
+  () => shown.value.status === 'running',
+  (run) => (shown.value = run),
+  () =>
+    void RunStorage.getInstance()
+      .load(props.run.runId)
+      .then((run) => run && (shown.value = run))
+)
 
 async function openParent(): Promise<void> {
   const { app } = GlobalStore.getInstance()

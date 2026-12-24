@@ -74,6 +74,7 @@ import AiRunBranch from './AiRunBranch.vue'
 import { ChatService } from '@/ai/ChatService'
 import { RunStorage, type RunBranch } from '@/ai/RunStorage'
 import { usePagedList } from '@/composables/usePagedList'
+import { useLiveRun } from '@/composables/useLiveRun'
 import type { SubAgentRunRef } from '@/ai/types'
 
 /** Branches shown at once before scrolling loads more — they can each hold a conversation. */
@@ -113,6 +114,12 @@ watchEffect(() => dot.value && setTooltip(dot.value, STATE_LABEL[state.value]))
 onMounted(() => {
   if (expanded.value) void load()
 })
+
+useLiveRun(
+  () => props.run.runId,
+  () => expanded.value && props.run.status === 'running',
+  (run) => (branches.value = run.branches)
+)
 
 async function toggle(): Promise<void> {
   expanded.value = !expanded.value

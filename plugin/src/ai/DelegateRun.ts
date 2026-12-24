@@ -7,8 +7,10 @@ import { RunStorage, type RunBranch, type RunFile, type RunStatus } from './RunS
 import type { AgentDefinition } from './agents/types'
 import type { PermissionMode, ToolMode } from './types'
 
-/** How often the run file is rewritten while sub-agents are streaming. */
+/** How soon a run's file first appears once it starts. */
 const PERSIST_INTERVAL_MS = 300
+/** How often it is rewritten after that: each write holds every transcript so far. */
+const REWRITE_INTERVAL_MS = 2000
 
 export interface DelegateRunOptions {
   agent: AgentDefinition
@@ -41,6 +43,9 @@ export class DelegateRun {
 
   private readonly branches: RunBranch[] = []
   private readonly sessions: ChatSession[] = []
+  /** The sessions still at work, by branch: their messages are the transcript so far. */
+  private readonly working = new Map<RunBranch, ChatSession>()
+  private written = false
   private persistTimer: number | null = null
   private persisting: Promise<void> | null = null
   private status: RunStatus = 'running'
@@ -48,7 +53,7 @@ export class DelegateRun {
   constructor(private readonly options: DelegateRunOptions) {}
 
   async run(): Promise<DelegateRunResult> {
-    const { items, batchSize, signal } = this.options
+    const { items } = this.options
 
     // The run file links back to the chat that started it, so that chat has to be on disk
     // before the link is written. Its own writes are otherwise deferred.
@@ -59,6 +64,16 @@ export class DelegateRun {
     for (const item of work) {
       this.branches.push({ item, status: 'running', messages: [] })
     }
+    const forgetLive = RunStorage.getInstance().follow(this.runId, () => this.snapshot())
+    try {
+      return await this.runBranches(work)
+    } finally {
+      forgetLive()
+    }
+  }
+
+  private async runBranches(work: string[]): Promise<DelegateRunResult> {
+    const { batchSize, signal } = this.options
     this.schedulePersist()
 
     let completed = 0
@@ -110,6 +125,7 @@ export class DelegateRun {
       onPersist: () => this.schedulePersist(),
     })
     this.sessions.push(session)
+    this.working.set(branch, session)
 
     boundRunToParent(session, parent)
 
@@ -134,22 +150,27 @@ export class DelegateRun {
       branch.error = err instanceof Error ? err.message : String(err)
     } finally {
       signal?.removeEventListener('abort', abort)
+      this.working.delete(branch)
       this.schedulePersist()
     }
   }
 
   private schedulePersist(): void {
     if (this.persistTimer) return
-    this.persistTimer = window.setTimeout(() => {
-      this.persistTimer = null
-      void this.persistNow()
-    }, PERSIST_INTERVAL_MS)
+    this.persistTimer = window.setTimeout(
+      () => {
+        this.persistTimer = null
+        void this.persistNow()
+      },
+      this.written ? REWRITE_INTERVAL_MS : PERSIST_INTERVAL_MS
+    )
   }
 
   private async persistNow(finish = false): Promise<void> {
     // Streaming writes coalesce; the final transcript must wait, then save its own snapshot.
     if (this.persisting !== null && !finish) return
     while (this.persisting !== null) await this.persisting
+    this.written = true
     const operation = RunStorage.getInstance().save(this.snapshot())
     this.persisting = operation.then(
       (): void => {},
@@ -175,7 +196,10 @@ export class DelegateRun {
       created: dayjs().format('YYYY-MM-DD HH:mm'),
       status: this.status,
       depth: parent.depth + 1,
-      branches: this.branches.map((b) => ({ ...b, messages: [...b.messages] })),
+      branches: this.branches.map((b) => ({
+        ...b,
+        messages: [...(this.working.get(b)?.allMessages.value ?? b.messages)],
+      })),
     }
   }
 

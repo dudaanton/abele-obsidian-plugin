@@ -112,6 +112,49 @@ describe('a delegated run in the chat', () => {
     expect(view.findComponent(AiRunBranch).exists()).toBe(true)
   })
 
+  it('fills in while the run works, and stops reading once it is folded', async () => {
+    vi.useFakeTimers()
+    try {
+      let count = 1
+      const now = vi.fn(() => ({
+        ...runFile([branch('alpha', count)]),
+        status: 'running' as const,
+      }))
+      RunStorage.getInstance().follow('r1', now)
+      const view = mountRun(runRef({ status: 'running' }))
+      await flushPromises()
+      count = 3
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(view.findComponent(AiRunBranch).props('branch').messages).toHaveLength(3)
+
+      await head(view).trigger('click')
+      const reads = now.mock.calls.length
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(now.mock.calls.length).toBe(reads)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fills in a run opened in its own tab, down to how it ended', async () => {
+    vi.useFakeTimers()
+    try {
+      const running = { ...runFile([branch('alpha', 1)]), status: 'running' as const }
+      const forget = RunStorage.getInstance().follow('r1', () => running)
+      const view = mount(AiRunView, {
+        props: { run: running },
+        global: { stubs: { AiRunBranch: true } },
+      })
+      forget()
+      stored = runFile([branch('alpha', 4)])
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(view.findComponent(AiRunBranch).props('branch').messages).toHaveLength(4)
+      view.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('folds once it stops running', async () => {
     const view = mountRun(runRef({ status: 'running' }))
     await flushPromises()

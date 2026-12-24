@@ -226,6 +226,30 @@ describe('a delegated run', () => {
     }
   })
 
+  it('saves and shows what was said so far while the work still goes on', async () => {
+    vi.useFakeTimers()
+    let releaseModel!: () => void
+    modelGate = new Promise<void>((resolve) => {
+      releaseModel = resolve
+    })
+    const operation = runDelegate(['alpha'])
+    try {
+      await vi.advanceTimersByTimeAsync(400)
+      expect(written[0].status).toBe('running')
+      expect(written[0].branches[0].messages.map((m) => m.content)).toEqual([
+        'Do the thing\n\nalpha',
+      ])
+      const now = await RunStorage.getInstance().load(written[0].runId)
+      expect(now?.status).toBe('running')
+      expect(now?.branches[0].messages).toHaveLength(1)
+    } finally {
+      releaseModel()
+      await operation
+      vi.useRealTimers()
+    }
+    expect(RunStorage.getInstance().current(written[0].runId)).toBeNull()
+  })
+
   it('records no internal messages, since a finished run is never resumed', async () => {
     await runDelegate()
 

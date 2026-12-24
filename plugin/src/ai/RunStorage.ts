@@ -77,6 +77,20 @@ export class RunStorage {
     RunStorage.instance = null
   }
 
+  /** Runs at work in this window, and how each stands now. */
+  private readonly live = new Map<string, () => RunFile>()
+
+  /** Lets a reader see a run as it goes, without its file. Returns the end of that. */
+  follow(runId: string, now: () => RunFile): () => void {
+    this.live.set(runId, now)
+    return () => this.live.delete(runId)
+  }
+
+  /** The run as it stands this moment; null when it is not at work in this window. */
+  current(runId: string): RunFile | null {
+    return this.live.get(runId)?.() ?? null
+  }
+
   /**
    * Where run transcripts live: a plain folder beside the chats.
    *
@@ -122,6 +136,9 @@ export class RunStorage {
     runId: string,
     options: { readOnly?: boolean; passive?: boolean } = {}
   ): Promise<RunFile | null> {
+    // Its file is behind it and may be in the middle of a write; the run itself knows better.
+    const current = options.readOnly ? null : this.current(runId)
+    if (current) return current
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(this.runPath(runId))
     if (!(file instanceof TFile)) return null
