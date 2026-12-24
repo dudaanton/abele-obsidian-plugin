@@ -153,6 +153,12 @@ export class FileCollections {
       this.refreshing = undefined
     }))
   }
+  /** A file's text, or nothing when it holds none; what is passing still fails. */
+  private readable(path: string) {
+    return this.port.read(path).catch((e): undefined => {
+      if (!(e instanceof UnreadableRequestFile)) throw e
+    })
+  }
   private async read() {
     const paths = await this.port.list()
     // Build a complete snapshot before publishing any source or derived state.
@@ -177,9 +183,7 @@ export class FileCollections {
         /\.(http|rest)$/i.test(p) ||
         (/\.bru$/i.test(p) && roots.some((root) => !root || p.startsWith(`${root}/`)))
     )) {
-      const source = await this.port.read(path).catch((e): undefined => {
-        if (!(e instanceof UnreadableRequestFile)) throw e
-      })
+      const source = await this.readable(path)
       const parsed: ParsedFile = source
         ? parseRequestFile(path, source.text)
         : { requests: [], vars: [], problems: [{ line: 1, text: t('requests.file.problem') }] }
@@ -230,8 +234,8 @@ export class FileCollections {
       for (const filename of ['http-client.env.json', 'http-client.private.env.json']) {
         const path = `${folder ? folder + '/' : ''}${filename}`
         if (!paths.includes(path)) continue
-        const source = await this.port.read(path)
-        const data = environmentsOf(source.text)
+        const source = await this.readable(path)
+        const data = source && environmentsOf(source.text)
         if (!data) {
           broken = path
           break

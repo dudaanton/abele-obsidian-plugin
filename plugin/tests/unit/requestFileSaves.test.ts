@@ -216,3 +216,28 @@ it('writes the last edits of a file at once when the plugin unloads', async () =
   expect(read).not.toHaveBeenCalled()
   expect(file.writes).toBe(0)
 })
+
+it('keeps requests refreshing beside an environment file that is no text', async () => {
+  const contents: Record<string, string> = {
+    'sample.http': 'GET {{base}}/first',
+    'http-client.env.json': '{"dev":{"base":"https://example.test"}}',
+  }
+  let binary = false
+  const files = new FileCollections({
+    list: async () => Object.keys(contents),
+    read: async (file) => {
+      if (binary && file.endsWith('.json')) throw new UnreadableRequestFile(file)
+      return { text: contents[file], contentId: contents[file] }
+    },
+    write: async () => {},
+    watch: async () => () => {},
+  })
+  await files.refresh()
+  const known = files.environments[0]
+  binary = true
+  contents['sample.http'] = 'GET {{base}}/second'
+  await files.refresh()
+  expect(files.collections[0].requests[0].doc.url).toBe('{{base}}/second')
+  expect(files.collections[0].file.problem).toMatchObject({ file: 'http-client.env.json', line: 1 })
+  expect(files.environments).toEqual([known])
+})
