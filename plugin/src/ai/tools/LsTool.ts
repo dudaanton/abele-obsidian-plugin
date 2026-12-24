@@ -5,6 +5,11 @@ import { TFile, TFolder } from 'obsidian'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 
+const NO_SCOPE = '(empty scope)'
+const NO_ENTRIES = '(empty or no access)'
+/** What the listing says when there is nothing in it. */
+export const LS_EMPTY = [NO_SCOPE, NO_ENTRIES]
+
 export function createLsTool(opts?: { skipScope?: boolean }): AgentTool {
   return {
     name: 'ls',
@@ -51,7 +56,7 @@ export function createLsTool(opts?: { skipScope?: boolean }): AgentTool {
         }
         const entries = [...[...dirs].sort().map((d) => d + '/'), ...rootFiles.sort()]
         return {
-          content: [{ type: 'text', text: entries.length ? entries.join('\n') : '(empty scope)' }],
+          content: [{ type: 'text', text: entries.length ? entries.join('\n') : NO_SCOPE }],
         }
       }
 
@@ -83,9 +88,7 @@ export function createLsTool(opts?: { skipScope?: boolean }): AgentTool {
 
       entries.sort()
       return {
-        content: [
-          { type: 'text', text: entries.length ? entries.join('\n') : '(empty or no access)' },
-        ],
+        content: [{ type: 'text', text: entries.length ? entries.join('\n') : NO_ENTRIES }],
       }
     },
   }

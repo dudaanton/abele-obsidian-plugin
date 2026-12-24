@@ -16,7 +16,7 @@ import { createCreateFileTool } from '@/ai/tools/CreateFileTool'
 import { createDeleteFileTool } from '@/ai/tools/DeleteFileTool'
 import { createMoveFileTool } from '@/ai/tools/MoveFileTool'
 import { createCopyFileTool } from '@/ai/tools/CopyFileTool'
-import { createLsTool } from '@/ai/tools/LsTool'
+import { createLsTool, LS_EMPTY } from '@/ai/tools/LsTool'
 import { createFindTool } from '@/ai/tools/FindTool'
 import { createApplyTemplateTool, createListTemplatesTool } from '@/ai/tools/TemplateTool'
 import { createReplaceTool } from '@/ai/tools/ReplaceTool'
@@ -482,7 +482,8 @@ export function buildScriptContext(opts: {
 
     async ls(path?: string): Promise<string[]> {
       const result = await call(lsTool, { path: path ?? '' }, s)
-      if (!result || result.startsWith('(')) return []
+      // Only the tool's own words for nothing: a file's name may start with a bracket too.
+      if (!result || LS_EMPTY.includes(result)) return []
       return result.split('\n').filter(Boolean)
     },
 
