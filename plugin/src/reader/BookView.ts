@@ -17,6 +17,7 @@ import BookReader from '@/components/reader/BookReader.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { followReaderSettings } from './followSettings'
+import { followViewWindow } from '@/helpers/viewDocument'
 import { auditDocument, blankDocument, frameSandbox } from './bookSafety'
 import type { OpenedBook } from './openBook'
 import { openVaultBook } from './vaultBook'
@@ -889,7 +890,7 @@ export class BookView extends FileView {
     // The page keys, wherever they arrive in this tab — the page's own frame hears its own
     // (`watchPage`) — and while the tab is the one in front with nothing else focused: a
     // reader's page buttons send keys to whatever holds the focus.
-    this.registerDomEvent(this.containerEl.doc, 'keydown', (e) => {
+    const keydown = (e: KeyboardEvent) => {
       const target = e.target as Element | null
       if (target?.closest?.('input, select, textarea, [contenteditable="true"]')) return
       const inside = !!target && this.containerEl.contains(target)
@@ -900,7 +901,14 @@ export class BookView extends FileView {
       if (!inside && this.containerEl.doc.querySelector('.modal-container')) return
       if (this.zenEsc(e)) return
       onKey(this.reader, e, inside ? 'tab' : 'app')
-    })
+    }
+    // The window's own, followed when the tab is moved to another one.
+    this.register(
+      followViewWindow(this.containerEl, (win) => {
+        win.document.addEventListener('keydown', keydown)
+        return () => win.document.removeEventListener('keydown', keydown)
+      })
+    )
     this.registerEvent(
       this.app.vault.on('rename', (file) => {
         if (file instanceof TFile && file === this.file) this.renamed(file)

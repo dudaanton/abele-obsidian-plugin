@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileView, TFile, type Plugin } from 'obsidian'
 import { buildFakeVault, type FakeApp } from '../helpers/fakeVault'
 import { deferred } from '../helpers/deferred'
+import { trackMigration } from '../helpers/migrateView'
 import { configureAbele } from '../helpers/testEnv'
 import { BookView } from '@/reader/BookView'
 import { bookPlaces, initBookPlaces } from '@/reader/places'
@@ -261,5 +262,39 @@ describe('the place kept of a book', () => {
     reader.history.dispatchEvent(new Event('index-change'))
     await vi.waitFor(async () => expect(await kept()).toBe('epubcfi(/6/6)'))
     view.unload()
+  })
+})
+
+describe('a book moved to another window', () => {
+  it('hears its page keys there, and no longer in the window it left', async () => {
+    const migration = trackMigration()
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    const second = frame.contentWindow!
+    const { view } = tab(fakeReader())
+    const heard = (win: Window) => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      const asked = vi.spyOn(view as unknown as { zenEsc(e: KeyboardEvent): boolean }, 'zenEsc')
+      win.document.body.dispatchEvent(event)
+      const count = asked.mock.calls.length
+      asked.mockRestore()
+      return count
+    }
+    Object.assign(app.workspace, { getActiveViewOfType: () => view })
+    try {
+      document.body.append(view.containerEl)
+      const stops: (() => void)[] = []
+      vi.spyOn(view, 'register').mockImplementation((stop) => void stops.push(stop))
+      view.onload()
+      expect(heard(window)).toBe(1)
+      migration.move(view.containerEl, second)
+      expect(heard(second)).toBe(1)
+      expect(heard(window)).toBe(0)
+      stops.forEach((stop) => stop())
+      expect(heard(second)).toBe(0)
+    } finally {
+      view.containerEl.remove()
+      frame.remove()
+      migration.restore()
+    }
   })
 })
