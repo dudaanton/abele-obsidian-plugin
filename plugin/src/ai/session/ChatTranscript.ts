@@ -17,6 +17,7 @@ import { projectInterruptedTools } from '../client/toolInterruption'
 import { ChatSummarizer } from '../ChatSummarizer'
 import { projectBindingHistory } from '../chatBindingHistory'
 import { projectReplyHistory } from '../replyAnnotations'
+import type { ChatPersistence } from './ChatPersistence'
 
 /** What the transcript asks of its chat: the file it was read from, and the state a full read refreshes. */
 export interface TranscriptHost {
@@ -26,11 +27,11 @@ export interface TranscriptHost {
   ensureCompleteHistory(): Promise<void>
   /** The file this chat is saved in; null until its first save. */
   readonly currentChatFile: ShallowRef<TFile | null>
-  writing: Promise<void> | null
   committedAttention: LocalAttention
   readonly attention: ShallowRef<LocalAttention>
   /** Counts every local change; a reader that saw another value has a stale picture. */
   localRevision: number
+  readonly persistence: Pick<ChatPersistence, 'writing'>
 }
 
 /**
@@ -228,7 +229,7 @@ export class ChatTranscript {
       if (pages.phone) {
         await confirmWholeChat()
         await this.modelLoading?.catch(() => {})
-        while (this.host.writing !== null) await this.host.writing
+        while (this.host.persistence.writing !== null) await this.host.persistence.writing
         pages.phone.check()
         if (this.host.destroyed || this.displayPages !== pages)
           throw new DOMException('Cancelled', 'AbortError')
@@ -239,7 +240,7 @@ export class ChatTranscript {
           () => {},
           () => {}
         )
-        this.host.writing = barrier
+        this.host.persistence.writing = barrier
       }
       // Cache eviction can interrupt either reader; the authoritative reload repairs both.
       await this.pageLoading?.catch(() => {})
@@ -295,7 +296,7 @@ export class ChatTranscript {
     try {
       await this.historyLoading
     } finally {
-      if (barrier && this.host.writing === barrier) this.host.writing = null
+      if (barrier && this.host.persistence.writing === barrier) this.host.persistence.writing = null
       this.historyLoading = null
     }
   }
