@@ -309,6 +309,10 @@ export class ChatStorage {
     if (file.stat.size < PAGED_CHAT_MIN_BYTES) return null
     this.bindDiscussionVault()
     try {
+      // A rewrite that was interrupted is finished by whoever reads the whole file next, and that
+      // must not happen under a chat already open from these pages: it could not be saved again.
+      const { app } = GlobalStore.getInstance()
+      if (await app.vault.adapter.exists(chatCopyPath(app, file.path))) return null
       const revision = this.pageRevision(file)
       const key = this.pageKey(file)
       const pages = (await this.pages?.open(key, revision)) ?? null
