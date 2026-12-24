@@ -5,6 +5,9 @@ import { reactive } from 'vue'
 import { DrawingSession } from '@/drawing/DrawingSession'
 import { emptyDrawingModel, type DrawingModel } from '@/drawing/model'
 import type { StrokeItem } from '@/drawing/items'
+import { ImageInkView } from '@/drawing/ImageInkView'
+import { PictureHistory } from '@/drawing/pictureSession'
+import { wholePicture } from '@/drawing/crop'
 
 const sessions: DrawingSession[] = []
 beforeEach(() => {
@@ -135,4 +138,29 @@ it('still keeps a line the system took back', () => {
   drag(1)
   send('pointercancel', 1, 60)
   expect(session.items.items).toHaveLength(1)
+})
+
+it('undoes and brings back text the bar was pressed over while it was typed', () => {
+  const history = new PictureHistory()
+  const editor = { crop: wholePicture(), dirty: false }
+  history.reset(editor.crop, [])
+  const record = () => history.record(editor.crop, session.items.items)
+  const { session, model } = opened(record)
+  const view = Object.assign(Object.create(ImageInkView.prototype) as ImageInkView, {
+    history,
+    editor,
+    model,
+    session,
+  }) as unknown as { restoreEdit(redo: boolean): void }
+  session.items.add([line('a', 20)])
+  record()
+  session.start()
+  session.pick.editText({ x: 10, y: 10 }, null)
+  document.querySelector('textarea')!.value = 'Sample label'
+  const kinds = () => session.items.items.map((i) => i.type)
+  view.restoreEdit(false)
+  expect(kinds()).toEqual(['stroke'])
+  view.restoreEdit(true)
+  expect(kinds()).toEqual(['stroke', 'text'])
+  expect(model.canRedo).toBe(false)
 })

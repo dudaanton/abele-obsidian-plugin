@@ -179,6 +179,9 @@ export class ImageInkView extends ItemView {
   }
 
   private restoreEdit(redo: boolean): void {
+    // What is being typed or drawn is a step of its own, taken before the history is read.
+    this.session?.pick.closeText()
+    this.session?.surface.cancelAll()
     const state = redo ? this.history.redo() : this.history.undo()
     if (!state || !this.session) return
     this.editor.crop = state.crop
