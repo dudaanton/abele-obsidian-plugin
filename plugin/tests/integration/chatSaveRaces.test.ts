@@ -581,6 +581,24 @@ describe('the separate copy', () => {
     )
   })
 
+  it('is written again when an older version of it arrives', async () => {
+    const { session, file } = await discussion()
+    refuse((target) => target === file)
+    await session.sendMessage('first')
+    await session.save()
+    const copy = chatFiles().find((f) => f !== file)!
+    const old = await app.vault.read(copy)
+    await session.sendMessage('second')
+    await session.save()
+    expect(session.losesUnsaved).toBe(false)
+    await arrive(copy, old)
+    expect(session.losesUnsaved).toBe(true)
+    await session.save()
+    expect(session.losesUnsaved).toBe(false)
+    expect(chatFiles()).toHaveLength(2)
+    expect(said((await parsedAt(copy)).messages).slice(-2)).toEqual(['second', 'reply to second'])
+  })
+
   it('does not hold back a new chat', async () => {
     const { session, file } = await discussion()
     refuse((target) => target === file)

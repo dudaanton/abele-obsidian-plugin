@@ -269,6 +269,8 @@ interface SeparateCopy {
   file: TFile
   log: ChatLogWriter
   revision: number
+  /** The file as it was left by the last write to it, or found to hold the same. */
+  written: string
   /** It holds rows the session does not, so its records cannot be counted from there. */
   joined?: boolean
 }
@@ -6000,7 +6002,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const kept = moves ? null : this.separateCopy
     if (kept && stillThere(kept.file)) {
       try {
-        this.separateCopy = { ...(await this.saveKept(separate, kept)), revision }
+        this.separateCopy = {
+          ...(await this.saveKept(separate, kept)),
+          revision,
+          written: revisionOf(kept.file),
+        }
         return kept.file.path
       } catch (error) {
         if (!asked) throw error
@@ -6016,7 +6022,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     console.warn(`[Abele] ${file?.path ?? title}: kept in ${saved.path}`)
     new Notice(t('chat.savedBeside', { path: saved.path }), 0)
     if (!moves) {
-      if (!this.destroyed) this.separateCopy = { file: saved, log, revision }
+      if (!this.destroyed)
+        this.separateCopy = { file: saved, log, revision, written: revisionOf(saved) }
       return saved.path
     }
     if (this.destroyed || version !== this.generation) return saved.path
@@ -6123,7 +6130,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   private get copyIsCurrent(): boolean {
     const copy = this.separateCopy
-    return !!copy && copy.revision === this.localRevision && stillThere(copy.file)
+    return (
+      !!copy &&
+      copy.revision === this.localRevision &&
+      stillThere(copy.file) &&
+      copy.written === revisionOf(copy.file)
+    )
   }
 
   /** Whether closing now would lose something no file holds. */
@@ -6471,7 +6483,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (file) await log.commitCooperatively(snapshot, plan)
       return file
     } catch (error) {
-      // Refused before anything was written: the start found there is somebody else's.
+      // Refused before anything was written: the start found there is somebody else's. So is any
+      // start found there later, when this one did not reach the file.
       if (answered) for (const id of starting) this.ownStarts.delete(id)
       else if (target && starting.length) {
         const disk = phone
