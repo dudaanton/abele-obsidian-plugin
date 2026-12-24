@@ -1,5 +1,4 @@
 import { responseSchema } from '@abele/channel-protocol'
-import { t } from '@/i18n'
 import { computed, shallowRef } from 'vue'
 import type { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { debugIdentity, debugOwnerParams, folderKey, isFolderOwner, type DebugOwner } from './owner'
@@ -9,6 +8,7 @@ import { DebuggerBinding } from './DebuggerBinding'
 import { nodeDebuggerSupported } from '@/node/providers'
 import type { PathTarget } from '@/node/NodePathModel'
 import { PendingPoints, type PendingPoint } from './PendingPoints'
+import { describeSelection, readSelection, selectionTarget } from './savedSelection'
 import { SourceAdmissions } from './SourceAdmissions'
 import { DebugSources, sourceKey, type DebugSourceReveal } from './DebugSources'
 export { DebuggerBinding } from './DebuggerBinding'
@@ -25,13 +25,6 @@ export class DebuggerService {
     return () => {
       if (this.initialSelection === selection) this.initialSelection = undefined
     }
-  }
-  private selectionTarget(selection: unknown) {
-    if (!selection || typeof selection !== 'object') return undefined
-    const target = (selection as { target?: Partial<PathTarget> }).target
-    return target && typeof target === 'object'
-      ? JSON.stringify([target.registrationId, target.nodeId, target.kind, target.id])
-      : undefined
   }
   private readonly folders = new Map<DebuggerBinding, { sessionId: string; target: PathTarget }>()
   private readonly selectedFolders = new Map<string, DebuggerBinding>()
@@ -223,136 +216,20 @@ export class DebuggerService {
     const target = binding && this.folder(binding)
     const sessionId = binding?.sessionId ?? (binding && this.folders.get(binding)?.sessionId)
     if (!binding || !sessionId || !target) return {}
-    const peers = [...new Set([binding, ...this.peers(binding)])]
-    return {
-      sessionId,
-      sessions: [
-        ...new Set([
-          sessionId,
-          ...this.peers(binding).flatMap((peer) => (peer.sessionId ? [peer.sessionId] : [])),
-        ]),
-      ].slice(0, 256),
-      target,
-      entries: peers.flatMap((peer) =>
-        peer.entryPath && peer.sessionId
-          ? [{ sessionId: peer.sessionId, path: peer.entryPath }]
-          : []
-      ),
-      attachments: peers
-        .flatMap((peer) =>
-          peer.attachmentKey && peer.sessionId
-            ? [{ sessionId: peer.sessionId, key: peer.attachmentKey }]
-            : []
-        )
-        .slice(0, 256),
-      watches: peers
-        .flatMap((peer) =>
-          peer.sessionId
-            ? peer.controller.session.watches.slice(0, 128).map(({ expression }) => ({
-                sessionId: peer.sessionId,
-                expression,
-              }))
-            : []
-        )
-        .slice(0, 256),
-      forgottenBreakpoints: peers
-        .flatMap((peer) =>
-          peer.sessionId
-            ? [...peer.forgottenBreakpoints].map((id) => ({ sessionId: peer.sessionId, id }))
-            : []
-        )
-        .slice(0, 256),
-      sources: peers
-        .flatMap((peer) => {
-          const id = peer === binding ? sessionId : peer.sessionId
-          const incarnation = peer.controller.snapshot?.incarnation
-          const known = new Map(
-            [...(this.files.of(peer) ?? [])].filter(
-              ([, source]) => source.debugSessionId === id && source.incarnation === incarnation
-            )
-          )
-          if (id && incarnation)
-            for (const point of peer.controller.knownBreakpoints()) {
-              if (
-                known.has(point.sourceId) ||
-                point.file === point.sourceId ||
-                /^(?:\/|[a-z]+:)|(?:^|\/)\.\.(?:\/|$)/i.test(point.file)
-              )
-                continue
-              known.set(point.sourceId, {
-                path: point.file,
-                debugSessionId: id,
-                incarnation,
-              })
-            }
-          return [...known]
-        })
-        .slice(0, 256)
-        .map(([sourceId, source]) => ({
-          sourceId,
-          sessionId: source.debugSessionId,
-          path: source.path,
-          incarnation: source.incarnation,
-        })),
-    }
+    return describeSelection(binding, sessionId, target, this.peers(binding), this.files)
   }
   async restoreSelection(raw: unknown, ownerOf: (target: PathTarget) => DebugOwner) {
-    const target = this.selectionTarget(raw)
+    const target = selectionTarget(raw)
     if (
       this.initialSelection !== undefined &&
       raw &&
       typeof raw === 'object' &&
       'sessionId' in raw &&
       (this.initialSelection === null ||
-        (target !== undefined && target === this.selectionTarget(this.initialSelection)))
+        (target !== undefined && target === selectionTarget(this.initialSelection)))
     )
       raw = this.initialSelection
-    const parsed = z
-      .object({
-        sessionId: z.string().min(1).max(128),
-        sessions: z.array(z.string().min(1).max(128)).max(256).default([]),
-        entries: z
-          .array(z.object({ sessionId: z.string(), path: z.string().max(4096) }))
-          .max(256)
-          .default([]),
-        attachments: z
-          .array(
-            z.object({ sessionId: z.string().min(1).max(128), key: z.string().min(1).max(128) })
-          )
-          .max(256)
-          .default([]),
-        target: z.unknown(),
-        watches: z
-          .array(
-            z.object({
-              sessionId: z.string().min(1).max(128),
-              expression: z.string().min(1).max(16384),
-            })
-          )
-          .max(256)
-          .default([]),
-        forgottenBreakpoints: z
-          .array(
-            z.object({
-              sessionId: z.string().min(1).max(128),
-              id: z.string().min(1).max(128),
-            })
-          )
-          .max(256)
-          .default([]),
-        sources: z
-          .array(
-            z.object({
-              sourceId: z.string().max(128),
-              sessionId: z.string().min(1).max(128).optional(),
-              path: z.string().max(4096),
-              incarnation: z.string().max(128),
-            })
-          )
-          .max(256)
-          .default([]),
-      })
-      .safeParse(raw)
+    const parsed = readSelection(raw)
     if (!parsed.success) return
     const { NodePathTabSchema } = await import('@/node/nodePathNavigation')
     const tab = NodePathTabSchema.safeParse({ kind: 'history', target: parsed.data.target })
