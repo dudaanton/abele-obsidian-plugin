@@ -140,7 +140,7 @@ export function createReplaceTool(opts?: {
       const first = await app.vault.read(file)
       let expectedBody = getNoteBody(first)
       // Saved to since the read guard accepted this call: the agent has not seen those words.
-      let othersWrote = ctx?.seenHash != null && contentHash(first) !== ctx.seenHash
+      let othersWrote = ctx?.seenHash !== undefined && contentHash(first) !== ctx.seenHash
 
       // Read current frontmatter
       if (!opts?.scriptAuthor && actions.some((action) => action.type !== 'move'))

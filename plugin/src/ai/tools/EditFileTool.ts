@@ -94,7 +94,8 @@ export function createEditFileTool(opts?: {
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${path}`)
       guardChatWrite(file.path)
-      const seenHash = ctx?.seenHash ?? contentHash(await app.vault.read(file))
+      const seenHash =
+        ctx?.seenHash === undefined ? contentHash(await app.vault.read(file)) : ctx.seenHash
       const { before, after } = await rewriteNote(
         app,
         file,
