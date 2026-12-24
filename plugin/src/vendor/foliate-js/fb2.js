@@ -34,6 +34,11 @@ const TABLE = {
 }
 
 const POEM = {
+    // ABELE PATCH: upstream left a poem's own title out of the page.
+    'title': ['header', {
+        'p': ['h2', STYLE],
+        'empty-line': ['br'],
+    }],
     'epigraph': ['blockquote'],
     'subtitle': ['h2', STYLE],
     'text-author': ['p', STYLE],
@@ -48,7 +53,7 @@ const SECTION = {
     }],
     'epigraph': ['blockquote', 'self'],
     'image': 'image',
-    'annotation': ['aside'],
+    'annotation': ['aside', 'self'], // ABELE PATCH: upstream dropped everything in it
     'section': ['section', 'self'],
     'p': ['p', STYLE],
     'poem': ['blockquote', POEM],
@@ -114,7 +119,9 @@ class FB2Converter {
             }],
         })
         for (const child of node.children) if (child.nodeName === 'v') {
-            el.append(this.doc.createTextNode(child.textContent))
+            // ABELE PATCH: a line with its emphasis and note links, not only its words. Unwrapped,
+            // so a plain line is the same bare text and places in it still lead there.
+            el.append(...Array.from(this.convert(child, { 'v': ['span', STYLE] }).childNodes))
             el.append(this.doc.createElement('br'))
         }
         return el
