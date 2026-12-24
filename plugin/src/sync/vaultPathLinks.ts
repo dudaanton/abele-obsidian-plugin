@@ -29,6 +29,7 @@ import { EngineError } from '@abele/sync-sdk/core'
 import { PathCoordinator } from './pathCoordinator'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { caseKey } from '@abele/sync-sdk/protocol'
+import { acquireCheckedLease, leaseTimers } from './checkedFileLease'
 import { assertNoLinkedAncestors, lexicalAncestors } from './vaultPathAncestors'
 import {
   createEpochs,
@@ -38,6 +39,7 @@ import {
 } from './installationClock'
 
 export { assertNoLinkedAncestors } from './vaultPathAncestors'
+export { CHECKED_LEASE_MS } from './checkedFileLease'
 export { connectionSetting } from './connectionPathPolicy'
 export { connectionInspectionApp, connectionJournalApp } from './connectionViews'
 export type { AdapterMutation, InstallationEpochPort } from './installationClock'
@@ -2433,9 +2435,6 @@ export function connectionFilePort(
   return options.adapter ?? vaultDisk(vault)
 }
 
-export const CHECKED_LEASE_MS = 2000
-const CHECKED_LEASE_SLICE_MS = 250
-
 /** Narrow checked-publication port; raw queue and vault writes stay at the guarded boundary. */
 export function checkedVaultPort(
   vault: Vault,
@@ -2451,104 +2450,18 @@ export function checkedVaultPort(
     ): void
   }
 ) {
-  // Lease clocks also run in headless hosts, independently of any UI window.
-  const timers =
-    typeof window !== 'undefined' && typeof window.setTimeout === 'function'
-      ? {
-          setTimeout: window.setTimeout.bind(window),
-          clearTimeout: window.clearTimeout.bind(window),
-        }
-      : { setTimeout: setTimeout.bind(undefined), clearTimeout: clearTimeout.bind(undefined) }
+  const timers = leaseTimers()
   return {
-    async acquire(paths: string[]) {
-      let release!: () => void
-      const held = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      let entered!: () => void
-      const entering = new Promise<void>((resolve) => {
-        entered = resolve
-      })
-      const host = (Reflect.get(vault, CONNECTION_HOST) ?? vault) as Vault
-      const locks = adapterPathGate(host.adapter)
-      const hold = async () => {
-        entered()
-        await held
-      }
-      const abort = new AbortController()
-      const expired = Object.assign(
-        new EngineError('conflict', 'checked file lease expired; retry later'),
-        { leaseExpired: true }
-      )
-      let rejectExpired!: (error: Error) => void
-      const revoked = new Promise<never>((_, reject) => {
-        rejectExpired = reject
-      })
-      void revoked.catch(() => {})
-      // Two things end a lease: a save that has waited behind it for the whole limit, or
-      // no step of its own answering for as long. A slow device that keeps working is
-      // neither. Queued acquisition counts too: older checked requests cannot multiply a
-      // save deadline. Short slices keep out time when the whole thread was stopped (a
-      // suspended app, a starved machine): neither saves nor our steps could run then.
-      let age = 0,
-        waited = 0,
-        idle = 0,
-        length = CHECKED_LEASE_SLICE_MS,
-        began = Date.now()
-      const slice = () => {
-        age += length
-        waited = locks.holdsUp(hold) ? waited + length : 0
-        idle += length
-        const left = CHECKED_LEASE_MS - Math.max(idle, waited)
-        if (left > 0) {
-          // The last slice is only what remains, so that a limit ends exactly on time.
-          length = Math.min(CHECKED_LEASE_SLICE_MS, left)
-          began = Date.now()
-          timer = timers.setTimeout(slice, length)
-          return
-        }
-        abort.abort()
-        rejectExpired(expired)
-        console.error(
-          '[abele-sync] BUG: checked file lease exceeded its time limit; releasing waiting saves',
-          CHECKED_LEASE_MS
-        )
-        release()
-      }
-      let timer = timers.setTimeout(slice, CHECKED_LEASE_SLICE_MS)
-      const operation = locks.run(paths, hold)
-      try {
-        await Promise.race([entering, revoked])
-        if (abort.signal.aborted) throw expired
-        options.ready()
-      } catch (error) {
-        timers.clearTimeout(timer)
-        release()
-        throw error
-      }
-      return Object.assign(
+    acquire: (paths: string[]) =>
+      acquireCheckedLease(
         () => {
-          timers.clearTimeout(timer)
-          release()
-          void operation
+          const host = (Reflect.get(vault, CONNECTION_HOST) ?? vault) as Vault
+          return adapterPathGate(host.adapter)
         },
-        {
-          // Asked around every host step and chunk, so it also marks that work advances.
-          check() {
-            if (abort.signal.aborted) throw expired
-            const past = Math.min(length, Math.max(0, Date.now() - began))
-            // Progress within the first slice does not move the start: a stuck step ends the
-            // lease on time even when another one beside it answered just after it began.
-            if (age + past <= CHECKED_LEASE_SLICE_MS) return
-            // The part of this slice that is over was before the progress and does not count.
-            idle = -past
-          },
-          wait<T>(work: Promise<T>): Promise<T> {
-            return Promise.race([work, revoked])
-          },
-        }
-      )
-    },
+        paths,
+        () => options.ready(),
+        timers
+      ),
     async wait(path: string): Promise<void> {
       await assertVaultPath(adapter, path)
       const host = (Reflect.get(vault, CONNECTION_HOST) ?? vault) as Vault
