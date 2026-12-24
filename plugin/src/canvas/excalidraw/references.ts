@@ -51,31 +51,33 @@ export function rewriteDrawingReferences(
   if (options.kind === 'canvas') {
     // Validate before editing; patch only a file property's string token, retaining all other bytes.
     JSON.parse(text)
-    jsonLanguage().parser.parse(text).iterate({
-      enter(ref) {
-        const node = ref.node
-        if (
-          node.name !== 'Property' ||
-          text.slice(node.firstChild.from, node.firstChild.to) !== '"file"'
-        )
-          return
-        const object = node.parent
-        const nodes = object?.parent?.parent
-        if (
-          object?.name !== 'Object' ||
-          object.parent?.name !== 'Array' ||
-          nodes?.name !== 'Property' ||
-          text.slice(nodes.firstChild.from, nodes.firstChild.to) !== '"nodes"' ||
-          nodes.parent?.parent?.name !== 'JsonText'
-        )
-          return
-        const value = JSON.parse(text.slice(object.from, object.to)) as { type?: string }
-        const token = node.lastChild
-        if (value.type !== 'file' || token.name !== 'String') return
-        const next = destination(JSON.parse(text.slice(token.from, token.to)) as string)
-        if (next) edits.push({ from: token.from, to: token.to, value: JSON.stringify(next) })
-      },
-    })
+    jsonLanguage()
+      .parser.parse(text)
+      .iterate({
+        enter(ref) {
+          const node = ref.node
+          if (
+            node.name !== 'Property' ||
+            text.slice(node.firstChild.from, node.firstChild.to) !== '"file"'
+          )
+            return
+          const object = node.parent
+          const nodes = object?.parent?.parent
+          if (
+            object?.name !== 'Object' ||
+            object.parent?.name !== 'Array' ||
+            nodes?.name !== 'Property' ||
+            text.slice(nodes.firstChild.from, nodes.firstChild.to) !== '"nodes"' ||
+            nodes.parent?.parent?.name !== 'JsonText'
+          )
+            return
+          const value = JSON.parse(text.slice(object.from, object.to)) as { type?: string }
+          const token = node.lastChild
+          if (value.type !== 'file' || token.name !== 'String') return
+          const next = destination(JSON.parse(text.slice(token.from, token.to)) as string)
+          if (next) edits.push({ from: token.from, to: token.to, value: JSON.stringify(next) })
+        },
+      })
   } else {
     const frontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text)?.[0].length ?? 0
     const tree = markdown.parse(text)

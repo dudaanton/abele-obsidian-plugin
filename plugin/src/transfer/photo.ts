@@ -11,7 +11,7 @@ export async function readPhotoCodes(image: ImageData): Promise<string[]> {
     prepareZXingModule({
       overrides: {
         // Expanding it can return a view into a larger buffer; the decoder takes a whole one.
-        wasmBinary: readWasm().slice().buffer as ArrayBuffer,
+        wasmBinary: readWasm().slice().buffer,
       },
     })
     prepared = true

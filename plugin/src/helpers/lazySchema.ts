@@ -1,6 +1,7 @@
 interface Deferred<T> {
   make: (() => T) | null
-  made: T | null
+  /** Nothing until `make` has run. */
+  made: T
 }
 
 function schemaOf<T extends object>(target: Deferred<T>): T {
@@ -8,7 +9,7 @@ function schemaOf<T extends object>(target: Deferred<T>): T {
     target.made = target.make()
     target.make = null
   }
-  return target.made as T
+  return target.made
 }
 
 /**
@@ -39,6 +40,6 @@ const traps: ProxyHandler<Deferred<object>> = {
  * start needs a handful.
  */
 export function lazySchema<T extends object>(make: () => T): T {
-  const target: Deferred<T> = { make, made: null }
+  const target: Deferred<T> = { make, made: undefined as unknown as T }
   return new Proxy(target, traps) as unknown as T
 }
