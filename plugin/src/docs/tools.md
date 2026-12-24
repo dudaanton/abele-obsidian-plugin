@@ -634,8 +634,7 @@ fixed, then edit the rest by hand — and read a note again before editing it af
 
 `web_search` (Brave), `fetch`, `download_image`, `download_file`.
 
-Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to
-30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
+Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to 30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
 
 Use `fetch` with `background: {purpose: "Read shipment updates", format: "lines", wake: "output", contains: "READY"}` to
 collect output as complete records and return a task ID before the request finishes. Formats
@@ -1229,12 +1228,15 @@ into the recording of a program running under the debugger, and its run is then 
 
 - `http_requests` lists every request by collection with its id (its path, `Orders/Create
 order.http`), method, address as written and last status, and the environments.
-- `http_request_read(id)` gives one request as written and its last sends with their ids.
+- `http_request_read(id, from?)` gives one request as written and its last sends with their ids, a
+  page at a time: a long one ends with the `from` to go on with.
 - `http_request_save(name, method, url, …)` makes a request in `collection`, or replaces the one
   `id` names. `{{name}}` takes a value of the environment. Name keys only as `${abele_key:name}`;
   never put a key's value in a request. `checks` are lines like `status == 201`,
   `body.items[0].qty == 2`, `header content-type contains json`, `ms < 500`; `script_before` and
-  `script_after` name scripts marked `@request`.
+  `script_after` name scripts marked `@request`. Replacing takes everything you give, so pass the
+  params, headers, scripts and checks to keep; only a `body` you leave out stays as it was, and
+  `body: ""` clears it.
 - `http_send(id, environment?, into_recording?)` sends it from the node and answers with the
   status, the checks and the body up to 80 lines or 6 KB. A key goes in only where the person has
   already allowed its address; a script waiting to be confirmed stops the send. When

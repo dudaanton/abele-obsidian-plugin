@@ -112,6 +112,18 @@ function collectionName(v: unknown): string {
   return parts.join('/')
 }
 
+/** The body on the node now, not the one a view may still hold from earlier. */
+async function savedBody(m: RequestsModel, id: string) {
+  const known = m.state.collections.some((c) => c.requests.some((r) => r.id === id))
+  try {
+    return (await m.rpc.get(m.projectId, id))?.body
+  } catch (error) {
+    // A new request saved under an id of its own has no body to keep.
+    if (known) throw error
+    return undefined
+  }
+}
+
 export function createRequestTools(
   resolve: (
     params: Record<string, unknown>,
@@ -249,8 +261,8 @@ export function createRequestTools(
     tool(
       'http_request_read',
       'Read a saved request',
-      'Read one saved request as it is written: method, address, params, headers (keys by name), body, scripts and checks, and its last sends with their ids. Read-only.',
-      { id: ID },
+      'Read one saved request as it is written: method, address, params, headers (keys by name), body, scripts and checks, and its last sends with their ids. A long one is read a page at a time: go on with from. Read-only.',
+      { id: ID, from: { type: 'number', description: 'The line to go on from.' } },
       ['id'],
       async (c, p) => {
         const m = await loaded(c)
@@ -261,32 +273,35 @@ export function createRequestTools(
         if (!d) throw new Error(`No saved request ${id}`)
         const pair = (x: { key: string; value: string; off?: boolean }) =>
           `  ${x.off ? '(off) ' : ''}${x.key}: ${x.value}`
-        return bounded([
-          `${d.name} · ${d.method} ${d.url}`,
-          ...(d.params.length ? ['Params:', ...d.params.map(pair)] : []),
-          ...(d.headers.length ? ['Headers:', ...d.headers.map(pair)] : []),
-          ...(d.body ? [`Body (${d.body.format}):`, ...d.body.text.split('\n').slice(0, 40)] : []),
-          ...(d.scripts.before ? [`Script before: ${d.scripts.before}`] : []),
-          ...(d.scripts.after ? [`Script after: ${d.scripts.after}`] : []),
-          ...(d.checks.length ? ['Checks:', ...d.checks.map((x) => `  ${x}`)] : []),
-          ...(e.history.length
-            ? [
-                'Last sends:',
-                ...e.history
-                  .slice(0, 5)
-                  .map(
-                    (h) =>
-                      `  ${h.id} · ${h.at} · ${h.environment || 'no environment'} · ${h.failed ? 'did not get through' : h.status}${h.ms !== undefined ? ` · ${h.ms} ms` : ''}${h.intoRun ? ' · into a recording' : ''}`
-                  ),
-              ]
-            : []),
-        ])
+        return bounded(
+          [
+            `${d.name} · ${d.method} ${d.url}`,
+            ...(d.params.length ? ['Params:', ...d.params.map(pair)] : []),
+            ...(d.headers.length ? ['Headers:', ...d.headers.map(pair)] : []),
+            ...(d.body ? [`Body (${d.body.format}):`, ...d.body.text.split('\n')] : []),
+            ...(d.scripts.before ? [`Script before: ${d.scripts.before}`] : []),
+            ...(d.scripts.after ? [`Script after: ${d.scripts.after}`] : []),
+            ...(d.checks.length ? ['Checks:', ...d.checks.map((x) => `  ${x}`)] : []),
+            ...(e.history.length
+              ? [
+                  'Last sends:',
+                  ...e.history
+                    .slice(0, 5)
+                    .map(
+                      (h) =>
+                        `  ${h.id} · ${h.at} · ${h.environment || 'no environment'} · ${h.failed ? 'did not get through' : h.status}${h.ms !== undefined ? ` · ${h.ms} ms` : ''}${h.intoRun ? ' · into a recording' : ''}`
+                    ),
+                ]
+              : []),
+          ],
+          num(p.from) ?? 0
+        )
       }
     ),
     tool(
       'http_request_save',
       'Save a request',
-      'Make a saved request or replace one: method, address with {{variables}} of the environment, params, headers, body, checks (status == 201, body.items[0].id == "x", header content-type contains json, ms < 500). Name keys only as ${abele_key:name}; never write a key’s value. Scripts are named, and only scripts marked @request run. Without id it is made in the collection under its name.',
+      'Make a saved request or replace one: method, address with {{variables}} of the environment, params, headers, body, checks (status == 201, body.items[0].id == "x", header content-type contains json, ms < 500). Name keys only as ${abele_key:name}; never write a key’s value. Scripts are named, and only scripts marked @request run. Without id it is made in the collection under its name. Replacing with id takes everything given here; only a body left out is kept as it was, and an empty body clears it.',
       {
         id: { ...ID, description: 'An existing request to replace; omit to make a new one.' },
         collection: { type: 'string', description: 'Folder for a new request, e.g. Orders.' },
@@ -295,7 +310,10 @@ export function createRequestTools(
         url: { type: 'string', description: 'Without the query: put that in params.' },
         params: PAIRS,
         headers: PAIRS,
-        body: { type: 'string' },
+        body: {
+          type: 'string',
+          description: 'Left out with id, the saved body stays; an empty string clears it.',
+        },
         body_format: { type: 'string', enum: ['json', 'text', 'form'] },
         checks: { type: 'array', items: { type: 'string' } },
         script_before: { type: 'string' },
@@ -332,10 +350,18 @@ export function createRequestTools(
         const existing = p.id === undefined ? undefined : requestId(p.id)
         if (existing) {
           await m.flush(existing)
+          // Left out is not cleared: whoever saves may have read only a part of the request.
+          const kept = str(p.body) === undefined ? await savedBody(m, existing) : undefined
+          if (kept) {
+            const format = str(p.body_format) as typeof kept.format | undefined
+            doc.body = { ...kept, ...(format ? { format } : {}) }
+          }
           await m.rpc.save(m.projectId, existing, doc)
           m.entry(existing).doc = doc
           await m.load()
-          return `Saved ${existing}.`
+          return kept
+            ? `Saved ${existing}. Its body was kept; pass an empty body to clear it.`
+            : `Saved ${existing}.`
         }
         const id = await m.create(collectionName(p.collection), doc.name, doc)
         return `Made ${id}.`

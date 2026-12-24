@@ -119,6 +119,44 @@ describe('the agent’s tools over saved requests', () => {
     ).rejects.toThrow('Not a method: BREW')
   })
 
+  const LONG = Array.from({ length: 160 }, (_, i) => `"line ${i + 1}"`).join('\n')
+  const longRequest = (s: ReturnType<typeof setup>) => {
+    s.node.files.set('Samples/Long.http', doc({ body: { format: 'text', text: LONG } }))
+    return 'Samples/Long.http'
+  }
+
+  it('reads a long body to its end, saying where to go on', async () => {
+    const s = setup()
+    const id = longRequest(s)
+    let from: number | undefined
+    let read = ''
+    for (let page = 0; page < 5; page++) {
+      const answer = await s.call('http_request_read', { id, ...(from ? { from } : {}) })
+      read += answer + '\n'
+      from = Number(/call again with from: (\d+)/.exec(answer)?.[1]) || undefined
+      if (!from) break
+    }
+    expect(from).toBeUndefined()
+    for (let i = 1; i <= 160; i++) expect(read).toContain(`"line ${i}"`)
+  })
+
+  it('keeps a body the save leaves out, and clears it on an empty one', async () => {
+    const s = setup()
+    const id = longRequest(s)
+    const change = { id, name: 'Long', method: 'POST', url: '{{base}}/long' }
+    const said = await s.call('http_request_save', {
+      ...change,
+      headers: [{ key: 'X-Sample', value: 'yes' }],
+    })
+    expect(said).toContain('Its body was kept')
+    expect(s.node.files.get(id)).toMatchObject({
+      headers: [{ key: 'X-Sample', value: 'yes' }],
+      body: { format: 'text', text: LONG },
+    })
+    expect(await s.call('http_request_save', { ...change, body: '' })).toBe(`Saved ${id}.`)
+    expect(s.node.files.get(id)!.body).toBeUndefined()
+  })
+
   it('sends without asking the person anything and answers within its ceiling', async () => {
     const { call, node, p } = setup()
     const answer = await call('http_send', { id: 'Samples/Create sample.http' })
