@@ -176,3 +176,17 @@ describe('ordinary-note reading comments', () => {
     expect(el.querySelector('.abele-comment-marker_orphan')).not.toBeNull()
   })
 })
+
+describe('a comment standing in the code of a quote', () => {
+  const text = '> ```\n> run%%c:aaaaaa%%\n> ```'
+  const paint = () => {
+    const el = root('<blockquote><pre><code>run%%c:aaaaaa%%</code></pre></blockquote>')
+    paintNoteComments(el, text, 0, text.length, 'sample.md')
+    return el.querySelectorAll('.abele-comment-marker').length
+  }
+  it('keeps its icon, while an example with no comment gets none', () => {
+    expect(paint()).toBe(0)
+    source({ aaaaaa: 'run' })
+    expect(paint()).toBe(1)
+  })
+})

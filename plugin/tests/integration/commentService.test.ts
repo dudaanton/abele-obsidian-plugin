@@ -277,6 +277,17 @@ describe('removing a comment', () => {
     expect(reloaded.get(id)).toBeUndefined()
   })
 
+  it('takes the id out of a marker that stands in the code of a quote', async () => {
+    const service = CommentService.getInstance()
+    const session = await service.create(noteFile(), SELECTION_END, 'The selected passage')
+    const id = session.commentId!
+    await app.vault.modify(noteFile(), `> \`\`\`\n> The selected passage%%c:${id}%%\n> \`\`\`\n`)
+
+    await service.remove(id)
+
+    expect(await noteText()).toBe('> ```\n> The selected passage\n> ```\n')
+  })
+
   it('leaves the marker in place while another comment still uses it', async () => {
     const service = CommentService.getInstance()
     const first = await service.create(noteFile(), SELECTION_END, 'The selected passage')

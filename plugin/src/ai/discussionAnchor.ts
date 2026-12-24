@@ -147,7 +147,10 @@ export async function resolveDiscussionAnchor(
   } else if (content !== undefined) {
     const body = getNoteBody(content ?? '')
     const facts = describeCommentContext(anchor, body, session.commentId ?? undefined)
-    if (content !== null && !stripMarkers(body).includes(anchor.quote)) source.missing = 'changed'
+    // Other comments may stand among the words, in code as well, where one can be an example.
+    const texts = [stripMarkers(body), stripMarkers(body, () => true)]
+    if (content !== null && !texts.some((text) => text.includes(anchor.quote ?? '')))
+      source.missing = 'changed'
     if (facts.paragraph)
       context.push({
         key: 'paragraph',

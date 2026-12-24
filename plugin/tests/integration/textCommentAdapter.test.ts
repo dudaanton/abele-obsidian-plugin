@@ -211,3 +211,36 @@ it('does not open a pending modal in a different active window', async () => {
     mount.mockRestore()
   }
 })
+
+describe('a thread whose marker stands in quoted code', () => {
+  const quoted = '> ```\n> words%%c:aaaaaa%%\n> ```'
+  it('is known by its file at once, and opens as linked to the note', async () => {
+    const m = setup()
+    await m.app.vault.modify(m.app.vault.getFileByPath('Notes/sample.md')!, quoted)
+    const mount = vi.spyOn(kit, 'mountKit').mockReturnValue({ unmount() {} } as never)
+    await m.comments.open(['aaaaaa'])
+    expect(mount).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ orphan: false, unresolved: false }),
+      expect.anything()
+    )
+    mount.mockRestore()
+    m.comments.destroy()
+  })
+  it('is not taken for one that lost its marker when the same words are chosen elsewhere', async () => {
+    const m = setup()
+    const show = vi.spyOn(m.comments, 'show').mockResolvedValue()
+    const source = `${quoted}\nwords`
+    const selection = {
+      note: 'Notes/sample.md',
+      source,
+      from: source.length - 5,
+      to: source.length,
+    }
+    await m.comments.add(selection, async () => {})
+    expect(show).toHaveBeenCalledTimes(1)
+    expect(show.mock.calls[0][0]).not.toHaveProperty('initial')
+    m.comments.destroy()
+  })
+})

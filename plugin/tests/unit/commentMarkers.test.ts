@@ -587,3 +587,76 @@ describe('resolving the quoted range', () => {
     expect(resolveQuote(text, marker, undefined)).toBeNull()
   })
 })
+
+describe('a marker already standing in the code of a quote or a list', () => {
+  const none = () => false
+  const only =
+    (...ids: string[]) =>
+    (id: string) =>
+      ids.includes(id)
+  const QUOTED = '> ```\n> run%%c:abc123%% it\n> ```\nafter'
+  const LISTED = '- say\n    ```\n    run%%c:abc123%% it\n    ```\nafter'
+
+  it.each([
+    ['a quote', QUOTED],
+    ['a deeply indented list', LISTED],
+  ])('is read in %s when its comment exists, and is text otherwise', (_, text) => {
+    const from = text.indexOf('%%')
+    expect(parseMarkers(text, only('abc123'))).toEqual([{ from, to: from + 12, ids: ['abc123'] }])
+    expect(parseMarkers(text, only('zzzzzz'))).toEqual([])
+    expect(parseMarkers(text, none)).toEqual([])
+    expect(parseMarkers(text)).toEqual([])
+    expect(stripMarkers(text, only('abc123'))).toBe(text.replace('%%c:abc123%%', ''))
+    expect(stripMarkers(text)).toBe(text)
+  })
+
+  it.each([QUOTED, LISTED])('goes with its comment', (text) => {
+    expect(removeMarkerId(text, 'abc123')).toBe(text.replace('%%c:abc123%%', ''))
+    expect(removeMarkerId(text, 'zzzzzz')).toBe(text)
+  })
+
+  it('is read after a line of ticks with text, which used to end the code', () => {
+    const text = '```\ncode\n``` note\nrun%%c:abc123%%\n```'
+    expect(parseMarkers(text, only('abc123'))).toHaveLength(1)
+  })
+
+  it('keeps the other comment of a shared marker', () => {
+    const text = QUOTED.replace('abc123', 'abc123,def456')
+    expect(removeMarkerId(text, 'abc123')).toBe(QUOTED.replace('abc123', 'def456'))
+  })
+
+  it('is read in the order of the note', () => {
+    const text = `a%%c:aaaaaa%%\n${QUOTED}%%c:bbbbbb%%`
+    expect(parseMarkers(text, only('abc123')).map((marker) => marker.ids[0])).toEqual([
+      'aaaaaa',
+      'abc123',
+      'bbbbbb',
+    ])
+  })
+
+  it('is a copy, and left alone, when the comment has its marker in the prose', () => {
+    const text = `${QUOTED}%%c:abc123%%`
+    expect(parseMarkers(text, only('abc123')).map((marker) => marker.from)).toEqual([
+      text.lastIndexOf('%%c:'),
+    ])
+    expect(removeMarkerId(text, 'abc123')).toBe(QUOTED)
+  })
+
+  it.each([
+    ['a plain code block', '```\nrun%%c:abc123%%\n```'],
+    ['a plain code block with longer ticks', '````\n```\nrun%%c:abc123%%\n````'],
+    ['inline code', 'call `run%%c:abc123%%`'],
+    ['inline code in a quoted block', '> ```\n> call `run%%c:abc123%%`\n> ```'],
+    ['the properties', '---\ntitle: a%%c:abc123%%\n---'],
+  ])('was never one in %s, whatever comments there are', (_, text) => {
+    expect(parseMarkers(text, only('abc123'))).toEqual([])
+    expect(removeMarkerId(text, 'abc123')).toBe(text)
+  })
+
+  it('takes no new comment: that is placed by what is code now', () => {
+    const at = QUOTED.indexOf('%%')
+    expect(anchorFor(QUOTED, at)).toBeNull()
+    const { text } = insertMarker(QUOTED, QUOTED.length, 'def456', at)
+    expect(text).toBe(`${QUOTED}%%c:def456%%`)
+  })
+})

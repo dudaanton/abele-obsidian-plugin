@@ -1,4 +1,10 @@
-import { parseMarkers, resolveQuote, stripMarkers } from '@/editor/commentMarkers'
+import {
+  markerOf,
+  parseMarkers,
+  resolveQuote,
+  stripMarkers,
+  type CommentExists,
+} from '@/editor/commentMarkers'
 import type { CommentAnchor } from './types'
 
 /**
@@ -20,13 +26,10 @@ function anchorPosition(
   anchor: CommentAnchor,
   commentId?: string
 ): number | null {
-  const markers = parseMarkers(noteText)
-  if (!markers.length) return null
+  const own = commentId && markerOf(noteText, commentId)
+  if (own) return own.from
 
-  if (commentId) {
-    const own = markers.find((marker) => marker.ids.includes(commentId))
-    if (own) return own.from
-  }
+  const markers = parseMarkers(noteText)
 
   for (const marker of markers) {
     if (resolveQuote(noteText, marker, anchor.quote)) return marker.from
@@ -36,13 +39,13 @@ function anchorPosition(
 }
 
 /** The text between the nearest blank lines either side of `pos`. */
-function paragraphAround(noteText: string, pos: number): string {
+function paragraphAround(noteText: string, pos: number, exists: CommentExists): string {
   const before = noteText.lastIndexOf('\n\n', pos)
   const start = before === -1 ? 0 : before + 2
   const after = noteText.indexOf('\n\n', pos)
   const end = after === -1 ? noteText.length : after
 
-  return stripMarkers(noteText.slice(start, end)).trim()
+  return stripMarkers(noteText.slice(start, end), exists).trim()
 }
 
 /**
@@ -58,6 +61,7 @@ export function describeCommentContext(
   noteText: string,
   commentId?: string
 ) {
+  const isOwn: CommentExists = (id) => id === commentId
   const lines = ['## Where you are', `Note: ${anchor.note}`]
 
   if (anchor.quote) lines.push('Selected text:', anchor.quote)
@@ -65,14 +69,14 @@ export function describeCommentContext(
   let paragraphIncluded = false
   const pos = anchorPosition(noteText, anchor, commentId)
   if (pos !== null) {
-    const paragraph = paragraphAround(noteText, pos)
+    const paragraph = paragraphAround(noteText, pos, isOwn)
     if (paragraph) {
       lines.push('Around it:', paragraph)
       paragraphIncluded = true
     }
   }
 
-  const body = stripMarkers(noteText).trim()
+  const body = stripMarkers(noteText, isOwn).trim()
   lines.push(
     body.length < COMMENT_WHOLE_NOTE_LIMIT
       ? `Whole note:\n${body}`

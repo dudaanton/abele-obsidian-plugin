@@ -226,3 +226,9 @@ it('uses book context facts without reading the book as a text note or offering 
   expect(deleted.source.missing).toBe('deleted')
   expect(deleted.source.open).toBeUndefined()
 })
+
+it('finds words of quoted code with another comment among them unchanged', async () => {
+  const { session, sources } = fixture('> ```\n> se%%c:zzzzzz%%ed%%c:sample%%\n> ```')
+  const view = (await resolveDiscussionAnchor(session, sources))!
+  expect(view.source.missing).toBeUndefined()
+})

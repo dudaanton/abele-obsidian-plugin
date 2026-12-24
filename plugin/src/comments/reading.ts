@@ -2,10 +2,11 @@ import { MarkdownRenderChild, type MarkdownPostProcessorContext } from 'obsidian
 import { unrenderKitRoot } from '@/components/obsidian/mount'
 import { appearanceClass } from './model'
 import { sourceCharacters, type SourceCharacter } from './sourceProjection'
-import { parseMarkers, resolveQuote } from '@/editor/commentMarkers'
+import { resolveQuote, scanMarkers } from '@/editor/commentMarkers'
 import {
   commentInfo,
   markerGroups,
+  markersToDraw,
   markerWidget,
   subscribeCommentsChanged,
   touchComments,
@@ -120,7 +121,7 @@ export function paintNoteComments(
 ): void {
   sections.set(root, { text, from, to, note })
   unpaint(root)
-  const markers = parseMarkers(text)
+  const markers = markersToDraw(note, scanMarkers(text))
   for (const marker of markers) {
     touchComments(note, marker.ids)
     for (const id of marker.ids) {

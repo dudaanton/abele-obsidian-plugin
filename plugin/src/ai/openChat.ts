@@ -8,7 +8,7 @@ import { CommentService } from './CommentService'
 import { isChatLog } from './chatText'
 import type { CommentAnchor } from './types'
 import { openNoteAtLines, resolveLineLink } from '@/lineLinks/open'
-import { parseMarkers } from '@/editor/commentMarkers'
+import { markerOf } from '@/editor/commentMarkers'
 import { reliableScrollTo } from '@/helpers/scrollUtils'
 import { nanoid } from 'nanoid'
 import { captureChatSelection } from '@/selection/anchors'
@@ -336,9 +336,7 @@ export async function revealAnchor(
 
   await app.workspace.openLinkText(anchor.note, '', false)
 
-  const marker = parseMarkers(await app.vault.cachedRead(file)).find((candidate) =>
-    candidate.ids.includes(commentId)
-  )
+  const marker = markerOf(await app.vault.cachedRead(file), commentId)
   if (marker) reliableScrollTo(marker.from)
   return true
 }

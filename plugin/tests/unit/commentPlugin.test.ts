@@ -17,6 +17,7 @@ import {
   CommentInfo,
   CommentInfoSource,
   commentExtensions,
+  commentsChanged,
   setCommentClickHandler,
   markersOf,
   setCommentInfoSource,
@@ -316,5 +317,36 @@ describe('where a press on a marker is sent', () => {
     widgetOf(state).toDOM().dispatchEvent(new MouseEvent('click'))
 
     expect(handler).toHaveBeenCalledWith(['k7d2ph'])
+  })
+})
+
+describe('a comment made in quoted code before that counted as code', () => {
+  const CODE = '> ```\n> run%%c:k7d2ph%% it\n> ```'
+  const at = CODE.indexOf('%%')
+  const info: CommentInfo = { state: 'idle', open: false, messages: 1 }
+
+  it('keeps its icon and stays one piece', () => {
+    setCommentInfoSource({ get: (id) => (id === 'k7d2ph' ? info : undefined), touch: () => {} })
+    const state = stateFor(CODE)
+    expect(decorationsOf(state).map(({ from, to }) => [from, to])).toEqual([[at, at + 12]])
+    expect(atomicRangesOf(state)).toEqual([{ from: at, to: at + 12 }])
+  })
+
+  it('is asked for, and gets its icon once it has been read', () => {
+    let known: CommentInfo | undefined
+    const touch = vi.fn()
+    setCommentInfoSource({ get: () => known, touch })
+    const state = stateFor(CODE)
+    expect(decorationsOf(state)).toEqual([])
+    expect(touch).toHaveBeenCalledWith(NOTE, ['k7d2ph'])
+    known = info
+    const next = state.update({ effects: commentsChanged.of(null) }).state
+    expect(decorationsOf(next)).toHaveLength(1)
+  })
+
+  it('is text when there is no such comment', () => {
+    const state = stateFor(CODE)
+    expect(decorationsOf(state)).toEqual([])
+    expect(atomicRangesOf(state)).toEqual([])
   })
 })

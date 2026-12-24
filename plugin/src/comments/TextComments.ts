@@ -2,7 +2,13 @@ import { t } from '@/i18n'
 import { viewDocument } from '@/helpers/viewDocument'
 import { MarkdownView, Notice, Platform, SuggestModal, TFile, type App } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
-import { newCommentId, parseMarkers, resolveQuote, stripMarkers } from '@/editor/commentMarkers'
+import {
+  markerOf,
+  newCommentId,
+  parseMarkers,
+  resolveQuote,
+  stripMarkers,
+} from '@/editor/commentMarkers'
 import {
   dispatchCommentsChanged,
   type CommentInfo,
@@ -71,13 +77,14 @@ export class TextComments implements CommentInfoSource {
       messages: saved?.thread.entries.length ?? 0,
     }
   }
+  private readonly hasFile = (id: string): boolean =>
+    this.app.vault.getAbstractFileByPath(this.repository.path(id)) instanceof TFile
   touch(note: string, ids: string[]): void {
     this.notes.add(note)
     for (const id of ids) {
       if (this.cache.has(id) || this.loading.has(id)) continue
       const generation = this.generations.get(id) ?? 0
-      if (this.app.vault.getAbstractFileByPath(this.repository.path(id)) instanceof TFile)
-        this.human.add(id)
+      if (this.hasFile(id)) this.human.add(id)
       const task = this.repository
         .read(id)
         .then((saved) => {
@@ -165,7 +172,8 @@ export class TextComments implements CommentInfoSource {
   async add(selection: CommentSelection, beforeWrite: () => Promise<void>): Promise<void> {
     const origin = this.origin()
     // Another entry on the same passage belongs to its existing thread, not another token.
-    for (const marker of parseMarkers(selection.source)) {
+    const markers = parseMarkers(selection.source, this.hasFile)
+    for (const marker of markers) {
       if (marker.from < selection.from || marker.from > selection.to) continue
       for (const id of marker.ids) {
         const saved = await this.repository.read(id)
@@ -179,7 +187,7 @@ export class TextComments implements CommentInfoSource {
         }
       }
     }
-    const linked = new Set(parseMarkers(selection.source).flatMap((marker) => marker.ids))
+    const linked = new Set(markers.flatMap((marker) => marker.ids))
     const quote = stripMarkers(selection.source.slice(selection.from, selection.to))
     for (const id of await this.repository.ids()) {
       if (linked.has(id)) continue
@@ -217,7 +225,7 @@ export class TextComments implements CommentInfoSource {
       const file = this.app.vault.getAbstractFileByPath(initial.thread.anchor.note)
       const text = file instanceof TFile ? await this.app.vault.read(file) : ''
       if (this.dead || this.closed.has(doc)) return
-      const marker = parseMarkers(text).find((marker) => marker.ids.includes(initial.thread.id))
+      const marker = markerOf(text, initial.thread.id)
       orphan = !marker
       unresolved = !marker || !resolveQuote(text, marker, initial.thread.anchor.quote)
     }

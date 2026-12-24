@@ -1,6 +1,6 @@
 import { TFile } from 'obsidian'
 import { appOf } from '../toolContext'
-import { parseMarkers, resolveQuote } from '@/editor/commentMarkers'
+import { markerOf, resolveQuote } from '@/editor/commentMarkers'
 import { EDIT_SELECTION_TOOL } from '../types'
 import type { AgentTool } from '../client'
 import type { ChatSession } from '../ChatSession'
@@ -53,7 +53,7 @@ export function createEditSelectionTool(session: ChatSession): AgentTool {
       // note while the answer is being written.
       let replaced = false
       await app.vault.process(file, (content) => {
-        const marker = parseMarkers(content).find((m) => m.ids.includes(commentId))
+        const marker = markerOf(content, commentId)
         if (!marker) return content
 
         const range = resolveQuote(content, marker, anchor.quote)

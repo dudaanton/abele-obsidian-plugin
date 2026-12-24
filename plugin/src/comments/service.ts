@@ -1,7 +1,7 @@
 import {
   anchorFor,
   insertMarker,
-  parseMarkers,
+  markerOf,
   removeMarkerId,
   stripMarkers,
 } from '@/editor/commentMarkers'
@@ -90,7 +90,7 @@ export class TextCommentService {
     if (current?.revision !== draft.saved.revision)
       throw new Error('The comment changed elsewhere. Reopen it before saving')
     await this.documents.change(draft.thread.anchor.note, (text) => {
-      if (parseMarkers(text).some((marker) => marker.ids.includes(draft.thread.id))) return text
+      if (markerOf(text, draft.thread.id)) return text
       if (text !== draft.source)
         throw new Error('The selected note text changed. Restore it or select the passage again')
       return insertMarker(text, draft.to, draft.thread.id, draft.from).text
@@ -104,7 +104,7 @@ export class TextCommentService {
     if (current?.revision !== saved.revision)
       throw new Error('The comment changed elsewhere. Reopen it before republishing')
     await this.documents.change(saved.thread.anchor.note, (text) => {
-      if (parseMarkers(text).some((marker) => marker.ids.includes(saved.thread.id))) return text
+      if (markerOf(text, saved.thread.id)) return text
       const quote = saved.thread.anchor.quote
       let from: number, to: number
       if (selection) {

@@ -91,7 +91,7 @@ function inlineCodeRegions(line: string, base: number): Region[] {
   return regions
 }
 
-/** Frontmatter, fenced code (in quotes and lists too) and inline code — the places a marker is neither read nor written. */
+/** Frontmatter, fenced code (in quotes and lists too) and inline code — where no marker is written. */
 export function excludedRegions(text: string): Region[] {
   const regions: Region[] = []
   const lines = text.split('\n')
@@ -131,20 +131,83 @@ export function excludedRegions(text: string): Region[] {
   return regions
 }
 
-/** All markers outside fenced code, inline code and frontmatter. */
-export function parseMarkers(text: string): ParsedMarker[] {
+/**
+ * Whether an offset was code by the rule comments used to be placed by: ticks at the margin only,
+ * closed by any line that begins with as many. Everywhere else a marker may have been written.
+ */
+function codeByOlderRule(text: string, start: number): (offset: number) => boolean {
+  const regions: Region[] = []
+  let fence: { marker: string; from: number } | null = null
+  let from = start
+
+  for (const line of text.slice(start).split('\n')) {
+    const ticks = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (!fence) {
+      if (ticks) fence = { marker: ticks, from }
+      else regions.push(...inlineCodeRegions(line, from))
+    } else if (ticks?.[0] === fence.marker[0] && ticks.length >= fence.marker.length) {
+      regions.push({ from: fence.from, to: from + line.length, kind: 'fence' })
+      fence = null
+    }
+    from += line.length + 1
+  }
+  if (fence) regions.push({ from: fence.from, to: text.length, kind: 'fence' })
+
+  return (offset) => regions.some((region) => offset >= region.from && offset < region.to)
+}
+
+export interface MarkerScan {
+  /** Those outside code and properties: markers whatever is behind them. */
+  markers: ParsedMarker[]
+  /** Those in a code block where one could once be written: a comment's, or only an example. */
+  inCode: ParsedMarker[]
+}
+
+/** Whether there is a comment with this id. */
+export type CommentExists = (id: string) => boolean
+
+export function scanMarkers(text: string): MarkerScan {
   const regions = excludedRegions(text)
   const markers: ParsedMarker[] = []
+  const inCode: ParsedMarker[] = []
 
   COMMENT_MARKER_RE.lastIndex = 0
   let match: RegExpExecArray | null
   while ((match = COMMENT_MARKER_RE.exec(text)) !== null) {
     const from = match.index
-    if (regions.some((region) => from >= region.from && from < region.to)) continue
-    markers.push({ from, to: from + match[0].length, ids: match[1].split(',') })
+    const region = regions.find((region) => from >= region.from && from < region.to)
+    if (region && region.kind !== 'fence') continue
+    const found = region ? inCode : markers
+    found.push({ from, to: from + match[0].length, ids: match[1].split(',') })
   }
+  if (!inCode.length) return { markers, inCode }
 
-  return markers
+  const properties = regions.find((region) => region.kind === 'frontmatter')
+  const wasCode = codeByOlderRule(text, properties ? properties.to + 1 : 0)
+  return { markers, inCode: inCode.filter((marker) => !wasCode(marker.from)) }
+}
+
+/**
+ * The markers to act on. One in code counts when its comment exists and has no marker outside
+ * code: a comment made there before is not lost, and an example or a copy stays text.
+ */
+export function existingMarkers(scan: MarkerScan, exists: CommentExists): ParsedMarker[] {
+  if (!scan.inCode.length) return scan.markers
+  const placed = new Set(scan.markers.flatMap((marker) => marker.ids))
+  const kept = scan.inCode.filter((marker) =>
+    marker.ids.some((id) => !placed.has(id) && exists(id))
+  )
+  return kept.length ? [...scan.markers, ...kept].sort((a, b) => a.from - b.from) : scan.markers
+}
+
+/** All markers outside code and frontmatter, and with `exists` those of older comments in code. */
+export function parseMarkers(text: string, exists: CommentExists = () => false): ParsedMarker[] {
+  return existingMarkers(scanMarkers(text), exists)
+}
+
+/** The marker of a comment known to exist, wherever it stands. */
+export function markerOf(text: string, id: string): ParsedMarker | undefined {
+  return parseMarkers(text, (other) => other === id).find((marker) => marker.ids.includes(id))
 }
 
 /**
@@ -442,7 +505,7 @@ export function insertMarker(
 
 /** Removes one id; removes the whole marker when it was the last. */
 export function removeMarkerId(text: string, id: string): string {
-  const marker = parseMarkers(text).find((candidate) => candidate.ids.includes(id))
+  const marker = markerOf(text, id)
   if (!marker) return text
 
   const rest = marker.ids.filter((candidate) => candidate !== id)
@@ -456,8 +519,8 @@ export function removeMarkerId(text: string, id: string): string {
  * regex, so that a fenced example of the syntax — someone's notes *about* comment markers —
  * survives being sent to a model and, more to the point, survives being written back.
  */
-export function stripMarkers(text: string): string {
-  const markers = parseMarkers(text)
+export function stripMarkers(text: string, exists?: CommentExists): string {
+  const markers = parseMarkers(text, exists)
   if (markers.length === 0) return text
 
   let stripped = ''

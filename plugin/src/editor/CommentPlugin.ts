@@ -24,7 +24,13 @@ import { MarkdownView, editorInfoField, editorLivePreviewField } from 'obsidian'
 import { CommentMarkerWidget } from './CommentMarkerWidget'
 import { MixedCommentMarkerWidget } from './MixedCommentMarkerWidget'
 import { appearanceClass, type CommentAppearance } from '@/comments/model'
-import { ParsedMarker, parseMarkers, resolveQuote } from './commentMarkers'
+import {
+  existingMarkers,
+  scanMarkers,
+  resolveQuote,
+  type MarkerScan,
+  type ParsedMarker,
+} from './commentMarkers'
 import { GlobalStore } from '@/stores/GlobalStore'
 
 export type CommentState = 'idle' | 'busy' | 'pending' | 'error'
@@ -122,33 +128,47 @@ function markerState(infos: (CommentInfo | undefined)[]): CommentState {
  * One parse per document.
  *
  * The field, the atomic-range facet and the transaction filter all want the same markers on the
- * same keystroke, and `parseMarkers` walks the whole note to find them. A CodeMirror `Text` is
+ * same keystroke, and `scanMarkers` walks the whole note to find them. A CodeMirror `Text` is
  * immutable and a new one is made for every change, so it is exactly the right key: one document
  * is parsed once however many readers it has, and an edited document parses again.
  */
-const markersByDoc = new WeakMap<Text, ParsedMarker[]>()
+const scansByDoc = new WeakMap<Text, MarkerScan>()
 
-export function markersOf(doc: Text): ParsedMarker[] {
-  const known = markersByDoc.get(doc)
+function scanOf(doc: Text): MarkerScan {
+  const known = scansByDoc.get(doc)
   if (known) return known
 
-  const markers = parseMarkers(doc.toString())
-  markersByDoc.set(doc, markers)
-  return markers
+  const scan = scanMarkers(doc.toString())
+  scansByDoc.set(doc, scan)
+  return scan
+}
+
+const commentExists = (id: string): boolean => !!commentInfo(id)
+
+export function markersOf(doc: Text): ParsedMarker[] {
+  return existingMarkers(scanOf(doc), commentExists)
+}
+
+/** The markers to draw in a note. Those in code are asked for first, to learn whose they are. */
+export function markersToDraw(note: string, scan: MarkerScan): ParsedMarker[] {
+  for (const marker of scan.inCode) touchComments(note, marker.ids)
+  return existingMarkers(scan, commentExists)
 }
 
 /**
- * The markers this state should act on, and the one guard all three extensions share.
+ * Whether markers are acted on in this state, the one guard all three extensions share.
  *
  * Live preview, and a pane that holds a file: guarding them differently is how an editor with
  * no file ends up showing the raw marker as text while Backspace still swallows it whole.
  */
-function activeMarkers(state: EditorState): ParsedMarker[] {
-  if (!state.field(editorLivePreviewField, false)) return []
-  if (!state.field(editorInfoField, false)?.file?.path) return []
-
-  return markersOf(state.doc)
+function isActive(state: EditorState): boolean {
+  return !!(
+    state.field(editorLivePreviewField, false) && state.field(editorInfoField, false)?.file?.path
+  )
 }
+
+const activeMarkers = (state: EditorState): ParsedMarker[] =>
+  isActive(state) ? markersOf(state.doc) : []
 
 /**
  * What a press on a marker does.
@@ -176,10 +196,11 @@ function handleMarkerClick(ids: string[]): void {
 }
 
 function buildCommentDecorations(state: EditorState): DecorationSet {
-  const markers = activeMarkers(state)
+  if (!isActive(state)) return Decoration.none
+  const notePath = state.field(editorInfoField, false)?.file?.path ?? ''
+  const markers = markersToDraw(notePath, scanOf(state.doc))
   if (markers.length === 0) return Decoration.none
 
-  const notePath = state.field(editorInfoField, false)?.file?.path ?? ''
   const text = state.doc.toString()
 
   const decorations: Range<Decoration>[] = []

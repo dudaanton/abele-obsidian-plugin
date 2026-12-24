@@ -123,3 +123,12 @@ describe('ChatService.getSystemPrompt', () => {
     expect(prompt).toBe('Agent prompt.')
   })
 })
+
+describe('a comment standing in the code of a quote', () => {
+  it('finds its own marker there, and keeps it out of what the agent reads', () => {
+    const note = 'Intro\n\n> ```\n> run it%%c:aaa111%%\n> ```\n\nTail'
+    const block = buildCommentContext({ note: 'Notes/A.md', quote: 'run it' }, note, 'aaa111')
+    expect(block).toContain('Around it:\n> ```\n> run it\n> ```')
+    expect(block).not.toContain('%%c:')
+  })
+})

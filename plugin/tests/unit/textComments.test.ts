@@ -252,3 +252,26 @@ describe('shared anchor contract for human threads', () => {
       expect(anchorFor(text, 5)).toBeNull()
   })
 })
+
+describe('a thread whose marker stands in quoted code', () => {
+  const note = 'Notes/sample.md'
+  const quoted = async () => {
+    const m = memoryComments()
+    const saved = await m.service.publish(
+      await m.service.draft(note, 'sample words', 0, 12, 'yellow', 'First')
+    )
+    const text = `> \`\`\`\n> sample words%%c:${saved.thread.id}%%\n> \`\`\`\nsample line`
+    m.notes.set(note, text)
+    return { m, saved, text }
+  }
+  it('takes the marker with it when it is deleted', async () => {
+    const { m, saved } = await quoted()
+    await m.service.deleteEntry(saved, saved.thread.entries[0].id)
+    expect(m.notes.get(note)).toBe('> ```\n> sample words\n> ```\nsample line')
+  })
+  it('is not given a second marker', async () => {
+    const { m, saved, text } = await quoted()
+    await m.service.republish(saved)
+    expect(m.notes.get(note)).toBe(text)
+  })
+})
