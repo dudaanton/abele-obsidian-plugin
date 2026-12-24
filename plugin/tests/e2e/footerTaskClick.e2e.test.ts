@@ -29,7 +29,6 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
@@ -148,6 +147,7 @@ const script = `(async () => {
     const above = rows()[at - 1]
     if (!above) throw new Error('the preceding logical task is missing')
     const { target, settled } = pick(row)
+    if (!target) throw new Error('nothing to press in row ' + at + ': ' + row.textContent)
     // A touchstart during scroll deceleration can stop the scroll without a click.
     // Finish positioning before measuring the row whose location must not change.
     if (window.__e2eHost && target.matches('input[type="checkbox"]'))
@@ -205,10 +205,14 @@ const script = `(async () => {
           }
         }, typing)
       const expand = (at, typing) =>
-        measure(at, (row) => ({
-          target: row.querySelector('.abele-entry-row__more') ?? undefined,
-          settled: () => !!row.querySelector('.abele-task-view__description'),
-        }), typing)
+        measure(at, (row) => {
+          // Looked up again by its name: a tick just written may draw the list anew.
+          const name = nameOf(row)
+          return {
+            target: row.querySelector('.abele-entry-row__more'),
+            settled: () => !!rows().find((r) => r.textContent.includes(name))?.querySelector('.abele-task-view__description'),
+          }
+        }, typing)
       out.tick = await tick(false)
       out.expand = await expand(12, false)
       out.tickTyping = await tick(true)
@@ -271,6 +275,11 @@ const script = `(async () => {
         for (let i = 1; i <= 8; i++) {
           await drag('mouseMoved', { x: start.x + (end.x - start.x) * i / 8, y: start.y + (end.y - start.y) * i / 8 }, 1)
           await wait(20)
+          // Without its first words the selection says nothing of who took them.
+          if (!text.isConnected) {
+            await drag('mouseReleased', end, 0)
+            throw new Error('the description was drawn anew under the drag, at step ' + i + ' of 8')
+          }
         }
         await drag('mouseReleased', end, 0)
         await wait(500)
@@ -317,10 +326,8 @@ const script = `(async () => {
       )
     }
     // The link index takes the new notes in over a moment.
-    await until(() => {
-      const links = app.metadataCache.resolvedLinks[taskPath(${TASKS})]
-      return links && Object.keys(links).length
-    }, 20000)
+    const unlinked = () => Array.from({ length: ${TASKS} }, (_, i) => i + 1).filter((i) => !app.metadataCache.resolvedLinks[taskPath(i)]?.[groupPath])
+    if (!(await until(() => !unlinked().length, 20000))) throw new Error('tasks never linked to the group: ' + unlinked().join(', '))
     await wait(1500)
 
     report.live = await runLive()
@@ -340,21 +347,6 @@ const script = `(async () => {
 })()`
 
 const available = isObsidianRunning() && hasTestApi()
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-const windowSize = (): [number, number] =>
-  JSON.parse(
-    evalRaw(`JSON.stringify(require('@electron/remote').getCurrentWindow().getContentSize())`)
-  ) as [number, number]
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await pause(1500)
-}
 
 const stays = (p: Press | undefined) => {
   expect(p).toBeDefined()
@@ -427,16 +419,9 @@ if (onPhone()) {
     async () => {}
   )
 
-  let size: [number, number] = [0, 0]
   suite(
     'pressing a task in the list under a note, in the phone layout',
-    async () => {
-      size = windowSize()
-      await enterPhone(390, 844)
-    },
-    async () => {
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reloadApp('app.emulateMobile(false)')
-    }
+    () => enterPhone(390, 844),
+    () => reloadApp('app.emulateMobile(false)')
   )
 }

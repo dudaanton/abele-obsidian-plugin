@@ -22,6 +22,7 @@ import { dateRelativeScript } from './helpers/dateRelativeClock'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   enterPhone,
+  evalJson,
   evalLong,
   evalRaw,
   hasTestApi,
@@ -32,6 +33,7 @@ import { onPhone, targets } from './helpers/target'
 import { screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { TIMELINE_FIXTURE_PROBE } from './helpers/timelineFixture'
+import { waitFor } from './helpers/wait'
 
 targets('desktop', 'phone')
 
@@ -108,6 +110,13 @@ const script = (label: string) => String.raw`(async function* () {
   }
   // The section header stands over the month's own row (month name, arrows, Today), never under it.
   const order = async (name, root) => {
+    const standing = () => {
+      const h = root.querySelector('.abele-timeline__pinned')?.getBoundingClientRect()
+      const nav = root.querySelector('.abele-tasks-calendar .abele-calendar__header')?.getBoundingClientRect()
+      return h && nav && h.bottom <= nav.top + 1
+    }
+    // The header takes its pinned place after the scroll; one that stays over the row is reported.
+    for (let i = 0; i < 60 && !standing(); i++) await wait(50)
     await wait(300)
     const h = root.querySelector('.abele-timeline__pinned')?.getBoundingClientRect()
     const nav = root.querySelector('.abele-tasks-calendar .abele-calendar__header')?.getBoundingClientRect()
@@ -119,6 +128,8 @@ const script = (label: string) => String.raw`(async function* () {
     config.rememberNotePlaces = false
     app.saveLocalStorage('abele-footer-view', {})
     yield 'fixture'
+    const stale = app.vault.getAbstractFileByPath(folder)
+    if (stale) await app.vault.delete(stale, true)
     await app.vault.createFolder(folder)
     await app.vault.create(folder + '/Sample month group.md', 'Sample month group\n')
     const task = (name, d, done) => createTask(folder + '/' + name + '.md',
@@ -148,6 +159,7 @@ const script = (label: string) => String.raw`(async function* () {
     report.searchInMonth = !!root.querySelector('.abele-timeline__search-toggle')
     report.opened = month.querySelector('.abele-calendar__day_selected .abele-calendar__day-number')?.textContent.trim()
     report.todayDay = String(today)
+    await until(() => month.querySelectorAll('.abele-tasks-calendar__items .abele-task-view').length === 2, 'rows of today')
     report.dayRows = month.querySelectorAll('.abele-tasks-calendar__items .abele-task-view').length
     root.querySelector('.abele-timeline__completed-toggle').click()
     await until(() => marks()[String(doneDay)] === 'done', 'done day shown')
@@ -213,11 +225,14 @@ const script = (label: string) => String.raw`(async function* () {
   } catch (e) {
     report.error = String((e && e.stack) || e)
   } finally {
-    leaf?.detach()
-    const scratch = app.vault.getAbstractFileByPath(folder)
-    if (scratch) await app.vault.delete(scratch, true)
     app.saveLocalStorage('abele-footer-view', memory ?? {})
     config.rememberNotePlaces = remembered
+    try { leaf?.detach() } finally {
+      const scratch = app.vault.getAbstractFileByPath(folder)
+      if (scratch) await app.vault.delete(scratch, true)
+      // Closing the note may have written its view once more.
+      app.saveLocalStorage('abele-footer-view', memory ?? {})
+    }
   }
   return JSON.stringify(report)
 })()`
@@ -276,27 +291,37 @@ const check = (r: Report, phone: boolean) => {
 }
 
 describe.skipIf(!available)('calendar tasks as a month in the note footer', () => {
-  let size: number[] | null = null
   let desktop: Report | null = null
   let phone: Report | null = null
 
   beforeAll(async () => {
     if (onPhone()) return
-    size = JSON.parse(
+    const size = JSON.parse(
       evalRaw(`JSON.stringify(require('@electron/remote').getCurrentWindow().getContentSize())`)
     ) as number[]
-    evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1440, 1000); 'ok'`)
-    desktop = await runProbe('desktop')
+    try {
+      evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1440, 1000); 'ok'`)
+      // The page follows its window later, and the month stands by the width of the page.
+      await waitFor(
+        () =>
+          evalJson<{ page: number; window: number }>(
+            `({ page: innerWidth * require('@electron/remote').getCurrentWebContents().getZoomFactor(), window: require('@electron/remote').getCurrentWindow().getContentSize()[0] })`
+          ),
+        (seen) => Math.abs(seen.page - seen.window) <= 2,
+        'the page as wide as its window'
+      )
+      desktop = await runProbe('desktop')
+    } finally {
+      // Before the phone: entering it takes the window's size then for the one to come back to.
+      evalRaw(
+        `require('@electron/remote').getCurrentWindow().setContentSize(${size.join(',')}); 'ok'`
+      )
+    }
     console.info(JSON.stringify({ desktop }))
   }, 300_000)
 
   afterAll(async () => {
-    if (size) {
-      evalRaw(
-        `require('@electron/remote').getCurrentWindow().setContentSize(${size.join(',')}); 'ok'`
-      )
-      await reloadApp('app.emulateMobile(false)')
-    }
+    if (!onPhone()) await reloadApp('app.emulateMobile(false)')
   }, 180_000)
 
   it.skipIf(onPhone())(

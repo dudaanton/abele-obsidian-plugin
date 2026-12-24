@@ -27,6 +27,7 @@ import {
   isObsidianRunning,
   setBackgroundThrottling,
 } from './helpers/obsidianCli'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 /** An account with a hundred and more transactions, none of them this month. */
 const ACCOUNT_NOTE = 'ScaleTest/Finance/Accounts/Gifts.md'
@@ -61,6 +62,9 @@ const probeScript = `(async () => {
     }
     return false
   }
+  const need = async (fn, what, ms) => { if (!(await until(fn, ms))) throw new Error('never happened: ' + what) }
+  // Where an element stands once rows drawn on their way into view have stopped moving it.
+  const topOf = async (el) => (await (${settledGeometry.toString()})(() => ({ top: el.getBoundingClientRect().top }), () => wait(50), () => performance.now(), 10000, 300)).top
   const report = {}
   const path = ${JSON.stringify(ACCOUNT_NOTE)}
   const leaf = app.workspace.getLeaf(false)
@@ -69,6 +73,12 @@ const probeScript = `(async () => {
   const scroller = leaf.view.containerEl.querySelector('.cm-scroller')
   const selector = () => footer() && footer().querySelector('.abele-period-selector')
   let restorePeriod = null
+  const foldHeading = () => footer()?.querySelector('.abele-transactions-list .abele-fold-heading')
+  const unfold = async () => {
+    if (foldHeading()?.getAttribute('aria-expanded') !== 'false') return
+    foldHeading().click()
+    await until(() => foldHeading()?.getAttribute('aria-expanded') === 'true', 3000)
+  }
   try {
     if (!(await until(selector, 30000))) throw new Error('the account note shows no balance chart')
     const store = window.__abeleTest.GlobalStore.getInstance()
@@ -78,6 +88,9 @@ const probeScript = `(async () => {
     const emit = window.__abeleTest.component(selector()).emit
     restorePeriod = () => emit('update:start', window.moment().startOf('month'))
     emit('update:start', own[0].date.startOf('month'))
+    // The app remembers a fold per note: a run stopped half way left the list closed.
+    if (!(await until(foldHeading, 30000))) throw new Error('the account note shows no list of transactions')
+    await unfold()
     if (!(await until(() => footer().querySelector('.abele-transactions-list .abele-transaction-view'), 30000)))
       throw new Error('the account note never listed its transactions')
     await wait(1500)
@@ -105,10 +118,10 @@ const probeScript = `(async () => {
     await wait(400)
 
     const search = async (query, settled) => {
-      const step = { before: input.getBoundingClientRect().top, topBefore: scroller.scrollTop, height: window.innerHeight }
+      const step = { before: await topOf(input), topBefore: scroller.scrollTop, height: window.innerHeight }
       input.value = query
       input.dispatchEvent(new Event('input', { bubbles: true }))
-      await until(settled, 10000)
+      await need(settled, 'the list searched for ' + query, 10000)
       // The editor measures a frame or several after the list shrinks; the jump came ~200 ms in.
       await wait(1200)
       step.after = input.getBoundingClientRect().top
@@ -130,9 +143,9 @@ const probeScript = `(async () => {
     await bringUp()
     const heading = list.querySelector('.abele-fold-heading')
     if (!heading) throw new Error('the list has no fold heading')
-    const fold = { before: heading.getBoundingClientRect().top, topBefore: scroller.scrollTop, height: window.innerHeight }
+    const fold = { before: await topOf(heading), topBefore: scroller.scrollTop, height: window.innerHeight }
     heading.click()
-    await until(() => heading.getAttribute('aria-expanded') === 'false', 3000)
+    await need(() => heading.getAttribute('aria-expanded') === 'false', 'the list folded', 3000)
     await wait(1200)
     fold.after = heading.getBoundingClientRect().top
     fold.topAfter = scroller.scrollTop
@@ -140,15 +153,15 @@ const probeScript = `(async () => {
 
     // Scrolling up gives the room kept below the lists back.
     scroller.scrollTop = 0
-    await wait(800)
+    await until(() => Math.round(extra() - extraBefore) === 0, 3000)
     report.leftover = Math.round(extra() - extraBefore)
 
-    heading.click()
-    await wait(300)
   } catch (e) {
     report.error = String((e && e.message) || e)
+  } finally {
+    // Whatever stopped it, the next file finds the list open and its own period.
+    try { await unfold() } finally { if (restorePeriod) restorePeriod() }
   }
-  if (restorePeriod) restorePeriod()
   return report
 })()`
 

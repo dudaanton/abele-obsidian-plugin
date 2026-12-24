@@ -64,6 +64,7 @@ const probeScript = (tag: string): string => `(async () => {
     }
     return false
   }
+  const need = async (fn, what, ms = 10000) => { if (!(await until(fn, ms))) throw new Error('never happened: ' + what) }
   const fs = require('fs')
   const win = require('@electron/remote').getCurrentWindow()
   fs.mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
@@ -98,7 +99,7 @@ const probeScript = (tag: string): string => `(async () => {
   const footer = () => leaf.view.containerEl.querySelector('.abele-footer-view')
   const openNote = async (path) => {
     await leaf.openFile(app.vault.getAbstractFileByPath(path))
-    await until(() => footer() && footer().querySelector('.abele-logs-list'), 30000)
+    await need(() => footer() && footer().querySelector('.abele-logs-list'), 'the logs under ' + path, 30000)
     await wait(1500)
   }
   const headings = () => [...footer().querySelectorAll('.abele-fold-heading')]
@@ -108,8 +109,15 @@ const probeScript = (tag: string): string => `(async () => {
   const logs = () => footer().querySelector('.abele-logs-list')
   const logsTop = () => Math.round(logs().getBoundingClientRect().top - footer().getBoundingClientRect().top)
 
+  const openAll = async () => {
+    for (const h of headings()) if (h.getAttribute('aria-expanded') === 'false') { h.click(); await wait(150) }
+    await until(() => headings().every((h) => h.getAttribute('aria-expanded') !== 'false'), 5000)
+  }
+
   try {
     await openNote(${JSON.stringify(GROUP_NOTE)})
+    // The app remembers a fold per note: a run stopped half way left its own behind.
+    await openAll()
     report.lists = headings().map(titleOf)
     report.notButtons = headings()
       .filter((h) => h.getAttribute('role') !== 'button' || h.tabIndex !== 0 || h.getAttribute('aria-expanded') !== 'true')
@@ -127,6 +135,10 @@ const probeScript = (tag: string): string => `(async () => {
       h.click()
       await wait(150)
     }
+    await until(() => above.every((h) => {
+      const now = headingFor(titleOf(h))
+      return now?.getAttribute('aria-expanded') === 'false' && listOf(now).children.length === 1
+    }), 5000)
     await wait(500)
     report.logsAfter = logsTop()
     for (const h of above) {
@@ -160,18 +172,17 @@ const probeScript = (tag: string): string => `(async () => {
     const firstTitle = titleOf(headings()[0])
     headingFor(firstTitle).focus()
     key(headingFor(firstTitle), 'Enter')
-    await wait(300)
+    await until(() => headingFor(firstTitle).getAttribute('aria-expanded') === 'true', 5000)
     report.keyboard.push(headingFor(firstTitle).getAttribute('aria-expanded'))
     key(headingFor(firstTitle), ' ')
-    await wait(300)
+    await until(() => headingFor(firstTitle).getAttribute('aria-expanded') === 'false', 5000)
     report.keyboard.push(headingFor(firstTitle).getAttribute('aria-expanded'))
   } catch (e) {
     report.error = String((e && e.stack) || e)
   } finally {
     // Leaves the vault as it found it: every list open.
     try {
-      for (const h of headings()) if (h.getAttribute('aria-expanded') === 'false') { h.click(); await wait(150) }
-      await wait(300)
+      await openAll()
       report.leftFolded = headings().filter((h) => h.getAttribute('aria-expanded') === 'false').map(titleOf)
     } catch (e) {
       report.error += ' cleanup: ' + String(e)
@@ -179,20 +190,6 @@ const probeScript = (tag: string): string => `(async () => {
   }
   return report
 })()`
-
-const windowSize = (): [number, number] =>
-  evalJson<[number, number]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`,
-    30_000
-  )
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-}
 
 /** Detached and polled: one CLI call gives up after 45 seconds. */
 const run = async (tag: string): Promise<Report> => {
@@ -222,13 +219,11 @@ const available = isObsidianRunning() && hasTestApi()
 describe.skipIf(!available)('folding the lists under a note', () => {
   let desktop = {} as Report
   let phone = {} as Report
-  let size: [number, number] = [0, 0]
 
   beforeAll(async () => {
     setBackgroundThrottling(false)
     desktop = await run('desktop')
 
-    size = windowSize()
     // Sized before its one reload: a resize alone leaves the viewport stale.
     await enterPhone(PHONE.width, PHONE.height)
     phone = await run('phone')
@@ -248,9 +243,11 @@ describe.skipIf(!available)('folding the lists under a note', () => {
 
   afterAll(async () => {
     if (!available) return
-    if (size[0]) await setWindowSize(size[0], size[1])
-    await reloadApp('app.emulateMobile(false)')
-    setBackgroundThrottling(true)
+    try {
+      await reloadApp('app.emulateMobile(false)')
+    } finally {
+      setBackgroundThrottling(true)
+    }
   }, 120_000)
 
   const both = (): Array<[string, Report]> => [

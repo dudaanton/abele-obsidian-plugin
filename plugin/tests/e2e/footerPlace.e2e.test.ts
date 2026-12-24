@@ -131,10 +131,9 @@ const script = `(async () => {
           'Sample task ' + String(i).padStart(2, '0') + '\\n\\nThe description of sample task ' + i + '.\\n'
       )
     }
-    await until(() => {
-      const links = app.metadataCache.resolvedLinks[taskPath(1)]
-      return links && Object.keys(links).length
-    }, 20000)
+    // The list holds what the link index knows: one task in it says nothing of the other rows.
+    const unlinked = () => Array.from({ length: ${TASKS} }, (_, i) => i + 1).filter((i) => !app.metadataCache.resolvedLinks[taskPath(i)]?.[groupPath])
+    if (!(await until(() => !unlinked().length, 20000))) throw new Error('tasks never linked to the group: ' + unlinked().join(', '))
     await wait(1500)
 
     await leaf.setViewState({ type: 'markdown', state: { file: groupPath, mode: 'source', source: false }, active: true })
@@ -208,21 +207,6 @@ const script = `(async () => {
 })()`
 
 const available = isObsidianRunning() && hasTestApi()
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-const windowSize = (): [number, number] =>
-  JSON.parse(
-    evalRaw(`JSON.stringify(require('@electron/remote').getCurrentWindow().getContentSize())`)
-  ) as [number, number]
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  await pause(1500)
-}
 
 /** How many times the scroller changed direction: a note that shakes turns back and forth. */
 const turns = (tops: number[]): number => {
@@ -322,16 +306,9 @@ if (onPhone()) {
     async () => {}
   )
 
-  let size: [number, number] = [0, 0]
   suite(
     'a note left in the list under it comes back there, in the phone layout',
-    async () => {
-      size = windowSize()
-      await enterPhone(390, 844)
-    },
-    async () => {
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reloadApp('app.emulateMobile(false)')
-    }
+    () => enterPhone(390, 844),
+    () => reloadApp('app.emulateMobile(false)')
   )
 }

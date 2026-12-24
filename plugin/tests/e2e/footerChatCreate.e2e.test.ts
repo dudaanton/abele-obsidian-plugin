@@ -52,7 +52,10 @@ async function checkCreatedFooter(label: string) {
         f.tab=chats.activeTabId.value
         const session=chats.getSession(f.tab)
         const path=f.folder+'/Created sample.md'
-        return JSON.stringify({persisted:session.touched.value.some(n=>n.path===path),visible:f.leaf.view.containerEl.querySelector('.abele-chats-list')?.textContent.includes('Sample creation chat')===true})
+        const shown=()=>f.leaf.view.containerEl.querySelector('.abele-chats-list')?.textContent.includes('Sample creation chat')===true
+        // The list under the note is drawn again a moment after the chat is back.
+        for(let i=0;i<120&&!shown();i++)await new Promise(r=>setTimeout(r,100))
+        return JSON.stringify({persisted:session.touched.value.some(n=>n.path===path),visible:shown()})
       })()`)
     )
     expect(reopened).toEqual({ persisted: true, visible: true })
@@ -61,11 +64,16 @@ async function checkCreatedFooter(label: string) {
     await evalLong(`(async()=>{
       const f=window.__footerCreateFixture;if(!f)return true
       const chats=window.__abeleTest.ChatService.getInstance()
-      await chats.closeTab(f.tab);chats.activeTabId.value=f.prior
-      f.leaf.detach()
-      const chat=f.chatFile||f.session.currentChatFile.value;if(chat)await app.vault.delete(chat)
-      const folder=app.vault.getAbstractFileByPath(f.folder);if(folder)await app.vault.delete(folder,true)
-      delete window.__footerCreateFixture;return true
+      // Each on its own: a chat that will not close must not leave the note and its pane behind.
+      const undone=[], step=async(label,fn)=>{try{await fn()}catch(error){undone.push(label+': '+String(error))}}
+      await step('chat tab',async()=>{await chats.closeTab(f.tab)})
+      chats.activeTabId.value=f.prior
+      await step('pane',()=>f.leaf.detach())
+      await step('chat file',async()=>{const chat=f.chatFile||f.session.currentChatFile.value;if(chat)await app.vault.delete(chat)})
+      await step('folder',async()=>{const folder=app.vault.getAbstractFileByPath(f.folder);if(folder)await app.vault.delete(folder,true)})
+      delete window.__footerCreateFixture
+      if(undone.length)throw Error('Footer chat fixture cleanup: '+undone.join('; '))
+      return true
     })()`)
   }
 }
