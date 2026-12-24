@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { decodeThread, encodeThread, type CommentThread } from '@/comments/model'
 import { memoryComments } from '../helpers/textComments'
 import { parseMarkers, resolveQuote, anchorFor, insertMarker } from '@/editor/commentMarkers'
@@ -86,6 +86,22 @@ describe('human comment lifecycle', () => {
     release()
     await Promise.all([first, second])
     expect((await read(saved.thread.id))!.thread.anchor.note).toBe('Notes/final.md')
+  })
+  it('reads each comment once for a moved folder and the files in it', async () => {
+    const m = memoryComments()
+    const saved = await m.service.publish(
+      await m.service.draft('Notes/sample.md', 'sample words', 0, 12, 'yellow', 'First')
+    )
+    const read = vi.spyOn(m.repository, 'read')
+    await Promise.all([
+      m.service.rename('Notes', 'Archive'),
+      ...Array.from({ length: 20 }, (_, n) =>
+        m.service.rename(`Notes/n${n}.md`, `Archive/n${n}.md`)
+      ),
+      m.service.rename('Notes/sample.md', 'Archive/sample.md'),
+    ])
+    expect(read).toHaveBeenCalledOnce()
+    expect((await m.repository.read(saved.thread.id))!.thread.anchor.note).toBe('Archive/sample.md')
   })
   it('leaves the marker and prose intact when final-entry deletion loses a revision race', async () => {
     const m = memoryComments()

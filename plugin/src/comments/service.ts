@@ -187,22 +187,37 @@ export class TextCommentService {
 
   /** Scan the repository, not the loaded UI cache. Folder moves use path-segment boundaries. */
   rename(oldPath: string, newPath: string): Promise<void> {
-    const task = this.renaming.then(() => this.renameAnchors(oldPath, newPath))
-    this.renaming = task.catch(() => {})
+    // A folder is told of once for itself and once for each file in it: they share a pass.
+    if (this.renames) {
+      this.renames.push([oldPath, newPath])
+      return this.renaming
+    }
+    const renames: [string, string][] = [[oldPath, newPath]]
+    this.renames = renames
+    const task = this.renaming
+      .catch(() => {})
+      .then(() => {
+        this.renames = null
+        return this.renameAnchors(renames)
+      })
+    this.renaming = task
     return task
   }
-  private async renameAnchors(oldPath: string, newPath: string): Promise<void> {
+  private async renameAnchors(renames: readonly [string, string][]): Promise<void> {
     const errors: unknown[] = []
     for (const id of await this.repository.ids()) {
       try {
         const saved = await this.repository.read(id)
         if (!saved) continue
-        const path = saved.thread.anchor.note
-        if (path !== oldPath && !path.startsWith(oldPath + '/')) continue
+        let note = saved.thread.anchor.note
+        for (const [oldPath, newPath] of renames)
+          if (note === oldPath || note.startsWith(oldPath + '/'))
+            note = newPath + note.slice(oldPath.length)
+        if (note === saved.thread.anchor.note) continue
         await this.repository.write(
           {
             ...saved.thread,
-            anchor: { ...saved.thread.anchor, note: newPath + path.slice(oldPath.length) },
+            anchor: { ...saved.thread.anchor, note },
           },
           saved.revision
         )
