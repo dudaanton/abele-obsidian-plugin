@@ -520,7 +520,10 @@ step picture. A single click or tap opens the image viewer; a double click or ta
 `read`, `write`, `create`, `edit`, `replace`, `edit_selection`, `rm`, `mv`, `cp`, `ls`, `find`,
 `open`, `read_image`, `look_at_drawing`, `workspace`, `screenshot`, `inspect_view`, `read_result`.
 
-- `edit` replaces one exact string in one file. `replace` applies a list of replacement actions
+- `edit` replaces one exact string in one file. The string has to be in the file exactly once: an
+  empty one, or one found several times, is refused with the number of matches and changes
+  nothing — add surrounding text until it names one place. A script's `ctx.edit` changes the
+  first match. `replace` applies a list of replacement actions
   and is the one for a bulk, rule-driven change. `write` overwrites the whole file — reach for
   it only when the whole file is being rewritten.
 - `create` makes a new file and its parent folders.

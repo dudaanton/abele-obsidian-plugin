@@ -48,6 +48,13 @@ export async function rewriteNote(
   }
 }
 
+/** How many places `part` is at, overlapping ones counted apart. */
+function matches(text: string, part: string): number {
+  let count = 0
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) count++
+  return count
+}
+
 export function createEditFileTool(opts?: {
   skipScope?: boolean
   scriptAuthor?: boolean
@@ -76,6 +83,10 @@ export function createEditFileTool(opts?: {
       guardChatWrite(path)
       if (old_string == null) throw new Error('Missing required parameter: old_string')
       if (new_string == null) throw new Error('Missing required parameter: new_string')
+      if (!old_string && !opts?.scriptAuthor)
+        throw new Error(
+          'old_string is empty, so it names no place in the file. Nothing was changed. Copy the text to change into it; to add text, include a line next to it.'
+        )
       if (!opts?.skipScope && !scopeOf(ctx).isInScope(path)) {
         throw new Error(`Access denied: ${path} is not in workspace scope`)
       }
@@ -90,6 +101,14 @@ export function createEditFileTool(opts?: {
         (content) => {
           if (!content.includes(old_string)) {
             throw new Error(`String not found in file: "${old_string.slice(0, 100)}"`)
+          }
+          // An agent means one place and would report it as done; a script keeps the first match.
+          if (!opts?.scriptAuthor) {
+            const count = matches(content, old_string)
+            if (count > 1)
+              throw new Error(
+                `String found ${count} times in ${path}: "${old_string.slice(0, 100)}". Nothing was changed. Add enough surrounding text to old_string to match only the place you mean, or use replace to change every one.`
+              )
           }
           // A function, not the string: in a replacement string `$&` and `$'` are patterns, not text.
           return content.replace(old_string, () => new_string)

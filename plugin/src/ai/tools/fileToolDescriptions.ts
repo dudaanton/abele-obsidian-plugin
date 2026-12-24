@@ -29,5 +29,6 @@ export const READ_FIRST_WRITE =
 
 export const EDIT_DESCRIPTION =
   'Edit a file by replacing an exact string match with new content. File must be in workspace scope.' +
+  ' old_string must match one place only: a string found several times is refused, so include enough surrounding text.' +
   NUMBERS_NOT_TEXT +
   READ_FIRST_EDIT
