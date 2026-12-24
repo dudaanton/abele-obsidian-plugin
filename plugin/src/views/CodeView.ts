@@ -5,14 +5,13 @@ import {
   TextFileView,
   WorkspaceLeaf,
   TFile,
-  EventRef,
   TextComponent,
   Scope,
 } from 'obsidian'
 import { EditorView, lineNumbers, keymap } from '@codemirror/view'
 import { Extension } from '@codemirror/state'
 import { EditorState } from '@codemirror/state'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { SearchQuery, setSearchQuery } from '@codemirror/search'
 import { SearchCursor } from '@codemirror/search'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -44,11 +43,19 @@ const langByExt: Record<string, () => Extension> = {
 
 export class CodeView extends TextFileView {
   private editor: EditorView | null = null
+  /**
+   * Whether the tab holds text its file does not. Obsidian's `TextFileView` keeps the same field
+   * under the same name and reads it when the file changes on disk: set, it merges the change
+   * into this text; clear, it replaces the text. So it is cleared only once the text is written.
+   */
   private dirty = false
   private suppressDirty = false
+  /** The unsaved text has a change from outside merged into it, not saved here since. */
+  private mergedOutside = false
+  /** The file's text as this tab last took it from the disk or wrote it. */
+  private takenText: string | null = null
   /** Save, in the tab's header beside Find, shown only while there is something to save. */
   private saveAction: HTMLElement | null = null
-  private modifyRef: EventRef | null = null
   /**
    * The chats linked to the script in this tab, listed under the code as a note lists them in
    * its footer. One element for the life of the view, put back after the code whenever the
@@ -79,7 +86,6 @@ export class CodeView extends TextFileView {
     // Save and Find where a tab keeps what can be done with it, its header, as glyphs.
     this.saveAction = this.addAction('save', t('streamC.9d6e26c9ca138daa'), () => {
       void this.save()
-      this.setDirty(false)
     })
     this.saveAction.toggle(false)
     this.addAction('search', t('streamC.0df49879fe2f3c6a'), () => this.toggleSearch())
@@ -89,13 +95,31 @@ export class CodeView extends TextFileView {
    * Saves, and when the text was edited in this tab and the file is a script, records it as
    * written on this device — so a script edited here stays confirmed; see `ScriptTrust.ts`.
    * Only an edit counts: a save of text this tab merely reloaded from a synced change would
-   * otherwise confirm what arrived without anybody having written it.
+   * otherwise confirm what arrived without anybody having written it. For the same reason the
+   * save on the way out records nothing once an outside change was merged into the edit.
    */
   async save(clear?: boolean): Promise<void> {
     const edited = this.dirty
     const path = this.file?.path
-    if (edited && path) await noteLocalScriptWrite(path, this.getViewData())
-    return super.save(clear)
+    if (edited && path && !(clear && this.mergedOutside))
+      await noteLocalScriptWrite(path, this.getViewData())
+    const saving = super.save(clear)
+    // Not before: a change arriving while the edit was being recorded has to be merged into it.
+    this.setDirty(false)
+    try {
+      await saving
+    } catch (error) {
+      if (edited) this.setDirty(true)
+      throw error
+    }
+    this.takenText = this.diskText()
+    if (!this.dirty) this.mergedOutside = false
+  }
+
+  /** The file's text as the host last read or wrote it; not in its published types. */
+  private diskText(): string | null {
+    const text = (this as unknown as { lastSavedData?: unknown }).lastSavedData
+    return typeof text === 'string' ? text : null
   }
 
   getViewType() {
@@ -115,15 +139,27 @@ export class CodeView extends TextFileView {
   }
 
   setViewData(data: string, clear: boolean): void {
+    const disk = this.diskText() ?? data
+    if (!clear && this.dirty && this.takenText === '' && data === disk) {
+      // The host merges into nothing it takes for a file never read, and an empty file is that
+      // to it: the text typed here is kept above what arrived.
+      const typed = this.getViewData()
+      if (typed && typed !== data) data = typed.endsWith('\n') ? typed + data : `${typed}\n${data}`
+    }
+    this.takenText = disk
     this.suppressDirty = true
     if (clear || !this.editor) {
       this.buildEditor(data)
     } else {
       this.editor.dispatch({
         changes: { from: 0, to: this.editor.state.doc.length, insert: data },
+        // A step of its own to undo, apart from whatever was typed a moment before it.
+        annotations: isolateHistory.of('full'),
       })
     }
-    this.setDirty(false)
+    // Merged with what was typed here, it is still to be written.
+    this.mergedOutside = !clear && data !== disk
+    this.setDirty(this.mergedOutside)
     this.suppressDirty = false
   }
 
@@ -136,12 +172,10 @@ export class CodeView extends TextFileView {
 
   async onLoadFile(file: TFile): Promise<void> {
     await super.onLoadFile(file)
-    this.startWatching()
     this.showChats(file)
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
-    this.stopWatching()
     this.chatsModel.path = ''
     await super.onUnloadFile(file)
   }
@@ -167,27 +201,6 @@ export class CodeView extends TextFileView {
       this.unmountChats = mountFileChats(this.chatsEl, this.chatsModel)
     }
     this.contentEl.appendChild(this.chatsEl)
-  }
-
-  private startWatching() {
-    this.stopWatching()
-    this.modifyRef = this.app.vault.on('modify', async (modified) => {
-      if (!(modified instanceof TFile)) return
-      if (modified.path !== this.file?.path) return
-      if (this.dirty) return
-      const content = await this.app.vault.read(modified)
-      const current = this.editor?.state.doc.toString() ?? ''
-      if (content !== current) {
-        this.setViewData(content, false)
-      }
-    })
-  }
-
-  private stopWatching() {
-    if (this.modifyRef) {
-      this.app.vault.offref(this.modifyRef)
-      this.modifyRef = null
-    }
   }
 
   private setDirty(value: boolean) {
@@ -357,8 +370,7 @@ export class CodeView extends TextFileView {
             {
               key: 'Mod-s',
               run: () => {
-                this.save()
-                this.setDirty(false)
+                void this.save()
                 return true
               },
             },
