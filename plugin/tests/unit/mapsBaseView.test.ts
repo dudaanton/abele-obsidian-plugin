@@ -297,3 +297,98 @@ it('reads an open card again only for its note, its pictures and what its text e
   expect(await raised('create', 'Elsewhere/inline.png')).toBe(true)
   view.onunload()
 })
+
+it('follows the notes its text embeds, round a loop and past one that cannot be read', async () => {
+  const note = (path: string) => ({
+    path,
+    basename: path.split('/').at(-1)!.replace('.md', ''),
+    extension: 'md',
+    stat: { mtime: 1, size: 10 },
+  })
+  const file = note('Sample/Place.md')
+  const details = note('Sample/Details.md')
+  const deeper = note('Sample/Deeper.md')
+  const broken = note('Sample/Broken.md')
+  const plan = {
+    path: 'Sample/plan.png',
+    basename: 'plan',
+    extension: 'png',
+    stat: { mtime: 1, size: 10 },
+  }
+  const files = [file, details, deeper, broken, plan]
+  const texts: Record<string, string> = {
+    [file.path]: 'Body ![[Details]]',
+    [details.path]: '![[Broken]] ![[Deeper]]',
+    [deeper.path]: '![[Details]] ![[plan.png]] ![[later.png]]',
+  }
+  const read = vi.fn(async (path: string) => {
+    if (!(path in texts)) throw Error('sample read error')
+    return texts[path]
+  })
+  const handlers = new Map<string, (file: { path: string }, oldPath?: string) => void>()
+  const controller = {
+    config: {
+      get: () => undefined,
+      getAsPropertyId: () => 'note.coordinates',
+      getOrder: () => [],
+      getDisplayName: (id: string) => id,
+    },
+    data: { data: [{ file, getValue: () => ({ toString: () => '12, 20' }) }] },
+    app: {
+      vault: {
+        on: (name: string, handler: (file: { path: string }, oldPath?: string) => void) =>
+          handlers.set(name, handler),
+        getFileByPath: (path: string) => files.find((f) => f.path === path) ?? null,
+        adapter: { read },
+        getMarkdownFiles: () => [file],
+      },
+      workspace: { on: () => ({}) },
+      metadataCache: {
+        getFirstLinkpathDest: (link: string) =>
+          files.find((f) => [`Sample/${link}`, `Sample/${link}.md`].includes(f.path)) ?? null,
+      },
+    },
+  }
+  const view = new MapView(controller as unknown as QueryController, document.body.createDiv())
+  view.onload()
+  view.onDataUpdated()
+  await nextTick()
+  const load = () => captured.props!.loadPlace(captured.props!.places[0])
+  const raised = async (name: string, path: string) => {
+    const before = captured.props!.contentToken
+    handlers.get(name)!({ path })
+    await nextTick()
+    return captured.props!.contentToken > before
+  }
+  const first = await load()
+  expect(first).toMatchObject({ state: 'ready', text: 'Body ![[Details]]' })
+  expect(read).toHaveBeenCalledTimes(4)
+  expect((await load()).embeds).toBe(first.embeds)
+
+  expect(await raised('modify', deeper.path)).toBe(true)
+  expect(await raised('modify', broken.path)).toBe(true)
+  expect(await raised('modify', plan.path)).toBe(true)
+  expect(await raised('create', 'Elsewhere/later.png')).toBe(true)
+  expect(await raised('modify', 'Sample/Other.md')).toBe(false)
+
+  plan.stat.mtime = 2
+  expect((await load()).embeds).not.toBe(first.embeds)
+
+  // A picture met for the first time while the card is read again already counts.
+  texts[deeper.path] = '![[fresh.png]] ![[Slow]]'
+  files.push(note('Sample/Slow.md'))
+  let finish!: (text: string) => void
+  read.mockImplementation((path) =>
+    path === 'Sample/Slow.md'
+      ? new Promise<string>((resolve) => {
+          finish = resolve
+        })
+      : Promise.resolve(texts[path] ?? '')
+  )
+  const again = load()
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+  expect(await raised('create', 'Sample/fresh.png')).toBe(true)
+  finish('')
+  await again
+  view.onunload()
+})

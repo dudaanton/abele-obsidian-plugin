@@ -32,7 +32,7 @@ import type { MapProblem } from '@/components/mapBase/problems'
 import { t } from '@/i18n'
 import { cardContent } from '@/maps/cardContent'
 import { vaultUrl } from '@/helpers/vaultUrl'
-import { embeddedLinks, FileDependencies } from '@/helpers/fileDependencies'
+import { FileDependencies, followEmbeds } from '@/helpers/fileDependencies'
 
 export const MAP_VIEW_ID = 'abele-map'
 export function mapViewOptions(): BasesAllOptions[] {
@@ -288,15 +288,11 @@ export class MapView extends BasesView {
         if (image) drawnFrom.addPath(image.path)
         return image ? vaultUrl(this.app, image) : null
       })
-      // The text draws its own embeds once: it is drawn again when one of them has changed.
-      const embeds = embeddedLinks(content.text).map((link) => {
-        drawnFrom.addLink(link)
-        const embedded = this.app.metadataCache.getFirstLinkpathDest(link, file.path)
-        if (embedded) drawnFrom.addPath(embedded.path)
-        return `${embedded?.path ?? ''}:${embedded?.stat?.mtime ?? 0}`
-      })
+      // From here on, not after the embeds are read: what they turn out to hold counts at once.
       this.cards.set(place.path, drawnFrom)
-      return { state: 'ready' as const, ...content, embeds: embeds.join('|') }
+      // The text draws its own embeds once: it is drawn again when one of them has changed.
+      const embeds = await followEmbeds(this.app, content.text, file.path, drawnFrom)
+      return { state: 'ready' as const, ...content, embeds }
     } catch {
       return {
         state: this.app.vault.getFileByPath(place.path) ? ('error' as const) : ('deleted' as const),

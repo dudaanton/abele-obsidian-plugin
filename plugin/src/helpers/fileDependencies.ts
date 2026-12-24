@@ -1,3 +1,6 @@
+import type { App } from 'obsidian'
+import { vaultDisk } from '@/sync/vaultPathLinks'
+
 /**
  * The files something drawn was made from, so that a change elsewhere in the vault leaves it be.
  *
@@ -53,4 +56,39 @@ export function embeddedLinks(text: string): string[] {
     }
   }
   return links.map((link) => link.split('#')[0].trim()).filter(Boolean)
+}
+
+/**
+ * Adds everything a note's text embeds to `files`, through the notes it embeds and theirs, each
+ * read once. Answers with the state of it all, which differs when any of it has changed.
+ */
+export async function followEmbeds(
+  app: App,
+  text: string,
+  sourcePath: string,
+  files: FileDependencies
+): Promise<string> {
+  const state: string[] = []
+  const visited = new Set<string>()
+  const follow = async (body: string, source: string): Promise<void> => {
+    const notes = embeddedLinks(body).flatMap((link) => {
+      files.addLink(link)
+      const file = app.metadataCache.getFirstLinkpathDest(link, source)
+      state.push(`${file?.path ?? ''}:${file?.stat?.mtime ?? 0}`)
+      if (!file) return []
+      files.addPath(file.path)
+      return file.extension === 'md' ? [file] : []
+    })
+    for (const note of notes) {
+      if (visited.has(note.path)) continue
+      visited.add(note.path)
+      // A note that cannot be read embeds nothing; its own change still counts.
+      const inner = await vaultDisk(app.vault)
+        .read(note.path)
+        .catch(() => '')
+      await follow(inner, note.path)
+    }
+  }
+  await follow(text, sourcePath)
+  return state.join('|')
 }
