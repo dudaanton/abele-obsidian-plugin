@@ -80,7 +80,7 @@ describe('while a sent message is still being prepared', () => {
     const earlier = session.branchLeafId!
     const gate = deferred<never>()
     vi.spyOn(
-      session as unknown as { modelMessage(): Promise<never> },
+      session.sending as unknown as { modelMessage(): Promise<never> },
       'modelMessage'
     ).mockReturnValue(gate.promise)
     const turn = session.sendMessage('Sample follow-up', ['sample-image.png'])

@@ -283,11 +283,11 @@ describe('a message sent before the turn it follows has begun to stream', () => 
 
   it('does not overlap a message whose attachments are still being read', async () => {
     const held = heldModel()
-    const internals = session as unknown as {
+    const internals = session.sending as unknown as {
       modelMessage(bubble: { id: string; content: string }): Promise<Message>
     }
     const read = deferred<void>()
-    const original = internals.modelMessage.bind(session)
+    const original = internals.modelMessage.bind(session.sending)
     vi.spyOn(internals, 'modelMessage').mockImplementationOnce(async (bubble) => {
       await read.promise
       return original(bubble)
