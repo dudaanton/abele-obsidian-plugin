@@ -14,6 +14,7 @@ import { NodeSuggestModal, type NodeSuggestion } from '@/components/nodeWork/Nod
 import { GlobalStore } from '@/stores/GlobalStore'
 import { DebuggerService, type DebuggerBinding } from './DebuggerService'
 import { programFiles } from './programFiles'
+import { restoreEach } from './restoreBreakpoint'
 import { pickProgram } from '@/helpers/suggesters/RunnablePicker'
 import { openComponentDialog } from '@/modal/componentDialog'
 import ProgramLaunchDialog from './ProgramLaunchDialog.vue'
@@ -295,6 +296,7 @@ export async function startProgram(
   // can answer the start before that stop reaches the panel, and a point sent meanwhile names
   // a state the program has already left: the node refuses it and the run goes on without it.
   binding.restoringPoints = carry.length > 0
+  let failure: unknown
   try {
     if (carry.length) {
       // Observe without selecting or opening source: either can expose Continue to the person
@@ -302,29 +304,43 @@ export async function startProgram(
       await binding.open(sessionId)
       await untilHeld(binding)
     }
-    for (const c of carry) {
-      const sourceId = started.sources.find((s) => s.path === c.path)?.source_id
-      if (!sourceId) {
-        console.debug('[debugger] Point not carried: the node did not take its file', c)
-        continue
+    failure = await restoreEach(
+      carry,
+      (c) => `${c.path}:${c.line}`,
+      async (c) => {
+        const sourceId = started.sources.find((s) => s.path === c.path)?.source_id
+        if (!sourceId) {
+          console.debug('[debugger] Point not carried: the node did not take its file', c)
+          return
+        }
+        if (c.take && binding.trace) {
+          await binding.trace.savePoint(sourceId, c.line, {
+            take: c.take,
+            ...(c.condition ? { when: c.condition } : {}),
+            ...(c.note ? { note: c.note } : {}),
+            ...(c.enabled !== undefined ? { enabled: c.enabled } : {}),
+            ...(c.hit_condition ? { hitCondition: c.hit_condition } : {}),
+          })
+        } else if (c.log_message || c.hit_condition || c.enabled === false)
+          await binding.controller.setBreakpoint(
+            crypto.randomUUID(),
+            sourceId,
+            c.line,
+            c.condition,
+            {
+              ...(c.log_message ? { log_message: c.log_message } : {}),
+              ...(c.hit_condition ? { hit_condition: c.hit_condition } : {}),
+              ...(c.enabled !== undefined ? { enabled: c.enabled } : {}),
+            }
+          )
+        else
+          await binding.controller.setBreakpoint(crypto.randomUUID(), sourceId, c.line, c.condition)
       }
-      if (c.take && binding.trace) {
-        await binding.trace.savePoint(sourceId, c.line, {
-          take: c.take,
-          ...(c.condition ? { when: c.condition } : {}),
-          ...(c.note ? { note: c.note } : {}),
-          ...(c.enabled !== undefined ? { enabled: c.enabled } : {}),
-          ...(c.hit_condition ? { hitCondition: c.hit_condition } : {}),
-        })
-      } else if (c.log_message || c.hit_condition || c.enabled === false)
-        await binding.controller.setBreakpoint(crypto.randomUUID(), sourceId, c.line, c.condition, {
-          ...(c.log_message ? { log_message: c.log_message } : {}),
-          ...(c.hit_condition ? { hit_condition: c.hit_condition } : {}),
-          ...(c.enabled !== undefined ? { enabled: c.enabled } : {}),
-        })
-      else
-        await binding.controller.setBreakpoint(crypto.randomUUID(), sourceId, c.line, c.condition)
-    }
+    )
+  } catch (error) {
+    // The process is already running on the node; hiding it would only start another one.
+    console.debug('[debugger] Restarted program not observed', sessionId, error)
+    failure = error
   } finally {
     binding.restoringPoints = false
   }
@@ -338,8 +354,11 @@ export async function startProgram(
       }
     }
     await show(sessionId)
+    // After showing, which clears an older error. The run stays held: its points are missing.
+    if (failure) binding.fail(failure)
   }
   if (
+    !failure &&
     supportsStop &&
     options.stopOnEntry === false &&
     carry.length &&

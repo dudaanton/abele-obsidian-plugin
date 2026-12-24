@@ -142,6 +142,55 @@ it('restores carried points before publishing the restarted session controls', a
   )
 })
 
+it('shows a restarted program whose point was refused, and still restores the others', async () => {
+  fakeWorkspace()
+  const { presenter } = fakePresenter()
+  const binding = DebuggerService.instance.binding(presenter, 'child-1')
+  vi.spyOn(binding, 'open').mockImplementation(async () => {
+    binding.controller.session.status = 'paused'
+  })
+  const set = vi
+    .spyOn(binding.controller, 'setBreakpoint')
+    .mockRejectedValueOnce(new Error('request_timeout'))
+    .mockResolvedValue({ outcome: 'completed' } as never)
+  const command = vi.spyOn(binding.controller, 'command')
+  const show = vi.fn(async () => {
+    binding.controller.error = ''
+  })
+  await expect(
+    startProgram(
+      presenter,
+      'src/page.js',
+      [],
+      target,
+      show,
+      [
+        { path: 'src/page.js', line: 3 },
+        { path: 'src/service.js', line: 7 },
+      ],
+      [],
+      { stopOnEntry: false }
+    )
+  ).resolves.toBe('child-1')
+  expect(set.mock.calls.map((call) => call[2])).toEqual([3, 7])
+  expect(show).toHaveBeenCalledExactlyOnceWith('child-1')
+  expect(binding.controller.error).toContain('src/page.js:3')
+  expect(binding.restoringPoints).toBe(false)
+  // Without its point the program must not run on by itself.
+  expect(command).not.toHaveBeenCalled()
+})
+
+it('shows a restarted program that could not be observed before its points', async () => {
+  fakeWorkspace()
+  const { presenter } = fakePresenter()
+  const binding = DebuggerService.instance.binding(presenter, 'child-1')
+  vi.spyOn(binding, 'open').mockRejectedValue(new Error('request_timeout'))
+  const show = vi.fn(async () => {})
+  await startProgram(presenter, 'src/page.js', [], target, show, [{ path: 'src/page.js', line: 3 }])
+  expect(show).toHaveBeenCalledWith('child-1')
+  expect(binding.controller.error).toBe('request_timeout')
+})
+
 it('sends runtime configuration separately from program arguments and retains it on restart', async () => {
   fakeWorkspace()
   const { presenter, calls } = fakePresenter()

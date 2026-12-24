@@ -194,6 +194,49 @@ it('restores record point metadata when reattaching a restarted program', async 
   expect(binding.controller.setBreakpoint).not.toHaveBeenCalled()
 })
 
+it('shows the restarted session when one of its record points is refused', async () => {
+  const { context, binding, request } = fixture('detached')
+  binding.retainedBreakpoints = [
+    { id: 'sample-point', file: 'sample.cjs', requestedLine: 5 } as never,
+    { file: 'sample.cjs', requestedLine: 9 },
+  ]
+  const fail = vi.fn()
+  Object.assign(binding, {
+    fail,
+    trace: {
+      points: [{ breakpoint_id: 'sample-point', take: ['count'] }],
+      savePoint: vi.fn(async () => {
+        throw new Error('request_timeout')
+      }),
+    },
+  })
+  await showSession(context, 'sample-ended')
+  f.select.mockClear()
+  await binding.rerun!()
+  expect(f.select).toHaveBeenCalledOnce()
+  expect(binding.open).toHaveBeenLastCalledWith('sample-second')
+  expect(binding.controller.setBreakpoint).toHaveBeenCalledWith(
+    expect.any(String),
+    'sample-source',
+    9,
+    undefined
+  )
+  expect(fail.mock.calls[0][0].message).toContain('sample.cjs:5')
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('shows the restarted session when its sources cannot be read', async () => {
+  const { context, binding } = fixture('detached')
+  const fail = vi.fn()
+  Object.assign(binding, { fail })
+  await showSession(context, 'sample-ended')
+  f.select.mockClear()
+  f.register.mockRejectedValueOnce(new Error('request_timeout'))
+  await binding.rerun!()
+  expect(f.select).toHaveBeenCalledOnce()
+  expect(fail).toHaveBeenCalledOnce()
+})
+
 it('waits for the restarted process to stop before restoring its record points', async () => {
   const { context, binding } = fixture('detached')
   binding.retainedBreakpoints = [

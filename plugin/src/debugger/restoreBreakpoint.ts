@@ -253,3 +253,23 @@ export async function restoreBreakpoint(
     }
   )
 }
+
+/** Every point is tried: one refused point neither hides the started process nor drops the
+ * rest. Returns the first failure, naming its place, for the session to show. */
+export async function restoreEach<T>(
+  points: readonly T[],
+  place: (point: T) => string,
+  restore: (point: T) => Promise<unknown>
+): Promise<Error | undefined> {
+  let failure: Error | undefined
+  for (const point of points) {
+    try {
+      await restore(point)
+    } catch (error) {
+      console.debug('[debugger] Point not restored', place(point), error)
+      const reason = error instanceof Error ? error.message : String(error)
+      failure ??= new Error(`${place(point)} · ${reason}`, { cause: error })
+    }
+  }
+  return failure
+}

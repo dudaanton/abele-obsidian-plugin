@@ -8,6 +8,7 @@ import { DebuggerService, type DebuggerBinding } from './DebuggerService'
 import { debuggerKey } from './DebuggerController'
 import {
   restoreBreakpoint,
+  restoreEach,
   removeForgottenBreakpoints,
   forgottenBreakpointLocations,
 } from './restoreBreakpoint'
@@ -170,34 +171,52 @@ function configureSessionActions(
           debug_session_id: sessionId,
         })
       )
-      const snapshot = await registerSources(presenter, started, target)
+      // From here the new process runs on the node, so it is shown whatever fails next.
       const next = DebuggerService.instance.binding(presenter, started.debug_session_id)
       next.restoringPoints = true
+      let failure: unknown
+      let incarnation: string | undefined
       try {
+        incarnation = (await registerSources(presenter, started, target)).incarnation
         await next.open(started.debug_session_id)
         if (carried.length) await untilHeld(next)
         await removeForgottenBreakpoints(binding, next, forgotten)
-        for (const point of carried) {
-          const source = started.sources.find((source) => source.path === point.file)
-          if (!source) continue
-          const record = recordPoints.find((record) => record.breakpoint_id === point.id)
-          if (record && next.trace) {
-            await next.trace.savePoint(source.source_id, point.requestedLine, {
-              take: record.take,
-              ...(point.condition ? { when: point.condition } : {}),
-              ...(record.note ? { note: record.note } : {}),
-              ...(point.enabled !== undefined ? { enabled: point.enabled } : {}),
-              ...(point.hit_condition ? { hitCondition: point.hit_condition } : {}),
-            })
-          } else await restoreBreakpoint(next.controller, source.source_id, point)
-        }
+        failure = await restoreEach(
+          carried,
+          (point) => `${point.file}:${point.requestedLine}`,
+          async (point) => {
+            const source = started.sources.find((source) => source.path === point.file)
+            if (!source) return
+            const record = recordPoints.find((record) => record.breakpoint_id === point.id)
+            if (record && next.trace) {
+              await next.trace.savePoint(source.source_id, point.requestedLine, {
+                take: record.take,
+                ...(point.condition ? { when: point.condition } : {}),
+                ...(record.note ? { note: record.note } : {}),
+                ...(point.enabled !== undefined ? { enabled: point.enabled } : {}),
+                ...(point.hit_condition ? { hitCondition: point.hit_condition } : {}),
+              })
+            } else await restoreBreakpoint(next.controller, source.source_id, point)
+          }
+        )
+      } catch (error) {
+        console.debug('[debugger] Restarted session not fully restored', error)
+        failure = error
       } finally {
         next.restoringPoints = false
       }
       // Publish controls only after the new process has its points. A fast Continue must not
       // run past them while Restart is still restoring the previous session's intent.
-      await openSources(presenter, started, snapshot.incarnation, target)
+      if (incarnation)
+        try {
+          await openSources(presenter, started, incarnation, target)
+        } catch (error) {
+          console.debug('[debugger] Restarted program source unavailable', error)
+          failure ??= error
+        }
       await showSession(presenter, started.debug_session_id)
+      // After showing, which clears an older error.
+      if (failure) next.fail(failure)
     }
     if (binding.controller.snapshot?.target.process_ownership === 'external') {
       binding.rerun = undefined
