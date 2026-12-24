@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { deferred } from '../helpers/deferred'
 import { sentencesIn } from '@/reader/sentences'
 import {
   Narrator,
@@ -205,6 +206,58 @@ describe('the narrator', () => {
     expect(calls.at(-1)).toBe('cancel')
     expect(shown.at(-1)).toBe('cleared')
     expect(n.state).toBe('idle')
+  })
+
+  it('is one reader however often it is started before the page is ready', async () => {
+    const { speech, spoken, end } = fakeSpeech()
+    const { h } = host([part(0, ['A.', 'B.', 'C.'])])
+    const ready = deferred()
+    const here = h.here
+    h.here = async () => (await ready.promise, here())
+    const n = new Narrator(h, speech, () => ({ voice: '', rate: 1 }), utterance)
+    const starts = [n.play(), n.play()]
+    ready.resolve()
+    await Promise.all(starts)
+    expect(spoken.map((u) => u.text)).toEqual(['A.'])
+    await end()
+    expect(spoken.map((u) => u.text)).toEqual(['A.', 'B.'])
+  })
+
+  it('does not start after being stopped before the page was ready', async () => {
+    const { speech, spoken } = fakeSpeech()
+    const { h } = host([part(0, ['A.'])])
+    const ready = deferred()
+    const wanted: (() => boolean)[] = []
+    h.here = async (_from, live) => {
+      wanted.push(live)
+      await ready.promise
+      return part(0, ['A.'])
+    }
+    const n = new Narrator(h, speech, () => ({ voice: '', rate: 1 }), utterance)
+    const start = n.play()
+    expect(wanted[0]()).toBe(true)
+    n.stop()
+    expect(wanted[0]()).toBe(false)
+    ready.resolve()
+    await start
+    expect(spoken).toHaveLength(0)
+    expect(n.state).toBe('idle')
+  })
+
+  it('says so when there is no text to read, and not at the end of what it read', async () => {
+    for (const [parts, times] of [
+      [[part(0, []), part(1, [])], 1],
+      [[part(0, ['A.']), part(1, [])], 0],
+    ] as const) {
+      const { speech, spoken, end } = fakeSpeech()
+      const { h } = host([...parts])
+      h.nothing = vi.fn()
+      const n = new Narrator(h, speech, () => ({ voice: '', rate: 1 }), utterance)
+      await n.play()
+      if (spoken.length) await end()
+      expect(n.state).toBe('idle')
+      expect(h.nothing).toHaveBeenCalledTimes(times)
+    }
   })
 
   it('does not start when there is nothing to read', async () => {

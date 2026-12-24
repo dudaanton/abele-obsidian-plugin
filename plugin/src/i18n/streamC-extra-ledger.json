@@ -8173,5 +8173,10 @@
     "englishHash": "077341771b6a1369e9979d56169e270f1dca9de8caa1a582d6a3cada11f829d2",
     "context": "Book reader notice",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "reader.aloud.no-text": {
+    "englishHash": "a8a4af3758a504141b127e20fd9df60a0d24fcb63f20a61b607fab41e986d2e4",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

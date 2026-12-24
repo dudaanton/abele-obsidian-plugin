@@ -18,6 +18,8 @@ import {
 import { sentencesIn } from './sentences'
 import { drawBoxes } from './marks'
 import { readerTestHooks } from './viewType'
+import { t } from '@/i18n'
+import type { PdfBookExtras } from './pdfBook'
 
 const SPEAKING = 'abele-speaking'
 
@@ -82,8 +84,9 @@ export class ReadAloud {
     this.narrator = platform
       ? new Narrator(
           {
-            here: (from) => this.here(from),
-            after: (index) => this.after(index),
+            here: (from, live) => this.here(from, live),
+            after: (index, live) => this.after(index, live),
+            nothing: () => void new Notice(t('reader.aloud.no-text')),
             show: (sentence, index) => this.show(sentence, index),
             lang: () => this.lang(),
             changed,
@@ -111,7 +114,7 @@ export class ReadAloud {
   }
 
   /** The part on screen, its sentences from the place being read — or from `from`. */
-  private async here(from?: Range | null): Promise<NarratorPart | null> {
+  private async here(from?: Range | null, live?: () => boolean): Promise<NarratorPart | null> {
     const index =
       this.engine.renderer.index ??
       this.contents()
@@ -126,13 +129,33 @@ export class ReadAloud {
       this.lang(),
       start?.startContainer.ownerDocument === doc ? start : null
     )
-    return sentences.length ? (this.part = { index, sentences }) : this.after(index)
+    return sentences.length ? (this.part = { index, sentences }) : this.after(index, live)
+  }
+
+  /**
+   * The first part from `index` with words in it. A PDF says what a page has without showing it, so
+   * the pages of a scan are passed over rather than turned one by one, each waited on for a text
+   * that never comes. Any other book's part is simply the next.
+   */
+  private async nextWithText(index: number, live: () => boolean): Promise<number> {
+    const book = this.engine.book as Partial<PdfBookExtras> & { sections: unknown[] }
+    let next = index
+    while (book.pageText && live() && next < book.sections.length) {
+      // A page that cannot be read ahead is gone to, as if it had words.
+      const text = await book.pageText(next).catch((): null => null)
+      if (text === null || text.trim()) break
+      next++
+    }
+    return next
   }
 
   /** The next part, gone to, once its page — and a PDF page's text — has arrived. */
-  private async after(index: number): Promise<NarratorPart | null> {
-    const next = index + 1
-    if (next >= this.engine.book.sections.length) return null
+  private async after(
+    index: number,
+    live: () => boolean = () => true
+  ): Promise<NarratorPart | null> {
+    const next = await this.nextWithText(index + 1, live)
+    if (!live() || next >= this.engine.book.sections.length) return null
     await this.engine.goTo(next)
     const deadline = Date.now() + 8000
     let doc: Document | null = null

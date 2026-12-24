@@ -1916,4 +1916,5 @@ export const extra = {
   'sync.check.fact.unknown': 'Grund nicht verfügbar',
   'reader.ink.not-saved':
     'Die Zeichnung auf dieser PDF konnte nicht gespeichert werden. Abele versucht es erneut.',
+  'reader.aloud.no-text': 'Ab hier gibt es keinen Text zum Vorlesen.',
 } as const

@@ -22,10 +22,15 @@ export interface NarratorPart {
 
 /** What the narrator needs of the book: its sentences, and a way to show the one being read. */
 export interface NarratorHost {
-  /** The sentences of the part on screen, from the place being read, or from `from`. */
-  here(from?: Range | null): Promise<NarratorPart | null>
+  /**
+   * The sentences of the part on screen, from the place being read, or from `from`. `live` turns
+   * false once nobody waits for them any more.
+   */
+  here(from?: Range | null, live?: () => boolean): Promise<NarratorPart | null>
   /** The next part after `index`, gone to; null at the end of the book. */
-  after(index: number): Promise<NarratorPart | null>
+  after(index: number, live?: () => boolean): Promise<NarratorPart | null>
+  /** It was started and there was no text to read, to the end of the book. */
+  nothing?(): void
   /** The sentence being read, marked and brought into view; null clears the mark. */
   show(sentence: SpokenSentence | null, index: number): void
   lang(): string
@@ -76,6 +81,8 @@ export class Narrator {
   #at = 0
   /** Moves on every start, stop and skip: an utterance of an older one that ends is ignored. */
   #turn = 0
+  /** Something was read since it was last started. */
+  #spoke = false
 
   constructor(
     private readonly host: NarratorHost,
@@ -93,8 +100,12 @@ export class Narrator {
   /** Starts reading from the place on screen, or from `from`. */
   async play(from?: Range | null): Promise<void> {
     this.#stopSpeech()
-    const part = await this.host.here(from)
-    if (!part) return this.stop()
+    this.#spoke = false
+    const turn = this.#turn
+    const part = await this.host.here(from, () => turn === this.#turn)
+    // Stopped or started again while the page was awaited: that one goes on, not this.
+    if (turn !== this.#turn) return
+    if (!part) return this.#end()
     this.#part = part
     this.#at = 0
     this.#set('playing')
@@ -135,6 +146,13 @@ export class Narrator {
     this.#set('idle')
   }
 
+  /** The book ran out. */
+  #end(): void {
+    const spoke = this.#spoke
+    this.stop()
+    if (!spoke) this.host.nothing?.()
+  }
+
   #stopSpeech(): void {
     this.#turn++
     // A cancel leaves a paused engine paused, and the next sentence would be held in silence.
@@ -147,12 +165,13 @@ export class Narrator {
     let part = this.#part
     // The part ran out: on to the next one with anything in it, to the end of the book.
     while (part && this.#at >= part.sentences.length) {
-      part = await this.host.after(part.index)
+      part = await this.host.after(part.index, () => turn === this.#turn)
       if (turn !== this.#turn) return
       this.#part = part
       this.#at = 0
     }
-    if (!part) return this.stop()
+    if (!part) return this.#end()
+    this.#spoke = true
     const sentence = part.sentences[this.#at]
     this.host.show(sentence, part.index)
     const { voice, rate } = this.options()
