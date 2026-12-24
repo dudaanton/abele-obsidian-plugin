@@ -295,6 +295,23 @@ describe('the editor under the bar with something typed in it', () => {
     expect((await cells()).get('A1')?.value).toBe(1)
   })
 
+  it('is let go, not saved, by a press on Cancel from a cell written in beside it', async () => {
+    const { type, field, title, contentEl, area } = await typedInEditor()
+    await type('B1', '11')
+    expect(document.activeElement).toBe(field())
+    const cancel = [...contentEl.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Cancel'
+    )!
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    if (cancel.dispatchEvent(down)) field()!.blur()
+    await flushPromises()
+    if (cancel.isConnected) cancel.click()
+    await flushPromises()
+    expect(area()).toBeNull()
+    expect(field()?.value).toBe('11')
+    expect((await title())?.value).toBe('Sample heading')
+  })
+
   it('waits through a look at another sheet, and goes into the cell it was opened on', async () => {
     const { press, title, contentEl, area } = await typedInEditor()
     const sheets = contentEl.querySelector<HTMLSelectElement>('.abele-workbook-sheet')!

@@ -157,7 +157,8 @@
         </button>
       </div>
       <div class="abele-workbook-editor__foot">
-        <button type="button" :disabled="busy" @click="editing = false">
+        <!-- Leaving a cell written in saves the editor with it: a press here must not. -->
+        <button type="button" :disabled="busy" @mousedown.prevent @click="editing = false">
           {{ t('kit.cancel') }}
         </button>
         <button type="submit" class="mod-cta" :disabled="busy">
