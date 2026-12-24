@@ -147,9 +147,15 @@ it('shortens a long path in the shared kit while retaining its full detail', asy
   expect(view.text()).toContain(path)
   view.unmount()
 })
-it.each(['en', 'ru', 'lv', 'de', 'es'])(
+it.each([
+  ['en', 'since'],
+  ['ru', 'с'],
+  ['lv', 'kopš'],
+  ['de', 'seit'],
+  ['es', 'desde'],
+])(
   'keeps the screenshot placement reason lowercase in %s phone metadata',
-  (locale) => {
+  (locale, since) => {
     initializeLocale(locale)
     const saved = Platform.isMobile
     Reflect.set(Platform, 'isMobile', true)
@@ -166,13 +172,13 @@ it.each(['en', 'ru', 'lv', 'de', 'es'])(
     })
     try {
       expect(view.find('.abele-not-synced__meta').text()).toBe(
-        'Projects/Research/Collected material/Long working folder · changed while it was being placed · since Jan 1'
+        `Projects/Research/Collected material/Long working folder · changed while it was being placed · ${since} Jan 1`
       )
       expect(view.findComponent(PathLabel).exists()).toBe(false)
       expect(view.findAll('.abele-not-synced__part').map((part) => part.text())).toEqual([
         'Projects/Research/Collected material/Long working folder',
         'changed while it was being placed',
-        'since Jan 1',
+        `${since} Jan 1`,
       ])
       expect(view.findAll('.abele-not-synced__folder')).toHaveLength(1)
     } finally {

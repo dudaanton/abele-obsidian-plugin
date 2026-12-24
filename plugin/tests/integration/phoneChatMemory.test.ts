@@ -2188,7 +2188,10 @@ it('never prompts to read the whole chat during silent listener recovery', async
     const copy = chatCopyPath(app, file.path)
     await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
     await app.vault.adapter.write(copy, 'copy')
-    await expect(ChatService.getInstance().loadListenerChat(file)).rejects.toThrow()
+    const chats = ChatService.getInstance()
+    // The pages stay readable, but a turn needs the history the safety copy may replace.
+    const loaded = await chats.loadListenerChat(file)
+    await expect(loaded!.prepareBackgroundBranch()).rejects.toThrow()
     expect(ask).not.toHaveBeenCalled()
   } finally {
     session.destroy()
