@@ -9,14 +9,28 @@ import { getFolderFromPath } from '@/helpers/pathsHelpers'
 import { ensureVaultFolder } from '@/helpers/vaultFolders'
 import { prepareTemplate, type TemplateExecutionSettings } from './TemplateTrust'
 
-/** Wrap value in quotes if it contains a colon (breaks YAML), but leave wikilinks and arrays as-is */
+/** Whether YAML reads the bare value as what was entered: its text, or a number, date or flag. */
+function readsAsEntered(value: string): boolean {
+  let read: unknown
+  try {
+    read = (load(`value: ${value}`) as { value?: unknown }).value
+  } catch {
+    return false
+  }
+  // A template can quote a value itself, or give a list or a link in brackets.
+  if (typeof read === 'string') return read === value || /^(["'])[\s\S]*\1$/.test(value)
+  if (value.startsWith('[')) return true
+  if (read === null || read === undefined) return /^(~|null)?$/i.test(value)
+  return typeof read !== 'object' || read instanceof Date
+}
+
+/** The value as it goes into the properties: quoted when YAML would read something else. */
 function escapeFrontmatterValue(value: string): string {
-  if (value.startsWith('[') || value.startsWith('[[')) return value
   // Multi-line YAML list from formatListValue — already formatted
   if (value.includes('\n  - ')) return value
-  if (value.includes(':') || value.trim() !== value) {
-    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-  }
+  const colon = value.includes(':') && !value.startsWith('[')
+  // A JSON string is a double-quoted YAML scalar, line breaks included.
+  if (colon || value.trim() !== value || !readsAsEntered(value)) return JSON.stringify(value)
   return value
 }
 
