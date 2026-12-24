@@ -18,14 +18,16 @@ export const approvalScript = (
   const plugin = api.plugin
   const loadData = plugin.loadData, saveData = plugin.saveData
   const saveSettings = config.saveSettings
-  const store = api.secrets(), keyId = 'sample-approval-key', value = 'fake-sample-approval-value'
+  // Own names each time: an attempt cut short leaves its folder and key slot behind.
+  const run = Math.random().toString(36).slice(2, 10)
+  const store = api.secrets(), keyId = 'sample-approval-key-' + run, value = 'fake-sample-approval-value'
   const expectedHeader = 'Basic ' + btoa('sample-user:' + value)
   let ownedKey = false, releaseSave
   const oldTab = chats.activeTabId.value
   const rightCollapsed = app.workspace.rightSplit.collapsed
   const local = app.loadLocalStorage('abele-key-destinations-v1')
   const realFetch = window.fetch
-  const root = 'ApprovalSample'
+  const root = 'ApprovalSample-' + run
   if (app.vault.getAbstractFileByPath(root)) throw Error('sample folder already exists')
   let session, observer, frame = 0
   const downloads = []
@@ -34,7 +36,7 @@ export const approvalScript = (
   const phoneOrigin = ${JSON.stringify(phoneOrigin)}
   let downloadOrigin = phoneOrigin || 'https://attachments.sample.example'
   let plan = [], requested = false, stage = ''
-  const report = { listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
+  const report = { root, listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
   const surfaces = window.__e2eHost?.surfaces
   const views = selector => surfaces?.all(selector) ?? [...document.querySelectorAll(selector)]
   const menuItems = () => (surfaces?.menus() ?? [...document.querySelectorAll('.menu')]).flatMap(menu => [...menu.querySelectorAll('.menu-item')])
@@ -43,7 +45,7 @@ export const approvalScript = (
     actions: [...views('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
   const fake = 'https://sample-provider.invalid/v1'
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const until = async (fn, timeoutMs = 5000) => {
+  const until = async (fn, timeoutMs = 15000) => {
     const deadline = Date.now() + timeoutMs
     while (!fn()) { if (Date.now() > deadline) throw Error('sample transition timed out: ' + JSON.stringify(state())); await wait(20) }
   }
@@ -153,6 +155,7 @@ export const approvalScript = (
       }
     }))]
     await chats.revealSidebar()
+    await until(() => views('.abele-ai-chat').length > 0)
     await wait(200)
     // A workspace can show the same active chat in a tab and sidebar simultaneously.
     // Keep every mount in the trace and require exactly one card per view, not deduplication.

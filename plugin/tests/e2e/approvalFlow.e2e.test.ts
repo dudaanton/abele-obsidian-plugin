@@ -23,13 +23,13 @@ describe('approval transitions in the running chat', () => {
           evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
         }
         // Native screenshots have their own bounded host calls; the semantic waits above
-        // still fail after five seconds. Allow the complete probe to return that evidence.
+        // still fail on their own. Allow the complete probe to return that evidence.
         const raw = await evalLong(approvalScript(screen), 180_000)
         if (raw.startsWith('Error:')) throw Error(raw)
         const report = JSON.parse(raw)
         console.info(JSON.stringify(report))
         expect(report.error).toBe('')
-        expect(report.listed).toEqual(['ApprovalSample/', 'Nested/', 'visible.md'])
+        expect(report.listed).toEqual([`${report.root}/`, 'Nested/', 'visible.md'])
         expect(report.executed).toEqual(['key-first', 'batch-first', 'batch-second', 'batch-third'])
         expect(report.persisted).toEqual(['https://api.sample.example'])
         expect(report.correctHeader).toBe(true)
