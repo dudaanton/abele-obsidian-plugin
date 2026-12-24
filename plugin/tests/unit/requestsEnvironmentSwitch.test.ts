@@ -300,3 +300,54 @@ it('takes the shown answer away on an edit while only an earlier send is out', a
   expect(entry.outcome).toBeUndefined()
   await model.flush(id)
 })
+
+/** The first of two sends still reads the values of the environment it names. */
+async function secondOvertakes() {
+  const { node, model, hold, failing } = await switching()
+  const release = hold('local')
+  const first = model.send(id, { interactive: false, environment: 'local', intoRecording: false })
+  const second = await model.send(id, { interactive: false })
+  expect(node.sent.map((s) => s.environment)).toEqual(['staging'])
+  return { node, model, failing, release, first, second, entry: model.entry(id) }
+}
+
+it('keeps the answer of the send pressed last when the one before it was slower to get ready', async () => {
+  const { node, model, release, first, second, entry } = await secondOvertakes()
+  const shown = entry.latestSend
+  release()
+  await first
+  expect(node.sent.map((s) => s.environment)).toEqual(['staging', 'local'])
+  expect(entry.latestSend).toBe(shown)
+  expect(entry.outcome).toEqual(second)
+  expect(model.state.sending).toEqual([])
+})
+
+it('leaves the answer shown alone when a send before it could not get ready', async () => {
+  const { node, model, failing, release, first, second, entry } = await secondOvertakes()
+  const shown = entry.latestSend
+  failing.add('local')
+  release()
+  await expect(first).rejects.toThrow('disconnected')
+  expect([entry.latestSend, entry.outcome]).toEqual([shown, second])
+  // Nothing of it is left behind: the next one is shown as ever.
+  await model.send(id, { interactive: false })
+  expect(node.sent).toHaveLength(2)
+  expect(entry.latestSend).not.toBe(shown)
+  expect(model.state.sending).toEqual([])
+})
+
+it('shows the send under way while one pressed after it is not ready, or never gets so', async () => {
+  const { model, hold, failing } = await switching()
+  const release = hold('local')
+  const first = model.send(id, { interactive: false })
+  const second = model.send(id, { interactive: false, environment: 'local' })
+  const outcome = await first
+  const entry = model.entry(id)
+  const shown = entry.latestSend
+  expect(shown).toBeDefined()
+  expect(entry.outcome).toEqual(outcome)
+  failing.add('local')
+  release()
+  await expect(second).rejects.toThrow('disconnected')
+  expect([entry.latestSend, entry.outcome]).toEqual([shown, outcome])
+})

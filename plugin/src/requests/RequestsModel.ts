@@ -67,13 +67,23 @@ interface InUse {
   env?: EnvironmentDoc
 }
 
-/** One send of a request, from its start until every send beside it is done. */
+/** One send of a request, from the press of Send until every send beside it is done. */
 interface Going {
-  doc: RequestDoc
+  /** What it goes out with, once it is ready to; until then the tab does not show it. */
+  doc?: RequestDoc
   sendId?: string
   outcome?: HttpOutcome
   response?: WireResponse
   done?: boolean
+}
+
+/** The send the tab shows: of those that went out, the one started last. */
+const shownOf = (sends: Going[] = []) => sends.findLast((going) => going.doc)
+
+/** Forgets the sends of a request once none is on its way any more. */
+function settle(sends: Map<string, Going[]>, id: string, left = sends.get(id) ?? []) {
+  if (left.every((going) => going.done)) sends.delete(id)
+  else sends.set(id, left)
 }
 
 /** Shows a send in the tab with what is known of it so far. */
@@ -123,8 +133,8 @@ export class RequestsModel {
   private readonly saves = new Map<string, { timer: number; work?: Promise<void> }>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
-  /** The sends of a request out side by side, in the order they were started. The tab shows the
-   * last of them, whichever is answered first. */
+  /** The sends of a request side by side, in the order Send was pressed. The tab shows the last of
+   * them that went out, whichever was ready or is answered first. */
   private readonly going = new Map<string, Going[]>()
   /** The comparison asked for last, while its body is read. */
   private readonly comparisons = new Map<string, symbol>()
@@ -776,7 +786,7 @@ export class RequestsModel {
 
   /** Whether the send the tab shows is still out; one started before it does not count. */
   private awaited(id: string) {
-    const last = this.going.get(id)?.at(-1)
+    const last = shownOf(this.going.get(id))
     return !!last && !last.done
   }
 
@@ -790,7 +800,8 @@ export class RequestsModel {
     entry.history = rows
   }
 
-  async send(id: string, options: SendOptions): Promise<HttpOutcome> {
+  /** Reads what a send needs, and says why when it cannot go as it is. */
+  private async readyToSend(id: string, options: SendOptions) {
     // An environment just picked is the one meant: its values first, and no send if they fail.
     if (options.environment === undefined) await this.environmentToSend()
     await this.flush(id)
@@ -805,17 +816,32 @@ export class RequestsModel {
     if (missingCapture) throw new Error(`Send ${missingCapture.from.name} first`)
     const why = this.blocked(doc, options.interactive, id, use)
     if (why) throw new Error(why)
+    return { entry, doc, use, file }
+  }
+
+  async send(id: string, options: SendOptions): Promise<HttpOutcome> {
+    // Its place among the others is taken now: the reads before it goes out may take longer than
+    // those of a send started later.
+    const going: Going = {}
+    this.going.set(id, [...(this.going.get(id) ?? []), going])
+    const others = () => (this.going.get(id) ?? []).filter((g) => g !== going)
+    let ready: Awaited<ReturnType<RequestsModel['readyToSend']>>
+    try {
+      ready = await this.readyToSend(id, options)
+    } catch (e) {
+      settle(this.going, id, others())
+      throw e
+    }
+    const { entry, doc, use, file } = ready
     const environment = use.name ?? ''
     const env = use.env
-    const going: Going = { doc }
-    this.going.set(id, [...(this.going.get(id) ?? []), going])
-    const latest = () => this.going.get(id)?.at(-1) === going
+    going.doc = doc
+    const latest = () => shownOf(this.going.get(id)) === going
     this.state.sending = [...this.state.sending, id]
-    this.answerReads.set(id, Symbol())
-    entry.outcome = { kind: 'sending' }
-    entry.shown = undefined
-    entry.latestSend = undefined
-    entry.compare = undefined
+    if (latest()) {
+      this.answerReads.set(id, Symbol())
+      showGoing(entry, going)
+    }
     let answered: HttpOutcome
     let unkept: unknown
     try {
@@ -976,13 +1002,13 @@ export class RequestsModel {
       answered = outcome
     } catch (e) {
       const shown = latest()
-      const rest = (this.going.get(id) ?? []).filter((g) => g !== going)
+      const rest = others()
       this.going.set(id, rest)
       if (shown) {
         entry.outcome = undefined
         // The one started before it is the last now. No methods of the model here: an agent's
         // are closed to it once its send is stopped.
-        const before = rest.at(-1)
+        const before = shownOf(rest)
         if (before) showGoing(entry, before)
         if (before && file) {
           if (before.sendId) this.ports.prefs.set(`answer:${id}`, before.sendId)
@@ -992,7 +1018,7 @@ export class RequestsModel {
       throw e
     } finally {
       going.done = true
-      if (this.going.get(id)?.every((g) => g.done)) this.going.delete(id)
+      settle(this.going, id)
       // The same request may be on its way twice: only this send is done.
       const done = this.state.sending.indexOf(id)
       this.state.sending = this.state.sending.filter((_, i) => i !== done)
