@@ -269,7 +269,11 @@ async function setAside(app: App, copy: string): Promise<string> {
 async function clearLeftCopy(app: App, file: TFile, copy: string): Promise<void> {
   try {
     const journal = await decodeRewriteCopy(await app.vault.adapter.read(copy), file.path)
-    if (journal && (await app.vault.read(file)).startsWith(journal.targetText)) {
+    const text = journal && (await app.vault.read(file))
+    if (
+      text?.startsWith(journal.targetText) &&
+      (journal.shared || !addsTo(text, journal.originalText))
+    ) {
       await app.vault.adapter.remove(copy)
       return
     }
@@ -279,12 +283,16 @@ async function clearLeftCopy(app: App, file: TFile, copy: string): Promise<void>
   await setAside(app, copy)
 }
 
-/** Whether `text` is a whole chat log holding everything `than` does, and more messages. */
+/**
+ * Whether `text` is a whole chat log holding everything `than` does, and more messages. A line
+ * cut short in `than` is still there in `text`, and says nothing against it.
+ */
 function holdsMore(text: string, than: string): boolean {
   if (text === than || !text.startsWith('{"v":')) return false
   const longer = parseChat(text)
-  if (longer.version !== 2 || longer.torn || longer.damaged || !longer.metadata) return false
+  if (longer.version !== 2 || longer.torn || !longer.metadata) return false
   const shorter = parseChat(than)
+  if (longer.damaged > shorter.damaged + (shorter.torn ? 1 : 0)) return false
   const ids = new Set(longer.messages.map((message) => message.id))
   return (
     longer.messages.length > shorter.messages.length &&
@@ -319,14 +327,27 @@ async function settleOpenedCopy(
   }
   if (identity === 'unknown') {
     const retained = await setAside(app, path)
-    const known = new Set(parseChat(current).messages.map((message) => message.id))
-    const lost = [originalText, targetText].some((text) =>
-      parseChat(text).messages.some((message) => !known.has(message.id))
-    )
+    const lost = addsTo(current, originalText) || addsTo(current, targetText)
     if (lost) new Notice(t('chat.copyRetained', { chat: file.path, copy: retained }), 0)
     return current
   }
-  return settleRewriteCopy(app, file, path, copy, current)
+  // Putting the original back would take away what is in the chat now.
+  if (identity === 'torn' && addsTo(originalText, current)) {
+    await setAside(app, path)
+    return current
+  }
+  // It cannot be finished, or is over, and may still be the only place of a message.
+  const final = identity === 'torn' ? originalText : current
+  const keep =
+    (final !== targetText && addsTo(final, targetText)) ||
+    (final !== originalText && !copy.shared && addsTo(final, originalText))
+  return settleRewriteCopy(app, file, path, copy, current, true, keep)
+}
+
+/** Whether `text` has a message `current` does not. */
+function addsTo(current: string, text: string): boolean {
+  const known = new Set(parseChat(current).messages.map((message) => message.id))
+  return parseChat(text).messages.some((message) => !known.has(message.id))
 }
 
 async function identifyMain(app: App, file: TFile, copy: RewriteCopy, text: string) {
@@ -340,11 +361,16 @@ async function settleRewriteCopy(
   path: string,
   copy: RewriteCopy,
   current: string,
-  allowRestore = true
+  allowRestore = true,
+  keep = false
 ): Promise<string> {
   const identity = await identifyMain(app, file, copy, current)
+  const finish = async () => {
+    if (keep) await setAside(app, path)
+    else await app.vault.adapter.remove(path).catch(() => {})
+  }
   if (identity === 'complete') {
-    await app.vault.adapter.remove(path).catch(() => {})
+    await finish()
     return current
   }
   if (identity !== 'torn' || !allowRestore) {
@@ -361,7 +387,7 @@ async function settleRewriteCopy(
     !(await exactRewriteText(restored, copy.originalText))
   )
     throw recoveryError()
-  await app.vault.adapter.remove(path).catch(() => {})
+  await finish()
   return restored
 }
 

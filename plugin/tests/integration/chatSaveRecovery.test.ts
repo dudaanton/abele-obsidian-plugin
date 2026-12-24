@@ -464,6 +464,30 @@ describe('opening a chat whose safety copy is still there', () => {
     const cut = short.slice(0, Math.floor(short.length / 2))
     expect(contents(await openBeside(cut, long, short))).toContain('answer 6')
   })
+  const rows = (messages: Partial<ChatMessage>[]) =>
+    messages.map((m) => JSON.stringify({ k: 'msg', ...m }) + '\n').join('')
+  const onlyHere = rows([
+    { id: 'x1', parentId: 'a2', role: 'user', content: 'said only here', timestamp: 9 },
+  ])
+
+  it('takes the longer version where both have a line nobody can read', async () => {
+    const torn = short + '{"k":"msg","id":"cut\n'
+    const session = await openBeside(torn, torn, torn + rows(turn(3)))
+    expect(session.allMessages.value.map((m) => m.content)).toContain('answer 3')
+  })
+  it.each([
+    ['that a write cut short never wrote', -20, 'answer 3'],
+    ['beside the one already in the chat', 0, 'said only here'],
+  ])('keeps the copy for a message %s', async (_name, cut, last) => {
+    // The write was replacing one answer with another, so neither version has them all.
+    const target = short + onlyHere + rows(turn(4))
+    const written = (short + onlyHere).slice(0, cut || undefined)
+    const session = await openBeside(written, short + rows(turn(3)), target)
+    expect(session.allMessages.value.map((m) => m.content)).toContain(last)
+    const texts = await Promise.all((await retained()).map((path) => app.vault.adapter.read(path)))
+    expect(texts.join()).toContain('question 4')
+    expect(texts.join()).toContain('answer 3')
+  })
   it('keeps both and says so when the file has moved on since', async () => {
     const other = serializeChat({
       ...conversation(3),
