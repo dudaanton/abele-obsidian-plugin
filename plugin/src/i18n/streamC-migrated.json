@@ -2,6 +2,7 @@
   "files": [
     "canvas/CanvasView.ts",
     "canvas/Editor.ts",
+    "canvas/insert.ts",
     "canvas/Viewer.ts",
     "canvas/canvasFind.ts",
     "canvas/editorControls.ts",
