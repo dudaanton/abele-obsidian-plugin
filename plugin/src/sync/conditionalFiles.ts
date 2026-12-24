@@ -1670,6 +1670,26 @@ export class ConditionalFiles {
     }
     return false
   }
+  /** Whether an interrupted publication had been recorded as finished, on a host that cannot tell
+   * one file from another with the same bytes. Exactly those bytes still have to be there. It only
+   * tells recovery which version the bytes are, never that nobody has touched the file. */
+  async finished(receipt: string, path: string, sha: string): Promise<boolean> {
+    const h = this.host,
+      id = idOf(receipt),
+      folder = h.root + '/objects/' + id
+    h.validate(path)
+    if (h.sameObject || !(await h.stat(folder + '/intent.json'))) return false
+    if (
+      !(await h.stat(folder + '/complete')) &&
+      !(await h.stat(h.root + '/completed/' + id + '.json'))
+    )
+      return false
+    const intent = JSON.parse(
+      new TextDecoder().decode(await h.read(folder + '/intent.json'))
+    ) as Intent
+    if (intent.destination !== path || !['write', 'install'].includes(intent.kind)) return false
+    return intent.incoming?.sha === sha && (await this.standsAt(path, intent.incoming))
+  }
   async discard(receipt: string): Promise<void> {
     const key = this.host.root + '/' + idOf(receipt)
     if (this.host.active.has(key)) throw new ConditionalEntryActive(receipt)

@@ -757,3 +757,18 @@ it.each(['write', 'remove'] as const)(
     }
   }
 )
+
+it('tells recovery which version a finished write left, while exactly its bytes are there', async () => {
+  const { app, disk, write } = await fixture()
+  const after = await sha256(bytes('after'))
+  const finished = (sha: string) =>
+    Reflect.get(disk, Symbol.for('abele.sync.finished-installation-v1')).call(
+      ...[disk, 'sample-mobile', 'sample.bin', sha]
+    )
+  expect(await finished(after)).toBe(false)
+  expect(await write()).toBe(true)
+  expect(await finished(after)).toBe(true)
+  expect(await finished(await sha256(bytes('before')))).toBe(false)
+  await app.vault.adapter.writeBinary('sample.bin', bytes('other').buffer)
+  expect(await finished(after)).toBe(false)
+})

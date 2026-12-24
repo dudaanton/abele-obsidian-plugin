@@ -1354,6 +1354,14 @@ export class ObsidianFileSystem implements FileSystem {
       this.conditional.installed(receipt, path, sha)
     )
   }
+  /** For the recovery of a pull only: see `ConditionalFiles.finished`. */
+  async [Symbol.for('abele.sync.finished-installation-v1')](
+    receipt: string,
+    path: string,
+    sha: string
+  ): Promise<boolean> {
+    return this.conditional.finished(receipt, path, sha)
+  }
   async discardInstallation(receipt: string): Promise<void> {
     const item = this.bufferedInstallations.get(receipt)
     const discard = async () => {

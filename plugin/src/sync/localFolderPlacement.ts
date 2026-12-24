@@ -332,7 +332,7 @@ export class LocalFolderPlacement {
                       }
                     : operation.effect,
             })
-        if (key === 'installedFile')
+        if (key === 'installedFile' || key === Symbol.for('abele.sync.finished-installation-v1'))
           return (receipt: string, path: string, sha: string) =>
             value.call(target, receipt, placement.toLocal(path), sha)
         if (key === 'recoverConditionalFiles' || key === 'discardInstallation')

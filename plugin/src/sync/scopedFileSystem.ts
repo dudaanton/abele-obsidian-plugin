@@ -316,7 +316,7 @@ export function scopedFileSystem(
           if (operation.effect.kind === 'install') assertStage(operation.effect.stageId)
           return value.call(target, operation)
         }
-      if (key === 'installedFile')
+      if (key === 'installedFile' || key === Symbol.for('abele.sync.finished-installation-v1'))
         return (receipt: string, path: string, sha: string) => {
           assertPath(path)
           return value.call(target, receipt, path, sha)

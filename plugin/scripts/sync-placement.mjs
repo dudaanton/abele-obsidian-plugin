@@ -90,6 +90,13 @@ async function pairedBaseline(fs, state, entry) {
   return info && info.size === saved.size && info.mtime === saved.mtime &&
     await fs.fileIdentity(entry.path) === saved.identity ? saved : null;
 }
+// Where files have no identity, a publication that was recorded as finished still says which version
+// the bytes at its path are, if they are its very bytes. The ledger then has to follow: with the
+// older version there, the next scan would send the received one back as somebody's edit.
+async function installationFinished(fs, receipt, path, sha) {
+  return await fs.installedFile?.(receipt, path, sha) === true ||
+    await fs[Symbol.for('abele.sync.finished-installation-v1')]?.(receipt, path, sha) === true;
+}
 async function recordPaired(fs, state, path, info, sha, beforeIdentity) {
   if (!beforeIdentity || !state.setMeta) return;
   const after = await fs.stat(path);
@@ -1424,12 +1431,17 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         `
         code = replaceOnce(
           code,
+          '? await this.fs.installedFile?.(pending.receiptId, pending.target, change.sha)',
+          '? await installationFinished(this.fs, pending.receiptId, pending.target, change.sha)'
+        )
+        code = replaceOnce(
+          code,
           'const notWritten = async () => {',
           `// A still-owned private stage must finish through recovery, not be orphaned by adoption.
         if (this.fs[Symbol.for('abele.sync.recover-published-pull-v1')]) {
           if (pending.stageId !== undefined) return false;
           if (pending.receiptId === undefined ||
-              await this.fs.installedFile?.(pending.receiptId, pending.target, change.sha) !== true) return false;
+              !await installationFinished(this.fs, pending.receiptId, pending.target, change.sha)) return false;
         }
         const notWritten = async () => {`
         )

@@ -19,7 +19,17 @@ export const changes = {
 const later = {
   'another file taking its old place': (server: SampleServer) =>
     server.rename('Notes/b.md', 'Notes/a.md'),
-} satisfies Record<string, (server: SampleServer) => void>
+  'another edit': (server: SampleServer) => server.edit('Notes/a.md', 'changed once more'),
+  'trading places with another file': (server: SampleServer) => {
+    server.rename('Notes/a.md', 'Notes/aside.md')
+    server.rename('Notes/b.md', 'Notes/a.md')
+    server.rename('Notes/aside.md', 'Notes/b.md')
+  },
+  'another edit and trading places': async (server: SampleServer) => {
+    await later['another edit'](server)
+    later['trading places with another file'](server)
+  },
+} satisfies Record<string, (server: SampleServer) => void | Promise<void>>
 
 /** Kill the app after every single step of receiving one change from the server. Nobody touches a
  * file on this device, so each time it must end with exactly what the server has, by itself. `from` and `every` share the steps out. */
@@ -63,14 +73,14 @@ export async function killedWhileReceiving(
       const { downloads } = server!
       // What is already here as the server has it is not fetched again.
       const present = new Set<string>()
-      for (const path of Object.keys(vault()))
-        if (path in wanted && (await s.app.vault.adapter.read(path)) === wanted[path])
-          present.add(path)
-      const fetched = downloads.length
-      await s.restart(() => {
-        if (!then) return
-        later[then](server!)
+      let fetched = 0
+      await s.restart(async () => {
+        if (then) await later[then](server!)
         wanted = server!.contents()
+        for (const path of Object.keys(vault()))
+          if (path in wanted && (await s.app.vault.adapter.read(path)) === wanted[path])
+            present.add(path)
+        fetched = downloads.length
       })
       for (const id of ids)
         await vi.waitUntil(() => {
