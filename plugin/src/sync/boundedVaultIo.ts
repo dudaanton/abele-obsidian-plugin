@@ -1,6 +1,4 @@
 import { mobileLargeFileGate } from './mobileLargeFileGate'
-import { mobileBridgeRead } from './mobileBridgeRead'
-import { NativeReadTimeout } from './nativeReadDeadline'
 import { nativeChunkPort } from './vaultPathLinks'
 import { guardedVaultAdapter, ensureVaultDirectory } from './vaultPathLinks'
 import type { DataAdapter, Stat } from 'obsidian'
@@ -15,74 +13,21 @@ import {
 } from '@abele/sync-sdk/core'
 import { bytesOf } from './vaultWrites'
 import { sha256 } from '@noble/hashes/sha2'
-import { probeSequentialFiles, type ProbeEvent } from './mobileSequentialSource'
-import { probeResourceRanges } from './mobileResourceRanges'
-import { probeResourceStream } from './mobileResourceStream'
 import { mobileReadMeter } from './mobileReadDiagnostics'
 import {
   MOBILE_WHOLE_READ_MAX,
   MobileWholeReadLimitError,
   PHONE_FALLBACK_BYTES,
 } from './mobileWholeRead'
-import { stagingDirectory, reserveStagingPath } from './stagingDirectory'
-import { makeParents } from './vaultFolders'
+import { MobileFileAccess, readMobileChunk } from './mobileFileAccess'
 import { SyncTaskBudget, waitForSyncRead } from './syncTaskBudget'
 import { adapterInstallationEpoch } from './installationEpoch'
 
-interface MobileFiles {
-  readFile(options: { path: string; offset: number; length: number }): Promise<{ data: string }>
-  stat(options: { path: string }): Promise<{ size: number }>
-  readFileInChunks?(
-    options: { path: string; offset: number; length: number; chunkSize: number },
-    callback: (chunk: { data: string | null } | null, error?: { message: string } | string) => void
-  ): Promise<string>
-}
-interface MobileAccess {
-  files?: MobileFiles
-}
-interface MobileProbeResult {
-  access: MobileAccess | null
-  stream: Awaited<ReturnType<typeof probeResourceStream>>
-  resource: Awaited<ReturnType<typeof probeResourceRanges>>
-  sequential: Awaited<ReturnType<typeof probeSequentialFiles>>
-}
-const mobileFiles = (): MobileFiles | undefined =>
-  typeof window === 'undefined'
-    ? undefined
-    : (window as unknown as { Capacitor?: { Plugins?: { Filesystem?: MobileFiles } } }).Capacitor
-        ?.Plugins?.Filesystem
 const stampOf = (stat: Stat): SourceStamp => ({
   size: stat.size,
   mtime: stat.mtime,
   generation: `${stat.size}:${stat.mtime}:${stat.ctime}`,
 })
-function decode(data: string, limit: number): Uint8Array {
-  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
-  if (data.length % 4 || (data.length / 4) * 3 - padding > limit)
-    throw new EngineError('io', 'Native filesystem ignored the bounded read')
-  const binary = atob(data)
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
-}
-function readMobileChunk(
-  files: MobileFiles,
-  path: string,
-  offset: number,
-  length: number,
-  signal?: AbortSignal,
-  trace: (event: ProbeEvent) => void = () => {}
-): Promise<Uint8Array> {
-  signal?.throwIfAborted()
-  const options = { path, offset, length }
-  trace({ step: 'call', method: 'readFile', options })
-  return mobileBridgeRead('readFile', path, () => files.readFile(options), signal).then(
-    (result) => {
-      trace({ step: 'result', method: 'readFile', result })
-      signal?.throwIfAborted()
-      return decode(result.data, length)
-    }
-  )
-}
-
 interface ByteWitness {
   size: number
   digest: Uint8Array
@@ -105,72 +50,29 @@ const installedReceipts = new WeakMap<object, Map<string, WriteReceipt>>()
 /** Native capabilities are discovered on the adapter, without loading Node on mobile. */
 export class BoundedVaultIo {
   private readonly taskBudget = new SyncTaskBudget()
-  private rangedMobile: Promise<MobileProbeResult> | undefined
-  private sequentialMobile: Awaited<ReturnType<typeof probeSequentialFiles>> = null
-  private streamMobile: Awaited<ReturnType<typeof probeResourceStream>> = null
-  private resourceMobile: Awaited<ReturnType<typeof probeResourceRanges>> = null
-  private capabilitySource?: BoundedVaultIo
-  private capabilitySignature?: unknown[]
-  reuseCapabilitiesFrom(source: BoundedVaultIo): void {
-    this.capabilitySource = source
-  }
-  invalidateCapabilities(): void {
-    this.capabilitySource?.invalidateCapabilities()
-    this.rangedMobile = undefined
-    this.sequentialMobile = null
-    this.resourceMobile = null
-    this.streamMobile = null
-    this.capabilitySignature = undefined
-  }
-  private capabilityInputs(): unknown[] {
-    const files = mobileFiles()
-    // Native plugin proxies manufacture a fresh callable on every property read.
-    // Own method/getter descriptors detect real replacements without making those
-    // wrappers invalidate an overlapping probe forever. Proxy-only methods keep
-    // their capability kind until the bridge/mapping changes or a fresh poll.
-    const method = (key: string) => {
-      if (!files) return undefined
-      const descriptor = Object.getOwnPropertyDescriptor(files, key)
-      return (
-        descriptor?.value ??
-        (descriptor && Reflect.get(descriptor, 'get')) ??
-        typeof Reflect.get(files, key)
-      )
-    }
-    let mapping: string
-    try {
-      mapping = this.mobilePath(
-        stagingDirectory(this.configDir, this.privateRoot) + '/capability-check.tmp'
-      )
-    } catch {
-      mapping = 'unavailable'
-    }
-    return [
-      typeof window === 'undefined' ? undefined : Reflect.get(window, 'fetch'),
-      files,
-      method('stat'),
-      method('readFile'),
-      method('readFileInChunks'),
-      method('copy'),
-      method('getUri'),
-      method('deleteFile'),
-      method('mkdir'),
-      method('readdir'),
-      mapping,
-    ]
-  }
+  private readonly mobile: MobileFileAccess
   constructor(
     readonly disk: DataAdapter,
     private readonly assertOwned: () => void = () => {},
     private readonly effect: <T>(work: () => T) => T = (work) => work(),
     private readonly receiptScope: object = disk,
-    private readonly configDir?: string,
-    private readonly privateRoot?: string,
+    configDir?: string,
+    privateRoot?: string,
     private readonly metadataReceipts = false,
     private readonly installationEpochFor = adapterInstallationEpoch(receiptScope as DataAdapter),
     private readonly installationScope: object = receiptScope
   ) {
     this.disk = guardedVaultAdapter(disk)
+    this.mobile = new MobileFileAccess(this.disk, assertOwned, configDir, privateRoot)
+  }
+  reuseCapabilitiesFrom(source: BoundedVaultIo): void {
+    this.mobile.reuseCapabilitiesFrom(source.mobile)
+  }
+  invalidateCapabilities(): void {
+    this.mobile.invalidateCapabilities()
+  }
+  diagnoseMobile() {
+    return this.mobile.diagnoseMobile()
   }
   private get receipts(): Map<string, WriteReceipt> {
     let receipts = writeReceipts.get(this.receiptScope)
@@ -552,7 +454,7 @@ export class BoundedVaultIo {
   }
   async requireTransfer(size: number): Promise<void> {
     if (size <= PHONE_FALLBACK_BYTES || (this.raw.open && this.raw.fullPath)) return
-    if (!(await this.mobile()) && size > MOBILE_WHOLE_READ_MAX)
+    if (!(await this.mobile.mobile()) && size > MOBILE_WHOLE_READ_MAX)
       throw new MobileWholeReadLimitError(size)
     if (typeof this.disk.appendBinary !== 'function')
       throw new EngineError(
@@ -561,7 +463,7 @@ export class BoundedVaultIo {
       )
   }
   async canReplayStage(): Promise<boolean> {
-    return !!(this.raw.open && this.raw.fullPath) || !!(await this.mobile())
+    return !!(this.raw.open && this.raw.fullPath) || !!(await this.mobile.mobile())
   }
   async canResumeStage(path: string): Promise<boolean> {
     const receipt = this.receipts.get(path)
@@ -579,172 +481,6 @@ export class BoundedVaultIo {
     this.assertOwned()
     if (!stat || stat.type !== 'file') throw new EngineError('io', `cannot read ${path}`)
     return stat
-  }
-  private mobilePath(path: string): string {
-    if (this.raw.fullPath) return this.raw.fullPath(path)
-    const resource = new URL(this.disk.getResourcePath(path))
-    if (resource.protocol === 'file:') return new URL(resource.pathname, 'file://').href
-    const prefix = '/_capacitor_file_/'
-    if (
-      resource.hostname === 'localhost' &&
-      ['capacitor:', 'http:', 'https:'].includes(resource.protocol) &&
-      resource.pathname.startsWith(prefix)
-    )
-      return new URL(resource.pathname.slice(prefix.length - 1), 'file://').href
-    throw new EngineError('io', 'Native vault path mapping is unavailable')
-  }
-  /** No Directory is supplied: use the adapter's native path or Capacitor file resource URL.
-   * Probe both mapping and offset/length against a tiny file, never against a large input. */
-  private async mobile(): Promise<MobileAccess | null> {
-    this.assertOwned()
-    if (this.capabilitySource) {
-      const access = await this.capabilitySource.mobile()
-      this.assertOwned()
-      this.resourceMobile = this.capabilitySource.resourceMobile
-      this.streamMobile = this.capabilitySource.streamMobile
-      this.sequentialMobile = this.capabilitySource.sequentialMobile
-      return access
-    }
-    const inputs = this.capabilityInputs()
-    if (
-      !this.capabilitySignature ||
-      inputs.some((input, at) => input !== this.capabilitySignature?.[at])
-    ) {
-      this.invalidateCapabilities()
-      this.capabilitySignature = inputs
-    }
-    const pending = (this.rangedMobile ??= this.runMobileProbe())
-    const result = await pending.catch((error) => {
-      // A lost bridge answer is transient, not proof that ranges are unsupported.
-      if (this.rangedMobile === pending) this.rangedMobile = undefined
-      throw error
-    })
-    if (this.rangedMobile !== pending) return this.mobile()
-    this.resourceMobile = result.resource
-    this.streamMobile = result.stream
-    this.sequentialMobile = result.sequential
-    return result.access
-  }
-  async diagnoseMobile(): Promise<{ available: boolean; mode: string; events: ProbeEvent[] }> {
-    if (this.capabilitySource) return this.capabilitySource.diagnoseMobile()
-    this.capabilitySignature = this.capabilityInputs()
-    const events: ProbeEvent[] = []
-    this.rangedMobile = this.runMobileProbe((event) => events.push(event))
-    const available = await this.mobile()
-    return {
-      available: available !== null,
-      mode: this.resourceMobile
-        ? 'webview-ranges'
-        : this.streamMobile
-          ? 'cached-native-ranges'
-          : this.sequentialMobile
-            ? 'sequential'
-            : available
-              ? 'ranged'
-              : 'unavailable',
-      events,
-    }
-  }
-  private async runMobileProbe(
-    trace: (event: ProbeEvent) => void = () => {}
-  ): Promise<MobileProbeResult> {
-    const state: MobileProbeResult = {
-      access: null,
-      resource: null,
-      stream: null,
-      sequential: null,
-    }
-    state.access = await this.probeMobile(trace, state)
-    return state
-  }
-  private async probeMobile(
-    trace: (event: ProbeEvent) => void,
-    state: MobileProbeResult
-  ): Promise<MobileAccess | null> {
-    state.sequential = null
-    state.resource =
-      typeof window === 'undefined' || typeof window.fetch !== 'function'
-        ? null
-        : await probeResourceRanges(
-            this.disk,
-            window.fetch.bind(window),
-            trace,
-            this.configDir,
-            this.privateRoot
-          )
-    if (state.resource) {
-      console.debug('[abele-sync] WebView file ranges verified')
-      return {}
-    }
-    state.stream =
-      typeof window === 'undefined' || typeof window.fetch !== 'function'
-        ? null
-        : await probeResourceStream(
-            this.disk,
-            window.fetch.bind(window),
-            trace,
-            this.configDir,
-            this.privateRoot
-          )
-    if (state.stream) {
-      console.debug('[abele-sync] cached native file ranges verified')
-      return {}
-    }
-    const files = mobileFiles()
-    trace({
-      step: 'capabilities',
-      stat: typeof files?.stat,
-      readFile: typeof files?.readFile,
-      readFileInChunks: typeof files?.readFileInChunks,
-    })
-    if ((!files?.readFile && !files?.readFileInChunks) || !files?.stat) return null
-    state.sequential = await probeSequentialFiles(
-      this.disk,
-      files,
-      trace,
-      this.configDir,
-      this.privateRoot
-    )
-    if (state.sequential) {
-      console.debug('[abele-sync] native filesystem sequential chunks verified')
-      return { files }
-    }
-    if (!files.readFile) return null
-    const path = `${stagingDirectory(this.configDir, this.privateRoot)}/.abele-sync-${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}.tmp`
-    let created = false
-    const release = reserveStagingPath(path)
-    try {
-      if (await this.disk.exists(path)) return null
-      await makeParents(this.disk, path)
-      this.assertOwned()
-      trace({ step: 'create', path, bytes: 4 })
-      await this.disk.writeBinary(path, new Uint8Array([11, 37, 89, 143]).buffer)
-      created = true
-      const absolute = this.mobilePath(path)
-      trace({ step: 'call', method: 'stat', options: { path: absolute } })
-      const stat = await mobileBridgeRead('stat', absolute, () => files.stat({ path: absolute }))
-      trace({ step: 'result', method: 'stat', result: stat })
-      const bytes = await readMobileChunk(files, absolute, 1, 2, undefined, trace)
-      trace({ step: 'result', method: 'ranged-read', bytes: Array.from(bytes) })
-      if (stat.size !== 4 || bytes.length !== 2 || bytes[0] !== 37 || bytes[1] !== 89) return null
-      console.debug('[abele-sync] native filesystem bounded ranges verified')
-      return { files }
-    } catch (error) {
-      trace({ step: 'error', message: error instanceof Error ? error.message : String(error) })
-      console.debug('[abele-sync] native filesystem ranges unavailable', error)
-      if (error instanceof NativeReadTimeout) throw error
-      return null
-    } finally {
-      try {
-        if (created) {
-          this.assertOwned()
-          await this.disk.remove(path)
-          trace({ step: 'delete', path })
-        }
-      } finally {
-        release()
-      }
-    }
   }
   openUploadRead(path: string, expected?: SourceStamp, signal?: AbortSignal): Promise<ChunkSource> {
     return this.openSource(path, expected, true, signal)
@@ -784,14 +520,14 @@ export class BoundedVaultIo {
     const handle = raw.open && raw.fullPath ? await raw.open(raw.fullPath(path), 'r') : null
     // Keep inline allocations small; the larger legacy ceiling is not an inline-read budget.
     const small = original.size <= 4 * 1024 * 1024
-    const access = handle || small ? null : await waitForSyncRead(this.mobile(), signal)
+    const access = handle || small ? null : await waitForSyncRead(this.mobile.mobile(), signal)
     const files = access?.files
-    const resource = access && this.resourceMobile
+    const resource = access && this.mobile.resourceMobile
     const sequential =
-      access && this.streamMobile
-        ? this.streamMobile.open(path, original.size)
+      access && this.mobile.streamMobile
+        ? this.mobile.streamMobile.open(path, original.size)
         : !resource && files
-          ? this.sequentialMobile?.open(path, original.size)
+          ? this.mobile.sequentialMobile?.open(path, original.size)
           : undefined
     let fallback: Uint8Array | null = null
     const meter = mobileReadMeter()
@@ -895,7 +631,7 @@ export class BoundedVaultIo {
         } else if (sequential) {
           bytes = await sequential.read(offset, length, signal)
         } else if (files) {
-          bytes = await readMobileChunk(files, this.mobilePath(path), offset, length, signal)
+          bytes = await readMobileChunk(files, this.mobile.mobilePath(path), offset, length, signal)
         } else {
           const abortRead = () => cancellation?.abort(signal?.reason)
           signal?.addEventListener('abort', abortRead, { once: true })
@@ -955,7 +691,7 @@ export class BoundedVaultIo {
     if (
       stat.size <= PHONE_FALLBACK_BYTES ||
       (this.raw.open && this.raw.fullPath) ||
-      (await this.mobile())
+      (await this.mobile.mobile())
     )
       return undefined
     signal?.throwIfAborted()
