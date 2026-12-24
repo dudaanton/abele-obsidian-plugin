@@ -1235,6 +1235,8 @@ const onEditMessage = async (messageId: string) => {
   if (session.value !== s) return
   const msg = s.allMessages.value.find((m) => m.id === messageId)
   if (!msg || msg.role !== 'user') return
+  // Refused by the session, which says why; the field keeps what is in it.
+  if (branchBlocked(s)) return s.createBranch(msg.parentId ?? null)
   editReturn ??= {
     leaf: s.branchLeafId ?? messageId,
     text: chatInput.value?.takeDraft().text ?? '',

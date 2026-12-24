@@ -6302,6 +6302,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   get branchSwitchBlocked(): boolean {
     return (
+      // A sent message whose files are still being read starts its turn from where the chat is.
+      this.startingTurns.value > 0 ||
       this.activeAgentTurns.value > 0 ||
       this.isMidTurn ||
       this.isExecutingTool.value ||

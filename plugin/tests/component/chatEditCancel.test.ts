@@ -71,6 +71,30 @@ it('says an edit starts a new branch, and cancelling it empties the field and go
   expect(note().exists()).toBe(false)
 })
 
+it('leaves the field alone when the chat is too busy to edit a message', async () => {
+  const createBranch = vi.fn()
+  const session = fakeChatSession({
+    kind: 'chat',
+    messages: ref([...messages]),
+    overrides: { createBranch, branchSwitchBlocked: true },
+  })
+  session.draft.value.text = 'Sample unsent follow-up'
+  const chats = ChatService.getInstance()
+  vi.spyOn(chats, 'ensureInitialized').mockImplementation(() => {})
+  vi.spyOn(chats, 'activeSession', 'get').mockReturnValue({ value: session } as never)
+  wrapper = mount(AiChat, { attachTo: document.body })
+  await flushPromises()
+  wrapper
+    .findAllComponents(AiChatMessage)
+    .find((m) => m.props('message').id === 'q2')!
+    .vm.$emit('edit-message', 'q2')
+  await flushPromises()
+  // The session refuses, and says why.
+  expect(createBranch).toHaveBeenCalledExactlyOnceWith('a1')
+  expect(session.draft.value.text).toBe('Sample unsent follow-up')
+  expect(wrapper.find('[aria-label="Cancel editing"]').exists()).toBe(false)
+})
+
 it('cancels back to the exact selected continuation and restores the previous unsent draft', async () => {
   const switchBranch = vi.fn()
   const session = fakeChatSession({

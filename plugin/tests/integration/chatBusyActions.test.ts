@@ -11,6 +11,7 @@ import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
+import { deferred } from '../helpers/deferred'
 
 let session: ChatSession
 
@@ -70,6 +71,31 @@ describe('while the chat is being summarised', () => {
     await session.addUserNote('Sample question')
     session.isCompacting.value = true
     expect(session.canCloneFromMessage(session.branchLeafId!)).toBe(true)
+  })
+})
+
+describe('while a sent message is still being prepared', () => {
+  it('refuses to branch or switch, and stays on the branch the turn starts from', async () => {
+    await session.addUserNote('Sample question')
+    const earlier = session.branchLeafId!
+    const gate = deferred<never>()
+    vi.spyOn(
+      session as unknown as { modelMessage(): Promise<never> },
+      'modelMessage'
+    ).mockReturnValue(gate.promise)
+    const turn = session.sendMessage('Sample follow-up', ['sample-image.png'])
+    await Promise.resolve()
+    const leaf = session.branchLeafId
+
+    expect(session.branchSwitchBlocked).toBe(true)
+    session.createBranch(null)
+    expect(Notice.shown.join(' ')).toContain('busy')
+    expect(session.switchBranch(earlier, false)).toBe(false)
+    expect(session.branchLeafId).toBe(leaf)
+
+    gate.reject(new Error('Sample end'))
+    await turn.catch(() => {})
+    expect(session.branchSwitchBlocked).toBe(false)
   })
 })
 
