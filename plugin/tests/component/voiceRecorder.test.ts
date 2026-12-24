@@ -364,6 +364,17 @@ describe('once there is a recording', () => {
       expect(wrapper.emitted('text')).toBeFalsy()
     })
 
+    it('settles whose words they are when they are asked for, not again when allowed', async () => {
+      const finish = slowSave()
+      const wrapper = open({ canSend: true })
+      await clickButton(wrapper, 'Send')
+      expect(wrapper.emitted('transcribing')).toHaveLength(1)
+      await clickButton(wrapper, 'Allow and continue')
+      await finish()
+      expect(wrapper.emitted('send')).toHaveLength(1)
+      expect(wrapper.emitted('transcribing')).toHaveLength(1)
+    })
+
     it('goes no further when the panel closes meanwhile and nobody takes the words', async () => {
       const finish = slowSave()
       const wrapper = open()

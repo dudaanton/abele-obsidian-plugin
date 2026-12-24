@@ -64,27 +64,27 @@
       <div class="abele-voice__row">
         <Icon icon="trash-2" tooltip="Throw the recording away" @click="discard" />
         <div class="abele-voice__actions">
-          <Button text="Copy" tooltip="Transcribe it and copy the text" @click="toClipboard" />
+          <Button text="Copy" tooltip="Transcribe it and copy the text" @click="ask(toClipboard)" />
           <!-- The main action where there is nowhere to send: a note takes the words directly. -->
           <Button
             text="Insert"
             :accent="!canSend"
             tooltip="Transcribe it into the text field"
-            @click="toText"
+            @click="ask(toText)"
           />
           <!-- Where the words can stay put: a comment keeps notes as well as questions. -->
           <Button
             v-if="canNote"
             text="Note"
             tooltip="Transcribe it and keep it, without asking the agent"
-            @click="toNote"
+            @click="ask(toNote)"
           />
           <Button
             v-if="canSend"
             text="Send"
             accent
             tooltip="Transcribe it and send"
-            @click="toSend"
+            @click="ask(toSend)"
           />
         </div>
       </div>
@@ -240,7 +240,6 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
   const blob = recorder.recording.value
   if (!blob) return null
 
-  emit('transcribing')
   const mine = ++attempt
   const request = new AbortController()
   transcriptionRequest = request
@@ -316,6 +315,15 @@ const cancelWords = () => {
   transcriptionRequest?.abort()
   transcriptionRequest = undefined
   busy.value = false
+}
+
+/**
+ * A press of one of the actions. Whose words they are is settled here and not in `words`: going
+ * on after an address is allowed is still the same press, whichever chat is in front by then.
+ */
+const ask = (what: () => Promise<void>): Promise<void> => {
+  if (recorder.recording.value) emit('transcribing')
+  return what()
 }
 
 const toText = async (): Promise<void> => {
