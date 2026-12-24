@@ -30,6 +30,7 @@ import { PathCoordinator } from './pathCoordinator'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { acquireCheckedLease, leaseTimers } from './checkedFileLease'
+import { issueMutation, rawMutationPolicy } from './rawMutationPolicy'
 import { assertNoLinkedAncestors, lexicalAncestors } from './vaultPathAncestors'
 import {
   createEpochs,
@@ -368,38 +369,6 @@ const mutationRebuilders = new WeakMap<
   (check: () => void, privateRoots: readonly string[]) => DataAdapter
 >()
 
-/** Check before host submission; a foreign callable's late acknowledgement requires repair. */
-function issueMutation<T>(check: () => void, invoke: () => T, method: string): T {
-  check()
-  const result = invoke()
-  if (result && typeof Reflect.get(Object(result), 'then') === 'function') {
-    const settled = () => {
-      try {
-        check()
-      } catch (error) {
-        if (Reflect.get(Object(error), 'leaseExpired') === true)
-          console.debug(
-            '[abele-sync] mutation outlived checked lease; possible slow wrapper',
-            method
-          )
-      }
-    }
-    // Preserve the underlying acknowledgement (including failures) for effect
-    // tracking and repair. Expiry cannot cancel an already captured callable.
-    return Promise.resolve(result).then(
-      (answer) => {
-        settled()
-        return answer
-      },
-      (error: unknown) => {
-        settled()
-        throw error
-      }
-    ) as T
-  }
-  return result
-}
-
 /** Rebuild validation above a checked leaf; never share an ambient lease with user saves. */
 export function mutationCheckedAdapter(
   adapter: DataAdapter,
@@ -425,38 +394,10 @@ export function mutationCheckedAdapter(
     return !!(flags & writableMask)
   }
   const full = Reflect.get(adapter, 'getFullPath')
-  const roots = new Set<string>(
-    typeof full === 'function'
-      ? [full.call(adapter, '').replace(/\\/g, '/').replace(/\/+$/, '')]
-      : []
+  const { authorize, resolvedRoot } = rawMutationPolicy(
+    typeof full === 'function' ? full.call(adapter, '') : undefined,
+    privateRoots
   )
-  const isPrivate = (value: unknown, nativePath = false) => {
-    if (typeof value !== 'string') return false
-    let path = value.replace(/\\/g, '/')
-    if (path.split('/').some((part) => part === '..' || part === '.')) return false
-    if (nativePath) {
-      const root = [...roots].find((root) => path.startsWith(root + '/'))
-      if (root === undefined) return false
-      path = path.slice(root.length + 1)
-    }
-    return privateRoots.some((root) => path === root || path.startsWith(root + '/'))
-  }
-  const authorize = (method: string, args: unknown[], nativePath = false) => {
-    if (method === 'mkdir' || method === 'sync' || method === 'datasync') return
-    const sourcePrivate = isPrivate(args[0], nativePath)
-    const targetPrivate = isPrivate(args[1], nativePath)
-    if (method === 'rename') {
-      // Capture to private evidence, or mobile no-overwrite publication from it.
-      if (targetPrivate || (!nativePath && sourcePrivate)) return
-    } else if (method === 'link') {
-      // Native link is exclusive even when the public destination was recreated.
-      if (sourcePrivate) return
-    } else if (sourcePrivate && (!/^(copy.*|symlink)$/.test(method) || targetPrivate)) return
-    throw Object.assign(
-      new EngineError('conflict', 'Raw public mutation refused by checked port'),
-      { rawPublicMutation: true }
-    )
-  }
   const methods = new Map<PropertyKey, unknown>()
   const handles = (handle: object, path: unknown) =>
     new Proxy(handle, {
@@ -486,12 +427,7 @@ export function mutationCheckedAdapter(
         if (key === 'realpath')
           return async (...args: unknown[]) => {
             const result = await value.apply(target, args)
-            if (
-              typeof args[0] === 'string' &&
-              roots.has(args[0].replace(/\\/g, '/').replace(/\/+$/, '')) &&
-              typeof result === 'string'
-            )
-              roots.add(result.replace(/\\/g, '/').replace(/\/+$/, ''))
+            resolvedRoot(args[0], result)
             return result
           }
         if (key === 'open')
