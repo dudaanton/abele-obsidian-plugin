@@ -490,6 +490,16 @@ describe('putting an old version back', () => {
     expect(screen.emitted('close')).toHaveLength(1)
   })
 
+  it('syncs only the item that holds the file', async () => {
+    const screen = open()
+    await flushPromises()
+
+    await confirmRestore(screen, 2)
+
+    // Another item's pull is slow or fails on its own; this version does not wait for it.
+    expect(service.syncNow).toHaveBeenCalledExactlyOnceWith([client])
+  })
+
   it('says the version reaches the file when sync resumes, while it is paused', async () => {
     service.status.value = { ...DISCONNECTED_STATUS, state: 'paused' }
     const screen = open()

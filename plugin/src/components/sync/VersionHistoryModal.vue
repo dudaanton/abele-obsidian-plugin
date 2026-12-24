@@ -424,7 +424,7 @@ async function restore(): Promise<void> {
     sync.note(`restored ${props.path} to version #${version.no}`)
     // The commit is on the server; the file on disk is still the old one until the engine
     // fetches it, and there is no reason to make somebody wait for the next trigger.
-    const state = await pullRestored(sync)
+    const state = await pullRestored(sync, [client])
     new Notice(
       restoredNotice(
         state,
