@@ -37,7 +37,8 @@ function markUnsettled(client: NodeClient): void {
 
 type Entry = ClientState['outbox'][number]
 
-/** A write that fails around a send leaves its entry queued on a live socket, as a lost reply does. */
+/** The only way this file touches the store. Between admission and the receipt a transaction that
+ * fails, a read too, leaves its entry queued on a live socket, as a lost reply does. */
 async function commit<T>(client: NodeClient, change: (state: ClientState) => T): Promise<T> {
   try {
     return await client.store.transaction(change)
@@ -134,7 +135,7 @@ export async function flushControl(client: NodeClient, operation: string): Promi
 export async function flushMessage(client: NodeClient, operation: string): Promise<void> {
   const pastRepository =
     !!internals(client).channel &&
-    (await client.store.transaction((s) => {
+    (await commit(client, (s) => {
       const at = s.outbox.findIndex((e) => e.operation_id === operation)
       return at > 0 && s.outbox.slice(0, at).every((e) => e.method.startsWith('repository.v1.git.'))
     }))

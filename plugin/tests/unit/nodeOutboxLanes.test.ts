@@ -336,3 +336,24 @@ it.each([1, 2])(
     expect((await node.client.operationResult(operation_id))?.error).toBeUndefined()
   }
 )
+
+it('sends a message again whose look for its place in the queue failed on a live socket', async () => {
+  vi.useFakeTimers()
+  const node = await connected(() => ({}))
+  node.connection.start()
+  await vi.advanceTimersByTimeAsync(0)
+  await node.store.transaction((s) => {
+    s.outbox.push(message('sample-message'))
+  })
+  const transaction = node.store.transaction.bind(node.store)
+  node.store.transaction = (async () => {
+    node.store.transaction = transaction
+    throw new Error('Sample read aborted')
+  }) as never
+  await expect(flushMessage(node.client, 'sample-message')).rejects.toThrow('Sample read aborted')
+  expect(node.of('session.send')).toHaveLength(0)
+  expect(await node.client.pending()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(node.of('session.send').map((sent) => sent.operation_id)).toEqual(['sample-message'])
+  expect(await node.client.pending()).toEqual([])
+})
