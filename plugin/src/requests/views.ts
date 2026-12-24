@@ -42,7 +42,7 @@ import {
   sendFromView,
 } from './actions'
 import { keyPort, RequestsService, RequestsContextSchema } from './RequestsService'
-import type { RequestsModel } from './RequestsModel'
+import type { RequestEntry, RequestsModel } from './RequestsModel'
 import { addressOf, pairsForView } from './resolve'
 import type { Pair, RequestDoc } from './wire'
 import { ScriptService } from '@/scripting/ScriptService'
@@ -91,6 +91,11 @@ function docOf(r: HttpRequest): RequestDoc {
     scripts: r.scripts,
     checks: r.checks.map((c) => c.text),
   }
+}
+
+/** The send whose answer the tab shows. The node's list may put another one first. */
+export function answerShown(entry: RequestEntry): string | undefined {
+  return entry.shown ?? entry.latestSend ?? entry.history[0]?.id
 }
 
 /** The environment's values as the tab shows what the address comes to: a secret blanked. */
@@ -506,9 +511,9 @@ export class RequestTab extends ItemView {
               collection: collectionOf(s.id),
               vars: shownVars(model, doc),
               outcome,
-              recorded: entry.runs.has(entry.shown ?? entry.history[0]?.id ?? ''),
+              recorded: entry.runs.has(answerShown(entry) ?? ''),
               history: entry.history,
-              shownSend: entry.shown,
+              shownSend: answerShown(entry),
               compareWith: entry.compare,
               recording: recording?.name,
               intoRecording: model.state.intoRecording,
@@ -553,7 +558,7 @@ export class RequestTab extends ItemView {
               },
               onSend: (): void => sendFromView(s, s.id),
               onOpenRun: (): void => {
-                const sendId = entry.shown ?? entry.history[0]?.id
+                const sendId = answerShown(entry)
                 const run = sendId ? entry.runs.get(sendId) : undefined
                 if (!run) return
                 void import('@/debugger/trace/TraceTabs')

@@ -212,3 +212,15 @@ it('finishes an import while the files of its project cannot be listed', async (
   expect(outcome).toMatchObject({ made: ['Imported/Ping.http'], vars: ['port'] })
   expect(node.envs.get('local')!.vars).toContainEqual({ key: 'port', value: '4000' })
 })
+
+it('opens the recording of the answer shown, not of the row that is first in the history', async () => {
+  const { answerShown } = await import('@/requests/views')
+  const entry = {
+    history: [{ id: 'sample-other' }, { id: 'sample-latest' }],
+    latestSend: 'sample-latest',
+    runs: new Map(),
+  } as never as Parameters<typeof answerShown>[0]
+  expect(answerShown(entry)).toBe('sample-latest')
+  expect(answerShown({ ...entry, shown: 'sample-other' })).toBe('sample-other')
+  expect(answerShown({ ...entry, latestSend: undefined })).toBe('sample-other')
+})

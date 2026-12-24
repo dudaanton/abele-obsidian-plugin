@@ -500,9 +500,7 @@ export function createRequestTools(
       async (c, p) => {
         const m = await loaded(c)
         const id = requestId(p.id)
-        await m.showSend(id, req(p.send))
-        const o = m.entry(id).outcome
-        if (!o) return 'Nothing known of that send.'
+        const o = await m.showSend(id, req(p.send))
         if (o.kind === 'failed') return `Did not reach the service: ${o.reason}`
         if (o.kind === 'unknown')
           return `Outcome unknown: ${sentence(o.reason ?? `no answer in ${o.after}`)}. It may have reached the service.`

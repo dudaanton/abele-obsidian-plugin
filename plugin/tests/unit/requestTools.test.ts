@@ -253,6 +253,30 @@ describe('the agent’s tools over saved requests', () => {
     expect(model.state.sending).toEqual([])
   })
 
+  it('tells what came of the send asked for while another send goes out', async () => {
+    const { call, node, model } = setup()
+    await model.load()
+    const id = 'Samples/Create sample.http'
+    await call('http_send', { id })
+    const earlier = model.entry(id).latestSend!
+    const status = node.rpc.status.bind(node.rpc)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const reading = vi.spyOn(node.rpc, 'status').mockImplementationOnce(async (...args) => {
+      await held
+      return status(...args)
+    })
+    const asked = call('http_send_result', { id, send: earlier })
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled())
+    reading.mockImplementation(async (project, send) => ({
+      ...(await status(project, send)),
+      outcome: { state: 'unknown', after_ms: 30000 },
+    }))
+    await call('http_send', { id })
+    release()
+    expect(await asked).toMatch(/^201 /)
+  })
+
   it('takes only request ids and collections inside the requests folder', async () => {
     const { call, node } = setup()
     for (const id of ['../outside.http', '/etc/x.http', 'Samples/.hidden.http', 'Samples/x.txt'])

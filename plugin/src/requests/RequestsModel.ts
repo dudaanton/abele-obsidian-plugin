@@ -38,7 +38,14 @@ import { answerOf, wholeBody } from './history'
 import { untilAborted } from './lifetime'
 export { forgetRequestSecrets, outcomeOf, requestIdFor, sentAtWords } from './shapes'
 export type { RequestScriptInput, RequestScriptResult, RequestsPorts, SendOptions } from './ports'
-import type { EnvironmentDoc, HttpRpc, RequestDoc, RequestList, SendSummary } from './wire'
+import type {
+  EnvironmentDoc,
+  HttpRpc,
+  RequestDoc,
+  RequestList,
+  SendSummary,
+  WireResponse,
+} from './wire'
 
 export interface RequestEntry {
   doc?: RequestDoc
@@ -47,7 +54,7 @@ export interface RequestEntry {
   /** The answer shown: the latest, or the one of `shown`. */
   outcome?: HttpOutcome
   shown?: string
-  /** Most recently started send, separate from an explicitly selected history answer. */
+  /** Most recently started send, whose answer is shown unless one of the history is. */
   latestSend?: string
   compare?: HttpSend
   /** Sends that went into a recording: their run and step. */
@@ -58,6 +65,28 @@ export interface RequestEntry {
 interface InUse {
   name?: string
   env?: EnvironmentDoc
+}
+
+/** One send of a request, from its start until every send beside it is done. */
+interface Going {
+  doc: RequestDoc
+  sendId?: string
+  outcome?: HttpOutcome
+  response?: WireResponse
+  done?: boolean
+}
+
+/** Shows a send in the tab with what is known of it so far. */
+function showGoing(entry: RequestEntry, going: Going) {
+  entry.latestSend = going.sendId
+  entry.outcome = !going.outcome
+    ? { kind: 'sending' }
+    : JSON.stringify(entry.doc) === JSON.stringify(going.doc)
+      ? going.outcome
+      : undefined
+  // An earlier answer opened while this one was out gives way to it, by name too.
+  entry.shown = undefined
+  entry.compare = undefined
 }
 
 const SAVE_AFTER_MS = 400
@@ -94,6 +123,9 @@ export class RequestsModel {
   private readonly saves = new Map<string, { timer: number; work?: Promise<void> }>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
+  /** The sends of a request out side by side, in the order they were started. The tab shows the
+   * last of them, whichever is answered first. */
+  private readonly going = new Map<string, Going[]>()
   /** The comparison asked for last, while its body is read. */
   private readonly comparisons = new Map<string, symbol>()
   private readonly listFollowers = new Set<() => boolean>()
@@ -423,7 +455,7 @@ export class RequestsModel {
   /** Edits are written once typing settles; the tab shows them at once. */
   change(id: string, doc: RequestDoc) {
     const entry = this.entry(id)
-    if (JSON.stringify(entry.doc) !== JSON.stringify(doc) && !this.state.sending.includes(id)) {
+    if (JSON.stringify(entry.doc) !== JSON.stringify(doc) && !this.awaited(id)) {
       this.answerReads.set(id, Symbol())
       entry.outcome = undefined
       entry.shown = undefined
@@ -742,6 +774,22 @@ export class RequestsModel {
 
   // ── Sending ──
 
+  /** Whether the send the tab shows is still out; one started before it does not count. */
+  private awaited(id: string) {
+    const last = this.going.get(id)?.at(-1)
+    return !!last && !last.done
+  }
+
+  /** Puts a send in the history under the ones started after it, once. */
+  private keepSend(id: string, going: Going, row: HttpSend) {
+    const entry = this.entry(id)
+    const sends = this.going.get(id) ?? []
+    const later = sends.slice(sends.indexOf(going) + 1).map((g) => g.sendId)
+    const rows = entry.history.filter((send) => send.id !== row.id)
+    rows.splice(rows.findLastIndex((send) => later.includes(send.id)) + 1, 0, row)
+    entry.history = rows
+  }
+
   async send(id: string, options: SendOptions): Promise<HttpOutcome> {
     // An environment just picked is the one meant: its values first, and no send if they fail.
     if (options.environment === undefined) await this.environmentToSend()
@@ -759,6 +807,9 @@ export class RequestsModel {
     if (why) throw new Error(why)
     const environment = use.name ?? ''
     const env = use.env
+    const going: Going = { doc }
+    this.going.set(id, [...(this.going.get(id) ?? []), going])
+    const latest = () => this.going.get(id)?.at(-1) === going
     this.state.sending = [...this.state.sending, id]
     this.answerReads.set(id, Symbol())
     entry.outcome = { kind: 'sending' }
@@ -810,7 +861,7 @@ export class RequestsModel {
           'No active recording handles this request destination. Attach to the program that receives it and start recording before sending.'
         )
       const into = recording
-      if (file) this.files?.forget(id)
+      if (file && latest()) this.files?.forget(id)
       const started = await this.rpc.send(this.projectId, {
         ...(!file ? { requestId: id } : {}),
         ...(environment ? { environment } : {}),
@@ -847,8 +898,11 @@ export class RequestsModel {
             }
           : {}),
       })
-      entry.latestSend = started.send_id
-      if (file) this.ports.prefs.set(`answer:${id}`, started.send_id)
+      going.sendId = started.send_id
+      if (latest()) {
+        entry.latestSend = started.send_id
+        if (file) this.ports.prefs.set(`answer:${id}`, started.send_id)
+      }
       const status = await followSend(
         this.rpc,
         this.projectId,
@@ -869,7 +923,8 @@ export class RequestsModel {
       let outcome = outcomeOf(status.outcome, status.code_steps)
       if (status.outcome.state === 'answered') {
         const response = status.outcome.response
-        if (file) this.files?.capture(id, response)
+        going.response = response
+        if (file && latest()) this.files?.capture(id, response)
         if (doc.scripts.after) {
           const r = await this.ports.scripts
             .run(
@@ -911,20 +966,33 @@ export class RequestsModel {
         })
       // The status reply already carries this send's history record. Publish them together;
       // a background history reread may still be in flight when the tab changes or reopens.
-      entry.history.unshift(this.sendView(id, status.send))
-      entry.outcome = JSON.stringify(entry.doc) === JSON.stringify(doc) ? outcome : undefined
-      // An earlier answer opened while this one was out gives way to it, by name too.
-      entry.shown = undefined
-      entry.compare = undefined
+      this.keepSend(id, going, this.sendView(id, status.send))
+      going.outcome = outcome
+      if (latest()) showGoing(entry, going)
       if (!file)
         await Promise.all([this.readHistory(id, false), this.refreshList()]).catch((e) =>
           console.debug('[requests] History not read again', e)
         )
       answered = outcome
     } catch (e) {
-      entry.outcome = undefined
+      const shown = latest()
+      const rest = (this.going.get(id) ?? []).filter((g) => g !== going)
+      this.going.set(id, rest)
+      if (shown) {
+        entry.outcome = undefined
+        // The one started before it is the last now. No methods of the model here: an agent's
+        // are closed to it once its send is stopped.
+        const before = rest.at(-1)
+        if (before) showGoing(entry, before)
+        if (before && file) {
+          if (before.sendId) this.ports.prefs.set(`answer:${id}`, before.sendId)
+          if (before.response) this.files?.capture(id, before.response)
+        }
+      }
       throw e
     } finally {
+      going.done = true
+      if (this.going.get(id)?.every((g) => g.done)) this.going.delete(id)
       // The same request may be on its way twice: only this send is done.
       const done = this.state.sending.indexOf(id)
       this.state.sending = this.state.sending.filter((_, i) => i !== done)
@@ -968,8 +1036,8 @@ export class RequestsModel {
 
   // ── History ──
 
-  /** Shows the answer of an earlier send. */
-  async showSend(id: string, sendId: string) {
+  /** Shows the answer of an earlier send and gives it back: another may be shown by then. */
+  async showSend(id: string, sendId: string): Promise<HttpOutcome> {
     const entry = this.entry(id)
     const selection = Symbol()
     this.answerReads.set(id, selection)
@@ -979,7 +1047,7 @@ export class RequestsModel {
       sendId,
       entry.doc?.checks ?? []
     )
-    if (this.answerReads.get(id) !== selection) return
+    if (this.answerReads.get(id) !== selection) return outcome
     // A timed-out send may not have reached the history listing yet. Its status
     // carries the missing row; publish that row with the recovered answer.
     const row = this.sendView(id, summary)
@@ -1004,6 +1072,7 @@ export class RequestsModel {
     entry.shown = sendId
     if (id.startsWith('file:')) this.ports.prefs.set(`answer:${id}`, sendId)
     if (entry.compare?.id === sendId) entry.compare = undefined
+    return outcome
   }
 
   /** Compares the answer shown with an earlier one; none stops comparing. */
