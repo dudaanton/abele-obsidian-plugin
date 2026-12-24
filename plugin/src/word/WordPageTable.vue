@@ -21,6 +21,7 @@
               :marker="markers.get(p.number)"
               :editing="editing === p.number"
               :draft="draft"
+              :caret="caret"
               :read-only="readOnly"
               @open="emit('open', p)"
               @keys="emit('keys', $event)"
@@ -65,6 +66,7 @@ const props = defineProps<{
   markers: Map<number, string>
   editing: number | null
   draft: string
+  caret?: number
   readOnly: boolean
 }>()
 const emit = defineEmits<{
@@ -79,6 +81,7 @@ const shared = computed(() => ({
   markers: props.markers,
   editing: props.editing,
   draft: props.draft,
+  caret: props.caret,
   readOnly: props.readOnly,
 }))
 const forward = {

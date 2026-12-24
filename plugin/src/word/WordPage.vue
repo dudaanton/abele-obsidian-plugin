@@ -101,6 +101,7 @@
             :markers="markers"
             :editing="editing"
             :draft="draft"
+            :caret="caret"
             :read-only="!!model.readOnly"
             @open="open"
             @keys="onKeys"
@@ -115,6 +116,7 @@
             :marker="markers.get(block.number)"
             :editing="editing === block.number"
             :draft="draft"
+            :caret="caret"
             :read-only="!!model.readOnly"
             @open="open(block)"
             @keys="onKeys"
@@ -125,6 +127,19 @@
         </template>
       </div>
     </div>
+
+    <!-- Enter was pressed and its paragraph is being saved: the letters typed meanwhile. -->
+    <textarea
+      v-if="coming?.wanted"
+      ref="hold"
+      :value="coming.text"
+      class="abele-word-page__hold"
+      rows="1"
+      :aria-label="t('streamC.54c5c35aab75e0a4', { v1: String(coming.paragraph + 1) })"
+      @input="coming.text = ($event.target as HTMLTextAreaElement).value"
+      @keydown.esc.prevent="letGo"
+      @blur="letGo"
+    />
 
     <!-- Word's status bar: where you are, how long it is, whether it is saved; the zoom. -->
     <div class="abele-word-page__status" role="status">
@@ -168,7 +183,7 @@
 import { t } from '@/i18n'
 
 import { Notice } from 'obsidian'
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { paragraphTextEdit } from './textEditor'
 import { movedParagraphs } from './movedParagraphs'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
@@ -231,9 +246,12 @@ const visibleBlocks = computed(() => props.model.blocks.slice(0, rendered.value)
 /** Yield between batches so opening a long page leaves room for input and scrolling. */
 watch(
   () => props.model.blocks,
-  (blocks) => {
+  (blocks, before) => {
     window.clearTimeout(renderTimer)
-    rendered.value = Math.min(blocks.length, Math.max(rendered.value, 100))
+    // A page drawn to its end stays so when an edit adds to it: the caret may be going there.
+    const whole = !!before?.length && rendered.value >= before.length
+    const grown = whole ? Math.min(blocks.length - before.length, 100) : 0
+    rendered.value = Math.min(blocks.length, Math.max(rendered.value + grown, 100))
     const append = () => {
       rendered.value = Math.min(blocks.length, rendered.value + 100)
       if (rendered.value < blocks.length) renderTimer = window.setTimeout(append, 0)
@@ -260,10 +278,37 @@ const editing = ref<number | null>(null)
 const selected = ref<number | null>(null)
 const draft = ref('')
 const baseline = ref('')
+/** Where the caret stands when a paragraph opens; at its end when nothing says otherwise. */
+const caret = ref<number>()
 const pendingDrafts = reactive(new Map<number, string>())
 /** The drafts handed over and not refused yet: what is typed next goes on from them. */
 const underWay = new Set<number>()
-watch(editing, (value) => emit('editorState', value !== null))
+/**
+ * Paragraphs asked for and not in the document yet, in the order they were: the one each comes
+ * after, and what was typed for it meanwhile, a line for every paragraph.
+ */
+interface ComingParagraph {
+  paragraph: number
+  /** Where in the paragraph it was asked for, to give the words back if it does not come. */
+  offset: number
+  text: string
+  /** The caret still waits for it: nothing else was opened since. */
+  wanted: boolean
+  /** It is in the document, and the page was closing by then: only its words are still missing. */
+  there?: boolean
+}
+const waiting = ref<ComingParagraph[]>([])
+const coming = computed(() => waiting.value.at(-1))
+const hold = ref<HTMLTextAreaElement>()
+/** The page is being closed: what is typed for a paragraph still coming is told by `unsaved`. */
+let closing = false
+const letGo = () => {
+  for (const one of waiting.value) one.wanted = false
+}
+watch(
+  () => editing.value !== null || waiting.value.length > 0,
+  (busy) => emit('editorState', busy)
+)
 /** A paragraph added or taken out moves the numbers after it, and what is kept by them. */
 watch(paragraphs, (now, before) => {
   if (now.length === before.length) return
@@ -291,11 +336,26 @@ watch(paragraphs, (now, before) => {
   }
   for (const place of [editing, selected])
     if (place.value !== null) place.value = moved(place.value)
+  // Edits are saved in turn, so one paragraph more is the first of those waited for.
+  const come =
+    now.length === before.length + 1 ? waiting.value.find((one) => !one.there) : undefined
+  for (const one of waiting.value) {
+    const to = one === come ? null : moved(one.paragraph)
+    if (to !== null) one.paragraph = to
+  }
+  if (come && closing) come.there = true
+  else if (come) {
+    waiting.value = waiting.value.filter((one) => one !== come)
+    land(come)
+  }
 })
 watch(
   () => props.save.state,
   (state) => {
-    if (state === 'failed') underWay.clear()
+    if (state === 'failed') {
+      underWay.clear()
+      giveBack()
+    }
     if (
       state === 'failed' &&
       editing.value !== null &&
@@ -307,6 +367,7 @@ watch(
       const first = pendingDrafts.entries().next().value
       const p = first && paragraphs.value.find((p) => p.number === first[0])
       if (p) {
+        caret.value = undefined
         editing.value = p.number
         selected.value = p.number
         draft.value = pendingDrafts.get(p.number)!
@@ -389,8 +450,10 @@ const flush = () => {
   baseline.value = draft.value
 }
 
-const open = (p: WordPageParagraph) => {
+const open = (p: WordPageParagraph, at?: number) => {
   if (props.model.readOnly || p.locked) return
+  letGo()
+  caret.value = at
   if (editing.value !== null && editing.value !== p.number) flush()
   editing.value = p.number
   selected.value = p.number
@@ -398,7 +461,61 @@ const open = (p: WordPageParagraph) => {
   emit('context', p.number)
   draft.value = pendingDrafts.get(p.number) ?? paragraphText(p)
   baseline.value = underWay.has(p.number) ? draft.value : paragraphText(p)
-  selection.value = { from: draft.value.length, to: draft.value.length }
+  const stands = at ?? draft.value.length
+  selection.value = { from: stands, to: stands }
+}
+
+/** Asks for a paragraph after one, and holds what is typed until it is there. */
+const ask = (edit: WordPageEdit, offset: number, text = '', wanted = true) => {
+  letGo()
+  waiting.value.push({ paragraph: edit.paragraph, offset, text, wanted })
+  emit('edit', edit)
+  editing.value = null
+  selected.value = null
+  if (wanted) void nextTick(() => hold.value?.focus({ preventScroll: true }))
+}
+
+/** A paragraph waited for is there: it takes what was typed for it, and the caret. */
+const land = ({ paragraph, text, wanted }: ComingParagraph) => {
+  const p = paragraphs.value.find((p) => p.number === paragraph + 1)
+  if (!p || p.locked) {
+    if (text) new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
+    return
+  }
+  const [line, ...rest] = text.split('\n')
+  if (wanted) {
+    open(p, line.length)
+    draft.value = line + draft.value
+    if (rest.length) flush()
+  } else if (line) {
+    const held = paragraphText(p)
+    pendingDrafts.set(p.number, line + held)
+    underWay.add(p.number)
+    emit('edit', paragraphTextEdit({ number: p.number, text: held }, line + held))
+  }
+  if (rest.length)
+    ask(
+      { operation: 'paragraph_split', paragraph: p.number, offset: line.length },
+      line.length,
+      rest.join('\n'),
+      wanted
+    )
+}
+
+/** The paragraphs waited for are not coming: their words go back to where Enter was pressed. */
+const giveBack = () => {
+  for (const { paragraph, offset, text, wanted } of waiting.value.splice(0)) {
+    const p = paragraphs.value.find((p) => p.number === paragraph)
+    if (!p) {
+      if (text) new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
+      continue
+    }
+    if (text) {
+      const held = pendingDrafts.get(paragraph) ?? paragraphText(p)
+      const words = text.replace(/\n/g, ' ')
+      pendingDrafts.set(paragraph, held.slice(0, offset) + words + held.slice(offset))
+    } else if (wanted && !pendingDrafts.size) open(p, offset)
+  }
 }
 
 const leave = () => {
@@ -411,6 +528,7 @@ const selectPicture = (number: number) => {
   const p = paragraphs.value.find((p) => p.number === number)
   if (!p) return
   leave()
+  letGo()
   selected.value = number
   pictureChosen.value = true
   draft.value = paragraphText(p)
@@ -471,9 +589,7 @@ const advanced = () => {
 const addBelow = () => {
   if (!writable.value) return
   flush()
-  emit('edit', { ...base('paragraph_add'), text: '' })
-  editing.value = null
-  selected.value = null
+  ask({ ...base('paragraph_add'), text: '' }, draft.value.length)
 }
 
 const deleteCurrent = () => {
@@ -493,9 +609,8 @@ const onKeys = (e: KeyboardEvent) => {
   } else if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     flush()
-    emit('edit', { ...base('paragraph_split'), offset: selection.value.from })
-    editing.value = null
-    selected.value = null
+    const offset = selection.value.from
+    ask({ ...base('paragraph_split'), offset }, offset)
   } else if (e.key === 'Backspace' && draft.value === '' && current.value) {
     e.preventDefault()
     deleteCurrent()
@@ -512,24 +627,62 @@ const zoom = ref(100)
 const zoomBy = (by: number) => (zoom.value = Math.min(200, Math.max(50, zoom.value + by)))
 
 /** What was typed and is not in the document, as edits that would put it there. */
-const unsaved = (): WordPageEdit[] =>
-  paragraphs.value.flatMap((p) => {
+const unsaved = (): WordPageEdit[] => [
+  ...paragraphs.value.flatMap((p) => {
     const text = pendingDrafts.get(p.number)
     const held = paragraphText(p)
     return text === undefined || text === held
       ? []
       : [paragraphTextEdit({ number: p.number, text: held }, text)]
-  })
+  }),
+  // From the end of the document, so the numbers of the others hold while each is written.
+  ...[...waiting.value]
+    .sort((a, b) => b.paragraph - a.paragraph)
+    .flatMap(({ paragraph, text }) =>
+      text.split('\n').flatMap((line, i, lines): WordPageEdit[] => {
+        const number = paragraph + 1 + i
+        const write: WordPageEdit[] = line
+          ? [{ operation: 'insert', paragraph: number, offset: 0, text: line }]
+          : []
+        return i < lines.length - 1
+          ? [...write, { operation: 'paragraph_split', paragraph: number, offset: line.length }]
+          : write
+      })
+    ),
+]
 
-defineExpose({ open, leave, unsaved })
+/** The page is going: the open field is handed over, and nothing opens after it. */
+const close = () => {
+  closing = true
+  leave()
+  letGo()
+}
+
+defineExpose({ open, leave: close, unsaved })
 </script>
 
 <style lang="scss">
 .abele-word-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+}
+
+// Holds the caret for the moment a new paragraph takes to be saved; there is nothing to see.
+.abele-word-page__hold {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+  resize: none;
 }
 
 .abele-word-page__ribbon {

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { shallowReactive } from 'vue'
+import { nextTick, shallowReactive } from 'vue'
 import { DocxView } from '@/word/DocxView'
 import { useVault } from '../helpers/testEnv'
 import { paragraph, sampleBody, sampleDocx, SAMPLE_IMAGE } from '../fixtures/docx/sampleDocx'
@@ -103,6 +103,56 @@ it('saves what is typed in an open paragraph when the file is closed', async () 
   expect(await bodyText(app, file)).toBe('Sample original draft')
   expect(view.contentEl.childElementCount).toBe(0)
 })
+
+/** Presses Enter at a place in the open paragraph; the page has drawn what it draws by then. */
+async function enter(view: DocxView, at: number) {
+  const field = view.contentEl.querySelector<HTMLTextAreaElement>('textarea')!
+  field.setSelectionRange(at, at)
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await nextTick()
+  await nextTick()
+}
+function write(text: string) {
+  const field = document.activeElement as HTMLTextAreaElement
+  expect(field.tagName).toBe('TEXTAREA')
+  field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end')
+  field.dispatchEvent(new Event('input'))
+}
+const allText = async (app: ReturnType<typeof useVault>, file: TFile) =>
+  (await openDocx(new Uint8Array(await app.vault.readBinary(file)))).paragraphs
+    .filter((p) => p.part === 'word/document.xml')
+    .map((p) => p.text)
+
+it('writes on into the paragraph Enter made, through the real save', async () => {
+  const { app, file, view } = await opened(paragraph('One two') + paragraph('Tail'))
+  await type(view, 'One two')
+  await enter(view, 4)
+  write('first ')
+  await vi.waitFor(() =>
+    expect(view.contentEl.querySelector('[data-paragraph="2"] textarea')).not.toBeNull()
+  )
+  await flush()
+  write('and ')
+  await view.onUnloadFile()
+  expect(await allText(app, file)).toEqual(['One ', 'first and two', 'Tail'])
+})
+
+it.each([0, 4, 7])(
+  'keeps what was typed after Enter at %i when the file is closed at once',
+  async (at) => {
+    const { app, file, view } = await opened(paragraph('One two') + paragraph('Tail'))
+    await type(view, 'One two')
+    await enter(view, at)
+    write('first\nsecond ')
+    await view.onUnloadFile()
+    expect(await allText(app, file)).toEqual([
+      'One two'.slice(0, at),
+      'first',
+      `second ${'One two'.slice(at)}`,
+      'Tail',
+    ])
+  }
+)
 
 it('saves work queued before the document is closed and rejects work that comes after', async () => {
   const { app, file, view, edit } = await opened()

@@ -78,6 +78,8 @@ const props = defineProps<{
   editing: boolean
   readOnly: boolean
   draft?: string
+  /** Where the caret goes when the field opens; the end of the text without it. */
+  caret?: number
   /** A list item's marker: "•", or its number in its list, "3.". */
   marker?: string
 }>()
@@ -121,8 +123,8 @@ watch(
     await nextTick()
     fit()
     field.value?.focus()
-    const end = field.value?.value.length ?? 0
-    field.value?.setSelectionRange(end, end)
+    const at = props.caret ?? field.value?.value.length ?? 0
+    field.value?.setSelectionRange(at, at)
   },
   { immediate: true }
 )
@@ -137,14 +139,14 @@ const onSelect = () => {
   if (el) emit('select', { from: el.selectionStart, to: el.selectionEnd })
 }
 
-/** Leaving for the ribbon keeps writing; leaving for anything else ends it. */
-const onBlur = (e: FocusEvent) => {
 /** The caret is told of before the key: the key before it may still be held down. */
 const onKeydown = (e: KeyboardEvent) => {
   onSelect()
   emit('keys', e)
 }
 
+/** Leaving for the ribbon keeps writing; leaving for anything else ends it. */
+const onBlur = (e: FocusEvent) => {
   const to = e.relatedTarget as HTMLElement | null
   if (to?.closest('.abele-word-page__ribbon')) return
   emit('leave')

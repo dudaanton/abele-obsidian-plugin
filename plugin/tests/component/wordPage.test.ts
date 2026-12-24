@@ -260,3 +260,136 @@ it('leaves the caret where it was put when the paragraph before it fails to save
   expect(page.find('textarea').element.value).toBe('One, changed')
   page.unmount()
 })
+
+describe('writing on after Enter', () => {
+  const field = (page: ReturnType<typeof mount>, number: number) =>
+    page.find<HTMLTextAreaElement>(`[data-paragraph="${number}"] textarea`)
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await nextTick()
+  }
+  /** What the keyboard does: letters go to whatever holds the caret. */
+  const type = (text: string) => {
+    const active = document.activeElement as HTMLTextAreaElement
+    expect(active.tagName).toBe('TEXTAREA')
+    active.setRangeText(text, active.selectionStart, active.selectionEnd, 'end')
+    active.dispatchEvent(new Event('input'))
+  }
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    document.activeElement!.dispatchEvent(event)
+    if (key === 'Enter' && !event.defaultPrevented) type('\n')
+  }
+  async function writing(texts: string[], number: number) {
+    Notice.shown.length = 0
+    const page = mount(WordPage, { props: { model: pageOf(...texts) }, attachTo: document.body })
+    await page.find(`[data-paragraph="${number}"] .abele-word-line__text`).trigger('click')
+    await settle()
+    return page
+  }
+  const land = async (page: ReturnType<typeof mount>, ...texts: string[]) => {
+    await page.setProps({ model: pageOf(...texts), save: { state: 'saved' } })
+    await settle()
+  }
+
+  it('opens the new paragraph with the caret at its start', async () => {
+    const page = await writing(['Sample words', 'Next'], 1)
+    field(page, 1).element.setSelectionRange(7, 7)
+    press('Enter')
+    await settle()
+    await land(page, 'Sample ', 'words', 'Next')
+    expect(document.activeElement).toBe(field(page, 2).element)
+    expect(field(page, 2).element.value).toBe('words')
+    expect(field(page, 2).element.selectionStart).toBe(0)
+    page.unmount()
+  })
+
+  it('puts what is typed during the save into the new paragraph', async () => {
+    const page = await writing(['Sample', 'Next'], 1)
+    press('Enter')
+    await settle()
+    type('typed at once')
+    await land(page, 'Sample', '', 'Next')
+    expect(field(page, 2).element.value).toBe('typed at once')
+    type(' and on')
+    press('Escape')
+    expect(edits(page).slice(1)).toEqual([
+      { operation: 'insert', paragraph: 2, offset: 0, text: 'typed at once and on' },
+    ])
+    page.unmount()
+  })
+
+  it('makes a paragraph of every Enter pressed during the save', async () => {
+    const page = await writing(['Sample'], 1)
+    press('Enter')
+    await settle()
+    type('one')
+    press('Enter')
+    type('two')
+    await land(page, 'Sample', '')
+    expect(edits(page).slice(1)).toEqual([
+      { operation: 'insert', paragraph: 2, offset: 0, text: 'one' },
+      { operation: 'paragraph_split', paragraph: 2, offset: 3 },
+    ])
+    type(' more')
+    await land(page, 'Sample', 'one')
+    await land(page, 'Sample', 'one', '')
+    expect(document.activeElement).toBe(field(page, 3).element)
+    expect(field(page, 3).element.value).toBe('two more')
+    page.unmount()
+  })
+
+  it('writes the words into their paragraph when another is opened meanwhile', async () => {
+    const page = await writing(['Sample', 'Next'], 1)
+    press('Enter')
+    await settle()
+    type('typed at once')
+    await page.find('[data-paragraph="2"] .abele-word-line__text').trigger('click')
+    await settle()
+    type(' too')
+    await land(page, 'Sample', '', 'Next')
+    expect(edits(page).at(-1)).toEqual({
+      operation: 'insert',
+      paragraph: 2,
+      offset: 0,
+      text: 'typed at once',
+    })
+    expect(field(page, 3).element.value).toBe('Next too')
+    expect(document.activeElement).toBe(field(page, 3).element)
+    page.unmount()
+  })
+
+  it('gives the words back to the paragraph Enter was pressed in when the save fails', async () => {
+    const page = await writing(['Sample words'], 1)
+    field(page, 1).element.setSelectionRange(7, 7)
+    press('Enter')
+    await settle()
+    type('typed ')
+    await page.setProps({ save: { state: 'failed', reason: 'Sample failure' } })
+    await settle()
+    expect(field(page, 1).element.value).toBe('Sample typed words')
+    page.unmount()
+  })
+
+  it('opens the paragraph added below from the ribbon', async () => {
+    const page = await writing(['Sample', 'Next'], 1)
+    await page.find('[aria-label="Add a paragraph below"]').trigger('click')
+    await settle()
+    type('below')
+    await land(page, 'Sample', '', 'Next')
+    expect(field(page, 2).element.value).toBe('below')
+    page.unmount()
+  })
+
+  it('draws the new last paragraph of a long document at once', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}`)
+    const page = await writing(many, 1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await page.find('[data-paragraph="120"] .abele-word-line__text').trigger('click')
+    await settle()
+    press('Enter')
+    await settle()
+    await land(page, ...many, '')
+    expect(document.activeElement).toBe(field(page, 121).element)
+    page.unmount()
+  })
+})
