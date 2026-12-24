@@ -5,6 +5,8 @@
  * `onModify` stands for the vault's modify event, which that rewrite fires.
  */
 import { TFile } from 'obsidian'
+import { dump, load } from 'js-yaml'
+import { timestampTextSchema } from '@/helpers/yamlDates'
 import { GlobalStore } from '@/stores/GlobalStore'
 
 export interface FakeTaskVault {
@@ -91,6 +93,17 @@ export function buildFakeTaskVault(notes: Record<string, string>): FakeTaskVault
       },
     },
     fileManager: {
+      /** The properties changed in place above the untouched body; dates stay the text they are. */
+      processFrontMatter: async (file: TFile, fn: (fm: Record<string, unknown>) => void) => {
+        const content = contents.get(file) ?? ''
+        const match = /^---\n([\s\S]*?)\n---(\n|$)/.exec(content)
+        const fm = (match ? load(match[1], { schema: timestampTextSchema }) : null) ?? {}
+        fn(fm as Record<string, unknown>)
+        contents.set(
+          file,
+          `---\n${dump(fm)}---\n${match ? content.slice(match[0].length) : content}`
+        )
+      },
       renameFile: async (file: TFile, newPath: string) => {
         const oldPath = file.path
         const oldName = file.basename

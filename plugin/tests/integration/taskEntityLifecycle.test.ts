@@ -521,6 +521,117 @@ describe('Task load, lazy body and watcher lifecycle', () => {
   })
 })
 
+describe('changing a note that moved on since its card was drawn', () => {
+  beforeEach(() => {
+    AbeleConfig.getInstance().tasksFolder = 'Tasks'
+  })
+
+  /** The note as another device left it, with neither the file watcher nor the index told. */
+  const overtake = async (env: ReturnType<typeof taskHarness>, raw: string) => {
+    await env.app.vault.modify(env.file, raw)
+  }
+
+  it('ticks it off without bringing back the label and text the card still holds', async () => {
+    const env = taskHarness({ labels: ['garden'] })
+    const task = make()
+    await task.load()
+    await task.loadContent()
+    await overtake(env, '---\ntype: task\nlabels:\n  - orchard\n---\nWater seedlings\n\nNew line\n')
+    await task.toggle()
+    const text = await env.read()
+    expect(load(text.split('---')[1])).toMatchObject({
+      labels: ['orchard'],
+      completed: expect.any(String),
+    })
+    expect(text).toContain('New line')
+    expect(text).not.toContain('Tray one')
+  })
+
+  it('moves its dates without bringing back anything else', async () => {
+    const env = taskHarness({ due: '2028-02-01', labels: ['garden'] })
+    const task = make()
+    await task.load()
+    await task.loadContent()
+    await overtake(
+      env,
+      "---\ntype: task\ndate: '2028-02-01T08:15'\ndue: '2028-02-02'\ndueTime: '17:00'\nlabels:\n  - orchard\n---\nNew text\n"
+    )
+    await task.shiftDays(3)
+    const text = await env.read()
+    expect(load(text.split('---')[1])).toEqual({
+      type: 'task',
+      date: '2028-02-04T08:15',
+      due: '2028-02-05',
+      dueTime: '17:00',
+      labels: ['orchard'],
+    })
+    expect(text).toContain('New text')
+    expect(task.due.format('YYYY-MM-DD HH:mm')).toBe('2028-02-05 17:00')
+  })
+
+  it('makes the next occurrence from the note, not from the text on the card', async () => {
+    const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+    const task = make()
+    await task.load()
+    await task.loadContent()
+    await overtake(
+      env,
+      "---\ntype: task\ndue: '2028-02-10'\nrecurrence: every week\n---\nWater trees\n"
+    )
+    await task.toggle()
+    const next = env.app.vault.getMarkdownFiles().find((file) => file !== env.file)!
+    expect(next.path).toContain('Water trees 2028-02-17')
+    expect(await env.read(next)).toContain('Water trees')
+  })
+
+  it('takes a completion made elsewhere as it is, with no second next occurrence', async () => {
+    const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+    const task = make()
+    await task.load()
+    const done =
+      "---\ntype: task\ndue: '2028-02-01'\nrecurrence: every day\ncompleted: '2028-02-01'\n---\nWater\n"
+    await overtake(env, done)
+    await task.toggle()
+    expect(task.completedAt?.format('YYYY-MM-DD')).toBe('2028-02-01')
+    expect(await env.read()).toBe(done)
+    expect(env.app.vault.getMarkdownFiles()).toHaveLength(1)
+  })
+
+  it('answers two quick clicks in turn', async () => {
+    const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+    const task = make()
+    await task.load()
+    const first = task.toggle()
+    expect(task.completedAt).not.toBeNull()
+    await Promise.all([first, task.toggle()])
+    expect(task.completedAt).toBeNull()
+    expect(await env.read()).not.toContain('completed:')
+    expect(env.app.vault.getMarkdownFiles()).toHaveLength(2)
+  })
+
+  it('shows properties indexed after its reload has already run', async () => {
+    const env = taskHarness({ due: '2028-02-01' })
+    const task = make()
+    await task.load()
+    env.app.emit('vault', 'modify', env.file)
+    env.app.setFrontmatter(TASK_PATH, { type: 'task', due: '2028-02-09' })
+    expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-01')
+    env.app.emit('metadataCache', 'changed', env.file)
+    expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-09')
+  })
+
+  it('leaves "Task not found" once the note under its bare name is indexed', async () => {
+    const env = taskHarness()
+    const cache = vi.spyOn(env.app.metadataCache, 'getFileCache').mockReturnValueOnce(null)
+    const task = make()
+    await task.load()
+    expect(task.taskNotFound).toBe(true)
+    cache.mockRestore()
+    env.app.emit('metadataCache', 'changed', env.file)
+    expect(task.taskNotFound).toBe(false)
+  })
+})
+
 describe('removing task links and notes', () => {
   it('removes all supported embeds from open editors and closed files, preserving other links', async () => {
     const embeds = [

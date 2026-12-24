@@ -46,6 +46,12 @@ export interface TaskCreateDTO {
   oldProps?: Record<string, any>
 }
 
+/** The stored date moved to another day, any time written inside it kept. */
+function withDay(stored: unknown, day: dayjs.Dayjs): string {
+  const time = typeof stored === 'string' ? /^\d{4}-\d{2}-\d{2}([T ].*)$/.exec(stored.trim()) : null
+  return day.format(DATE_FORMAT) + (time?.[1] ?? '')
+}
+
 export class Task {
   public readonly id: string
   private _taskPath: string // path of the task file
@@ -83,6 +89,8 @@ export class Task {
 
   // to avoid debounced calls after cleanup
   private cleanedUp = false
+  // a second click waits for the first one to be written
+  private toggling: Promise<void> | null = null
 
   constructor(data: TaskCreateDTO & { id?: string; wikilink: string; filePath?: string }) {
     this.id = data.id || genid()
@@ -142,13 +150,48 @@ export class Task {
 
     if (task) {
       this.taskNotFound = false
-      const lines = task.content.split('\n').filter((line: string) => line.trim() !== '')
-      this.title = lines.length > 0 ? lines[0] : 'New Task'
-      this.description = lines.slice(1).join('\n')
-      this.content = task.content
+      this.applyContent(task.content)
     } else {
       this.taskNotFound = true
     }
+  }
+
+  private applyContent(content: string) {
+    const lines = content.split('\n').filter((line: string) => line.trim() !== '')
+    this.title = lines.length > 0 ? lines[0] : 'New Task'
+    this.description = lines.slice(1).join('\n')
+    this.content = content
+  }
+
+  private applyProperties(frontmatter: Record<string, any>) {
+    this.recurrence = frontmatter.recurrence || null
+    this.date = parseDateOrNull(frontmatter.date)
+    this.dateTime = parseDateTimeOrNull(frontmatter.date, frontmatter.dateTime)
+    this.date = applyTimeToDate(this.date, this.dateTime)
+    this.due = parseDateOrNull(frontmatter.due)
+    this.dueTime = parseDateTimeOrNull(frontmatter.due, frontmatter.dueTime)
+    this.due = applyTimeToDate(this.due, this.dueTime)
+
+    this.oldProps = { ...frontmatter, content: undefined }
+  }
+
+  /**
+   * Takes the text and properties from the note itself, for a change about to be made to it: the
+   * metadata cache may still hold the version before the last save. Completion is returned, not
+   * applied, as the caller is usually the one changing it. A note that is gone leaves the task
+   * as it was.
+   */
+  async readNote(): Promise<{ completedAt: dayjs.Dayjs | null } | null> {
+    const note = await getNoteData(this.taskPath)
+    if (!note) {
+      if (!this.content) this.taskNotFound = true
+      return null
+    }
+    this.taskNotFound = false
+    this.createdAt = parseDateOrNull(note.created)
+    this.applyProperties(note)
+    this.applyContent(note.content)
+    return { completedAt: parseDateOrNull(note.completed) }
   }
 
   async load(force = false) {
@@ -163,15 +206,7 @@ export class Task {
       this.taskNotFound = false
       this.createdAt = parseDateOrNull(frontmatter.created)
       this.completedAt = parseDateOrNull(frontmatter.completed)
-      this.recurrence = frontmatter.recurrence || null
-      this.date = parseDateOrNull(frontmatter.date)
-      this.dateTime = parseDateTimeOrNull(frontmatter.date, frontmatter.dateTime)
-      this.date = applyTimeToDate(this.date, this.dateTime)
-      this.due = parseDateOrNull(frontmatter.due)
-      this.dueTime = parseDateTimeOrNull(frontmatter.due, frontmatter.dueTime)
-      this.due = applyTimeToDate(this.due, this.dueTime)
-
-      this.oldProps = { ...frontmatter, content: undefined }
+      this.applyProperties(frontmatter)
     } else {
       this.taskNotFound = true
     }
@@ -275,14 +310,85 @@ export class Task {
   }
 
   async toggle() {
+    const before = this.toggling
+    const run = (async () => {
+      if (before) await before.catch(() => {})
+      await this.toggleInNote()
+    })()
+    this.toggling = run
+    try {
+      await run
+    } finally {
+      if (this.toggling === run) this.toggling = null
+    }
+  }
+
+  private async toggleInNote() {
+    const shown = this.completedAt
+    // The card answers the click at once; the note is read before anything is written to it.
+    this.completedAt = shown ? null : dayjs()
+    let note: Awaited<ReturnType<Task['readNote']>>
+    try {
+      note = await this.readNote()
+    } catch (error) {
+      this.completedAt = shown
+      throw error
+    }
+    if (!shown && note?.completedAt) {
+      // Done elsewhere already, its next occurrence made there.
+      this.completedAt = note.completedAt
+      return
+    }
+    this.completedAt = shown
     await this.toggleCompletion()
-    await this.writeTaskToFile()
+    const completed = this.completedAt?.format(DATE_FORMAT)
+    await this.writeTaskToFile(false, true, {
+      change: (frontmatter) => {
+        if (completed) frontmatter.completed = completed
+        else delete frontmatter.completed
+        delete frontmatter[AUTO_COMPLETED]
+      },
+    })
     await completeTaskParents(this)
   }
 
-  async writeTaskToFile(focus = false, overwrite = true, options: { rethrow?: boolean } = {}) {
+  /**
+   * Moves the whole task by days, in the note as it is now. Only `date` and `due` are written: a
+   * time beside them, or inside them, stays as it is.
+   */
+  async shiftDays(days: number) {
+    await this.readNote()
+    if (this.taskNotFound) throw new Error('Task no longer exists')
+    for (const field of ['date', 'due', 'dateTime', 'dueTime'] as const)
+      if (this[field]) this[field] = this[field].add(days, 'day')
+    const { date, due } = this
+    await this.writeTaskToFile(false, true, {
+      change: (frontmatter) => {
+        if (date) frontmatter.date = withDay(frontmatter.date, date)
+        if (due) frontmatter.due = withDay(frontmatter.due, due)
+      },
+    })
+  }
+
+  /** With `change`, an existing note keeps everything but the properties the change touches. */
+  async writeTaskToFile(
+    focus = false,
+    overwrite = true,
+    options: { rethrow?: boolean; change?: (frontmatter: Record<string, unknown>) => void } = {}
+  ) {
     const { app } = GlobalStore.getInstance()
-    return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite, options)
+    const { change } = options
+    const file = change ? getFileByPath(this.taskPath) : null
+    if (change && file) {
+      await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+        frontmatter.type = 'task'
+        change(frontmatter)
+      })
+      return
+    }
+    return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite, {
+      rethrow: options.rethrow,
+    })
   }
 
   removeOrphanedLink() {
@@ -395,7 +501,9 @@ export class Task {
         },
         AbeleConfig.getInstance().refreshDelay,
         true
-      )
+      ),
+      // The delay above may run out before Obsidian has indexed the note.
+      () => void this.load(true)
     )
 
     this.watcherInitialized = true

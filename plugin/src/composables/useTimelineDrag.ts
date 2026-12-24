@@ -275,14 +275,9 @@ export function useTimelineDrag(
         try {
           landing.value = day ? { key, day } : previousLanding
           if (day && day !== current.day) {
-            // Shift the whole task, not only one occurrence of a date/due range. Persist with
-            // the same API used by task creation/completion; no timeline-specific date writer.
-            if (!current.task.content) await current.task.loadContent()
-            if (current.task.taskNotFound) throw new Error('Task no longer exists')
-            const shift = dayjs(day).diff(dayjs(current.day), 'day')
-            for (const field of ['date', 'due', 'dateTime', 'dueTime'] as const)
-              if (current.task[field]) current.task[field] = current.task[field].add(shift, 'day')
-            await current.task.writeTaskToFile()
+            // Shift the whole task, not only one occurrence of a date/due range. The task writes
+            // its own note, as it does on completion; no timeline-specific date writer.
+            await current.task.shiftDays(dayjs(day).diff(dayjs(current.day), 'day'))
           }
         } catch {
           Object.assign(current.task, previous)

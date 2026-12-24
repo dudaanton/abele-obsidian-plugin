@@ -9,9 +9,12 @@ export const TASK_BODY = '\nWater seedlings\n\n- [x] Tray one\n- [X] Tray two\n-
 
 export function taskHarness(frontmatter: Record<string, unknown> = {}, extra: FakeFileSpec[] = []) {
   const props = { type: 'task', created: '2028-01-01', ...frontmatter }
-  const app = useVault([{ path: TASK_PATH, frontmatter: props, content: TASK_BODY }, ...extra])
-  const file = app.vault.getFileByPath(TASK_PATH)!
   let text = `---\n${dump(props)}---\n${TASK_BODY}`
+  const app = useVault([
+    { path: TASK_PATH, frontmatter: props, content: TASK_BODY, raw: text },
+    ...extra,
+  ])
+  const file = app.vault.getFileByPath(TASK_PATH)!
   let open = true
   const editor = {
     getValue: () => text,

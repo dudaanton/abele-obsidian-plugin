@@ -108,6 +108,9 @@ describe('the vault-wide task list', () => {
 
   it('unregisters raw event refs from both buses and clears tasks exactly once', () => {
     const env = taskHarness()
+    // The singleton file watcher outlives the list and listens to the metadata too; it starts
+    // that first here, so as not to be counted among the list's own listeners.
+    VaultWatcherWrapper.getInstance().registerMetadataCallback(Symbol(), () => {}, 'Plain.md')
     const vaultOn = vi.spyOn(env.app.vault, 'on')
     const metadataOn = vi.spyOn(env.app.metadataCache, 'on')
     const vaultOff = vi.spyOn(env.app.vault, 'offref')
