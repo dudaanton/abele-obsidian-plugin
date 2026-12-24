@@ -84,11 +84,15 @@ export class AttentionLedger {
       )
     return row
   }
-  /** Takes what the file says. Returns it with the evidence for the sessions that hold it. */
+  /**
+   * Takes what the file says. Returns it with the evidence for the sessions that hold it.
+   * `whole` is a file read whole, neither our own save nor a preview.
+   */
   accept(
     path: string,
     metadata: ChatMetadata,
     held: string[],
+    whole: boolean,
     partial?: ChatMetadata,
     fileName?: string
   ): ChatMetadata {
@@ -101,8 +105,13 @@ export class AttentionLedger {
       ...held,
     ])
     const fullAttention = metadata.attention ?? {}
-    const settled = this.settledTruths.get(path) ?? new Set<string>()
-    for (const id of settledAttention(fullAttention)) settled.add(id)
+    const known = this.settledTruths.get(path) ?? new Set<string>()
+    const recorded = settledAttention(fullAttention)
+    // A file read whole gives the order, so that the latest are the ones remembered. What it
+    // lacks comes last: an older copy does not know of the newest. Our own save (which does not
+    // reconcile) and a preview may name the newest alone, and only add to what is known.
+    const settled = whole ? recorded : known
+    for (const id of whole ? known : recorded) settled.add(id)
     this.settledTruths.set(path, settled)
     const compact = displayAttention(fullAttention, settled)
     compact.resolved = [...relevant].filter((id) => settled.has(id))

@@ -225,6 +225,7 @@ export class AgentsService {
       path,
       metadata,
       sessions.flatMap((session) => session.pendingToolCalls.value.map((call) => call.id)),
+      reconcileRequests && !partial,
       partial,
       file?.name
     )

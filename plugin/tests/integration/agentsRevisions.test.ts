@@ -6,7 +6,7 @@ import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { useAttentionVault } from '../helpers/attentionVault'
 
-const chat = (resolved: string[]) =>
+const chat = (resolved: string[], waiting: string[] = []) =>
   serializeChat({
     metadata: {
       type: 'abele-chat',
@@ -14,6 +14,7 @@ const chat = (resolved: string[]) =>
       modelId: '',
       created: '',
       attention: { resolved },
+      pendingToolCalls: waiting.map((id) => ({ id, name: 'sample_tool', args: {} })),
     },
     messages: [],
     internalMessages: [],
@@ -78,6 +79,29 @@ it('keeps a small stamp of a chat, however many tools it ran, and still trusts i
   await AgentsService.getInstance().start()
   expect(read).not.toHaveBeenCalled()
   expect(AgentsService.getInstance().rows.value).toEqual([])
+})
+
+it('remembers the latest calls after a restart, so an older copy asks for none of them', async () => {
+  const path = 'Chats/sample-long.abchat'
+  const app = useAttentionVault([{ path, content: chat(calls(100)) }])
+  const file = app.vault.getFileByPath(path)!
+  const latest = () => revisionsOf(app)[0][1].resolved
+  await AgentsService.getInstance().start()
+  expect(latest()).toEqual(calls(100).slice(-10))
+
+  AgentsService.destroyCurrent()
+  await AgentsService.getInstance().start()
+  await app.vault.modify(file, chat(calls(101)))
+  await AgentsService.getInstance().updateFile(file)
+  expect(latest()).toEqual(calls(101).slice(-10))
+
+  AgentsService.destroyCurrent()
+  await AgentsService.getInstance().start()
+  await app.vault.modify(file, chat(calls(99), ['sample-call-99']))
+  await AgentsService.getInstance().updateFile(file)
+  expect(AgentsService.getInstance().rows.value).toEqual([])
+  // What the older copy does not know of is the newest there is.
+  expect(latest().slice(-2)).toEqual(['sample-call-99', 'sample-call-100'])
 })
 
 it('makes the stamp an earlier version left small without reading the chat again', async () => {
