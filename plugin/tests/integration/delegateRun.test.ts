@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
+import { createDelegateTool } from '@/ai/tools/DelegateTool'
 import { DelegateRun, canDelegate } from '@/ai/DelegateRun'
 import { RunStorage, type RunFile } from '@/ai/RunStorage'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -354,5 +355,39 @@ describe('a run session', () => {
     expect(session.kind).toBe('run')
     expect(session.depth).toBe(2)
     expect(session.parent?.toolCallId).toBe('tc1')
+  })
+})
+
+describe('what the delegating agent is told', () => {
+  async function fanOut(items: string[], signal?: AbortSignal) {
+    seedAgents()
+    const parent = parentSession()
+    const attached = vi.spyOn(parent, 'attachSubAgentRun').mockImplementation(() => {})
+    const result = await createDelegateTool(parent).execute(
+      'tc1',
+      { agent: 'Worker', task: 'Review', items, batch_size: 1 },
+      signal
+    )
+    return { text: result.content[0].text, status: attached.mock.calls.at(-1)![1].status }
+  }
+
+  it('gets every answer whole when the work was fanned out', async () => {
+    replies = (msg) => `${'word '.repeat(200)}end of ${msg.trim().split('\n').pop()}`
+    const { text, status } = await fanOut(['alpha', 'beta'])
+    expect(text).toContain('end of alpha')
+    expect(text).toContain('end of beta')
+    expect(status).toBe('done')
+  })
+
+  it('is told which items were stopped, and the run is not called done', async () => {
+    const controller = new AbortController()
+    replies = () => {
+      controller.abort()
+      return 'done'
+    }
+    const { text, status } = await fanOut(['alpha', 'beta'], controller.signal)
+    expect(text).toContain('0/2 succeeded')
+    expect(text).toContain('### Aborted before finishing:\n- **alpha**\n- **beta**')
+    expect(status).toBe('aborted')
   })
 })

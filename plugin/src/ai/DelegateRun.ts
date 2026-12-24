@@ -25,6 +25,7 @@ export interface DelegateRunOptions {
 
 export interface DelegateRunResult {
   runId: string
+  status: RunStatus
   branches: RunBranch[]
 }
 
@@ -87,7 +88,7 @@ export class DelegateRun {
     await this.persistNow(true)
     this.destroy()
 
-    return { runId: this.runId, branches: this.branches }
+    return { runId: this.runId, status: this.status, branches: this.branches }
   }
 
   /** Where the branch transcripts were written, for the parent to point at. */

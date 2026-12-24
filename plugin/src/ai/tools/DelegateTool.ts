@@ -13,7 +13,6 @@ import { describedLazily } from './lazyDescription'
 
 const DEFAULT_BATCH_SIZE = 5
 const MAX_BATCH_SIZE = 10
-const RESULT_PREVIEW = 200
 
 /**
  * Lists the agents that can be delegated to, the way `SkillTool` lists skills.
@@ -142,7 +141,7 @@ export function createDelegateTool(owner?: ChatSession): AgentTool {
         agentId: target.id,
         agentName: target.name,
         path: run.path,
-        status: result.branches.some((b) => b.status === 'error') ? 'error' : 'done',
+        status: result.status,
         branchCount: result.branches.length,
       })
 
@@ -170,9 +169,9 @@ function summarise(agentName: string, branches: RunBranch[]): string {
   if (done.length) {
     lines.push('\n### Completed:')
     for (const branch of done) {
-      const text = branch.result ?? ''
-      const preview = text.length > RESULT_PREVIEW ? `${text.slice(0, RESULT_PREVIEW)}...` : text
-      lines.push(`- **${truncate(branch.item)}**: ${preview}`)
+      // Whole, as for a single task: what is too long to send is paged by the result store.
+      const text = branch.result || '(the sub-agent returned nothing)'
+      lines.push(`- **${truncate(branch.item)}**: ${text}`)
     }
   }
 
@@ -181,6 +180,11 @@ function summarise(agentName: string, branches: RunBranch[]): string {
     for (const branch of failed) {
       lines.push(`- **${truncate(branch.item)}**: ${branch.error || 'Unknown error'}`)
     }
+  }
+
+  if (aborted.length) {
+    lines.push('\n### Aborted before finishing:')
+    for (const branch of aborted) lines.push(`- **${truncate(branch.item)}**`)
   }
 
   return lines.join('\n')
