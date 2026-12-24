@@ -11,6 +11,7 @@ import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { READER_REST } from './helpers/readerRest'
+import { HELD_FLASH } from './helpers/heldFlash'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader note flash e2e'
@@ -31,6 +32,7 @@ const PRELUDE = `
     return value
   }
   ${READER_REST}
+  ${HELD_FLASH}
   const filler = Array.from({ length: 120 }, (_, i) => 'Paragraph ' + (i + 1) + ' of my own notes.').join('\\n\\n')
   const notesOf = (path) => app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === path)
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -53,15 +55,9 @@ const PRELUDE = `
     const inView = els.filter((el) => { const b = el.getBoundingClientRect(); return b.bottom > s.top && b.top < s.bottom })
     return { open: true, flashed: els.length, inView: inView.length, holds: inView.some((el) => el.textContent.includes(text)) }
   }
-  /**
-   * The note once it shows the line flashed, or as it stands when it never does. The flash lasts
-   * two seconds and a half: a look at a fixed moment misses it on either side.
-   */
-  const flashedOnScreen = async (path, text) => {
-    let last = { open: false }
-    await until(() => (last = seen(path, text)).holds)
-    return last
-  }
+  /** The note once it has kept the line flashed on screen, or as it stands when it did not. */
+  const flashedOnScreen = (path, text) =>
+    heldFlash(() => seen(path, text), (s) => s.flashed, (s) => s.holds)
   const close = async (path) => {
     for (const l of notesOf(path)) l.detach()
     await need(() => !notesOf(path).length, 'the note to close')
