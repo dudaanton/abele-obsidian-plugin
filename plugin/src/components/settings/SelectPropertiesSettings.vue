@@ -44,7 +44,7 @@
       :uses="(value: string) => uses(editing ?? '', value)"
       :open-at="openAt"
       @save="save"
-      @rename="(from: string, to: string) => emit('rename', editing ?? '', from, to)"
+      @rename="rename"
       @close="editing = null"
     />
   </Section>
@@ -97,6 +97,23 @@ const save = (property: SelectProperty) => {
     ? list.value.map((p) => (p === edited.value ? property : p))
     : [...list.value, property]
   emit('update:modelValue', next)
+}
+
+/** The option's new name is saved as the notes take it, not when the window is done: closed
+    without that, the notes would hold a name the list does not have. */
+const rename = (from: string, to: string) => {
+  const property = edited.value
+  if (property) {
+    const taken = property.options.some((o) => o.value === to)
+    const options = taken
+      ? property.options.filter((o) => o.value !== from)
+      : property.options.map((o) => (o.value === from ? { ...o, value: to } : o))
+    emit(
+      'update:modelValue',
+      list.value.map((p) => (p === property ? { ...p, options } : p))
+    )
+  }
+  emit('rename', editing.value ?? '', from, to)
 }
 
 const remove = (property: SelectProperty) =>

@@ -76,3 +76,17 @@ it('settings emits the saved list and leaves unrelated properties untouched', as
   expect(view.emitted('update:modelValue')?.[0]).toEqual([[edited]])
   expect(property.multiple).toBe(false)
 })
+it('saves an option renamed in notes at once, so closing without Done keeps the two together', async () => {
+  view = mount(SelectPropertiesSettings, {
+    props: { modelValue: [property], uses: () => 3, initialEdit: { property: 0, option: 0 } },
+    global: { stubs: { Modal: modal } },
+  })
+  const name = view.findComponent(SelectPropertyModal).findAllComponents(Input)[1]
+  await name.vm.$emit('update:model-value', 'Complete')
+  await view.get('.abele-select-property__stale a').trigger('click')
+  expect(view.emitted('rename')?.[0]).toEqual(['stage', 'Ready', 'Complete'])
+  view.findComponent(SelectPropertyModal).vm.$emit('close')
+  expect(view.emitted('update:modelValue')).toEqual([
+    [[{ ...property, options: [{ value: 'Complete' }, { value: 'Waiting' }] }]],
+  ])
+})
