@@ -8,6 +8,10 @@ describe('agents list uses the plugin UI language', () => {
     'src/components/AgentsButton.vue',
     'src/components/LocalAttentionPanel.vue',
     'src/agents/AgentsService.ts',
+    'src/agents/AttentionIndex.ts',
+    'src/agents/AttentionLedger.ts',
+    'src/agents/closeTab.ts',
+    'src/agents/openAttention.ts',
     'src/agents/attention.ts',
     'src/testing/agentsFixture.ts',
   ])('keeps built-in copy and synthetic examples in English: %s', (path) => {
