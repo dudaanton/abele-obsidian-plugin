@@ -8,6 +8,9 @@ import { activateScriptProvenance, scriptTrustFor } from '@/scripting/trust/scri
 import { scriptForExecution } from '@/scripting/trust/scriptExecutionGate'
 import { useVault } from '../helpers/testEnv'
 
+const RUN_ID = 'sample-run'
+const PROBE_FOLDER = `ScriptApprovalProbe-${RUN_ID}`
+
 function liveProbe(): string {
   const source = ts.createSourceFile(
     'probe.ts',
@@ -26,11 +29,16 @@ function liveProbe(): string {
   }
   visit(source)
   if (!template) throw new Error('Approval persistence probe not found')
-  return new Function('probePrelude', 'shots', 'TOKEN_REGISTRY_KEY', `return ${template}`)(
-    () => 'const until = async check => !!check()',
-    '',
-    TOKEN_REGISTRY_KEY
-  )
+  const script: string = new Function(
+    'probePrelude',
+    'shots',
+    'TOKEN_REGISTRY_KEY',
+    'RUN_ID',
+    `return ${template}`
+  )(() => 'const until = async check => !!check()', '', TOKEN_REGISTRY_KEY, RUN_ID)
+  // The cleanup check below looks for this folder, so it has to be the one the probe makes.
+  expect(script).toContain(`const folder = '${PROBE_FOLDER}'`)
+  return script
 }
 
 afterEach(() => {
@@ -125,7 +133,7 @@ it.each([
     expect(app.loadLocalStorage('abele-sync-connection')).toEqual(savedLegacy)
     expect(app.loadLocalStorage('abele-script-provenance')).toEqual(savedDescriptor)
     expect(await app.vault.adapter.readBinary('.abele-script-managed')).toEqual(savedMarker)
-    expect(app.vault.getAbstractFileByPath('ScriptApprovalProbe')).toBeNull()
+    expect(app.vault.getAbstractFileByPath(PROBE_FOLDER)).toBeNull()
     const restored = await scriptTrustFor(app as unknown as App, factory)
     expect(await restored!.store.getMeta('sample-retained-evidence')).toBe('keep')
     restored!.store.close()
