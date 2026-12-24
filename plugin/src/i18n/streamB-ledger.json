@@ -5616,5 +5616,20 @@
   },
   "streamB.retryLimited": {
     "englishHash": "2d441f5daf2f81c2b1a78f89db62db4fb7d06a690aa5ec41b21c3d3f135cb23d"
+  },
+  "streamB.microphoneNeedsPermission.e528d9": {
+    "englishHash": "da721bd0ed4aa42bb1572c1fa52e414e23b66396c40da8b1dfc30d31a9a466cf"
+  },
+  "streamB.noMicrophoneWasFound.cf7572": {
+    "englishHash": "d6945309be65e13ba475a32791bf8403492edd0ff9a86692b3c2216a8b94c79d"
+  },
+  "streamB.microphoneCouldNotStart.2d9a22": {
+    "englishHash": "339ae130ea9609a0454ab1371f56a3a290b95a68fc6299c90efada883aec9451"
+  },
+  "streamB.recordingEndedItself.0aba77": {
+    "englishHash": "d1d833b7683406f2e699fdb1c65d4502d0a39fadaa20ab0543bdc1cb6788c346"
+  },
+  "streamB.nothingWasRecorded.92fdf9": {
+    "englishHash": "940260122e830be568c6febbc89e3275c57fcf604ffd919384e565e5bc1dd8cd"
   }
 }

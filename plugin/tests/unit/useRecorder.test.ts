@@ -296,3 +296,118 @@ describe('starting over', () => {
     expect(tracks[0].stop).toHaveBeenCalled()
   })
 })
+
+describe('a recording that ends without Finish', () => {
+  /** What a browser does when the microphone is taken away: inactive at once, the audio after. */
+  function cutOff(recorder: FakeRecorder, audio = 'audio') {
+    recorder.state = 'inactive'
+    return () => {
+      recorder.ondataavailable?.({ data: new Blob([audio]) })
+      recorder.onstop?.()
+    }
+  }
+  async function recording() {
+    const made: FakeRecorder[] = []
+    const fake = fakeWindow()
+    fake.win.MediaRecorder = class extends FakeRecorder {
+      constructor(stream: unknown, options?: { mimeType?: string }) {
+        super(stream, options)
+        made.push(this)
+      }
+    } as never
+    const recorder = useRecorder(fake.win)
+    await recorder.start()
+    return { ...fake, recorder, native: made[0] }
+  }
+
+  it('keeps what was recorded, says it was cut off and lets go of the microphone', async () => {
+    const { recorder, native, tracks } = await recording()
+    cutOff(native)()
+    expect(recorder.state.value).toBe('recorded')
+    expect(recorder.recording.value?.size).toBeGreaterThan(0)
+    expect(recorder.error.value).toMatch(/kept/)
+    expect(tracks[0].stop).toHaveBeenCalled()
+    expect(await recorder.stop()).toBe(recorder.recording.value)
+  })
+
+  it.each(['recording', 'paused'])(
+    'finishes when Finish is pressed as it ends, %s',
+    async (was) => {
+      const { recorder, native } = await recording()
+      if (was === 'paused') recorder.pause()
+      const deliver = cutOff(native)
+      const finishing = recorder.stop()
+      deliver()
+      expect((await finishing)?.size).toBeGreaterThan(0)
+      expect(recorder.state.value).toBe('recorded')
+    }
+  )
+
+  it('does not fail when paused as it ends', async () => {
+    const { recorder, native } = await recording()
+    native.pause = () => {
+      throw new Error('InvalidStateError')
+    }
+    const deliver = cutOff(native)
+    expect(() => recorder.pause()).not.toThrow()
+    deliver()
+    expect(recorder.state.value).toBe('recorded')
+  })
+
+  it('ends the recording when the track is gone and the recorder went on', async () => {
+    let gone = () => {}
+    const track = {
+      stop: vi.fn(),
+      addEventListener: (name: string, run: () => void) => {
+        if (name === 'ended') gone = run
+      },
+    }
+    const { win } = fakeWindow({
+      getUserMedia: () => Promise.resolve({ getTracks: () => [track] }),
+    })
+    const recorder = useRecorder(win)
+    await recorder.start()
+    gone()
+    expect(recorder.state.value).toBe('recorded')
+  })
+
+  it('says nothing was recorded rather than offering an empty recording', async () => {
+    const { recorder, native } = await recording()
+    cutOff(native, '')()
+    expect(recorder.state.value).toBe('idle')
+    expect(recorder.recording.value).toBeNull()
+    expect(recorder.error.value).toMatch(/nothing/i)
+  })
+})
+
+describe('what is said when the microphone does not start', () => {
+  const refusedBy = async (error: Error) => {
+    const { win } = fakeWindow({ getUserMedia: () => Promise.reject(error) })
+    const recorder = useRecorder(win)
+    await recorder.start()
+    expect(recorder.state.value).toBe('idle')
+    return recorder.error.value
+  }
+
+  it('blames permission only when permission was refused', async () => {
+    expect(await refusedBy(new DOMException('no', 'NotAllowedError'))).toMatch(/permission/)
+    expect(await refusedBy(new DOMException('none', 'NotFoundError'))).not.toMatch(/permission/)
+    const busy = await refusedBy(new DOMException('Session is not compatible', 'InvalidStateError'))
+    expect(busy).not.toMatch(/permission/)
+    expect(busy).toContain('Session is not compatible')
+  })
+
+  it('lets go of the microphone when the recorder itself cannot start', async () => {
+    const { win, tracks } = fakeWindow()
+    win.MediaRecorder = class {
+      constructor() {
+        throw new Error('unsupported')
+      }
+    } as never
+    const recorder = useRecorder(win)
+    await recorder.start()
+    expect(recorder.state.value).toBe('idle')
+    expect(recorder.error.value).toContain('unsupported')
+    expect(tracks[0].stop).toHaveBeenCalled()
+  })
+})

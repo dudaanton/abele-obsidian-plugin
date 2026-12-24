@@ -10,6 +10,7 @@
  * in a popout, whose `AudioContext`, timers and `navigator` are not the main window's.
  */
 import { ref, type Ref } from 'vue'
+import { t } from '@/i18n'
 
 /**
  * `requesting` is not a formality: the first recording on a machine puts the permission
@@ -23,6 +24,16 @@ const LEVEL_MS = 50
 
 /** What the recorder is asked for, in the order the engines here actually support them. */
 const MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+
+/** Why there is no recording. Permission is blamed only when it was permission. */
+function refusal(error: unknown): string {
+  const name = (error as Error | null)?.name
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return t('streamB.microphoneNeedsPermission.e528d9')
+  if (name === 'NotFoundError') return t('streamB.noMicrophoneWasFound.cf7572')
+  const reason = error instanceof Error ? error.message || error.name : String(error)
+  return t('streamB.microphoneCouldNotStart.2d9a22', { reason })
+}
 
 export interface Recorder {
   state: Ref<RecorderState>
@@ -56,6 +67,9 @@ export function useRecorder(win: Window & typeof window): Recorder {
   let startedAt = 0
   let accumulated = 0
   let generation = 0
+  /** What was recorded, once the recording under way has ended, whoever ended it. */
+  let ended: Promise<Blob | null> = Promise.resolve(null)
+  let stopAsked = false
 
   const supportedType = (): string | undefined =>
     MIME_TYPES.find((type) => win.MediaRecorder?.isTypeSupported?.(type))
@@ -98,10 +112,31 @@ export function useRecorder(win: Window & typeof window): Recorder {
     context = null
   }
 
+  /**
+   * Every recording ends here: finished by hand, cut off by a call or a headset going away, or
+   * failed. The browser says so with one `stop`, after it has handed over all of the audio.
+   */
+  const settle = (type: string): Blob | null => {
+    if (state.value === 'recording') accumulated += win.performance.now() - startedAt
+    elapsed.value = accumulated
+    const blob = new Blob(chunks, { type: type || 'audio/webm' })
+    if (blob.size) {
+      recording.value = blob
+      state.value = 'recorded'
+      if (!stopAsked) error.value = t('streamB.recordingEndedItself.0aba77')
+    } else {
+      error.value = t('streamB.nothingWasRecorded.92fdf9')
+      state.value = 'idle'
+    }
+    release()
+    return recording.value
+  }
+
   const start = async (): Promise<void> => {
     release()
     const request = generation
     error.value = ''
+    stopAsked = false
     state.value = 'requesting'
     try {
       const granted = await win.navigator.mediaDevices.getUserMedia({ audio: true })
@@ -110,25 +145,40 @@ export function useRecorder(win: Window & typeof window): Recorder {
         return
       }
       stream = granted
-    } catch {
+      record(granted, request)
+    } catch (cause) {
       if (request !== generation) return
-      error.value = 'No microphone. Obsidian needs permission to use it.'
+      console.warn('[Abele] the microphone could not be started', cause)
+      release()
+      error.value = refusal(cause)
       state.value = 'idle'
-      return
     }
+  }
 
+  const record = (source: MediaStream, request: number) => {
     context = new win.AudioContext()
     analyser = context.createAnalyser()
     analyser.fftSize = 1024
-    context.createMediaStreamSource(stream).connect(analyser)
+    context.createMediaStreamSource(source).connect(analyser)
 
     const mimeType = supportedType()
-    recorder = new win.MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-    chunks = []
-    recorder.ondataavailable = (event: BlobEvent) => {
-      if (event.data.size) chunks.push(event.data)
+    const current = new win.MediaRecorder(source, mimeType ? { mimeType } : undefined)
+    recorder = current
+    const collected: Blob[] = []
+    chunks = collected
+    current.ondataavailable = (event: BlobEvent) => {
+      if (event.data.size) collected.push(event.data)
     }
-    recorder.start()
+    ended = new Promise((resolve) => {
+      current.onstop = () => resolve(request === generation ? settle(current.mimeType) : null)
+    })
+    // The browser stops the recorder itself after either of these; one that does not is told to.
+    const cutOff = () => {
+      if (request === generation && current.state !== 'inactive') current.stop()
+    }
+    current.onerror = cutOff
+    source.getTracks().forEach((track) => track.addEventListener?.('ended', cutOff))
+    current.start()
 
     levels.value = []
     elapsed.value = 0
@@ -139,7 +189,8 @@ export function useRecorder(win: Window & typeof window): Recorder {
   }
 
   const pause = () => {
-    if (state.value !== 'recording') return
+    // Cut off a moment ago: the end of the recording is already on its way.
+    if (state.value !== 'recording' || recorder?.state === 'inactive') return
 
     recorder?.pause()
     stopTicking()
@@ -149,7 +200,7 @@ export function useRecorder(win: Window & typeof window): Recorder {
   }
 
   const resume = () => {
-    if (state.value !== 'paused') return
+    if (state.value !== 'paused' || recorder?.state === 'inactive') return
 
     recorder?.resume()
     startedAt = win.performance.now()
@@ -159,24 +210,9 @@ export function useRecorder(win: Window & typeof window): Recorder {
 
   const stop = async (): Promise<Blob | null> => {
     if (state.value !== 'recording' && state.value !== 'paused') return recording.value
-    if (state.value === 'recording') accumulated += win.performance.now() - startedAt
-    elapsed.value = accumulated
-
-    const current = recorder
-    const request = generation
-    const finished = new Promise<void>((resolve) => {
-      if (!current) return resolve()
-      current.onstop = () => resolve()
-    })
-    current?.stop()
-    await finished
-    if (request !== generation) return null
-
-    recording.value = new Blob(chunks, { type: current?.mimeType || 'audio/webm' })
-    state.value = 'recorded'
-    release()
-
-    return recording.value
+    stopAsked = true
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    return ended
   }
 
   const reset = () => {

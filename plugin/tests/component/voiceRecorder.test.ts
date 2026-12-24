@@ -191,6 +191,12 @@ describe('once there is a recording', () => {
     recorder.recording.value = new Blob(['audio'])
   })
 
+  it('says why the recording ended when nobody pressed Finish', () => {
+    recorder.error.value = 'The microphone was cut off.'
+
+    expect(open().find('[role="alert"]').text()).toBe('The microphone was cut off.')
+  })
+
   it('offers to listen to it, and every way of taking the words away', () => {
     const wrapper = open({ canSend: true })
 

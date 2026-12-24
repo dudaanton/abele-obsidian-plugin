@@ -361,6 +361,12 @@ export const streamB = {
   'streamB.message.fc7150': 'Сообщение…',
   'streamB.attachAFile.21298c': 'Прикрепить файл',
   'streamB.closeVoiceInput.e88eea': 'Закрыть голосовой ввод',
+  'streamB.microphoneNeedsPermission.e528d9':
+    'Нет микрофона. Obsidian нужно разрешение на его использование.',
+  'streamB.noMicrophoneWasFound.cf7572': 'Микрофон не найден.',
+  'streamB.microphoneCouldNotStart.2d9a22': 'Не удалось включить микрофон: {reason}',
+  'streamB.recordingEndedItself.0aba77': 'Микрофон отключился. Всё записанное до этого сохранено.',
+  'streamB.nothingWasRecorded.92fdf9': 'Ничего не записалось.',
   'streamB.dictateAMessage.1393f9': 'Продиктовать сообщение',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Отправить, когда агент до этого дойдёт',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Копирование файлов в хранилище',

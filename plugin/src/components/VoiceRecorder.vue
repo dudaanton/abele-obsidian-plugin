@@ -90,7 +90,7 @@
       </div>
     </template>
 
-    <span v-if="failure" class="abele-voice__error" role="alert">{{ failure }}</span>
+    <span v-if="shownFailure" class="abele-voice__error" role="alert">{{ shownFailure }}</span>
     <div v-if="waiting && !busy" class="abele-voice__row">
       <Button
         class="abele-voice__allow"
@@ -171,6 +171,11 @@ const progress = ref<number | undefined>(undefined)
 
 let audio: HTMLAudioElement | null = null
 let playbackUrl: string | null = null
+
+/** With a recording in hand, also why it ended when nobody pressed Finish. */
+const shownFailure = computed(
+  () => failure.value || (recorder.state.value === 'recorded' ? recorder.error.value : '')
+)
 
 const listening = computed(
   () => recorder.state.value === 'recording' || recorder.state.value === 'paused'

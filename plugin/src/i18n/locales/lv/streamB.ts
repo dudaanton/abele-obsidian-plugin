@@ -360,6 +360,12 @@ export const streamB = {
   'streamB.message.fc7150': 'Ziņojums…',
   'streamB.attachAFile.21298c': 'Pievienojiet failu',
   'streamB.closeVoiceInput.e88eea': 'Aizvērt balss ievadi',
+  'streamB.microphoneNeedsPermission.e528d9':
+    'Nav mikrofona. Obsidian vajadzīga atļauja to izmantot.',
+  'streamB.noMicrophoneWasFound.cf7572': 'Mikrofons nav atrasts.',
+  'streamB.microphoneCouldNotStart.2d9a22': 'Mikrofonu neizdevās ieslēgt: {reason}',
+  'streamB.recordingEndedItself.0aba77': 'Mikrofons atslēdzās. Līdz tam ierakstītais ir saglabāts.',
+  'streamB.nothingWasRecorded.92fdf9': 'Nekas netika ierakstīts.',
   'streamB.dictateAMessage.1393f9': 'Diktējiet ziņojumu',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Sūtīt, kad aģents tur nokļūst',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Failu kopēšana glabātavā',
