@@ -68,8 +68,7 @@ export interface WordRange {
 
 export type WordSaveState =
   | { state: 'idle' | 'saving' | 'saved' }
-  /** `changed`: the file is not the one shown, and takes nothing more until it is read again. */
-  | { state: 'failed'; reason: string; changed?: boolean }
+  | { state: 'failed'; reason: string }
 
 export type WordPageEdit = WordEdit
 

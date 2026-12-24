@@ -69,8 +69,6 @@ export class DocxView extends FileView {
   private controls: KitMount | null = null
   /** Closes the window open over the page, if one is. */
   private closeDialog: (() => void) | null = null
-  /** The file is no longer the version shown: it refuses every edit until it is read again. */
-  private outdated = false
   private pending: Promise<void> = Promise.resolve()
   private abort = new AbortController()
   /** What each edit saved since the document was read did to the paragraphs' numbers. */
@@ -78,6 +76,8 @@ export class DocxView extends FileView {
   private state = shallowReactive<{
     model: WordPageModel
     save: WordSaveState
+    /** The file is no longer the version shown: it refuses every edit until it is read again. */
+    outdated?: boolean
     /** Where the last saved edit moved the paragraphs of the page before it. */
     moved?: (paragraph: number) => number | null
   }>({
@@ -163,7 +163,7 @@ export class DocxView extends FileView {
     this.externalChange = false
     this.pending = Promise.resolve()
     this.moves = []
-    this.outdated = false
+    this.state.outdated = false
     this.lost = ''
     this.contentEl.empty()
     this.contentEl.addClass('abele-word')
@@ -276,7 +276,7 @@ export class DocxView extends FileView {
         if (token !== this.token || this.file !== file) throw new Error(t('screens.tabs.docGone'))
         await this.write(file, doc.original, updated, signal)
         if (token !== this.token) return
-        this.outdated = false
+        this.state.outdated = false
         const moved = movedByEdit(doc.paragraphs, next.paragraphs, edit)
         this.moves.push(moved)
         this.document = next
@@ -292,7 +292,7 @@ export class DocxView extends FileView {
     this.pending = run.catch((error) => {
       if (token !== this.token) return
       const reason = (error as Error).message
-      this.state.save = { state: 'failed', reason, changed: this.outdated }
+      this.state.save = { state: 'failed', reason }
       if (this.closing && !kept) this.lost = reason
     })
     return run
@@ -309,7 +309,7 @@ export class DocxView extends FileView {
       const now = await readOfficeBytes(this.app, file).catch((): null => null)
       // It got there, and only could not be read back at once.
       if (now && sameBytes(now, updated)) return
-      if (this.file === file) this.outdated = !now || !sameBytes(now, before)
+      if (this.file === file) this.state.outdated = !now || !sameBytes(now, before)
       throw error
     }
   }
@@ -326,7 +326,7 @@ export class DocxView extends FileView {
       await loadWordBytes(await readOfficeBytes(this.app, file))
     } catch (error) {
       if (token !== this.token) return
-      this.state.save = { state: 'failed', reason: (error as Error).message, changed: true }
+      this.state.save = { state: 'failed', reason: (error as Error).message }
       return
     }
     if (token !== this.token || this.closing || !this.page) return
@@ -496,6 +496,7 @@ export class DocxView extends FileView {
           },
           model: this.state.model,
           save: this.state.save,
+          outdated: this.state.outdated,
           moved: this.state.moved,
           onEdit: (edit: WordEdit) => {
             const kept = KEPT_BY_PAGE.includes(edit.operation)

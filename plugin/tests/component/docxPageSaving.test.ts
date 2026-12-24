@@ -569,6 +569,47 @@ it('reads a document changed outside again with the words typed here, and goes o
   expect(Notice.shown).toEqual([])
 })
 
+/** A press as it is made: it takes the focus unless the control keeps it, and lands on what is
+ *  still there when it ends. */
+async function pressAgain(view: DocxView, by: 'mouse' | 'tap' | 'keyboard') {
+  const button = again(view)!
+  const field = view.contentEl.querySelector('textarea')!
+  expect(document.activeElement).toBe(field)
+  if (by === 'tap') {
+    const point = { identifier: 1, clientX: 5, clientY: 5 }
+    const touch = (type: string, touches: unknown[]) =>
+      button.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches,
+          changedTouches: [point],
+        })
+      )
+    touch('touchstart', [point])
+    touch('touchend', [])
+    return
+  }
+  if (by === 'mouse') {
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    if (button.dispatchEvent(down)) button.focus()
+    expect(document.activeElement).toBe(field)
+  } else button.focus()
+  await nextTick()
+  if (button.isConnected) button.click()
+}
+
+it.each(['mouse', 'tap', 'keyboard'] as const)(
+  'reads the document again from the open field by %s',
+  async (by) => {
+    const { app, file, view, state } = await changedUnderfoot(
+      paragraph('First') + paragraph('Second') + paragraph('Third outside')
+    )
+    await pressAgain(view, by)
+    await vi.waitFor(() => expect(state.save.state).toBe('saved'))
+    expect(await texts(app, file)).toEqual(['First, typed here', 'Second', 'Third outside'])
+    await vi.waitFor(() => expect(again(view)).toBeUndefined())
+  }
+)
+
 it('shows typed words to be copied when their paragraph changed outside too', async () => {
   const { app, file, view } = await changedUnderfoot(
     paragraph('First, by others') + paragraph('Second') + paragraph('Third')

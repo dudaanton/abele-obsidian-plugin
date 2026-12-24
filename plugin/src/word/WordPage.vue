@@ -157,11 +157,14 @@
           :class="{ 'abele-word-page__fact_error': save.state === 'failed' }"
           >{{ saveText }}</span
         >
+        <!-- Leaving the open field saves it, and the state changes under the press: the button
+             stays as long as the file is another, and a mouse press leaves the field alone. -->
         <Button
-          v-if="save.state === 'failed' && save.changed"
+          v-if="outdated"
           quiet
           :text="t('word.read-again')"
           :tooltip="t('word.read-again-hint')"
+          @mousedown.prevent
           @click="emit('readAgain')"
         />
       </template>
@@ -218,6 +221,8 @@ const props = withDefaults(
   defineProps<{
     model: WordPageModel
     save?: WordSaveState
+    /** The file is not the one shown, and takes nothing more until it is read again. */
+    outdated?: boolean
     /** Where the edit this model comes from moved the paragraphs; told from the text without it. */
     moved?: (paragraph: number) => number | null
   }>(),
