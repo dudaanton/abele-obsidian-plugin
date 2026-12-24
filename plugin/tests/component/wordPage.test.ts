@@ -234,3 +234,19 @@ describe('typing while another edit is being saved', () => {
     page.unmount()
   })
 })
+
+it('leaves the caret where it was put when the paragraph before it fails to save', async () => {
+  const page = mount(WordPage, { props: { model: pageOf('One', 'Two') }, attachTo: document.body })
+  await page.find('[data-paragraph="1"] .abele-word-line__text').trigger('click')
+  await page.find('textarea').setValue('One, changed')
+  await page.find('[data-paragraph="2"] .abele-word-line__text').trigger('click')
+  await nextTick()
+  expect(document.activeElement).toBe(page.find('[data-paragraph="2"] textarea').element)
+  await page.setProps({ save: { state: 'failed', reason: 'Sample failure' } })
+  expect(page.find('[data-paragraph="2"] textarea').exists()).toBe(true)
+  expect(page.text()).toContain('Not saved: Sample failure')
+  // The refused words are still in their own paragraph.
+  await page.find('[data-paragraph="1"] .abele-word-line__text').trigger('click')
+  expect(page.find('textarea').element.value).toBe('One, changed')
+  page.unmount()
+})

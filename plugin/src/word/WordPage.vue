@@ -1,5 +1,9 @@
 <template>
-  <div class="abele-word-page" :class="{ 'abele-word-page_read-only': !!model.readOnly }">
+  <div
+    ref="root"
+    class="abele-word-page"
+    :class="{ 'abele-word-page_read-only': !!model.readOnly }"
+  >
     <!-- The ribbon, one row as in Google Docs: the paragraph's style, the marks, lists, a link,
          a picture, a paragraph more or less. It acts on the paragraph being written in. -->
     <div
@@ -283,7 +287,11 @@ watch(paragraphs, (now, before) => {
 watch(
   () => props.save.state,
   (state) => {
-    if (state === 'failed' && editing.value !== null && draft.value !== baseline.value) {
+    if (
+      state === 'failed' &&
+      editing.value !== null &&
+      (draft.value !== baseline.value || (caretIn() && !pendingDrafts.has(editing.value)))
+    ) {
       // Someone is typing: the field stays, and what it held before counts as unsaved again.
       if (pendingDrafts.has(editing.value)) baseline.value = paragraphText(current.value)
     } else if (state === 'failed' && pendingDrafts.size) {
@@ -302,6 +310,12 @@ watch(
     }
   }
 )
+const root = ref<HTMLElement>()
+/** The caret stands in the open field: the next letter goes there. */
+const caretIn = () => {
+  const active = root.value?.ownerDocument.activeElement
+  return active?.tagName === 'TEXTAREA' && root.value.contains(active)
+}
 const selection = ref<{ from: number; to: number }>({ from: 0, to: 0 })
 /** The picture was chosen on the page, not the words of its paragraph. */
 const pictureChosen = ref(false)
