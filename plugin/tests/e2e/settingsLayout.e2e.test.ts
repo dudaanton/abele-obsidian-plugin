@@ -31,7 +31,13 @@ import { modalDismiss } from './helpers/modalDismiss'
  * Requires Obsidian running with the plugin installed — see docs/Testing.md.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { isObsidianRunning, evalJson, evalLong, activeVaultName } from './helpers/obsidianCli'
+import {
+  isObsidianRunning,
+  evalJson,
+  evalLong,
+  evalRaw,
+  activeVaultName,
+} from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { horizontalOverflow } from './helpers/horizontalOverflow'
 import { WAIT_PRELUDE } from './helpers/wait'
@@ -148,6 +154,10 @@ const probeFor = (phone: boolean, width: number) =>
   }
 
   const report = {}
+  // Everything the look below adds to the settings and saves, for a run that stops half way.
+  const settings = window.__abeleTest?.AbeleConfig.getInstance()
+  const settingsBefore = settings && JSON.parse(JSON.stringify(settings.exportSettings()))
+  let finished = false
   try {
     const topTabs = () => qa('.abele-settings__nav .abele-tabs__tab')
     for (const tab of topTabs()) {
@@ -253,10 +263,15 @@ const probeFor = (phone: boolean, width: number) =>
       await choose(section, '.abele-agent-editor')
       report['agent editor → ' + label] = measure('.abele-agent-editor')
     }
+    finished = true
   } finally {
     // Whatever happened above, the settings document is handed back as it was found.
     d.body.classList.remove(...phoneClasses)
     app.setting.close()
+    if (!finished && settings) {
+      settings.applySettings(settingsBefore)
+      await settings.saveSettings()
+    }
   }
 
   return report
@@ -294,7 +309,16 @@ describe.skipIf(!available)('the settings pane', () => {
   beforeAll(async () => {
     for (const pass of PASSES) {
       try {
-        evalJson<number>(resize(pass.width), 60_000)
+        // The settings window has its title, by which it is found, only once it has loaded.
+        for (const deadline = Date.now() + 15_000; ; ) {
+          const width = evalJson<number>(resize(pass.width), 60_000)
+          if (width === pass.width) break
+          if (Date.now() > deadline)
+            throw new Error(
+              `the settings window is ${width || 'not there'}, not ${pass.width}px wide`
+            )
+          await new Promise((resolve) => setTimeout(resolve, 200))
+        }
         reports.set(pass.label, await runProbe(pass.phone, pass.width))
       } catch (cause) {
         const error = new Error('Settings layout setup at ' + pass.label + ': ' + String(cause), {
@@ -311,7 +335,13 @@ describe.skipIf(!available)('the settings pane', () => {
   }, 400_000)
 
   afterAll(() => {
-    if (available) evalJson<number>(resize(900), 60_000)
+    if (!available) return
+    try {
+      evalJson<number>(resize(900), 60_000)
+    } finally {
+      // Resizing opens them: left open, they would stand over whatever runs next.
+      evalRaw(`(() => { app.setting.close(); return 'closed' })()`)
+    }
   })
 
   for (const pass of PASSES) {

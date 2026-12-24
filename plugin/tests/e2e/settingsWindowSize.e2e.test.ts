@@ -16,7 +16,7 @@
  *
  * Requires Obsidian running with the plugin installed — see docs/Testing.md.
  */
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import { isObsidianRunning, evalLong } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -82,11 +82,17 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
   }
   const closeSettings = async () => {
     app.setting.close()
-    await until(() => !settingsWindow() && !app.setting.modalEl.isConnected, 5000)
+    if (!(await until(() => !settingsWindow() && !document.contains(app.setting.modalEl), 5000)))
+      throw new Error('The settings did not close')
   }
   const place = async (rect) => {
     main.setBounds(rect)
-    await until(() => window.innerWidth === rect.width && window.innerHeight === rect.height, 5000)
+    // The page follows its window later. A screen too small for the size asked for gives less,
+    // and the page has to have reached that.
+    await waitFor(() => {
+      const [width, height] = main.getContentSize(), zoom = main.webContents.getZoomFactor()
+      return { page: [window.innerWidth * zoom, window.innerHeight * zoom], window: [width, height] }
+    }, (seen) => seen.page.every((side, i) => Math.abs(side - seen.window[i]) <= 2), 'the page as large as its window at ' + rect.width + 'x' + rect.height, 5000)
     await frames()
   }
 
@@ -143,9 +149,10 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
     }
     }
   } finally {
-    await closeSettings()
-    app.vault.setConfig('settingsPopoutWindow', was)
-    main.setBounds(bounds)
+    try { await closeSettings() } finally {
+      app.vault.setConfig('settingsPopoutWindow', was)
+      main.setBounds(bounds)
+    }
   }
   return JSON.stringify(report)
 })()`
@@ -154,10 +161,21 @@ const available = isObsidianRunning()
 
 describe.skipIf(!available)("Obsidian's settings on a desktop", () => {
   let report: Report
+  let setupError: unknown
 
+  // Thrown out of the hook, the error would leave nothing but skipped cases: it is kept for them.
   beforeAll(async () => {
-    report = JSON.parse(await evalLong(probe('inApp'), 120_000)) as Report
+    try {
+      report = JSON.parse(await evalLong(probe('inApp'), 120_000)) as Report
+    } catch (error) {
+      console.error(error)
+      setupError = error
+    }
   }, 150_000)
+
+  beforeEach(() => {
+    if (setupError) throw setupError
+  })
 
   const popout = async () => {
     if (Object.keys(report.popout).length) return
