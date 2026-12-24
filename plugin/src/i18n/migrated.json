@@ -402,6 +402,7 @@
     "ai/service/chatModels.ts",
     "ai/service/chatPrompt.ts",
     "ai/service/ChatFileLoads.ts",
+    "ai/service/cloneIntoTab.ts",
     "ai/ChatSession.ts",
     "ai/session/ChatApprovals.ts",
     "ai/session/ChatAttentionState.ts",

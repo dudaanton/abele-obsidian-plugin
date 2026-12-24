@@ -8,13 +8,10 @@ import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { TabIntentQueue, type TabIntent } from './TabIntentQueue'
 import { ref, computed, shallowRef, toRaw, watch } from 'vue'
-import { nanoid } from 'nanoid'
-import { copyChatData } from './chatClone'
-import { serializeChat } from './ChatLog'
-import { type ChatMessage } from './types'
 import { App, Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatFileLoads } from './service/ChatFileLoads'
+import { cloneIntoTab } from './service/cloneIntoTab'
 import { systemPrompt, turnContext } from './service/chatPrompt'
 import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
 import type { ModelConfig } from './client'
@@ -452,88 +449,7 @@ export class ChatService {
       return
     }
     if (!source.canCloneFromMessage(messageId)) return
-    // Reserve before archive reads or writes, so pending input belongs to the new tab.
-    const cloneId = this.createTab()
-    const clone = this.sessions.get(cloneId)!
-    clone.preparingClone.value = true
-    const version = clone.conversationVersion.value
-    const isCurrent = () =>
-      this.sessions.get(cloneId) === clone && clone.conversationVersion.value === version
-    const storage = ChatStorage.getInstance()
-    const runs = RunStorage.getInstance()
-    const copies: RunFile[] = []
-    const stillOpen = () => {
-      if (this.sessions.get(cloneId) !== clone)
-        throw new UiError(uiMessage('streamBError.fa96a837ce'))
-      if (!isCurrent() || !clone.preparingClone.value)
-        throw new UiError(uiMessage('streamBError.93215f7df9'))
-    }
-    let file: TFile | null = null
-    try {
-      if (source.historyIsPaged) await source.ensureCompleteHistory()
-      stillOpen()
-      const snapshot = source.cloneSnapshot(messageId)
-      if (!snapshot) throw new UiError(uiMessage('streamBError.93215f7df9'))
-      const copyRuns = async (messages: ChatMessage[], parentChat: string) => {
-        for (const message of messages) {
-          const reference = message.subAgentRun
-          if (!reference) continue
-          const original = await runs.load(reference.runId, { readOnly: true })
-          if (!original) throw new UiError(uiMessage('streamBError.2f113794db'))
-          const run = copyChatData(original)
-          run.runId = nanoid()
-          run.parentChat = parentChat
-          run.parentToolCallId = message.toolCallId ?? message.id
-          copies.push(run)
-          for (const branch of run.branches)
-            await copyRuns(branch.messages, runs.runPath(run.runId))
-          message.subAgentRun = {
-            ...reference,
-            runId: run.runId,
-            path: runs.runPath(run.runId),
-            status: run.status,
-          }
-        }
-      }
-      await copyRuns(snapshot.messages, '')
-      stillOpen()
-      for (const run of copies)
-        if (!(await runs.save(run))) throw new UiError(uiMessage('streamBError.8f777786c2'))
-      file = await storage.saveChat(snapshot, {
-        kind: 'rewrite',
-        content: serializeChat(snapshot),
-        records: 1 + snapshot.messages.length + (snapshot.internalMessages?.length ?? 0),
-      })
-      if (!file) throw new UiError(uiMessage('streamBError.f327a9464f'))
-      stillOpen()
-      for (const run of copies.filter((run) => !run.parentChat)) {
-        run.parentChat = file.path
-        if (!(await runs.save(run))) throw new UiError(uiMessage('streamBError.8f777786c2'))
-      }
-      stillOpen()
-      await clone.initializeClone(file, isCurrent)
-      stillOpen()
-      clone.preparingClone.value = false
-      clone.mirrorNoteLinks()
-      this.saveTabs()
-    } catch (error) {
-      // Only independent copies: deleting a failed clone cannot delete source transcripts.
-      if (file) await storage.deleteChat(file.path)
-      await runs.deleteRuns(copies.map((run) => run.runId))
-      // A tab reused by a later load belongs to that conversation now. Clean up only
-      // this operation's files; never destroy or select over the replacement session.
-      if (isCurrent()) {
-        clone.preparingClone.value = false
-        clone.destroy()
-        this.dropTab(cloneId)
-        if (this.sessions.has(tabId)) this.switchTab(tabId)
-      }
-      new Notice(
-        t('streamB.couldNotCreateANewChat.f2a0db', {
-          v0: String(error instanceof Error ? error.message : String(error)),
-        })
-      )
-    }
+    await cloneIntoTab(this, source, messageId)
   }
 
   /** Puts the cursor in the composer of the chat in front, once it is on screen. */
