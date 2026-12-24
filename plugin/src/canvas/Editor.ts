@@ -239,7 +239,7 @@ export class CanvasEditor {
         }))
         document.finishDraft()
       } catch (error) {
-        if (document.session.draft?.active) document.cancelDraft()
+        if (document.session.draftActive) document.cancelDraft()
         throw error
       }
       this.writes.changed(document)
@@ -499,9 +499,9 @@ export class CanvasEditor {
   private get composing(): boolean {
     return this.words.composing
   }
-  private node() {
+  private node(graph?: CanvasGraph) {
     return this.selected.size === 1
-      ? this.ports.document()?.session.graph.nodes.find((node) => this.selected.has(node.id))
+      ? (graph ?? this.graph()).nodes.find((node) => this.selected.has(node.id))
       : undefined
   }
   /**
@@ -520,7 +520,7 @@ export class CanvasEditor {
       !document.recovery &&
       !session.conflict &&
       !session.publicationOutcome &&
-      !session.draft?.active &&
+      !session.draftActive &&
       // Someone else's write (an agent's) is landing; local edits would not build on it.
       !session.foreignPublication &&
       (!session.dirty || document.draftPath === document.file.path)
@@ -549,7 +549,7 @@ export class CanvasEditor {
       !!g &&
       this.ports.document() === g.document &&
       g.path === g.document.file.path &&
-      !!g.document.session.draft?.active &&
+      g.document.session.draftActive &&
       !g.document.session.conflict &&
       !g.document.state.conflict &&
       !g.document.state.native &&
@@ -559,7 +559,7 @@ export class CanvasEditor {
   private cancelGeometry(): void {
     const g = this.geometry
     this.geometry = null
-    if (g?.document.session.draft?.active) g.document.cancelDraft()
+    if (g?.document.session.draftActive) g.document.cancelDraft()
   }
   private async completeGeometry(ops: CanvasOperation[]): Promise<void> {
     const g = this.geometry
@@ -595,7 +595,7 @@ export class CanvasEditor {
       }
       g.document.finishDraft()
     } catch (error) {
-      if (g.document.session.draft?.active) g.document.cancelDraft()
+      if (g.document.session.draftActive) g.document.cancelDraft()
       throw error
     }
     this.writes.changed(g.document)
@@ -622,7 +622,7 @@ export class CanvasEditor {
       this.update(document, ops)
       document.finishDraft()
     } catch (error) {
-      if (document.session.draft?.active) document.cancelDraft()
+      if (document.session.draftActive) document.cancelDraft()
       throw error
     }
     this.writes.changed(document)
@@ -737,12 +737,12 @@ export class CanvasEditor {
     if (!this.changes(document, ops)) return
     this.commit(document, ops)
   }
-  private connection() {
+  private connection(graph?: CanvasGraph) {
     if (this.selected.size !== 1) return undefined
-    const graph = this.ports.document()?.session.graph
+    graph ??= this.graph()
     return (
-      graph?.edges.find((e) => this.selected.has(e.id)) ??
-      linesOf(graph ?? { nodes: [], edges: [] }).find((l) => this.selected.has(l.id))
+      graph.edges.find((e) => this.selected.has(e.id)) ??
+      linesOf(graph).find((l) => this.selected.has(l.id))
     )
   }
   private async applyConnection(): Promise<void> {
@@ -831,7 +831,7 @@ export class CanvasEditor {
       this.selected = new Set(ungroup ? [] : [id])
       document.finishDraft()
     } catch (error) {
-      if (document.session.draft?.active) document.cancelDraft()
+      if (document.session.draftActive) document.cancelDraft()
       throw error
     }
     if (!ungroup) this.naming = id
@@ -1041,16 +1041,17 @@ export class CanvasEditor {
     this.inputAdapter?.validate()
     // What is in hand, for what the cards let through: with a pen nothing in a card answers.
     this.viewer.el.dataset.canvasTool = this.tool
+    // Every read of the session's graph copies the whole canvas, and this runs on every typed
+    // key: one copy serves all of it.
     const document = this.ports.document(),
-      session = document?.session,
-      node = this.node()
-    const graph = session?.graph,
+      graph = this.graph(),
+      node = this.node(graph),
       ids = new Set(
         [
-          ...(graph?.nodes ?? []),
-          ...(graph?.edges ?? []),
-          ...linesOf(graph ?? { nodes: [], edges: [] }),
-          ...inkEntries(graph ?? { nodes: [], edges: [] }).map((e) => e.stroke),
+          ...graph.nodes,
+          ...graph.edges,
+          ...linesOf(graph),
+          ...inkEntries(graph).map((e) => e.stroke),
           // A connection being pulled, or loose and waiting for its menu, stays picked in the accent.
           ...(this.drop || this.geometry ? linesOf(this.viewer.graph) : []),
         ].map((e) => e.id)
@@ -1063,9 +1064,10 @@ export class CanvasEditor {
     this.panel.render(
       {
         document,
+        graph,
         selected: this.selected,
         node,
-        connection: this.connection(),
+        connection: this.connection(graph),
         tool: this.tool,
         multiple: this.multiple,
         editing: !!this.editing,

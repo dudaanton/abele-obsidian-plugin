@@ -70,7 +70,7 @@ export class CanvasDocumentWrites {
     // A gesture still in progress is left out of the write and goes with the next one.
     return (
       session.dirty &&
-      (session.pendingSteps > 0 || !session.draft?.active) &&
+      (session.pendingSteps > 0 || !session.draftActive) &&
       !session.writing &&
       !session.conflict &&
       !session.publicationOutcome &&

@@ -138,7 +138,7 @@ export class CanvasCardText {
       (this.composing && !midWord) ||
       !document ||
       this.ports.document() !== document ||
-      !document.session.draft?.active
+      !document.session.draftActive
     )
       return null
     this.clearTimer()
@@ -176,7 +176,7 @@ export class CanvasCardText {
     this.ownedDraft = null
     this.midWord = false
     try {
-      if (document?.session.draft?.active) document.finishDraft()
+      if (document?.session.draftActive) document.finishDraft()
     } catch (error) {
       this.ports.fail(error)
     }

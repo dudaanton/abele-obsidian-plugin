@@ -6,7 +6,13 @@
 import { streamCUI } from '@/i18n/streamCLabels'
 import { t } from '@/i18n'
 import { allInkEntries } from './core/ink'
-import { SHAPES, type CanvasEdge, type CanvasNode, type Shape } from './core/model'
+import {
+  SHAPES,
+  type CanvasEdge,
+  type CanvasGraph,
+  type CanvasNode,
+  type Shape,
+} from './core/model'
 import type { CanvasLine } from './core/primitives'
 import { canvasVisibility } from './core/visibility'
 import { THICKNESSES } from '../ink/thickness'
@@ -56,6 +62,8 @@ export interface CanvasPanelActions {
 /** What the rows show of the editor. */
 export interface CanvasPanelView {
   document: CanvasEditorDocument | null
+  /** The document's graph, read once for the whole redraw. */
+  graph: CanvasGraph
   selected: ReadonlySet<string>
   /** The one card, or the one connection or line, that is picked. */
   node: CanvasNode | undefined
@@ -364,7 +372,7 @@ export class CanvasEditorPanel {
     const { document, selected, node, connection, tool, multiple, waiting, blocked, retained } =
         view,
       session = document?.session,
-      graph = session?.graph,
+      graph = view.graph,
       active = view.editing
     for (const label of [
       'Shapes and connections',
@@ -383,20 +391,18 @@ export class CanvasEditorPanel {
     // While card text is typed these are disabled anyway. Folding them gives a phone's keyboard
     // back the canvas, which is what a tap ends the typing on (there is no Save button).
     this.buttons.get('Canvas drawing tools').hidden = active
-    const ink = allInkEntries(graph ?? { nodes: [], edges: [] }).filter((e) =>
-        selected.has(e.stroke.id)
-      ),
+    const ink = allInkEntries(graph).filter((e) => selected.has(e.stroke.id)),
       groupable =
         selected.size > 0 &&
         [...selected].every(
-          (id) => graph?.nodes.some((n) => n.id === id) || ink.some((e) => e.stroke.id === id)
+          (id) => graph.nodes.some((n) => n.id === id) || ink.some((e) => e.stroke.id === id)
         )
     this.inkSelectionControls.hidden = tool !== 'lasso'
     const attachment = this.inkAttachment.value
     this.inkAttachment.replaceChildren()
     for (const [value, text] of [
       ['', 'Selected card or choose attachment'],
-      ...canvasVisibility(graph ?? { nodes: [], edges: [] }).visible.map((n) => [
+      ...canvasVisibility(graph).visible.map((n) => [
         n.id,
         n.type === 'group'
           ? n.label || 'Group'
@@ -513,7 +519,7 @@ export class CanvasEditorPanel {
     this.buttons.get('Group selected cards').disabled =
       blocked ||
       selected.size < 2 ||
-      [...selected].some((id) => !graph?.nodes.some((n) => n.id === id))
+      [...selected].some((id) => !graph.nodes.some((n) => n.id === id))
     this.buttons.get('Ungroup selected group').disabled = blocked || node?.type !== 'group'
     for (const direction of ['undo', 'redo'] as const)
       this.buttons.get(

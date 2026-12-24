@@ -220,6 +220,10 @@ export class CanvasSession {
   get draft(): CanvasDraft | null {
     return this.preview ? { ...this.preview, graph: cloneCanvas(this.preview.graph) } : null
   }
+  /** A gesture or typed text is still changing the draft; asked often, so it copies nothing. */
+  get draftActive(): boolean {
+    return !!this.preview?.active
+  }
   get graph(): CanvasGraph {
     return cloneCanvas(this.preview?.graph ?? this.baseline.graph)
   }
