@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DataAdapter } from 'obsidian'
 import { probeResourceRanges } from '@/sync/mobileResourceRanges'
@@ -86,8 +87,11 @@ it('returns bounded upload parts from one 200 MiB whole mobile read', async () =
   const f = mobileStreamFixture()
   const source = await new BoundedVaultIo(f.adapter).openUploadRead('sample.bin')
   try {
-    for (let offset = 0; offset < f.size; offset += 1024 * 1024)
-      expect((await source.read(offset, 1024 * 1024)).every((byte) => byte === 73)).toBe(true)
+    const expected = Buffer.alloc(1024 * 1024, 73)
+    for (let offset = 0; offset < f.size; offset += expected.length) {
+      const part = await source.read(offset, expected.length)
+      expect(expected.equals(part)).toBe(true)
+    }
     expect(f.readBinary).toHaveBeenCalledOnce()
     expect(f.counts).toMatchObject({
       largeFetches: 0,
