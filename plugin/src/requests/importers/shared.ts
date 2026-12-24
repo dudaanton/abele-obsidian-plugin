@@ -62,16 +62,21 @@ function withoutLogin(address: string) {
 /** Every secret written out in a request's address, query or body becomes a variable kept in memory,
  * `{{name}}`, and is named as left out: what a project's files hold never carries one. */
 export function scrubSecrets(imported: Imported): Imported {
-  const vars = [...imported.vars]
   const leftOut = [...imported.leftOut]
+  /** An address of the source, its login left out and said so. */
+  const address = (written: string) => {
+    const kept = withoutLogin(written)
+    if (kept !== written) leave(leftOut, 'the user and password of the address')
+    return kept
+  }
+  const vars = imported.vars.map((v) => (v.value ? { ...v, value: address(v.value) } : v))
   const secret = (name: string) => {
     if (!vars.some((v) => v.key === name)) vars.push({ key: name, secret: true })
     leave(leftOut, `the value of ${name}`)
     return `{{${name}}}`
   }
   const requests = imported.requests.map((r) => {
-    const doc = { ...r.doc, url: withoutLogin(r.doc.url) }
-    if (doc.url !== r.doc.url) leave(leftOut, 'the user and password of the address')
+    const doc = { ...r.doc, url: address(r.doc.url) }
     doc.params = doc.params.map((p) =>
       SECRET_FIELD.test(p.key) && literal(p.value) ? { ...p, value: secret(p.key) } : p
     )

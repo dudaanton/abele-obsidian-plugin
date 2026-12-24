@@ -838,3 +838,29 @@ it('reports requests as imported when their values cannot be added to the enviro
   expect(outcome.vars).toEqual([])
   expect(importWords(outcome, 'local')).toMatch(/Imported 1 request.*port.*disconnected/)
 })
+
+it('leaves out a login written in the value of an imported variable', () => {
+  const http = importRequests(
+    '@base = https://sample-user:sample-pass@example.test\nGET {{base}}/a'
+  )
+  expect(http.vars).toEqual([{ key: 'base', value: 'https://example.test' }])
+  expect(http.leftOut).toEqual(['the user and password of the address'])
+  const postman = importRequests(
+    JSON.stringify({
+      info: {
+        name: 'Samples',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+      },
+      variable: [
+        { key: 'base', value: 'https://sample-user:sample-pass@example.test' },
+        { key: 'named', value: 'https://{{user}}:{{password}}@example.test' },
+      ],
+      item: [{ name: 'Read', request: { method: 'GET', url: '{{base}}/a' } }],
+    })
+  )
+  expect(JSON.stringify(postman)).not.toContain('sample-pass')
+  expect(postman.vars).toContainEqual({
+    key: 'named',
+    value: 'https://{{user}}:{{password}}@example.test',
+  })
+})
