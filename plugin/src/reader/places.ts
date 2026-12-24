@@ -11,9 +11,9 @@
  * The file changing on disk — another device's places arriving — is heard, and a newer place
  * taken; the path set anew moves the places to the new file.
  */
-import { t } from '@/i18n'
 import { Notice, normalizePath, TFile, type Plugin } from 'obsidian'
 import { watch } from 'vue'
+import { t } from '@/i18n'
 import { settingsSlice } from '@/composables/settingsSlice'
 import { BookPlaces, type PlaceStorage } from './positions'
 import { PlaceFollow } from './placeFollow'
@@ -75,7 +75,14 @@ export function initBookPlaces(plugin: Plugin): BookPlaces {
     const next = pathNow()
     if (next === path) return
     const old = path
-    if (!(await store.moveTo(placeFiles(vault.adapter, dir, next)))) {
+    let moved: boolean
+    try {
+      moved = await store.moveTo(placeFiles(vault.adapter, dir, next))
+    } catch (e) {
+      new Notice(t('reader.places.not-moved', { old, next, reason: (e as Error).message }))
+      return
+    }
+    if (!moved) {
       new Notice(t('screens.book.placesStay', { old, next }))
       return
     }

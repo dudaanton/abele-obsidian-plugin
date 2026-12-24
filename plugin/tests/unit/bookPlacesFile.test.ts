@@ -140,6 +140,32 @@ describe('the file in the vault, as the plugin keeps it', () => {
     expect(Notice.shown.at(-1)).toMatch(/stay in abele-book-places\.json/)
   })
 
+  it('leaves the places where they were when the new file cannot be written, and says so', async () => {
+    const d = disk({ 'abele-book-places.json': { 'id:a': place('a-1', 1) } })
+    const places = initBookPlaces(pluginOn(d))
+    await places.get('id:a')
+    const write = d.adapter.write
+    d.adapter.write = async (p, data) => {
+      if (p.startsWith('Broken/')) throw new Error('Sample refusal')
+      return write(p, data)
+    }
+    await setPath('Broken/places.json')
+    expect(d.json('abele-book-places.json')['id:a'].cfi).toBe('a-1')
+    expect(Notice.shown).toEqual([
+      expect.stringMatching(
+        /stay in abele-book-places\.json.*Broken\/places\.json.*Sample refusal/
+      ),
+    ])
+    // Later places go on into the file they stayed in, and it is still the one heard.
+    await places.set('id:a', { cfi: 'a-2', fraction: 0.6, path: 'a.epub' })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(d.json('abele-book-places.json')['id:a'].cfi).toBe('a-2')
+    // Another file set after that takes them.
+    await setPath('Books/places.json')
+    expect(d.json('Books/places.json')['id:a'].cfi).toBe('a-2')
+    expect(d.data.has('abele-book-places.json')).toBe(false)
+  })
+
   it('moves an open book on to a newer place from another device, and says so', async () => {
     const d = disk({
       'abele-book-places.json': { 'id:a': place('a-1', 1), 'id:b': place('b-1', 1, 'b.epub') },

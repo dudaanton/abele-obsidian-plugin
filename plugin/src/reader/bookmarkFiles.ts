@@ -7,9 +7,9 @@
  * The file changing on disk — another device's bookmarks arriving — is heard; the places file
  * set to another folder takes the bookmarks along.
  */
-import { t } from '@/i18n'
 import { Notice, normalizePath, TFile, type Plugin, type App, type Events } from 'obsidian'
 import { watch } from 'vue'
+import { t } from '@/i18n'
 import { settingsSlice } from '@/composables/settingsSlice'
 import { BookBookmarks, type BookmarkStorage } from './bookmarks'
 import { MOVE_AFTER_MS, type PlacesAdapter } from './places'
@@ -91,7 +91,14 @@ export function initBookBookmarks(plugin: Plugin): BookBookmarks {
     const next = pathNow()
     if (next === path) return
     const old = path
-    if (!(await store.moveTo(bookmarkFiles(vault.adapter, dir, next, key)))) {
+    let moved: boolean
+    try {
+      moved = await store.moveTo(bookmarkFiles(vault.adapter, dir, next, key))
+    } catch (e) {
+      new Notice(t('reader.bookmarks.not-moved', { old, next, reason: (e as Error).message }))
+      return
+    }
+    if (!moved) {
       new Notice(t('screens.book.bookmarksStay', { old, next }))
       return
     }

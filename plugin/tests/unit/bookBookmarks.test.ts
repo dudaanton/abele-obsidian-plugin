@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_READER_SETTINGS } from '@/reader/settings'
 import {
@@ -325,6 +325,26 @@ describe('the file in the vault', () => {
     handlers.raw?.(movedPath)
     await vi.advanceTimersByTimeAsync(0)
     expect((await marks.list('k')).map((entry) => entry.id)).toEqual(['y'])
+  })
+
+  it('stays in its file when the new one cannot be written, and says so', async () => {
+    const d = disk({ 'abele-book-bookmarks.json': { k: { x: mark('x', PAGE_TWO, 1) } } })
+    const marks = initBookBookmarks(pluginOn(d))
+    await marks.list('k')
+    const write = d.adapter.write
+    d.adapter.write = async (p, data) => {
+      if (p.startsWith('Broken/')) throw new Error('Sample refusal')
+      return write(p, data)
+    }
+    Notice.shown.length = 0
+    const config = AbeleConfig.getInstance()
+    config.reader = { ...DEFAULT_READER_SETTINGS, placesPath: 'Broken/places.json' }
+    config.version.value++
+    await vi.advanceTimersByTimeAsync(MOVE_AFTER_MS + 50)
+    expect(Notice.shown).toEqual([expect.stringMatching(/stay in abele-book-bookmarks\.json/)])
+    await marks.remove('k', 'x')
+    await marks.flush()
+    expect(d.json('abele-book-bookmarks.json').k.x.deleted).toBe(true)
   })
 
   it('updates an open book when an external JSON write arrives without an indexed file event', async () => {

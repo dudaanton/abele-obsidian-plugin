@@ -778,6 +778,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Verbunden über {v1}',
   'streamC.0084334e7798b7a9': '„{v1}“ wird an das Ende dieses Absatzes angefügt',
   'streamC.7e1efe342c6d71de': 'Nicht gespeichert: {v1}',
+  'reader.places.not-moved':
+    'Die Buchpositionen bleiben in {old}: {next} konnte nicht geschrieben werden ({reason}). Geben Sie in den Leseeinstellungen eine andere Datei an.',
+  'reader.bookmarks.not-moved':
+    'Die Lesezeichen bleiben in {old}: {next} konnte nicht geschrieben werden ({reason}). Geben Sie in den Leseeinstellungen eine andere Datei für die Buchpositionen an.',
   'reader.highlight.not-removed': 'Die Hervorhebung konnte nicht entfernt werden: {reason}',
   'reader.highlight.chat-left':
     'Die Hervorhebung ist entfernt, aber ihr Chat blieb unverändert: {reason}',

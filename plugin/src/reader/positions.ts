@@ -198,6 +198,8 @@ export class BookPlaces {
   private pending: Promise<void> = Promise.resolve()
   /** Copies from before are still to be dropped, once their places are written. */
   private legacyLeft = false
+  /** Why the last write failed; nothing once one went through. */
+  private refused: Error | null = null
   private readonly moves: Move[] = []
   private readonly listeners = new Set<(keys: string[]) => void>()
   private readonly changes = new Set<() => void>()
@@ -288,6 +290,7 @@ export class BookPlaces {
    * The places moved to another file, with whatever it holds already: all of them written there
    * at once, and later ones too. A file that holds something other than places is left alone,
    * and the places stay where they were.
+   * A file that cannot be written leaves them where they were too, and is thrown.
    */
   async moveTo(next: PlaceStorage): Promise<boolean> {
     await this.load()
@@ -297,9 +300,17 @@ export class BookPlaces {
     if (raw?.trim() && !there) return false
     const took = mergeInto(this.places, followed(there, this.moves))
     if (took.length) this.changed()
+    const old = this.storage
     this.storage = next
     this.dirty = true
     await this.write()
+    if (this.refused) {
+      // Not there: they go on in the file they were in, which still holds them.
+      this.storage = old
+      this.dirty = true
+      this.schedule()
+      throw this.refused
+    }
     return true
   }
 
@@ -513,6 +524,7 @@ export class BookPlaces {
         await storage.write(await this.folded(storage), 'backup')
         // Read once more: a place synced in while the backup was written would be lost under this.
         await storage.write(await this.folded(storage), 'main')
+        this.refused = null
         if (this.legacyLeft) {
           this.legacyLeft = false
           await storage.dropLegacy?.()
@@ -520,6 +532,7 @@ export class BookPlaces {
       })
       .catch((e) => {
         this.dirty = true
+        this.refused = e instanceof Error ? e : new Error(String(e))
         console.warn('[Abele] book places could not be saved', e)
       })
     return this.pending

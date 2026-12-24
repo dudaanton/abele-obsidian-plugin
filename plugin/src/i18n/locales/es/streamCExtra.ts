@@ -778,6 +778,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Combinado en {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» se une al final del párrafo actual',
   'streamC.7e1efe342c6d71de': 'Sin guardar: {v1}',
+  'reader.places.not-moved':
+    'Las posiciones de los libros siguen en {old}: no se pudo escribir {next} ({reason}). Indica otro archivo en los ajustes del lector.',
+  'reader.bookmarks.not-moved':
+    'Los marcadores siguen en {old}: no se pudo escribir {next} ({reason}). Indica otro archivo para las posiciones de los libros en los ajustes del lector.',
   'reader.highlight.not-removed': 'No se pudo quitar el resaltado: {reason}',
   'reader.highlight.chat-left': 'El resaltado se quitó, pero su chat quedó como estaba: {reason}',
   'word.read-again': 'Volver a leer',

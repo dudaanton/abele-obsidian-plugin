@@ -754,6 +754,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Merged across {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» moves up onto its end',
   'streamC.7e1efe342c6d71de': 'Not saved: {v1}',
+  'reader.places.not-moved':
+    'Book places stay in {old}: {next} could not be written ({reason}). Set another file for them in the reader settings.',
+  'reader.bookmarks.not-moved':
+    'Bookmarks stay in {old}: {next} could not be written ({reason}). Set another file for book places in the reader settings.',
   'reader.highlight.not-removed': 'The highlight could not be removed: {reason}',
   'reader.highlight.chat-left':
     'The highlight is removed, but its chat was left as it was: {reason}',

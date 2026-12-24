@@ -287,6 +287,7 @@ export class BookBookmarks {
   /**
    * The bookmarks moved to another file, with whatever it holds already. A file that holds
    * something other than bookmarks is left alone, and they stay where they were.
+   * A file that cannot be written leaves them where they were too, and is thrown.
    */
   async moveTo(next: BookmarkStorage): Promise<boolean> {
     await this.load()
@@ -295,12 +296,24 @@ export class BookBookmarks {
     const there = parseBookmarks(raw)
     if (raw?.trim() && !there) return false
     this.tell(mergeBookmarks(this.books, there))
+    const old = this.storage
     this.storage = next
     this.externalVersion = undefined
     this.dirty = true
     await this.write()
+    if (this.refused) {
+      // Not there: they go on in the file they were in, which still holds them.
+      this.storage = old
+      this.externalVersion = undefined
+      this.dirty = true
+      this.schedule()
+      throw this.refused
+    }
     return true
   }
+
+  /** Why the last write failed; nothing once one went through. */
+  private refused: Error | null = null
 
   private changed(keys: string[]): void {
     this.dirty = true
@@ -352,11 +365,13 @@ export class BookBookmarks {
       const data = JSON.stringify(this.books)
       await storage.write(data, 'backup')
       await storage.write(data, 'main')
+      this.refused = null
     }
     this.pending = this.pending
       .then(() => (storage.withWriteLock ? storage.withWriteLock(commit) : commit()))
       .catch((e) => {
         this.dirty = true
+        this.refused = e instanceof Error ? e : new Error(String(e))
         console.warn('[Abele] bookmarks could not be saved', e)
       })
     return this.pending

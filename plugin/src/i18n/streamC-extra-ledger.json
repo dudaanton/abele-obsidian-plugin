@@ -3439,6 +3439,16 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "reader.places.not-moved": {
+    "englishHash": "4c770df56ec433bc1704e8e35d78f4da9241a1e651ee0ac248edef219c861803",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "reader.bookmarks.not-moved": {
+    "englishHash": "3ea829a84893614c84bc80ad89ffcb6c116df3bcbc1169e5ca3b55df67097bb7",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "reader.highlight.not-removed": {
     "englishHash": "6565d299a6834cd3576832ababf45bf3cd03728f8479b2b85d692459bd0dc91e",
     "context": "Book reader notice",
