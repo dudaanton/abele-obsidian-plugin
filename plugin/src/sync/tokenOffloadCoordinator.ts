@@ -345,8 +345,26 @@ export class TokenOffloadCoordinator {
       undefined,
       physical,
       left,
-      new Set(gone)
+      new Set(gone),
+      owner
     )
+  }
+  /** Which connections an exchange waits for. It keeps its own queue meanwhile, so two that wait
+   * for each other would wait for ever: the later one gives way and tries again. */
+  private readonly awaits = new Map<string, string>()
+  private async awaiting<T>(owner: string | undefined, id: string, work: () => Promise<T>) {
+    if (owner === undefined || owner === id) return work()
+    for (let next: string | undefined = id; next !== undefined; next = this.awaits.get(next))
+      if (next === owner)
+        throw Object.assign(new Error('Another connection is bringing files back'), {
+          code: 'EBUSY',
+        })
+    this.awaits.set(owner, id)
+    try {
+      return await work()
+    } finally {
+      this.awaits.delete(owner)
+    }
   }
   /** Returns where the downloaded files are now: a rename elsewhere may have moved them. */
   async prepare(
@@ -354,7 +372,8 @@ export class TokenOffloadCoordinator {
     signal?: AbortSignal,
     physical?: Pick<FileSystem, 'stat'>,
     left?: (id: string) => boolean,
-    gone?: ReadonlySet<string>
+    gone?: ReadonlySet<string>,
+    owner?: string
   ): Promise<string[]> {
     const placed: string[] = []
     for (const [id, snapshot] of this.absent) {
@@ -376,24 +395,35 @@ export class TokenOffloadCoordinator {
           const key = caseKey(file.path)
           // A file the server renamed is listed under both names; one download brings it back.
           if (!this.absent.get(id)?.files.some((one) => caseKey(one.path) === key)) continue
-          let running = this.inflight.get(key)
-          if (running === undefined) {
-            const hydrate = this.hydration.get(id)
-            if (!hydrate)
-              throw new Error('File content is unavailable until its connection recovers')
-            running = signal ? hydrate(file.path, signal) : hydrate(file.path)
-            this.inflight.set(key, running)
-            void running
-              .finally(() => {
-                if (this.inflight.get(key) === running) this.inflight.delete(key)
-              })
-              .catch(() => {})
-          }
-          const at = await running
+          const at = await this.awaiting(owner, id, async () => {
+            let running = this.inflight.get(key)
+            if (running === undefined) {
+              const hydrate = this.hydration.get(id)
+              if (!hydrate)
+                throw new Error('File content is unavailable until its connection recovers')
+              running = signal ? hydrate(file.path, signal) : hydrate(file.path)
+              this.inflight.set(key, running)
+              void running
+                .finally(() => {
+                  if (this.inflight.get(key) === running) this.inflight.delete(key)
+                })
+                .catch(() => {})
+            }
+            return running
+          })
           placed.push(typeof at === 'string' ? at : file.path)
         }
     }
     return placed
+  }
+  /** A placement may read a path it holds, when another connection offloaded the file a moment
+   * ago. The download would wait for that very hold, so the reader lets go and tries again. */
+  private async prepareRead(path: string, owner?: string): Promise<void> {
+    if (this.isOffloaded(path) && this.locks.held(path))
+      throw Object.assign(new Error('The file is being offloaded or brought back'), {
+        code: 'EBUSY',
+      })
+    await this.prepare([path], undefined, undefined, undefined, undefined, owner)
   }
   fileSystem(
     fs: FileSystem,
@@ -504,7 +534,7 @@ export class TokenOffloadCoordinator {
         )
           return async (path: string, ...args: unknown[]) => {
             if (artifact(path)) throw new Error('Projection is not file content')
-            if (!(await target.stat(path))) await this.prepare([path])
+            if (!(await target.stat(path))) await this.prepareRead(path, owner)
             return Reflect.get(target, method).call(target, path, ...args)
           }
         const value = Reflect.get(target, method)

@@ -30,6 +30,11 @@ export class PathCoordinator {
         .map((row) => ({ paths: row.paths.slice(0, 4), elapsedMs: now - row.at }))
     return { kind: this.kind, active: rows(this.active), waiting: rows(this.waiting) }
   }
+  /** Whether somebody holds this path now. */
+  held(path: string): boolean {
+    const wanted = caseKey(path).replace(/\/+$/, '')
+    return [...this.active].some((one) => one.paths.some((path) => overlaps(path, wanted)))
+  }
   run<T>(
     paths: readonly string[],
     work: () => Promise<T>,
