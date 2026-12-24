@@ -531,6 +531,8 @@ export class DeviceScopedConnections {
     signal?.addEventListener('abort', cancel, { once: true })
     try {
       await this.lease(id).change(items, signal)
+      // This record no longer syncs, so no later sync would clear what an attempt left on it.
+      this.ui.publish(id, { error: undefined, failure: undefined })
     } catch (error) {
       if (signal?.aborted) {
         cancel()

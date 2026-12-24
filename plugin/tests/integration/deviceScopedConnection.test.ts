@@ -373,6 +373,15 @@ it('releases what was kept for the records it removes', async () => {
   expect(forgotten).not.toHaveBeenCalledWith(id)
 })
 
+it('clears the error of an earlier attempt once this device is limited to other items', async () => {
+  const f = fixture()
+  await f.ui.connect(f.source, undefined, [f.scopes[0]])
+  const id = f.ui.rows.value[0].id
+  f.ui.publish(id, { error: 'Sample failure of an earlier attempt' })
+  await f.ui.deviceScopes.change(id, [f.scopes[1]])
+  expect(f.ui.activity.value[id]?.error).toBeUndefined()
+})
+
 it('can disconnect after cleanup completes but whole-vault restoration is interrupted', async () => {
   const f = fixture()
   await f.ui.connect(f.source, undefined, [f.scopes[0]])
