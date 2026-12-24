@@ -171,6 +171,50 @@ it('keeps a renamed offloaded file available under its new name after a restart'
   }
 })
 
+it.each(['finished', 'cancelled'] as const)(
+  'follows one %s download under both names of a renamed file',
+  async (end) => {
+    const moved = 'Media/moved.bin'
+    const s = await offloadHarness([path])
+    try {
+      await s.port.evict(path)
+      await s.remoteEdit('file-0', content, moved)
+      await s.pull('file-0')
+      const seen = new Set<string>()
+      for (const one of [path, moved])
+        s.manager.subscribe(() => {
+          if (s.manager.transfer(one)?.done) seen.add(one)
+          if (end === 'cancelled') s.manager.cancel(path)
+        }, one)
+      const work = s.port.hydrate(path)
+      if (end === 'cancelled') await expect(work).rejects.toThrow()
+      else {
+        await work
+        expect([...seen].sort()).toEqual([moved, path])
+      }
+      expect(s.manager.transfer(path)).toBeUndefined()
+      expect(s.manager.transfer(moved)).toBeUndefined()
+      expect(await s.app.vault.adapter.exists(moved)).toBe(end === 'finished')
+    } finally {
+      s.close()
+    }
+  }
+)
+
+it('brings a renamed file back once when its whole folder is needed', async () => {
+  const s = await offloadHarness([path])
+  try {
+    await s.port.evict(path)
+    await s.remoteEdit('file-0', content, 'Media/moved.bin')
+    await s.pull('file-0')
+    await s.manager.prepare(['Media'])
+    expect(s.downloads).toEqual(['Media/moved.bin'])
+    expect(await s.app.vault.adapter.read('Media/moved.bin')).toBe(content)
+  } finally {
+    s.close()
+  }
+})
+
 it('leaves other files alone while one stays held', async () => {
   const other = 'Media/other.bin'
   const s = await offloadHarness([path, other])

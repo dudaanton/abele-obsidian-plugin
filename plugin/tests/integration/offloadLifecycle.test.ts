@@ -223,6 +223,21 @@ it('protects an offloaded file of a relocated folder while its own connection ca
   }
 })
 
+it('downloads a file renamed on the server when asked by its old name', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    await s.host.evict(media.id, path)
+    media.server.rename(path, 'Media/moved.bin')
+    await s.ui.sync(media.id)
+    await s.host.hydrate(path)
+    expect(await s.app.vault.adapter.read('Media/moved.bin')).toBe(content)
+    expect(await s.app.vault.adapter.exists(path)).toBe(false)
+  } finally {
+    await s.close()
+  }
+})
+
 describe('offloaded files while something else about the connections changes', () => {
   const stub = path + '.abele-ref'
   it('keeps them on the server while an unrelated shared item is deleted', async () => {

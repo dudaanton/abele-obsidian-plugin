@@ -20,6 +20,9 @@ export type OffloadChange = 'progress' | 'changed'
 /** A reader follows a transfer well enough at this pace; every chunk would be a redraw. */
 const PROGRESS_INTERVAL_MS = 250
 
+/** Brings a file back and says where it is, unless that is the path it was asked for. */
+type Hydrate = (path: string, signal?: AbortSignal) => Promise<string | void>
+
 type Provider = {
   ledger: StateStore
   assertOwned(): void
@@ -35,8 +38,8 @@ type Provider = {
 export class TokenOffloadCoordinator {
   private providers = new Map<string, Provider>()
   private absent = new Map<string, { files: FileInfo[]; artifacts: string[] }>()
-  private hydration = new Map<string, (path: string, signal?: AbortSignal) => Promise<void>>()
-  private inflight = new Map<string, Promise<void>>()
+  private hydration = new Map<string, Hydrate>()
+  private inflight = new Map<string, Promise<string | void>>()
   private listeners = new Set<(change: OffloadChange) => void>()
   private pathListeners = new Map<string, Set<(change: OffloadChange) => void>>()
   private transfers = new Map<string, TransferProgress>()
@@ -155,7 +158,7 @@ export class TokenOffloadCoordinator {
     )
     if (first || differing.length) this.changed(first ? undefined : differing)
   }
-  hydrator(id: string, work: (path: string, signal?: AbortSignal) => Promise<void>): void {
+  hydrator(id: string, work: Hydrate): void {
     this.hydration.set(id, work)
   }
   originalPath(path: string): string {
@@ -282,11 +285,13 @@ export class TokenOffloadCoordinator {
       physical
     )
   }
+  /** Returns where the downloaded files are now: a rename elsewhere may have moved them. */
   async prepare(
     paths: readonly string[],
     signal?: AbortSignal,
     physical?: Pick<FileSystem, 'stat'>
-  ): Promise<void> {
+  ): Promise<string[]> {
+    const placed: string[] = []
     for (const [id, snapshot] of this.absent)
       for (const file of snapshot.files)
         if (
@@ -314,8 +319,9 @@ export class TokenOffloadCoordinator {
               })
               .catch(() => {})
           }
-          await running
+          placed.push((await running) ?? file.path)
         }
+    return placed
   }
   fileSystem(fs: FileSystem, includes: (path: string) => boolean, owner?: string): FileSystem {
     const virtual = () =>

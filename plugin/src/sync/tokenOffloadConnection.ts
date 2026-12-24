@@ -299,11 +299,14 @@ export async function tokenOffloadConnection(input: {
       stagingMtimes.delete(staging)
     }
   }
-  const hydrate = async (path: string, signal?: AbortSignal) => {
+  /** Returns where the file is now, which after a rename elsewhere is not where it was asked for. */
+  const hydrate = async (path: string, signal?: AbortSignal): Promise<string> => {
     fence.assertReady()
     const record = await offloaded(toServer(path))
     const moved = record && (await state.byFileId(record.fileId))
-    await download(path, moved ?? (await head(path)), signal)
+    const entry = moved ?? (await head(path))
+    await download(path, entry, signal)
+    return toLocal(entry.path)
   }
   const download = async (path: string, entry: StateEntry, signal?: AbortSignal) => {
     const api = await store()
@@ -320,8 +323,18 @@ export async function tokenOffloadConnection(input: {
     const cancel = () => controller.abort()
     signal?.addEventListener('abort', cancel, { once: true })
     if (signal?.aborted) cancel()
-    const stop = manager.cancellable(path, cancel)
-    manager.progress(path, { done: 0, total: entry.size })
+    const current = toLocal(entry.path)
+    const names = [...new Set([path, current])]
+    const stops = names.map((name) => manager.cancellable(name, cancel))
+    if (path !== current)
+      // Whoever still shows the old name follows the same transfer.
+      stops.push(
+        manager.subscribe((change) => {
+          const transfer = change === 'progress' && manager.transfer(current)
+          if (transfer) manager.progress(path, transfer)
+        }, current)
+      )
+    for (const name of names) manager.progress(name, { done: 0, total: entry.size })
     try {
       const result = await operation(entry, (operationId) =>
         api.hydrate(entry.fileId, {
@@ -332,11 +345,11 @@ export async function tokenOffloadConnection(input: {
       )
       if (result.status !== 'complete') throw new Error('File hydration stopped: ' + result.status)
       await refresh([entry.fileId])
-      await input.hydratedIdentity(toLocal(entry.path))
+      await input.hydratedIdentity(current)
     } finally {
-      stop()
+      for (const stop of stops) stop()
       signal?.removeEventListener('abort', cancel)
-      manager.progress(path)
+      for (const name of names) manager.progress(name)
     }
   }
   /** The files this connection cannot finish by itself, for the list of what is not synced. */

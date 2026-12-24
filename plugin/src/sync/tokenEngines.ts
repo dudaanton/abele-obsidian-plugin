@@ -1722,8 +1722,9 @@ export class TokenEngines {
     const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
     const original = manager.originalPath(path)
     if (original === path && path.endsWith('.abele-ref')) throw new Error('unavailable')
-    await manager.prepare([original])
-    if (!(await vaultDisk(this.app.vault).exists(original))) throw new Error('unavailable')
+    const placed = await manager.prepare([original])
+    for (const now of placed.length ? placed : [original])
+      if (!(await vaultDisk(this.app.vault).exists(now))) throw new Error('unavailable')
   }
   private refreshNotSynced(id: string, runtime: TokenEngineRuntime): void {
     if (this.notSyncedReads.has(id)) return
