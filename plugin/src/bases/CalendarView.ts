@@ -20,6 +20,7 @@ import {
   dayNumber,
   dayOrder,
   newNoteFrontmatter,
+  readDate,
   toItem,
   type CalendarItem,
   type CalendarMode,
@@ -298,7 +299,12 @@ export class CalendarView extends BasesView {
       endTimeKey: key(CALENDAR_OPTION.endTime, CALENDAR_DEFAULTS.endTime),
     }
     await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
-      applyMove(frontmatter, keys, item, shift, minute)
+      // Moved elsewhere since it was drawn, it still lands on the day it was let go on.
+      const now = [keys.dateKey, keys.endKey]
+        .map((name) => (name ? readDate(frontmatter[name]) : null))
+        .find(Boolean)
+      const late = now ? dayNumber(item.start) - dayNumber(now.day) : 0
+      applyMove(frontmatter, keys, item, shift + late, minute)
     })
   }
 
