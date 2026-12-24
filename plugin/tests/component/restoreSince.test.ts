@@ -72,6 +72,7 @@ const service = {
   connection: ref({ vaultId: 'v1' }),
   client: vi.fn(() => client),
   syncNow: vi.fn(),
+  stateOf: () => service.status.value.state,
   note: vi.fn(),
 }
 

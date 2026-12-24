@@ -146,6 +146,7 @@ const history: ReturnType<typeof tokenHistory> = {
     mtime: at,
   }),
   syncNow: async () => {},
+  stateOf: () => 'idle',
   note: () => {},
   status: { value: { state: 'idle' } },
   connection: { value: { vaultId: 'sample-vault' } },

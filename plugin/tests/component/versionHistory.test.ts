@@ -123,6 +123,7 @@ const service = {
   client: vi.fn(() => (service.connected ? client : null)),
   entryFor: vi.fn(),
   syncNow: vi.fn(),
+  stateOf: () => service.status.value.state,
   note: vi.fn(),
 }
 

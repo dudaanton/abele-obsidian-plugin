@@ -79,6 +79,7 @@ const service = {
   client: vi.fn(() => (service.connected ? client : null)),
   clients: vi.fn(() => (service.connected ? [client] : [])),
   syncNow: vi.fn(),
+  stateOf: () => service.status.value.state,
   note: vi.fn(),
 }
 

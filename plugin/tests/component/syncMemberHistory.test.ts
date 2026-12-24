@@ -4,6 +4,8 @@ import DeletedFilesModal from '@/components/sync/DeletedFilesModal.vue'
 import RestoreSince from '@/components/sync/RestoreSince.vue'
 import ConfirmModal from '@/components/obsidian/ConfirmModal.vue'
 import EntryRow from '@/components/obsidian/EntryRow.vue'
+import { Notice } from 'obsidian'
+import { pullRestored } from '@/sync/pullRestored'
 import { tokenUi, type TokenUi } from '@/sync/tokenUi'
 import { historyConnection, tokenHistory } from '@/sync/tokenHistory'
 import { tokenUiFixture } from '@/testing/tokenUiFixture'
@@ -126,4 +128,60 @@ it('forgets a disconnected connection and opens the trash of one that is left', 
   const third = ui.rows.value.find((row) => row.id !== leader && row.id !== member)!.id
   historyConnection.value = third
   expect(tokenHistory().client()).toBeNull()
+})
+
+it('says a file restored into a paused item waits for it, while another item is synced', async () => {
+  const { ui, leader, member } = setFixture()
+  tokenUi.value = ui
+  historyConnection.value = leader
+  Object.assign(ui.runtimes.get(leader)!, { historyClient: trashClient(['a1']) })
+  Object.assign(ui.runtimes.get(member)!, { historyClient: trashClient(['b1']) })
+  ui.registry.setStatus(leader, 'idle')
+  ui.registry.setStatus(member, 'idle')
+  ui.itemSets.store.pause(leader, 'second', true)
+  ui.registry.setPaused(member, true)
+  ui.refresh()
+  expect(ui.rows.value.find((row) => row.id === leader)?.status).toBe('idle')
+  const view = mount(DeletedFilesModal, {
+    global: { stubs: { ObsidianModal: { template: '<div><slot /></div>' }, Dropdown: true } },
+  })
+  const shown = (Notice as unknown as { shown: string[] }).shown
+  const press = async (path: string) => {
+    const row = view
+      .findAllComponents(EntryRow)
+      .find((entry) => entry.attributes('data-path') === path)!
+    await row.get('button').trigger('click')
+    await flushPromises()
+  }
+  try {
+    await flushPromises()
+    await press('Sample/b1.md')
+    expect(shown.at(-1)).toContain('when sync is resumed')
+    await press('Sample/a1.md')
+    expect(shown.at(-1)).toContain('Sample/a1.md')
+    expect(shown.at(-1)).not.toContain('when sync is resumed')
+  } finally {
+    view.unmount()
+  }
+})
+
+it('reports the state of the items that were asked, not of the others', async () => {
+  const { ui, leader, member } = setFixture()
+  tokenUi.value = ui
+  historyConnection.value = leader
+  const one = trashClient([])
+  const two = trashClient([])
+  Object.assign(ui.runtimes.get(leader)!, { historyClient: one })
+  Object.assign(ui.runtimes.get(member)!, { historyClient: two })
+  ui.registry.setStatus(leader, 'idle')
+  ui.registry.setStatus(member, 'offline')
+  ui.refresh()
+  const sync = tokenHistory()
+  expect(await pullRestored(sync, [one as never])).toBe('idle')
+  expect(await pullRestored(sync, [two as never])).toBe('offline')
+  ui.registry.setStatus(member, 'scope_unavailable')
+  expect(await pullRestored(sync, [two as never])).toBe('error')
+  // Pausing keeps an earlier failure as the status; the file still waits for the resume.
+  ui.registry.setPaused(member, true)
+  expect(await pullRestored(sync, [one, two] as never)).toBe('paused')
 })
