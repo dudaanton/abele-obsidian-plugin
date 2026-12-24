@@ -335,4 +335,23 @@ describe('the days asked for', () => {
     // The totals go up evenly, as the steps do; without the card they would not.
     expect((await asked('balance', table)).correlate).toMatchObject({ n: 3, r: 1 })
   })
+
+  it('refuses several currencies only where they are counted', async () => {
+    const spent = amounts([
+      ['2025-01-31', 900, 'JPY'],
+      ['2025-02-10', 1],
+      ['2025-03-10', 2],
+      ['2025-04-10', 3],
+      ['2025-05-01', 900, 'JPY'],
+    ])
+    expect((await asked('amount', spent)).correlate).toMatchObject({ n: 3, r: 1 })
+    spent.rows.push({ date: '2025-04-30', amount: 100, currency: 'JPY' })
+    await expect(asked('amount', spent)).rejects.toThrow(/2 currencies/)
+    // A balance from before the days asked for is still a part of the sum.
+    const held = balances([
+      ['2025-01-10', 'Card', 100, 'JPY'],
+      ['2025-02-10', 'Savings', 5],
+    ])
+    await expect(asked('balance', held)).rejects.toThrow(/2 currencies/)
+  })
 })

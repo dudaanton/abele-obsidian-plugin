@@ -88,6 +88,14 @@ function openingOf(points: Point[], ctx: Ctx, from?: string): Point | null {
   }, null)
 }
 
+/** The rows that decide the series: those of the days asked for, and the balances before them. */
+function countedRows(points: Point[], ctx: Ctx): Row[] {
+  const { from, to } = ctx.spec
+  const within = points.filter((p) => p.date && !(from && p.date < from) && !(to && p.date > to))
+  const opening = byLevel(points, ctx).map((account) => openingOf(account, ctx, from))
+  return [...within, ...opening.filter((p) => !!p)].map((p) => p.row)
+}
+
 function seriesOf(points: Point[], ctx: Ctx, period: Period): PeriodValue[] {
   // Several balances in one group (net worth by hand, three accounts asked for at once): each
   // account's level per period, carried over its own gaps, then the accounts added up — not
@@ -379,11 +387,29 @@ export async function analyseGroup(
         // however many times it was written.
         const scale = col.scale ?? 2
         const agg = w.agg ?? (col.level ? 'last' : otherMoney ? 'sum' : 'mean')
+        const pts: Point[] = rows.map((row) => {
+          const raw = row[col.name]
+          const units = otherMoney && typeof raw === 'number' ? raw : null
+          const value = typeof raw !== 'number' ? null : otherMoney ? fromUnits(raw, scale) : raw
+          return { date: row[dcol.name] as string | null, value, units, row }
+        })
+        const otherCtx: Ctx = {
+          ...ctx,
+          valueCol: col,
+          dateCol: dcol,
+          money: otherMoney,
+          scale,
+          agg,
+          fill: agg === 'sum' ? 'zero' : col.level && agg === 'last' ? 'previous' : 'none',
+          levelKey: levelKeyOf(col, other),
+        }
         const currencies =
           otherMoney && !col.currency && other.columns.some((c) => c.name === 'currency')
             ? [
                 ...new Set(
-                  rows.filter((r) => r[col.name] !== null).map((r) => String(r.currency || '?'))
+                  countedRows(pts, otherCtx)
+                    .filter((r) => r[col.name] !== null)
+                    .map((r) => String(r.currency || '?'))
                 ),
               ]
             : []
@@ -392,26 +418,7 @@ export async function analyseGroup(
           throw new Error(
             `"${w.value}" to correlate with is in ${currencies.length} currencies (${currencies.join(', ')}), which are never added together. Give its source a currency to convert them into one, or pick one with where.`
           )
-        const pts: Point[] = rows.map((row) => {
-          const raw = row[col.name]
-          const units = otherMoney && typeof raw === 'number' ? raw : null
-          const value = typeof raw !== 'number' ? null : otherMoney ? fromUnits(raw, scale) : raw
-          return { date: row[dcol.name] as string | null, value, units, row }
-        })
-        const ys = seriesOf(
-          pts,
-          {
-            ...ctx,
-            valueCol: col,
-            dateCol: dcol,
-            money: otherMoney,
-            scale,
-            agg,
-            fill: agg === 'sum' ? 'zero' : col.level && agg === 'last' ? 'previous' : 'none',
-            levelKey: levelKeyOf(col, other),
-          },
-          period
-        )
+        const ys = seriesOf(pts, otherCtx, period)
         const byKey = new Map(ys.map((p) => [p.period, p.value]))
         const x = series.map((p) => p.value)
         const y = series.map((p) => byKey.get(p.period) ?? null)
