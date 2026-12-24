@@ -47,8 +47,9 @@ let running: Promise<void> | null = null
 /** Saved chats. Renames that arrive during a pass share the next one: each pass reads them all. */
 export function followSavedScopeRename(from: string, to: string): Promise<void> {
   // A folder announces itself and everything in it; the folder's own rename covers the rest.
-  if (!waiting.some((rename) => renamedPath(from, rename.from, rename.to) === to))
-    waiting.push({ from, to })
+  // Only the latest is asked: a file renamed back and forth has to go through every step.
+  const last = waiting.at(-1)
+  if (!last || renamedPath(from, last.from, last.to) !== to) waiting.push({ from, to })
   running ??= (async () => {
     try {
       while (waiting.length) await pass(waiting.splice(0))

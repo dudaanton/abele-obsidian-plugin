@@ -191,6 +191,17 @@ describe('a saved chat', () => {
       { type: 'file', path: 'Archive/C.md' },
     ])
   })
+
+  it('ends where the last rename left the note when it went back and forth', async () => {
+    const file = await seed('Reads', { overrides: { scope: [{ type: 'file', path: A }] } })
+    await Promise.all([
+      followSavedScopeRename('Notes/Other.md', 'Notes/Else.md'),
+      followSavedScopeRename(A, B),
+      followSavedScopeRename(B, A),
+      followSavedScopeRename(A, B),
+    ])
+    expect((await metadataOf(file))?.overrides?.scope).toEqual([{ type: 'file', path: B }])
+  })
 })
 
 describe('a comment on a note', () => {
