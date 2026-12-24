@@ -26,6 +26,17 @@ import { toRaw } from 'vue'
 import { requireTaskNote, Task } from './Task'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 
+const TASK_FIELDS = [
+  'createdAt',
+  'completedAt',
+  'date',
+  'dateTime',
+  'due',
+  'dueTime',
+  'recurrence',
+] as const
+type TaskField = (typeof TASK_FIELDS)[number]
+
 export class TaskHeader {
   public readonly id: string
   public filePath: string // path of the task file
@@ -51,6 +62,8 @@ export class TaskHeader {
   public watcherInitialized = false
   private fileWatcher: FileWatcher = null
 
+  private changing: Promise<unknown> = Promise.resolve()
+
   // to avoid debounced calls after cleanup
   private cleanedUp = false
 
@@ -70,13 +83,7 @@ export class TaskHeader {
 
     if (task) {
       this.taskNotFound = false
-      this.createdAt = parseDateOrNull(task.created)
-      this.completedAt = parseDateOrNull(task.completed)
-      this.recurrence = task.recurrence || null
-      this.content = task.content
-      Object.assign(this, readTaskDates(task))
-
-      this.oldProps = { ...task, content: undefined }
+      this.readProperties(task)
     } else {
       this.taskNotFound = true
       this.recurrence = null
@@ -86,6 +93,41 @@ export class TaskHeader {
     this.loaded = true
     this.initWatcher()
     await this.refreshPager()
+  }
+
+  private readProperties(task: Awaited<ReturnType<typeof parseNoteContent>>) {
+    this.createdAt = parseDateOrNull(task.created)
+    this.completedAt = parseDateOrNull(task.completed)
+    this.recurrence = task.recurrence || null
+    this.content = task.content
+    Object.assign(this, readTaskDates(task))
+
+    this.oldProps = { ...task, content: undefined }
+  }
+
+  /**
+   * The properties as they stand in the editor. The header reloads only once the note is saved, so
+   * what was typed or synced a moment ago is taken up here, before a change is made on top of it.
+   */
+  private async catchUp(file = getFileByPath(this.filePath)) {
+    const editor = file ? getEditorForFile(file) : null
+    if (editor && !this.cleanedUp)
+      this.readProperties(await parseNoteContent(file, editor.getValue()))
+  }
+
+  /** One change after another: clearing a task makes several at once. */
+  private inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const run = this.changing.then(change)
+    this.changing = run.catch(() => {})
+    return run
+  }
+
+  private edit(fields: TaskField[], change: () => void): Promise<void> {
+    return this.inTurn(async () => {
+      await this.catchUp()
+      change()
+      await this.writeContentToEditor(false, undefined, fields)
+    })
   }
 
   private async refreshPager() {
@@ -165,8 +207,17 @@ export class TaskHeader {
 
   async toggle() {
     const file = getFileByPath(this.filePath)
+    return this.inTurn(() => this.toggleIn(file))
+  }
+
+  private async toggleIn(file: TFile | null) {
     const editor = file ? getEditorForFile(file) : null
     if (!editor) return
+
+    const done = !!this.completedAt
+    await this.catchUp(file)
+    // Done or reopened elsewhere already: the press asked for what the note says by now.
+    if (this.loaded && done !== !!this.completedAt) return
 
     const currentContent = await parseNoteContent(file, editor.getValue())
     const task = new Task({
@@ -180,7 +231,7 @@ export class TaskHeader {
       const shown = this.completedAt
       this.completedAt = task.completedAt
       try {
-        await this.writeContentToEditor(true, file)
+        await this.writeContentToEditor(true, file, ['completedAt'])
       } catch (error) {
         this.completedAt = shown
         new Notice(t('area.taskNotSaved', { error: (error as Error).message }))
@@ -193,124 +244,138 @@ export class TaskHeader {
   }
 
   async addEventDate(relativeDate?: string) {
-    if (!this.date) {
-      this.date = dayjs()
+    return this.edit(['date'], () => {
+      if (!this.date) {
+        this.date = dayjs()
 
-      if (relativeDate) {
-        relativeDate = relativeDate.toLowerCase()
-        if (relativeDate === 'tomorrow') {
-          this.date = this.date.add(1, 'day')
-        } else if (relativeDate === 'next week') {
-          this.date = this.date.add(1, 'week')
-        } else if (relativeDate === 'next month') {
-          this.date = this.date.add(1, 'month')
+        if (relativeDate) {
+          relativeDate = relativeDate.toLowerCase()
+          if (relativeDate === 'tomorrow') {
+            this.date = this.date.add(1, 'day')
+          } else if (relativeDate === 'next week') {
+            this.date = this.date.add(1, 'week')
+          } else if (relativeDate === 'next month') {
+            this.date = this.date.add(1, 'month')
+          }
         }
       }
-    }
-    return this.writeContentToEditor()
+    })
   }
 
   async removeEventDate() {
-    this.date = null
-    this.dateTime = null
-    return this.writeContentToEditor()
+    return this.edit(['date', 'dateTime'], () => {
+      this.date = null
+      this.dateTime = null
+    })
   }
 
   async addDueDate(relativeDate?: string) {
-    if (!this.due) {
-      this.due = dayjs()
+    return this.edit(['due'], () => {
+      if (!this.due) {
+        this.due = dayjs()
 
-      if (relativeDate) {
-        relativeDate = relativeDate.toLowerCase()
-        if (relativeDate === 'tomorrow') {
-          this.due = this.due.add(1, 'day')
-        } else if (relativeDate === 'next week') {
-          this.due = this.due.add(1, 'week')
-        } else if (relativeDate === 'next month') {
-          this.due = this.due.add(1, 'month')
+        if (relativeDate) {
+          relativeDate = relativeDate.toLowerCase()
+          if (relativeDate === 'tomorrow') {
+            this.due = this.due.add(1, 'day')
+          } else if (relativeDate === 'next week') {
+            this.due = this.due.add(1, 'week')
+          } else if (relativeDate === 'next month') {
+            this.due = this.due.add(1, 'month')
+          }
         }
       }
-    }
-    return this.writeContentToEditor()
+    })
   }
 
   async removeDueDate() {
-    this.due = null
-    this.dueTime = null
-    return this.writeContentToEditor()
+    return this.edit(['due', 'dueTime'], () => {
+      this.due = null
+      this.dueTime = null
+    })
   }
 
   async removeRecurrence() {
-    this.recurrence = null
-    return this.writeContentToEditor()
+    return this.edit(['recurrence'], () => {
+      this.recurrence = null
+    })
   }
 
   async setEventDate(date: dayjs.Dayjs, time?: string | null) {
-    this.date = date
-    if (time) {
-      const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
-      this.dateTime = this.date.hour(hours).minute(minutes)
-      this.date = this.date.hour(hours).minute(minutes)
-    } else {
-      this.dateTime = null
-    }
-    return this.writeContentToEditor()
+    return this.edit(['date', 'dateTime'], () => {
+      this.date = date
+      if (time) {
+        const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
+        this.dateTime = this.date.hour(hours).minute(minutes)
+        this.date = this.date.hour(hours).minute(minutes)
+      } else {
+        this.dateTime = null
+      }
+    })
   }
 
   async setDueDate(date: dayjs.Dayjs, time?: string | null) {
-    this.due = date
-    if (time) {
-      const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
-      this.dueTime = this.due.hour(hours).minute(minutes)
-      this.due = this.due.hour(hours).minute(minutes)
-    } else {
-      this.dueTime = null
-    }
-    return this.writeContentToEditor()
+    return this.edit(['due', 'dueTime'], () => {
+      this.due = date
+      if (time) {
+        const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
+        this.dueTime = this.due.hour(hours).minute(minutes)
+        this.due = this.due.hour(hours).minute(minutes)
+      } else {
+        this.dueTime = null
+      }
+    })
   }
 
   async addEventTime(time?: string) {
-    if (!this.date) {
-      this.date = dayjs()
-    }
-    if (time) {
-      const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
-      this.dateTime = this.date.hour(hours).minute(minutes)
-      this.date = this.date.hour(hours).minute(minutes)
-    } else if (!this.dateTime) {
-      this.dateTime = this.date.hour(12).minute(0)
-      this.date = this.date.hour(12).minute(0)
-    }
-    return this.writeContentToEditor()
+    return this.edit(['date', 'dateTime'], () => {
+      if (!this.date) {
+        this.date = dayjs()
+      }
+      if (time) {
+        const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
+        this.dateTime = this.date.hour(hours).minute(minutes)
+        this.date = this.date.hour(hours).minute(minutes)
+      } else if (!this.dateTime) {
+        this.dateTime = this.date.hour(12).minute(0)
+        this.date = this.date.hour(12).minute(0)
+      }
+    })
   }
 
   async addDueTime(time?: string) {
-    if (!this.due) {
-      this.due = dayjs()
-    }
-    if (time) {
-      const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
-      this.dueTime = this.due.hour(hours).minute(minutes)
-      this.due = this.due.hour(hours).minute(minutes)
-    } else if (!this.dueTime) {
-      this.dueTime = this.due.hour(12).minute(0)
-      this.due = this.due.hour(12).minute(0)
-    }
-    return this.writeContentToEditor()
+    return this.edit(['due', 'dueTime'], () => {
+      if (!this.due) {
+        this.due = dayjs()
+      }
+      if (time) {
+        const [hours, minutes] = time.split(':').map((t) => parseInt(t, 10))
+        this.dueTime = this.due.hour(hours).minute(minutes)
+        this.due = this.due.hour(hours).minute(minutes)
+      } else if (!this.dueTime) {
+        this.dueTime = this.due.hour(12).minute(0)
+        this.due = this.due.hour(12).minute(0)
+      }
+    })
   }
 
   async addRecurrence(recurrence: string) {
-    this.recurrence = recurrence
-    return this.writeContentToEditor()
+    return this.edit(['recurrence'], () => {
+      this.recurrence = recurrence
+    })
   }
 
   async removeEventTime() {
-    this.dateTime = null
-    return this.writeContentToEditor()
+    return this.edit(['dateTime'], () => {
+      this.dateTime = null
+    })
   }
 
-  /** With `source`, the change began on that very note, and no other is written in its place. */
-  async writeContentToEditor(manualCompletion = false, source?: TFile) {
+  /**
+   * With `source`, the change began on that very note, and no other is written in its place. With
+   * `changed`, a property outside it that could not be read, half typed as yet, stays as it is.
+   */
+  async writeContentToEditor(manualCompletion = false, source?: TFile, changed?: TaskField[]) {
     const { app } = GlobalStore.getInstance()
 
     if (source) requireTaskNote(source)
@@ -323,8 +388,13 @@ export class TaskHeader {
 
     console.debug(this.createdAt)
 
+    const properties = { ...this }
+    if (changed)
+      for (const field of TASK_FIELDS)
+        if (!changed.includes(field) && properties[field] === null) delete properties[field]
+
     const newContent = new TaskNoteTemplate(app).createTemplate({
-      ...this,
+      ...properties,
       oldProps: { ...currentContent, content: undefined },
       content: currentContent.content,
     })
