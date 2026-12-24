@@ -108,4 +108,16 @@ it('is said by the engine with the page a jump shows, and with no page only laid
   expect(placeCFI).not.toBe(cfi)
   renderer.say('anchor')
   expect(view.lastLocation.placeCFI).toBeUndefined()
+  expect(view.lastLocation.byShare).toBeUndefined()
+
+  // Gone to by how far in the chapter: a new layout keeps to that, on whatever words are there.
+  renderer._anchor = 1
+  renderer.say('navigation')
+  expect(view.lastLocation.byShare).toBeUndefined()
+  renderer.say('anchor')
+  expect(view.lastLocation.byShare).toBe(true)
+  // The start of a chapter is the same words in any layout.
+  renderer._anchor = 0
+  renderer.say('anchor')
+  expect(view.lastLocation.byShare).toBeUndefined()
 })

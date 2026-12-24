@@ -349,7 +349,7 @@ export class View extends HTMLElement {
     #emit(name, detail, cancelable) {
         return this.dispatchEvent(new CustomEvent(name, { detail, cancelable }))
     }
-    #onRelocate({ reason, range, index, fraction, size, target }) {
+    #onRelocate({ reason, range, index, fraction, size, target, byShare }) {
         const progress = this.#sectionProgress?.getProgress(index, fraction, size) ?? {}
         const tocItem = this.#tocProgress?.getProgress(index, range)
         const pageItem = this.#pageProgress?.getProgress(index, range)
@@ -360,6 +360,8 @@ export class View extends HTMLElement {
         // ABELE PATCH: the place to keep, where it is not the top of the page (`rangeFrom`).
         const from = rangeFrom(range, target)
         if (from !== range) this.lastLocation.placeCFI = this.getCFI(index, from)
+        // ABELE PATCH: said on, for the host to keep the page now shown.
+        if (byShare) this.lastLocation.byShare = true
         if (!this.#navigating && (reason === 'snap' || reason === 'page' || reason === 'scroll'))
             this.history.replaceState(cfi)
         this.#emit('relocate', this.lastLocation)

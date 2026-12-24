@@ -148,6 +148,10 @@ Every change is marked `ABELE PATCH` at its site.
     of the page. Kept as the book's place and opened after the text was laid out narrower or
     shorter, that was a page ending before the chapter gone to. `placeCFI` starts at the target.
 
+    A place gone to by how far in it is — the slider, a page turned back into the end of a chapter —
+    has no such words: a new layout keeps the share of the chapter and shows other words. That
+    relocation says `byShare`, and the host keeps the page now shown.
+
 ## Additions
 
 `view.d.ts`, `epub.d.ts` and `frame-options.d.ts` type the parts of the modules beside them that

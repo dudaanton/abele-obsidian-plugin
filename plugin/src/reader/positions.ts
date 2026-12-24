@@ -412,6 +412,21 @@ export class BookPlaces {
     this.changed()
   }
 
+  /**
+   * The same reading on other words: the page was laid out anew at a share of its chapter. Kept
+   * only while the place is still `was`, and as good as at its time, so that a page read on
+   * another device since stays the newer one.
+   */
+  async laidOut(key: string, was: string, place: Pick<BookPlace, 'cfi' | 'fraction'>) {
+    await this.load()
+    const known = this.places[key]
+    if (!known || known.cfi !== was || known.cfi === place.cfi) return
+    this.places[key] = { ...known, ...place, at: known.at + 1 }
+    this.dirty = true
+    this.schedule()
+    this.changed()
+  }
+
   /** A file was renamed: a book kept under its path moves with it. */
   async renamed(oldPath: string, newPath: string): Promise<void> {
     const at = Date.now()

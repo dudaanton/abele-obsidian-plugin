@@ -32,6 +32,8 @@ export interface FoliateLocation {
   cfi?: string
   /** After going somewhere: the place gone to, when it is not the top of the page showing it. */
   placeCFI?: string
+  /** A new layout kept to how far in the chapter it was, not to its words: they may be others. */
+  byShare?: boolean
   tocItem?: { label?: string; href?: string } | null
   location?: { current: number; next: number; total: number }
   section?: { current: number; total: number }

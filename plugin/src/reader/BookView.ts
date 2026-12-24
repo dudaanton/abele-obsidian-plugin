@@ -104,6 +104,8 @@ export class BookView extends FileView {
   private follow: PlaceFollow | null = null
   /** The place this book could not be opened at, kept from the pages turned at its start. */
   private readonly kept = new KeptPlace()
+  /** The place last written down from this tab. */
+  private wrote: string | null = null
   private footnotes = new FootnoteHandler()
   private footnoteHref = ''
   /** How a PDF was laid out when it opened: a change to either opens it again. */
@@ -417,6 +419,7 @@ export class BookView extends FileView {
     this.follow?.stop()
     this.follow = null
     this.kept.letGo()
+    this.wrote = null
     this.closeFootnote()
     // Before the rest: its last strokes go to the note the book's highlights go to, which the
     // reading says.
@@ -766,14 +769,19 @@ export class BookView extends FileView {
               count,
             }
           : undefined
-      if (detail.cfi && mine && !this.kept.holds(detail.fraction ?? 0))
-        void bookPlaces()?.set(this.key, {
-          cfi: detail.placeCFI ?? detail.cfi,
-          fraction: detail.fraction ?? 0,
-          path: file.path,
-          measure,
-        })
-      else if (measure) void bookPlaces()?.measured(this.key, file.path, measure)
+      const cfi = detail.placeCFI ?? detail.cfi
+      const fraction = detail.fraction ?? 0
+      if (cfi && mine && !this.kept.holds(fraction)) {
+        this.wrote = cfi
+        void bookPlaces()?.set(this.key, { cfi, fraction, path: file.path, measure })
+      } else {
+        // Gone to by how far in it is, it now shows other words than those written down.
+        if (cfi && detail.byShare && this.wrote) {
+          void bookPlaces()?.laidOut(this.key, this.wrote, { cfi, fraction })
+          this.wrote = cfi
+        }
+        if (measure) void bookPlaces()?.measured(this.key, file.path, measure)
+      }
     }
   }
 

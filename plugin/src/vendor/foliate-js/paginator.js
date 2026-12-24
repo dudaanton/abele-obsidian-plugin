@@ -1064,6 +1064,9 @@ export class Paginator extends HTMLElement {
         const detail = { reason, range, index }
         // ABELE PATCH: what was gone to, for the place kept of it (`rangeFrom`, progress.js).
         if (reason === 'navigation' || reason === 'selection') detail.target = this.#anchor
+        // ABELE PATCH: laid out anew at a share of the chapter, on whatever words are there now.
+        else if (reason === 'anchor' && typeof this.#anchor === 'number' && this.#anchor > 0)
+            detail.byShare = true
         if (this.scrolled) detail.fraction = this.start / this.viewSize
         else if (this.pages > 0) {
             const { page, pages } = this

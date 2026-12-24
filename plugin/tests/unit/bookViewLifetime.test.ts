@@ -241,6 +241,35 @@ describe('the place kept of a book', () => {
     view.unload()
   })
 
+  it('is the page shown after a new layout, when gone to by how far in it is', async () => {
+    const { view, show } = tab(fakeReader())
+    await show(OLD)
+    const place = () => bookPlaces().get(`path:${OLD}`)
+    // The slider, or a page turned back into the end of a chapter.
+    jump(view, { reason: 'navigation', cfi: 'epubcfi(/6/4)', fraction: 0.5 })
+    await vi.waitFor(async () => expect((await place())?.cfi).toBe('epubcfi(/6/4)'))
+    const { at } = (await place())!
+    jump(view, { reason: 'anchor', byShare: true, cfi: 'epubcfi(/6/6)', fraction: 0.6 })
+    jump(view, { reason: 'anchor', byShare: true, cfi: 'epubcfi(/6/8)', fraction: 0.6 })
+    await vi.waitFor(async () => expect((await place())?.cfi).toBe('epubcfi(/6/8)'))
+    // Not reading: another device that read on meanwhile is still the newer one.
+    expect((await place())!.at - at).toBeLessThan(10)
+    view.unload()
+  })
+
+  it('is left alone by a new layout once another device has moved it', async () => {
+    const { view, show } = tab(fakeReader())
+    await show(OLD)
+    const kept = async () => (await bookPlaces().get(`path:${OLD}`))?.cfi
+    jump(view, { reason: 'navigation', cfi: 'epubcfi(/6/4)', fraction: 0.5 })
+    await vi.waitFor(async () => expect(await kept()).toBe('epubcfi(/6/4)'))
+    await bookPlaces().set(`path:${OLD}`, { cfi: 'epubcfi(/6/20)', fraction: 0.9, path: OLD })
+    jump(view, { reason: 'anchor', byShare: true, cfi: 'epubcfi(/6/6)', fraction: 0.6 })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(await kept()).toBe('epubcfi(/6/20)')
+    view.unload()
+  })
+
   it('is where the person went in a book that could not be opened at its place', async () => {
     await bookPlaces().set(`path:${OLD}`, { cfi: 'epubcfi(/6/18)', fraction: 0.9, path: OLD })
     const reader = Object.assign(fakeReader(), {
