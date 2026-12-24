@@ -1,6 +1,7 @@
 import { Menu, Notice, type Plugin } from 'obsidian'
 import { watch } from 'vue'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { NodeService } from '@/node/NodeService'
 import { NodePathService } from '@/node/NodePathService'
 import type { PathTarget } from '@/node/NodePathModel'
@@ -56,7 +57,7 @@ export async function folderDebugReason(owner: FolderDebugOwner): Promise<string
         message
       )
         ? t('debug.update')
-        : message
+        : nodeFailure(message, message)
     }
     if (!current()) return t('debug.offline')
     const profiles = await client.request('debugger.v1.profiles', {})
@@ -69,9 +70,7 @@ export async function folderDebugReason(owner: FolderDebugOwner): Promise<string
     return ''
   } catch (error) {
     console.debug('[debugger] Folder availability unavailable', error)
-    return !samePeer()
-      ? t('debug.offline')
-      : (error instanceof Error && error.message) || t('debug.off')
+    return !samePeer() ? t('debug.offline') : nodeFailure(error, t('debug.off'))
   } finally {
     stop()
   }

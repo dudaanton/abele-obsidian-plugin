@@ -373,10 +373,7 @@ export async function openNodeWorktreeDialog(
               close()
             })
             .catch((failure: unknown) => {
-              error.value =
-                failure instanceof Error
-                  ? failure.message
-                  : t('streamB.couldNotCreateWorktree.d782d3')
+              error.value = nodeFailure(failure, t('streamB.couldNotCreateWorktree.d782d3'))
               if (created) nodeErrorNotice(error.value)
             })
             .finally(() => {

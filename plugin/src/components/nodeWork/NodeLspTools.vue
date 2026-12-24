@@ -50,6 +50,7 @@ import { Menu } from 'obsidian'
 import StatusDot from '../obsidian/StatusDot.vue'
 import Icon from '../obsidian/Icon.vue'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { openExternal } from '@/helpers/openExternal'
 import { NodeService } from '@/node/NodeService'
 import { NodePathMutations } from '@/node/NodePathMutations'
@@ -479,7 +480,7 @@ async function action(run: () => Promise<unknown>) {
   } catch (error) {
     console.debug('[node] Language setup unavailable', error)
     actionError.value = t('node.lsp.error', {
-      message: error instanceof Error ? error.message : String(error),
+      message: nodeFailure(error, String(error)),
     })
   } finally {
     busy.value = false
@@ -586,7 +587,7 @@ watch(
         if (!stopped) settled.value = true
       })
       .catch((error) => {
-        if (!stopped) actionError.value = String(error)
+        if (!stopped) actionError.value = nodeFailure(error, String(error))
       })
   },
   { immediate: true, flush: 'post' }

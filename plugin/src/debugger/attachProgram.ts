@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 // Attaching the debugger to a Node.js program already running on the node's machine: the node
 // lists what waits for a debugger on loopback, the owner picks one, and the session opens in the
 // Debug panel as a started program's does. Detaching leaves the program running.
@@ -218,7 +219,7 @@ function failed(e: unknown) {
         ? t('streamC.84fca3706ad92141')
         : message.includes('unsupported_method')
           ? t('streamC.2d7c3895dbbd8c4c')
-          : t('streamC.f266b0b52e1898ac', { v1: String(message) })
+          : t('streamC.f266b0b52e1898ac', { v1: nodeFailure(message, message) })
   )
 }
 

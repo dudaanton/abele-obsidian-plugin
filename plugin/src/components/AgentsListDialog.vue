@@ -86,6 +86,7 @@ import { registerTestComponent } from '@/testing/componentAccess'
 import { streamBDate, streamBTimestamp } from '@/i18n/streamBDate'
 
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { computed, onMounted, ref } from 'vue'
 import ObsidianModal from './obsidian/Modal.vue'
 import Card from './obsidian/Card.vue'
@@ -229,8 +230,7 @@ const open = async (row: AttentionRow, reply = false) => {
       : await source.open(row, primary(row))
     if (opened) emit('close')
   } catch (error) {
-    failure.value =
-      error instanceof Error ? error.message : t('streamB.conversationUnavailable.6117bc')
+    failure.value = nodeFailure(error, t('streamB.conversationUnavailable.6117bc'))
   }
 }
 const reconnect = async (row: AttentionRow) => {
@@ -242,7 +242,7 @@ const reconnect = async (row: AttentionRow) => {
       v0: String(row.title),
     })
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : t('streamB.couldNotReconnect.886045')
+    failure.value = nodeFailure(error, t('streamB.couldNotReconnect.886045'))
   } finally {
     busy.value = false
   }
@@ -266,8 +266,7 @@ const allSeen = async () => {
             if (['error', 'interrupted'].includes(reason.kind))
               await source.markSeen(row, reason.id)
   } catch (error) {
-    failure.value =
-      error instanceof Error ? error.message : t('streamB.couldNotSaveTheAcknowledgements.f9ca22')
+    failure.value = nodeFailure(error, t('streamB.couldNotSaveTheAcknowledgements.f9ca22'))
   } finally {
     busy.value = false
   }
@@ -278,8 +277,7 @@ const seen = async (row: AttentionRow, id: string) => {
   try {
     await source.markSeen(row, id)
   } catch (error) {
-    failure.value =
-      error instanceof Error ? error.message : t('streamB.couldNotSaveTheAcknowledgement.438d4e')
+    failure.value = nodeFailure(error, t('streamB.couldNotSaveTheAcknowledgement.438d4e'))
   } finally {
     busy.value = false
   }

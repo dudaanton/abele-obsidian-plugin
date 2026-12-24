@@ -58,6 +58,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { computed, ref, watch } from 'vue'
 import type { ChatSession } from '@/ai/ChatSession'
 import {
@@ -148,8 +149,7 @@ async function remove(entry: NodeScopeEntry) {
   try {
     await removeObsidianChatNodeAccess(chat, entry)
   } catch (failure) {
-    error.value =
-      failure instanceof Error ? failure.message : t('streamB.couldNotRemoveNodeAccess.b9f4e0')
+    error.value = nodeFailure(failure, t('streamB.couldNotRemoveNodeAccess.b9f4e0'))
   }
 }
 </script>

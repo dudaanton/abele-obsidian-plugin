@@ -1,5 +1,6 @@
 import { workspaceTab } from '../../helpers/workspaceTab'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { notesFolderFailureText } from './notesFolder'
 // A recorded run and a value of it, each as a tab of the main area, like a node file. Both read the
 // node through the owner's connection; neither keeps the values in the saved layout, only where
@@ -83,10 +84,7 @@ export class TraceRunTab extends ItemView {
           .then((m) => (this.state ? m.writeRunNote(this.state) : undefined))
           .catch(
             (e) =>
-              new Notice(
-                notesFolderFailureText(e) ??
-                  (e instanceof Error ? e.message : t('streamC.152e2ea521d7f367'))
-              )
+              new Notice(notesFolderFailureText(e) ?? nodeFailure(e, t('streamC.152e2ea521d7f367')))
           )
     })
     this.addAction('rotate-cw', t('streamC.68fc976a42ca1ee1'), () => void this.model?.load())
@@ -157,19 +155,20 @@ export class TraceRunTab extends ItemView {
       )
     } catch (e) {
       this.vue = mountKit(this.contentEl, EmptyState, {
-        text: e instanceof Error ? e.message : t('settings.nodes.unavailable'),
+        text: nodeFailure(e, t('settings.nodes.unavailable')),
       })
       return
     }
     const act = (work: Promise<unknown>): void => {
-      void work.catch(
-        (e) => new Notice(e instanceof Error ? e.message : t('streamC.e6f94c778a8708b3'))
-      )
+      void work.catch((e) => new Notice(nodeFailure(e, t('streamC.e6f94c778a8708b3'))))
     }
     this.vue = mountKit(this.contentEl, {
       render: () => {
         void this.revision.value
-        if (!model.run) return h(EmptyState, { text: model.error || t('streamC.ad507ced0123b1c2') })
+        if (!model.run)
+          return h(EmptyState, {
+            text: nodeFailure(model.error, '') || t('streamC.ad507ced0123b1c2'),
+          })
         const debuggerBinding = DebuggerService.instance.forRun(
           state.registrationId,
           state.projectId,
@@ -358,8 +357,7 @@ export class TraceValueView extends ItemView {
       if (this.state === s) this.model.value = v
     } catch (e) {
       console.debug('[trace] Value unavailable', e)
-      if (this.state === s)
-        this.model.error = e instanceof Error ? e.message : t('streamC.71d4a48478f0d583')
+      if (this.state === s) this.model.error = nodeFailure(e, t('streamC.71d4a48478f0d583'))
     }
   }
   /** The value's text, page by page from the node, up to what a tab can hold. */
@@ -424,9 +422,7 @@ export function registerTraceTabs(plugin: Plugin) {
         new Notice(
           e instanceof Error && /Reconnect|disconnected|unavailable/i.test(e.message)
             ? t('streamC.e30864cee8d2d9e5')
-            : e instanceof Error
-              ? e.message
-              : t('streamC.aad12ffac73b0f86')
+            : nodeFailure(e, t('streamC.aad12ffac73b0f86'))
         )
     )
   })

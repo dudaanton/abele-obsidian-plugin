@@ -282,10 +282,10 @@
             <span
               class="abele-debug-panel__value"
               :class="{ 'abele-debug-panel__value_error': w.error }"
-              :title="w.error || undefined"
+              :title="w.error ? nodeFailure(w.error, w.error) : undefined"
               >{{
                 w.error
-                  ? w.error
+                  ? nodeFailure(w.error, w.error)
                   : w.value === undefined
                     ? ''
                     : !live || w.stale
@@ -332,6 +332,7 @@
 <script setup lang="ts">
 import { formatFrameName } from './stackFormat'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 // The debugger's own view, a tab of the right sidebar like Backlinks or Outline: the controls in

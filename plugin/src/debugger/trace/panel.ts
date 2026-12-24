@@ -1,5 +1,6 @@
 import { isDomElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { javascriptLanguage } from '@/editor/languageRuntime'
 import type { SyntaxNode } from '@lezer/common'
 // What the debugger's panel and a source's margin do about recording: menus, the runs folder,
@@ -11,8 +12,7 @@ import { openTraceRun } from './TraceTabs'
 import { RecordPointSaveError, type PointEdit } from './TraceSession'
 import { receiptMessage } from '../DebuggerController'
 
-const fail = (e: unknown) =>
-  new Notice(e instanceof Error ? e.message : t('streamC.6e28a0a349894a63'))
+const fail = (e: unknown) => new Notice(nodeFailure(e, t('streamC.6e28a0a349894a63')))
 
 /** Before the first record point of a project: where its runs go on the node's disk. */
 async function askFolderOnce(binding: DebuggerBinding) {

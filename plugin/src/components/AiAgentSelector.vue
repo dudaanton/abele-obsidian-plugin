@@ -44,6 +44,7 @@
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
 
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { computed, ref, watchEffect } from 'vue'
 import { Menu, Notice, Platform, setTooltip } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -220,8 +221,7 @@ const onSelect = (agentId: string) => {
     const node = nodes().find((n) => `${NODE}${n.id}` === agentId)
     if (node)
       void pickNodeSession(node).catch(
-        (error: unknown) =>
-          new Notice(error instanceof Error ? error.message : t('streamB.nodeUnavailable.14c28f'))
+        (error: unknown) => new Notice(nodeFailure(error, t('streamB.nodeUnavailable.14c28f')))
       )
     return
   }

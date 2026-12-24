@@ -29,6 +29,7 @@
 </template>
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { computed, ref } from 'vue'
 import type { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -59,7 +60,7 @@ const retry = async () => {
   try {
     await props.session.retryRequest()
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : t('screens.attention.failed')
+    failure.value = nodeFailure(error, t('screens.attention.failed'))
   }
 }
 </script>

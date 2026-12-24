@@ -1,7 +1,8 @@
 import { t } from '@/i18n'
 import type { MessageKey, Params } from '@/i18n/types'
-import { UiError, uiMessage } from '@/i18n/streamBErrors'
+import { UiError, presentUiError, uiMessage } from '@/i18n/streamBErrors'
 import { agentText } from '@/i18n/streamBText'
+import { saidWords } from '@/i18n/saidWords'
 
 /** Retain a refused action's meaning instead of borrowing deletion's instructions. */
 export function nodeActionError(error: unknown, action: 'Stage' | 'Chat' | 'Read'): unknown {
@@ -170,13 +171,14 @@ export function nodeErrorWords(error: string | null | undefined): string {
     error.trim().match(/(?:^|:\s*)([a-z][a-z0-9_-]*)[.!]?$/)?.[1] ??
     (/^[A-Z][A-Z0-9_]+$/.test(error.trim()) ? raw : undefined)
   // Existing prose, including provider explanations, remains useful as written.
-  if (!code) return error
+  const said = saidWords(error)
+  if (!code) return said
   const key = code
     .split(' ')
     .map((value) => explanations.get(value))
     .find(Boolean)
   if (key) return t(key)
-  return t('node.error.generic')
+  return said !== error ? said : t('node.error.generic')
 }
 
 /** Only repeatable operation deadlines, never uncertain write outcomes. */
@@ -195,5 +197,21 @@ export function nodeErrorDetails(error: string | null | undefined): string {
   const words = nodeErrorWords(error)
   const raw = error?.trim()
   if (busyActions.some((key) => raw === agentText(key) || raw === t(key))) return words
+  // A whole sentence of ours in the reader's language needs no English copy beside it.
+  if (raw && words === saidWords(raw)) return words
   return raw && !words.includes(raw) ? `${words} (${raw})` : words
+}
+
+/**
+ * A refusal for a plain line of text or a notice: our sentence in the reader's language, or a
+ * bare protocol code explained with the code after it. Other text is shown as it was said.
+ */
+export function nodeFailure(error: unknown, fallback: string): string {
+  const raw =
+    error instanceof Error ? presentUiError(error) : typeof error === 'string' ? error : ''
+  if (!raw) return fallback
+  const said = saidWords(raw)
+  if (said !== raw) return said
+  const code = /^([a-z][a-z0-9_]*)(?::\s|$)/.exec(raw.trim())?.[1]
+  return code && (code.includes('_') || explanations.has(code)) ? nodeErrorDetails(raw) : raw
 }

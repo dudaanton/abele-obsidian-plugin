@@ -149,6 +149,7 @@
 <script setup lang="ts">
 import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { computed, ref, shallowRef, onMounted, onUnmounted, watch } from 'vue'
 import {
   nodeScopeDisplayNames as nodeScopeNames,
@@ -274,7 +275,7 @@ async function loadNodes() {
     nodes.value = host.value.nodes()
     refreshStatus()
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : t('streamB.couldNotLoadNodes.260985')
+    error.value = nodeFailure(failure, t('streamB.couldNotLoadNodes.260985'))
   }
 }
 async function chooseNode(value: string) {
@@ -309,8 +310,7 @@ async function chooseNode(value: string) {
     throw new Error(t('streamB.tooManyFoldersToList.7ffc78'))
   } catch (failure) {
     if (generation === version)
-      error.value =
-        failure instanceof Error ? failure.message : t('streamB.couldNotLoadFolders.d44279')
+      error.value = nodeFailure(failure, t('streamB.couldNotLoadFolders.d44279'))
   } finally {
     if (generation === version) loading.value = false
   }
@@ -368,8 +368,7 @@ async function chooseProject(value: string) {
     throw new Error(t('streamB.tooManyWorktreesToList.543350'))
   } catch (failure) {
     if (generation === version)
-      error.value =
-        failure instanceof Error ? failure.message : t('streamB.couldNotLoadWorktrees.b82e5c')
+      error.value = nodeFailure(failure, t('streamB.couldNotLoadWorktrees.b82e5c'))
   } finally {
     if (generation === version) loading.value = false
   }
@@ -380,8 +379,7 @@ async function perform(work: () => Promise<void>) {
   try {
     await work()
   } catch (failure) {
-    error.value =
-      failure instanceof Error ? failure.message : t('streamB.couldNotSaveNodeScope.b43acb')
+    error.value = nodeFailure(failure, t('streamB.couldNotSaveNodeScope.b43acb'))
   } finally {
     busy.value = false
     refreshStatus()
@@ -460,7 +458,7 @@ async function addFolder() {
       give(choice.entry)
     ).open()
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : t('streamB.couldNotLoadNodes.260985')
+    error.value = nodeFailure(failure, t('streamB.couldNotLoadNodes.260985'))
   }
 }
 function modeMenu(entry: NodeScopeEntry, event: MouseEvent) {

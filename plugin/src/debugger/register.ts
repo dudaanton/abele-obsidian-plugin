@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 import { ItemView, SuggestModal, Notice, type Plugin, type ViewStateResult } from 'obsidian'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { debugTarget, isFolderOwner, type DebugOwner } from './owner'
@@ -252,7 +253,7 @@ export async function openNodeDebugger(
     console.debug('[debugger] Debug session selection unavailable', e)
     new Notice(
       e instanceof Error
-        ? t('streamC.d7d8996f39a79106', { v1: String(e.message) })
+        ? t('streamC.d7d8996f39a79106', { v1: nodeFailure(e, e.message) })
         : t('streamC.c53799db18f59411')
     )
   }

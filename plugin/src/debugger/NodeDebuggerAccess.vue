@@ -24,11 +24,12 @@
       :disabled="offline || model.busy"
       @decide="model.decide(request.request_id, $event)"
     />
-    <p v-if="model.error" role="alert">{{ model.error }}</p>
+    <p v-if="model.error" role="alert">{{ nodeFailure(model.error, model.error) }}</p>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, reactive, watch, onUnmounted } from 'vue'
+import { nodeFailure } from '@/node/errorWords'
 import type { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { DebuggerAccess } from './access'
 import { useI18n } from '@/i18n/useI18n'

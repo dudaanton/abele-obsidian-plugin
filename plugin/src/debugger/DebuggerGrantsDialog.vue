@@ -50,6 +50,7 @@ import Icon from '@/components/obsidian/Icon.vue'
 import { DebuggerAccess, debuggerAccessLabel, type DebuggerGrant } from './access'
 import { useI18n } from '@/i18n/useI18n'
 import { formatDate } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 const { t, locale } = useI18n()
 const props = defineProps<{ connection: NodeConnection; label: string }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -67,7 +68,7 @@ async function load() {
     await model.loadGrants(await props.connection.client.describe())
     loaded.value = true
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('debuggerAccess.grantsUnavailable')
+    error.value = nodeFailure(e, t('debuggerAccess.grantsUnavailable'))
   } finally {
     busy.value = false
   }
@@ -81,7 +82,7 @@ async function change(id: string, remove: boolean) {
     if (remove) await model.remove(id)
     else await model.revoke(id)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('debuggerAccess.changeFailed')
+    error.value = nodeFailure(e, t('debuggerAccess.changeFailed'))
   } finally {
     busy.value = false
   }

@@ -1,5 +1,6 @@
 import { trimLocalPreference } from '@/helpers/localStorageBudget'
 import { t } from '@/i18n'
+import { nodeFailure } from '@/node/errorWords'
 // Starting a program of a node chat's folder under the debugger: the node runs it with its own
 // Node and holds it on its first line; the program's file opens with its margin, so record points
 // and breakpoints go in before it goes on. Files open from the same folder take breakpoints too.
@@ -394,7 +395,7 @@ export async function askAndStartProgram(
     new Notice(
       e instanceof Error && e.message.includes('debugger_profile_unavailable')
         ? t('streamC.fa5e5929ce988f89')
-        : t('streamC.c23252f0ba8471da', { v1: String(e instanceof Error ? e.message : String(e)) })
+        : t('streamC.c23252f0ba8471da', { v1: nodeFailure(e, String(e)) })
     )
   }
   try {
