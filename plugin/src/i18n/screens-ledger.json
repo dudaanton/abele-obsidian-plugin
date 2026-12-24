@@ -3669,11 +3669,6 @@
     "context": "Voice recorder: dictation into the chat or a note",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
-  "screens.voice.noMicrophone": {
-    "englishHash": "da721bd0ed4aa42bb1572c1fa52e414e23b66396c40da8b1dfc30d31a9a466cf",
-    "context": "Voice recorder: dictation into the chat or a note",
-    "reviewedLocales": ["ru", "lv", "es", "de"]
-  },
   "screens.panels.unknownError": {
     "englishHash": "70e280a3cf0ea5f5413333972536ae1b5baba77ff01eb323c85597377dbcd8cd",
     "context": "Small parts of the interface shared by panels",
@@ -5292,6 +5287,1076 @@
   "screens.gitAccess.changed": {
     "englishHash": "05797202979a6bc8ce1e9956735dab3f7b2bdebfe921562e5956bab45fa4188d",
     "context": "Notice over a repository page whose access was changed while it was open",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.credentialOmitted": {
+    "englishHash": "e8dea72b6c2772da29524c7c08f193d4a782eee7c28d579254c3e2a0afc3edce",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.bearerToken": {
+    "englishHash": "90cd8d9104f45e28d237a1a159467d34f0d8b9bfbb8bce5bdc2e2b5ca67b3b8b",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.addressLogin": {
+    "englishHash": "a4f00c9dc01538096679158cdd18d302cfbc428ecac365ae971b1cbb391559a6",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.valueOf": {
+    "englishHash": "b70527bb59c00b9c3ada6f415c8edaff00fdb73e66f5370d01e124aa611310df",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.curlLogin": {
+    "englishHash": "fd7a2665f7b458673630fd4486b673c53b1eafc3c0040929650b34a2709b9e4e",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.collectionAuth": {
+    "englishHash": "85091020b1af33f9b3358bf828c2493b3ff1c32a37aac04969b5463f3bb72e35",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.authOf": {
+    "englishHash": "365e20cb77a749c1a24048420e09db7efdca97d8c3d7a3d9731f750eea72486b",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.waitRange": {
+    "englishHash": "5d10aed7d720e41b7b885cb23d900530d5cd4b9b8beeb52ed55110ecf558838d",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.environmentGone": {
+    "englishHash": "f6bf6f21f9f8f8b1e29c38cd5a46fabbbb36a8ce32181f36ae6bec359606aa05",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.requestGone": {
+    "englishHash": "725e6ff0d1c3862dcf55962ede7e40254764dfade8ea3ead38d55c9467c7268d",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.sendFirst": {
+    "englishHash": "7a4a39ae497419fe833280d3b0d257b0dd24251696c91f98cf0d74e4e56306d8",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.notSaved": {
+    "englishHash": "831641bc8e3a7e90be5c2508fd46a9101dfff3946a4a14cb4aeb26ff292b00a3",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.requestChanged": {
+    "englishHash": "64e248a52aba38ac2cabc104d332a02f564fd3fdf7d2d242e5e42a15dca6d379",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.moveSecrets": {
+    "englishHash": "6b5c1a31d253f2908133293a4ec97679c3cf7518ba438878dbc0b2ac28bcc791",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.environmentChanged": {
+    "englishHash": "182e8a6103d95e5ab514a34d6049b1cee714df48f2b38dae7bb2ddfd1d83c216",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noExposedSecret": {
+    "englishHash": "6909ec22907a5b710aa85b5cb017bbc9623a9cf632ea5d55814e9df472a96db3",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.secretMoved": {
+    "englishHash": "f9364a3ea404acef3424adcd3e8bf72f1ddc2ac5cd9ff1c3bf6cb0155ba4447d",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.requestClosed": {
+    "englishHash": "7eb501b6ea5d0664528e75862f51d680a3ea76ce13706c330c29ea1b853ec5bb",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.rootUnavailable": {
+    "englishHash": "d7eb71e6436fd422e29b3debcbde8ec77fe12f2fc12ff8fa92f52a8585330ad4",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.discoverySlow": {
+    "englishHash": "db335c55bce8d624d0920d54d4c288b9c153a58cacfd206259ddba80f6034d22",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pendingEdit": {
+    "englishHash": "4514bd8d0a90aabb27014784d5fedda711451a1f1c1c230c5930c2cb76ed8651",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.saveConflict": {
+    "englishHash": "bbb09b84fb6070da25d067d4057a61ede928bf15f4cecdc5f3251c269595985a",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.cannotReadText": {
+    "englishHash": "f00af835a1fedd1fd0f3ff243a17017144d6f54a7757c60ed4a4c37d84fa9764",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scriptNotForRequests": {
+    "englishHash": "5bc569ac43ebbf9af93a296276d44f2a037ba7e84af5238b3906e4cf8d7d5b92",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.credentialInFile": {
+    "englishHash": "d25c53945de8953fbccc44b7c8aeea1452549eb38ec75443e8436c48486c78bb",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.secretInBody": {
+    "englishHash": "3b942b3e4d34a5b853cc154b0378c7a70e24b0a718452a05d0754340e39f1af5",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.secretInAddress": {
+    "englishHash": "e19bfc19819b89d78f5ef9ab74aa98630167506134b85f9fc4878450c2f0f43e",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.checkNotBruno": {
+    "englishHash": "0fddaf2f96e5278932020c075b0c577d4534e028cbc6396f393afaf6d381b740",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noBrunoRequest": {
+    "englishHash": "6ce5ab1f40332a4b32061b98196158d881a29954840e32226310441a2f5be46c",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noCurlAddress": {
+    "englishHash": "972e791167c2810d5ac82ab9cd4b785fc7add629e44bed4de374043d14dcf075",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nothingInClipboard": {
+    "englishHash": "c3641474543f05fd6866587f9c42abdbf6d56d9d3c96f4361158aa06cec41af5",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noValueAnywhere": {
+    "englishHash": "50f90b4fb0fc8f913d1c7d9f7b961b57594595c3477b3935db37de606b15d6e6",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noValue": {
+    "englishHash": "8ba8f72cbd3f2cfcc978a0dd9d14082808111dad7cdfa8260f2c752d754e94a8",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.keyNotHere": {
+    "englishHash": "316d87116643d9c231aa0b7c8ec08b8f28ce23734a5c12ebb98b905a897e683d",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.keptFor": {
+    "englishHash": "4c015da05753e363d705d93e1355db9952899a7beffd2c099c0398f40fb08050",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.neverSent": {
+    "englishHash": "211b2dc5d8a0417441d42ae79b0e75a1ab7fd6e042086319784a1f1ae4365a35",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.unknownFailure": {
+    "englishHash": "92eb726f81cb40771494fc0836589bc222d8b7d62f44df30ca36286c395be378",
+    "context": "Error of a saved request or its file",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nodeRequestFailed": {
+    "englishHash": "17b861ed884c4e670a17edf858afaf09c4db28c6074e299b5126ff59bee1e58a",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.defaultAccount": {
+    "englishHash": "1826a89e3ceec4efa00b2a04409c6479fa9827f92375a9d559efe3554ffdf126",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pullListCut": {
+    "englishHash": "fd447c3cbd957dcae8fccf1d042a111a0b437e4fd43b64969b90cbd111f8afcc",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.closeKeyWindows": {
+    "englishHash": "883872e10e699fdc2be0c223f8bd7c07dad616c623aca93639683185a2fd5e4d",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.closeStoreWindows": {
+    "englishHash": "8e023dda4b857d08c74a0002c3804f4260cd5d4b2cb6fff072783020b6660b8b",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.diffNeedsBase": {
+    "englishHash": "a49ed25a93db4fb9e9bd439eb4d90beb1835b8646b18da020c0a5c8418ff21e2",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noCommits": {
+    "englishHash": "870948b33214b1a19f4bf406b191c2df98e813b9368027252f0fb0f401e5079a",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nodeClosed": {
+    "englishHash": "364aa535d836dc3fb09402566eeb03b39bce7f585d4dab229b0126dd7ee2314f",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.reconnectNode": {
+    "englishHash": "af3ebd2000efc9fbaf6a9e3b3177fa059dccabe6f182758669da91d7406ad8a1",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pasteNodeToken": {
+    "englishHash": "489fc5640caaefc46637bc979d9ea67cafabbff2f82c57eaeef775616a1b4331",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nodeKnown": {
+    "englishHash": "5b2dc18a5ad9c4680612f9baef8df58b2b16d05e15025212624a918cca6ecf7c",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nodePort": {
+    "englishHash": "5537236902e93e6efb180dcff55f64ace33efb33951c491135deb9d55b518cf2",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.agentGone": {
+    "englishHash": "319aa2d7719cf3961f465aab07e3ddef30ae7e0afccc5e1b7f4c7c25c6fa20ff",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.otherVaultTools": {
+    "englishHash": "73b92b72228f574c66d7e89bcf8d6e39f6f2d08c9b2555ae2bb93de4434090ed",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.otherVault": {
+    "englishHash": "bf323f36d76cbf86d083e096d2025655bd9e2d09d84ef000be9c01e802d1657f",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.agentSettingsMissing": {
+    "englishHash": "388e1fe63238172b10bb78eab9e387855f179e4f20177e77cc495e60f839e552",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.delegateNotReady": {
+    "englishHash": "867cedca3506dfb8fd322c7394dee083dac15b719c3e4593143ba4d24990d439",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.restartDebugger": {
+    "englishHash": "4036aeaf1fb8766b7c4f3f322bd11d3364b9aae8db4c6730bda7a734781517e6",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.programRunning": {
+    "englishHash": "a7941937fc881b52c64cbaf89febb8fa9f874edec932ecdd2fe1604839f2cd92",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.chatNoFolder": {
+    "englishHash": "c290a63eff00c047fdd63c1e0792d31d213d9ff0bd391b0e89d69e0cf96367cb",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noDebugger": {
+    "englishHash": "11bbdcdb41e55396c547ac7a419cbb902d3fc59d323b3221640a8c6663c1e73b",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.freshSnapshot": {
+    "englishHash": "24796015a41d2530eb82b31761d854dde9c3ac78e78a01b404ba9513c2dfaf46",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noBreakpoint": {
+    "englishHash": "c2fb362e2191b6e996dae2a25f24473c8f89687ae35b1f6b824127159c6c3f6a",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.debuggerCut": {
+    "englishHash": "1614398cd31f1a72a9fd22d1b036d874bd2104389b3c8b21370433022c81a721",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noDebugSession": {
+    "englishHash": "19b6add413d52b96145fd411d7ba1fe9f853161311651634d0b79bda45a69a45",
+    "context": "Error of a connected computer (node) or its debugger",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.actionUnfinished": {
+    "englishHash": "ffc9268ef0e956042611af178c59181bcc7f434a43eac427a5df95817badc76e",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.folderUnverified": {
+    "englishHash": "02ec2c241896c902532c6656e5c2315199699ad60102fd42bed6ebba69122770",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.extraFiles": {
+    "englishHash": "9567a7a531c8ffbf8292f56855124797af215bf9346cc6758debb1c1eaa85964",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.missingFiles": {
+    "englishHash": "c7308a5ad10456755462993f37fa016d10247f4159e2236c1ce2134a954d07ca",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.folderOverlaps": {
+    "englishHash": "a333c4631310927f81e887c4290de4fbbeff147e8e3a06fec0d325811ec93fcf",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.folderMissing": {
+    "englishHash": "6511c94aec43379d0578a57d4778edde5c801b88d0c79dcee93ece42fc6ccfb1",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.operationOpen": {
+    "englishHash": "be1eaf79fd7776bcdbf6b99a9e57ea72f5b4409dcb75ec2758a81057a8d15f7c",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.folderChanged": {
+    "englishHash": "1f6545a7cc003cf437423f767ec89f93993d309ea01f04d0f9b00f96f933a365",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.sharedNameRemains": {
+    "englishHash": "ad12271323d6232e802188d546d2820dc30bb6dd5095a7cdd24f6019ea998b96",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.sharedNameStopped": {
+    "englishHash": "ec09566c43ef7aff1ce4f82821faf39c0de854932c340ae3de5ff9d8c5bf756e",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.renamedAgain": {
+    "englishHash": "634cab6ceaa82ca378c3f747a79891809dc544c5aaede9c2042a12ff63db4877",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionChangedStop": {
+    "englishHash": "4aa5591b211d7c8f0f0ea5c2a11844cb0e744ed181ed720f0f8202ad596ae7c2",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.movedAgain": {
+    "englishHash": "bd7647b61de9be5fefa8505627dcf95888e0c41a66a4f9eb4b7db1468651f383",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fileOutside": {
+    "englishHash": "93ae24d5a2dcb99375301f6e00ec97d72d43182569df80311637038d2b6d4cf9",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.serverOutside": {
+    "englishHash": "b9304f0960c9d20e76f14173317a899a03a5eed2e2b37c71fe625d9073559b07",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pathOutside": {
+    "englishHash": "8d29df244363482d645bda0ac11fe20973812ba21d31c7f9fc52a2412fad7ad1",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pathOutsideIn": {
+    "englishHash": "43da6ed82a0a4f7e5b0e3f5a5bbbed49ec270b18592c5256289765cf2f58b5ff",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.directoryOutside": {
+    "englishHash": "c1d3329e5c3b9af663f5df3b5928291d817b86b477888da6a9c39faedae2b37a",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.badPath": {
+    "englishHash": "b9b09074ce085ce857420945880eba50b1c975dfc8d30e96641f748c6fb4eb0b",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.mobileTooLarge": {
+    "englishHash": "466a476a318f3447332703981e220974cc7aa9aa3f4a5e0029f8791cb1740e13",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nativeSend": {
+    "englishHash": "2b059f2c41208d8147d909d9ce68ed7dad95c6eba3a272ec87e17b5331b611c7",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nativeOffline": {
+    "englishHash": "01607430a216ac00f60fc848aeb7b64a5e769ab7fbd3179a5325dc2ac106a195",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.nativeCut": {
+    "englishHash": "6fc47b6cacdd98e6f39398b49bea8c062ac1904ca9bbf675f9a2b8cdaee4f05a",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.filesystemSilent": {
+    "englishHash": "0aed3a2a1b5186b1ae62599eb6b12cc837555b4f88b636f7e7db063c8c54502a",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.cancelled": {
+    "englishHash": "24f1084bc2c179ac07620c9e578f042adb784fa2fa2a609cd5a1f6224d85d147",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.startUnfinished": {
+    "englishHash": "5cfe543b5cd62418d81ad97715108ee1699444dec3ce127f8b20caaee0abecb3",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageUnfinished": {
+    "englishHash": "0fc8f56a37a7ed16ba6b24dfcb081e4a249f0948d95b0bea7cc97a28b25d1ce9",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageStalled": {
+    "englishHash": "cf780eb6ba233d9308c13d98783c0524f1813cbaef82d567073146bfefc07a73",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.savingFailed": {
+    "englishHash": "8ca8aa68620c8ea663a5fc2bcccf7beeef5fd5b41d405a1bdf1224c4a449b1a6",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.savingFailedWhy": {
+    "englishHash": "a2adbf1abed6981e375270455f47fd4606bc8ced6fed939059b2e76f04e928d0",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.comparingFailed": {
+    "englishHash": "ab41a45ff873d943661f42eff178bdc97ff7b6ea42911ae4c1a926f43fd8aa33",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.checkingFailed": {
+    "englishHash": "5ed1353c7da8633781fe3888a4cc26c02b80ba751f5302d11442cfc113579c09",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.incomingUnopened": {
+    "englishHash": "1227c8165e92344d89bba951572bbc5f6739781213450a88c09487b4b7d2db2e",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.versionPending": {
+    "englishHash": "ec642b6b40becb25b5c1699a7eeb0a61e51e9b9ac44f8f3d61a1ec798bba67fc",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.deletionWaits": {
+    "englishHash": "dd3e7f62fd75a3d08efc36b6441fedb39059574e4f644a5870c23bf59c674b59",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.deletionProtects": {
+    "englishHash": "7fe892f4f34f1fa87140fccd2a95b5e546913361b28e86af3eddf9c55244a632",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.filesVanished": {
+    "englishHash": "68e4876f91aeb36cce136a78918352e3aaeddaae48a3ec9e3ba140d7d2a60d7f",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.approved": {
+    "englishHash": "23a1524597b4cae12a8d83077697b7d1c825e0fe1475d337481373b0a4db0092",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.approvedLater": {
+    "englishHash": "9402dc7bec43bd4aa613837a54869be8ea39fa315945a78d99d80e20c14fb011",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.approvedUnfinished": {
+    "englishHash": "2021740a02fa8c87ab4935bafe61606045f40bcd4d81c63e789fc241e59d9530",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.approvedWaiting": {
+    "englishHash": "7c53e8692539a80b06208951f970a5f22b3cc88ed28ea199ed05e10cf19b1f39",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.sizeOver": {
+    "englishHash": "919685d2f8022da2c133ff706b66477983a6204e1b2e33bb9dcbc4c773b1d54c",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.caseCollision": {
+    "englishHash": "825ae95be1209302963119a1f8626b2680a09ab59fd4a81bcbfe209fecfdb455",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.normalizationCollision": {
+    "englishHash": "91faca2efa6e0c6e6f194ff85e837582954ca5c9792f751bdd35f3ae6bc49157",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.waitingToSend": {
+    "englishHash": "fe03a54a40ee89bcc21eb5e0598fbb91f54ea4311099f58478e7e818ca660c68",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.serverTooLarge": {
+    "englishHash": "286a367af28b2af00dded86bffefb84c5d161c96990e71fd262d7d3f3ea0b3c9",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noReason": {
+    "englishHash": "bb7a5876e84b595e348d18ddd09312ae025e58079785f40bc87e0c98ac0edd82",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.syncCode": {
+    "englishHash": "633e667d55dfce0c3ae107104a5acb993236f31a215e5b9cd1ef53e8dabb6465",
+    "context": "Why sync stopped or could not finish",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stagePrevious": {
+    "englishHash": "6a89dfac8ff16cfa1f18a2e083f3ad2a1dd25312bdd4d354f1cfe4520762529a",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageIndex": {
+    "englishHash": "ad633e20ea74495dd2dcc128b8f37f6753b7af6bcd97a3eb2de8cd5d9686312c",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageHostIndex": {
+    "englishHash": "81126dc3ae6b6b09afa0a610f6251306750f66c04561552fe5ba60a674ec34c3",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageOffloaded": {
+    "englishHash": "c7c05e639965620afac9376b93d6f618dab5773f064fecc4babd9013e89eb953",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageRecovery": {
+    "englishHash": "91b42fbd66df3aeb5fe8c1485100018c38d74fdb2f26d23ee8f6a8202afd769b",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageStorage": {
+    "englishHash": "ebd4d41a36069462024904b466cc0ad6f6a8579bc58f6c53a72fcc453130d8e6",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageIdentity": {
+    "englishHash": "376bc3eacb5a9173fb84c98c2008aa11659bf9bbe492668919670f5ddb8d3834",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageKept": {
+    "englishHash": "aaf23eae0ae06ecdf198af79e5dd5ce0f400406e1392ee258da6cfce4584ee70",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageGeneration": {
+    "englishHash": "98d9cf4e0f6c21568c9a6d52e990b5e63dd4928f99cc358a7b3327e6e9ced9ee",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageRecovering": {
+    "englishHash": "025806bc7ff27fd6691b1c07c5bb674e4f4dad7d752cfbb8bc770b97f0f8e1b7",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageRetained": {
+    "englishHash": "13ca7783bc078fee89ff6a8324b104f83736a72b19555140b3f78d9f2a989371",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageState": {
+    "englishHash": "a44e1acf50a1fce1b4319f1339d5dc7ffe09130efb350243e30be52c52b0a72b",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageAccess": {
+    "englishHash": "0e6eb91b54537cf2834fd6d995cb2edf8b3087a7da5b374975cdab203acdd8e9",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageHistory": {
+    "englishHash": "6e406adedf912899fd0810209845297c39426b2f98bca044778ea2f2141ce3f0",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageExchange": {
+    "englishHash": "c8ee6113e6c6eec47a4dd6afa45976453bcd269f28c0bdcbca9bb73b1474176d",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageRetry": {
+    "englishHash": "fbf12afe629d21bcb7ce533ba6a7c52881ebd2e4b77bd40051d01229a74d1357",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stageListing": {
+    "englishHash": "8b63080063e91d5ab9f2b2e0a8b0f7d97c6c3dd233a530caf052fe9dd08e244c",
+    "context": "Step of starting sync",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionUnavailable": {
+    "englishHash": "d9045b345cdb8b482f2aa7eea4ad014b8bb69c09dd958e937fdf1dbe2c4dd104",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionsUnavailable": {
+    "englishHash": "061d9a351824ac6cccf4b9223906e238b63ec1d9e3e98e781773638112ef2312",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionsNotAvailable": {
+    "englishHash": "80b5337f5fed04eb1421435ab3040ed0a098d115649e8ac9fa5c9370623d122f",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionChanged": {
+    "englishHash": "39a5d95e7a203516a073b3be752154b15afffee32ddf973c8e03429c88a96765",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.syncPaused": {
+    "englishHash": "3780ce183f04b591f49476cbafaa7ab7a939c62213a7403a017031d118f02891",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.connectionPaused": {
+    "englishHash": "7f21f2912cc0b2f0ea82fb1870a328ed48c81b6de0c55b6e791a584c687a09cd",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noExchange": {
+    "englishHash": "df1c89b520ec5dee4d0622881e190c07ac95fe8d4a6b7760ec1cc9304e8b6697",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fileChanged": {
+    "englishHash": "1aecbebb0274fe6c20e875679b2ae122fae349d3dd07b8853d53c5240645a720",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noHolder": {
+    "englishHash": "cee67da08e8e3e566ee04285b74326de09579d781e6afc4b6408e39bbb7f3a47",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.contentUnavailable": {
+    "englishHash": "c3995f9f6acc45e93b5729c68dd66468cfe34e53dd6bd8fe0fba4f19ee89d85c",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.contentRecovers": {
+    "englishHash": "73bb5923119237f67d7620ce6b19aae3261c769a1c8963c3c7e11cd1f8f31b77",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.fileNotInConnection": {
+    "englishHash": "4053bde6bf9e9d6c396e3101a5de6e48cd3fdb72c62051744974f0bb0208d253",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.pinNotSaved": {
+    "englishHash": "4dc9c5622c96311f3007a476480be9c48cfc7fb3856b22d59bf238f07fad30a3",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.ruleNotSaved": {
+    "englishHash": "cec798a5ee3e3b4d66f73317826c1d7be68c556fc2043618d992cb42c4c0d071",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.downloadStopped": {
+    "englishHash": "fbbf0a71284618cf42507757d3d79a7d963c4ac57c566d95c56b541a976d6ef4",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.destinationOffloaded": {
+    "englishHash": "f3ac965f85307c59f1bbff14240fc150538a48cf32673bce51bd3e95dc19bf27",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.parentOffloaded": {
+    "englishHash": "1db5e3460f0d1841d6fb6569ec5ce0a8374084fc914f33d1feac85912788e2a4",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.strayStub": {
+    "englishHash": "9c12df806958b30db57513c481402e7fd9698a9dcff8dfcd4b4c2009eab5083c",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.stubChanged": {
+    "englishHash": "57ed5c02f79455be077d891d91574ce780a030bcc756162c2bc3367845ef00ac",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.notWaiting": {
+    "englishHash": "8362686d3a393df25104a0e182653f2a21cc8e1a3ee60d83c4885e91132c3406",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.oldServer": {
+    "englishHash": "1356a59ee1d2578581fd1e4cf3c376531ec113a8edb89d51f97d0cc7c7a1d698",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.scopeUnprepared": {
+    "englishHash": "890de7c8acb2d99e19a8cea2e0ba82d531adfe027461512755bd63841cd38abc",
+    "context": "Error of a file kept only on the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarNoLink": {
+    "englishHash": "4c80fb8bb79382b0242f0bd805a81adc162506399cfdbd2ad0b7ceb00605f26e",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarScheme": {
+    "englishHash": "743cc41bda073b4306826ddadfc7d00cc8179d7488e55eb2e3693b7e22615b3a",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarUnreached": {
+    "englishHash": "5a61dce11443d4498ea820669aba85369b7d33d65fb2a2c6962b7c30b68b9328",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarWebPage": {
+    "englishHash": "b8d3bd4ee034607116455376cc8bc6d5b10239466635ca385ce9b703f4cf344b",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarNoUser": {
+    "englishHash": "923e9a148f6f70b22e04e7b6531a2955233f1b82c0ce4bc929e10414adf93e4c",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarNoPassword": {
+    "englishHash": "b499ebfecee3ee6861e63bb30934a55c070360f4220833d47cbf48fc058bbc15",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.serverUnreached": {
+    "englishHash": "50a2baf813d47bd68216b5c88b9d3f2c4de04951c4d6eb1dea5355078307068b",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.notCaldav": {
+    "englishHash": "83026c813c3918b8cd087954b716561d2adb696c9f61c1a0e8bcc41feac82470",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.caldavNoServer": {
+    "englishHash": "30756253bf7c7bfd25f709b89345c9cecc46cf8c67b13bc75891287bc3573e9d",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.notAddress": {
+    "englishHash": "50a572d7515c57b359a028603b41746e8f043bc3f8b394ac864ab2d4818e968a",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.caldavNoHome": {
+    "englishHash": "244391c684c651906a7d009de76599b4e6ac36570b56f2200eb4aaeeaaead60b",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.notCalendar": {
+    "englishHash": "b096fc6670dd05706c466b737b5034e684a779b6594e082629b40cb4c19aab7e",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarUnreadable": {
+    "englishHash": "1ca3a41f748d6cbbf84ead7fd4ff190740bd0f8b49e5c635a06a986bf1719472",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarRefresh": {
+    "englishHash": "1d98bf02b7feacee3ab9b313f9a6ad5956122d74b23703a4d6a76378f111c5d4",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.calendarMustRefresh": {
+    "englishHash": "a26f37b4f71f4521b682b34b7e53c56bf0b57ee838b9aa90fbe0de558c77ca92",
+    "context": "Why a calendar could not be read",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.locationDenied": {
+    "englishHash": "d01a0375716344f24e7a4cab2c28c44954095fc3a167079b27d976b71189403a",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.locationSlow": {
+    "englishHash": "80d2a67faf4ad02a7bb37132958d4553119d14e592fe3668110151bda54416c0",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.locationNone": {
+    "englishHash": "95686edc0ace226edc935a3d3b53e1edeea8043c0a97b51d2f142450aad21117",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.locationNoApi": {
+    "englishHash": "20cb3ebf055835485d03632745d531ae0fcc78735429be333d697494bd166962",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.locationCancelled": {
+    "englishHash": "193a8f4f454ffa2556dc1fd8860658c7ca5128e9c771caab5440eb99d0b21d34",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.placeNotFound": {
+    "englishHash": "443821d1e005e58129482ecd015376d27422303c7b397e9a6577bbdced207295",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.routeEnds": {
+    "englishHash": "efe0f19b713113fae81c94a2d40ccd0d6d889327da8104f26ad44d0e9b30ffeb",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.routeFailed": {
+    "englishHash": "1c8c146cc9098ed4c3987128db3f1d75f2ccffa3fbb53c4f80ec973cb6cf5509",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.mapSilent": {
+    "englishHash": "3c72b0288b294b6b608c9b20a3c9d3ce7a4a5a991004a3c521ec1552a55d83eb",
+    "context": "Why the current location or a route is not known",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.timedOut": {
+    "englishHash": "c7880e6968e314176e1c86ccc503c2051bc77c27fa3d5c089eee42aaf4c0a80d",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tooLarge": {
+    "englishHash": "36299d79dceaf011af085b8fbed0bc8d6328f155bb37dc70292a3338e37f7b81",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.tooLargeLimit": {
+    "englishHash": "531e3cfd948e34c8553cf7179b32456dbadfd23593cdba67078214401c827321",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.failedStatus": {
+    "englishHash": "13699f1ed18ef0565d159da1cb7f4486d67da5023d14468d08aafc8fce5a56e5",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelsFailed": {
+    "englishHash": "e118b84e0059ebcc6656264c481cf12b500363e7edbe9f510779d2ccbac35c7a",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.redirects": {
+    "englishHash": "1df494f0e6ba84a28ec592047a6509a1980a483218dd755f94e27009251c9fb3",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.badRedirect": {
+    "englishHash": "9885f4ee935fa32d34a6fe5b802a4011347102e7cfbf936402013766a4f5640b",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.redirectKeyAddress": {
+    "englishHash": "5c002ab834718fc18ce37d04649a490ded6c002724651acd754b29a08b9d0652",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.redirectKeyBody": {
+    "englishHash": "26bf9e8d2918e2d73cb4143c823906b27b5225863bfba43589a673b6236cc236",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.networkFailed": {
+    "englishHash": "5ab94bf76922ebcda0db4080fdb0b9332effcaca6bd2a10f299c2721fec7c9e6",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelNetworkFailed": {
+    "englishHash": "38c6305651aedf4527534d38c92de38a9d896464e6fdfd145db78245e378c773",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.aborted": {
+    "englishHash": "63e16511caecd53e6feb9e655a101dbcc2aa2dc0126a6ce1ca50e3d8d11f09d4",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.unreached": {
+    "englishHash": "c812f1f7a25690c2694fc04e8ca30f2bb1985e95c0488cb3dd5e79573957c416",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answeredNothing": {
+    "englishHash": "fbf44f1876684d3154ce2f57ac06b0ea7a7532028068a59d7f38918867a9ac52",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answeredWith": {
+    "englishHash": "5c5973ecbee98f90af5fdfc04c71fb067ff41a50783b7ac889d31b28e0e78e62",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.answered": {
+    "englishHash": "d85028a2b4a3844a83671e1f25d9e83931ec8dfbcdcbe2f12e9288745a851755",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.callStopped": {
+    "englishHash": "1e2e4905109171484291123b53ec77ddc2a1b8fdaaaf92ebac7399190cb03359",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.fetch": {
+    "englishHash": "a2d8a04d5028ee51655ddc6f90d6aa7d6fd48bdb4b7557c2fc345e9367038ebb",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.load": {
+    "englishHash": "673b14dc7463e99735259600fe827b3bcb960d4243a4987b2667bc34ce567c0d",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.net": {
+    "englishHash": "eb30a0ea84a180f1999f729861659f8f035edf227bd97f5e85d74531e306aefc",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.status": {
+    "englishHash": "f228df74cad653f6e69bb9927405ebf34c556e387344eb4d7e1783a2eef2305f",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.notFound": {
+    "englishHash": "7d1b5819a345343364cf8bae801fe16b38ce52b0a00fde37be8492c45d6a117e",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.refused": {
+    "englishHash": "8ce224d2523cc09104c1bf6dd6f4752b986306b08cde9c5281ec7868cc49f564",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.lost": {
+    "englishHash": "942b1a8324abfe6105b4079e4c623720cc124e5f492c47d25bd7f60884391efa",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.offline": {
+    "englishHash": "ed14ff934891e09eb221a618e237cbca63a9c3ed447c292604ec753dc80be012",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.unconnected": {
+    "englishHash": "db1170949dcdd910cef64f311900e1a2f7b38e45a0e4ceacc2a0b0f6f9646ee1",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.noHost": {
+    "englishHash": "fd840a54260d0ce562dd5f1f9ac76790d2c780607f702b3216d07d62fe87b27a",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.host.timeout": {
+    "englishHash": "32f9edaf88a0d1f6cf544704ac99d8b9564766a389d0d5404f4f3f9f4e4c6b61",
+    "context": "Error of a network connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.imported": {
+    "englishHash": "999d5a2267911c553351eaa14ecf53521afb2566ed2e0e6dd96514a7f7009fb7",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedSkipped": {
+    "englishHash": "385ce73dca743d8df09012b1e79376cdf4f832ae6b5bac35a4d0723c24c0f7f1",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedMore": {
+    "englishHash": "cca79ae18e4f924b4fea6d47d9129be891c875c199a7f4ce77aed23d1fcf03aa",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedProject": {
+    "englishHash": "431c36317861a6533b95915364b5c9d5bba53c4724313f46130af29bae8f5c1b",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedVars": {
+    "englishHash": "faf4ad19e25e31d90ff08258552d56a68eb4b429b0195bc8347492a8b7a5fe56",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedEnvironment": {
+    "englishHash": "0ad0bc28626413bd4dd372d4aad5d46229b1637f82ce002e135337f386107f72",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.request.importedLeftOut": {
+    "englishHash": "b3819bbcf259b91398833be09daafbf39d10327f4e09136e5dcd32a6731f6c20",
+    "context": "Notice after requests were imported from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.modelsFailedWith": {
+    "englishHash": "944bce0742d40487c306b46cb9cddd6ace32e1df75d40596d5bf56bd3ed4537e",
+    "context": "Error shown under a model provider in Settings",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.noEnvironment": {
+    "englishHash": "4296537a40cde561d17c5adbcaaa3e884ed3d495d24c9ee6c05ce68c06dc4085",
+    "context": "Environment shown beside a saved request when none is chosen",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.ratesEmpty": {
+    "englishHash": "90589fcaea0868f4fa200d410662f0611d30420f4257596d379ac5112dd0670a",
+    "context": "Why today’s exchange rates are missing, after the name of the source",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.ratesSilent": {
+    "englishHash": "0b5b8c020e5c24a5a3c44b4f0146022936459185224c28ce8ac6502f6029e8a2",
+    "context": "Why today’s exchange rates are missing, after the name of the source",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.ratesAnswered": {
+    "englishHash": "183e58a406572039896e4b0433e6f5bd3a2f40b40ba3c3db2da6892a9e7bf776",
+    "context": "Why today’s exchange rates are missing, after the name of the source",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.said.ratesNone": {
+    "englishHash": "452ba781856447c9f4b4caf1c6840fc6e1004ebd666ed29edce30af4b0ea6c66",
+    "context": "Why today’s exchange rates are missing",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

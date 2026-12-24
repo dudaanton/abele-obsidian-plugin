@@ -939,7 +939,6 @@ export const screens = {
   'screens.voice.send': 'Senden',
   'screens.voice.sendTip': 'Transkribieren und senden',
   'screens.voice.copied': 'Transkript kopiert',
-  'screens.voice.noMicrophone': 'Kein Mikrofon. Obsidian braucht die Erlaubnis, es zu verwenden.',
   'screens.panels.unknownError': 'Unbekannter Fehler',
   'screens.panels.unchanged': {
     one: '{count} unveränderte Zeile anzeigen',
@@ -1241,7 +1240,7 @@ export const screens = {
     'Die Schlüsselberechtigung konnte nicht gespeichert werden. Es wurde keine neue Berechtigung bestätigt; prüfen Sie den Speicher und versuchen Sie es erneut.',
   'screens.automation.failed': 'Automatisierung „{name}“ ist fehlgeschlagen: {reason}',
   'screens.calendarFeed.linkRefused':
-    'Der Kalender hat den Link abgelehnt ({status}). Möglicherweise wurde er zurückgesetzt; kopiere ihn erneut.',
+    'Der Kalender hat den Link abgelehnt ({status}). Möglicherweise wurde er zurückgesetzt; kopieren Sie ihn erneut.',
   'screens.calendarFeed.loginRefused':
     'Der Server hat Benutzername und Passwort nicht akzeptiert ({status}). Verwenden Sie für iCloud ein app-spezifisches Passwort.',
   'screens.calendarFeed.linkGone': 'Unter diesem Link gibt es keinen Kalender mehr ({status}).',
@@ -1329,4 +1328,297 @@ export const screens = {
   'screens.chatError.compact': 'Komprimieren fehlgeschlagen: {error}',
   'screens.gitAccess.changed':
     'Der Zugriff auf das Repository hat sich geändert. Verbinden Sie sich erneut oder wählen Sie einen anderen Arbeitsbereich.',
+  'screens.said.credentialOmitted': 'Zugangsdaten ausgelassen: {what}',
+  'screens.said.bearerToken': 'das Token aus auth:bearer',
+  'screens.said.addressLogin': 'Benutzername und Passwort aus der Adresse',
+  'screens.said.valueOf': 'der Wert von {name}',
+  'screens.said.curlLogin': 'Benutzername und Passwort aus -u',
+  'screens.said.collectionAuth': 'die Authentifizierung der Sammlung',
+  'screens.said.authOf': 'die Authentifizierung von {name}',
+  'screens.said.waitRange': 'Wählen Sie eine Wartezeit zwischen 1 und 300 Sekunden',
+  'screens.said.environmentGone': 'Die Umgebungsdatei gibt es nicht mehr',
+  'screens.said.requestGone': 'Die Anfragedatei gibt es nicht mehr',
+  'screens.said.sendFirst': 'Senden Sie zuerst {name}',
+  'screens.said.notSaved': 'Nicht gespeichert: {reason}',
+  'screens.said.requestChanged':
+    'Die Anfragedatei hat sich geändert; öffnen Sie sie, um den Konflikt zu prüfen',
+  'screens.said.moveSecrets':
+    'Verschieben Sie Geheimnisse in Schlüssel, bevor Sie diese Datei speichern',
+  'screens.said.environmentChanged':
+    'Die Umgebungsdatei hat sich geändert; öffnen Sie sie, um den Konflikt zu prüfen',
+  'screens.said.noExposedSecret': 'Kein offenes Geheimnis zum Verschieben',
+  'screens.said.secretMoved':
+    'Das Geheimnis wurde verschoben, aber das Aktualisieren schlug fehl: {reason}',
+  'screens.said.requestClosed': 'Die Anfrage ist nicht mehr geöffnet',
+  'screens.said.rootUnavailable': 'Der Stammordner des Projekts ist nicht verfügbar',
+  'screens.said.discoverySlow':
+    'Die Suche nach Anfragedateien wurde nicht innerhalb von 5 Sekunden fertig. Prüfen Sie die Verbindung zum Knoten, wählen Sie einen kleineren Projektordner und versuchen Sie es erneut.',
+  'screens.said.pendingEdit': 'Öffnen Sie die Datei, um ihre ausstehende Bearbeitung zu prüfen',
+  'screens.said.saveConflict':
+    'Öffnen Sie die Datei, um den Speicherkonflikt oder das ausstehende Ergebnis zu prüfen',
+  'screens.said.cannotReadText': '{path} kann nicht als Text gelesen werden',
+  'screens.said.scriptNotForRequests':
+    'Das Skript {name} läuft nicht bei Anfragen: Es braucht eine @request-Zeile',
+  'screens.said.credentialInFile':
+    'Verwenden Sie einen Schlüsselverweis, statt Zugangsdaten in die Datei zu schreiben',
+  'screens.said.secretInBody':
+    'Verwenden Sie Schlüsselverweise für Geheimnisse im Inhalt der Anfrage',
+  'screens.said.secretInAddress':
+    'Verwenden Sie Schlüsselverweise für Geheimnisse in der Adresse der Anfrage',
+  'screens.said.checkNotBruno': 'Diese Prüfung lässt sich nicht als Bruno-Assertion schreiben',
+  'screens.said.noBrunoRequest': 'Diese Bruno-Datei enthält keine Anfrage',
+  'screens.said.noCurlAddress': 'Diese curl-Zeile hat keine Adresse',
+  'screens.said.nothingInClipboard':
+    'Die Zwischenablage enthält keine Anfrage: Kopieren Sie einen curl-Befehl, eine .http-Datei oder einen Export aus Postman, Insomnia oder Bruno',
+  'screens.said.noValueAnywhere': '{name} hat in keiner Umgebung einen Wert',
+  'screens.said.noValue': '{name} hat in {environment} keinen Wert',
+  'screens.said.keyNotHere': 'Der Schlüssel {name} ist nicht auf diesem Gerät',
+  'screens.said.keptFor': '{name} ist für {origin} bestimmt und wird nirgendwo anders hingesendet',
+  'screens.said.neverSent':
+    '{name} wurde noch nirgendwohin gesendet: Senden Sie diese Anfrage zuerst einmal selbst',
+  'screens.said.unknownFailure': 'Unbekannter Fehler',
+  'screens.said.nodeRequestFailed': 'Die Anfrage an den Knoten ist fehlgeschlagen',
+  'screens.said.defaultAccount':
+    'Wählen Sie ein Standardkonto für diesen Dienst, bevor Sie einen Pull Request erstellen.',
+  'screens.said.pullListCut':
+    'Die Liste der Pull Requests ist unvollständig. Öffnen Sie den Dienst, um den Rest zu sehen.',
+  'screens.said.closeKeyWindows':
+    'Schließen Sie andere Fenster, die die Geräteschlüssel für Knoten verwenden',
+  'screens.said.closeStoreWindows':
+    'Schließen Sie andere Fenster, die die Daten dieses Knotens verwenden',
+  'screens.said.diffNeedsBase': 'Ein Vergleich von Commits braucht eine Basis im Repository.',
+  'screens.said.noCommits': 'Der Branch hat keine Commits zum Vergleichen.',
+  'screens.said.nodeClosed': 'Die Verbindung zum Knoten wurde geschlossen',
+  'screens.said.reconnectNode': 'Verbinden Sie diesen Knoten in den Knoten-Einstellungen neu',
+  'screens.said.pasteNodeToken': 'Fügen Sie ein Installationstoken des Knotens ein',
+  'screens.said.nodeKnown': 'Dieser Knoten ist bereits registriert',
+  'screens.said.nodePort': 'Ungültiger Port des Knotens',
+  'screens.said.agentGone': 'Dieser Agent des Knotens ist nicht mehr eingerichtet',
+  'screens.said.otherVaultTools':
+    'Diese Sitzung verwendet Obsidian-Werkzeuge aus einem anderen Vault',
+  'screens.said.otherVault': 'Diese Sitzung verwendet einen anderen Vault',
+  'screens.said.agentSettingsMissing':
+    'Die geerbten Einstellungen des Obsidian-Agenten sind auf diesem Gerät nicht verfügbar',
+  'screens.said.delegateNotReady':
+    'Der Chat, an den delegiert wird, ist nicht bereit. Es wurde nichts gesendet.',
+  'screens.said.restartDebugger': 'Verbinden Sie sich vor dem Neustart erneut mit dem Debugger',
+  'screens.said.programRunning':
+    'Das vorherige Programm wurde nicht beendet; verbinden Sie sich vor dem Neustart erneut',
+  'screens.said.chatNoFolder': 'Dieser Chat hat keinen Ordner',
+  'screens.said.noDebugger': 'Dieser Knoten unterstützt den Debugger nicht',
+  'screens.said.freshSnapshot': 'Der Zustand des Debuggers muss neu gelesen werden',
+  'screens.said.noBreakpoint': 'Der Haltepunkt ist nicht verfügbar',
+  'screens.said.debuggerCut': 'Die Anfrage an den Debugger wurde durch die Trennung abgebrochen',
+  'screens.said.noDebugSession': 'Keine Debugger-Sitzung',
+  'screens.said.actionUnfinished':
+    'Die Aktion konnte nicht abgeschlossen werden. Ihre Dateien wurden behalten. Versuchen Sie es erneut.',
+  'screens.said.folderUnverified':
+    'Der Ordnerinhalt konnte nicht geprüft werden; die Synchronisierung bleibt gestoppt',
+  'screens.said.extraFiles':
+    'Dateien oder Ordner, die nicht zu dieser Verbindung gehören: {count}; verschieben Sie sie oder stellen Sie den Ordner vom Server wieder her',
+  'screens.said.missingFiles':
+    'Bekannte Dateien oder Ordner fehlen: {count}; die Synchronisierung bleibt gestoppt. Stellen Sie sie vom Server wieder her',
+  'screens.said.folderOverlaps':
+    'Der Ordner überschneidet sich mit einer anderen Verbindung; die Synchronisierung bleibt gestoppt',
+  'screens.said.folderMissing': 'Der lokale Ordner fehlt; die Synchronisierung bleibt gestoppt',
+  'screens.said.operationOpen':
+    'Ein früherer Servervorgang ist ungeklärt; die Synchronisierung bleibt gestoppt',
+  'screens.said.folderChanged':
+    'Der lokale Ordner hat sich geändert; prüfen Sie seinen Zustand, bevor Sie fortfahren',
+  'screens.said.sharedNameRemains':
+    'Der Server hat einen ungültigen Namen für den freigegebenen Ordner geliefert; die Synchronisierung bleibt gestoppt',
+  'screens.said.sharedNameStopped':
+    'Der Server hat einen ungültigen Namen für den freigegebenen Ordner geliefert; Synchronisierung gestoppt',
+  'screens.said.renamedAgain':
+    'Der Serverordner wurde erneut umbenannt; prüfen Sie seinen Namen, bevor Sie fortfahren',
+  'screens.said.connectionChangedStop':
+    'Die Verbindung hat sich geändert; die Synchronisierung bleibt gestoppt',
+  'screens.said.movedAgain': 'Der Ordner wurde erneut verschoben; prüfen Sie, wo er jetzt liegt',
+  'screens.said.fileOutside':
+    'Die lokale Datei liegt außerhalb dieser Verbindung; Synchronisierung gestoppt: {path}',
+  'screens.said.serverOutside':
+    'Der Server hat einen Pfad außerhalb dieser Verbindung geliefert; Synchronisierung gestoppt: {path}',
+  'screens.said.pathOutside':
+    'Der lokale Pfad liegt außerhalb dieser Verbindung; Synchronisierung gestoppt: {path}',
+  'screens.said.pathOutsideIn':
+    'Der lokale Pfad liegt außerhalb dieser Verbindung; Synchronisierung gestoppt ({caller}): {path}',
+  'screens.said.directoryOutside':
+    'Der Ordner liegt außerhalb dieser Verbindung: {path} ({caller})',
+  'screens.said.badPath': 'Ungültiger Verbindungspfad; Synchronisierung gestoppt',
+  'screens.said.mobileTooLarge':
+    'Diese Datei ist zu groß, um sie auf dem Mobilgerät ganz zu lesen: {size} Byte. Die Grenze liegt bei 200 MiB. Sie bleibt auf diesem Gerät.',
+  'screens.said.nativeSend': 'Änderungen konnten nicht gesendet werden. {phase} ({code}): {reason}',
+  'screens.said.nativeOffline': 'Server nicht verfügbar. {phase} ({code}): {reason}',
+  'screens.said.nativeCut': 'Synchronisierung unterbrochen. {phase} ({code}): {reason}',
+  'screens.said.filesystemSilent':
+    'Das Dateisystem hat nicht geantwortet. Die Synchronisierung versucht es erneut.',
+  'screens.said.cancelled': 'Verbindung abgebrochen.',
+  'screens.said.startUnfinished':
+    'Die Synchronisierung konnte nicht gestartet werden. Versuchen Sie erneut zu synchronisieren.',
+  'screens.said.stageUnfinished':
+    'Die Synchronisierung konnte im Schritt „{stage}“ nicht gestartet werden. Versuchen Sie erneut zu synchronisieren.',
+  'screens.said.stageStalled':
+    'Der Schritt „{stage}“ hängt. Versuchen Sie erneut zu synchronisieren.',
+  'screens.said.savingFailed':
+    'Die Verbindung konnte nicht gespeichert werden. Versuchen Sie es erneut.',
+  'screens.said.savingFailedWhy':
+    'Die Verbindung konnte nicht gespeichert werden. Versuchen Sie es erneut. {reason}',
+  'screens.said.comparingFailed':
+    'Eine lokale Datei konnte nicht verglichen werden. Versuchen Sie erneut zu synchronisieren.',
+  'screens.said.checkingFailed': 'Der Vault konnte nicht geprüft werden. Versuchen Sie es erneut.',
+  'screens.said.incomingUnopened':
+    'Eingehende Änderungen konnten nicht geöffnet werden. Starten Sie Obsidian neu und versuchen Sie es erneut.',
+  'screens.said.versionPending':
+    'Die lokale Datei hat sich geändert; diese Version bleibt ausstehend',
+  'screens.said.deletionWaits':
+    'Das Löschen auf dem Server ist noch nicht bestätigt. Löschen Sie erneut vom Server.',
+  'screens.said.deletionProtects':
+    'Lokale Dateien sind wegen einer Löschung auf dem Server geschützt. Trennen Sie diese Verbindung, bevor Sie sie erneut starten.',
+  'screens.said.filesVanished':
+    'Synchronisierung pausiert: Nur {present} Dateien sind sichtbar; diese Verbindung kennt {known}. Prüfen Sie, ob der Vault oder Ordner eingebunden ist und am richtigen Ort liegt, und setzen Sie dann fort.',
+  'screens.said.approved': 'Genehmigt und installiert.',
+  'screens.said.approvedLater':
+    'Genehmigt – wird installiert, sobald die Verbindung verfügbar ist.',
+  'screens.said.approvedUnfinished':
+    'Genehmigt – die Installation konnte nicht abgeschlossen werden. {reason}',
+  'screens.said.approvedWaiting': 'Genehmigt – wartet auf die Verbindung. {reason}',
+  'screens.said.sizeOver': '{reason} ({size} B / {limit} B)',
+  'screens.said.caseCollision':
+    'Die Namen unterscheiden sich nur in Groß- und Kleinschreibung: {paths}',
+  'screens.said.normalizationCollision':
+    'Die Namen sehen gleich aus, sind aber unterschiedlich kodiert: {paths}',
+  'screens.said.waitingToSend': 'Die Datei wartet auf das Senden',
+  'screens.said.serverTooLarge': 'Diese Datei ist zu groß für diesen Server',
+  'screens.said.noReason': 'es wurde kein Grund angegeben',
+  'screens.said.syncCode': 'Fehler der Synchronisierungsverbindung: {code}',
+  'screens.said.stagePrevious': 'Warten auf die vorherige Synchronisierung',
+  'screens.said.stageIndex': 'Warten auf den Vault-Index',
+  'screens.said.stageHostIndex': 'Warten auf den Index von Obsidian',
+  'screens.said.stageOffloaded': 'Einträge ausgelagerter Dateien werden gelesen',
+  'screens.said.stageRecovery': 'Wiederherstellungseinträge werden geprüft',
+  'screens.said.stageStorage': 'Synchronisierungsdaten werden geöffnet',
+  'screens.said.stageIdentity': 'Identität der Verbindung wird geprüft',
+  'screens.said.stageKept': 'Behaltene Kopien werden geprüft',
+  'screens.said.stageGeneration': 'Prüfung, ob der Server wiederhergestellt wurde',
+  'screens.said.stageRecovering': 'Lokale Dateien werden wiederhergestellt',
+  'screens.said.stageRetained': 'Aufbewahrte Wiederherstellungsdaten werden geprüft',
+  'screens.said.stageState': 'Gespeicherter Synchronisierungsstatus wird geprüft',
+  'screens.said.stageAccess': 'Dateizugriff wird vorbereitet',
+  'screens.said.stageHistory': 'Bearbeitungsverlauf wird geöffnet',
+  'screens.said.stageExchange': 'Dateiaustausch wird gestartet',
+  'screens.said.stageRetry': 'Warten auf erneute Synchronisierung',
+  'screens.said.stageListing': 'Dateiliste des Vaults wird gelesen',
+  'screens.said.connectionUnavailable': 'Die Verbindung ist nicht verfügbar',
+  'screens.said.connectionsUnavailable': 'Verbindungen sind nicht verfügbar',
+  'screens.said.connectionsNotAvailable': 'Verbindungen sind nicht verfügbar',
+  'screens.said.connectionChanged': 'Die Verbindung hat sich geändert',
+  'screens.said.syncPaused': 'Die Synchronisierung ist pausiert',
+  'screens.said.connectionPaused': 'Die Synchronisierungsverbindung ist pausiert',
+  'screens.said.noExchange': 'Der Dateiaustausch ist in diesem Build nicht verfügbar',
+  'screens.said.fileChanged': 'Die Datei hat sich geändert; öffnen Sie die Notiz erneut',
+  'screens.said.noHolder': 'Keine verfügbare Verbindung enthält diese Datei',
+  'screens.said.contentUnavailable':
+    'Der Dateiinhalt ist über die aktuellen Verbindungen nicht verfügbar',
+  'screens.said.contentRecovers':
+    'Der Dateiinhalt ist erst verfügbar, wenn die Verbindung wiederhergestellt ist',
+  'screens.said.fileNotInConnection': 'Die Datei liegt außerhalb dieser Verbindung',
+  'screens.said.pinNotSaved':
+    'Die Einstellung, die Datei auf diesem Gerät zu behalten, wurde nicht gespeichert',
+  'screens.said.ruleNotSaved': 'Die Regel wurde nicht gespeichert',
+  'screens.said.downloadStopped': 'Das Herunterladen der Datei wurde gestoppt: {status}',
+  'screens.said.destinationOffloaded':
+    'Das Ziel existiert bereits und liegt nur auf dem Server: {path}. Laden Sie es vor dem Bearbeiten herunter.',
+  'screens.said.parentOffloaded':
+    'Anstelle des Ordners liegt eine Datei, die nur auf dem Server ist: {path}. Laden Sie sie vor dem Bearbeiten herunter.',
+  'screens.said.strayStub':
+    'Dieser Platzhalter gehört zu keiner aktuellen Verbindung. Stellen Sie seine Verbindung wieder her, bevor Sie herunterladen.',
+  'screens.said.stubChanged': 'Der lokale Platzhalter hat sich geändert',
+  'screens.said.notWaiting': 'Diese Datei wartet nicht auf das Senden',
+  'screens.said.oldServer':
+    'Dieser Server ist zu alt, um eine Verbindung zu löschen. Aktualisieren Sie zuerst den Server.',
+  'screens.said.scopeUnprepared': 'Die Auswahl für dieses Gerät konnte nicht vorbereitet werden',
+  'screens.said.calendarNoLink': 'Für diesen Kalender ist kein Link angegeben.',
+  'screens.said.calendarScheme': 'Der Link muss mit https:// oder webcal:// beginnen.',
+  'screens.said.calendarUnreached': 'Der Kalender ist nicht erreichbar: {reason}',
+  'screens.said.calendarWebPage':
+    'Dieser Link öffnet eine Webseite, keinen Kalender. Verwenden Sie die iCal-Adresse des Kalenders – bei Google „Privatadresse im iCal-Format“ in den Kalendereinstellungen.',
+  'screens.said.calendarNoUser': 'Für diesen Kalender ist kein Benutzername angegeben.',
+  'screens.said.calendarNoPassword': 'Für diesen Kalender ist kein Passwort angegeben.',
+  'screens.said.serverUnreached': 'Der Server ist nicht erreichbar: {reason}',
+  'screens.said.notCaldav': 'Die Antwort des Servers ist keine CalDAV-Antwort.',
+  'screens.said.caldavNoServer': 'Geben Sie die Adresse des CalDAV-Servers an.',
+  'screens.said.notAddress': '„{server}“ ist keine Adresse.',
+  'screens.said.caldavNoHome':
+    'Der Server hat nicht mitgeteilt, wo die Kalender dieses Kontos liegen.',
+  'screens.said.notCalendar': 'Die Antwort ist kein Kalender.',
+  'screens.said.calendarUnreadable': 'Der Kalender konnte nicht gelesen werden: {reason}',
+  'screens.said.calendarRefresh':
+    'Aktualisieren Sie den Kalender, bevor Sie diesen Termin markieren.',
+  'screens.said.calendarMustRefresh':
+    'Der Kalender muss aktualisiert werden, bevor dieser Termin markiert werden kann.',
+  'screens.said.locationDenied':
+    'Der Zugriff auf den Standort wurde verweigert. Erlauben Sie ihn für Obsidian in den Datenschutzeinstellungen des Geräts und, falls gefragt, für diese Seite, und versuchen Sie es erneut.',
+  'screens.said.locationSlow':
+    'Die Standortabfrage hat zu lange gedauert. Prüfen Sie die Ortungsdienste und die Berechtigungen von Obsidian in den Geräteeinstellungen und versuchen Sie es erneut; möglicherweise bietet diese Plattform keinen Standort.',
+  'screens.said.locationNone':
+    'Der Standort ist auf diesem Gerät nicht verfügbar. Aktivieren Sie die Ortungsdienste, erlauben Sie sie für Obsidian in den Datenschutzeinstellungen und versuchen Sie es erneut. Bietet die Plattform keinen Standort, verwenden Sie ein anderes Gerät oder geben Sie den Ort selbst an.',
+  'screens.said.locationNoApi':
+    'Auf diesem Gerät ist kein Standort verfügbar: Die Plattform stellt keinen bereit. Verwenden Sie ein anderes Gerät oder geben Sie den Ort selbst an.',
+  'screens.said.locationCancelled': 'Standortabfrage abgebrochen.',
+  'screens.said.placeNotFound': 'Nichts gefunden für „{place}“',
+  'screens.said.routeEnds': 'Eine Route braucht einen Start und ein Ziel',
+  'screens.said.routeFailed':
+    'Die Route konnte nicht berechnet werden. Valhalla: {reason}. OSRM: {other}',
+  'screens.said.mapSilent': '{service} hat nicht geantwortet: {reason}',
+  'screens.said.timedOut': 'Zeitüberschreitung der Anfrage nach {seconds} s',
+  'screens.said.tooLarge': 'Die Antwort ist zu groß',
+  'screens.said.tooLargeLimit': 'Die Antwort ist zu groß (Grenze: {size} Byte)',
+  'screens.said.failedStatus': 'Anfrage fehlgeschlagen: HTTP {status}',
+  'screens.said.modelsFailed': 'Die Modellliste konnte nicht abgerufen werden: HTTP {status}',
+  'screens.said.redirects': 'Zu viele Weiterleitungen',
+  'screens.said.badRedirect': 'Ungültige Weiterleitung',
+  'screens.said.redirectKeyAddress':
+    'Eine Weiterleitung darf keinen Schlüssel in ihrer Adresse enthalten',
+  'screens.said.redirectKeyBody':
+    'Eine Weiterleitung darf keinen Schlüssel in ihrem Inhalt enthalten',
+  'screens.said.networkFailed': 'Die Netzwerkanfrage ist fehlgeschlagen',
+  'screens.said.modelNetworkFailed': 'Die Anfrage an das Modell ist fehlgeschlagen',
+  'screens.said.aborted': 'Anfrage abgebrochen',
+  'screens.said.unreached': '{address} ist nicht erreichbar: {reason}',
+  'screens.said.answeredNothing':
+    'Der Server antwortete mit HTTP {status}, aber nicht auf die Anfrage',
+  'screens.said.answeredWith': 'Der Server antwortete mit HTTP {status}: {text}',
+  'screens.said.answered': 'Der Server antwortete mit HTTP {status}',
+  'screens.said.callStopped': 'Der Aufruf wurde gestoppt',
+  'screens.said.host.fetch': 'Der Server ist nicht erreichbar (Failed to fetch)',
+  'screens.said.host.load': 'Der Server ist nicht erreichbar (Load failed)',
+  'screens.said.host.net': 'Keine Verbindung (net::{code})',
+  'screens.said.host.status': 'Anfrage fehlgeschlagen, Status {status}',
+  'screens.said.host.notFound': 'Server {host} nicht gefunden (ENOTFOUND)',
+  'screens.said.host.refused': 'Server {address} lehnt die Verbindung ab (ECONNREFUSED)',
+  'screens.said.host.lost': 'Die Netzwerkverbindung ist abgebrochen.',
+  'screens.said.host.offline': 'Es besteht anscheinend keine Internetverbindung.',
+  'screens.said.host.unconnected': 'Es konnte keine Verbindung zum Server hergestellt werden.',
+  'screens.said.host.noHost': 'Es wurde kein Server mit diesem Namen gefunden.',
+  'screens.said.host.timeout': 'Der Server hat nicht rechtzeitig geantwortet.',
+  'screens.request.imported': {
+    one: '{count} Anfrage in {where} importiert.',
+    other: '{count} Anfragen in {where} importiert.',
+  },
+  'screens.request.importedSkipped': {
+    one: '{count} Anfrage in {where} importiert; übersprungen: {skipped}.',
+    other: '{count} Anfragen in {where} importiert; übersprungen: {skipped}.',
+  },
+  'screens.request.importedMore': '{name} und {count} weitere',
+  'screens.request.importedProject': 'das Projekt',
+  'screens.request.importedVars': 'Zu {environment} hinzugefügt: {names}.',
+  'screens.request.importedEnvironment': 'der Umgebung',
+  'screens.request.importedLeftOut':
+    'Ausgelassen, da sie Zugangsdaten enthielten: {names}. Fügen Sie sie als gespeicherte Schlüssel wieder ein: {example}.',
+  'screens.said.modelsFailedWith': 'Modelle konnten nicht abgerufen werden: HTTP {status} {text}',
+  'screens.said.noEnvironment': 'keine Umgebung',
+  'screens.said.ratesEmpty': 'keine Kurse in der Antwort',
+  'screens.said.ratesSilent': 'keine Antwort',
+  'screens.said.ratesAnswered': 'Antwort mit Code {status}',
+  'screens.said.ratesNone': 'keine Kurse',
 }
