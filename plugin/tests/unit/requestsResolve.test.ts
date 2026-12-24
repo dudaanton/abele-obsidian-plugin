@@ -210,3 +210,35 @@ it('does not send a value still written with one that is not put into it', () =>
   vars[taken] = 'a {{word}}'
   expect(why({ body: { format: 'text', text: `{{${taken}}}` } })).toBeUndefined()
 })
+
+describe('a form body filled from the environment', () => {
+  const body = (text: string, vars: Record<string, string>, headers: RequestDoc['headers'] = []) =>
+    outgoing(doc({ headers, body: { format: 'form', text } }), vars).body
+
+  it('writes each value as one field of the form', () => {
+    const sent = body('label={{label}}&note=a%26b&{{name}}=1', { label: 'A&B+C=ü', name: 'x y' })!
+    expect(sent).toBe('label=A%26B%2BC%3D%C3%BC&note=a%26b&x%20y=1')
+    expect([...new URLSearchParams(sent)]).toEqual([
+      ['label', 'A&B+C=ü'],
+      ['note', 'a&b'],
+      ['x y', '1'],
+    ])
+  })
+
+  it('leaves what a person typed as it is, a key by name too', () => {
+    expect(body('q=one+two&raw=a b&k=${abele_key:sample-key}', {})).toBe(
+      'q=one+two&raw=a b&k=${abele_key:sample-key}'
+    )
+    expect(body('k={{key}}', { key: '${abele_key:sample-key}' })).toBe('k=${abele_key:sample-key}')
+  })
+
+  it('leaves whole fields and values already written for a form as they are', () => {
+    expect(body('a=1&{{more}}', { more: 'b=2&c=3' })).toBe('a=1&b=2&c=3')
+    expect(body('q={{q}}', { q: 'red%20shoes+new' })).toBe('q=red%20shoes+new')
+  })
+
+  it('fills a body the request says is something else as it is written', () => {
+    const type = [{ key: 'content-type', value: 'text/plain' }]
+    expect(body('q={{q}}', { q: 'a&b' }, type)).toBe('q=a&b')
+  })
+})

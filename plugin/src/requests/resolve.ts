@@ -49,14 +49,34 @@ export function fill(text: string, vars: Record<string, string>) {
 
 /** Encodes a part of a query or a form, but leaves a variable for the environment and a key's
  * placeholder for the key store to find. */
-export function encodePart(text: string) {
+export function encodePart(text: string, placeholder = PLACEHOLDER) {
   let out = ''
   let at = 0
-  for (const m of text.matchAll(PLACEHOLDER)) {
+  for (const m of text.matchAll(placeholder)) {
     out += encodeURIComponent(text.slice(at, m.index)) + m[0]
     at = m.index + m[0].length
   }
   return out + encodeURIComponent(text.slice(at))
+}
+
+/** A value written for a form already, `red%20shoes+new`: encoding it again would change it. */
+const FORM_ENCODED = /^(?=.*%[\da-f]{2})(?:[\w.~!*'()+-]|%[\da-f]{2})*$/i
+
+/** A form with its variables put in, each value as one part of its field whatever is in it. What is
+ * written out stays to the letter, and a variable standing for whole fields goes in as it is. */
+function fillForm(text: string, vars: Record<string, string>) {
+  return text
+    .split('&')
+    .map((field) =>
+      field.includes('=')
+        ? field.replace(VAR, (whole, name: string) => {
+            const value = vars[name]
+            if (value === undefined) return whole
+            return FORM_ENCODED.test(value) ? value : encodePart(value, KEY)
+          })
+        : fill(field, vars)
+    )
+    .join('&')
 }
 
 const on = (pairs: Pair[]) => pairs.filter((p) => !p.off && p.key.trim())
@@ -114,10 +134,12 @@ export function carries(out: Outgoing, value: string) {
   )
 }
 
+const FORM_TYPE = 'application/x-www-form-urlencoded'
+
 /** What a body is said to be when the request does not say it itself. */
 const BODY_TYPE: Partial<Record<string, string>> = {
   json: 'application/json',
-  form: 'application/x-www-form-urlencoded',
+  form: FORM_TYPE,
 }
 
 export function outgoing(
@@ -127,13 +149,16 @@ export function outgoing(
 ): Outgoing {
   const headers: Record<string, string> = {}
   for (const h of on(doc.headers)) headers[fill(h.key, vars).trim()] = fill(h.value, vars)
+  const given = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
+  const form =
+    doc.body?.format === 'form' &&
+    (given === undefined || headers[given].toLowerCase().includes(FORM_TYPE))
   const body =
     doc.body?.text && doc.method !== 'GET' && doc.method !== 'HEAD'
-      ? fill(doc.body.text, vars)
+      ? (form ? fillForm : fill)(doc.body.text, vars)
       : undefined
   const type = body === undefined ? undefined : BODY_TYPE[doc.body!.format]
-  if (type && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type'))
-    headers['Content-Type'] = type
+  if (type && given === undefined) headers['Content-Type'] = type
   return {
     method: doc.method,
     url: addressOf(doc, vars, written),
