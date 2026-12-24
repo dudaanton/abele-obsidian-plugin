@@ -16,6 +16,7 @@ const nonSyncFilesystem = new Set([
   'src/ai/attachments.ts',
   'src/ai/chatCopy.ts',
   'src/ai/chatIndexFile.ts',
+  'src/ai/chatTailAppend.ts',
   'src/ai/commentTrail.ts',
   'src/ai/imagePrep.ts',
   'src/ai/messageCards.ts',
