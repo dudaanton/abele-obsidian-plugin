@@ -577,7 +577,16 @@ const startCamera = async () => {
   cameraOn.value = true
   if (video.value) {
     video.value.srcObject = stream
-    await video.value.play()
+    try {
+      await video.value.play()
+    } catch (e) {
+      // Closed meanwhile, or another start took over: this one has nothing left to say.
+      if (request !== cameraGeneration) return
+      console.debug('[Abele] The camera picture would not play', e)
+      stopCamera()
+      error.value = t('settings.transfer.TransferScanModal.no_camera_here_take_a.1f89f870')
+      return
+    }
   }
 
   if (request !== cameraGeneration) return
@@ -650,8 +659,13 @@ const fromText = async (file?: File) => {
 const fromFile = async (file?: File) => {
   if (!file) return
 
-  const bitmap = await createImageBitmap(file)
-  const found = await lookAt(bitmap)
+  error.value = ''
+  let found: string[] = []
+  try {
+    found = await lookAt(await createImageBitmap(file))
+  } catch (e) {
+    console.debug('[Abele] A picked picture could not be read', e)
+  }
 
   if (!found.length)
     error.value = t('settings.transfer.TransferScanModal.no_code_in_that_picture.34801264')
