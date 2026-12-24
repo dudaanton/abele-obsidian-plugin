@@ -4175,6 +4175,13 @@ durably owns this handoff until the move and pointer cleanup finish; restart res
 These archives are preserved indefinitely, outside automatic retention eviction. Their
 incoming payload has no durable seal and is never certified as an installed file or blindly
 published. The SDK can retry from server state after recovery.
+An operation cut between publishing its file and recording that is finished, not undone: the
+published object (or, without object identity, a consumed source plus the exact `incoming`
+bytes) proves it, and the displaced file goes to the usual retention. Bytes a receipt was
+receiving, and private metadata, are never shown as visible recovered files after a restart;
+they stay private, because the server or the next write supplies them again.
+A buffered move intent without a stage or a receipt had not moved its source; if that source
+still has the ledger's size and time, the intent is withdrawn and the change received again.
 After that recovery a starting or leaving connection retires what interrupted operations left
 and nothing will come back for. A finished write whose receipt the ledger still names
 (any `pull-` metadata row) waits for the next exchange; one it no longer names is retired like

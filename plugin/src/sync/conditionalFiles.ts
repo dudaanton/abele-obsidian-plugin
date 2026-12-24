@@ -796,7 +796,35 @@ export class ConditionalFiles {
     }
     this.durableIntents.delete(intent)
   }
-  private async repairIntent(folder: string, id: string) {
+  /** Finish an operation that was cut between its publication and the record of it. Putting the
+   * displaced file back then would only show the replaced version beside the new one. */
+  private async finishPublished(folder: string): Promise<boolean> {
+    const h = this.host,
+      record = folder + '/intent.json',
+      victim = folder + '/victim'
+    if ((await h.stat(record)) === null) return false
+    const intent = JSON.parse(new TextDecoder().decode(await h.read(record))) as Intent
+    if (intent.kind === 'remove') return false
+    // The displaced file has to be at hand: retirement checks it and keeps it.
+    if (intent.expected && intent.kind !== 'move' && (await h.stat(victim)) === null) return false
+    const destination = intent.destination ?? intent.path,
+      standing = await h.stat(destination)
+    if (standing?.type !== 'file') return false
+    const source = intent.kind === 'move' ? victim : intent.data
+    if (h.sameObject) {
+      if (!(await h.stat(source)) || !(await h.sameObject(source, destination))) return false
+    } else {
+      // Without object identity, only a consumed source and its exact bytes say so.
+      if (!intent.incoming || standing.size !== intent.incoming.size) return false
+      if ((await h.stat(source)) !== null) return false
+      if ((await h.fingerprint(destination)).sha !== intent.incoming.sha) return false
+    }
+    await h.flush(destination)
+    await this.record(folder + '/complete', true)
+    console.debug('[abele-sync] finished an interrupted publication', destination)
+    return true
+  }
+  private async repairIntent(folder: string, id: string, interrupted = false) {
     const h = this.host
     const intent = JSON.parse(
       new TextDecoder().decode(await h.read(folder + '/intent.json'))
@@ -809,7 +837,10 @@ export class ConditionalFiles {
       folder + '/intent.json',
     ])
     h.check()
-    let restoreIncoming = intent.checked && intent.data !== folder + '/victim'
+    // The server still has what was only being received, and private metadata is written again.
+    // As a visible file either would go to the server as somebody's new one.
+    const replayed = interrupted && (intent.receipt || h.replaceableMetadata?.(intent.path))
+    let restoreIncoming = intent.checked && !replayed && intent.data !== folder + '/victim'
     if (restoreIncoming && intent.incoming && (await h.stat(intent.data))) {
       const have = await h.fingerprint(intent.data)
       if (have.size !== intent.incoming.size || have.sha !== intent.incoming.sha) {
@@ -1419,7 +1450,10 @@ export class ConditionalFiles {
           const id = idOf(candidate)
           const folder = h.root + '/objects/' + id
           if ((await h.stat(pointer)) === null) continue
-          if ((await h.stat(folder + '/complete')) !== null) {
+          if (
+            (await h.stat(folder + '/complete')) !== null ||
+            (await this.finishPublished(folder))
+          ) {
             const intent = JSON.parse(
               new TextDecoder().decode(await h.read(folder + '/intent.json'))
             ) as Intent
@@ -1439,7 +1473,7 @@ export class ConditionalFiles {
             await this.archive(folder, id, false)
             continue
           }
-          await this.repairIntent(folder, id)
+          await this.repairIntent(folder, id, true)
         } catch (error) {
           // Keep this pointer outstanding, but do not strand independent victims.
           failed ??= error
