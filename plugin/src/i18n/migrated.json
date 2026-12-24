@@ -707,7 +707,18 @@
     "composables/useChatInputEditor.ts",
     "agents/NodeAttentionWatch.ts",
     "ai/chatTabKeyMap.ts",
-    "github/markdownPreview.ts"
+    "github/markdownPreview.ts",
+    "commands/galleryCommands.ts",
+    "commands/setCover.ts",
+    "components/CommentMarker.vue",
+    "components/Gallery.vue",
+    "components/GalleryViewer.vue",
+    "components/TextCommentDialog.vue",
+    "components/UnusedMediaModal.vue",
+    "components/sync/RemoveCopyModal.vue",
+    "composables/useGalleryImports.ts",
+    "composables/useMessageComments.ts",
+    "media/importImageFile.ts"
   ],
   "exceptions": [
     {
@@ -1459,6 +1470,11 @@
       "path": "components/github/GithubComment.vue",
       "text": " · comment by ",
       "reason": "Stored comment link label remains independent of UI language"
+    },
+    {
+      "path": "components/Gallery.vue",
+      "text": "px",
+      "reason": "CSS length unit"
     }
   ],
   "commandFiles": [

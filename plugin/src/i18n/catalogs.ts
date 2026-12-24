@@ -49,6 +49,11 @@ import { extra as ruStreamCExtra } from './locales/ru/streamCExtra'
 import { extra as lvStreamCExtra } from './locales/lv/streamCExtra'
 import { extra as esStreamCExtra } from './locales/es/streamCExtra'
 import { extra as deStreamCExtra } from './locales/de/streamCExtra'
+import { screens as enScreens } from './locales/en/screens'
+import { screens as ruScreens } from './locales/ru/screens'
+import { screens as lvScreens } from './locales/lv/screens'
+import { screens as esScreens } from './locales/es/screens'
+import { screens as deScreens } from './locales/de/screens'
 
 export const english = {
   ...en,
@@ -61,6 +66,7 @@ export const english = {
   ...enStreamBErrors,
   ...enStreamBCounts,
   ...enStreamBMeta,
+  ...enScreens,
 }
 
 export type TranslationCatalog = {
@@ -80,6 +86,7 @@ export const catalogs = /* @__PURE__ */ (() => ({
     ...ruStreamBErrors,
     ...ruStreamBCounts,
     ...ruStreamBMeta,
+    ...ruScreens,
   },
   lv: {
     ...lv,
@@ -92,6 +99,7 @@ export const catalogs = /* @__PURE__ */ (() => ({
     ...lvStreamBErrors,
     ...lvStreamBCounts,
     ...lvStreamBMeta,
+    ...lvScreens,
   },
   es: {
     ...es,
@@ -104,6 +112,7 @@ export const catalogs = /* @__PURE__ */ (() => ({
     ...esStreamBErrors,
     ...esStreamBCounts,
     ...esStreamBMeta,
+    ...esScreens,
   },
   de: {
     ...de,
@@ -116,6 +125,7 @@ export const catalogs = /* @__PURE__ */ (() => ({
     ...deStreamBErrors,
     ...deStreamBCounts,
     ...deStreamBMeta,
+    ...deScreens,
   },
 }))()
 

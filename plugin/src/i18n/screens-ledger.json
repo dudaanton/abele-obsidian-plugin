@@ -1,0 +1,827 @@
+{
+  "screens.removeCopy.title": {
+    "englishHash": "52cab0dfaaad81e7e54e072dde3dfb347aea574ac61946751d2c020b504aaabe",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.filesHere": {
+    "englishHash": "380b8d6269a732f2297458da3b216a7c88f83e129cad46357d306ccc88fa2ca1",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.changedHere": {
+    "englishHash": "ac2fe159c8df2f4f0a4dca4d9aa676d2833d436a4687dcf208fb5f49b40778ac",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.none": {
+    "englishHash": "f2953d2931e36d0c55640f51865f8394ebe52194765d04e521017232558f871c",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.elsewhere": {
+    "englishHash": "793be23b5b206f99112d71057ca924fcc73549e610d2a10a558d248de6eee6dd",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.kept": {
+    "englishHash": "7db24c3294accdb535662dc7c908a5b466c282d5d0cce4fbe0d8b35521227126",
+    "context": "How many files are kept on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.note": {
+    "englishHash": "4b4ecc54f7424380d45ad8247ced6eeb687f9d26d7a01275c5a37efc9cd19714",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.cancelTip": {
+    "englishHash": "4945ee41eb8b46585acd2ff1fce185b037d0529226b2b2e46d8f5683b57edbd3",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.removing": {
+    "englishHash": "e58493ed3baaf9aee1ca8aaec465d8935734d1e97995d5691aa2022d5166d579",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.remove": {
+    "englishHash": "592ff0031b6736b6cdf1eccf7bf8539b245d2cd0acce65ec977031ad6e07ac2e",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.removeCopy.removeTip": {
+    "englishHash": "a16bfb1b1524291135cfed88446e67b8bcefe420ac3bd06f744007b77fcf1db0",
+    "context": "Sync dialog that removes the unchanged local files of an item no longer shared",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.title": {
+    "englishHash": "97411f459554baee619ab64245b874153e7b130e0763ed30dfa21bd40852c365",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.working": {
+    "englishHash": "f9ad6e01040a964a8327526fde8781ed3d60e4664a4ebd89f21c29b32e543c1f",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.inVault": {
+    "englishHash": "558055bfbc8b1ea250d3d1ffb66543454158d288ec4c096f844072ca379a629a",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.noneTitle": {
+    "englishHash": "01e855eb88e0f73199b8b392fb66cafa85e8bbeda66ad6f8f8a6fe2f8296bb5a",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.noneText": {
+    "englishHash": "0a4de45cb68a8f2812499b3f303bec9b1cf79a9b4941242cfb83ea1a2c0a195b",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.errorTitle": {
+    "englishHash": "ce6c5c68d2836ad0f2fafca4357c234bd01095ce344f48fa8cb7224df536cd4e",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.choose": {
+    "englishHash": "a708fcba91e436a5531d0d4b4d337b46439232cb6ddbe44b46cb1b26febacd7b",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.moved": {
+    "englishHash": "82e3f4b7f9ab84fb885e317ebb5fe3bab655c325f8c2b5aa21a99696fd898c24",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.again": {
+    "englishHash": "68db9bacb1c8105ecc7bee8186cac09e2e3a657656acbcd8707bbaaf1358cbd7",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.againTip": {
+    "englishHash": "47d8e8dbd844f2aed182da005d64c15bc5d910e059d5534d616469b8bb711ca5",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.moving": {
+    "englishHash": "8a37f043e9a80c1d4e9878781ef4a50ab51e145a200eedec94b9118ba31f542e",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.move": {
+    "englishHash": "091e549803a10424c49100c2d8f68f067d187b84da423b0c9147f69dbf3230b5",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.moveTip": {
+    "englishHash": "a611bbc3815a7a708412ecc6d66227c56a084d0fcdb75d22656aae013a80f1b0",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.files": {
+    "englishHash": "f8e05d3ccf2e6277c0b8cb30d6aa3d9acf9ba5a2b5cb7d7181a8cb2857b60096",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.inTrash": {
+    "englishHash": "6cff3134942ef22612e6207b5cea59afca8e2ac5499310cf3245e25ea76b2ed5",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.scanFailed": {
+    "englishHash": "911618c9c014423203df6055b25615a6dbfa9469d50e3cf5f6f3f5b18f87d634",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.nowLinked": {
+    "englishHash": "5a2a05c02f04df176f660afd71d1318e89eed0ff9027a692df12114fda44606e",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.askTitle": {
+    "englishHash": "b90fc8d488e7216c43265a7281ff4d945eea1ebd12f2bde5c9fd699f14c19730",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.ask": {
+    "englishHash": "f9c97d38195d314783baa9d71b5feca28c5dc384483307e9d02f6fc261a5e61b",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.askYes": {
+    "englishHash": "f758e629efe9d10babd5692fdba9497fa87abe22ee4972788444550edd5ad353",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.askYesTip": {
+    "englishHash": "c978f802eb7d45c28b959f4a96fa83b3b4298e3f9ef1b7d175904db4816441a9",
+    "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.drop": {
+    "englishHash": "35f8f49913fc139f14655b7fd3832ec49188ef75f410118a1920244e2089e2c1",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addTip": {
+    "englishHash": "42f42a083d86bd2522519cd838f29276332ccd515bc7f211d931e21b3a168c18",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.doneEditing": {
+    "englishHash": "e132bf88b9e4d75e6d252fb7bf8da93f36048abe0ab3545eaa98aef38cc2266c",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.editTip": {
+    "englishHash": "f9421c4da7924e09255c0d63b8040e0fb32b49110b4f45c16f48a7a086c89ca4",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.layoutTip": {
+    "englishHash": "08e7d5caedb51cc469124fa0d1e7b391e77d118302d0004cca9867efb6e697cd",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.emptyTitle": {
+    "englishHash": "d9bc69aeed34a2d8092b6bc450b9308cbd7c8789fde6bc564199ce193e38101b",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.emptyText": {
+    "englishHash": "a124e119932d4d32d1d6252d6e89d4b8a1d6641bd0655f387e8114d249eee691",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.add": {
+    "englishHash": "4e13fcb235fbcf2211dd5c8c6e318a26cf433d9da9f4c22cf3aff8948fb72e1e",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addVaultTip": {
+    "englishHash": "9818cffd2cc260f11aaddddb16ca51d3646f79273bb573f1f84623d415f0e27a",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.missing": {
+    "englishHash": "8489a97919f9e9d4ed012db37a6d16fbde28622f5f5d6aeef962651bf402292a",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.coverTip": {
+    "englishHash": "772c82b9376479a544a201e0b64e7ced9ce5aec5e88e513b34a43bc6dde9782b",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.up": {
+    "englishHash": "d49ea60a2312df2f30c411f30fe4884b4e504d837ef053c7f79d5d762fcd24d7",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.down": {
+    "englishHash": "a06a50e63f0c240e67639dc7fda144d7967da9118ec3ef97f36363c37e9d7fd1",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.takeOut": {
+    "englishHash": "0b4c7b3a493f0bc36db5e92abfab918cfcc7dcbae81b29c341873f255e428327",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.caption": {
+    "englishHash": "b28fe94400572b2e52cb9a685804531cfab4adf78475ab66f143d83a04889d87",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.captionFor": {
+    "englishHash": "60044f4e7a5570a77bf552a512ecbfdc511d299bb30480a3821c1746f5dcc680",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.open": {
+    "englishHash": "916d34bf6856344eea53b1063b42c71838e9c3d8621a36da9f9d740d5271e68d",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.download": {
+    "englishHash": "ed3bc6dfa900ab7067c36396c27e6bb4e4fd24a1cca33f154a62704f42fc831e",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.downloadOpen": {
+    "englishHash": "52fdb09c948ed11a67b45323d679400c680d165b703734c3823d6258363fe09c",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.previous": {
+    "englishHash": "1c8970b4814c4e87924320f75d573221905a047dc553e932ac93e1302150dc6f",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.next": {
+    "englishHash": "631219aa434ba60975001e5f499894134c611ec8f1643cc12ae7c109872dacbf",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.unavailable": {
+    "englishHash": "bdc4f6c66b31245d9f63128375763845241ea0a2918be8c89d5d93a18f0cc103",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.fileUnavailable": {
+    "englishHash": "fd61783a8e35970b81f13c8431a13075bfbc1ec4c78b7021165d31b303c7fa1b",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.fromVault": {
+    "englishHash": "b3d7103a3eeac88e8c769f37cfc8dfb924ecceb848c155801dbeee3243187316",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.fromDisk": {
+    "englishHash": "717283085af8f5f869c46371887236736ebf25b724dbb211b7d060536ffc920f",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.fromClipboard": {
+    "englishHash": "0693fa47da20c80bddf07d8c4663d621d2abf1033bd36822cbdbb68bde3452b5",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.layout": {
+    "englishHash": "54800340a0eeab23c2ae0e9b2ccdd815c056f466d534207a4215ffde58d2c3a0",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.grid": {
+    "englishHash": "7e4a0a38f694be6b213e1c1c964d16b93181bf646c1cde448f40771149aff8ad",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.masonry": {
+    "englishHash": "beabc769d02316a2184437203d06ce50b5984dd792d7b415a9ab8bb1beb266b3",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.column": {
+    "englishHash": "3530ac1f4046cd223d1e6ea3991e3cd59af8bc40c39a1b2365e6adb272025b78",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.slider": {
+    "englishHash": "daa094d88cb0358ce71794eab842deed51e0a3141f07ba0a6770a4592c68a5db",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.height": {
+    "englishHash": "646ef0fbcbc58edf10bbcce1e05a8f0a317d76c4117fd23f790d6e9a378fd873",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.hideBackground": {
+    "englishHash": "3f6ee7c923d649a586ae08cccf46b3662a46d474d56fb080ce7d42f5d1ebe827",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.showBackground": {
+    "englishHash": "310e3e8dc74a4af3bb2bcf5b08a72e13bac846d6b539489f3787a8780e500783",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.reduce": {
+    "englishHash": "1853e23a6e9adc0cedc9b5f63f168a078326028a2bd41addbad0bcd0008e9cf9",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.removeOnly": {
+    "englishHash": "d43a2d3dca065f651fd847928b8940ea007f9d2505be15e92acd5f4b870a6d2b",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.removeAll": {
+    "englishHash": "c66c55337e810f4e2b89bc9cdd1606003e3e319ce5ddd685323afddc8978a882",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.nothingToReduce": {
+    "englishHash": "03d7dc1a38ed6527dc7517b58847b0213cada12f7a4590f792c8130aab5a87c4",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.allOptimized": {
+    "englishHash": "dd8e93c6901f93a2263d84bba924da4e7f9d1fa7ff904cb8cd0e56caa0cfecce",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.reduced": {
+    "englishHash": "96d511ea813914cbd69209437cc1540e8399d66ddd7c5c008ebe59237b23e9be",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.askTitle": {
+    "englishHash": "e0ec3fb09b96d8ef920b3f7c7c59d23b4e5c8cc1444b8f537267f434423cc3a7",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.ask": {
+    "englishHash": "f20e4a78629ad5245c4eb0670846f4722f2790e7717244525d46d899bd7fa22f",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.askYesTip": {
+    "englishHash": "db6dec2734c1791c461f8ad8975c523d17143b34e15320eebb30a817efc24a82",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.pasted": {
+    "englishHash": "dedeb2034120dcc3015bb4f82b45a75bf037bd241cff2a5562a37d4aa01afe07",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.clipboardEmpty": {
+    "englishHash": "de2a9e2fa33d1866c27b6bea228e0c8309f12f0dc2c24fdf2c42e52c807e5807",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.clipboardFailed": {
+    "englishHash": "e270b71693f5d6bc49346a2b22fbb136d383ba19664ac97483f545cd45a59068",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.onlyMedia": {
+    "englishHash": "471ebbd60f07cd0e682e508f7c9ee9ccfb514c2d4660198f1f3439580bc1b820",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.added": {
+    "englishHash": "c39d6e29edb13f07c08f07d9eaac46275f96d1f1c3450dc175f7940670509b24",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addedSkipped": {
+    "englishHash": "bc03774a0b3a1409ffa193d8007e18a4a386755ceea860982821e3308c97044c",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.nothingToConvert": {
+    "englishHash": "c7eba359a78e9c1ca64f7b74440fd750f61166cec9e944bddc18fd5d77286a4a",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.converted": {
+    "englishHash": "2f5eb49081faa3bfdc7bacc5b4d905236cdb2f9fdc537867a67d414652ea116a",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.coverFrameFailed": {
+    "englishHash": "f69d61f999b388e4dddc0456a3a4b5c7d536f6e2c5e09a6ed7bec661c3bc0319",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.coverSet": {
+    "englishHash": "9f861f318ce61dcb8b3daea96cef70a97dcf9787d5db7f8339fd134954f00b96",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.noActiveFile": {
+    "englishHash": "e6929f36a133fc780ad49938235b7bc727df929b98427960dd094bdbff6251f9",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.noMediaInNote": {
+    "englishHash": "9f5c84d61baa9bd30208b7c3ea3bc24b6bb5b7395681d0559f1f43d15f6ed7e3",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.heicKept": {
+    "englishHash": "3949cb2658c837a75f68c0dc003e2e0157128969a7b1befa172bd4521641a7b7",
+    "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.previous": {
+    "englishHash": "5f4ac4c98402463ae693149d16a3a43c57df8caa13b49415fdaec9699608d24d",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.next": {
+    "englishHash": "10a20f81f10815235e3b93a55c8d307b2b8f82d95e0b500756880c6e6ed1519e",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.copy": {
+    "englishHash": "dcce0a162de1c9bcea18f3e68519cf7c967e18cc2591f04e8b2d846493a2d9d2",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.copyVaultPath": {
+    "englishHash": "6f1c3e2149690a5d76c71cd72c088973a42e242d6992dd75b02fdc96ebd81aeb",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.copyAddress": {
+    "englishHash": "399a82416854d26cc9172e90c9a4ad80b2ff912443dfc2e050a28144ac104099",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.crop": {
+    "englishHash": "32fbb5edad6e56f342b4f653642b6c28e688aa4d25fbfe0293da26a39e38baee",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.draw": {
+    "englishHash": "681fbedd189cdfd28b8420d700bde67a8a039570001637deb8b3b812824265af",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.turn": {
+    "englishHash": "7990b5368903a4abc8577496490bb330a51eaca375141f76a8fd36cce76ed13c",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.save": {
+    "englishHash": "8a3feb74c21642009e35e9f3cfc62a2cbbee861810d9d530ed97834c17a34b97",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.more": {
+    "englishHash": "aa0aae8b99abbd63b0003c264757a95f0bc2bd1c8ef7fedf886695f11d17fc35",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.picture": {
+    "englishHash": "3ee270463954f5026f6c9afa7d6e48892147463233443e150ade7dff4aefbaae",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.copied": {
+    "englishHash": "ecd0d03b8c2d02d970a39efdad9e9e771e454dd812258e8f4de1bd8d861f061d",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.copyFailed": {
+    "englishHash": "e809e802fb66620ad965283409fb724ac85b9c025194132b8e520821d95a69e8",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.pathCopied": {
+    "englishHash": "2be29772ccdb9342f1fbcaf4075a7adcd3a26b8b4202020cc8f04fcaa26cde70",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.pathCopiedNoFolder": {
+    "englishHash": "293ae1fef839006f8017ea138f1c0d67243db1640b7da43bdd7826db171cede6",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.rotated": {
+    "englishHash": "524a4af359d09a8b0d7d34e779b39348ebe6db4d871814e68ed93e4af1e14d6c",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.strippedSize": {
+    "englishHash": "d840966d201e5445778dc806dda0430fd2d68693ca8284451ccb00bd35ef4399",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.stripped": {
+    "englishHash": "13e1fad70b1638b378753a03d122957c35ceaf530e57dfd2a5a1e1fe3e5ac571",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.optimized": {
+    "englishHash": "58cebca8ba004f8805230b3d50bd97f612786a9cf9367575fa0211db15abc527",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.reduced": {
+    "englishHash": "215e907ae5d871bd3a89c7175956b0351e90d81776a0fce46651a700f323b1a9",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.downloaded": {
+    "englishHash": "21132264a46773e9852a2fc5b6c21e1b613e4a1983ef91c4f1aef99fcca6c271",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.downloadFailed": {
+    "englishHash": "2e7bb141ff80ddc9dc2aa13cdfc07f5c23a68b2398038a30d9b4ab63c88e0869",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.reveal": {
+    "englishHash": "2a7acfbeb1cd0341af3e4d96c36ac12bcafece493248345307ea6f0570a1c603",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.strip": {
+    "englishHash": "3ae00d29d3a86a31385e75554b6b8495356161b147607d43f5b5d1f31cc633b4",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.setCover": {
+    "englishHash": "a05aef7f47e5b90b42a0149893f7b0b9a2eff21f2ba9f2fc6cfb1d5e8a9224fe",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.viewer.toAgent": {
+    "englishHash": "be1c385ccd2c595ef68c993a39cb21dcaadc490c896a159958b3458073c79a1d",
+    "context": "Picture viewer: its toolbar, menu and notices",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.underline": {
+    "englishHash": "1a633acf8aa670509de62e6a6a07e5ef89e50e20d08cc10e4c80cb313c649f52",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.yellow": {
+    "englishHash": "c72b530ab18e2b7c06129203771c7e5ae28618a981c971046e47fb19693a6f23",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.green": {
+    "englishHash": "7f3e916bf628c503cac5f6babcf2dc37b7c8f2e7e8350e0e2a77c80caee95765",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.blue": {
+    "englishHash": "3aae004f448787fcf06c2d53933fff00a45fc5117c21e1070f967e37d43760ef",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.pink": {
+    "englishHash": "bb2d6c41951bcb924470dc57e56fd8ecc498fce96a3b54e9b11f5dd6594390d2",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.purple": {
+    "englishHash": "e3c587c5f6c356d0d488392bc278fe2c1732f8029f311508e48df180e5ed8356",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.orange": {
+    "englishHash": "5933d9faf67af127a571b836cf269d6d87f457f45af2053d5c62e975c1061564",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.colour.gray": {
+    "englishHash": "01d5cd60e69707f9286bf5140283de3e0e9801041b847795906c58868cb6e2c0",
+    "context": "Colour of a highlight or a comment mark, used inside a sentence",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.cardLabel": {
+    "englishHash": "4dfe150e15584344f2c62a8e4d22614c3a7d87b5b2c936db1f50f7b59a101281",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.title": {
+    "englishHash": "e7e71da0dc9abb1d3c8c5405f114f1a5d8bc65316464e3c110af77110d650280",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.markedTip": {
+    "englishHash": "06d4b529affcde53a0a51c88cb7e668e949e04cfd82abf2bcf2a7b2d3ded9043",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.moreTip": {
+    "englishHash": "d0c1b403c960cb4d1bab3397f188a96aea632d60674b35460d8a97ca4989f113",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.howMarked": {
+    "englishHash": "a69759fae905de54a3b6848b56dfa0a7798ca8f5e940db180b870af2a4be32f4",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.orphan": {
+    "englishHash": "7b6c54c9aacb5b7a30dc6c73beda36fc0aa6689de2749e88bbb9cf0356843bf1",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.changed": {
+    "englishHash": "6e1639718999e03672c4582efac8cacd725c62935c77e47ce5b5bc1ee72ce841",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.putBack": {
+    "englishHash": "0a8356b47a81572d3d05ddad58a1989e03cb0ec0cfe7516e1a315c2ccf9ff5fc",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.putBackTip": {
+    "englishHash": "0851a3f5a3c3cb8f7fb2f0df9ddc81f424e2af13c9fad6f2c336be1668a81bb0",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.cancelEditTip": {
+    "englishHash": "f2ecff34f5eadbeb15af0419b19834f34648f08251ad1cceb05a6fd0a120d9b5",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.save": {
+    "englishHash": "c1db83d165ed908a486fa07847c000ee987bdb8bb7fc6b6fdbbb9a932eab1005",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.saveTip": {
+    "englishHash": "e72d605572180a543ca434f010033a27cc466f84a002dcf16f3413fc80c4ba57",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.edited": {
+    "englishHash": "7e0989c040d0436dcace5f013c884693fe0e53fd49eced3d43c358adc76238dc",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.edit": {
+    "englishHash": "53cf6d50f76dba1baa1f65d073e9e237e9c9a57779e098a2e28afa6588728fd3",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.delete": {
+    "englishHash": "c07aa3eb7543f678c54ece410b767019e713516eb81d6fc697970361e49edd7c",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.intoLast": {
+    "englishHash": "3964b572b995bd7872ee6b320306ac457340874bf34cffa08ab9e697ad78202d",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.asNew": {
+    "englishHash": "63b89dcf95180554e1561ddde3bfbebdf12473fb280d8111281a2ddf8d3fec17",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.reply": {
+    "englishHash": "fc348a7ca20ddb9a80b03afc6a2d45243d494d74fe1748eec06f2d2f1c2efb49",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.write": {
+    "englishHash": "87eb091836197b35cdfc207bc0e51a28a54da26742489fcfccc952cefa3b9c4c",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.send": {
+    "englishHash": "fe86df6e125ca1753de2bd0e017dfa818c7f59fbb0c8d13c2b06eba76bb0ea59",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.count": {
+    "englishHash": "ae733ec4fb3446b14622d685858e7fae75d7c7e08cc743fd8e6f3613d53fd84e",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.new": {
+    "englishHash": "53cce791c9add7c6cf552fe8b78f69260099c5ddcb54224decf6981c32712248",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.copyPassage": {
+    "englishHash": "b901323bc321e53850884b840790f2973dfc2ff2fb31299f367c5bac85407e48",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.deleteThread": {
+    "englishHash": "f05323defb5869e3d0564da447060d7f9fed0ee73fbb568f2881894399c9e878",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.noPassage": {
+    "englishHash": "370629ed9a8ad1615d21316585a3b7b41b38da7e69084415f79faeb8ad6de462",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.askTitle": {
+    "englishHash": "02b013558daf72d3afd786f18e487eb94b8b6adbf0c797866d7bef842e668901",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.askLast": {
+    "englishHash": "4ad7e2d2eac8d931aa291ad204c5a2a83b2a8aadf6e6aaf0d9f1ca5fc44f0cac",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.askOne": {
+    "englishHash": "ce9e5c8689a086ddfce546c1031edeb57b053860ea967b0dce505ff30604ab94",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.askThreadTitle": {
+    "englishHash": "61f771d8710b50fe9fb57d76d2d64218730ff20dae8ac33e81ca0837c9607972",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.askThread": {
+    "englishHash": "23bf7d43eecd19d8da13916d91e73de68f5984969f9d91d80c405ed4e52f367f",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.threadGone": {
+    "englishHash": "769dca7eeb17b7c50382c977e69571f22924bb6283c2746d464ed29cfb61b996",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.openHuman": {
+    "englishHash": "4810203d1b2064379285279154e0f3916868f9931fd55a1d14d464ad0104732f",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.openHumanLost": {
+    "englishHash": "901135178f98955463911e498638f3e0aa3d515b3ac1bd56cce1909263f094af",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.openAsk": {
+    "englishHash": "fd6ed77ad95d559057e1e46f1d9c2140086e17a899b44021ed282d6090ccfb81",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.comments.openAskLost": {
+    "englishHash": "2029bea9a60f5dd6a97e9b73719d91bd950711999d03fddc846ca31c5591c25e",
+    "context": "Comments on a passage: the thread card, its menu and its delete questions",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.copy": {
+    "englishHash": "4f60d1e142affa9c95598f06cc5fd65a39395ea317819d200f25e466661ccc7c",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.reply": {
+    "englishHash": "5601c71a3668000f276951ec30410d80393b6958d573fe0dcf5b56fcea4f4e17",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.ask": {
+    "englishHash": "41dbb7f99995c2ee5b6be3786ed015e9da92182c97259752e57377c57d3e13c4",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.copyLink": {
+    "englishHash": "6615c2c114f92f6e7ebcbc022139f5e78c5caef07c883abc0770ace7614cd4b3",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.scripts": {
+    "englishHash": "633fe83277a7eb28e795a6bf30ebbe0d9270fe3684b5e92fa214fc6ba63a7da5",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.otherScript": {
+    "englishHash": "689a18424f7585e36f3ec97294b3334a4b468562fbc7c73b47c13bacb8f84d41",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.highlight": {
+    "englishHash": "6e7cc13210b9b32c761225b606def012e645e09ef4e4ca18140e1f6b1f53e026",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.selection.removeHighlight": {
+    "englishHash": "1fb1557b7b71f13b11e696c35fc45646d3411698dd2891a6f0227ddc191d6169",
+    "context": "Menu of the words selected in a chat answer",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  }
+}

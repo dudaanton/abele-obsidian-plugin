@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Editor, Notice } from 'obsidian'
 import { parseImageLine, parseGalleryHeader, isImageEmbed } from '@/helpers/galleryUtils'
 
@@ -75,10 +76,10 @@ export function convertImagesToGalleries(editor: Editor) {
   }
 
   if (converted === 0) {
-    new Notice('No images found to convert')
+    new Notice(t('screens.gallery.nothingToConvert'))
     return
   }
 
   editor.setValue(result.join('\n'))
-  new Notice(`Created ${converted} gallery${converted > 1 ? ' blocks' : ''}`)
+  new Notice(t('screens.gallery.converted', { count: converted }))
 }

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { sayFailure } from '@/helpers/sayFailure'
@@ -109,7 +110,7 @@ export async function setCoverFromMedia(
     const thumbBuffer = await generateVideoThumbnail(videoBuffer)
     signal?.throwIfAborted()
     if (!thumbBuffer) {
-      new Notice('Failed to generate video thumbnail')
+      new Notice(t('screens.gallery.coverFrameFailed'))
       return
     }
 
@@ -137,7 +138,7 @@ export async function setCoverFromMedia(
     frontmatter.cover = coverPath
   })
 
-  new Notice('Cover set')
+  new Notice(t('screens.gallery.coverSet'))
 }
 
 /** A cover chosen by hand: a failure is said on screen. A script is given the error instead. */
@@ -151,7 +152,7 @@ export async function setCoverFromFirstMedia(): Promise<void> {
   const { app } = GlobalStore.getInstance()
   const noteFile = app.workspace.getActiveFile()
   if (!noteFile) {
-    new Notice('No active file')
+    new Notice(t('screens.gallery.noActiveFile'))
     return
   }
 
@@ -159,7 +160,7 @@ export async function setCoverFromFirstMedia(): Promise<void> {
   const mediaFile = findFirstMedia(content, noteFile.path)
 
   if (!mediaFile) {
-    new Notice('No image or video found in note')
+    new Notice(t('screens.gallery.noMediaInNote'))
     return
   }
 

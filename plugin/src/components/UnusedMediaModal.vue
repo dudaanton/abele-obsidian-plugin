@@ -1,15 +1,15 @@
 <template>
-  <ObsidianModal title="Unused media" @close="emit('close')">
+  <ObsidianModal :title="t('screens.unusedMedia.title')" @close="emit('close')">
     <FoundList
       class="abele-unused-media"
       icon="image"
       :state="state"
-      working-title="Looking for media nothing links to"
-      :working-text="`${totalFiles} files in the vault`"
+      :working-title="t('screens.unusedMedia.working')"
+      :working-text="t('screens.unusedMedia.inVault', { count: totalFiles })"
       :progress="{ done: scannedFiles, total: totalFiles }"
-      none-title="Nothing to clean up"
-      none-text="Every picture, video and sound is linked from a note, a chat or a canvas."
-      error-title="Could not finish looking"
+      :none-title="t('screens.unusedMedia.noneTitle')"
+      :none-text="t('screens.unusedMedia.noneText')"
+      :error-title="t('screens.unusedMedia.errorTitle')"
       :error-text="scanError"
       :summary="summary"
       selectable
@@ -32,7 +32,7 @@
             class="abele-unused-media__check"
             :checked="item.status === 'pending' && chosen.has(item.path)"
             :disabled="item.status !== 'pending'"
-            :aria-label="`Choose ${item.path}`"
+            :aria-label="t('screens.unusedMedia.choose', { path: item.path })"
             @click.stop
             @change="toggle(item)"
           />
@@ -46,7 +46,7 @@
         <template v-if="item.status !== 'pending'" #codes>
           <ResultMark
             :state="item.status === 'deleted' ? 'done' : 'error'"
-            :text="item.status === 'deleted' ? 'Moved to the trash' : item.error"
+            :text="item.status === 'deleted' ? t('screens.unusedMedia.moved') : item.error"
           />
         </template>
         <template v-if="item.status === 'error'" #detail>
@@ -56,15 +56,19 @@
     </FoundList>
     <template #footer>
       <Button
-        text="Scan again"
-        tooltip="Look through the vault again"
+        :text="t('screens.unusedMedia.again')"
+        :tooltip="t('screens.unusedMedia.againTip')"
         :disabled="scanning || deleting"
         @click="scan"
       />
       <Button
         v-if="pendingCount"
-        :text="deleting ? 'Moving to the trash…' : `Move ${chosenPending.length} to the trash`"
-        :tooltip="'Move the chosen files to the trash; they can be taken back from there'"
+        :text="
+          deleting
+            ? t('screens.unusedMedia.moving')
+            : t('screens.unusedMedia.move', { count: chosenPending.length })
+        "
+        :tooltip="t('screens.unusedMedia.moveTip')"
         warning
         :loading="deleting"
         :disabled="deleting || chosenPending.length === 0"
@@ -75,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, computed, reactive } from 'vue'
 import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -142,9 +147,10 @@ const state = computed(() =>
 )
 const summary = computed(() => {
   const size = chosenPending.value.reduce((s, i) => s + i.size, 0)
-  const parts = [`${items.value.length} ${items.value.length === 1 ? 'file' : 'files'}`]
+  const parts = [t('screens.unusedMedia.files', { count: items.value.length })]
   if (size) parts.push(formatSize(size))
-  if (deletedCount.value) parts.push(`${deletedCount.value} in the trash`)
+  if (deletedCount.value)
+    parts.push(t('screens.unusedMedia.inTrash', { count: deletedCount.value }))
   return parts.join(' · ')
 })
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -185,7 +191,9 @@ const scan = async () => {
     chooseAll(true)
   } catch (err: unknown) {
     items.value = []
-    scanError.value = `Scan failed; nothing will be deleted: ${err instanceof Error ? err.message : String(err)}`
+    scanError.value = t('screens.unusedMedia.scanFailed', {
+      error: err instanceof Error ? err.message : String(err),
+    })
   } finally {
     scanning.value = false
     scanned.value = true
@@ -200,7 +208,7 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
 
   try {
     if ((await collectMediaReferences(app, cache)).has(file.path)) {
-      throw new Error('File is now referenced. Scan again before deleting.')
+      throw new Error(t('screens.unusedMedia.nowLinked'))
     }
     await app.fileManager.trashFile(file)
     const idx = items.value.indexOf(item)
@@ -230,10 +238,10 @@ const deleteAll = async () => {
 const askToDelete = async () => {
   const n = chosenPending.value.length
   const yes = await confirmDialog({
-    title: 'Move to the trash?',
-    message: `${n} ${n === 1 ? 'file' : 'files'} nothing links to will go to the trash. They can be taken back from there.`,
-    confirmText: 'Move to the trash',
-    confirmTooltip: 'Move the chosen files to the trash',
+    title: t('screens.unusedMedia.askTitle'),
+    message: t('screens.unusedMedia.ask', { count: n }),
+    confirmText: t('screens.unusedMedia.askYes'),
+    confirmTooltip: t('screens.unusedMedia.askYesTip'),
   })
   if (yes) await deleteAll()
 }

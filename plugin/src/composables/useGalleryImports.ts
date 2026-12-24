@@ -72,13 +72,12 @@ export function useGalleryImports(
       }
 
       if (paths.length > 0) {
-        if (addToNote(paths))
-          new Notice(`Added ${paths.length} image${paths.length > 1 ? 's' : ''} from clipboard`)
+        if (addToNote(paths)) new Notice(t('screens.gallery.pasted', { count: paths.length }))
       } else {
-        new Notice('No images found in clipboard')
+        new Notice(t('screens.gallery.clipboardEmpty'))
       }
     } catch {
-      new Notice('Could not read clipboard')
+      new Notice(t('screens.gallery.clipboardFailed'))
     }
   }
 
@@ -130,7 +129,7 @@ export function useGalleryImports(
     const media = files.filter((file) => isMediaPath(file.name))
     const skipped = files.length - media.length
     if (media.length === 0) {
-      if (skipped > 0) new Notice('Abele gallery accepts images and videos')
+      if (skipped > 0) new Notice(t('screens.gallery.onlyMedia'))
       return
     }
 
@@ -161,9 +160,12 @@ export function useGalleryImports(
     }
 
     if (!addToNote(paths)) return
-    const noun = paths.length === 1 ? 'file' : 'files'
-    const skippedText = skipped > 0 ? `; skipped ${skipped} unsupported` : ''
-    new Notice(`Added ${paths.length} ${noun} to gallery${skippedText}`)
+    const count = paths.length
+    new Notice(
+      skipped > 0
+        ? t('screens.gallery.addedSkipped', { count, skipped })
+        : t('screens.gallery.added', { count })
+    )
   }
 
   return {

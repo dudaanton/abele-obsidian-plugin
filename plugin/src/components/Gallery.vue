@@ -13,26 +13,26 @@
   >
     <div v-if="draggingFiles" class="abele-gallery__drop-zone">
       <ObsidianIcon icon="images" no-hover />
-      <span>Drop pictures and videos here</span>
+      <span>{{ t('screens.gallery.drop') }}</span>
     </div>
     <!-- Add, edit and everything else, as a tab's header has them; removing is in the last. -->
     <div v-if="!gallery.readonly" class="abele-gallery__header">
       <ObsidianIcon
         ref="addBtnRef"
         icon="image-plus"
-        tooltip="Add pictures: from the vault, the disk or the clipboard"
+        :tooltip="t('screens.gallery.addTip')"
         @click="addMenu.open"
       />
       <ObsidianIcon
         :icon="editMode ? 'check' : 'pencil'"
-        :tooltip="editMode ? 'Done editing' : 'Edit: captions, order, cover'"
+        :tooltip="editMode ? t('screens.gallery.doneEditing') : t('screens.gallery.editTip')"
         :active="editMode"
         @click="editMode = !editMode"
       />
       <ObsidianIcon
         ref="layoutBtnRef"
         icon="more-horizontal"
-        tooltip="Layout, height, background, and removing the gallery"
+        :tooltip="t('screens.gallery.layoutTip')"
         @click="layoutMenu.open"
       />
     </div>
@@ -40,11 +40,15 @@
     <EmptyState
       v-if="gallery.images.length === 0"
       icon="images"
-      title="No pictures yet"
-      text="Pictures added here show as a grid in the note."
+      :title="t('screens.gallery.emptyTitle')"
+      :text="t('screens.gallery.emptyText')"
     >
       <template v-if="!gallery.readonly" #action>
-        <Button text="Add pictures" tooltip="Add pictures from the vault" @click="addFromVault" />
+        <Button
+          :text="t('screens.gallery.add')"
+          :tooltip="t('screens.gallery.addVaultTip')"
+          @click="addFromVault"
+        />
       </template>
     </EmptyState>
 
@@ -65,31 +69,33 @@
         </template>
         <span class="abele-gallery__edit-name" :title="image.path">{{ nameOf(image.path) }}</span>
         <template v-if="folderOf(image.path) || !image.url" #meta>
-          <span v-if="!image.url" class="abele-gallery__edit-missing">Not in the vault yet</span>
+          <span v-if="!image.url" class="abele-gallery__edit-missing">{{
+            t('screens.gallery.missing')
+          }}</span>
           <span v-if="folderOf(image.path)">{{ folderOf(image.path) }}</span>
         </template>
         <template #actions>
           <ObsidianIcon
             icon="image"
-            tooltip="Make it the note's cover"
+            :tooltip="t('screens.gallery.coverTip')"
             :disabled="!image.url || image.type !== 'local'"
             @click="setAsCover(index)"
           />
           <ObsidianIcon
             icon="arrow-up"
-            tooltip="Move up"
+            :tooltip="t('screens.gallery.up')"
             :disabled="index === 0"
             @click="moveImage(index, -1)"
           />
           <ObsidianIcon
             icon="arrow-down"
-            tooltip="Move down"
+            :tooltip="t('screens.gallery.down')"
             :disabled="index === resolvedImages.length - 1"
             @click="moveImage(index, 1)"
           />
           <ObsidianIcon
             icon="x"
-            tooltip="Take out of the gallery; the file stays"
+            :tooltip="t('screens.gallery.takeOut')"
             @click="removeImage(index)"
           />
         </template>
@@ -98,8 +104,8 @@
             type="text"
             class="abele-gallery__edit-description"
             :value="gallery.images[index].description"
-            placeholder="Caption"
-            :aria-label="`Caption for ${nameOf(image.path)}`"
+            :placeholder="t('screens.gallery.caption')"
+            :aria-label="t('screens.gallery.captionFor', { name: nameOf(image.path) })"
             spellcheck="true"
             @change="updateDescription(index, ($event.target as HTMLInputElement).value)"
           />
@@ -132,7 +138,7 @@
           decoding="async"
           role="button"
           tabindex="0"
-          :aria-label="`Open ${nameOf(image.path)}`"
+          :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
           @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
@@ -142,7 +148,7 @@
           class="abele-gallery__image-error"
           role="button"
           tabindex="0"
-          :aria-label="`Download ${image.path}`"
+          :aria-label="t('screens.gallery.download', { path: image.path })"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
         >
@@ -182,7 +188,7 @@
             decoding="async"
             role="button"
             tabindex="0"
-            :aria-label="`Open ${nameOf(image.path)}`"
+            :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
             @error="onPreviewError(index)"
             @click.stop.prevent="openViewer(index)"
             @keydown.enter.prevent="openViewer(index)"
@@ -190,7 +196,7 @@
           <div v-else class="abele-gallery__image-error">
             <ObsidianIcon
               icon="download"
-              tooltip="Download and open this image"
+              :tooltip="t('screens.gallery.downloadOpen')"
               @click.stop="openViewer(index)"
             />
             <span>{{ downloadErrors[image.path] || image.alt }}</span>
@@ -200,14 +206,14 @@
       <template v-if="resolvedImages.length > 1">
         <ObsidianIcon
           icon="chevron-left"
-          tooltip="Previous picture"
+          :tooltip="t('screens.gallery.previous')"
           class="abele-gallery__slider-nav abele-gallery__slider-nav--prev"
           @click.stop="slideBy(-1)"
           @mousedown.prevent
         />
         <ObsidianIcon
           icon="chevron-right"
-          tooltip="Next picture"
+          :tooltip="t('screens.gallery.next')"
           class="abele-gallery__slider-nav abele-gallery__slider-nav--next"
           @click.stop="slideBy(1)"
           @mousedown.prevent
@@ -240,7 +246,7 @@
           decoding="async"
           role="button"
           tabindex="0"
-          :aria-label="`Open ${nameOf(image.path)}`"
+          :aria-label="t('screens.gallery.open', { name: nameOf(image.path) })"
           @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
@@ -250,7 +256,7 @@
           class="abele-gallery__image-error"
           role="button"
           tabindex="0"
-          :aria-label="`Download ${image.path}`"
+          :aria-label="t('screens.gallery.download', { path: image.path })"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
         >
@@ -386,7 +392,7 @@ async function prepareImage(index: number, retry = false) {
     if (disposed) return
     const file = app.vault.getFileByPath(path)
     if (file && needsGalleryThumbnail(file)) thumbnailUrls.value[galleryThumbnailKey(file)] = null
-    downloadErrors.value[image.path] = 'Unavailable offline or through current connections'
+    downloadErrors.value[image.path] = t('screens.gallery.unavailable')
     imageStages.value[index] = 'error-original'
   } finally {
     preparing.delete(index)
@@ -559,7 +565,9 @@ const viewerImages = computed<ViewerImage[]>(() =>
 async function openViewer(index: number) {
   await prepareImage(index, true)
   if (!resolvedImages.value[index]?.url) {
-    new Notice(downloadErrors.value[props.gallery.images[index].path] || 'File unavailable')
+    new Notice(
+      downloadErrors.value[props.gallery.images[index].path] || t('screens.gallery.fileUnavailable')
+    )
     return
   }
   let viewerIdx = 0
@@ -573,9 +581,9 @@ async function openViewer(index: number) {
 // --- Add menu ---
 
 const addChoices = computed<Choice[]>(() => [
-  { title: 'From vault', event: 'vault', icon: 'vault' },
-  { title: 'From disk', event: 'disk', icon: 'hard-drive' },
-  { title: 'From clipboard', event: 'clipboard', icon: 'clipboard-paste' },
+  { title: t('screens.gallery.fromVault'), event: 'vault', icon: 'vault' },
+  { title: t('screens.gallery.fromDisk'), event: 'disk', icon: 'hard-drive' },
+  { title: t('screens.gallery.fromClipboard'), event: 'clipboard', icon: 'clipboard-paste' },
 ])
 
 function handleAddMenu(event: string) {
@@ -590,17 +598,27 @@ const addMenu = useMenu(addBtnRef, addChoices, handleAddMenu)
 
 const settingsChoices = computed<Choice[]>(() => [
   {
-    title: 'Layout',
+    title: t('screens.gallery.layout'),
     icon: 'layout-grid',
     subMenu: [
-      { title: 'Grid', event: 'layout', value: 'grid', icon: 'layout-grid' },
-      { title: 'Masonry', event: 'layout', value: 'masonry', icon: 'gallery-vertical-end' },
-      { title: 'Column', event: 'layout', value: 'column', icon: 'rows-3' },
-      { title: 'Slider', event: 'layout', value: 'slider', icon: 'gallery-horizontal' },
+      { title: t('screens.gallery.grid'), event: 'layout', value: 'grid', icon: 'layout-grid' },
+      {
+        title: t('screens.gallery.masonry'),
+        event: 'layout',
+        value: 'masonry',
+        icon: 'gallery-vertical-end',
+      },
+      { title: t('screens.gallery.column'), event: 'layout', value: 'column', icon: 'rows-3' },
+      {
+        title: t('screens.gallery.slider'),
+        event: 'layout',
+        value: 'slider',
+        icon: 'gallery-horizontal',
+      },
     ].map((c) => ({ ...c, checked: c.value === props.gallery.layout })),
   },
   {
-    title: 'Height',
+    title: t('screens.gallery.height'),
     icon: 'ruler',
     subMenu: [200, 300, 400, 500, 600].map((h) => ({
       title: `${h}px`,
@@ -610,18 +628,20 @@ const settingsChoices = computed<Choice[]>(() => [
     })),
   },
   {
-    title: props.gallery.bg ? 'Hide background' : 'Show background',
+    title: props.gallery.bg
+      ? t('screens.gallery.hideBackground')
+      : t('screens.gallery.showBackground'),
     event: 'bg',
     icon: props.gallery.bg ? 'eye-off' : 'eye',
   },
   {
-    title: 'Reduce size',
+    title: t('screens.gallery.reduce'),
     event: 'reduce-size',
     icon: 'minimize-2',
   },
   // Apart from the rest: these take the gallery out of the note.
-  { title: 'Remove gallery only', event: 'header', icon: 'minus', separator: true },
-  { title: 'Remove with pictures', event: 'all', icon: 'trash-2', warning: true },
+  { title: t('screens.gallery.removeOnly'), event: 'header', icon: 'minus', separator: true },
+  { title: t('screens.gallery.removeAll'), event: 'all', icon: 'trash-2', warning: true },
 ])
 
 async function handleSettingsMenu(event: string, value: string) {
@@ -639,7 +659,7 @@ async function reduceAllImages() {
   )
 
   if (localImages.length === 0) {
-    new Notice('No local images to reduce')
+    new Notice(t('screens.gallery.nothingToReduce'))
     return
   }
 
@@ -676,10 +696,15 @@ async function reduceAllImages() {
   if (left === localImages.length) return
 
   if (reduced === 0) {
-    new Notice('All images are already optimized')
+    new Notice(t('screens.gallery.allOptimized'))
   } else {
     new Notice(
-      `Reduced ${reduced}/${localImages.length} images: ${formatBytes(totalOriginal)} → ${formatBytes(totalNew)}`
+      t('screens.gallery.reduced', {
+        reduced,
+        total: localImages.length,
+        before: formatBytes(totalOriginal),
+        after: formatBytes(totalNew),
+      })
     )
   }
 }
@@ -746,10 +771,10 @@ async function handleDeleteMenu(event: string) {
     if (
       n &&
       !(await confirmDialog({
-        title: 'Remove the gallery and its pictures?',
-        message: `The gallery goes from the note and ${n} ${n === 1 ? 'picture goes' : 'pictures go'} to the trash. They can be taken back from there.`,
-        confirmText: 'Move to the trash',
-        confirmTooltip: 'Remove the gallery and move its pictures to the trash',
+        title: t('screens.gallery.askTitle'),
+        message: t('screens.gallery.ask', { count: n }),
+        confirmText: t('screens.unusedMedia.askYes'),
+        confirmTooltip: t('screens.gallery.askYesTip'),
       }))
     )
       return

@@ -5,8 +5,8 @@
     :is="anchor ? AnchoredCard : ObsidianModal"
     v-bind="
       anchor
-        ? { anchor, label: 'Comments on this passage' }
-        : { title: 'Comments', phoneSheet: true }
+        ? { anchor, label: t('screens.comments.cardLabel') }
+        : { title: t('screens.comments.title'), phoneSheet: true }
     "
     :can-close="canClose"
     @close="emit('close')"
@@ -17,7 +17,7 @@
         <button
           type="button"
           class="clickable-icon abele-text-comments__mark"
-          :aria-label="`Marked ${markName(appearance)}: change how the passage is marked`"
+          :aria-label="t('screens.comments.markedTip', { mark: markName(appearance) })"
           :aria-expanded="choosing"
           :disabled="busy"
           @click="choosing = !choosing"
@@ -28,7 +28,7 @@
         <Icon
           v-if="saved"
           icon="more-horizontal"
-          tooltip="More: copy the passage, delete the thread"
+          :tooltip="t('screens.comments.moreTip')"
           :disabled="busy"
           @click="more"
         />
@@ -37,7 +37,7 @@
         v-if="choosing"
         class="abele-text-comments__marks"
         role="radiogroup"
-        aria-label="How the passage is marked"
+        :aria-label="t('screens.comments.howMarked')"
       >
         <button
           v-for="choice in COMMENT_APPEARANCES"
@@ -57,15 +57,11 @@
            no longer holds it. -->
       <Quote v-if="!anchor || unresolved" :text="quote" class="abele-text-comments__quote" />
       <div v-if="unresolved" class="abele-text-comments__status" role="status">
-        <span>{{
-          orphan
-            ? 'The mark is gone from the note; the thread is kept'
-            : 'The passage changed; the thread is kept'
-        }}</span>
+        <span>{{ orphan ? t('screens.comments.orphan') : t('screens.comments.changed') }}</span>
         <Button
           v-if="orphan"
-          text="Put the mark back"
-          tooltip="Mark the passage in the note again, so the thread opens from it"
+          :text="t('screens.comments.putBack')"
+          :tooltip="t('screens.comments.putBackTip')"
           :disabled="busy"
           @click="republish"
         />
@@ -89,15 +85,15 @@
             />
             <div class="abele-text-comments__edit-actions">
               <Button
-                text="Cancel"
-                tooltip="Keep the comment as it was"
+                :text="t('kit.cancel')"
+                :tooltip="t('screens.comments.cancelEditTip')"
                 :disabled="busy"
                 @click="cancelEdit"
               />
               <Button
-                text="Save"
+                :text="t('screens.comments.save')"
                 accent
-                tooltip="Save the changed comment (⌘↵)"
+                :tooltip="t('screens.comments.saveTip')"
                 :loading="busy"
                 :disabled="busy || !editBody.trim()"
                 @click="saveEdit"
@@ -109,17 +105,19 @@
             <div class="abele-text-comments__meta">
               <span class="abele-text-comments__time"
                 >{{ shortTime(entry.createdAt)
-                }}<template v-if="entry.editedAt"> · edited</template></span
+                }}<template v-if="entry.editedAt">
+                  · {{ t('screens.comments.edited') }}</template
+                ></span
               >
               <Icon
                 icon="pencil"
-                tooltip="Edit this comment"
+                :tooltip="t('screens.comments.edit')"
                 :disabled="busy"
                 @click="edit(entry.id)"
               />
               <Icon
                 icon="trash-2"
-                tooltip="Delete this comment"
+                :tooltip="t('screens.comments.delete')"
                 :disabled="busy"
                 @click="remove(entry.id)"
               />
@@ -130,14 +128,14 @@
       <p v-if="error" class="abele-text-comments__error" role="alert">{{ error }}</p>
       <!-- Text typed while the comment it continues was saving goes into that comment. -->
       <div v-if="replaces" class="abele-text-comments__replaces">
-        <span>Goes into your last comment</span>
-        <Icon icon="x" tooltip="Make it a new comment instead" @click="replaces = null" />
+        <span>{{ t('screens.comments.intoLast') }}</span>
+        <Icon icon="x" :tooltip="t('screens.comments.asNew')" @click="replaces = null" />
       </div>
       <div class="abele-text-comments__reply">
         <NoteEditorField
           ref="editor"
           v-model="body"
-          :placeholder="saved ? 'Reply…' : 'Write a comment…'"
+          :placeholder="saved ? t('screens.comments.reply') : t('screens.comments.write')"
           escape-closes
           @escape="close"
           @submit="send"
@@ -146,7 +144,7 @@
           icon="arrow-up"
           class="abele-text-comments__send"
           :class="{ 'is-ready': sendable }"
-          tooltip="Send (⌘↵)"
+          :tooltip="t('screens.comments.send')"
           :disabled="busy || !sendable"
           @click="send"
         />
@@ -156,11 +154,13 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Menu } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
 import AnchoredCard, { type CardAnchor } from './obsidian/AnchoredCard.vue'
 import Button from './obsidian/Button.vue'
+import { displayLocale } from '@/i18n/screensText'
 import Icon from './obsidian/Icon.vue'
 import Markdown from './obsidian/Markdown.vue'
 import Quote from './obsidian/Quote.vue'
@@ -215,11 +215,10 @@ const quote = computed(
 const sendable = computed(() => !!body.value.trim())
 const countText = computed(() => {
   const n = saved.value?.thread.entries.length ?? 0
-  return n ? `${n} ${n === 1 ? 'comment' : 'comments'}` : 'New comment'
+  return n ? t('screens.comments.count', { count: n }) : t('screens.comments.new')
 })
 
-const markName = (choice: CommentAppearance) =>
-  choice === 'underline' ? 'underlined' : choice === 'gray' ? 'grey' : choice
+const markName = (choice: CommentAppearance) => t(`screens.colour.${choice}`)
 const dotClass = (choice: CommentAppearance) =>
   choice === 'underline' ? 'abele-text-comments__dot_underline' : `abele-highlight--${choice}`
 
@@ -227,7 +226,7 @@ const dotClass = (choice: CommentAppearance) =>
 const shortTime = (value: string) => {
   const date = new Date(value)
   const thisYear = date.getFullYear() === new Date().getFullYear()
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     ...(thisYear ? {} : { year: 'numeric' }),
@@ -293,13 +292,13 @@ function more(event: MouseEvent) {
   const menu = new Menu()
   menu.addItem((item) =>
     item
-      .setTitle('Copy the passage')
+      .setTitle(t('screens.comments.copyPassage'))
       .setIcon('copy')
       .onClick(() => void navigator.clipboard?.writeText(quote.value))
   )
   menu.addItem((item) =>
     item
-      .setTitle('Delete the thread')
+      .setTitle(t('screens.comments.deleteThread'))
       .setIcon('trash-2')
       .setWarning(true)
       .onClick(() => void removeThread())
@@ -350,7 +349,7 @@ async function send() {
   await run(async () => {
     if (!saved.value) {
       const selection = props.selection
-      if (!selection) throw new Error('The selected passage is unavailable')
+      if (!selection) throw new Error(t('screens.comments.noPassage'))
       draft ??= await props.service.draft(
         selection.note,
         selection.source,
@@ -435,11 +434,9 @@ async function remove(id: string) {
   const last = saved.value.thread.entries.length === 1
   if (
     !(await confirm({
-      title: 'Delete comment?',
-      message: last
-        ? 'This is the last comment. Its mark in the note goes too; the note text stays.'
-        : 'Only this comment goes. The others stay.',
-      confirmText: 'Delete',
+      title: t('screens.comments.askTitle'),
+      message: last ? t('screens.comments.askLast') : t('screens.comments.askOne'),
+      confirmText: t('kit.delete'),
     }))
   )
     return
@@ -453,9 +450,9 @@ async function removeThread() {
   if (busy.value || !saved.value) return
   if (
     !(await confirm({
-      title: 'Delete the thread?',
-      message: 'All its comments and its mark in the note go; the note text stays.',
-      confirmText: 'Delete',
+      title: t('screens.comments.askThreadTitle'),
+      message: t('screens.comments.askThread'),
+      confirmText: t('kit.delete'),
     }))
   )
     return
@@ -477,9 +474,7 @@ function afterDelete(next: ThreadSnapshot | null, ids: string[]) {
   if (id) drafts.delete(id)
   orphan.value = false
   unresolved.value = false
-  if (body.value.trim())
-    error.value =
-      'The thread was deleted. Your new text is still here; send it to start a new thread on this passage.'
+  if (body.value.trim()) error.value = t('screens.comments.threadGone')
   else emit('close')
 }
 </script>

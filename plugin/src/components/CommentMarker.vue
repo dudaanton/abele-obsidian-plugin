@@ -11,7 +11,7 @@
     :data-comment-kind="kind"
     role="button"
     tabindex="0"
-    :aria-label="`${kind === 'human' ? 'Open text comments' : 'Open Ask here'}${unresolved ? ' (unresolved passage)' : ''}`"
+    :aria-label="label"
   >
     <span ref="iconEl" class="abele-comment-marker__icon" />
     <!-- A count only earns its space when there is something to count. A comment nobody has
@@ -21,7 +21,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { t } from '@/i18n'
+import { computed, onMounted, ref } from 'vue'
 import { setIcon } from 'obsidian'
 import type { CommentState } from '@/editor/CommentPlugin'
 
@@ -48,6 +49,12 @@ const props = withDefaults(
     onPress: (ids: string[]) => void
   }>(),
   { count: 0, state: 'idle', open: false, kind: 'ai', unresolved: false }
+)
+
+const label = computed(() =>
+  props.kind === 'human'
+    ? t(props.unresolved ? 'screens.comments.openHumanLost' : 'screens.comments.openHuman')
+    : t(props.unresolved ? 'screens.comments.openAskLost' : 'screens.comments.openAsk')
 )
 
 const rootEl = ref<HTMLElement>()

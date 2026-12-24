@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   computed,
   onBeforeUnmount,
@@ -149,7 +150,7 @@ export function useMessageComments(
     const menu = new Menu()
     menu.addItem((item) =>
       item
-        .setTitle('Copy')
+        .setTitle(t('screens.selection.copy'))
         .setIcon('copy')
         .onClick(() => void navigator.clipboard.writeText(selected))
     )
@@ -157,20 +158,20 @@ export function useMessageComments(
     if (reply && canReply())
       menu.addItem((item) =>
         item
-          .setTitle('Reply')
+          .setTitle(t('screens.selection.reply'))
           .setIcon('reply')
           .onClick(() => reply(anchor.quote, anchor.start))
       )
     if (annotate)
       menu.addItem((item) =>
         item
-          .setTitle('Ask here')
+          .setTitle(t('screens.selection.ask'))
           .setIcon('message-circle-plus')
           .onClick(() => ask(anchor.quote, anchor.start))
       )
     if (copyLink)
       menu.addItem((item) =>
-        item.setTitle('Copy link to selection').setIcon('link').onClick(copyLink)
+        item.setTitle(t('screens.selection.copyLink')).setIcon('link').onClick(copyLink)
       )
     if (run) {
       const pinned = scripts()
@@ -184,7 +185,9 @@ export function useMessageComments(
         )
       menu.addItem((item) =>
         item
-          .setTitle(pinned.length > 3 ? 'Scripts…' : 'Other script…')
+          .setTitle(
+            pinned.length > 3 ? t('screens.selection.scripts') : t('screens.selection.otherScript')
+          )
           .setIcon('scroll-text')
           .setSection('scripts')
           .onClick(() => run())
@@ -193,7 +196,7 @@ export function useMessageComments(
     if (highlight && annotate) {
       menu.addItem((item) =>
         item
-          .setTitle('Highlight')
+          .setTitle(t('screens.selection.highlight'))
           .setIcon('highlighter')
           .onClick(() => highlight(anchor.quote, anchor.start, 'yellow'))
       )
@@ -203,7 +206,9 @@ export function useMessageComments(
       if (mark.start >= end || mark.start + mark.quote.length <= anchor.start) continue
       menu.addItem((item) =>
         item
-          .setTitle(`Remove ${mark.color} highlight`)
+          .setTitle(
+            t('screens.selection.removeHighlight', { color: t(`screens.colour.${mark.color}`) })
+          )
           .setIcon('eraser')
           .onClick(() => removeHighlight?.(mark.id))
       )

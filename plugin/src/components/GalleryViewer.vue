@@ -9,7 +9,7 @@
         <template v-if="images.length > 1">
           <ObsidianIcon
             icon="chevron-left"
-            tooltip="Previous picture (←)"
+            :tooltip="t('screens.viewer.previous')"
             no-hover
             class="abele-gallery-viewer__nav abele-gallery-viewer__nav--prev"
             @click.stop="prev"
@@ -17,7 +17,7 @@
           />
           <ObsidianIcon
             icon="chevron-right"
-            tooltip="Next picture (→)"
+            :tooltip="t('screens.viewer.next')"
             no-hover
             class="abele-gallery-viewer__nav abele-gallery-viewer__nav--next"
             @click.stop="next"
@@ -66,7 +66,7 @@
       <div class="abele-gallery-viewer__toolbar" role="toolbar" @click.stop>
         <ObsidianIcon
           icon="copy"
-          tooltip="Copy the picture"
+          :tooltip="t('screens.viewer.copy')"
           :disabled="loading || failed"
           @click="copyImage"
         />
@@ -76,39 +76,39 @@
             currentImage.type === 'node'
               ? t('streamB.copyPath.720ff4')
               : isLocal
-                ? 'Copy its path in the vault'
-                : 'Copy its address'
+                ? t('screens.viewer.copyVaultPath')
+                : t('screens.viewer.copyAddress')
           "
           @click="copyPath"
         />
         <ObsidianIcon
           v-if="drawable"
           icon="crop"
-          tooltip="Crop, turn or mirror this picture"
+          :tooltip="t('screens.viewer.crop')"
           @click="drawOnImage(true)"
         />
         <ObsidianIcon
           v-if="drawable"
           icon="pen-line"
-          tooltip="Draw on this picture"
+          :tooltip="t('screens.viewer.draw')"
           @click="drawOnImage()"
         />
         <ObsidianIcon
           v-if="isLocal && !snapshot"
           icon="rotate-cw"
-          tooltip="Turn a quarter to the right"
+          :tooltip="t('screens.viewer.turn')"
           @click="rotateImage"
         />
         <ObsidianIcon
           v-if="currentImage.type === 'remote' && !snapshot"
           icon="download"
-          tooltip="Save it into the vault"
+          :tooltip="t('screens.viewer.save')"
           @click="downloadImage"
         />
         <ObsidianIcon
           v-if="isLocal && !snapshot"
           icon="more-horizontal"
-          tooltip="More: reveal, strip metadata, reduce, cover"
+          :tooltip="t('screens.viewer.more')"
           @click="showMoreMenu"
         />
       </div>
@@ -122,6 +122,7 @@ import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 import EmptyState from './obsidian/EmptyState.vue'
+import { displayLocale } from '@/i18n/screensText'
 import { useViewerImageSource } from '@/composables/useViewerImageSource'
 import { externalLinkPath, recordExternalOpening } from '@/sync/external/fileAccess'
 import { FileSystemAdapter, Menu, Notice, Platform, TFile } from 'obsidian'
@@ -194,7 +195,7 @@ const fileInfo = computed(() => {
   return {
     name: file.name,
     size: formatBytes(s.size),
-    modified: new Date(s.mtime).toLocaleDateString(undefined, {
+    modified: new Date(s.mtime).toLocaleDateString(displayLocale(), {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -208,7 +209,10 @@ const fileInfo = computed(() => {
  */
 const title = computed(
   () =>
-    fileInfo.value?.name || nameOf(currentImage.value.path) || currentImage.value.alt || 'Picture'
+    fileInfo.value?.name ||
+    nameOf(currentImage.value.path) ||
+    currentImage.value.alt ||
+    t('screens.viewer.picture')
 )
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const facts = computed(() =>
@@ -316,9 +320,9 @@ async function copyImage() {
     const blob = await response.blob()
     const pngBlob = blob.type === 'image/png' ? blob : await convertToPng(displayUrl.value)
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
-    new Notice('Image copied')
+    new Notice(t('screens.viewer.copied'))
   } catch {
-    new Notice('Failed to copy image')
+    new Notice(t('screens.viewer.copyFailed'))
   }
 }
 
@@ -342,7 +346,7 @@ function copyPath() {
   const image = currentImage.value
   const text = image.type === 'remote' ? image.url : image.path
   navigator.clipboard.writeText(text)
-  new Notice('Path copied')
+  new Notice(t('screens.viewer.pathCopied'))
 }
 
 function openOnDisk() {
@@ -368,7 +372,7 @@ function openOnDisk() {
   }
 
   navigator.clipboard.writeText(currentImage.value.path)
-  new Notice('Path copied (could not open folder)')
+  new Notice(t('screens.viewer.pathCopiedNoFolder'))
 }
 
 function noticeFormatKept(file: TFile) {
@@ -418,7 +422,7 @@ async function rotateImage() {
     // Force image reload in viewer and gallery grid
     urlOverride.value = vaultUrl(app, file)
     emit('image-changed')
-    new Notice('Image rotated')
+    new Notice(t('screens.viewer.rotated'))
   } finally {
     URL.revokeObjectURL(imgUrl)
   }
@@ -465,8 +469,11 @@ async function stripMetadata() {
     const diff = original - saved
     new Notice(
       diff > 0
-        ? `Metadata stripped (${formatBytes(original)} → ${formatBytes(saved)})`
-        : 'Metadata stripped'
+        ? t('screens.viewer.strippedSize', {
+            before: formatBytes(original),
+            after: formatBytes(saved),
+          })
+        : t('screens.viewer.stripped')
     )
   } finally {
     URL.revokeObjectURL(imgUrl)
@@ -488,14 +495,19 @@ async function reduceSize() {
     return
   }
   if (!result.reduced) {
-    new Notice('Image is already optimized')
+    new Notice(t('screens.viewer.optimized'))
     return
   }
 
   const { app } = GlobalStore.getInstance()
   urlOverride.value = vaultUrl(app, file)
   emit('image-changed')
-  new Notice(`Reduced: ${formatBytes(result.originalSize)} → ${formatBytes(result.newSize)}`)
+  new Notice(
+    t('screens.viewer.reduced', {
+      before: formatBytes(result.originalSize),
+      after: formatBytes(result.newSize),
+    })
+  )
 }
 
 async function downloadImage() {
@@ -535,9 +547,9 @@ async function downloadImage() {
       fileName,
       new Blob([buffer], { type: response.headers['content-type'] || '' })
     )
-    new Notice(`Downloaded: ${file.path}`)
+    new Notice(t('screens.viewer.downloaded', { path: file.path }))
   } catch (e) {
-    new Notice(`Download failed: ${e}`)
+    new Notice(t('screens.viewer.downloadFailed', { error: String(e) }))
   }
 }
 
@@ -555,32 +567,32 @@ function showMoreMenu(e: MouseEvent) {
   if (isLocal.value) {
     menu.addItem((item) =>
       item
-        .setTitle('Reveal in folder')
+        .setTitle(t('screens.viewer.reveal'))
         .setIcon('folder-open')
         .onClick(() => openOnDisk())
     )
     menu.addItem((item) =>
       item
-        .setTitle('Strip metadata')
+        .setTitle(t('screens.viewer.strip'))
         .setIcon('eraser')
         .onClick(() => stripMetadata())
     )
     menu.addItem((item) =>
       item
-        .setTitle('Reduce size')
+        .setTitle(t('screens.gallery.reduce'))
         .setIcon('minimize-2')
         .onClick(() => reduceSize())
     )
     menu.addItem((item) =>
       item
-        .setTitle('Set as cover')
+        .setTitle(t('screens.viewer.setCover'))
         .setIcon('image')
         .onClick(() => setAsCover())
     )
     if (AbeleConfig.getInstance().ai.enabled) {
       menu.addItem((item) =>
         item
-          .setTitle('Add to agent context')
+          .setTitle(t('screens.viewer.toAgent'))
           .setIcon('bot')
           .onClick(() => {
             const file = resolveFile()

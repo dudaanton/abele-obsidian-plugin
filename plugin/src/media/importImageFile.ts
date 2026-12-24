@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { logicalPathExists } from '@/sync/external/destination'
 import { Notice, TFile, type App } from 'obsidian'
 import { isHeicImport, normalizeImageImport } from './imageImport'
@@ -17,7 +18,7 @@ export async function createImportedBinary(
 }
 
 function unsupportedHeicNotice(): void {
-  new Notice('HEIC is converted on iPhone/iPad only. Keeping the original file.')
+  new Notice(t('screens.gallery.heicKept'))
 }
 
 async function storeIncoming(
