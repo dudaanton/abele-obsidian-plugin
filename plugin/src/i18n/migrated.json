@@ -643,6 +643,7 @@
     "node/NodePathHistoryModel.ts",
     "node/NodePathFileModel.ts",
     "node/NodePathModel.ts",
+    "node/NodePathPanel.ts",
     "node/NodePathTree.ts",
     "node/NodePathMutations.ts",
     "node/NodePathService.ts",

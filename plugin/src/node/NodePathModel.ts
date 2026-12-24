@@ -4,11 +4,9 @@ import { computed, ref, shallowRef, markRaw } from 'vue'
 import { ChannelError } from '@abele/channel-protocol'
 import { formatTimestamp } from '@/helpers/displayFormat'
 import { NodePathSnapshotSchema, emptySnapshotChange } from './nodePathSnapshot'
-import { nodeActionError } from './errorWords'
 import { NodePathTree } from './NodePathTree'
-import { NodePathHistoryModel } from './NodePathHistoryModel'
+import { NodePathPanel } from './NodePathPanel'
 import { panelReplacementTarget } from './nodeTargetIdentity'
-import type { PathGit } from './nodePathGit'
 import type { RepositoryRevision } from '@abele/node-protocol'
 import type {
   CopySummary,
@@ -21,13 +19,11 @@ import {
   pathTargetKey,
   type NewPull,
   type NodePathPort,
-  type PathBranch,
   type PathCatalogue,
   type PathChange,
   type PathDocument,
   type PathFileStage,
   type PathInspection,
-  type PathPulls,
   type PathTarget,
   type SeenChanges,
 } from './NodePathPort'
@@ -71,17 +67,14 @@ export class NodePathModel {
   readonly inspection = computed(() =>
     this.current.value ? this.inspections.value[pathTargetKey(this.current.value)] : undefined
   )
-  /** The selected place's history and pull requests, read while their mode is shown. */
-  readonly panelHistory = shallowRef<NodePathHistoryModel>()
-  readonly panelPulls = shallowRef<PathPulls>()
+  readonly panelHistory: NodePathPanel['history']
+  readonly panelPulls: NodePathPanel['pulls']
   /** The branch the selected worktree is compared with, when not its default; full ref. */
-  readonly panelBase = ref('')
-  private comparisonBases: Record<string, string> = {}
-  readonly panelBranch = shallowRef<PathBranch>()
+  readonly panelBase: NodePathPanel['base']
+  readonly panelBranch: NodePathPanel['branch']
   readonly fileRefresh: NodePathTree['fileRefresh']
-  private branchGeneration = 0
   /** The git action under way in the panel, one at a time: `stage`, `commit`, `push`… */
-  readonly gitBusy = ref('')
+  readonly gitBusy: NodePathPanel['gitBusy']
   private readonly progress: NodePathTree['progress']
   private readonly cursors: NodePathTree['cursors']
   readonly treeProgress = computed(() =>
@@ -112,6 +105,7 @@ export class NodePathModel {
   private retainedBytes = 0
   /** The trees, changes and revisions read of each target, and the order they are read in. */
   private readonly tree: NodePathTree
+  private readonly panel: NodePathPanel
   private disposed = false
   private catalogueGeneration = 0
   private selectionGeneration = 0
@@ -146,6 +140,24 @@ export class NodePathModel {
     this.fileRefresh = this.tree.fileRefresh
     this.progress = this.tree.progress
     this.cursors = this.tree.cursors
+    this.panel = new NodePathPanel({
+      port,
+      online: this.online,
+      current: this.current,
+      inspection: this.inspection,
+      error: this.error,
+      disposed: () => this.disposed,
+      changed: (target) => {
+        this.tree.invalidateRevision(target)
+        return this.reloadTarget(target, false)
+      },
+      report: (error) => this.report(error),
+    })
+    this.panelHistory = this.panel.history
+    this.panelPulls = this.panel.pulls
+    this.panelBase = this.panel.base
+    this.panelBranch = this.panel.branch
+    this.gitBusy = this.panel.gitBusy
     markRaw(this)
   }
 
@@ -169,8 +181,7 @@ export class NodePathModel {
     }))
     this.targets.value = value.targets
     this.selected.value = value.selected
-    this.comparisonBases = value.comparisonBases ?? {}
-    this.panelBase.value = this.comparisonBases[value.selected] ?? ''
+    this.panel.restoreBases(value.comparisonBases ?? {}, value.selected)
     if (value.panelMode) this.panelMode.value = value.panelMode
     this.receivedAt.value = value.receivedAt
     const selected = this.current.value
@@ -192,10 +203,7 @@ export class NodePathModel {
       receivedAt: this.receivedAt.value,
       selected: this.selected.value,
       panelMode: this.panelMode.value,
-      comparisonBases: {
-        ...this.comparisonBases,
-        ...(this.selected.value ? { [this.selected.value]: this.panelBase.value } : {}),
-      },
+      comparisonBases: this.panel.bases(this.selected.value),
       folders: this.folders.value,
       targets: this.targets.value,
       ...(inspection
@@ -321,10 +329,7 @@ export class NodePathModel {
       ++this.selectionGeneration
       this.stopWatch?.()
       this.stopWatch = undefined
-      this.panelHistory.value?.destroy()
-      this.panelHistory.value = undefined
-      this.panelBranch.value = undefined
-      this.panelPulls.value = undefined
+      this.panel.clear()
     }
   }
   private readonly targetWatches = new Map<
@@ -442,78 +447,29 @@ export class NodePathModel {
       }
     }
   }
-  /** The selected worktree's commits for the panel, the first page read again. */
-  async loadPanelHistory(): Promise<void> {
-    const target = this.current.value
-    if (!target || target.kind !== 'worktree' || !this.online.value) return
-    let history = this.panelHistory.value
-    if (!history || pathTargetKey(history.target) !== pathTargetKey(target)) {
-      history?.destroy()
-      history = new NodePathHistoryModel(this.port, target)
-      this.panelHistory.value = history
-    }
-    await history.load()
-  }
-  /** The selected worktree's branch against its base (or the chosen one), and what it committed. */
-  async loadPanelBranch(): Promise<void> {
-    const target = this.current.value
-    if (!target || target.kind !== 'worktree' || !this.port.branch || !this.online.value) return
-    const generation = ++this.branchGeneration
-    const branch = await this.port.branch(target, this.panelBase.value || undefined)
-    if (!this.disposed && generation === this.branchGeneration) this.panelBranch.value = branch
-  }
-  /**
-   * One git write on the selected worktree, against the revision the panel shows, then the
-   * worktree and its branch read again. A second action waits for the first to finish.
-   */
-  private async gitAct<T>(
-    id: string,
-    run: (git: PathGit, target: PathTarget, seen: RepositoryRevision) => Promise<T>
-  ): Promise<T> {
-    const git = this.port.git,
-      target = this.current.value,
-      seen = this.inspection.value?.revision
-    if (!git || !target || target.kind !== 'worktree')
-      throw new UiError(uiMessage('streamBError.d15771e911'))
-    if (!seen) throw new UiError(uiMessage('streamBError.54a4d809c8'))
-    if (this.gitBusy.value) throw new UiError(uiMessage('streamBError.607e975b14'))
-    this.gitBusy.value = id
-    try {
-      const result = await run(git, target, seen)
-      uiField(this.error, 'value', uiErrorMessage(''))
-      return result
-    } catch (error) {
-      throw id === 'stage' ? nodeActionError(error, 'Stage') : error
-    } finally {
-      this.gitBusy.value = ''
-      this.tree.invalidateRevision(target)
-      await this.reloadTarget(target, false).catch((error) => this.report(error))
-      void this.loadPanelBranch().catch((error) => this.report(error))
-    }
-  }
   stage(paths: string[] | 'all'): Promise<void> {
-    return this.gitAct('stage', (git, target, seen) => git.stage(target, seen, paths))
+    return this.panel.act('stage', (git, target, seen) => git.stage(target, seen, paths))
   }
   unstage(paths: string[] | 'all'): Promise<void> {
-    return this.gitAct('unstage', (git, target, seen) => git.unstage(target, seen, paths))
+    return this.panel.act('unstage', (git, target, seen) => git.unstage(target, seen, paths))
   }
   /** Only after the person confirmed it. */
   discard(paths: string[]): Promise<void> {
-    return this.gitAct('discard', (git, target, seen) => git.discard(target, seen, paths))
+    return this.panel.act('discard', (git, target, seen) => git.discard(target, seen, paths))
   }
   commit(message: string): Promise<{ commit: string; author: string }> {
-    return this.gitAct('commit', (git, target, seen) => git.commit(target, seen, message))
+    return this.panel.act('commit', (git, target, seen) => git.commit(target, seen, message))
   }
   /** `lease`: the remote branch as the person saw it, to replace it after a rebase. */
   push(lease?: string): Promise<void> {
-    return this.gitAct('push', (git, target, seen) => git.push(target, seen, lease))
+    return this.panel.act('push', (git, target, seen) => git.push(target, seen, lease))
   }
   fetch(): Promise<void> {
-    return this.gitAct('fetch', (git, target) => git.fetch(target))
+    return this.panel.act('fetch', (git, target) => git.fetch(target))
   }
   /** A branch at the commit the worktree is on, switched to. */
   createBranch(name: string): Promise<void> {
-    return this.gitAct('create-branch', (git, target, seen) => {
+    return this.panel.act('create-branch', (git, target, seen) => {
       const at = seen.kind === 'commit' ? seen.commit : seen.head
       if (!at) throw new UiError(uiMessage('streamBError.97797a06f1'))
       return git.createBranch(target, name, at, seen)
@@ -530,13 +486,13 @@ export class NodePathModel {
   /** Rebases onto the branch's base; the files left in conflict, if it stopped on them. */
   update(): Promise<{ conflicts: string[] }> {
     const base = this.panelBranch.value?.state.baseRef
-    return this.gitAct('update', (git, target, seen) => git.update(target, seen, base))
+    return this.panel.act('update', (git, target, seen) => git.update(target, seen, base))
   }
   continueStopped(operation: 'rebase' | 'merge'): Promise<{ conflicts: string[] }> {
-    return this.gitAct('continue', (git, target) => git.continue(target, operation))
+    return this.panel.act('continue', (git, target) => git.continue(target, operation))
   }
   abortStopped(operation: 'rebase' | 'merge'): Promise<void> {
-    return this.gitAct('abort', (git, target) => git.abort(target, operation))
+    return this.panel.act('abort', (git, target) => git.abort(target, operation))
   }
   async createPull(pull: NewPull): Promise<{ number: number; url?: string }> {
     const target = this.current.value
@@ -545,17 +501,14 @@ export class NodePathModel {
     void this.loadPanelBranch().catch((error) => this.report(error))
     return made
   }
-  async loadPanelPulls(): Promise<void> {
-    const target = this.current.value
-    if (!target || target.kind !== 'worktree') return
-    if (!this.port.pulls) {
-      this.panelPulls.value = { remote: null, connected: false, pulls: [] }
-      return
-    }
-    const key = pathTargetKey(target)
-    const pulls = await this.port.pulls(target)
-    if (!this.disposed && this.current.value && pathTargetKey(this.current.value) === key)
-      this.panelPulls.value = pulls
+  loadPanelHistory(): Promise<void> {
+    return this.panel.loadHistory()
+  }
+  loadPanelBranch(): Promise<void> {
+    return this.panel.loadBranch()
+  }
+  loadPanelPulls(): Promise<void> {
+    return this.panel.loadPulls()
   }
   async refresh(): Promise<void> {
     const generation = ++this.catalogueGeneration
@@ -650,8 +603,7 @@ export class NodePathModel {
   async select(id: string): Promise<void> {
     if (this.folders.value.some((folder) => folder.id === id && folder.missing)) {
       ++this.selectionGeneration
-      ++this.branchGeneration
-      this.panelBranch.value = undefined
+      this.panel.dropBranch()
       this.stopWatch?.()
       this.stopWatch = undefined
       this.selected.value = id
@@ -682,13 +634,7 @@ export class NodePathModel {
       )
     const generation = ++this.selectionGeneration
     const next = target.kind === 'workspace' ? target.projectId : target.id
-    if (next !== this.selected.value) {
-      // Another place: its own base and branch, not the last one's.
-      if (this.selected.value) this.comparisonBases[this.selected.value] = this.panelBase.value
-      this.panelBase.value = this.comparisonBases[next] ?? ''
-      this.panelBranch.value = undefined
-      ++this.branchGeneration
-    }
+    if (next !== this.selected.value) this.panel.move(this.selected.value, next)
     this.selected.value = next
     if (this.currentFolder.value?.missing || this.currentCopy.value?.missing) {
       this.discardTarget(target)
@@ -959,7 +905,7 @@ export class NodePathModel {
     for (const watched of this.targetWatches.values())
       void watched.stop.then((stop) => stop()).catch(() => {})
     this.targetWatches.clear()
-    this.panelHistory.value?.destroy()
+    this.panel.destroy()
     this.retained.clear()
     this.retainedBytes = 0
   }
