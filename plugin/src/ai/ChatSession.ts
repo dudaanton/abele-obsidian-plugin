@@ -3,11 +3,7 @@ import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/Vault
 import { listenerRefusal } from '@/automations/listenerPermission'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
-import {
-  attributeTriggerWrites,
-  identifyFileTriggerChat,
-  resetFileTriggerRate,
-} from '@/automations/VaultFileTriggers'
+import { identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
 import {
@@ -18,7 +14,6 @@ import {
 } from './nodeActionPermissions'
 import { fetchKeyParams } from './tools/secretUtils'
 import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from './ordinaryToolPolicy'
-import { NODE_COMMAND_TOOLS } from './tools/NodeManagerTools'
 import { nodeCommandIdentity } from '@/node/commandIdentity'
 import {
   presentUiError,
@@ -82,7 +77,7 @@ import { projectBranchCuts } from './chatBranchCuts'
 import { ChatStorage } from './ChatStorage'
 import { cloneChatPath } from './chatClone'
 import { ownsDelegationIdentity } from './delegationIdentity'
-import { NODE_AGENT_TOOL_NAMES, NODE_MUTATION_TOOLS } from './tools/node/agent'
+import { NODE_AGENT_TOOL_NAMES } from './tools/node/agent'
 import { reconcileNodeScopeApproval } from './tools/node/owner'
 import { nodeRepositoryToolsHost } from './tools/node'
 import { hasNodeScope, nodeScopeEntries } from './nodeScope'
@@ -99,26 +94,10 @@ import type {
 } from '@/selection/types'
 import type { BindingState, BindingStateChange } from './chatBindingWrite'
 import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
-import {
-  closedSectionHint,
-  emulatedTools,
-  isSectionOpener,
-  mergeOpen,
-  offerSections,
-  openSectionsOnPath,
-  type ToolOffer,
-} from './ToolDiscovery'
-import {
-  LEGACY_NODE_TOOLS,
-  agentSectionOverrides,
-  alwaysOpenSections,
-  nodeSectionLive,
-  sectionsOfLegacyGroups,
-} from './toolSections'
+import { sectionsOfLegacyGroups } from './toolSections'
 import { deferChat } from './chatCopy'
 import { interceptorRevision, isReplyCorrection, type ReplyProposal } from './replyAnnotations'
 import type { HighlightColor } from '@/reader/highlights'
-import { createReplyRevisionTool, REPLY_REVISION_TOOL } from './tools/ReplyRevisionTool'
 import { CommentService } from './CommentService'
 import { ChatSummarizer, type SummarizerHost } from './ChatSummarizer'
 import { ChatInterceptor, type InterceptorHost } from './ChatInterceptor'
@@ -137,16 +116,11 @@ import {
   type OverrideKey,
   type ScopeEntry,
   type SessionOverrides,
-  toolDiscoveryMode,
   type InterceptorEntry,
 } from './agents/types'
 import {
   ChatMessage,
   ChatMetadata,
-  CORE_TOOLS,
-  BOOK_READ_TOOLS,
-  EDIT_SELECTION_TOOL,
-  TOUCHING_TOOLS,
   type TouchedNote,
   WRITE_TOOLS,
   migrateOldPermissions,
@@ -162,19 +136,16 @@ import {
   type ChatReplyTo,
 } from './types'
 import type { CommentState } from '@/editor/CommentPlugin'
-import { createAgentTools, getToolRegistry } from './tools'
 import { isScriptPath } from '@/scripting/scriptPath'
-import { createEditSelectionTool } from './tools/EditSelectionTool'
 import { loadSkillContent, skillNeedsApproval, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
-import { snapshotZipRequest } from '@/archive/vaultZip'
 import { ScopeResolver } from './ScopeResolver'
 import { resolveAttachmentsForApi } from './attachments'
 import { isImagePath } from './tools/ReadImageTool'
 import { isHeicImport } from '@/media/imageImport'
 import { ReadGuard } from './readGuard'
 import { ChatRewind } from './rewind/ChatRewind'
-import { ResultStore, createReadResultTool, READ_RESULT } from './resultStore'
+import { ResultStore } from './resultStore'
 import { linkedNotesNote } from './linkedNotes'
 import { agentReplyText, composerText } from './replyLinks'
 import { TurnPolicy } from './interceptor/turnPolicy'
@@ -210,17 +181,11 @@ import { type TranscriptHost, ChatTranscript, linkToBubbles } from './session/Ch
 import { type PersistenceHost, ChatPersistence } from './session/ChatPersistence'
 import { type AttentionStateHost, ChatAttentionState } from './session/ChatAttentionState'
 import { type ReplyEditsHost, ChatReplyEdits } from './session/ChatReplyEdits'
+import { type ToolsetHost, ChatToolset, type ToolWriteDetails } from './session/ChatToolset'
 
 /** What a map tool hands back beside its text, for the chat to draw. */
 interface ToolMapDetails {
   map?: MapBlock
-}
-
-/** Shape returned by tools that say what they changed: the diff, and the file it landed in. */
-interface ToolWriteDetails {
-  diff?: { old: string; new: string }
-  /** The file the call actually wrote. Absent from a tool that changed nothing. */
-  path?: string
 }
 
 function savedImagePath(result: AgentToolResult, isError: boolean): string | undefined {
@@ -279,11 +244,12 @@ export class ChatSession
     TranscriptHost,
     PersistenceHost,
     AttentionStateHost,
-    ReplyEditsHost
+    ReplyEditsHost,
+    ToolsetHost
 {
   readonly createdAt = Date.now()
-  private readonly delegateHost?: ToolContext['delegate']
-  private readonly toolCeiling?: (tool: AgentTool) => boolean
+  readonly delegateHost?: ToolContext['delegate']
+  readonly toolCeiling?: (tool: AgentTool) => boolean
   private static readonly TITLE_GENERATION_TRIGGERS = [1]
   /**
    * The turns after which the history summary is written again.
@@ -326,6 +292,9 @@ export class ChatSession
   readonly replyEdits: ChatReplyEdits = new ChatReplyEdits(this, this.transcript)
   readonly bindingRecoveries: ShallowRef<ChatBindingRecovery[]> = this.replyEdits.bindingRecoveries
 
+  /** Which tools this chat offers, and each call bound to it. */
+  readonly toolset: ChatToolset = new ChatToolset(this, this.transcript)
+
   private agentLoop: AgentLoop | null = null
   private turnAbortController: AbortController | null = null
   private turnAborted = false
@@ -334,7 +303,7 @@ export class ChatSession
   /** An explicit flush after Stop waits for the loop's final history checkpoint. */
   stoppedLoopSettlement: { promise: Promise<void>; resolve: () => void } | null = null
   private delegationWakeStopped = false
-  private delegationStopEpoch = 0
+  delegationStopEpoch = 0
   private unsubscribe: (() => void) | null = null
   private streamStartTime = 0
   /** The countdown to an automatic retry, for the chat to show; null when nothing is waiting. */
@@ -347,7 +316,7 @@ export class ChatSession
    * Raised before the first await, so a message sent in that gap waits instead of overlapping.
    */
   private readonly startingTurns = ref(0)
-  private fileTriggerChain: string[] = []
+  fileTriggerChain: string[] = []
   automaticTurn = false
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
@@ -413,7 +382,7 @@ export class ChatSession
     return this.conversationVersion.value
   }
   /** What an interceptor script said about the tool calls of the turn running now. */
-  private readonly turnPolicy = new TurnPolicy()
+  readonly turnPolicy = new TurnPolicy()
   /**
    * The finished answer the interceptor is reading now, and who reads it. The chat is busy for
    * that long: what is typed waits, and Stop cancels the check and keeps the answer.
@@ -1353,19 +1322,10 @@ export class ChatSession
     return toolPermissionKey(toolName, AbeleConfig.getInstance().ai.mcpServers)
   }
 
-  private hasBackgroundScriptTools(): boolean {
-    return (
-      this.getToolMode('create_script') !== 'off' ||
-      Object.entries(this.toolModes.value).some(
-        ([name, mode]) => name.startsWith('script_') && mode !== 'off'
-      )
-    )
-  }
-
   getToolMode(toolName: string, toolCallId?: string): ToolMode {
     if (
       toolName === 'manage_background_tasks' &&
-      (this.getToolMode('fetch') !== 'off' || this.hasBackgroundScriptTools())
+      (this.getToolMode('fetch') !== 'off' || this.toolset.hasBackgroundScriptTools())
     )
       return this.needsApproval(toolName) ? 'ask' : 'auto'
     if (isNodeDelegateInstruction(toolName))
@@ -1379,345 +1339,6 @@ export class ChatSession
     if (saved !== undefined) return saved
     if (toolName === 'rename_chat') return this.agent.value?.toolModes.rename_chat ?? 'ask'
     return 'off'
-  }
-
-  // ── Tools with session scope ────────────────────────────────────
-
-  /**
-   * Sections open before this chat's own history: inherited by a delegated run from its parent,
-   * or carried over from a chat saved with revealed tool groups. Everything else is derived.
-   */
-  private initialSections: string[] = []
-  /** The last section offer, so a call to a closed section's tool can say which one to open. */
-  private lastOffer: ToolOffer | null = null
-
-  /**
-   * The sections open on the active branch, in the order they were opened. Derived from the
-   * branch's own open calls, so a sibling branch does not share them and a rewind closes them.
-   * A chat with node scope has the node section open from the start.
-   */
-  openToolSections(): string[] {
-    const path = this.activeLeafId
-      ? getPathToLeaf(this.allChatMessages, this.activeLeafId)
-      : this.allChatMessages
-    return mergeOpen(
-      alwaysOpenSections(this.agent.value),
-      this.effectiveNodeScope.length ? ['nodes'] : [],
-      this.initialSections,
-      openSectionsOnPath(path)
-    )
-  }
-
-  /** A delegated run starts with the sections its parent had open. */
-  inheritToolSections(ids: readonly string[]): void {
-    this.initialSections = mergeOpen(this.initialSections, ids)
-  }
-
-  /** Tools this chat answers but does not offer: old names an agent may still call. */
-  private hiddenTools: AgentTool[] = []
-
-  /** An allowed tool that is answered without being offered, by name. */
-  hiddenTool(name: string): AgentTool | undefined {
-    this.getTools()
-    return this.hiddenTools.find((tool) => tool.name === name)
-  }
-
-  /** Why a called tool is missing, when it only waits for its section to be opened. */
-  missingToolHint(name: string): string | undefined {
-    this.getTools()
-    return this.lastOffer ? closedSectionHint(name, this.lastOffer) : undefined
-  }
-
-  private getTools(): AgentTool[] {
-    const agent = this.agent.value
-    // Bound to this chat's agent, so `remember` writes where this chat's prompt reads from.
-    const allTools = createAgentTools({
-      session: this,
-      agentId: agent?.id,
-      scope: this.scopeResolver,
-      skillCeiling: this.skillCeiling,
-      githubAgent: () => this.githubAgent(),
-      nodeRepositoryApproval:
-        this.kind === 'run'
-          ? undefined
-          : async (target, signal) =>
-              (await import('@/node/repositoryReadApproval')).repositoryReadApproval()(
-                target,
-                signal
-              ),
-      githubApproval:
-        this.kind === 'run'
-          ? undefined
-          : async (connection, signal) =>
-              (await import('@/github/approveConnection')).connectionApproval()(connection, signal),
-    })
-
-    // Overrides win over the agent's own tool modes, so a chat that narrowed its permissions
-    // stays narrowed. Falls back to the agent when nothing was overridden here.
-    const effective = agent
-      ? {
-          ...agent,
-          toolModes: { ...this.toolModes.value, rename_chat: this.getToolMode('rename_chat') },
-        }
-      : null
-    const filtered = effective
-      ? AgentRegistry.getInstance().filterTools(effective, allTools)
-      : allTools.filter(
-          (tool) => CORE_TOOLS.has(tool.name) || this.getToolMode(tool.name) !== 'off'
-        )
-
-    // Appended after the agent's filter, not through it: `filterTools` drops any non-core
-    // tool the agent has no mode for, and this one belongs to the session's kind rather than
-    // to the agent. `toolModes` still governs whether it needs approval — and `off` there is
-    // an answer too, or a comment agent set to never rewrite the note would be handed the one
-    // tool that does.
-    const offered =
-      this.kind === 'comment' &&
-      this.anchor.value?.quote &&
-      // An answer in a chat is what the model said, not a note anyone may rewrite; a book is
-      // never written to at all.
-      !this.anchor.value.message &&
-      !this.anchor.value.cfi &&
-      (this.toolModes.value[EDIT_SELECTION_TOOL] ?? 'ask') !== 'off'
-    // Node scope is an explicit owner surface, independent of optional feature-tool defaults.
-    const sectioned = toolDiscoveryMode(agent) === 'sections'
-    const delegationTools = [
-      'node_delegations',
-      'node_delegate',
-      'node_delegation_send',
-      'node_delegation_status',
-      'node_delegation_cancel',
-      ...NODE_COMMAND_TOOLS,
-    ]
-    const scopeTools = [...NODE_AGENT_TOOL_NAMES, ...delegationTools]
-    const permitted = filtered.filter(
-      (tool) =>
-        nodeToolAccess(tool.name, this.effectiveNodeScope) !== false &&
-        (!isNodeDelegateInstruction(tool.name) || this.getToolMode(tool.name) !== 'off')
-    )
-    const scopeFiltered = this.effectiveNodeScope.length
-      ? permitted
-      : permitted.filter((tool) => !delegationTools.includes(tool.name))
-    const withNode = this.effectiveNodeScope.length
-      ? [
-          ...scopeFiltered,
-          ...allTools.filter(
-            (tool) =>
-              (scopeTools.includes(tool.name) ||
-                nodeToolAccess(tool.name, this.effectiveNodeScope) === true) &&
-              this.getToolMode(tool.name) !== 'off' &&
-              !scopeFiltered.some((value) => value.name === tool.name)
-          ),
-        ]
-      : scopeFiltered
-    const withSelection = offered ? [...withNode, createEditSelectionTool(this)] : withNode
-    const manageHttp =
-      this.getToolMode('fetch') !== 'off' || this.hasBackgroundScriptTools()
-        ? allTools.find((tool) => tool.name === 'manage_background_tasks')
-        : undefined
-    if (manageHttp && !withSelection.some((tool) => tool.name === manageHttp.name))
-      withSelection.push(manageHttp)
-    if (this.kind === 'comment' && this.anchor.value?.message && this.anchor.value.quote)
-      withSelection.push(createReplyRevisionTool(this))
-
-    // A discussion about words in a book reads that book, whatever its agent's own tools: the
-    // read-only book tools come with the anchor, as the note comes into a note comment's scope.
-    // The scope holds the book, and they answer only for books in scope.
-    const withBook = this.bookAnchored()
-      ? [
-          ...withSelection,
-          ...allTools.filter(
-            (tool) =>
-              BOOK_READ_TOOLS.has(tool.name) &&
-              !withSelection.some((translationItem) => translationItem.name === tool.name)
-          ),
-        ]
-      : withSelection
-
-    // Every agent can read on in a result it was sent only the start of. Old node names stay
-    // callable for an agent that still uses them, but are never offered (`LEGACY_NODE_TOOLS`).
-    const everything = [...withBook, createReadResultTool(this.results)].filter(
-      (tool) => !this.toolCeiling || this.toolCeiling(tool)
-    )
-    this.hiddenTools = this.wrapToolsForSession(
-      everything.filter((tool) => LEGACY_NODE_TOOLS.has(tool.name))
-    )
-    const allowed = everything.filter((tool) => !LEGACY_NODE_TOOLS.has(tool.name))
-    if (!sectioned) {
-      this.lastOffer = null
-      return this.wrapToolsForSession(allowed)
-    }
-    // Context tools belong to the passage or the conversation, not to a section. The node tools
-    // a scope brings wait in the node section, open from the start (`openToolSections`).
-    const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
-    if (manageHttp && (this.openToolSections().includes('web') || this.hasBackgroundScriptTools()))
-      context.add(manageHttp.name)
-    if (offered) context.add(EDIT_SELECTION_TOOL)
-    if (this.bookAnchored()) for (const name of BOOK_READ_TOOLS) context.add(name)
-    const offer = offerSections({
-      allowed,
-      metadata: getToolRegistry(allTools),
-      context,
-      open: this.openToolSections(),
-      asks: (tool) => this.needsApproval(tool.name, undefined, tool.permissionKey),
-      live: (id) =>
-        id === 'nodes'
-          ? nodeSectionLive(
-              this.effectiveNodeScope,
-              this.overrides.value.nodeTarget,
-              this.permissionMode.value
-            )
-          : undefined,
-      // The agent's own words for a section win over the vault-wide ones.
-      overrides: {
-        ...AbeleConfig.getInstance().ai.prompts?.toolDescriptions,
-        ...agentSectionOverrides(agent),
-      },
-    })
-    this.lastOffer = offer
-    return this.wrapToolsForSession(emulatedTools(offer))
-  }
-
-  /** Whether this is a discussion about words in a book: its anchor names a place in one. */
-  private bookAnchored(): boolean {
-    return !!this.anchor.value?.cfi && !this.anchor.value.message
-  }
-
-  /**
-   * Bind each call to this chat explicitly, including across awaits and concurrent calls.
-   */
-  private wrapToolsForSession(tools: AgentTool[]): AgentTool[] {
-    return tools.map((tool) => ({
-      ...tool,
-      execute: async (
-        id: string,
-        params: Record<string, unknown>,
-        signal?: AbortSignal,
-        callerCtx?: ToolContext
-      ): Promise<AgentToolResult> => {
-        const generation = this.generation
-        const turn = this.currentTurnId()
-        const stopEpoch = this.delegationStopEpoch
-        const isCurrent = () =>
-          !signal?.aborted &&
-          !this.destroyed &&
-          stopEpoch === this.delegationStopEpoch &&
-          generation === this.generation &&
-          turn === this.currentTurnId()
-        const assertCurrent = () => {
-          if (!isCurrent()) throw new DOMException('Stopped', 'AbortError')
-        }
-        if (this.toolCeiling && !isSectionOpener(tool) && !this.toolCeiling(tool))
-          throw new Error('This tool is outside the hosted run permission ceiling')
-        // ZIP's selected array and invocation owner must not change during approval/tracker awaits.
-        const invocationParams =
-          tool.name === 'zip'
-            ? { ...snapshotZipRequest(params) }
-            : tool.name === 'node_propose_edit' || NODE_MUTATION_TOOLS.includes(tool.name)
-              ? structuredClone(params)
-              : params
-        if (NODE_ACTION_TOOLS.includes(tool.name) && this.getToolMode(tool.name) === 'off')
-          throw new Error(
-            isNodeDelegateInstruction(tool.name) && this.getToolMode('delegate') === 'off'
-              ? 'Node delegation is off: Delegate tool permission is off'
-              : 'Node tool is off: folder needs edit and run access'
-          )
-        const ownerAgent = this.agent.value
-        const version = this.conversationVersion.value
-        const invocationApp = GlobalStore.getInstance().app
-        const ctx: ToolContext = {
-          delegate: this.delegateHost,
-          scope: this.scopeResolver,
-          session: this,
-          onNodeFileTarget: (target) => {
-            if (!isCurrent()) return
-            this.updateChatMessage(
-              (m) => m.role === 'tool-call' && m.toolCallId === id,
-              (m) => ({ ...m, toolNodeTarget: structuredClone(target) })
-            )
-          },
-          agentId: tool.name === 'zip' ? ownerAgent?.id : this.agent.value?.id,
-          app: invocationApp,
-          validateWrite: () => {
-            // Ownership/permission validation is distinct from cancellation. ZIP checks
-            // cancellation before issuance, but a confirmed native save still has an
-            // honest result and may grant its output to the unchanged invocation owner.
-            if (
-              this.destroyed ||
-              this.conversationVersion.value !== version ||
-              turn !== this.currentTurnId() ||
-              !ownerAgent ||
-              this.agent.value !== ownerAgent ||
-              GlobalStore.getInstance().app !== invocationApp
-            )
-              throw new UiError(uiMessage('streamBError.e4184853d0'))
-            if (!(ctx.interactive && ctx.approved) && this.needsApproval('zip', invocationParams))
-              throw new UiError(uiMessage('streamBError.960fe81dfd'))
-          },
-          skillCeiling: this.skillCeiling,
-          interactive: this.kind !== 'run',
-          listenerRevision: callerCtx?.listenerRevision,
-          downloadKeyConsent: callerCtx?.downloadKeyConsent,
-          approved:
-            callerCtx?.approved === true ||
-            (tool.name !== 'node_propose_edit' &&
-              (await this.turnPolicy.isApproved(id, tool.permissionKey, tool.destinationKey))),
-        }
-        assertCurrent()
-        // Delegated branches write to their root chat, with the branch's own run identity.
-        const recording = this.root.rewind.track(
-          tool.name,
-          `${this.id}:${turn ?? id}`,
-          undefined,
-          isCurrent
-        )
-        const chatFile = this.root.currentChatFile.value?.path
-        ctx.app = chatFile
-          ? attributeTriggerWrites(recording.app, this.fileTriggerOwnerId, this.fileTriggerChain)
-          : recording.app
-        try {
-          // Before anything is written, so a refused call changes nothing at all.
-          const refused = await this.readGuard.check(tool.name, params)
-          if (refused) throw new Error(refused)
-          assertCurrent()
-          const identityRefusal = pendingMcpToolRefusal(
-            tool,
-            AbeleConfig.getInstance().ai.mcpServers
-          )
-          if (identityRefusal) throw new Error(identityRefusal)
-          if (NODE_MUTATION_TOOLS.includes(tool.name) && !this.nodeScopeIdentity) {
-            await this.ensureDelegationParentId()
-            assertCurrent()
-            if (this.destroyed || this.conversationVersion.value !== version)
-              throw new UiError(uiMessage('streamBError.e4184853d0'))
-          }
-          const result = await tool.execute(id, invocationParams, signal, ctx)
-          // Cancellation stops the caller waiting; it cannot recall a native save. Return
-          // its real outcome to direct callers, while fencing all session bookkeeping.
-          if (!isCurrent()) return result
-          await this.readGuard.record(tool.name, params, result, isCurrent)
-          if (!isCurrent()) return result
-          // After the guard, which has to see a file's text as the tool gave it.
-          this.results.keep(tool.name, id, result)
-          // The one place that sees a tool's name, its arguments and its result together, so
-          // the one place a successful write becomes a link. A run's writes belong to its
-          // root chat, which has the durable file and footer card.
-          // A call that failed threw, and never reaches this line — which is the whole check
-          // that a write that did not happen links nothing.
-          const linkOwner = this.kind === 'run' ? this.root : this
-          if (linkOwner.kind !== 'run' && TOUCHING_TOOLS.includes(tool.name)) {
-            // The tool says what it wrote, and only when it wrote something. Falling back to
-            // the `path` argument instead would link a call that came to nothing — a `replace`
-            // whose actions all matched nothing asks about a file it then leaves alone.
-            const details = result.details as ToolWriteDetails | undefined
-            linkOwner.noteTouched(details?.path ?? '')
-          }
-          return result
-        } finally {
-          await recording.close()
-        }
-      },
-    }))
   }
 
   // ── Approval logic ──────────────────────────────────────────────
@@ -1758,7 +1379,7 @@ export class ChatSession
         toolModes: this.toolModes.value,
         getToolMode: (name) => this.getToolMode(name),
         outOfScopePath: (name, params) => this.outOfScopePath(name, params),
-        bookAnchored: this.bookAnchored(),
+        bookAnchored: this.toolset.bookAnchored(),
         skillNeedsApproval: (name) =>
           skillNeedsApproval(name, this.agent.value, this.scopeResolver, this.skillCeiling),
       },
@@ -2661,7 +2282,7 @@ export class ChatSession
       tools.find((translationItem) => translationItem.name === tc.name) ??
       this.hiddenTool(tc.name) ??
       this.wrapToolsForSession(
-        (this.lastOffer?.sections ?? [])
+        (this.toolset.lastOffer?.sections ?? [])
           .flatMap((s) => s.tools)
           .filter((translationItem) => translationItem.name === tc.name)
       )[0]
@@ -4138,7 +3759,7 @@ export class ChatSession
     if (this.root === this) this.delegatedRuns = 0
     this.allInternalMessages = []
     this.allChatMessages = []
-    this.initialSections = []
+    this.toolset.initialSections = []
     this.activeLeafId = null
     this.transcript.pendingBranchCut = undefined
     this.messages.value = []
@@ -4337,7 +3958,9 @@ export class ChatSession
         ? this.queuedMessages.value.map((q) => ({ ...q, attachments: q.attachments?.slice() }))
         : undefined,
       agentId: this.agentId.value || undefined,
-      openToolSections: this.initialSections.length ? this.initialSections : undefined,
+      openToolSections: this.toolset.initialSections.length
+        ? this.toolset.initialSections
+        : undefined,
       // Written whenever there is an anchor, expanded comments included: the marker in the
       // note has to keep finding this file, and `kind` is how a reopened one knows what it is.
       kind: this.anchor.value ? (this.kind === 'comment' ? 'comment' : 'chat') : undefined,
@@ -4621,7 +4244,7 @@ export class ChatSession
       toRaw(this.messages.value).filter((m) => m.role === 'user').length
 
     const permissionsMigrated = this.restoreAgentBinding(result.metadata)
-    this.initialSections = Array.isArray(result.metadata?.openToolSections)
+    this.toolset.initialSections = Array.isArray(result.metadata?.openToolSections)
       ? result.metadata.openToolSections.filter((id): id is string => typeof id === 'string')
       : sectionsOfLegacyGroups(result.metadata?.revealedToolGroups)
 
@@ -5446,6 +5069,27 @@ export class ChatSession
   }
   decideReplyProposal(id: string, accept: boolean): Promise<void> {
     return this.replyEdits.decideReplyProposal(id, accept)
+  }
+
+  // ── Tools (ChatToolset) ──
+
+  openToolSections(): string[] {
+    return this.toolset.openToolSections()
+  }
+  inheritToolSections(ids: readonly string[]): void {
+    return this.toolset.inheritToolSections(ids)
+  }
+  hiddenTool(name: string): AgentTool | undefined {
+    return this.toolset.hiddenTool(name)
+  }
+  missingToolHint(name: string): string | undefined {
+    return this.toolset.missingToolHint(name)
+  }
+  getTools(): AgentTool[] {
+    return this.toolset.getTools()
+  }
+  wrapToolsForSession(tools: AgentTool[]): AgentTool[] {
+    return this.toolset.wrapToolsForSession(tools)
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */
