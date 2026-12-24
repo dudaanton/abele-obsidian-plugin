@@ -9,6 +9,7 @@ import {
 } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 const available = isObsidianRunning() && hasTestApi()
 const directory = 'Sample crop check'
@@ -44,8 +45,11 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
     cleanup()
   }, 90000)
   afterAll(async () => {
-    cleanup()
-    await reloadApp('app.emulateMobile(false)')
+    try {
+      cleanup()
+    } finally {
+      await reloadApp('app.emulateMobile(false)')
+    }
   })
 
   for (const phone of [false, true])
@@ -54,7 +58,10 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
       const result = await run<{ size: number[]; original: number[]; error?: string }>(
         `
       const wait = (ms) => new Promise(r => setTimeout(r, ms))
-      const until = async (fn) => { for (let i = 0; i < 160; i++) { const result = fn(); if (result) return result; await wait(50) } throw Error('Timed out') }
+      const until = async (fn) => { for (let i = 0; i < 160; i++) { const result = fn(); if (result) return result; await wait(50) } throw Error('Timed out waiting for ' + fn) }
+      const quiet = (find) => (${settledGeometry.toString()})(() => find().getBoundingClientRect().toJSON(), () => wait(50), () => performance.now(), 10000, 200)
+      // This case's own editor: a tab an earlier file left open is not the one to press in.
+      const editorOf = (path, ready) => until(() => app.workspace.getLeavesOfType('abele-image-ink').map(l => l.view).find(v => v.getState?.().path === path && v.editor && ready(v)))
       const dir = ${JSON.stringify(directory)}
       const path = dir + '/sample-${phone ? 'phone' : 'desktop'}.png'
       const screenshot = async (name) => {
@@ -74,7 +81,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         await window.__abeleTest.previewImage(path)
         const crop = await until(() => document.querySelector('.abele-gallery-viewer__toolbar [aria-label="Crop, turn or mirror this picture"]'))
         await screenshot('viewer'); crop.click()
-        const view = await until(() => app.workspace.getLeavesOfType('abele-image-ink').map(l => l.view).find(v => v.session && v.editor.width))
+        const view = await editorOf(path, v => v.session && v.editor.width)
         await until(() => view.contentEl.querySelector('.abele-crop-frame'))
         await screenshot('crop-open')
         const narrowShot = async (name) => {
@@ -82,9 +89,9 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
           const prior = pane.getAttribute('style')
           try {
             pane.style.width = '500px'; pane.style.maxWidth = '500px'; pane.style.flex = '0 0 500px'
-            await wait(250)
-            view.fitPicture()
             const bar = view.contentEl.querySelector('.abele-picture-editor__bar')
+            await quiet(() => bar)
+            view.fitPicture()
             const center = (el) => { const r = el.getBoundingClientRect(); return r.y + r.height / 2 }
             const rows = []
             for (const button of bar.querySelectorAll('button'))
@@ -105,20 +112,21 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
             pinned()
             if (!view.containerEl.querySelector('.view-header-title')?.textContent.includes(original.name)) throw Error('Header lacks picture filename')
             pane.style.width = '300px'; pane.style.maxWidth = '300px'; pane.style.flex = '0 0 300px'
-            await wait(100)
+            await quiet(() => bar)
             pinned()
             const tools = primary.querySelector('.abele-picture-editor__desktop-tools')
             if (tools.scrollWidth <= tools.clientWidth || getComputedStyle(tools).overflowX !== 'auto')
               throw Error('Very narrow tools do not scroll')
           } finally {
             if (prior === null) pane.removeAttribute('style'); else pane.setAttribute('style', prior)
-            await wait(250)
+            await quiet(() => view.contentEl)
             view.fitPicture()
           }
         }
         if (!${phone}) await narrowShot('narrow-crop-open')
         const wc = require('@electron/remote').getCurrentWebContents()
-        const handle = view.contentEl.querySelector('.abele-crop-frame__handle_se').getBoundingClientRect()
+        // Pressed where it stands, so only once the frame has stopped following the fitted picture.
+        const handle = await quiet(() => view.contentEl.querySelector('.abele-crop-frame__handle_se'))
         const start = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }
         const dragEvents = []
         const dragTypes = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture']
@@ -138,19 +146,20 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         } finally {
           for (const type of dragTypes) document.removeEventListener(type, recordDrag, true)
         }
-        await wait(100)
+        // Input is acknowledged before the page has handled it.
+        for (let i = 0; i < 100 && view.editor.crop.rect.w >= 1; i++) await wait(50)
         if (view.editor.crop.rect.w >= 1) throw Error('Crop handle did not resize the frame: ' + JSON.stringify({ start, dragEvents }))
         const click = (label) => { const el = view.contentEl.querySelector('[aria-label="' + label + '"]'); if (!el) throw Error('Missing ' + label); el.click() }
         click('Undo'); await wait(100)
         if (view.editor.crop.rect.w !== 1) throw Error('Undo did not restore the frame')
         if (${phone}) {
-          const box = view.contentEl.querySelector('.abele-crop-frame').getBoundingClientRect()
+          const box = await quiet(() => view.contentEl.querySelector('.abele-crop-frame'))
           const mx = box.x + box.width / 2, my = box.y + box.height / 2
           const beforeZoom = view.model.zoom, beforeFrame = JSON.stringify(view.editor.crop.rect)
           await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: mx - 30, y: my, id: 0 }, { x: mx + 30, y: my, id: 1 }] })
           await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mx - 50, y: my + 10, id: 0 }, { x: mx + 70, y: my + 10, id: 1 }] })
           await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-          await wait(100)
+          for (let i = 0; i < 100 && view.model.zoom <= beforeZoom; i++) await wait(50)
           if (view.model.zoom <= beforeZoom) throw Error('Two fingers did not zoom the picture')
           if (JSON.stringify(view.editor.crop.rect) !== beforeFrame) throw Error('Two fingers resized the crop frame')
           view.contentEl.querySelector('.abele-picture-editor__zoom').click(); await wait(100)
@@ -203,7 +212,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         view.leaf.detach()
         const heicFile = await app.vault.createBinary(dir + '/sample-${phone ? 'phone' : 'desktop'}.heic', Uint8Array.from(atob(${JSON.stringify(heic)}), c => c.charCodeAt(0)).buffer)
         await window.__abeleTest.openImageInk(app, heicFile.path, '', null, '', true)
-        const heicView = await until(() => app.workspace.getLeavesOfType('abele-image-ink').map(l => l.view).find(v => v.editor.width || v.editor.status?.kind === 'error'))
+        const heicView = await editorOf(heicFile.path, v => v.editor.width || v.editor.status?.kind === 'error')
         await screenshot('heic')
         if (await heicView.saveOver(heicFile, true)) throw Error('HEIC overwrite was allowed')
         if (heicView.editor.width) {
@@ -223,12 +232,12 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
           const sourceBytes = await thinBlob.arrayBuffer()
           const thinFile = await app.vault.createBinary(dir + '/sample-thin.png', sourceBytes)
           await window.__abeleTest.openImageInk(app, thinFile.path, '', null, '', true)
-          const thinView = await until(() => app.workspace.getLeavesOfType('abele-image-ink').map(l => l.view).find(v => v.editor.width === 2000))
+          const thinView = await editorOf(thinFile.path, v => v.editor.width === 2000)
           await until(() => thinView.session.surface.width > 0 && thinView.model.zoom < 1 && thinView.contentEl.querySelector('.abele-crop-frame'))
           const fitZoom = thinView.model.zoom
           const frameBefore = JSON.stringify(thinView.editor.crop.rect)
-          const pinchAcrossBoundary = async (scale) => {
-            const frame = thinView.contentEl.querySelector('.abele-crop-frame').getBoundingClientRect()
+          const pinchAcrossBoundary = async (scale, zoomed) => {
+            const frame = await quiet(() => thinView.contentEl.querySelector('.abele-crop-frame'))
             const stageEl = thinView.contentEl.querySelector('.abele-picture-editor__stage')
             const stage = stageEl.getBoundingClientRect()
             const a = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2, id: 0 }
@@ -239,14 +248,14 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
             await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a, b] })
             await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [a, b].map(p => ({ x: mx + (p.x - mx) * scale, y: my + (p.y - my) * scale, id: p.id })) })
             await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-            await wait(100)
+            for (let i = 0; i < 100 && !zoomed(); i++) await wait(50)
           }
-          await pinchAcrossBoundary(1.5)
+          await pinchAcrossBoundary(1.5, () => thinView.model.zoom > fitZoom)
           const enlarged = thinView.model.zoom
           if (enlarged <= fitZoom) throw Error('Thin picture did not zoom in')
-          await pinchAcrossBoundary(0.7)
+          await pinchAcrossBoundary(0.7, () => thinView.model.zoom < enlarged)
           if (thinView.model.zoom >= enlarged) throw Error('Thin picture ignored pinch out')
-          await pinchAcrossBoundary(0.7)
+          await pinchAcrossBoundary(0.7, () => thinView.model.zoom <= fitZoom)
           if (thinView.model.zoom > fitZoom) throw Error('Pinch out could not return to fit-to-view')
           if (JSON.stringify(thinView.editor.crop.rect) !== frameBefore) throw Error('Pinch resized the thin picture crop')
           await screenshot('pinch-out')
@@ -269,7 +278,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
           const largeBlob = await new Promise(r => canvas.toBlob(r))
           const largeFile = await app.vault.createBinary(dir + '/sample-large.png', await largeBlob.arrayBuffer())
           await window.__abeleTest.openImageInk(app, largeFile.path, '', null, '', true)
-          const largeView = await until(() => app.workspace.getLeavesOfType('abele-image-ink').map(l => l.view).find(v => v.editor.width === 8000))
+          const largeView = await editorOf(largeFile.path, v => v.editor.width === 8000)
           await until(() => largeView.session.surface.width > 0)
           let ticks = 0
           let lastTick = performance.now(), longestPause = 0
