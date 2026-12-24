@@ -389,3 +389,63 @@ it('compares with the answer picked last, and stays closed once closed', async (
   expect(model.entry(id).compare).toBeUndefined()
   model.destroy()
 })
+
+/** An answer of the history picked while a send is out, its read slower than that send. */
+async function slowlyPicked(slow?: Promise<void>) {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  await model.load()
+  await model.send(id, { interactive: true })
+  const picked = model.entry(id).latestSend!
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const status = node.rpc.status.bind(node.rpc)
+  let picking: Promise<unknown> | undefined
+  vi.spyOn(node.rpc, 'status').mockImplementation(async (project, sendId) => {
+    if (sendId === picked) await held
+    // Only once it is under way, so that starting it is not what drops the picked one.
+    else if (slow) await slow
+    else picking ??= model.showSend(id, picked)
+    return status(project, sendId)
+  })
+  return { node, model, id, picked, release, picking: () => picking }
+}
+
+it('keeps the new answer when one of the history picked meanwhile is read after it', async () => {
+  const { model, id, picked, release, picking } = await slowlyPicked()
+  const outcome = await model.send(id, { interactive: true })
+  const latest = model.entry(id).latestSend
+  release()
+  // Whoever asked for the earlier one still gets it.
+  await expect(picking()).resolves.toMatchObject({ kind: 'answered' })
+  expect(latest).not.toBe(picked)
+  expect(model.entry(id)).toMatchObject({ latestSend: latest, outcome })
+  expect(model.entry(id).shown).toBeUndefined()
+  model.destroy()
+})
+
+it('keeps the answer gone back to after a failed send, too', async () => {
+  let answer!: () => void
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const { node, model, id, picked, release } = await slowlyPicked(slow)
+  const first = model.send(id, { interactive: true })
+  await vi.waitFor(() => expect(node.sent).toHaveLength(2))
+  let reading: Promise<unknown> | undefined
+  vi.spyOn(node.rpc, 'send').mockImplementationOnce(async () => {
+    reading = model.showSend(id, picked)
+    throw new Error('disconnected')
+  })
+  await expect(model.send(id, { interactive: true })).rejects.toThrow('disconnected')
+  release()
+  await reading
+  expect(model.entry(id).outcome).toEqual({ kind: 'sending' })
+  expect(model.entry(id).shown).toBeUndefined()
+  answer()
+  await first
+  model.destroy()
+})

@@ -86,8 +86,15 @@ function settle(sends: Map<string, Going[]>, id: string, left = sends.get(id) ??
   else sends.set(id, left)
 }
 
-/** Shows a send in the tab with what is known of it so far. */
-function showGoing(entry: RequestEntry, going: Going) {
+/** Shows a send in the tab with what is known of it so far. The only place that does, so an earlier
+ * answer still being read for the tab never comes in over it. */
+function showGoing(
+  id: string,
+  entry: RequestEntry,
+  going: Going,
+  answerReads: Map<string, symbol>
+) {
+  answerReads.set(id, Symbol())
   entry.latestSend = going.sendId
   entry.outcome = !going.outcome
     ? { kind: 'sending' }
@@ -838,10 +845,7 @@ export class RequestsModel {
     going.doc = doc
     const latest = () => shownOf(this.going.get(id)) === going
     this.state.sending = [...this.state.sending, id]
-    if (latest()) {
-      this.answerReads.set(id, Symbol())
-      showGoing(entry, going)
-    }
+    if (latest()) showGoing(id, entry, going, this.answerReads)
     let answered: HttpOutcome
     let unkept: unknown
     try {
@@ -994,7 +998,7 @@ export class RequestsModel {
       // a background history reread may still be in flight when the tab changes or reopens.
       this.keepSend(id, going, this.sendView(id, status.send))
       going.outcome = outcome
-      if (latest()) showGoing(entry, going)
+      if (latest()) showGoing(id, entry, going, this.answerReads)
       if (!file)
         await Promise.all([this.readHistory(id, false), this.refreshList()]).catch((e) =>
           console.debug('[requests] History not read again', e)
@@ -1009,7 +1013,7 @@ export class RequestsModel {
         // The one started before it is the last now. No methods of the model here: an agent's
         // are closed to it once its send is stopped.
         const before = shownOf(rest)
-        if (before) showGoing(entry, before)
+        if (before) showGoing(id, entry, before, this.answerReads)
         if (before && file) {
           if (before.sendId) this.ports.prefs.set(`answer:${id}`, before.sendId)
           if (before.response) this.files?.capture(id, before.response)
