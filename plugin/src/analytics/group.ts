@@ -84,7 +84,7 @@ function openingOf(points: Point[], ctx: Ctx, from?: string): Point | null {
   if (ctx.agg === 'sum' || ctx.agg === 'count') return null
   return points.reduce<Point | null>((last, p) => {
     if (!p.date || p.date >= from || p.value === null) return last
-    return last && last.date > p.date ? last : p
+    return last?.date && last.date > p.date ? last : p
   }, null)
 }
 
