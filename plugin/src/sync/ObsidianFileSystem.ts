@@ -97,6 +97,7 @@ import {
 } from './vaultWrites'
 import { folderOf, normalizationPossible, notFound, stamp } from './hostFs/fileFacts'
 import { RetentionIdle } from './hostFs/retentionIdle'
+import { WatchClock } from './hostFs/watchClock'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -232,9 +233,6 @@ interface InventoryPass {
   id: number
 }
 let inventoryIds = 0
-let watchEpochs = 0
-/** How long watcher coverage alone may stand in for a fresh look, as for a skipped scan. */
-const WATCH_PROOF_MS = 300_000
 const STARTUP_INDEX_POLL_MS = 50
 const INVENTORY_PASS = Symbol.for('abele.sync.inventory-pass-v1')
 const INVENTORY_DIRECTORIES = Symbol.for('abele.sync.inventory-directories-v1')
@@ -462,11 +460,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (this.awaitingIndex.has(path) || this.inventory.mutations.has(path)) return 'pending-event'
     const key = this.pathKey(path)
     if (this.inventoryRevision(path) > this.inventory.pollRevision) return 'pending-event'
-    if (this.watchExactChanges.has(key)) return 'pending-event'
-    for (let parent = key; parent; parent = parent.slice(0, parent.lastIndexOf('/'))) {
-      if (this.watchChanges.has(parent)) return 'pending-event'
-      if (!parent.includes('/')) break
-    }
+    if (this.watched.named(key)) return 'pending-event'
     return 'hit'
   }
   private readonly promotedInstallations = new WeakSet<object>()
@@ -633,7 +627,7 @@ export class ObsidianFileSystem implements FileSystem {
       if (!this.cacheableScanPath(item.path)) continue
       const key = this.pathKey(item.path)
       const revision = host.scanFingerprintRevision(key)
-      const watched = this.watchPathRevision(key)
+      const watched = this.watched.pathRevision(key)
       let contentRevision = await this.native?.fileContentRevision?.(item.path)
       if (
         publishedClocks &&
@@ -651,7 +645,7 @@ export class ObsidianFileSystem implements FileSystem {
         stamp(stat.mtime) !== item.mtime ||
         (contentRevision
           ? contentRevision !== (await this.native?.fileContentRevision?.(item.path))
-          : watched !== this.watchPathRevision(key))
+          : watched !== this.watched.pathRevision(key))
       )
         continue
       const value = {
@@ -695,7 +689,7 @@ export class ObsidianFileSystem implements FileSystem {
       host = local ? durableHostOf(local) : undefined
     const key = this.pathKey(entry.target)
     const revision = host?.scanFingerprintRevision(key),
-      watched = this.watchPathRevision(key)
+      watched = this.watched.pathRevision(key)
     const saved = host?.scanInstallation(key) ?? (await host?.readScanFingerprint(key))
     const before = saved?.installation === true ? await this.rawStat(entry.target) : null
     const verified =
@@ -713,7 +707,7 @@ export class ObsidianFileSystem implements FileSystem {
       !saved?.contentRevision ||
       !verified ||
       host?.scanFingerprintRevision(key) !== revision ||
-      this.watchPathRevision(key) !== watched ||
+      this.watched.pathRevision(key) !== watched ||
       (await this.fileIdentity?.(entry.target)) !== saved.identity
     )
       return
@@ -1324,6 +1318,10 @@ export class ObsidianFileSystem implements FileSystem {
     })
     await inventory.directories
   }
+  private readonly watched = new WatchClock(
+    (path) => this.pathKey(path),
+    () => this.configDir
+  )
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -2350,11 +2348,11 @@ export class ObsidianFileSystem implements FileSystem {
     exactFiles: readonly string[] = []
   ): Promise<T> {
     const visible = paths.some((path) => this.inventoryVisible(path) && this.withinFileScope(path))
-    if (visible) this.scanWatchRevision++
+    if (visible) this.watched.scanWatchRevision++
     // The engine's own changes retire watcher proofs before and after they land.
     for (const path of paths) this.noteWatchChange(path)
     const settled = () => {
-      if (visible) this.scanWatchRevision++
+      if (visible) this.watched.scanWatchRevision++
       for (const path of paths) this.noteWatchChange(path)
     }
     return this.trackMutation(
@@ -3199,7 +3197,7 @@ export class ObsidianFileSystem implements FileSystem {
     signal?: AbortSignal
   ): Promise<string | undefined> {
     if (
-      !this.scanWatchers ||
+      !this.watched.scanWatchers ||
       this.indexReady() !== false ||
       (this.discovery && this.discovery.roots.length === 0)
     )
@@ -3222,7 +3220,7 @@ export class ObsidianFileSystem implements FileSystem {
         inventory.directoryRevision,
         inventory.pollRevision,
         inventory.configRevision,
-        this.scanWatchRevision,
+        this.watched.scanWatchRevision,
         (
           Reflect.get(this, Symbol.for('abele.sync.watch-epoch-v1')) as () => number | undefined
         ).call(this),
@@ -4786,7 +4784,7 @@ export class ObsidianFileSystem implements FileSystem {
   /** Tell the host what the engine changed on disk (`onEngineWrite`). */
   private wrote(paths: readonly string[], known?: 'file' | null): void {
     if (paths.some((path) => this.inventoryVisible(path) && this.withinFileScope(path)))
-      this.scanWatchRevision++
+      this.watched.scanWatchRevision++
     this.invalidateRootChain(paths)
     this.updateInventory(paths, known)
     for (const path of paths) {
@@ -4854,6 +4852,29 @@ export class ObsidianFileSystem implements FileSystem {
     return { path, size: standing.size, mtime: stamp(standing.mtime), ctime: standing.ctime }
   }
 
+  /** Foreground inspection retires a proof even when no file event was available. */
+  [Symbol.for('abele.sync.invalidate-local-scan-v1')](watchGap = true): void {
+    this.watched.invalidate(watchGap)
+  }
+
+  private noteWatchChange(path: string, descendants = true): void {
+    this.watched.note(path, descendants)
+  }
+  [Symbol.for('abele.sync.watch-epoch-v1')](): number | undefined {
+    return this.watched.epoch()
+  }
+  /** The change clock of `path` and its folders in the current epoch. The config folder is
+   * polled rather than watched, so it has none. */
+  [Symbol.for('abele.sync.watch-revision-v1')](path: string): number | undefined {
+    return this.watched.revision(path)
+  }
+
+  [Symbol.for('abele.sync.local-scan-revision-v1')](): string | undefined {
+    return this.watched.scanWatchers
+      ? `${this.watched.scanWatchRevision}:${folderMutations(this.app.vault).revision}`
+      : undefined
+  }
+
   /**
    * Debounced batches of the paths Obsidian named, plus the config folder on a timer.
    *
@@ -4865,78 +4886,9 @@ export class ObsidianFileSystem implements FileSystem {
    * settings behind the vault's back — so that half is polled, and `css-change` and `kick`
    * are the two ways of not waiting for the next tick.
    */
-  private scanWatchers = 0
-  private scanWatchRevision = 0;
-  /** Foreground inspection retires a proof even when no file event was available. */
-  [Symbol.for('abele.sync.invalidate-local-scan-v1')](watchGap = true): void {
-    this.scanWatchRevision++
-    if (watchGap) this.watchEpoch = undefined
-  }
-
-  // The watcher's per-path change clock. Unlike an inventory pass it spans engine cycles, so
-  // an advisory decision verified once stands until an event names the file or a folder above
-  // it. Every epoch starts with watching and ends after WATCH_PROOF_MS.
-  private watchEpoch: number | undefined
-  private watchEpochAt = 0
-  private watchClock = 0
-  private watchFloor = 0
-  private readonly watchChanges = new Map<string, number>()
-  private readonly watchExactChanges = new Map<string, number>()
-  private noteWatchChange(path: string, descendants = true): void {
-    const key = this.pathKey(path)
-    const changes = descendants ? this.watchChanges : this.watchExactChanges
-    if (!changes.has(key) && changes.size >= 65536) {
-      this.watchChanges.clear()
-      this.watchExactChanges.clear()
-      this.watchFloor = this.watchClock + 1
-    }
-    changes.set(key, ++this.watchClock)
-  }
-  [Symbol.for('abele.sync.watch-epoch-v1')](): number | undefined {
-    if (!this.scanWatchers) return undefined
-    const now = Date.now()
-    if (
-      this.watchEpoch === undefined ||
-      now < this.watchEpochAt ||
-      now - this.watchEpochAt >= WATCH_PROOF_MS
-    ) {
-      this.watchEpoch = ++watchEpochs
-      this.watchEpochAt = now
-      this.watchChanges.clear()
-      this.watchExactChanges.clear()
-      this.watchFloor = ++this.watchClock
-    }
-    return this.watchEpoch
-  }
-  /** The change clock of `path` and its folders in the current epoch. The config folder is
-   * polled rather than watched, so it has none. */
-  [Symbol.for('abele.sync.watch-revision-v1')](path: string): number | undefined {
-    if (!this.scanWatchers || this.watchEpoch === undefined) return undefined
-    const key = this.pathKey(path)
-    if (withinRoot(key, this.pathKey(this.configDir))) return undefined
-    return this.watchPathRevision(key)
-  }
-  private watchPathRevision(key: string): number {
-    let revision = Math.max(this.watchFloor, this.watchExactChanges.get(key) ?? 0)
-    for (let current = key; current; current = current.slice(0, current.lastIndexOf('/'))) {
-      revision = Math.max(revision, this.watchChanges.get(current) ?? 0)
-      if (!current.includes('/')) break
-    }
-    return revision
-  }
-
-  [Symbol.for('abele.sync.local-scan-revision-v1')](): string | undefined {
-    return this.scanWatchers
-      ? `${this.scanWatchRevision}:${folderMutations(this.app.vault).revision}`
-      : undefined
-  }
   watch(cb: (paths: string[]) => void): () => void {
     this.runtimeFence?.assertReady()
-    if (this.scanWatchers++ === 0) {
-      this.scanWatchRevision++
-      this.watchEpoch = undefined
-      this.rootChain = undefined
-    }
+    if (this.watched.start()) this.rootChain = undefined
     const changed = (file: { path: string }, mutation = false, descendants = true) => {
       const local = storageOf(this.app)
       // Index notifications also arrive after our own publication. Keep the receipt until
@@ -4951,7 +4903,7 @@ export class ObsidianFileSystem implements FileSystem {
       }
       this.noteWatchChange(file.path, descendants)
       if (this.inventoryVisible(file.path) && this.withinFileScope(file.path))
-        this.scanWatchRevision++
+        this.watched.scanWatchRevision++
     }
     // Observe adapter changes before their promises resolve, including config writes without
     // vault events. Device-local journals/settings cannot invalidate an unchanged sync set.
@@ -5011,7 +4963,7 @@ export class ObsidianFileSystem implements FileSystem {
               path === IGNORE_FILE || (this.inventoryVisible(path) && this.withinFileScope(path))
           )
         )
-          this.scanWatchRevision++
+          this.watched.scanWatchRevision++
         cb(
           paths.filter(
             (path) =>
@@ -5028,19 +4980,14 @@ export class ObsidianFileSystem implements FileSystem {
       )
       if (!relevant.length) return
       for (const path of relevant) this.noteWatchChange(path)
-      this.scanWatchRevision++
+      this.watched.scanWatchRevision++
       cb(relevant)
     })
     let stopped = false
     return () => {
       if (stopped) return
       stopped = true
-      this.scanWatchers--
-      if (!this.scanWatchers) {
-        this.scanWatchRevision++
-        this.watchEpoch = undefined
-        this.rootChain = undefined
-      }
+      if (this.watched.stop()) this.rootChain = undefined
       watcher.stop()
       stopUnblocked()
       stopScanChanges()
@@ -5218,7 +5165,7 @@ export class ObsidianFileSystem implements FileSystem {
     const check = () => {
       this.runtimeFence?.assertReady()
       this.indexWaitSignal?.()?.throwIfAborted()
-      return this.scanWatchers > 0
+      return this.watched.scanWatchers > 0
     }
     const indexed = new Set<string>()
     for (const file of await this.indexedFiles(scope)) {
@@ -5402,7 +5349,7 @@ export class ObsidianFileSystem implements FileSystem {
     const cut = path.lastIndexOf('/')
     const parent = cut === -1 ? '' : path.slice(0, cut)
     try {
-      const revision = `${folderMutations(this.app.vault).revision}:${this.scanWatchRevision}:${this.conditional.assertSettled()}`
+      const revision = `${folderMutations(this.app.vault).revision}:${this.watched.scanWatchRevision}:${this.conditional.assertSettled()}`
       let cached = parents?.get(parent)
       if (!cached || cached.revision !== revision) {
         cached = { revision, files: this.inventoryListing(parent) }
