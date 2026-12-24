@@ -65,10 +65,10 @@ export class ChatHistoryIndex {
    *
    * Both halves exist for the same reason. The file is the source of truth for a chat's links,
    * its recap and its agent; the index is a copy each device keeps for itself
-   * (`chatIndexFile.ts`), and nothing merges it across devices. A chat answered on a phone arrives here as a file this machine has either
-   * never seen — the first half — or has an entry for that was written before any of that
-   * happened, and names no notes at all. That second one is what a person saw as "I only see
-   * the linked chats on the phone".
+   * (`chatIndexFile.ts`), and nothing merges it across devices. A chat answered on another
+   * device arrives here as a file this one has either never seen — the first half — or has an
+   * entry for that was written before the answer and names no notes. Without the second half
+   * such a chat would show as linked only on the device it was answered on.
    *
    * `mtime` is what keeps it cheap: a chat folder is every conversation ever had, and each
    * file is the whole of one. Only a file that has moved on since it was last read is read.

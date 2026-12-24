@@ -11,9 +11,9 @@ import { GlobalStore } from '@/stores/GlobalStore'
  * A comment being read in this tab.
  *
  * The file, the kind and the agent are `CommentService`'s; what the tab lends it is this view.
- * Everything an ordinary chat can do it can do — «оставить все те же действия» — and it has
- * one thing of its own: half of what people write into a comment is a note rather than a
- * question, and a model run over that is a wait and a cost for an answer nobody wanted.
+ * It keeps every action of an ordinary chat and has one thing of its own: a comment is often
+ * a note rather than a question, and a model run over a note is a wait and a cost for an
+ * answer that is not needed.
  */
 export function useCommentTab(session: Ref<ChatSession | null>) {
   const commentSession = computed(() => session.value?.kind === 'comment')
