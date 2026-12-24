@@ -359,6 +359,20 @@ it('retires only the owned key before restoring whole-vault access', async () =>
   expect(f.calls.some((call) => /DELETE \/v2\/(files|directories)/.test(call))).toBe(false)
 })
 
+it('releases what was kept for the records it removes', async () => {
+  const f = fixture()
+  const forgotten = vi.fn(async (_id: string) => {})
+  f.ui.connectionForgotten = forgotten
+  await f.ui.connect(f.source, undefined, [f.scopes[0]])
+  const id = f.ui.rows.value[0].id
+  const owned = f.registry.records().find((one) => one.id !== id)!.id
+  forgotten.mockClear()
+  await f.ui.deviceScopes.change(id, [f.scopes[1]])
+  expect(f.registry.records().some((one) => one.id === owned)).toBe(false)
+  expect(forgotten.mock.calls.map(([one]) => one)).toContain(owned)
+  expect(forgotten).not.toHaveBeenCalledWith(id)
+})
+
 it('can disconnect after cleanup completes but whole-vault restoration is interrupted', async () => {
   const f = fixture()
   await f.ui.connect(f.source, undefined, [f.scopes[0]])

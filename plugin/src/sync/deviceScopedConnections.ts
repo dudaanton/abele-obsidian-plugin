@@ -118,6 +118,8 @@ export class DeviceScopedConnections {
       await this.ui.disconnectRuntime(id)
       this.ui.registry.beginForget(id)
       await this.ui.registry.finishForgottenDurably(this.secrets, id)
+      // These records have no row to disconnect: this is where what the host kept is let go.
+      await this.ui.connectionForgotten(id)
     }
     this.ui.refresh()
   }
