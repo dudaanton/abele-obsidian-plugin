@@ -233,7 +233,29 @@ export function buildFakeVault(
 ): FakeApp {
   const delays = new OperationDelays<'frontmatter' | 'metadata'>()
   const files: TFile[] = []
-  const byPath = new Map<string, TFile>()
+  // Missing-file probes are common during a pull. Keep insertion order among
+  // equivalent spellings without walking the entire vault on every miss.
+  class FileMap<T> extends Map<string, T> {
+    readonly spellings = new Map<string, Set<string>>()
+
+    override set(path: string, value: T): this {
+      const key = fold(path)
+      let names = this.spellings.get(key)
+      if (!names) this.spellings.set(key, (names = new Set()))
+      names.add(path)
+      return super.set(path, value)
+    }
+
+    override delete(path: string): boolean {
+      if (!super.delete(path)) return false
+      const key = fold(path)
+      const names = this.spellings.get(key)!
+      names.delete(path)
+      if (!names.size) this.spellings.delete(key)
+      return true
+    }
+  }
+  const byPath = new FileMap<TFile>()
   const folders = new Map<string, TFolder>()
   const specByPath = new Map<string, FakeFileSpec>()
 
@@ -268,7 +290,7 @@ export function buildFakeVault(
    * kept here as well so that a binary write survives being read back byte for byte; a text
    * write through `vault.modify` drops the copy, which hands authority back to `rawByPath`.
    */
-  const disk = new Map<string, FakeDiskEntry>()
+  const disk = new FileMap<FakeDiskEntry>()
   const diskFolders = new Set<string>([''])
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
@@ -308,9 +330,11 @@ export function buildFakeVault(
   const actualPath = (path: string): string | null => {
     if (disk.has(path) || byPath.has(path)) return path
     const key = fold(path)
-    for (const held of disk.keys()) if (fold(held) === key) return held
-    for (const held of byPath.keys()) if (fold(held) === key) return held
-    return null
+    return (
+      disk.spellings.get(key)?.values().next().value ??
+      byPath.spellings.get(key)?.values().next().value ??
+      null
+    )
   }
 
   const actualFolder = (path: string): string | null => {
