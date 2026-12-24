@@ -96,7 +96,11 @@ describe('the arrows of two series that share a title and dates', () => {
       }
     }
     const sibling = 'Tasks/Water seedlings 2028-01-13 (1).md'
-    for (const [due, completed] of [['2028-01-13'], ['2028-01-10', '2028-01-20']]) {
+    for (const [due, completed] of [
+      ['2028-01-13'],
+      ['2028-01-10', '2028-01-20'],
+      ['2028-01-10'],
+    ]) {
       const next = `Tasks/Water seedlings ${due}.md`
       const all = [
         counted(TASK_PATH, '2028-01-01', '[[Garden]]'),

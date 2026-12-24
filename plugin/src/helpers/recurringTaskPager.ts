@@ -111,6 +111,21 @@ function leadsTo(task: RecurringOccurrence, next: RecurringOccurrence): boolean 
 }
 
 /**
+ * Whether a step from `task` to `next` would leave the series `task` is known to belong to. With no
+ * completion stored its next day is only a guess, which does not stand against a chain of its own.
+ */
+const leavesItsChain = (
+  task: RecurringOccurrence,
+  next: RecurringOccurrence,
+  candidates: RecurringOccurrence[]
+) =>
+  undated(task) &&
+  !sameSeries(task, next) &&
+  candidates.some(
+    (other) => other.path !== task.path && sameSeries(other, task) && leadsTo(other, task)
+  )
+
+/**
  * Those of `matches` in the current task's own series. Where there are none, as when a group or a
  * time was changed since, those that no other task beside it accounts for by its own series.
  */
@@ -161,6 +176,7 @@ export function findNextOccurrencePath(
   const generatedLike = candidates.filter(
     (candidate) =>
       leadsTo(current, candidate) &&
+      !leavesItsChain(current, candidate, candidates) &&
       sameOccurrenceDay(candidate.date, next.date) &&
       sameOccurrenceDay(candidate.due, next.due)
   )
@@ -182,7 +198,9 @@ export function previousOccurrencePath(
 ): string | null {
   if (typeof AbeleConfig.getInstance().tasksFolder !== 'string' || !current.content?.trim())
     return null
-  const matches = candidates.filter((candidate) => leadsTo(candidate, current))
+  const matches = candidates.filter(
+    (candidate) => leadsTo(candidate, current) && !leavesItsChain(candidate, current, candidates)
+  )
   const day = (task: RecurringOccurrence) => task.due || task.date
   // With no completion stored, one of a later day than this says nothing of what came first.
   const accountedBy = (match: RecurringOccurrence, other: RecurringOccurrence) =>

@@ -262,6 +262,14 @@ describe('recurring task pager', () => {
       expect(besideOccurrence(balcony, nextOccurrenceDates(balcony), next)).toBe(true)
     })
 
+    it('do not lead back to an open task that follows another of the other series', () => {
+      const next = of('Sample/Sample task 2028-01-10.md', '2028-01-10', 'Garden')
+      expect(previousOccurrencePath(balcony, [reopened, next])).toBeNull()
+      expect(previousOccurrencePath(balcony, [next, reopened])).toBeNull()
+      expect(previousOccurrencePath(next, [reopened, balcony])).toBe(reopened.path)
+      expect(findNextOccurrencePath(next, [reopened, balcony])).toBeNull()
+    })
+
     it('do not lead on to the next task of a reopened one of the other series', () => {
       const current = of('Sample/Other.md', '2028-01-05', 'Balcony', '2028-01-10')
       const next = of('Sample/Sample task 2028-01-13.md', '2028-01-13', 'Garden')
