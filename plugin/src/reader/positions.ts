@@ -145,6 +145,35 @@ export function bookKey(identifier: unknown, path: string): string {
   return id ? `id:${id}` : `path:${path}`
 }
 
+/** A file renamed in this session, and when. */
+interface Move {
+  from: string
+  to: string
+  at: number
+}
+
+/**
+ * The file's records with those under a name a book has since left put under the one it has now:
+ * the file still holds them until it is written here, and another device may put them back. A
+ * record newer than the renaming is another book's, given the name later, and stays.
+ */
+function followed(from: Places | null, moves: readonly Move[]): Places | null {
+  if (!from || !moves.length) return from
+  const out: Places = {}
+  for (const [was, place] of Object.entries(from)) {
+    const last = Math.max(place.at ?? 0, place.openedAt ?? 0, place.measureAt ?? 0)
+    let key = was
+    let path = place.path
+    for (const move of moves)
+      if (key === `path:${move.from}` && last <= move.at) {
+        key = `path:${move.to}`
+        path = move.to
+      }
+    mergeInto(out, { [key]: key === was ? place : { ...place, path } })
+  }
+  return out
+}
+
 export class BookPlaces {
   private places: Places = {}
   private loaded: Promise<void> | null = null
@@ -154,6 +183,7 @@ export class BookPlaces {
   private pending: Promise<void> = Promise.resolve()
   /** Copies from before are still to be dropped, once their places are written. */
   private legacyLeft = false
+  private readonly moves: Move[] = []
   private readonly listeners = new Set<(keys: string[]) => void>()
   private readonly changes = new Set<() => void>()
 
@@ -221,7 +251,7 @@ export class BookPlaces {
     await this.load()
     const previous = { ...this.places }
     const disk = await this.read('main')
-    const took = mergeInto(this.places, disk)
+    const took = mergeInto(this.places, followed(disk, this.moves))
     if (ahead(this.places, disk)) {
       this.dirty = true
       this.schedule()
@@ -250,7 +280,7 @@ export class BookPlaces {
     const raw = await next.read('main').catch((): null => null)
     const there = parsePlaces(raw)
     if (raw?.trim() && !there) return false
-    const took = mergeInto(this.places, there)
+    const took = mergeInto(this.places, followed(there, this.moves))
     if (took.length) this.changed()
     this.storage = next
     this.dirty = true
@@ -362,7 +392,9 @@ export class BookPlaces {
 
   /** A file was renamed: a book kept under its path moves with it. */
   async renamed(oldPath: string, newPath: string): Promise<void> {
+    const at = Date.now()
     await this.load()
+    this.moves.push({ from: oldPath, to: newPath, at })
     let changed = false
     for (const [key, place] of Object.entries(this.places)) {
       if (place.path !== oldPath) continue
@@ -427,7 +459,8 @@ export class BookPlaces {
       .then(async () => {
         // What another device wrote since this one last read the file is kept.
         const previous = { ...this.places }
-        const took = mergeInto(this.places, await this.read('main', storage))
+        const disk = await this.read('main', storage)
+        const took = mergeInto(this.places, followed(disk, this.moves))
         if (took.length) {
           this.changed()
           const newer = took.filter((key) => (previous[key]?.at ?? -1) < this.places[key].at)

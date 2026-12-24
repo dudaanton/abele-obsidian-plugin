@@ -110,6 +110,79 @@ describe('the places of books', () => {
     )
   })
 
+  describe('once a book kept by its path has been renamed', () => {
+    const OLD = 'path:old.pdf'
+    const NEW = 'path:new.pdf'
+    const kept = (cfi: string, time: number, path = 'old.pdf') => ({
+      cfi,
+      fraction: 0.5,
+      path,
+      at: time,
+    })
+    /** A book read at 100 under its old name, and renamed at 1000. */
+    const renamed = async () => {
+      vi.useFakeTimers({ now: 1000 })
+      const memo = memory(JSON.stringify({ [OLD]: kept('first', 100) }))
+      const places = new BookPlaces(memo.storage)
+      await places.renamed('old.pdf', 'new.pdf')
+      return { ...memo, places }
+    }
+
+    it('leaves nothing under the old name in the file or here', async () => {
+      const { store, places } = await renamed()
+      await places.flush()
+      expect(await places.get(OLD)).toBeNull()
+      expect((await places.get(NEW))?.cfi).toBe('first')
+      expect(Object.keys(JSON.parse(store.data!))).toEqual([NEW])
+      expect(Object.keys(JSON.parse(store.backup!))).toEqual([NEW])
+    })
+
+    it('opens another book given the old name at its own place', async () => {
+      const { places } = await renamed()
+      vi.setSystemTime(2000)
+      await places.opened(OLD, 'old.pdf', { title: 'Other' })
+      await places.flush()
+      expect(await places.get(OLD)).toMatchObject({ cfi: '', title: 'Other' })
+      vi.setSystemTime(3000)
+      await places.set(OLD, { cfi: 'other', fraction: 0.1, path: 'old.pdf' })
+      await places.flush()
+      await places.refresh()
+      expect((await places.get(OLD))?.cfi).toBe('other')
+      expect((await places.get(NEW))?.cfi).toBe('first')
+    })
+
+    it('takes a place another device wrote under the old name before that for its own', async () => {
+      const { store, places } = await renamed()
+      await places.flush()
+      store.data = JSON.stringify({ [OLD]: kept('further', 900) })
+      await places.refresh()
+      expect(await places.get(OLD)).toBeNull()
+      expect(await places.get(NEW)).toMatchObject({ cfi: 'further', path: 'new.pdf' })
+    })
+
+    it('keeps what another device wrote under the old name after that', async () => {
+      const { store, places } = await renamed()
+      await places.flush()
+      store.data = JSON.stringify({ [OLD]: kept('later', 5000) })
+      await places.refresh()
+      expect((await places.get(OLD))?.cfi).toBe('later')
+      expect((await places.get(NEW))?.cfi).toBe('first')
+    })
+
+    it('follows it through a second name, and back to its first', async () => {
+      const { store, places } = await renamed()
+      vi.setSystemTime(1100)
+      await places.renamed('new.pdf', 'third.pdf')
+      await places.flush()
+      expect(Object.keys(JSON.parse(store.data!))).toEqual(['path:third.pdf'])
+      vi.setSystemTime(1200)
+      await places.renamed('third.pdf', 'old.pdf')
+      await places.flush()
+      expect(Object.keys(JSON.parse(store.data!))).toEqual([OLD])
+      expect(await places.get(OLD)).toMatchObject({ cfi: 'first', path: 'old.pdf' })
+    })
+  })
+
   it(`remembers the ${MAX_PLACES} books read last`, async () => {
     const { store, storage } = memory()
     const places = new BookPlaces(storage)
