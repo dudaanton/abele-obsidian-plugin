@@ -604,3 +604,65 @@ describe('Allow', () => {
     }
   )
 })
+
+/** The app knows the size of a file as soon as it is written, and long chats are saved by it. */
+describe('in a file just made that is long already', () => {
+  beforeEach(() => {
+    const { append, process, create } = app.vault
+    const sized = async (file: TFile) => {
+      file.stat.size = Buffer.byteLength(await app.vault.read(file))
+      file.stat.mtime++
+    }
+    app.vault.create = async (path, content) => {
+      const file = await create.call(app.vault, path, content)
+      await sized(file)
+      return file
+    }
+    app.vault.append = async (file, data) => {
+      await append.call(app.vault, file, data)
+      await sized(file)
+    }
+    app.vault.process = async (file, change) => {
+      const text = await process.call(app.vault, file, change)
+      await sized(file)
+      return text
+    }
+  })
+  const call = (): ToolCallContent => ({
+    type: 'toolCall',
+    id: 'call-1',
+    name: 'script_sample',
+    arguments: {},
+  })
+
+  it('runs a call allowed right after a copy was saved by hand', async () => {
+    const { session, file } = await open(serializeChat(conversation(2, 80_000)))
+    asks = [[call()]]
+    await session.sendMessage('go')
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'process').mockImplementation(async (target, change) => {
+      if (target === file) throw new Error('Sample read-only file')
+      return process(target, change)
+    })
+    await expect(session.approveToolCall()).rejects.toThrow()
+    await session.saveCopy()
+    await session.approveToolCall()
+    expect(ran).toHaveLength(1)
+    await session.save()
+    expect(session.unsaved.value).toBeNull()
+    expect(contents(session).at(-1)).toBe('reply to go')
+    expect(chatFiles()).toHaveLength(2)
+  })
+
+  it('runs a call allowed in a new chat whose first turn was long', async () => {
+    const session = newSession()
+    asks = [[call()]]
+    await session.sendMessage('x'.repeat(80_000))
+    await session.save()
+    await session.approveToolCall()
+    expect(ran).toHaveLength(1)
+    await session.save()
+    expect(session.unsaved.value).toBeNull()
+    expect(chatFiles()).toHaveLength(1)
+  })
+})

@@ -2179,6 +2179,11 @@ export class ChatStorage {
     const revision = this.pageRevision(file)
     const prepared = await this.prepareDiscussion(file)
     this.leftovers.delete(desiredPath)
+    if (prepared.content === content)
+      await this.noteCreated(file, prepared, revision).catch((error) =>
+        // The file is there and whole: this only spares the next save a doubt.
+        console.debug('[Abele] Could not note the contents of a new chat', error)
+      )
 
     AgentsService.getInstance().saved(file.path, metadata)
     this.addHistoryEntry({
@@ -2197,6 +2202,44 @@ export class ChatStorage {
         revision
       )
     return file
+  }
+
+  /**
+   * A file just made is known byte for byte, and the next save has to know that too: without it
+   * a long one took its own update of a message it holds for somebody else's, and refused it.
+   */
+  private async noteCreated(file: TFile, prepared: PreparedDiscussion, revision: string) {
+    file = toRaw(file)
+    const { metadata, messages, internalMessages } = prepared.snapshot
+    if (!metadata || isDiscussion(metadata) || file.stat.size < PAGED_CHAT_MIN_BYTES) return
+    const { path } = file
+    const modifications = this.modificationCounts.get(file)
+    const stamp = await chatStamp(GlobalStore.getInstance().app.vault, path)
+    const prefix = await chatPrefix(prepared.content, undefined, inlineImages(internalMessages))
+    // Holds whatever the app says about the file meanwhile: it is compared with the bytes there.
+    this.appendSources.set(file, {
+      source: bytesToHex(prefix.state.clone().digest()),
+      chars: prefix.chars,
+    })
+    if (
+      revision !== this.pageRevision(file) ||
+      modifications !== this.modificationCounts.get(file) ||
+      path !== file.path
+    )
+      return
+    const toolResolutions = new Set<string>()
+    const helperMessages = new Map<string, ChatMessage>()
+    this.addToolResolutions(toolResolutions, messages)
+    this.updateHelperMessages(helperMessages, messages)
+    this.publishCheckpoint(file, {
+      path,
+      revision,
+      stamp: stamp?.key,
+      metadata,
+      toolResolutions,
+      helperMessages,
+      prefix,
+    })
   }
 
   async loadChat(file: TFile, prepared?: PreparedDiscussion): Promise<ParsedChat> {
