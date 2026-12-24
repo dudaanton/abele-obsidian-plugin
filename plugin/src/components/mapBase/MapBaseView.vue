@@ -142,7 +142,7 @@ import { registerTestComponent } from '@/testing/componentAccess'
 // view's centre and zoom change only by their menu items.
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { Keymap, Platform, Notice } from 'obsidian'
-import type { Map as MapLibreMap, Marker, Popup, StyleSpecification } from 'maplibre-gl'
+import type { Map as MapLibreMap, Marker, Popup, StyleSpecification, Tile } from 'maplibre-gl'
 import { loadBackgroundStyle, type BackgroundSource } from '@/maps/backgroundStyle'
 import { popupLayout } from '@/maps/core/popupLayout'
 import { loadMaplibre } from '@/helpers/loadMaplibre'
@@ -252,6 +252,8 @@ const emit = defineEmits<{
   'update:list': [on: boolean]
   camera: [state: Camera]
   failure: [problem: MapProblem]
+  /** The background that had failed is all there again. */
+  recovered: []
   hover: [place: MapPlace, event: MouseEvent]
 }>()
 
@@ -323,17 +325,38 @@ let lib: typeof import('maplibre-gl') | null = null
 let layers: PlaceLayers | null = null
 let styleGeneration = 0
 let retainedBackground: StyleSpecification = { version: 8, sources: {}, layers: [] }
+/** What of the background could not be read: single tiles, or something the whole of it needs. */
+const failedTiles = new Set<Tile>()
+let backgroundFailed = false
+let lost = false
+/**
+ * The library comes to rest with failed tiles too, counting them as loaded. So the background
+ * is back only when each failed tile has been read since or is no longer in view.
+ */
+function checkRecovered() {
+  if (!lost || backgroundFailed) return
+  for (const tile of failedTiles) if (tile.uses > 0 && tile.state !== 'loaded') return
+  failedTiles.clear()
+  lost = false
+  emit('recovered')
+}
 function requestBackground() {
   const m = map.value
   if (!m) return
   const generation = ++styleGeneration
   void loadBackgroundStyle(props.styleUrl, props.backgroundSource)
     .then((style) => {
-      if (!disposed && map.value === m && generation === styleGeneration)
+      if (!disposed && map.value === m && generation === styleGeneration) {
+        // A new style brings its own tiles.
+        backgroundFailed = false
+        failedTiles.clear()
         m.setStyle(style, { diff: false })
+      }
     })
     .catch(() => {
-      if (!disposed) emit('failure', 'offline')
+      if (disposed) return
+      if (generation === styleGeneration) lost = backgroundFailed = true
+      emit('failure', 'offline')
     })
 }
 function drawMarks() {
@@ -666,13 +689,17 @@ async function create() {
     retainedBackground = m.getStyle()
     drawMarks()
   })
-  m.on('error', () => {
+  m.on('error', (event: { tile?: Tile }) => {
+    lost = true
+    if (event.tile) failedTiles.add(event.tile)
+    else backgroundFailed = true
     emit('failure', 'offline')
     // A failed style URL must not prevent the base's own places from being drawn.
     if (!m.getStyle()?.version) m.setStyle(retainedBackground)
   })
   m.on('idle', () => {
     if (!m.getSource('abele-places')) drawMarks()
+    checkRecovered()
   })
   m.on('webglcontextlost', () => emit('failure', 'lost-context'))
   m.on('click', PLACE_LAYER, (event) => {

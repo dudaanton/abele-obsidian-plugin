@@ -61,6 +61,13 @@ vi.mock('@/helpers/loadMaplibre', async () => {
           fake.handlers.set(callback ? `${event}:${layer}` : event, callback ?? layer)
         }
         resize() {}
+        getStyle() {
+          return { version: 8, sources: {}, layers: [] }
+        }
+        getSource() {
+          return {}
+        }
+        setStyle() {}
         addControl() {}
         getContainer() {
           return this.options.container
@@ -199,4 +206,34 @@ it('does not turn a filename or repeated title into the card and list subtitle',
     String
   )
   expect(result.places[0].properties).toEqual([{ name: 'note.kind', value: 'Museum' }])
+})
+
+it('says the map has recovered once no failed tile is left in view, not merely at rest', async () => {
+  const w = await view()
+  const rest = () => fake.handlers.get('idle')!()
+  // A tile that failed counts as loaded for the library, which comes to rest all the same.
+  const tile = { state: 'errored', uses: 1 }
+  fake.handlers.get('error')!({ error: new Error('offline'), tile })
+  expect(w.emitted('failure')).toEqual([['offline']])
+  await w.setProps({ problem: 'offline' })
+  rest()
+  expect(w.emitted('recovered')).toBeUndefined()
+  // Read again, or moved out of view.
+  tile.state = 'loaded'
+  rest()
+  expect(w.emitted('recovered')).toHaveLength(1)
+
+  const gone = { state: 'errored', uses: 1 }
+  fake.handlers.get('error')!({ error: new Error('offline'), tile: gone })
+  gone.uses = 0
+  rest()
+  expect(w.emitted('recovered')).toHaveLength(2)
+})
+
+it('leaves a background that could not be read at all to Retry', async () => {
+  const w = await view()
+  fake.handlers.get('error')!({ error: new Error('no style') })
+  await w.setProps({ problem: 'offline' })
+  fake.handlers.get('idle')!()
+  expect(w.emitted('recovered')).toBeUndefined()
 })

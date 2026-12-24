@@ -240,6 +240,11 @@ export class MapView extends BasesView {
               this.renderProblem = problem
               this.state.problem = problem
             },
+            onRecovered: () => {
+              if (this.renderProblem !== 'offline') return
+              this.renderProblem = null
+              this.state.problem = this.dataProblem
+            },
             onRetry: () => {
               this.renderProblem = null
               this.state.problem = this.dataProblem

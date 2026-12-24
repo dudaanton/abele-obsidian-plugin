@@ -137,6 +137,17 @@ it('reads without writes, preserves a moved camera on row updates, and gates for
   captured.props!.onRetry()
   await nextTick()
   expect(captured.props!.problem).toBeNull()
+  captured.props!.onFailure('offline')
+  captured.props!.onRecovered()
+  await nextTick()
+  expect(captured.props!.problem).toBeNull()
+  // Only a lost connection comes back by itself.
+  captured.props!.onFailure('lost-context')
+  captured.props!.onRecovered()
+  await nextTick()
+  expect(captured.props!.problem).toBe('lost-context')
+  captured.props!.onRetry()
+  await nextTick()
   captured.backgrounds = [
     { id: 'one', name: 'Sample background', light: ['https://example.test/one.json'], dark: [] },
     { id: 'two', name: 'Sample background', light: ['https://example.test/two.json'], dark: [] },
