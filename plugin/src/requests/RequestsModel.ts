@@ -493,7 +493,17 @@ export class RequestsModel {
     this.fileWatchEpoch++
     this.stopFiles?.()
     this.stopFiles = undefined
-    for (const save of this.saves.values()) window.clearTimeout(save.timer)
+    // An edit still waiting for typing to settle is written now: nothing comes after this.
+    for (const [id, save] of [...this.saves]) {
+      if (save.work !== undefined) continue
+      window.clearTimeout(save.timer)
+      this.saves.delete(id)
+      const doc = this.entry(id).doc
+      if (doc)
+        void this.saveDoc(id, doc).catch((e) =>
+          console.debug('[requests] Last edit not written', e)
+        )
+    }
   }
 
   async sendAll(path: string, options: SendOptions) {

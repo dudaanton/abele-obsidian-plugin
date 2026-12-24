@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { FileCollections, type RequestFilePort } from '@/requests/FileCollections'
 import { RequestsModel } from '@/requests/RequestsModel'
-import { fakeNode, ports } from '../helpers/requestsFakeNode'
+import { doc, fakeNode, ports } from '../helpers/requestsFakeNode'
 
 const path = 'sample.http'
 const two = 'GET https://example.test/first\n\n### Second\nGET https://example.test/second\n'
@@ -99,4 +99,16 @@ it('counts a written edit as saved when the project cannot be listed again after
   files.beginEdit(request.id)
   await files.save(request.id, { ...request.doc, url: 'https://example.test/two' })
   expect(file.text).toContain('/two')
+})
+
+it('writes edits still waiting when the plugin unloads', async () => {
+  const node = fakeNode()
+  const model = new RequestsModel(node.rpc, 'project-1', ports())
+  const id = 'Samples/Create sample.http'
+  await model.load()
+  await model.open(id)
+  model.change(id, doc({ url: 'https://example.test/last' }))
+  model.destroy()
+  await vi.waitFor(() => expect(node.files.get(id)!.url).toBe('https://example.test/last'))
+  expect(node.calls.filter((c) => c === 'http.v1.request.save')).toHaveLength(1)
 })
