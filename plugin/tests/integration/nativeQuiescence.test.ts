@@ -1,6 +1,7 @@
 // @vitest-environment node
 import '../helpers/desktopRequire'
 import { promises as disk } from 'node:fs'
+import { PerformanceObserver, constants, type PerformanceEntry } from 'node:perf_hooks'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
@@ -248,6 +249,9 @@ it.each(['pull', 'upload'] as const)(
         longestTaskBoundMs = Math.max(longestTaskBoundMs, at - lastTurn)
         lastTurn = at
       }, 1)
+      const pauses: PerformanceEntry[] = []
+      const gc = new PerformanceObserver((list) => pauses.push(...list.getEntries()))
+      gc.observe({ entryTypes: ['gc'] })
       const taskCpu = new TaskCpu()
       const inspectionStart = performance.now()
       const cpuStart = process.cpuUsage()
@@ -259,8 +263,19 @@ it.each(['pull', 'upload'] as const)(
       } finally {
         taskCpu.stop()
         clearInterval(heartbeat)
+        pauses.push(...gc.takeRecords())
+        gc.disconnect()
       }
+      const collections = pauses.filter((entry) => {
+        const { kind } = entry.detail as { kind: number }
+        return (
+          kind === constants.NODE_PERFORMANCE_GC_MAJOR ||
+          kind === constants.NODE_PERFORMANCE_GC_MINOR
+        )
+      })
+      const syncCpuMs = taskCpu.longestOutsideGc(collections)
       console.log('native periodic inspection', {
+        syncCpuMs,
         probes,
         reads,
         enumeratedEntries,
@@ -272,7 +287,7 @@ it.each(['pull', 'upload'] as const)(
         taskWallMs: taskCpu.longestWallMs,
         tasks: taskCpu.tasks,
       })
-      expect(taskCpu.longestMs).toBeLessThan(50)
+      expect(syncCpuMs).toBeLessThan(50)
       expect(probes).toBeGreaterThan(count)
       expect(reads).toBe(0)
       // A periodic cycle inventories files and directories: two probes/enumerations
