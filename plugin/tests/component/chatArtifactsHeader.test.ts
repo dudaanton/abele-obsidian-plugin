@@ -32,7 +32,7 @@ const mountChat = () =>
         AiChatInput: {
           name: 'AiChatInput',
           template: '<div />',
-          methods: { focus: vi.fn(), hasFocus: () => true },
+          methods: { focus: vi.fn(), hasFocus: () => true, isDraftFor: () => false },
         },
       },
     },
