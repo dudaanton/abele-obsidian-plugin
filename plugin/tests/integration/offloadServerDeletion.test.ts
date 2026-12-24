@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { STARTUP_STOP } from '@/sync/startupSafety'
 import { offloadConnections } from '../helpers/offloadConnections'
 
 const path = 'Media/sample.bin',
@@ -151,4 +152,23 @@ describe('deleting a whole connection from the server', () => {
       await s.close()
     }
   })
+})
+
+it('does not give up a connection that is not running while it holds an offloaded file', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    const stop = (reason: string | null) =>
+      s.registry.storage(media.id).saveLocalStorage(STARTUP_STOP, reason)
+    await s.host.evict(media.id, path)
+    await s.restart(() => stop('Sample reason'))
+    // Narrowing what the device syncs revokes and forgets the connection right after this.
+    await expect(s.ui.prepareDisconnect(media.id)).rejects.toThrow('only on the server')
+    await s.restart(() => stop(null))
+    await s.running(media.id)
+    await s.ui.prepareDisconnect(media.id)
+    expect(await s.app.vault.adapter.read(path)).toBe(content)
+  } finally {
+    await s.close()
+  }
 })

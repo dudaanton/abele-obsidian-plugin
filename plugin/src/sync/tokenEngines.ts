@@ -41,7 +41,7 @@ import {
   type SyncServiceDeps,
 } from './environment'
 import { pendingTeardown, recordTeardown } from './teardownBarrier'
-import { RuntimeFence } from './external/recovery'
+import { ExternalRecoveryRequired, RuntimeFence } from './external/recovery'
 import { ObsidianFileSystem } from './ObsidianFileSystem'
 import { coordinatedFileSystem, pathCoordinatorOf } from './pathCoordinator'
 import { editCopiesOf } from './editCopies'
@@ -321,7 +321,21 @@ export class TokenEngines {
         this.drained.add(id)
         return
       }
-      if (this.live.has(id) && !this.drained.has(id)) await ui.stopRuntime(id, true)
+      if (this.live.has(id) && !this.drained.has(id)) {
+        await ui.stopRuntime(id, true)
+        return
+      }
+      // Without a running connection nothing can come back, so it may not be given up yet.
+      // Once the server itself took the access away, there is nothing to wait for.
+      const state = ui.registry.records().find((one) => one.id === id)?.state
+      if (
+        state?.['abele-sync-token-state:scope-deleted'] ||
+        state?.['abele-sync-token-state:server-delete'] ||
+        ui.itemSets.store.forRecord(id)?.item.detached
+      )
+        return
+      if ((await ui.offloadedFiles(id)).length)
+        throw new ExternalRecoveryRequired('offloaded files are still only on the server')
     }
     ui.connectionForgotten = async (id) => {
       await this.engines.remove(id)
