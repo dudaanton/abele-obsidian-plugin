@@ -14,6 +14,7 @@ import { openTokenLedger } from '@/sync/tokenLedger'
 import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import type { ExternalDocument } from '@/sync/external/records'
 import { buildFakeVault } from './fakeVault'
+import { withDesktopFs } from './fakeDesktopFs'
 
 type Item = {
   file_id: string
@@ -80,6 +81,20 @@ export class SampleServer {
     const sha = await sha256(encode(content))
     this.bytes.set(sha, encode(content))
     this.put({ ...old, sha, size: encode(content).length, mtime: old.mtime + 1000 })
+  }
+  async create(path: string, content: string): Promise<void> {
+    const sha = await sha256(encode(content))
+    this.bytes.set(sha, encode(content))
+    const item = { file_id: crypto.randomUUID(), path, kind: 'attachment' as const, sha }
+    this.put({ ...item, size: encode(content).length, mtime: 1000 })
+  }
+  /** Every file it has, by path. */
+  contents(): Record<string, string> {
+    return Object.fromEntries(
+      [...this.items.values()]
+        .map((one) => [one.path, new TextDecoder().decode(this.bytes.get(one.sha))] as const)
+        .sort(([a], [b]) => a.localeCompare(b))
+    )
   }
   rename(path: string, to: string): void {
     const old = [...this.items.values()].find((one) => one.path === path)
@@ -416,12 +431,15 @@ export class SampleServer {
 }
 
 /** Several real connections in one vault, each to its own server and folder. `committing`: they
- * are saved as in the app, where a save returns before it is durable. */
+ * are saved as in the app, where a save returns before it is durable. `everyStep`: the app can also
+ * be killed after any single change of a file and any commit of what a connection remembers.
+ * `desktop`: the disk is one with hard links and file identities, as on a computer. */
 export async function offloadConnections(
   files: { path: string; content: string }[],
-  { committing = false } = {}
+  { committing = false, everyStep = false, desktop = false } = {}
 ) {
-  const app = buildFakeVault(files)
+  const app = buildFakeVault(files, { movesFolders: true })
+  if (desktop) withDesktopFs(app, { root: `/vault-${crypto.randomUUID()}/` })
   Object.assign(app.workspace, { iterateAllLeaves: () => {} })
   /** What the running app only remembers, which a killed one takes with it. */
   const remembered = () =>
@@ -474,8 +492,38 @@ export async function offloadConnections(
       // The receiver matters: a write that holds its path calls the others through it.
       adapter[effect] = async function (...args) {
         alive()
-        return original.apply(this, args)
+        const answer = await original.apply(this, args)
+        if (everyStep) {
+          step(`${effect} ${args.filter((one) => typeof one === 'string').join(' to ')}`)
+          alive()
+        }
+        return answer
       }
+  }
+  // A computer's disk is also changed past the adapter, through links and open files.
+  if (desktop) {
+    type Work = (...args: unknown[]) => Promise<unknown>
+    const port = Reflect.get(app.vault.adapter, 'fsPromises') as Record<string, Work>
+    const counted =
+      (name: string, work: Work): Work =>
+      async (...args) => {
+        alive()
+        const answer = await work(...args)
+        if (everyStep) {
+          step(name)
+          alive()
+        }
+        return answer
+      }
+    for (const effect of ['link', 'rmdir']) port[effect] = counted(effect, port[effect].bind(port))
+    const open = port.open.bind(port)
+    port.open = async (...args) => {
+      alive()
+      const file = (await open(...args)) as Record<string, Work>
+      for (const effect of ['write', 'truncate'])
+        file[effect] = counted(`${effect} ${String(args[0])}`, file[effect].bind(file))
+      return file
+    }
   }
   const transact = IDBDatabase.prototype.transaction
   const databases = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
@@ -491,7 +539,8 @@ export async function offloadConnections(
         uncommitted.delete(transaction)
         step('committing what the connections saved')
       })
-    }
+    } else if (everyStep && args[1] === 'readwrite')
+      transaction.addEventListener('complete', () => step('committing to ' + this.name))
     return transaction
   })
   let unanswered: string | null = null

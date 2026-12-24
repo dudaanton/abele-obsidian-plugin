@@ -1687,6 +1687,9 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             // read per note, while still verifying the network source outside the lease.
             if (this.opts.prefetchBytes !== 0 && change.size <= this.budget.maxChunkBytes) {
               let bytes = fetched.get(sha), signal;
+              // An interrupted placement or a move often has these very bytes on the disk. They
+              // only replace the download: the hash is checked, and every decision comes later.
+              if (!bytes) bytes = await this.bytesHere(change, sha, entry);
               if (!bytes) await this.budget.run(async () => {
                 const source = await this.client.openVersion(change.file_id, change.version_id, identity);
                 signal = source.signal;
@@ -1740,6 +1743,17 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
             () => this.placeUnlocked(change, sha, entry, fetched, local));
         }
+        async bytesHere(change, sha, entry) {
+          for (const path of new Set([change.path, entry?.path])) {
+            if (!path) continue;
+            try {
+              if ((await this.fs.stat(path))?.size !== change.size) continue;
+              const bytes = await this.fs.read(path);
+              if (bytes.length === change.size && await this.hash(bytes) === sha) return bytes;
+            } catch { /* A file that cannot be read now is downloaded. */ }
+          }
+          return undefined;
+        }
         async placeUnlocked(change, sha, entry, fetched, local) {
           if (await this.pending.matching(change, entry) === null &&
               await this.editedMoveDestination(change, entry)) return false;
@@ -1772,9 +1786,24 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = replaceOnce(
           code,
           'await placer.adopt(change, entry);',
-          `// A pending move cannot identify a recreated source. Preserve that path as an
+          `// Until its source has moved, a buffered move records neither a stage nor a receipt. With
+        // the source still as the ledger knows it, withdraw the intent: the change is received
+        // again, and the ordinary placement judges both paths afresh.
+        const source = entry !== null && intent.base !== null && intent.from === entry.path
+            ? await fs.stat(intent.from) : null;
+        if (source !== null && intent.stageId === undefined && intent.receiptId === undefined &&
+            source.size === entry.size && source.mtime === entry.mtime &&
+            await fs.stat(intent.target) === null && await placer.pending.matching(change, entry) !== null) {
+            await placer.pending.retire(await placer.pending.read(fileId));
+            console.debug('[abele-sync] pull recovery', 'the move had not begun; receiving it again');
+            continue;
+        }
+        // A staged move names the very file it was about to move, where the disk can tell.
+        const sameSource = source !== null && intent.stageId !== undefined && !!intent.sourceIdentity &&
+            await fs.fileIdentity?.(intent.from) === intent.sourceIdentity;
+        // A pending move cannot identify a recreated source. Preserve that path as an
         // independent local file; only an absent destination permits a fresh installation.
-        if (client?.openVersion && fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
+        if (!sameSource && client?.openVersion && fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
             entry !== null && intent.from === entry.path && normalisePath(intent.target) === change.path &&
             intent.from.normalize('NFC').toLowerCase() !== intent.target.normalize('NFC').toLowerCase()) {
             const separated = await coordinatePlacement(fs, [intent.from, intent.target], async () => {
