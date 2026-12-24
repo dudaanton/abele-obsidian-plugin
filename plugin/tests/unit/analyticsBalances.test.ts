@@ -282,4 +282,27 @@ describe('the period that is not over yet', () => {
     expect(f.points).toHaveLength(120)
     expect(f.points[119]).toMatchObject({ period: '2026-04-30', step: 120 })
   })
+
+  it('says the running month is counted where something is dated after it', async () => {
+    const planned = amounts([
+      ['2025-01-10', 100],
+      ['2025-02-10', 100],
+      ['2025-03-10', 100],
+      ['2025-04-10', 100],
+      ['2025-05-10', 100],
+      ['2025-06-02', 10],
+      ['2025-07-15', 40],
+    ])
+    const a = await ask(planned, { analyses: both }, '2025-06-03')
+    expect(a.trend).toMatchObject({ last: { value: 40 } })
+    const said = a.warnings as string[]
+    expect(said).toHaveLength(2)
+    expect(said[0]).toMatch(/2025-06 is not over yet, but the trend counts it/)
+    expect(said[1]).toMatch(/2025-06 is not over yet, but the forecast counts it/)
+    // An average so far is an average, and a list of the months draws no line through them.
+    const mean = await ask(planned, { agg: 'mean', analyses: both }, '2025-06-03')
+    expect(mean.warnings).toBeUndefined()
+    const listed = await ask(planned, { analyses: ['series'] }, '2025-06-03')
+    expect(listed.warnings).toBeUndefined()
+  })
 })

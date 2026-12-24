@@ -181,6 +181,13 @@ function unfinished(series: PeriodValue[], ctx: Ctx, period: Period): number {
   return at >= 0 && series[at].period === now ? series.length - at : 0
 }
 
+/** The running period where something dated after it keeps it in a sum or a count; else ''. */
+function runningInside(series: PeriodValue[], ctx: Ctx, period: Period): string {
+  if (ctx.agg !== 'sum' && ctx.agg !== 'count') return ''
+  const now = periodKey(ctx.today, period, ctx.weekStartsOnMonday)
+  return series.some((p) => p.period === now) ? now : ''
+}
+
 export async function analyseGroup(
   points: Point[],
   analyses: Analysis[],
@@ -202,6 +209,7 @@ export async function analyseGroup(
   /** The series without the periods that are not over, for what fits a line through it. */
   const closed = series && open ? series.slice(0, -open) : series
   const running = series && open ? series[series.length - open].period : ''
+  const inside = series && period && !open ? runningInside(series, ctx, period) : ''
   const leftOut = (what: string) =>
     warnings.add(
       `${running} is not over yet, so the ${what} leaves it out; the series still lists what it holds so far.`
@@ -209,6 +217,10 @@ export async function analyseGroup(
   const tooFew = (what: string) =>
     warnings.add(
       `${running} is not over yet, but the ${what} counts it as a whole one: there are too few periods without it.`
+    )
+  const datedAhead = (what: string) =>
+    warnings.add(
+      `${inside} is not over yet, but the ${what} counts it as a whole one, and so the periods after it: something is dated ahead. End the range before ${inside} (to) for whole periods only.`
     )
 
   for (const a of analyses) {
@@ -259,6 +271,7 @@ export async function analyseGroup(
           result.trend = trend(closed)
         } else {
           if (open) tooFew('trend')
+          else if (inside) datedAhead('trend')
           result.trend = trend(series)
         }
         break
@@ -306,7 +319,10 @@ export async function analyseGroup(
             f = from(s)
             tooFew('forecast')
           }
-        } else f = from(s)
+        } else {
+          f = from(s)
+          if (inside) datedAhead('forecast')
+        }
         let key = s[s.length - 1]?.period
         const labelled = f.points.map((pt) => {
           key = key ? nextPeriod(key, p) : String(pt.step)

@@ -116,7 +116,8 @@ warning; give the source a `currency` to have one total.
 A sum or a count for a period that is not over yet (this month, on its third day) is left out of
 `trend` and `forecast`, with a warning: they work on whole periods, and the forecast still answers
 for the periods after the running one. The series and the totals keep it. Where too few periods
-would be left, it is counted as before and the warning says so.
+would be left, or something is dated after the running period (a planned payment), it is counted as
+a whole one and the warning says so; end the range (`to`) before it to leave it out.
 
 ## Examples
 
