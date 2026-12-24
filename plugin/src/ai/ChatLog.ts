@@ -1170,6 +1170,30 @@ export class ChatLogWriter {
     )
   }
 
+  /**
+   * Whether a file already has private rows this append would add, or rows that answer them.
+   * Another session of the same chat had them too and wrote first; nothing about a row says it is
+   * there twice, and after its own answer it would be read as said later.
+   */
+  wouldRepeat(parsed: ParsedChat, plan: ChatWritePlan): boolean {
+    if (this.records === 0 || parsed.internalMessages.length <= this.internalCount) return false
+    const append = plan.kind === 'rewrite' ? plan.compaction?.append : plan
+    if (append?.kind !== 'append') return false
+    const added = new Map<string, string | undefined>()
+    for (const line of logLines(append.data))
+      if (line.startsWith('{"k":"int"'))
+        added.set(line, (JSON.parse(line) as Message).chatMessageId)
+    if (!added.size) return false
+    const unknown = parsed.internalMessages.slice(this.internalCount)
+    if (unknown.some((row) => added.has(internalLine(row)))) return true
+    const parents = new Map(parsed.messages.map((message) => [message.id, message.parentId]))
+    const answered = new Set<string>()
+    for (const { chatMessageId } of unknown)
+      for (let id = parents.get(chatMessageId ?? ''); id && !answered.has(id); id = parents.get(id))
+        answered.add(id)
+    return [...added.values()].some((id) => !!id && answered.has(id))
+  }
+
   /** Whether writing these messages over a file would undo or drop something it says. */
   wouldLose(parsed: ParsedChat, messages: ChatMessage[], internalCount: number): boolean {
     if (parsed.version !== 2) return false

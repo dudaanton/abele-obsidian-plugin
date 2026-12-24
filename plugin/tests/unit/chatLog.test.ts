@@ -587,3 +587,35 @@ it('keeps bounded writer evidence for large private records and detects same-len
   expect(writer.matches(parseChat(serializeChat(snapshot)))).toBe(true)
   expect(JSON.stringify(writer).length).toBeLessThan(8192)
 })
+
+describe('private rows two sessions of a chat add to one file', () => {
+  const said = (id: string, parentId?: string): ChatMessage => ({
+    id,
+    parentId,
+    role: 'user',
+    content: `said ${id}`,
+    timestamp: 1,
+  })
+  const row = (id: string): Message => ({
+    role: 'user',
+    content: `said ${id}`,
+    timestamp: 1,
+    chatMessageId: id,
+  })
+  const messages = [said('m1'), said('m2', 'm1'), said('m3', 'm1')]
+  const metadata = { type: 'abele-chat' as const, title: 'Sample' }
+
+  it.each([
+    ['the same row', 'm1', true],
+    ['the answer to it', 'm2', true],
+    ['a row of a message it has nothing to do with', 'm3', false],
+  ])('refuses one after %s: %s', (_name, there, refused) => {
+    const file = parseChat(serializeChat({ metadata, messages, internalMessages: [] }))
+    const log = new ChatLogWriter()
+    log.adopt(file)
+    const added = there === 'm3' ? 'm2' : 'm1'
+    const plan = log.plan({ metadata, messages, internalMessages: [row(added)] })
+    const now = parseChat(serializeChat({ metadata, messages, internalMessages: [row(there)] }))
+    expect(log.wouldRepeat(now, plan)).toBe(refused)
+  })
+})

@@ -745,6 +745,20 @@ describe('a file changed under an open chat, with nothing more said in it', () =
     expect(text.split('\n').filter((line) => line === lost)).toHaveLength(1)
   })
 
+  it('gets back what it lost once from two tabs of the chat', async () => {
+    const start = serializeChat(conversation(2))
+    const opened = await open(start)
+    session = opened.session
+    await session.sendMessage('first')
+    await newSession().load(opened.file)
+    await changedElsewhere(opened.file, start)
+    const rows = parseChat(await app.vault.read(opened.file)).internalMessages.map((row) =>
+      JSON.stringify(row)
+    )
+    expect(rows.join()).toContain('reply to first')
+    expect(rows).toHaveLength(new Set(rows).size)
+  })
+
   it('leaves alone a file that only has more', async () => {
     const opened = await open(serializeChat(conversation(2)))
     session = opened.session

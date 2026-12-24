@@ -1115,7 +1115,9 @@ export class ChatPersistence {
         (parsed) => {
           answered = this.host.attentionState.answeredIn(parsed, starting).size > 0
           return (
-            answered || log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length)
+            answered ||
+            log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length) ||
+            log.wouldRepeat(parsed, plan)
           )
         }
       )
