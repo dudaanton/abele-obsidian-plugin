@@ -1,4 +1,18 @@
 export const streamBErrors = {
+  'streamBError.speechAddress': 'Gib eine gültige URL für die Spracherkennung ein.',
+  'streamBError.speechModel': 'Gib den Namen eines Spracherkennungsmodells ein.',
+  'streamBError.speechTimeout': 'Der Server hat zu lange für die Antwort gebraucht.',
+  'streamBError.speechNetwork': 'Der Sprachserver ist nicht erreichbar. Prüfe URL und Verbindung.',
+  'streamBError.speechAuth':
+    'Der Sprachserver hat den Zugriff verweigert. Prüfe den gespeicherten Schlüssel.',
+  'streamBError.speechNotFound':
+    'Der Sprachserver hat den Endpunkt oder das Modell nicht gefunden.',
+  'streamBError.speechTooLarge': 'Die Aufnahme überschreitet das Uploadlimit des Sprachservers.',
+  'streamBError.speechRateLimit':
+    'Der Sprachserver erhält zu viele Anfragen. Versuche es später erneut.',
+  'streamBError.speechServer': 'Der Sprachserver hat einen Fehler gemeldet (HTTP {v0}).',
+  'streamBError.speechResponse': 'Der Sprachserver hat unerwartet geantwortet. Prüfe die URL.',
+  'streamBError.speechEmpty': 'Der Sprachserver hat einen leeren Text zurückgegeben.',
   'streamBError.deviceIntentUnavailable':
     'Gespeicherte Berechtigungseinstellungen sind nicht verfügbar. Aktionen bleiben eingeschränkt. Abele versucht es bei der nächsten Nutzung erneut.',
   'streamBError.nodeRegistrySave':

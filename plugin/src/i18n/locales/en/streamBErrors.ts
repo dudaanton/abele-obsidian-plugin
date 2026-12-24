@@ -1,4 +1,17 @@
 export const streamBErrors = {
+  'streamBError.speechAddress': 'Enter a valid speech server URL.',
+  'streamBError.speechModel': 'Enter a speech recognition model name.',
+  'streamBError.speechTimeout': 'The speech server took too long to respond.',
+  'streamBError.speechNetwork': 'Could not reach the speech server. Check its URL and connection.',
+  'streamBError.speechAuth': 'The speech server denied access. Check the saved key.',
+  'streamBError.speechNotFound': 'The speech server did not find the endpoint or model.',
+  'streamBError.speechTooLarge': 'The recording exceeds the speech server’s upload limit.',
+  'streamBError.speechRateLimit':
+    'The speech server is receiving too many requests. Try again later.',
+  'streamBError.speechServer': 'The speech server reported an error (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'The speech server returned an unexpected response. Check its URL.',
+  'streamBError.speechEmpty': 'The speech server returned an empty transcript.',
   'streamBError.deviceIntentUnavailable':
     'Saved permission choices are unavailable. Actions remain restricted. Abele will retry on next use.',
   'streamBError.nodeRegistrySave':

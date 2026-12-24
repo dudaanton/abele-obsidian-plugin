@@ -1,4 +1,37 @@
 {
+  "streamBError.speechAddress": {
+    "englishHash": "7fc17c6e2bf135e440af72eadda6b33d359a557d86a132d88559a2d5d16bdde7"
+  },
+  "streamBError.speechModel": {
+    "englishHash": "f35c6ecdd626ae0e4cbba09248de1e96155f360b3391ccd2b10312875abc4df3"
+  },
+  "streamBError.speechTimeout": {
+    "englishHash": "c170fdd4f35fdb8741df05b5a97ae50b7c66c0e91c827a56c650ca9d5bf0e476"
+  },
+  "streamBError.speechNetwork": {
+    "englishHash": "665c8c1687da28a0daae8d401095b2fde2cc41ce5d2c7795ee34a6bc49d1e452"
+  },
+  "streamBError.speechAuth": {
+    "englishHash": "a66a8ea92cd9e46268696efc2c35c856152a14fbefa2f2449935ba2d1b4fb378"
+  },
+  "streamBError.speechNotFound": {
+    "englishHash": "527a5bdfb265a13e4cf66c868120b32f30ec8ee58a96c2ccdffeea7f9964e53f"
+  },
+  "streamBError.speechTooLarge": {
+    "englishHash": "cc4b6ef53a992b2130cd3c6bb0053f5984a8fc3fa2ccb627b357651ae80d073b"
+  },
+  "streamBError.speechRateLimit": {
+    "englishHash": "cf13b26f1013885d4251ed53da72047e6086a4a05b28c6966fd264809f9247be"
+  },
+  "streamBError.speechServer": {
+    "englishHash": "e704bdf4f7446a709eb50dd7fc4f9314d97aa16bb6879d658c15b700296e55a3"
+  },
+  "streamBError.speechResponse": {
+    "englishHash": "4b9ec60b09ca38ad9211dd525282fbd115f4a81a1529a27601ac1557a776b367"
+  },
+  "streamBError.speechEmpty": {
+    "englishHash": "445c233e85fc7744d336b3e19a1a8efb56ce5a4d16f5127a68c33c249e8b9995"
+  },
   "chat.loadWhole": {
     "englishHash": "750a2b9e6a4c513b733d85246d6d27d7c1eb3bd9524573f5f26b9eb6c517473c"
   },

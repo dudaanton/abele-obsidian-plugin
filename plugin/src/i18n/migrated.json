@@ -788,6 +788,16 @@
     },
     {
       "path": "components/settings/ai/GeneralSettings.vue",
+      "text": "https://speech.example.com/v1",
+      "reason": "Brand, protocol, currency, identifier, or literal input example"
+    },
+    {
+      "path": "components/settings/ai/GeneralSettings.vue",
+      "text": "en",
+      "reason": "Brand, protocol, currency, identifier, or literal input example"
+    },
+    {
+      "path": "components/settings/ai/GeneralSettings.vue",
       "text": "https://openrouter.ai/api/v1/chat/completions",
       "reason": "Brand, protocol, currency, identifier, or literal input example"
     },

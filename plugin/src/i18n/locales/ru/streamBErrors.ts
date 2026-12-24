@@ -1,4 +1,19 @@
 export const streamBErrors = {
+  'streamBError.speechAddress': 'Укажите корректный адрес сервера распознавания речи.',
+  'streamBError.speechModel': 'Укажите название модели распознавания речи.',
+  'streamBError.speechTimeout': 'Сервер распознавания речи слишком долго не отвечал.',
+  'streamBError.speechNetwork':
+    'Не удалось связаться с сервером распознавания речи. Проверьте адрес и подключение.',
+  'streamBError.speechAuth':
+    'Сервер распознавания речи отказал в доступе. Проверьте сохранённый ключ.',
+  'streamBError.speechNotFound': 'Сервер распознавания речи не нашёл указанный маршрут или модель.',
+  'streamBError.speechTooLarge': 'Запись превышает лимит загрузки сервера распознавания речи.',
+  'streamBError.speechRateLimit':
+    'Сервер распознавания речи получает слишком много запросов. Попробуйте позже.',
+  'streamBError.speechServer': 'Сервер распознавания речи вернул ошибку (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'Сервер распознавания речи вернул неожиданный ответ. Проверьте адрес.',
+  'streamBError.speechEmpty': 'Сервер распознавания речи вернул пустой текст.',
   'streamBError.deviceIntentUnavailable':
     'Сохранённые разрешения недоступны. Действия ограничены. Повторим попытку при следующем обращении.',
   'streamBError.nodeRegistrySave':

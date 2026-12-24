@@ -1,4 +1,18 @@
 export const streamBErrors = {
+  'streamBError.speechAddress': 'Introduce una URL válida para el servidor de voz.',
+  'streamBError.speechModel': 'Introduce el nombre de un modelo de voz.',
+  'streamBError.speechTimeout': 'El servidor de voz tardó demasiado en responder.',
+  'streamBError.speechNetwork':
+    'No se pudo conectar al servidor de voz. Comprueba la URL y la conexión.',
+  'streamBError.speechAuth': 'El servidor de voz denegó el acceso. Comprueba la clave guardada.',
+  'streamBError.speechNotFound': 'El servidor de voz no encontró el punto de acceso o el modelo.',
+  'streamBError.speechTooLarge': 'La grabación supera el límite de subida del servidor de voz.',
+  'streamBError.speechRateLimit':
+    'El servidor de voz recibe demasiadas solicitudes. Inténtalo más tarde.',
+  'streamBError.speechServer': 'El servidor de voz devolvió un error (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'El servidor de voz devolvió una respuesta inesperada. Comprueba la URL.',
+  'streamBError.speechEmpty': 'El servidor de voz devolvió una transcripción vacía.',
   'streamBError.deviceIntentUnavailable':
     'Las decisiones de permisos guardadas no están disponibles. Las acciones siguen restringidas. Abele lo intentará de nuevo en el próximo uso.',
   'streamBError.nodeRegistrySave':

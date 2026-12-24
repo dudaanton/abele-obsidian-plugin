@@ -1,11 +1,11 @@
 {
   "settings.voice.description": {
-    "englishHash": "b10f3f53c4255bb546f91302e827e89ef7e00217ae50ac68ec4e98ddacdbdbca",
+    "englishHash": "9c6771f085ad1cdb91a1d3524a0b15db93db1ae6d864cbf35979cd2674dd9484",
     "context": "Voice input settings",
     "reviewedLocales": ["ru", "de", "es", "lv"]
   },
   "settings.voice.connection": {
-    "englishHash": "678c1ee00b0a88e694571694afc9fc046100472b450695e23711ac3b1878d9c5",
+    "englishHash": "e6058f863e13c5b71df430ae9b16b095819fc7128b1a4dd1984fd9db16586934",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -15,7 +15,7 @@
     ]
   },
   "settings.voice.chat": {
-    "englishHash": "86e06e24db4367aa18dfe892c1c656164c02aae1514561b28a16615ec6e313e3",
+    "englishHash": "6bc4b07e68c58707f3069ab7cf8ffa4a260595b2c850ec31f543a14e7392cb4c",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -25,7 +25,7 @@
     ]
   },
   "settings.voice.speech": {
-    "englishHash": "be03eb0d8658f8ef8a1d30da63bcdf835f11fd2ce25e04eba0107d9ad18a9e1f",
+    "englishHash": "adffe4636ccb26c5f45ffafe856d8353dc23a217188ba04b5780700f3df69708",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -35,7 +35,7 @@
     ]
   },
   "settings.voice.baseUrl": {
-    "englishHash": "22f5ebc3ad3ff7638885810bfd9485a3d1b536966124cae45727d4181760f9ba",
+    "englishHash": "01fe4f0b19d12d2a6bc13d935ff7082bb8a42e16c9e6442ea898e09705121971",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -45,7 +45,7 @@
     ]
   },
   "settings.voice.baseUrlHint": {
-    "englishHash": "16f96370311df91e4d2df93f3c636b46fa5fd473460428b35c1e7d5c2fa6f1e9",
+    "englishHash": "1ace5beba2a121d3507b5303903cdb078feffb6bfe6287a5dceedf6d701f67ae",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -55,7 +55,7 @@
     ]
   },
   "settings.voice.languageHint": {
-    "englishHash": "bb36f2a4b58a9891dfe3dcb09cdbe3e93f3288db70f9830eacee8d1f804142a9",
+    "englishHash": "1c13ca4954a18feef003460164796f3e4a4170d256a290cbadbcef5e978f432d",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -65,7 +65,7 @@
     ]
   },
   "settings.voice.savedKey": {
-    "englishHash": "85ec79d9e7e2f0917dc50a240e0ae002f15067b213255fdf4112bf4fc6db0f21",
+    "englishHash": "d09f00d7a5abd04af4edf77eaa783c4710154a22622049a1842660dade79d2fa",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -75,7 +75,7 @@
     ]
   },
   "settings.voice.noKey": {
-    "englishHash": "e867868d5a03a82c270b14f6a438429bd067694862534e1ef480cd54b8f18657",
+    "englishHash": "e8ecb7825729be493934f8e4b76aa399bd53f4790487af963c900491d29c570d",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -11965,7 +11965,7 @@
     ]
   },
   "settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a": {
-    "englishHash": "a3b3ebf80ec565419de99fb68244f86ce51c45c36d37ec71181c37c0a04bb439",
+    "englishHash": "f8b2992d56ea863b0ca625032e388599d0df84fb775946149154f2d033dd0b9b",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",

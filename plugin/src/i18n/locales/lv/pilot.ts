@@ -1,16 +1,5 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const lv = {
-  'streamBError.speechAddress': 'Ievadiet derīgu runas servera URL.',
-  'streamBError.speechModel': 'Ievadiet runas atpazīšanas modeļa nosaukumu.',
-  'streamBError.speechTimeout': 'Runas serveris pārāk ilgi neatbildēja.',
-  'streamBError.speechNetwork': 'Neizdevās sasniegt runas serveri. Pārbaudiet URL un savienojumu.',
-  'streamBError.speechAuth': 'Runas serveris liedza piekļuvi. Pārbaudiet saglabāto atslēgu.',
-  'streamBError.speechNotFound': 'Runas serveris neatrada galapunktu vai modeli.',
-  'streamBError.speechTooLarge': 'Ieraksts pārsniedz runas servera augšupielādes limitu.',
-  'streamBError.speechRateLimit': 'Runas serveris saņem pārāk daudz pieprasījumu. Mēģiniet vēlāk.',
-  'streamBError.speechServer': 'Runas serveris ziņoja par kļūdu (HTTP {v0}).',
-  'streamBError.speechResponse': 'Runas serveris atbildēja neparedzētā formātā. Pārbaudiet URL.',
-  'streamBError.speechEmpty': 'Runas serveris atgrieza tukšu atšifrējumu.',
   'settings.voice.connection': 'Savienojuma veids',
   'settings.voice.chat': 'Čata modelis',
   'settings.voice.speech': 'Runas serveris',
