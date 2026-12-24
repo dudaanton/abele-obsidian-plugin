@@ -1,6 +1,7 @@
 import { SECTIONS, isDeviceOnly } from '@/transfer/entries'
 import { canonicalJson } from '@/helpers/canonicalJson'
 import type { AbeleSettings } from '@/services/settingsShape'
+import { withUnsaid } from '@/services/settingsCarry'
 import type { SectionId } from '@/transfer/types'
 import type { KeptSection } from './abeleSections'
 import { githubSettingsFrom } from '@/github/settings'
@@ -87,6 +88,20 @@ export class SectionSettings {
   }
   private keep(id: SectionId, value: unknown, from: string, choice = false): void {
     this.state.kept.push({ id, value: clone(value), from, at: Date.now(), choice })
+  }
+  /**
+   * A file that arrived, with the settings its sender did not know as this device has them — the
+   * settings in memory, or at startup what it had when it last ran. A section this device keeps
+   * to itself is completed from the shared version, so its own values never reach the file.
+   */
+  complete(incoming: AbeleSettings, mine?: AbeleSettings): AbeleSettings {
+    const own = this.put(mine ?? ({} as AbeleSettings), mine ? {} : this.state.local, this.ids)
+    const off = this.ids.filter((id) => !this.chosen.has(id))
+    const known = this.put(own, this.state.remote, off)
+    return withUnsaid(
+      incoming as unknown as Record<string, unknown>,
+      known as unknown as Record<string, unknown>
+    ) as unknown as AbeleSettings
   }
   receive(incoming: AbeleSettings, mine?: AbeleSettings, from = 'Another device'): AbeleSettings {
     const remote = this.values(incoming)

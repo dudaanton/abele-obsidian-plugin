@@ -34,6 +34,7 @@ import { selectionMenuScriptsFrom } from '@/scripting/selectionMenuScripts'
 import { notePlainSecrets } from '@/secrets/legacy'
 import { unconfirmedAddressesFrom } from '@/secrets/unconfirmedAddress'
 import { migrateSyncSettings } from '@/sync/settings'
+import { carriedFrom } from './settingsCarry'
 import { settingsSnapshot } from './settingsEdits'
 
 import type { AbeleConfig } from './AbeleConfig'
@@ -68,6 +69,7 @@ export function applySettingsTo(
   toolDefaults: Record<string, string>,
   index: AiChatHistoryEntry[]
 ): Applied {
+  config.carried = carriedFrom(settings)
   config.refreshDelay = settings?.refreshDelay ?? DEFAULT_SETTINGS.refreshDelay
   config.tasksFolder = settings?.tasksFolder ?? DEFAULT_SETTINGS.tasksFolder
   config.logsNotesTypes = settings?.logsNotesTypes || [...DEFAULT_SETTINGS.logsNotesTypes]
@@ -285,7 +287,10 @@ export function applySettingsTo(
 }
 
 export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): AbeleSettings {
+  const { settings: later, blocks } = config.carried
   const exported: AbeleSettings = {
+    // First, so that nothing carried through can stand in for a setting this version has.
+    ...later,
     refreshDelay: config.refreshDelay,
     tasksFolder: config.tasksFolder,
     logsNotesTypes: [...config.logsNotesTypes],
@@ -319,7 +324,11 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
       ? { fireflyUnconfirmedAddresses: config.fireflyUnconfirmedAddresses }
       : {}),
     ...(config.fireflyToken ? { fireflyToken: config.fireflyToken } : {}),
-    accountsList: { ...config.accountsList, types: [...config.accountsList.types] },
+    accountsList: {
+      ...blocks.accountsList,
+      ...config.accountsList,
+      types: [...config.accountsList.types],
+    },
     timeEntryPathTemplate: config.timeEntryPathTemplate,
     timeTrackableNoteTypes: [...config.timeTrackableNoteTypes],
     timeTrackAllNotes: config.timeTrackAllNotes,
@@ -337,7 +346,7 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
     mapBackgrounds: config.mapBackgrounds,
     snippetsFolder: config.snippetsFolder,
     traceNotesFolder: config.traceNotesFolder,
-    zen: { width: config.zen.width, windows: {} },
+    zen: { ...blocks.zen, width: config.zen.width, windows: {} },
     fullWidthSidebars: config.fullWidthSidebars,
     halfWidthSidebarsOnTablet: config.halfWidthSidebarsOnTablet,
     mermaidViewer: config.mermaidViewer,
@@ -355,18 +364,23 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
     selectProperties: selectPropertiesFrom(config.selectProperties),
     keyboardDiagnostics: config.keyboardDiagnostics,
     github: projectLegacy(config.github),
-    reader: { ...config.reader },
+    reader: { ...blocks.reader, ...config.reader },
     calendars: {
+      ...blocks.calendars,
       ...config.calendars,
       feeds: config.calendars.feeds.map((feed) => ({ ...feed })),
     },
     calendarCompletion: completionMarksFrom(config.calendarCompletion),
     quickButton: {
+      ...blocks.quickButton,
       ...config.quickButton,
       actions: config.quickButton.actions.map((action) => ({ ...action })),
     },
     // Through JSON: every rule's parameters are plain data, and nested lists stay unshared.
-    linter: JSON.parse(JSON.stringify(config.linter)) as LinterSettings,
+    linter: {
+      ...blocks.linter,
+      ...(JSON.parse(JSON.stringify(config.linter)) as LinterSettings),
+    },
     // Falsy but present values are damaged stores, not a request to forget device keys.
     ...(config.secretStore !== undefined && config.secretStore !== null
       ? { secretStore: config.secretStore }

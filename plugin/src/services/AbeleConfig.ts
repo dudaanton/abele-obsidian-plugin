@@ -21,6 +21,7 @@ import type { SyncSettings } from '@/sync/settings'
 import { ref } from 'vue'
 import { ChatIndexKeeper } from './chatIndexKeeper'
 import { applySettingsTo, exportSettingsOf } from './settingsApply'
+import { carriedFrom, type CarriedSettings } from './settingsCarry'
 import { SettingsEdits, settingsSnapshot } from './settingsEdits'
 import type { SectionSettings } from '@/sync/abeleSectionEngine'
 import { flushHostStorage } from '@/sync/hostSyncStorage'
@@ -111,6 +112,8 @@ export class AbeleConfig {
   public linter: LinterSettings = linterSettingsFrom()
   /** Carried through untouched; `SecretStore` is the only thing that reads or writes it. */
   public secretStore: unknown = undefined
+  /** What a newer version of the plugin wrote, saved again as it came. Nothing here reads it. */
+  public carried: CarriedSettings = carriedFrom(undefined)
   public sectionSettings: SectionSettings | undefined
   private sectionsRequired = false
   /**

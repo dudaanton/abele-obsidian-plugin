@@ -7,6 +7,7 @@ import type { AiChatHistoryEntry } from '@/ai/types'
 import type AbelePlugin from '@/main'
 import { isStoreFile } from '@/secrets/storeFile'
 import type { ChatIndexKeeper } from './chatIndexKeeper'
+import { withUnsaid } from './settingsCarry'
 import type { AbeleSettings } from './settingsShape'
 import {
   canonicalJson,
@@ -272,10 +273,13 @@ export class SettingsKeeper {
     // during that await and be queued behind this reload. Never apply the old ciphertext.
     let arrived = this.withManagedWrite(settings)
     const sections = this.asked.sections
+    let completed = false
     if (sections && isSettingsObject(file)) {
       const mine = this.base === null ? undefined : edits.apply(this.host.export())
+      const whole = sections.complete(file as unknown as AbeleSettings, mine)
+      completed = (whole as unknown) !== file
       const selected = sections.receive(
-        file as unknown as AbeleSettings,
+        whole,
         mine,
         typeof file._abeleSectionDevice === 'string'
           ? file._abeleSectionDevice.slice(0, 200)
@@ -314,7 +318,9 @@ export class SettingsKeeper {
     // the same migration running again on the next launch — and, for the Comment agent,
     // what stops a fresh one being minted every time the vault is opened. A migration that
     // came out where the file already was writes nothing (`writeNow`).
-    if (migrated || (this.host.index.inSettings && this.host.index.onDisk))
+    // Nor is what the file left unsaid: the device that sent it would read a default there once it
+    // knows the setting, and save that for everyone.
+    if (migrated || completed || (this.host.index.inSettings && this.host.index.onDisk))
       await this.writeNow(plugin, edits)
   }
 
@@ -339,7 +345,9 @@ export class SettingsKeeper {
    * a no-op. Calls are taken one at a time, and in turn with saves, so each sees what the one
    * before it left.
    *
-   * What arrived is taken, except for two things:
+   * What arrived is taken, except for three things:
+   * - a setting the file does not say, because the version that wrote it did not know it, which
+   *   stays as it is here and goes back into the file (`settingsCarry.ts`);
    * - what this copy changed in memory since it last read or wrote the file — a save waiting
    *   behind this reload — which is put back on top and written;
    * - the synced key store, when this device has one and the file names none. A fresh
@@ -450,8 +458,8 @@ export class SettingsKeeper {
   }
 
   /**
-   * The settings to apply for a file that arrived: the file, with this copy's key store kept
-   * where the file names none, and with what this copy changed in memory since it last read or
+   * The settings to apply for a file that arrived: the file, with this copy's key store and the
+   * settings its sender did not know kept where the file names none, and with what this copy changed in memory since it last read or
    * wrote the file put back on top. The file itself when there is nothing to keep.
    */
   private ontoArrived(
@@ -460,12 +468,12 @@ export class SettingsKeeper {
     edits: SettingsEdits = this.host.edits()
   ): unknown {
     if (!isSettingsObject(stored)) return stored
-    let arrived: Record<string, unknown> = stored
+    let arrived = withUnsaid(stored, this.host.export() as unknown as Record<string, unknown>)
     if (stored.secretStore === undefined && isStoreFile(this.host.secretStore())) {
       console.debug(
         '[Abele] the settings that arrived hold no synced key store; keeping this device’s'
       )
-      arrived = { ...stored, secretStore: this.host.secretStore() }
+      arrived = { ...arrived, secretStore: this.host.secretStore() }
     }
     // The store is one value, never merged leaf by leaf here. A store in the file is not
     // overwritten by this copy's: its entries are merged by the store itself, when it is opened
