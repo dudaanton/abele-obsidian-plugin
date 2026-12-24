@@ -641,6 +641,7 @@
     "node/NodeFilesModel.ts",
     "node/NodePathClientPort.ts",
     "node/NodePathHistoryModel.ts",
+    "node/NodePathFileModel.ts",
     "node/NodePathModel.ts",
     "node/NodePathMutations.ts",
     "node/NodePathService.ts",
