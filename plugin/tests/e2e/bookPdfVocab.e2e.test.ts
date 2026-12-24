@@ -12,6 +12,8 @@ import { evalAsync } from './helpers/githubLive'
 import { onPhone, targets } from './helpers/target'
 import { screenshot, tap } from './helpers/phone'
 import { buildVocabPdf } from '../fixtures/books/pdfFixture'
+import { WAIT_PRELUDE } from './helpers/wait'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 
@@ -25,10 +27,28 @@ let originalReader: Record<string, unknown> | null = null
 const run = <T>(script: string): T =>
   evalAsync<T>(
     `(async () => {
-  const until = async (fn) => { for (let i = 0; i < 120; i++) {
-    const value = fn(); if (value) return value; await new Promise((r) => setTimeout(r, 100))
-  } return null }
-  try { ${script} } catch (e) { return { error: String(e.stack || e) } }
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  const drawnPage = (view, index) => [...(view.reading?.marks.vocab?.pages?.values() ?? [])].find((p) => p.index === index && p.drawn.length)
+  /** The page with its words underlined, laid out and still: what is measured on it holds until the tap. */
+  const pageMarked = async (view, index) => {
+    await rest(view, { until: () => drawnPage(view, index), label: 'PDF page ' + (index + 1) + ' with its words marked' })
+    return drawnPage(view, index)
+  }
+  const opened = async () => {
+    let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
+    await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
+    const view = leaf.view
+    await need(() => view.model?.status === 'ready' && view.reading, 'the PDF to open')
+    await need(() => view.reading.marks.vocab?.rules().length, 'the vocabulary rules')
+    return { leaf, view }
+  }
+  try { ${script} } catch (e) { return { error: String(e) + '\\n' + String(e?.stack || '') } }
 })()`,
     60_000
   )
@@ -91,20 +111,17 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
       opened?: string
       split?: boolean
     }>(`
-      let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
-      await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-      const view = leaf.view
-      await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)
+      const { leaf, view } = await opened()
       await view.engine.goTo(0)
-      const firstDoc = await until(() => view.reading.marks.vocab.pages && [...view.reading.marks.vocab.pages.values()].find(p => p.index === 0 && p.doc.querySelector('.abele-vocab-mark'))?.doc)
-      const first = firstDoc?.querySelectorAll('.abele-vocab-mark line').length ?? 0
+      const firstDoc = (await pageMarked(view, 0)).doc
+      const first = firstDoc.querySelectorAll('.abele-vocab-mark line').length
       const firstPage = [...view.reading.marks.vocab.pages.values()].find(p => p.index === 0)
       const split = firstPage?.text.nodes.some((n, i) => n.data === 'sam' && firstPage.text.nodes[i + 1]?.data === 'ple')
       await view.engine.goTo(1)
-      const secondDoc = await until(() => [...view.reading.marks.vocab.pages.values()].find(p => p.index === 1 && p.doc.querySelector('.abele-vocab-mark'))?.doc)
-      const second = secondDoc?.querySelectorAll('.abele-vocab-mark line').length ?? 0
+      const secondDoc = (await pageMarked(view, 1)).doc
+      const second = secondDoc.querySelectorAll('.abele-vocab-mark line').length
       await view.engine.goTo(0)
-      const back = await until(() => [...view.reading.marks.vocab.pages.values()].find(p => p.index === 0 && p.drawn.length))
+      const back = await pageMarked(view, 0)
       const range = back?.doc.createRange()
       if (range && back?.text.nodes[0] && back.text.nodes[1]) {
         range.setStart(back.text.nodes[0], 0)
@@ -116,9 +133,9 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
         const target = back.doc.elementFromPoint(x, y) ?? back.doc.body
         target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
       }
-      const opened = await until(() => app.workspace.getActiveFile()?.path === ${JSON.stringify(CARD)} && app.workspace.getActiveFile()?.path)
+      const path = await until(() => app.workspace.getActiveFile()?.path === ${JSON.stringify(CARD)} && app.workspace.getActiveFile()?.path)
       leaf.detach()
-      return { first, second, opened, split }
+      return { first, second, opened: path, split }
     `)
     expect(result.error).toBeUndefined()
     expect(result.split).toBe(true)
@@ -131,12 +148,9 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
     'opens a studied PDF word from a real touch',
     () => {
       const at = run<{ error?: string; x?: number; y?: number; lines?: number }>(`
-      let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
-      await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-      const view = leaf.view
-      await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)
+      const { leaf, view } = await opened()
       await view.engine.goTo(0)
-      const page = await until(() => [...view.reading.marks.vocab.pages.values()].find(p => p.index === 0 && p.drawn.length))
+      const page = await pageMarked(view, 0)
       const range = page?.doc.createRange()
       if (range && page?.text.nodes[0] && page.text.nodes[1]) {
         range.setStart(page.text.nodes[0], 0)
@@ -174,12 +188,9 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
       try {
         await enterPhone(390, 844)
         const result = run<{ error?: string; lines?: number; target?: string }>(`
-        const leaf = (${createFixtureTab})(app.workspace)
-        await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-        const view = leaf.view
-        await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)
+        const { leaf, view } = await opened()
         await view.engine.goTo(0)
-        const page = await until(() => [...view.reading.marks.vocab.pages.values()].find(p => p.index === 0 && p.drawn.length))
+        const page = await pageMarked(view, 0)
         const lines = page?.doc.querySelectorAll('.abele-vocab-mark line').length ?? 0
         const range = page?.doc.createRange()
         if (range && page?.text.nodes[0] && page.text.nodes[1]) {

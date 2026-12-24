@@ -172,12 +172,13 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
     }>(`
       let { leaf, view } = await open(${JSON.stringify(PLAIN)})
       await view.engine.goTo(0)
-      const doc = await until(() => view.engine.renderer.getContents().find((c) => c.index === 0 && c.doc.querySelector('.annotationLayer a[href^="["]'))?.doc, 8000)
+      await pageReady(view, 0)
+      const doc = await ready(() => view.engine.renderer.getContents().find((c) => c.index === 0 && c.doc?.querySelector('.annotationLayer a[href^="["]'))?.doc, 'page link on page one')
       doc.querySelector('.annotationLayer a[href^="["]').click()
-      await until(() => view.engine.renderer.index === 3, 5000)
+      await ready(() => view.engine.renderer.index === 3, 'page the link leads to')
       const afterLink = view.engine.renderer.index
       await view.engine.goTo(view.model.toc[0].children[0].href)
-      await until(() => view.engine.renderer.index === 1, 5000)
+      await ready(() => view.engine.renderer.index === 1, 'page of the outline entry')
       const afterToc = view.engine.renderer.index
       await view.engine.goTo(2)
       await pageReady(view, 2)

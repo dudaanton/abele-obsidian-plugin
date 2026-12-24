@@ -260,8 +260,9 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       const ears = listen()
       await draw(f.left + f.width * 0.2, f.top + f.height * 0.2, f.left + f.width * 0.7, f.top + f.height * 0.3, 'pen', 0.1, 1)
       ears.stop()
+      await ready(() => inked(doc) === 1, 'pen stroke')
       const paths = inked(doc)
-      await until(async () => (await read(${JSON.stringify(INK)}))?.includes('data-tool'), 5000)
+      await ready(async () => (await read(${JSON.stringify(INK)}))?.includes('data-tool'), 'stroke saved')
       const file = await read(${JSON.stringify(INK)})
       const points = (/data-points="([^"]*)"/.exec(file ?? '')?.[1] ?? '').split(' ').map(Number)
       const pressures = new Set(points.filter((_, i) => i % 3 === 2)).size
@@ -308,6 +309,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       // Across the stroke's middle, top to bottom.
       const x = f.left + f.width * 0.45, y = f.top + f.height * 0.25
       await draw(x, y - 60, x, y + 60, 'pen')
+      await ready(() => inked(doc) === 0, 'erased stroke')
       const afterErase = inked(doc)
       const fileGone = !!(await until(() => !app.vault.getAbstractFileByPath(${JSON.stringify(INK)}), 5000))
       const noteClean = !!(await until(async () => !(await read(${JSON.stringify(NOTE)}))?.includes('[!ink]'), 5000))
@@ -318,6 +320,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       q(view, '.abele-book-ink__tool:nth-child(1)').click()
       await ready(() => view.model.ink.tool === 'pen', 'pen tool')
       await draw(f.left + f.width * 0.2, f.top + f.height * 0.5, f.left + f.width * 0.6, f.top + f.height * 0.55, 'mouse')
+      await ready(() => inked(doc) === 2, 'mouse stroke')
       const withMouse = inked(doc)
       return { afterUndo, afterRedo, afterErase, fileGone, noteClean, afterUndoErase, fileBack, withMouse }
     `)
@@ -394,7 +397,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       // Above the bar under the page: in a window 800 high the page's lower part lies under it.
       const yb = Math.min(f.top + f.height * 0.8, q(view, '.abele-book-ink').getBoundingClientRect().top - 30)
       await draw(f.left + f.width * 0.2, yb, f.left + f.width * 0.6, yb, 'pen')
-      await until(async () => (await read(${JSON.stringify(INK)}))?.includes('data-size="4"'), 5000)
+      await ready(async () => (await read(${JSON.stringify(INK)}))?.includes('data-size="4"'), 'bold stroke saved')
       const sizes = [...((await read(${JSON.stringify(INK)})) ?? '').matchAll(/data-size="([^"]*)"/g)].map((m) => m[1])
       // Both taken back, and the thickness as it was: what comes next counts the strokes before.
       click(view, '.abele-book-ink__undo')
@@ -449,7 +452,9 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       await ready(() => view.model.ink.tool === 'marker', 'marker tool')
       const f = reach(view, doc)
       await draw(f.left + f.width * 0.2, f.top + f.height * 0.4, f.left + f.width * 0.7, f.top + f.height * 0.4, 'pen')
-      const marker = doc.querySelectorAll(':scope > svg.abele-ink path[fill="#f5c400"][fill-opacity="0.4"]').length
+      const marks = () => doc.querySelectorAll(':scope > svg.abele-ink path[fill="#f5c400"][fill-opacity="0.4"]').length
+      await ready(() => marks() === 1, 'marker stroke')
+      const marker = marks()
       click(view, '.abele-book-ink__done')
       const overlayGone = !!(await until(() => !q(view, '.abele-ink-overlay')))
       const footer = !!(await until(() => q(view, '.abele-book-reader__footer')))
@@ -499,12 +504,14 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       const { view } = await open(${JSON.stringify(PDF)})
       await go(view, 1)
       click(view, '.abele-book-reader__draw')
-      await until(() => q(view, '.abele-ink-overlay'))
-      const doc = await until(() => R(view).getContents().map((c) => c.doc).find((d) => d?.querySelector('#canvas img') && frame(d).width > 0))
+      await ready(() => q(view, '.abele-ink-overlay'), 'drawing surface')
+      // The drawing bar takes its row under the page, and the page is fitted again above it.
+      const doc = await pageReady(view, 1)
       const f = frame(doc)
       const o = q(view, '.abele-ink-overlay').getBoundingClientRect()
       const y0 = Math.min(f.top + f.height * 0.6, o.bottom - 60), y1 = Math.min(f.top + f.height * 0.7, o.bottom - 20)
       await draw(f.left + f.width * 0.3, y0, f.left + f.width * 0.6, y1, 'pen')
+      await until(() => inked(doc) === 1)
       const paths = inked(doc)
       const file = await until(() => app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/long ink/long page 2.svg'), 5000)
       const seen = { idx: R(view).getContents().map((c) => view.ink.docIndex.get(c.doc)), loc: view.engine.lastLocation?.section?.current, paths, pages: [...view.ink.pages.keys()], frames: R(view).getContents().map((c) => ({ index: c.index, w: c.doc ? frame(c.doc).width : null })), f: [f.left, f.top, f.width, f.height], overlay: q(view, '.abele-ink-overlay')?.getBoundingClientRect().toJSON() }
@@ -552,7 +559,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       const line = { foot: foot.toJSON(), pen: pen.toJSON(), mark: mark.toJSON(), overflow: q(view, '.abele-book-reader__footer').scrollWidth - q(view, '.abele-book-reader__footer').clientWidth }
       await shoot('phone-line')
       click(view, '.abele-book-reader__draw')
-      const barEl = await until(() => q(view, '.abele-book-ink'))
+      const barEl = await ready(() => q(view, '.abele-book-ink'), 'phone ink bar')
       await ready(() => barEl.clientWidth > 0 && barEl.getBoundingClientRect().height > 0, 'phone ink bar layout')
       const b = barEl.getBoundingClientRect()
       const fits = b.left >= 0 && b.right <= innerWidth + 1 && getComputedStyle(barEl).overflowX === 'auto'
@@ -560,17 +567,18 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
       // must bring even the final action into that viewport without moving the page.
       const last = barEl.querySelector('.abele-book-ink__redo')
       barEl.scrollLeft = barEl.scrollWidth
-      await wait(100)
+      await ready(() => last.getBoundingClientRect().right <= b.right + 1, 'last action scrolled into the bar')
       const end = last.getBoundingClientRect()
       const lastActionReachable = end.width > 0 && end.left >= b.left && end.right <= b.right + 1
       const scrolled = barEl.scrollLeft > 0
       barEl.scrollLeft = 0
       const finger = view.model.ink.finger
-      const doc = await until(() => page(view, 2)?.querySelector('#canvas img') && page(view, 2))
+      const doc = await pageReady(view, 2)
       const f = frame(doc)
       const ears = listen()
       await drag(f.left + f.width * 0.2, f.top + 80, f.left + f.width * 0.7, f.top + 140)
       ears.stop()
+      await ready(() => inked(doc) === 1, 'finger stroke')
       const paths = inked(doc)
       await shoot('phone')
       return { line, fits, lastActionReachable, scrolled, finger, paths, heard: ears.heard, bar: { height: b.height, top: b.top, bottom: b.bottom, window: window.innerHeight } }

@@ -313,11 +313,12 @@ describe.skipIf(!available)('zooming a PDF', () => {
       const view = app.workspace.getLeavesOfType('abele-book')[0]?.view ?? (await open(${JSON.stringify(PDF)})).view
       await go(view, 2)
       q(view, '.abele-book-reader__draw').click()
-      await until(() => q(view, '.abele-ink-overlay'))
-      const doc = page(view, 2)
+      await ready(() => q(view, '.abele-ink-overlay'), 'drawing surface')
+      const doc = await pageReady(view, 2)
       let f = frame(doc)
       await draw(f.left + f.width * 0.2, f.top + f.height * 0.2, f.left + f.width * 0.6, f.top + f.height * 0.25)
       const path = () => doc.querySelector(':scope > svg.abele-ink path:last-child')
+      await ready(() => path(), 'pen stroke')
       const paths = doc.querySelectorAll(':scope > svg.abele-ink path').length
       const inkBefore = inPage(doc, path().getBoundingClientRect())
       const before = R(view).scale
@@ -339,6 +340,7 @@ describe.skipIf(!available)('zooming a PDF', () => {
       const px = Math.max(f.left, sheet.left) + 60, py = Math.max(f.top, sheet.top) + 120
       const want = onPage(doc, px, py)
       await draw(px, py, px + 40, py + 10)
+      await ready(() => view.ink.pages.get(2).strokes.length === 2, 'pen stroke at the zoom')
       const last = view.ink.pages.get(2).strokes.at(-1)
       const point = [last.points[0] / view.ink.pages.get(2).width - want.fx, last.points[1] / view.ink.pages.get(2).height - want.fy]
       const o = q(view, '.abele-ink-overlay').getBoundingClientRect()

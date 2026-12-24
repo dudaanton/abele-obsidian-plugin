@@ -27,16 +27,34 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  /** A tab to open a book in. Right after the last one closes, the workspace still puts a new pane in its place; one asked for then is lost with the old group. */
+  const newTab = () => need(() => {
+    let made
+    try { made = (${createFixtureTab})(app.workspace) } catch { made = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    let found = false
+    app.workspace.iterateAllLeaves((l) => { if (l === made) found = true })
+    if (found) return made
+    made.detach()
+  }, 'a tab in the workspace')
   /** Opens a PDF in the reader, the way "Open in Abele reader" does. */
   const open = async (path) => {
-    const leaf = (${createFixtureTab})(app.workspace)
+    const leaf = await newTab()
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready' || view.model?.status === 'error', 15000)
+    await need(() => view.model?.status === 'ready' || view.model?.status === 'error', 'the PDF to open')
     return { leaf, view }
   }
   const pageDocs = (view) => view.engine.renderer.getContents().map((c) => c.doc).filter(Boolean)
-  const drawn = (view) => until(() => pageDocs(view).find((d) => d.querySelector('#canvas img') && d.querySelector('.textLayer span')), 10000)
+  /** The page \`index\` in front and drawn, not merely the engine's word that it will be. */
+  const pageReady = (view, index) => need(() => view.engine.renderer.index === index &&
+    pageDocs(view).find((d) => d.querySelector('#canvas img') && d.querySelector('.textLayer')?.textContent.includes('Page ' + (index + 1))), 'page ' + (index + 1) + ' to be drawn')
+  /** The page a PDF opens on, drawn. */
+  const drawn = (view) => need(() => pageDocs(view).find((d) => d.querySelector('#canvas img') && d.querySelector('.textLayer span')), 'the PDF page to be drawn')
 `
 
 const run = <T>(body: string, timeout = 120_000): T =>
@@ -141,10 +159,9 @@ describe.skipIf(!available)('a PDF in the reader', () => {
     const keys = run<{ error?: string; afterKey?: number }>(`
       const { leaf, view } = await open(${JSON.stringify(PLAIN)})
       window.__abelePdfLeaf = leaf
-      await drawn(view)
       await view.engine.goTo(0)
-      await wait(500)
-      pageDocs(view)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      const first = await pageReady(view, 0)
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
       await until(() => view.engine.renderer.index === 1, 5000)
       return { afterKey: view.engine.renderer.index }
     `)
@@ -158,10 +175,11 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       window.open = (url) => { opened.push(String(url)); return null }
       try {
         await view.engine.goTo(0)
-        const doc = await until(() => pageDocs(view).find((d) => d.querySelectorAll('.annotationLayer a').length >= 2), 10000)
+        await pageReady(view, 0)
+        const doc = await need(() => pageDocs(view).find((d) => d.querySelectorAll('.annotationLayer a').length >= 2), 'the links on page one')
         const anchors = [...doc.querySelectorAll('.annotationLayer a')]
         anchors.find((a) => (a.getAttribute('href') ?? '').startsWith('http'))?.click()
-        await wait(300)
+        await until(() => opened.length)
         anchors.find((a) => (a.getAttribute('href') ?? '').startsWith('['))?.click()
         await until(() => view.engine.renderer.index === 3, 5000)
         return { afterLink: view.engine.renderer.index, opened }
@@ -182,12 +200,11 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       await until(() => view.engine.renderer.index === 3, 5000)
       const afterToc = view.engine.renderer.index
       await view.engine.goTo(2)
-      await wait(800)
+      await pageReady(view, 2)
       window.__abelePdfLeaf.detach()
       delete window.__abelePdfLeaf
-      await wait(300)
       const again = await open(${JSON.stringify(PLAIN)})
-      await wait(800)
+      await drawn(again.view)
       const reopened = again.view.engine.renderer.index
       again.leaf.detach()
       return { afterToc, reopened }
@@ -211,23 +228,25 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       await drawn(view)
       cfg.reader = { ...cfg.reader, pdfZoom: 'fit-width', pdfDarkPages: true }
       await cfg.saveSettings()
-      await wait(600)
+      await until(() => view.engine.renderer.getAttribute('zoom') === 'fit-width')
       const zoom = view.engine.renderer.getAttribute('zoom')
       document.body.classList.toggle('theme-light', false)
       document.body.classList.toggle('theme-dark', true)
       app.workspace.trigger('css-change')
-      await wait(600)
+      await until(() => view.engine.classList.contains('abele-book__engine_dark-pages'))
       const dark = view.engine.classList.contains('abele-book__engine_dark-pages')
-      const frame = pageDocs(view)[0].defaultView.frameElement
+      const frame = (await drawn(view)).defaultView.frameElement
       const filter = getComputedStyle(frame).filter
       document.body.classList.toggle('theme-dark', false)
       document.body.classList.toggle('theme-light', true)
       app.workspace.trigger('css-change')
-      await wait(600)
+      await until(() => !view.engine.classList.contains('abele-book__engine_dark-pages'))
       const light = view.engine.classList.contains('abele-book__engine_dark-pages')
       view.model.settingsOpen = true
-      await wait(600)
-      const rows = [...document.querySelectorAll('.modal .abele-reader-settings .setting-item-name')].map((n) => n.textContent.trim())
+      const names = () => [...document.querySelectorAll('.modal .abele-reader-settings .setting-item-name')].map((n) => n.textContent.trim())
+      // Drawn whole once its last row is there.
+      await until(() => names().includes('Speed'))
+      const rows = names()
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       cfg.reader = { ...window.__abeleReaderSaved, pdfLayout: 'paginated' }
       await cfg.saveSettings()
@@ -271,7 +290,7 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       cfg.reader = { ...cfg.reader, openPdf: false }
       delete cfg.reader.pdfInReader
       await cfg.saveSettings()
-      await wait(300)
+      await until(() => app.viewRegistry.typeByExtension.pdf === 'abele-book')
       const byDefault = app.viewRegistry.typeByExtension.pdf
       const typeOf = (path) => {
         const leaf = app.workspace.getLeavesOfType('abele-book').concat(app.workspace.getLeavesOfType('pdf'))
@@ -301,11 +320,11 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       // Off: Obsidian's viewer has it back.
       cfg.reader = { ...cfg.reader, pdfInReader: false }
       await cfg.saveSettings()
-      await wait(300)
+      await until(() => app.viewRegistry.typeByExtension.pdf === 'pdf')
       const off = app.viewRegistry.typeByExtension.pdf
-      const leaf = (${createFixtureTab})(app.workspace)
+      const leaf = await newTab()
       await leaf.openFile(file)
-      await wait(500)
+      await until(() => leaf.getViewState().type === 'pdf')
       const offOpened = leaf.getViewState().type
       // On again, as at the start of a session with a PDF tab left open: the tab moves over.
       cfg.reader = { ...cfg.reader, pdfInReader: true }
