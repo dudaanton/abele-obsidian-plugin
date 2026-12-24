@@ -1281,6 +1281,16 @@ still waiting. Anything in the form that
 is the person's to decide is worth asking them about first, with `questions`. `cancel` tells the
 script nobody is answering, which is what dismissing its dialog would have done.
 
+`answer_form` has no permission of its own. It is offered wherever at least one `script_<name>`
+tool is allowed, in the same section, and never asks: the run was allowed when it started. It
+reaches only runs started by the same chat; a delegated run answers its own and no other.
+
+A form may wait after the turn ends, so there is time to ask the person. It stops waiting when
+the chat is closed or deleted, when the person presses Stop on the chat, and after 30 minutes
+without an answer: the script is told that nobody is answering, as with `cancel`, and goes on or
+ends as it is written to. An `answer_form` sent after that says what happened; run the script
+again if it is still needed. A background run (`_background`) cannot show a form at all.
+
 ## Settings
 
 `read_settings`, `write_settings`.

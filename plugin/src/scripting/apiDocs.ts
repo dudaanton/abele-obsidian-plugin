@@ -367,7 +367,7 @@ const weights = await analytics.read({ kind: 'notes', folder: 'Daily', columns: 
 |----------|---------|-------------|
 | \`notice(message, timeout?)\` | — | Show Obsidian notification |
 | \`setStatus(text)\` | — | Say what the script is doing now — shown in the status bar and against the run |
-| \`form(fields)\` | \`object \\| null\` | Ask for values: a dialog when a person runs the script from a command, note button, link or open view; a form handed to the agent from a chat |
+| \`form(fields)\` | \`object \\| null\` | Ask for values: a dialog when a person runs the script from a command, note button, link or open view; a form handed to the agent from a chat. \`null\` when nobody answers |
 | \`show(markdown, title?)\` | — | Show rendered markdown to read when a person runs the script or it has a view open |
 
 \`form\` fields: \`[{ name, label, type?, options?, default?, required?, text?, filter?, multiple?, returns?, create?, placeholder? }]\`
@@ -381,6 +381,11 @@ them (an empty list when nothing is chosen). \`default\` takes the same. \`creat
 to make a note of a name nothing matches, in the filter's folder and carrying its property; it
 is off unless asked. Asked from a chat, the agent is shown the notes it may choose from and a
 note outside the filter is sent back to it.
+
+From a chat the agent answers with \`answer_form\`, which it has whenever it may run a script. The
+form waits past the end of its turn, and answers \`null\`, as a dismissed dialog does, when the
+agent cancels, when the chat is stopped, closed or deleted, or after 30 minutes without an answer.
+Always handle \`null\` by ending the script: one that keeps asking after that is stopped.
 
 \`\`\`js
 const r = await form([

@@ -223,7 +223,7 @@ export const TOOL_SECTIONS: readonly ToolSectionDefinition[] = [
     description:
       "The vault's scripts: running them, creating a new script, and answering a form a script shows. Open this when the person asks to run or write a script.",
     howTo:
-      'Each script is its own `script_<name>` tool. `create_script` writes a new one (read `script_api_docs` in Docs first); `answer_form` answers a form a script is waiting on.',
+      'Each script is its own `script_<name>` tool. `create_script` writes a new one (read `script_api_docs` in Docs first); `answer_form` answers a form a script is waiting on: it comes with the scripts, never asks, and reaches only runs this chat started. A form left without an answer ends when the chat is stopped or closed, or after 30 minutes.',
   },
   {
     id: 'settings',
