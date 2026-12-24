@@ -28,7 +28,7 @@ export const repository = {
   'repository.searchOmitted':
     'Daži faili vai atbilstības tika izlaistas, jo mezgls sasniedza meklēšanas ierobežojumu vai nevarēja tos nolasīt. Sašauriniet meklēšanu, lai redzētu vairāk.',
   'repository.find': 'Meklēt šajā cilnē',
-  'repository.case': 'Ņemt vērā reģistru',
+  'repository.case': 'Ievērot lielos un mazos burtus',
   'repository.check': 'Ko pārbaudīt',
   'repository.askAgain': 'Pieprasīt no GitHub vēlreiz',
   'repository.base': 'Bāze: {ref} · {sha}',

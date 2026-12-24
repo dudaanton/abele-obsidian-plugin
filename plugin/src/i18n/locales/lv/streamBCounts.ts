@@ -10,14 +10,14 @@ export const streamBCounts = {
     other: 'faili',
   },
   'streamBCount.stagedFile': {
-    zero: '{count} sagatavotu failu',
-    one: '{count} sagatavots fails',
-    other: '{count} sagatavoti faili',
+    zero: '{count} failu indeksā',
+    one: '{count} fails indeksā',
+    other: '{count} faili indeksā',
   },
   'streamBWord.stagedFile': {
-    zero: 'sagatavotu failu',
-    one: 'sagatavots fails',
-    other: 'sagatavoti faili',
+    zero: 'failu indeksā',
+    one: 'fails indeksā',
+    other: 'faili indeksā',
   },
   'streamBCount.changedFile': {
     zero: '{count} mainītu failu',
@@ -130,19 +130,19 @@ export const streamBCounts = {
     other: 'ziņojumi',
   },
   'streamBCount.token': {
-    zero: '{count} žetonu',
-    one: '{count} žetons',
-    other: '{count} žetoni',
+    zero: '{count} tokenu',
+    one: '{count} tokens',
+    other: '{count} tokeni',
   },
   'streamBWord.token': {
-    zero: 'žetonu',
-    one: 'žetons',
-    other: 'žetoni',
+    zero: 'tokenu',
+    one: 'tokens',
+    other: 'tokeni',
   },
   'streamBCount.clearedOverrides': {
-    zero: 'Aģents nomainīts — notīrīti {count} sarunas iestatījumi',
-    one: 'Aģents nomainīts — notīrīts {count} sarunas iestatījums',
-    other: 'Aģents nomainīts — notīrīti {count} sarunas iestatījumi',
+    zero: 'Aģents nomainīts — notīrīti šīs sarunas atsevišķie iestatījumi: {count}',
+    one: 'Aģents nomainīts — notīrīti šīs sarunas atsevišķie iestatījumi: {count}',
+    other: 'Aģents nomainīts — notīrīti šīs sarunas atsevišķie iestatījumi: {count}',
   },
   'streamBCount.task': {
     zero: '{count} uzdevumu',
@@ -170,7 +170,7 @@ export const streamBCounts = {
     other: 'Vēl {count} atbildes GitHub.',
   },
   'streamBCount.changedFiles': {
-    zero: 'Mainīti {count} failu',
+    zero: 'Mainīts {count} failu',
     one: 'Mainīts {count} fails',
     other: 'Mainīti {count} faili',
   },
