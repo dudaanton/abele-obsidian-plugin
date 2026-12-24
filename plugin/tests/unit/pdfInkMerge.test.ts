@@ -63,6 +63,7 @@ function device(over: FakeApp = app) {
     erase: (x: number) => inner.eraseAt(0, x, 20, 1),
     arrived: () => inner.fileChanged(INK),
     shown: () => xs(inner.pages.get(0)?.strokes ?? []),
+    strokes: () => inner.pages.get(0)?.strokes ?? [],
   }
 }
 
@@ -286,6 +287,25 @@ describe('two devices writing in turn', () => {
     mac.erase(200)
     await mac.ink.flush()
     expect(await kept()).toBeNull()
+  })
+})
+
+describe('a pause in drawing on a full page', () => {
+  it('makes each stroke into text for the file once, and compares only the new ones anew', async () => {
+    await put(...Array.from({ length: 50 }, (_, i) => i + 1))
+    const mac = device()
+    await mac.ink.load()
+    mac.draw(100)
+    await mac.ink.flush()
+    const [first] = mac.strokes()
+    const join = vi.spyOn(first.points, 'join')
+    const compared = vi.spyOn(JSON, 'stringify')
+    mac.draw(101)
+    await mac.ink.flush()
+    expect(join).toHaveBeenCalledTimes(1)
+    // A stroke's key is a list that starts with its tool.
+    expect(compared.mock.calls.filter(([v]) => Array.isArray(v) && v[0] === 'pen')).toHaveLength(1)
+    expect(await kept()).toHaveLength(52)
   })
 })
 

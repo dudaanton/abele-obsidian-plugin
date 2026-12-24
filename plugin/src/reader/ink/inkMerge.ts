@@ -6,17 +6,26 @@
  */
 import type { InkStroke } from './stroke'
 
+/** Each stroke's key, made once: a stroke is never changed after it is drawn or read. */
+const keys = new WeakMap<InkStroke, string>()
+
 /** A stroke as the file tells it apart: two that would be written alike are the same stroke. */
-const keyOf = (s: InkStroke): string =>
-  JSON.stringify([
-    s.tool,
-    s.color,
-    s.size,
-    !!s.linear,
-    s.freedraw?.simulatePressure ?? null,
-    s.freedraw?.streamline ?? null,
-    s.points,
-  ])
+function keyOf(s: InkStroke): string {
+  let key = keys.get(s)
+  if (key === undefined) {
+    key = JSON.stringify([
+      s.tool,
+      s.color,
+      s.size,
+      !!s.linear,
+      s.freedraw?.simulatePressure ?? null,
+      s.freedraw?.streamline ?? null,
+      s.points,
+    ])
+    keys.set(s, key)
+  }
+  return key
+}
 
 /** How many of each stroke there are: the same stroke drawn twice is two strokes. */
 function countOf(strokes: readonly InkStroke[]): Map<string, number> {

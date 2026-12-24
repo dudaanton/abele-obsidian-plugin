@@ -112,7 +112,8 @@ export class InkStore {
     } else if (before !== text)
       // Another device's file may land between the read and the write: merged with there.
       await vault.process(existing, (now) => {
-        if (now !== before) out = merged(now)
+        if (now === before) return text
+        out = merged(now)
         return (text = inkSvg(out))
       })
     this.written.set(path, text)
