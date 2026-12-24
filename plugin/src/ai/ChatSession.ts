@@ -1,7 +1,7 @@
-import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
+import { pauseBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
-import { identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
+import { identifyFileTriggerChat } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import type { ReasoningEffort } from './chatEffort'
 import {
@@ -32,16 +32,13 @@ import { nanoid } from 'nanoid'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { abortable } from './client/abortable'
 import type {
   AgentEvent,
   AgentTool,
   Message,
   ModelConfig,
-  ReadMark,
   ToolCallContent,
   ToolDefinition,
-  UserContentPart,
 } from './client'
 import { projectBranchCuts } from './chatBranchCuts'
 import { ChatStorage } from './ChatStorage'
@@ -66,7 +63,7 @@ import type { BindingState, BindingStateChange } from './chatBindingWrite'
 import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
 import { sectionsOfLegacyGroups } from './toolSections'
 import { deferChat } from './chatCopy'
-import { interceptorRevision, isReplyCorrection } from './replyAnnotations'
+import { isReplyCorrection } from './replyAnnotations'
 import type { HighlightColor } from '@/reader/highlights'
 import { CommentService } from './CommentService'
 import { ChatSummarizer, type SummarizerHost } from './ChatSummarizer'
@@ -104,24 +101,12 @@ import { isScriptPath } from '@/scripting/scriptPath'
 import { loadSkillContent, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
 import { ScopeResolver } from './ScopeResolver'
-import { resolveAttachmentsForApi } from './attachments'
-import { isImagePath } from './tools/ReadImageTool'
-import { isHeicImport } from '@/media/imageImport'
 import { ReadGuard } from './readGuard'
 import { ChatRewind } from './rewind/ChatRewind'
 import { ResultStore } from './resultStore'
-import { linkedNotesNote } from './linkedNotes'
-import { agentReplyText } from './replyLinks'
 import { TurnPolicy } from './interceptor/turnPolicy'
 import type { ToolPolicy } from './interceptor/policy'
-import { buildAnswerInput, buildInterceptInput, type InterceptSource } from './interceptor/context'
-import {
-  retryHeld,
-  sendHeld,
-  sendThroughChain,
-  type ScriptSendHost,
-} from './interceptor/scriptSend'
-import { anyReads, runChain } from './interceptor/chain'
+import { retryHeld, sendHeld } from './interceptor/scriptSend'
 import {
   copyEntries,
   entriesOf,
@@ -130,7 +115,6 @@ import {
   SINGLE_ENTRY_ID,
   withLegacyPatch,
 } from './interceptor/entries'
-import { matchesPattern } from './interceptor/pattern'
 import {
   getPathToLeaf,
   findDeepestLeaf,
@@ -154,6 +138,7 @@ import {
 } from './session/ChatWakes'
 import { type ApprovalsHost, ChatApprovals, type ApprovedCall } from './session/ChatApprovals'
 import { type TurnHost, ChatTurn } from './session/ChatTurn'
+import { type SendingHost, ChatSending } from './session/ChatSending'
 import { type PolicyDecision } from './interceptor/policy'
 
 export type SessionKind = 'chat' | 'run' | 'comment'
@@ -192,7 +177,8 @@ export class ChatSession
     ToolsetHost,
     WakesHost,
     ApprovalsHost,
-    TurnHost
+    TurnHost,
+    SendingHost
 {
   readonly createdAt = Date.now()
   readonly delegateHost?: ToolContext['delegate']
@@ -268,7 +254,12 @@ export class ChatSession
   readonly streamingContent: Ref<string> = this.turn.streamingContent
   readonly streamingThinking: Ref<string> = this.turn.streamingThinking
 
-  activeMessageTurns = 0
+  /** A message on its way into a turn, and what follows the turn. */
+  readonly sending: ChatSending = new ChatSending(this, this.transcript)
+  readonly answerCheck: Ref<{ id: string; by: string; at?: number; of?: number } | null> =
+    this.sending.answerCheck
+  readonly queuedMessages: Ref<QueuedMessage[]> = this.sending.queuedMessages
+
   get phoneHistoryPaged() {
     return !!this.displayPages?.phone
   }
@@ -312,10 +303,6 @@ export class ChatSession
     return this.delegationParentId ?? this.currentChatFile.value?.path
   }
   private backgroundAbort: AbortController | null = null
-  /** Attachment preparation owns no visible bubbles or history until the batch commits. */
-  private queuePreparation: AbortController | null = null
-  /** A stopped batch stays available until an explicit send or the composer takes it back. */
-  private stoppedQueuePreparation = false
   /** Changes before replacing a conversation; saving its first file does not change it. */
   public readonly conversationVersion = ref(0)
   /** The reserved clone tab is read-only until its independent snapshot has been adopted. */
@@ -325,15 +312,6 @@ export class ChatSession
   get generation(): number {
     return this.conversationVersion.value
   }
-  /**
-   * The finished answer the interceptor is reading now, and who reads it. The chat is busy for
-   * that long: what is typed waits, and Stop cancels the check and keeps the answer.
-   */
-  public readonly answerCheck = ref<{ id: string; by: string; at?: number; of?: number } | null>(
-    null
-  )
-  /** Answers already checked here, so a turn resumed twice never checks one twice. */
-  private readonly answersChecked = new Set<string>()
   /** Refuses a write to a file this conversation has not seen as it is now. See `readGuard.ts`. */
   readonly readGuard = new ReadGuard({
     history: () => this.getMessagesForModel(),
@@ -368,15 +346,6 @@ export class ChatSession
       index = this.transcript.navigationIndex.value
     return index?.all === toRaw(all) ? index.helpers.map((position) => all[position]) : all
   }
-  /**
-   * Messages typed while the model was already working.
-   *
-   * Sending used to be refused outright while a turn was running, so a correction thought of
-   * mid-answer had to be held by the person until the agent stopped. These wait instead, and
-   * go in at the next iteration of the loop — before the next reply or tool call — rather
-   * than after the whole turn.
-   */
-  public readonly queuedMessages = ref<QueuedMessage[]>([])
   public readonly isGeneratingTitle = ref(false)
   public readonly isCompacting = ref(false)
   public readonly currentChatFile = shallowRef<TFile | null>(null)
@@ -688,7 +657,7 @@ export class ChatSession
   public readonly summary = ref('')
 
   /** Set by `noteTouched`, read at the end of a turn to decide whether to recap. */
-  private wroteThisTurn = false
+  wroteThisTurn = false
 
   destroyed = false
 
@@ -1260,19 +1229,6 @@ export class ChatSession
     return true
   }
 
-  /** Keep ordinary user messages, but drop wakes from a stopped or replaced session. */
-  private currentQueuedMessages(): QueuedMessage[] {
-    const queued = this.queuedMessages.value
-    const current = queued.filter(
-      (q) => !q.delegationWake || this.wakes.isDelegationWakeCurrent(q.delegationWake)
-    )
-    if (current.length !== queued.length) {
-      this.queuedMessages.value = current
-      this.markDirty()
-    }
-    return current
-  }
-
   async prepareBackgroundBranch(): Promise<void> {
     if (this.displayPages) await this.ensureModelHistory(false)
   }
@@ -1300,328 +1256,10 @@ export class ChatSession
     return deliverBackgroundWake(this, owner, batch, verify)
   }
 
-  async sendMessage(
-    content: string,
-    attachments?: string[],
-    delegationWake?: DelegationWakeFence,
-    replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat,
-    causalChain?: readonly string[]
-  ): Promise<void> {
-    const started = performance.now()
-    const history = this.displayPages ? 'paged' : 'loaded'
-    try {
-      await this.sendMessageInternal(
-        content,
-        attachments,
-        delegationWake,
-        replyTo,
-        fromChat,
-        causalChain
-      )
-    } finally {
-      console.debug('[Abele] Chat send', { history, elapsedMs: performance.now() - started })
-    }
-  }
-
-  async sendComposerMessage(
-    content: string,
-    attachments: string[],
-    replyTo: ChatReplyTo[] | undefined,
-    accepted: () => void
-  ) {
-    await this.sendMessageInternal(
-      content,
-      attachments,
-      undefined,
-      replyTo,
-      undefined,
-      undefined,
-      accepted
-    )
-  }
-
-  private async sendMessageInternal(
-    content: string,
-    attachments?: string[],
-    delegationWake?: DelegationWakeFence,
-    replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat,
-    causalChain?: readonly string[],
-    accepted?: () => void
-  ): Promise<void> {
-    const conversation = this.generation
-    if (this.displayPages && !(this.displayPages.phone && this.isBusy)) {
-      if (this.displayPages.phone && this.persistence.writing !== null)
-        await this.persistence.writing
-      if (this.destroyed || conversation !== this.generation) return
-      await this.ensureModelHistory(!delegationWake)
-    }
-    if (this.destroyed || conversation !== this.generation) return
-    const isCurrent = delegationWake
-      ? () => this.wakes.isDelegationWakeCurrent(delegationWake)
-      : undefined
-    if (isCurrent && !isCurrent()) return
-    if (this.preparingClone.value) {
-      new Notice(t('streamB.waitForTheChatCopyToFinish.389500'))
-      return
-    }
-    // Only a new explicit send can resume after Stop; automatic mailbox sends carry a fence.
-    if (!isCurrent) {
-      this.stoppedQueuePreparation = false
-      this.wakes.resumeDelegationWake()
-    }
-    // Busy is not a reason to lose what was typed: it waits its turn instead. `takeQueued`
-    // hands it to the loop that is already running, at its next iteration; `drainQueue` gives
-    // it a turn of its own when the one it waited behind ends without another iteration.
-    if (delegationWake?.taskWakeId && this.wakes.fileWakeBlocked) return
-    if (this.isBusy) {
-      // A question on screen means the retry got its answer: what is sent beside it waits for the
-      // agent, and stopping the loop here would cancel the question under the person's reply.
-      const wasRetrying =
-        !this.pendingQuestions.value &&
-        (this.retrying.value !== null || this.turn.autoRetryInProgress)
-      this.queuedMessages.value = [
-        ...this.queuedMessages.value,
-        {
-          id: nanoid(),
-          content,
-          attachments: attachments?.length ? [...attachments] : undefined,
-          ...(replyTo?.length ? { replyTo: replyTo.map((to) => ({ ...to })) } : {}),
-          ...(delegationWake ? { delegationWake: { ...delegationWake } } : {}),
-        },
-      ]
-      accepted?.()
-      // The new message owns the next turn. Settle the wait before any further retry fires.
-      if (wasRetrying) {
-        this.turn.retryStoppedByMessage = true
-        this.cancelAutoRetry()
-        if (this.turn.autoRetryInProgress) this.turn.agentLoop?.abort()
-      }
-      await this.save()
-      return
-    }
-
-    accepted?.()
-    // The interceptor looks first, when there is one and the message is its kind. Never in a
-    // run, where nobody is there to send a draft on.
-    if (!isCurrent && !fromChat && this.interceptorHolds(content)) {
-      this.errorPresentation.value = null
-      this.error.value = null
-      return sendThroughChain(this.scriptSendHost(), content, attachments, replyTo)
-    }
-
-    const gen = this.generation
-    this.errorPresentation.value = null
-    this.error.value = null
-    this.transcript.userMessageCount++
-    this.wroteThisTurn = false
-    this.turnPolicy.clear()
-
-    this.automaticTurn = !!(delegationWake || fromChat || causalChain?.length)
-    if (this.kind !== 'run')
-      this.wakes.fileTriggerChain = [...(causalChain ?? delegationWake?.fileTriggerChain ?? [])]
-    this.activeMessageTurns++
-    const started = this.holdTurnStart()
-    try {
-      if (delegationWake?.taskWakeId) {
-        const marker = delegationWake.taskWakeId
-        if (!this.allChatMessages.some((message) => message.id === marker)) {
-          const bubble = this.userBubble(content, undefined, undefined, undefined, true)
-          bubble.id = delegationWake.taskWakeId
-          bubble.sessionMark = {
-            kind: 'notice',
-            text: delegationWake.taskWakeText ?? t('chat.backgroundWake'),
-            taskWake: {
-              sequences: delegationWake.taskWakeSequences ?? [],
-              ...(delegationWake.externalWake ? { external: true } : {}),
-            },
-          }
-          const message = await this.modelMessage(bubble, false)
-          if (!isCurrent?.()) return
-          this.publishUserMessage(bubble, false)
-          this.rememberInternal(message)
-        }
-        await this.saveForRelease()
-        if (!isCurrent() || !this.resolveModel()) return
-      } else {
-        const message = await this.userMessage(
-          content,
-          attachments,
-          !isCurrent && !fromChat,
-          replyTo,
-          fromChat,
-          delegationWake?.fileWake ?? !!delegationWake
-        )
-        // Stop may arrive while attachments/message preparation is awaiting I/O.
-        if (isCurrent && !isCurrent()) return
-        this.rememberInternal(message)
-      }
-      const taskWakeId = delegationWake?.taskWakeId
-      const turn = this.runAgentLoop(
-        !!delegationWake,
-        taskWakeId
-          ? async () => {
-              if (gen !== this.generation || !this.ownsBackgroundBranch(taskWakeId))
-                throw new Error('Background turn changed')
-              this.updateChatMessage(
-                (message) => message.id === taskWakeId,
-                (message) =>
-                  message.sessionMark?.taskWake
-                    ? {
-                        ...message,
-                        sessionMark: {
-                          ...message.sessionMark,
-                          taskWake: {
-                            ...message.sessionMark.taskWake,
-                            started: true,
-                          },
-                        },
-                      }
-                    : message
-              )
-              await this.saveForRelease()
-            }
-          : undefined
-      )
-      started()
-      await turn
-
-      if (gen !== this.generation) return
-
-      if (delegationWake?.externalWake && taskWakeId) await this.completeListenerTurn(taskWakeId)
-
-      // A turn just ended: a natural point to be sure the disk has it.
-      await this.save()
-
-      await this.checkAnswer()
-      await this.afterTurn()
-    } finally {
-      started()
-      this.activeMessageTurns--
-      this.approvals.endTurnPolicy()
-      // Whatever became of the turn — an answer, a bare tool call, an error, a title that
-      // failed to generate — what was typed while it ran is what comes next.
-      await this.drainQueue()
-    }
-  }
-
-  /** The interceptors that would read a message as typed, in their order. Never in a run. */
-  private messageReaders(content: string): InterceptorEntry[] {
-    if (this.kind === 'run') return []
-    return this.interceptor
-      .chain('message')
-      .filter((e) => matchesPattern(e.pattern, content).matches)
-  }
-
-  /** Some interceptor would hold the message, rather than only comment beside it. */
-  private interceptorHolds(content: string): boolean {
-    return this.messageReaders(content).some((e) => !e.replyOnly)
-  }
-
-  /**
-   * The interceptor reads the answer a turn just finished and may put its own text in its place,
-   * by itself, asking nobody. The replacement is a revision of the reply, so the next turn, a
-   * retry, a branch and the reply window all see it, and the agent's own text stays beside it.
-   * A failure, a timeout or Stop keeps the answer and says why under it. Only the final text
-   * changes; what the turn's tools did stays done. Delegated runs never check: nobody is there.
-   */
-  async checkAnswer(): Promise<void> {
-    if (this.kind === 'run' || this.destroyed || this.turnAborted || this.error.value) return
-    if (this.pendingToolCalls.value.length || this.pendingQuestions.value) return
-    const answer = this.messages.value.at(-1)
-    if (answer?.role !== 'assistant' || answer.draft || !answer.content.trim()) return
-    if (answer.timestamp < this.turn.turnStartedAt || this.answersChecked.has(answer.id)) return
-    const chain = this.interceptor.chain('answer')
-    if (!anyReads(chain, answer.content)) return
-    this.answersChecked.add(answer.id)
-
-    const generation = this.generation
-    const gone = () => this.destroyed || generation !== this.generation
-    try {
-      await this.save()
-      // One after another, each given the answer as the one before left it. One that fails or is
-      // stopped keeps the answer as it stands, and the ones after it do not read it.
-      await runChain<null>(chain, 0, answer.content, async ({ entry, at, of, broken }, text) => {
-        if (gone()) return { kind: 'stop', result: null }
-        const by = this.interceptor.nameOf(entry)
-        const { replyOnly: _held, ...route } = this.interceptor.routeOf(entry, broken)
-        const current = this.findMessage(answer.id) ?? answer
-        const input =
-          route.kind === 'script'
-            ? buildAnswerInput(current, this.interceptSource(this.messages.value))
-            : null
-        this.answerCheck.value = { id: answer.id, by, ...(of > 1 ? { at, of } : {}) }
-        const outcome = await this.interceptor.checkAnswer(route, current, input)
-        if (gone()) return { kind: 'stop', result: null }
-        console.debug('[Abele interceptor] answer', { by, at, of, outcome: outcome.kind })
-        const lines = broken
-          ? [`The pattern does not compile (${broken}), so every answer is checked.`]
-          : []
-        if ('note' in outcome && outcome.note) lines.push(outcome.note)
-        let next: string | null = text
-        if (outcome.kind === 'replace') {
-          try {
-            await this.replyEdits.writeReplyChange(answer.id, (message) =>
-              interceptorRevision(message, outcome.text, by, Date.now())
-            )
-            next = outcome.text
-          } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err)
-            lines.push(`Not replaced: ${reason} The answer stays as it was.`)
-            next = null
-          }
-        } else if (outcome.kind === 'failed') {
-          lines.push(`Not checked: ${outcome.reason}. The answer stays as it was.`)
-          next = null
-        } else if (outcome.kind === 'stopped') {
-          lines.push('Not checked: stopped. The answer stays as it was.')
-          next = null
-        }
-        if (next === null && at < of) lines.push('The interceptors after it did not read it.')
-        if (lines.length) await this.noteUnderAnswer(answer.id, by, route.kind === 'script', lines)
-        return next === null ? { kind: 'stop', result: null } : { kind: 'pass', text: next }
-      })
-    } finally {
-      this.answerCheck.value = null
-    }
-  }
-
-  /** The interceptor's lines under an answer it checked, in the side conversation messages use. */
-  private async noteUnderAnswer(
-    id: string,
-    by: string,
-    script: boolean,
-    lines: string[]
-  ): Promise<void> {
-    const at = Date.now()
-    this.updateChatMessage(
-      (m) => m.id === id,
-      (m) => ({
-        ...m,
-        interceptorName: by,
-        ...(script ? { interceptorScript: true } : {}),
-        interceptorCollapsed: false,
-        interceptorChat: [
-          ...(m.interceptorChat ?? []),
-          ...lines.map((content) => ({
-            id: nanoid(),
-            role: 'assistant' as const,
-            content,
-            timestamp: at,
-            by,
-          })),
-        ],
-      })
-    )
-    this.updateVisibleMessages()
-    await this.save()
-  }
-
   /**
    * The work a finished turn leaves behind: a title, a summary, a recap, a compaction.
    */
-  private async afterTurn(): Promise<void> {
+  async afterTurn(): Promise<void> {
     const sequential = AbeleConfig.getInstance().ai.sequentialAuxiliary
 
     // A run is never listed anywhere, so naming it would be a request nobody reads the answer to.
@@ -1669,244 +1307,6 @@ export class ChatSession
         return
       })
     }
-  }
-
-  /**
-   * Starts a turn for the next queued message, when nothing is running to take it.
-   *
-   * Most of what is queued reaches the model through `beforeIteration`, handed to the loop
-   * that is already running. What is left was typed when there was no such loop — after its
-   * last iteration, or while the chat was being compacted — so it needs a turn of its own.
-   * Waiting on approval is not the moment: the loop resumes once the tool is answered, and
-   * takes the queue with it.
-   */
-  async drainQueue(): Promise<void> {
-    if (this.stoppedQueuePreparation) return
-    if (this.isBusy) return
-    if (this.pendingToolCalls.value.length) return
-
-    const [next, ...rest] = this.currentQueuedMessages()
-    if (!next) return
-
-    this.queuedMessages.value = rest
-    await this.sendMessage(next.content, next.attachments, next.delegationWake, next.replyTo)
-  }
-
-  /**
-   * Build a person's bubble without publishing it, so queued attachments can be prepared
-   * before anything is removed from the queue or becomes visible in the conversation.
-   */
-  userBubble(
-    content: string,
-    attachments?: string[],
-    replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat,
-    automaticNotice: boolean | FileWake = false
-  ): ChatMessage {
-    const userMsg: ChatMessage = {
-      id: nanoid(),
-      role: automaticNotice ? 'system' : 'user',
-      ...(automaticNotice
-        ? {
-            sessionMark: {
-              kind: 'notice' as const,
-              text: t(
-                typeof automaticNotice === 'object'
-                  ? 'chat.fileTriggers'
-                  : 'chat.nodeActivityNotice'
-              ),
-              ...(typeof automaticNotice === 'object' ? { fileWake: automaticNotice } : {}),
-            },
-          }
-        : {}),
-      ...(fromChat ? { fromSession: fromChat } : {}),
-      content,
-      attachments: attachments?.length ? attachments : undefined,
-      ...(replyTo?.length ? { replyTo: replyTo.map((to) => ({ ...to })) } : {}),
-      timestamp: Date.now(),
-    }
-    return userMsg
-  }
-
-  private acceptUserFileTriggerMessage(message: ChatMessage): void {
-    if (message.role !== 'user' || message.fromSession || this.kind === 'run') return
-    this.wakes.fileTriggerChain = []
-    const chat = this.currentChatFile.value?.path
-    if (chat) resetFileTriggerRate(chat)
-    if (this.delegationParentId) resumeBackgroundWakes(this.delegationParentId)
-  }
-
-  publishUserMessage(userMsg: ChatMessage, review: boolean): void {
-    if (!userMsg.draft) this.acceptUserFileTriggerMessage(userMsg)
-    const content = userMsg.content
-    const attachments = userMsg.attachments
-    // Reply-only interceptors comment beside it, one after another, the turn never waiting.
-    const readers = review ? this.messageReaders(content).filter((e) => e.replyOnly) : []
-    // Snapshot before this bubble joins the conversation, just like a blocking script sees it.
-    const input = readers.some((e) => e.script)
-      ? buildInterceptInput(
-          { text: content, attachments: attachments ?? [] },
-          this.interceptSource(this.messages.value)
-        )
-      : null
-    this.appendChatMessage(userMsg)
-    this.updateVisibleMessages()
-    for (const entry of readers) {
-      const route = this.interceptor.routeOf(entry)
-      // A separate request, never awaited by the main turn (including queued injections).
-      const reviewing =
-        route.kind === 'script' && input
-          ? this.interceptor.reviewScriptReply(userMsg.id, route, input)
-          : this.interceptor.reviewReply(userMsg.id, entry)
-      void reviewing.catch((err) => {
-        console.error('[Abele interceptor save]', err)
-      })
-    }
-  }
-
-  private async userMessage(
-    content: string,
-    attachments?: string[],
-    review = true,
-    replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat,
-    automaticNotice: boolean | FileWake = false,
-    deferPublication?: (bubble: ChatMessage) => void
-  ): Promise<Message> {
-    const bubble = this.userBubble(content, attachments, replyTo, fromChat, automaticNotice)
-    if (deferPublication) {
-      deferPublication(bubble)
-      return this.modelMessage(bubble, false)
-    }
-    this.publishUserMessage(bubble, review)
-    return this.modelMessage(bubble)
-  }
-
-  /**
-   * The message the model is shown for a person's bubble: what it says, where its links point,
-   * and what is attached to it, read. One builder for a message sent at once and for a draft
-   * sent after its interceptor, so the two never differ in what the agent is told.
-   */
-  async modelMessage(bubble: ChatMessage, recordReads = true): Promise<Message> {
-    const content = bubble.content
-    const attachments = bubble.attachments
-    // The model is told where each link points, and which places of earlier answers the
-    // question replies to; the bubble keeps what was typed.
-    const text =
-      agentReplyText(content, bubble.replyTo) +
-      linkedNotesNote(content, GlobalStore.getInstance().app, this.scopeResolver)
-
-    if (attachments?.length) {
-      // A picture explicitly sent to the agent is also a file its editing tools may use.
-      for (const path of recordReads ? attachments : []) {
-        if (isImagePath(path) || isHeicImport(path)) this.scopeResolver.addFile(path)
-      }
-      // An attached note is read: its text is in the message.
-      const reads: ReadMark[] = []
-      const parts = await resolveAttachmentsForApi(attachments, (seen) =>
-        reads.push({ ...seen, at: Date.now(), via: 'attachment' })
-      )
-      const allParts: UserContentPart[] = [{ type: 'text', text }, ...parts]
-      if (recordReads) this.readGuard.note(reads)
-      return {
-        role: 'user',
-        content: allParts,
-        timestamp: Date.now(),
-        chatMessageId: bubble.id,
-        ...(reads.length ? { reads } : {}),
-      }
-    }
-    return { role: 'user', content: text, timestamp: Date.now(), chatMessageId: bubble.id }
-  }
-
-  /**
-   * Everything queued since the loop started, as messages for the model.
-   *
-   * Preparation is transactional: keep the batch queued until all attachment reads finish.
-   * Stop can then return it to the composer without publishing incomplete bubbles.
-   */
-  async takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {
-    const queued = this.currentQueuedMessages()
-    // Only the run of messages at the front that the interceptor would not look at: one it
-    // would look at waits for its own turn, through `drainQueue` and `sendMessage`, rather
-    // than slipping into this one past it. Order is kept, so nothing behind it goes first.
-    const cut = queued.findIndex((q) => !q.delegationWake && this.interceptorHolds(q.content))
-    const taken = cut === -1 ? queued : queued.slice(0, cut)
-    if (!taken.length) return []
-    const generation = this.generation
-    const controller = new AbortController()
-    const signal = controller.signal
-    const abort = () => controller.abort()
-    if (externalSignal?.aborted) abort()
-    else externalSignal?.addEventListener('abort', abort, { once: true })
-    this.queuePreparation = controller
-    try {
-      const prepared = []
-      for (const q of taken) {
-        signal.throwIfAborted()
-        if (q.delegationWake && !this.wakes.isDelegationWakeCurrent(q.delegationWake)) continue
-        let bubble: ChatMessage | undefined
-        const message = await abortable(
-          this.userMessage(
-            q.content,
-            q.attachments,
-            !q.delegationWake,
-            q.replyTo,
-            undefined,
-            !!q.delegationWake,
-            (prepared) => {
-              bubble = prepared
-            }
-          ),
-          signal
-        )
-        prepared.push({ q, bubble, message })
-      }
-      signal.throwIfAborted()
-      if (this.destroyed || generation !== this.generation) return []
-      const current = new Set(this.currentQueuedMessages().map((q) => q.id))
-      const messages: Message[] = []
-      // No awaits between publishing the batch and returning it to the loop.
-      this.turnPolicy.clear()
-      let humanMessage = false
-      for (const { q, bubble, message } of prepared) {
-        if (
-          !current.has(q.id) ||
-          (q.delegationWake && !this.wakes.isDelegationWakeCurrent(q.delegationWake))
-        )
-          continue
-        if (bubble) this.publishUserMessage(bubble, !q.delegationWake)
-        if (!q.delegationWake) humanMessage = true
-        this.readGuard.note(message.role === 'user' ? (message.reads ?? []) : [])
-        for (const path of q.attachments ?? []) {
-          if (isImagePath(path) || isHeicImport(path)) this.scopeResolver.addFile(path)
-        }
-        messages.push(message)
-      }
-      const consumed = new Set(taken.map((q) => q.id))
-      this.queuedMessages.value = this.queuedMessages.value.filter((q) => !consumed.has(q.id))
-      if (messages.length) this.automaticTurn = !humanMessage
-      return messages
-    } catch (error) {
-      if (signal.aborted) return []
-      throw error
-    } finally {
-      externalSignal?.removeEventListener('abort', abort)
-      if (this.queuePreparation === controller) this.queuePreparation = null
-    }
-  }
-
-  /** Drop what is waiting and hand it back, for whoever stopped the agent to keep. */
-  takeQueuedMessages(): QueuedMessage[] {
-    const queued = this.queuedMessages.value
-    this.queuedMessages.value = []
-    if (queued.length) this.markDirty()
-    return queued
-  }
-
-  removeQueuedMessage(id: string): void {
-    this.queuedMessages.value = this.queuedMessages.value.filter((m) => m.id !== id)
-    this.markDirty()
   }
 
   abortToolExecution(): void {
@@ -1979,9 +1379,9 @@ export class ChatSession
 
   private stopTurn(closing: boolean): void {
     const wasAborted = this.turnAborted
-    if (closing) this.stoppedQueuePreparation = true
-    if (this.queuePreparation && this.queuedMessages.value.length)
-      this.stoppedQueuePreparation = true
+    if (closing) this.sending.stoppedQueuePreparation = true
+    if (this.sending.queuePreparation && this.queuedMessages.value.length)
+      this.sending.stoppedQueuePreparation = true
     const wasRunning =
       !this.destroyed &&
       !this.turnAborted &&
@@ -2017,7 +1417,7 @@ export class ChatSession
     this.cancelAutoRetry()
     this.abortQuestions()
     this.turn.turnAbortController?.abort()
-    this.queuePreparation?.abort()
+    this.sending.queuePreparation?.abort()
     this.turn.agentLoop?.abort()
     this.approvals.toolAbortController?.abort()
     // A script deciding about a message stops too; the message is kept back as a draft.
@@ -2055,9 +1455,9 @@ export class ChatSession
     if (this.queuedMessages.value.length && !this.destroyed) this.markDirty()
     // A batch preparing attachments still belongs to the queue. Direct Stop callers may
     // not have taken it back to the composer; keep it recoverable and do not auto-send it.
-    if (this.destroyed || (!closing && !this.queuePreparation && !wasAborted))
+    if (this.destroyed || (!closing && !this.sending.queuePreparation && !wasAborted))
       this.queuedMessages.value = []
-    else this.currentQueuedMessages()
+    else this.sending.currentQueuedMessages()
   }
 
   // ── Reset (new chat within this session / tab) ─────────────────
@@ -2903,51 +2303,6 @@ export class ChatSession
     }
   }
 
-  private scriptSendHost(): ScriptSendHost {
-    return {
-      interceptor: this.interceptor,
-      generation: () => this.generation,
-      visible: () => this.messages.value,
-      source: (earlier) => this.interceptSource(earlier),
-      append: (message) => {
-        this.appendChatMessage(message)
-        this.updateVisibleMessages()
-      },
-      update: (id, change) => {
-        this.updateChatMessage((m) => m.id === id, change)
-        this.updateVisibleMessages()
-      },
-      find: (id) => this.findMessage(id),
-      save: () => this.save(),
-      modelMessage: (bubble) => this.modelMessage(bubble),
-      remember: (...messages) => this.rememberInternal(...messages),
-      countUserMessage: () => void this.transcript.userMessageCount++,
-      runTurnFor: (bubble, policy) => this.runTurnFor(bubble, policy),
-      drainQueue: () => this.drainQueue(),
-    }
-  }
-
-  /** What the chat knows, for an interceptor script to read. */
-  private interceptSource(earlier: ChatMessage[]): InterceptSource {
-    const { app } = GlobalStore.getInstance()
-    return {
-      id: this.id,
-      title: this.chatTitle.value,
-      kind: this.kind,
-      path: this.currentChatFile.value?.path ?? null,
-      messages: earlier,
-      activeNote: app?.workspace?.getActiveFile?.()?.path ?? null,
-      note: this.anchor.value?.note ?? null,
-      agent: this.agent.value,
-      overrides: {
-        providerId: this.activeProviderId.value,
-        modelId: this.activeModelId.value,
-        permissionMode: this.permissionMode.value,
-        toolModes: this.toolModes.value,
-      },
-    }
-  }
-
   abortInterceptor(): void {
     this.interceptor.abort()
   }
@@ -2960,7 +2315,7 @@ export class ChatSession
     }
     // A message stopped by a failure: that interceptor again, and the ones after it.
     const draft = messageId ? this.findMessage(messageId) : this.getDraftMessage()
-    if (draft && (await retryHeld(this.scriptSendHost(), draft.id))) return
+    if (draft && (await retryHeld(this.sending.scriptSendHost(), draft.id))) return
     await this.interceptor.retry()
   }
 
@@ -3012,42 +2367,7 @@ export class ChatSession
 
     // Held by an interceptor's say, it goes on with the next one; stopped by a failure, it is
     // sent as it is. Either way the interceptors' side conversation folds away once it is sent.
-    await sendHeld(this.scriptSendHost(), draftMsgId)
-  }
-
-  /**
-   * A turn for a message already in the chat — a draft sent on, or one an interceptor script
-   * let through — with what the script said about the turn's tool calls, if anything.
-   */
-  private async runTurnFor(bubble: ChatMessage, policy?: ToolPolicy): Promise<void> {
-    const gen = this.generation
-    this.errorPresentation.value = null
-    this.error.value = null
-    this.transcript.userMessageCount++
-    this.wroteThisTurn = false
-    this.turnPolicy.set(policy)
-
-    this.acceptUserFileTriggerMessage(bubble)
-    this.activeMessageTurns++
-    const started = this.holdTurnStart()
-    try {
-      this.rememberInternal(await this.modelMessage(bubble))
-      const turn = this.runAgentLoop()
-      started()
-      await turn
-
-      if (gen !== this.generation) return
-
-      await this.save()
-
-      await this.checkAnswer()
-      await this.afterTurn()
-    } finally {
-      started()
-      this.activeMessageTurns--
-      this.approvals.endTurnPolicy()
-      await this.drainQueue()
-    }
+    await sendHeld(this.sending.scriptSendHost(), draftMsgId)
   }
 
   getDraftMessage(): ChatMessage | null {
@@ -3496,6 +2816,74 @@ export class ChatSession
   }
   holdTurnStart(): () => void {
     return this.turn.holdTurnStart()
+  }
+
+  // ── Sending and the queue (ChatSending) ──
+
+  sendMessage(
+    content: string,
+    attachments?: string[],
+    delegationWake?: DelegationWakeFence,
+    replyTo?: ChatReplyTo[],
+    fromChat?: LetterChat,
+    causalChain?: readonly string[]
+  ): Promise<void> {
+    return this.sending.sendMessage(
+      content,
+      attachments,
+      delegationWake,
+      replyTo,
+      fromChat,
+      causalChain
+    )
+  }
+  sendComposerMessage(
+    content: string,
+    attachments: string[],
+    replyTo: ChatReplyTo[] | undefined,
+    accepted: () => void
+  ) {
+    return this.sending.sendComposerMessage(content, attachments, replyTo, accepted)
+  }
+  messageReaders(content: string): InterceptorEntry[] {
+    return this.sending.messageReaders(content)
+  }
+  checkAnswer(): Promise<void> {
+    return this.sending.checkAnswer()
+  }
+  drainQueue(): Promise<void> {
+    return this.sending.drainQueue()
+  }
+  userMessage(
+    content: string,
+    attachments?: string[],
+    review = true,
+    replyTo?: ChatReplyTo[],
+    fromChat?: LetterChat,
+    automaticNotice: boolean | FileWake = false,
+    deferPublication?: (bubble: ChatMessage) => void
+  ): Promise<Message> {
+    return this.sending.userMessage(
+      content,
+      attachments,
+      review,
+      replyTo,
+      fromChat,
+      automaticNotice,
+      deferPublication
+    )
+  }
+  takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {
+    return this.sending.takeQueued(externalSignal)
+  }
+  takeQueuedMessages(): QueuedMessage[] {
+    return this.sending.takeQueuedMessages()
+  }
+  removeQueuedMessage(id: string): void {
+    return this.sending.removeQueuedMessage(id)
+  }
+  runTurnFor(bubble: ChatMessage, policy?: ToolPolicy): Promise<void> {
+    return this.sending.runTurnFor(bubble, policy)
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */
