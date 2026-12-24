@@ -95,4 +95,29 @@ describe('choosing less to sync on this device while files are only on the serve
       await s.close()
     }
   })
+
+  it.each(['downloaded', 'disconnected'] as const)(
+    'can be %s before the narrower connection has synced again',
+    async (how) => {
+      const s = await sample()
+      try {
+        await s.ui.deviceScopes.change(s.vault, narrow(s))
+        const child = await settled(s, s.vault)
+        await s.running(child)
+        await s.ui.sync(child)
+        await s.host.evict(child, chosen)
+        expect(await s.app.vault.adapter.exists(chosen)).toBe(false)
+        await s.restart()
+        if (how === 'disconnected') await s.ui.disconnect(s.vault)
+        else {
+          await s.running(child)
+          await s.host.hydrate(chosen)
+        }
+        expect(await s.app.vault.adapter.read(chosen)).toBe('other sample note')
+        if (how === 'disconnected') expect(s.registry.records()).toEqual([])
+      } finally {
+        await s.close()
+      }
+    }
+  )
 })

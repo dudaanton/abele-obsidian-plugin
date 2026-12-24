@@ -173,6 +173,14 @@ export class TokenOffloadCoordinator {
       one.files.some((file) => caseKey(file.path) === caseKey(path))
     )
   }
+  /** A connection to one file or a group knows its paths only after its first sync, but the files
+   * it offloaded itself were in its reach. Whether they still are, the server says each time. */
+  private reaches(id: string, provider: Provider, path: string): boolean {
+    return (
+      provider.includes(path) ||
+      !!this.absent.get(id)?.files.some((file) => caseKey(file.path) === caseKey(path))
+    )
+  }
   files(): FileInfo[] {
     const files = new Map<string, FileInfo>()
     for (const snapshot of this.absent.values())
@@ -185,10 +193,10 @@ export class TokenOffloadCoordinator {
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true) ||
         Number(b === preferred) - Number(a === preferred)
     )
-    for (const [, provider] of candidates) {
+    for (const [id, provider] of candidates) {
       try {
         provider.assertOwned()
-        if (!provider.includes(head.path)) continue
+        if (!this.reaches(id, provider, head.path)) continue
         const own = await provider.ledger.get(head.path)
         if (!own || own.sha !== head.sha || own.size !== head.size) continue
         await provider.verify(own)
@@ -213,11 +221,11 @@ export class TokenOffloadCoordinator {
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true) ||
         Number(b === preferred) - Number(a === preferred)
     )
-    for (const [, provider] of candidates) {
+    for (const [id, provider] of candidates) {
       try {
         signal?.throwIfAborted()
         provider.assertOwned()
-        if (!provider.includes(head.path) || !provider.openVersion) continue
+        if (!this.reaches(id, provider, head.path) || !provider.openVersion) continue
         const own = await provider.ledger.get(head.path)
         if (!own || own.sha !== head.sha || own.size !== head.size) continue
         await provider.verify(own)
@@ -253,14 +261,20 @@ export class TokenOffloadCoordinator {
     throw new Error('File content is unavailable through the current connections')
   }
   async authorize(head: { path: string; sha: string; size: number }): Promise<void> {
-    const candidates = [...this.providers.values()].sort(
-      (first, second) => Number(second.available?.() ?? true) - Number(first.available?.() ?? true)
+    const candidates = [...this.providers].sort(
+      ([, first], [, second]) =>
+        Number(second.available?.() ?? true) - Number(first.available?.() ?? true)
     )
-    for (const provider of candidates) {
+    for (const [id, provider] of candidates) {
       try {
         provider.assertOwned()
         const own = await provider.ledger.get(head.path)
-        if (!provider.includes(head.path) || !own || own.sha !== head.sha || own.size !== head.size)
+        if (
+          !this.reaches(id, provider, head.path) ||
+          !own ||
+          own.sha !== head.sha ||
+          own.size !== head.size
+        )
           continue
         await provider.verify(own)
         provider.assertOwned()
