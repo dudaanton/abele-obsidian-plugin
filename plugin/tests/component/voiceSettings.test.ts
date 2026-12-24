@@ -13,7 +13,7 @@ import SecretField from '@/components/settings/SecretField.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type AiSettings } from '@/ai/types'
 import { TRANSCRIPTION_MODELS, DEFAULT_TRANSCRIPTION } from '@/ai/transcription'
-import { voiceSettings } from '@/ai/transcriptionSettings'
+import { transcriptionOptions, voiceSettings } from '@/ai/transcriptionSettings'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
 
@@ -107,4 +107,20 @@ describe('the key', () => {
 
     expect(app.secretStorage.getSecret('abele-openrouter')).toBe('sk-or-secret')
   })
+})
+
+it('opens the speech server fields without borrowing the chat connection', async () => {
+  app.secretStorage.setSecret(DEFAULT_TRANSCRIPTION.apiKeyId, 'sample-chat-key')
+  const wrapper = open()
+  const picker = wrapper
+    .findAllComponents(Dropdown)
+    .find((dropdown) =>
+      (dropdown.props('options') as { value: string }[]).some((option) => option.value === 'speech')
+    )
+  expect(picker?.props('modelValue')).toBe('chat')
+  await picker?.vm.$emit('update:model-value', 'speech')
+  expect(wrapper.text()).toContain('/audio/transcriptions')
+  expect(wrapper.text()).not.toContain('OpenRouter API key')
+  expect(voiceSettings().kind).toBe('speech')
+  expect(transcriptionOptions().apiKey).toBe('')
 })

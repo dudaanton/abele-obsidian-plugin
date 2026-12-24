@@ -7,12 +7,13 @@
  */
 import { keyFor } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { DEFAULT_TRANSCRIPTION, type TranscribeOptions } from './transcription'
+import { DEFAULT_TRANSCRIPTION, speechEndpoint, type TranscribeOptions } from './transcription'
 import type { VoiceSettings } from './types'
 
 export type { VoiceSettings }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  kind: 'chat',
   modelId: DEFAULT_TRANSCRIPTION.modelId,
   endpoint: '',
   apiKeyId: '',
@@ -31,8 +32,25 @@ export const voiceKeyId = (settings: VoiceSettings = voiceSettings()): string =>
 export function transcriptionOptions(): TranscribeOptions {
   const settings = voiceSettings()
 
+  if (settings.kind === 'speech') {
+    const endpoint = speechEndpoint(settings.speechEndpoint) ?? ''
+    return {
+      kind: 'speech',
+      endpoint,
+      apiKey: endpoint
+        ? keyFor(settings.speechApiKeyId ?? '', endpoint, AbeleConfig.getInstance())
+        : '',
+      modelId: settings.speechModelId?.trim() ?? '',
+      language: settings.speechLanguage?.trim() || undefined,
+    }
+  }
+
   return {
-    apiKey: keyFor(voiceKeyId(settings), settings.endpoint || DEFAULT_TRANSCRIPTION.endpoint, AbeleConfig.getInstance()),
+    apiKey: keyFor(
+      voiceKeyId(settings),
+      settings.endpoint || DEFAULT_TRANSCRIPTION.endpoint,
+      AbeleConfig.getInstance()
+    ),
     modelId: settings.modelId || DEFAULT_TRANSCRIPTION.modelId,
     clientName: settings.clientName,
     endpoint: settings.endpoint || DEFAULT_TRANSCRIPTION.endpoint,

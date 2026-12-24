@@ -12,7 +12,7 @@ import type { Plugin } from 'obsidian'
 import { watch } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { collectEntries, isDeviceOnly } from '@/transfer/entries'
-import { voiceKeyId } from '@/ai/transcriptionSettings'
+import { voiceKeyId, voiceSettings } from '@/ai/transcriptionSettings'
 import { readConnection } from '@/sync/connection'
 import type { LocalStorage } from '@/sync/ledgerId'
 import { SecretStore, isDeviceSecretId, type StoreHost } from './SecretStore'
@@ -34,6 +34,8 @@ export function pluginSecretIds(): string[] {
   // Voice input reads its key under a default name even when its settings were never
   // touched, and untouched settings are no entry at all.
   ids.push(voiceKeyId())
+  const speechKeyId = voiceSettings().speechApiKeyId
+  if (speechKeyId) ids.push(speechKeyId)
   return [...new Set(ids)]
 }
 

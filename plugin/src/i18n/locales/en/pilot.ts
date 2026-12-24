@@ -1,4 +1,26 @@
 export const en = {
+  'streamBError.speechAddress': 'Enter a valid speech server URL.',
+  'streamBError.speechModel': 'Enter a speech recognition model name.',
+  'streamBError.speechTimeout': 'The speech server took too long to respond.',
+  'streamBError.speechNetwork': 'Could not reach the speech server. Check its URL and connection.',
+  'streamBError.speechAuth': 'The speech server denied access. Check the saved key.',
+  'streamBError.speechNotFound': 'The speech server did not find the endpoint or model.',
+  'streamBError.speechTooLarge': 'The recording exceeds the speech server’s upload limit.',
+  'streamBError.speechRateLimit':
+    'The speech server is receiving too many requests. Try again later.',
+  'streamBError.speechServer': 'The speech server reported an error (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'The speech server returned an unexpected response. Check its URL.',
+  'streamBError.speechEmpty': 'The speech server returned an empty transcript.',
+  'settings.voice.connection': 'Connection kind',
+  'settings.voice.chat': 'Chat Completions',
+  'settings.voice.speech': 'OpenAI-compatible speech-to-text',
+  'settings.voice.baseUrl': 'Server URL',
+  'settings.voice.baseUrlHint':
+    'Enter the HTTPS base URL (including /v1 if required) or the full /audio/transcriptions endpoint.',
+  'settings.voice.languageHint': 'Optional language code. Leave blank for automatic detection.',
+  'settings.voice.savedKey': 'Saved key',
+  'settings.voice.noKey': 'No key',
   'settings.metadata.tracePointRemove': 'Remove record point',
   'requests.file.formUnsupported': 'This form field cannot be represented in a Bruno file',
   'requests.file.secretPending':

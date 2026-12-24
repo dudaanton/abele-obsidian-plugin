@@ -137,3 +137,161 @@ describe('the models offered', () => {
     }
   })
 })
+
+it('uploads a keyless WAV to an OpenAI-compatible receiver', async () => {
+  const { createServer, request } = await import('node:http')
+  const { setRequestTransport } = await import('@/helpers/http')
+  const server = createServer(async (req, res) => {
+    try {
+      expect(req.url).toBe('/v1/audio/transcriptions')
+      expect(req.headers.authorization).toBeUndefined()
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const form = await new Response(Buffer.concat(chunks), {
+        headers: { 'content-type': req.headers['content-type']! },
+      }).formData()
+      expect(form.get('model')).toBe('sample-model')
+      expect(form.get('language')).toBe('en')
+      expect(form.get('response_format')).toBe('json')
+      const audio = form.get('file') as File
+      expect(audio.name).toBe('recording.wav')
+      expect(audio.type).toBe('audio/wav')
+      expect(new Uint8Array(await audio.arrayBuffer())).toEqual(wav())
+      res.end(JSON.stringify({ text: 'Sample transcript' }))
+    } catch (error) {
+      res.statusCode = 400
+      res.end(String(error))
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const { port } = server.address() as import('node:net').AddressInfo
+    setRequestTransport(
+      ({ url, method, headers, body }) =>
+        new Promise((resolve, reject) => {
+          const upload = request(url, { method, headers }, async (response) => {
+            const chunks = []
+            for await (const chunk of response) chunks.push(chunk)
+            resolve({
+              status: response.statusCode!,
+              headers: {},
+              text: Buffer.concat(chunks).toString(),
+              arrayBuffer: new ArrayBuffer(0),
+              json: undefined,
+            })
+          })
+          upload.on('error', reject)
+          upload.end(body instanceof ArrayBuffer ? Buffer.from(body) : body)
+        })
+    )
+    await expect(
+      transcribe(wav(), {
+        kind: 'speech',
+        endpoint: `http://127.0.0.1:${port}/v1/`,
+        apiKey: '',
+        modelId: 'sample-model',
+        language: 'en',
+      })
+    ).resolves.toBe('Sample transcript')
+  } finally {
+    setRequestTransport(undefined)
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+describe('speech server responses', () => {
+  const speech = {
+    kind: 'speech',
+    endpoint: 'https://speech.example.com/v1/audio/transcriptions/',
+    apiKey: '',
+    modelId: 'sample-model',
+  } as const
+
+  it.each([
+    [401, 'denied access'],
+    [403, 'denied access'],
+    [404, 'endpoint or model'],
+    [413, 'upload limit'],
+    [429, 'too many requests'],
+    [503, 'HTTP 503'],
+    [200, 'unexpected response'],
+  ])('handles HTML at HTTP %i without displaying the response body', async (status, message) => {
+    const { setRequestTransport } = await import('@/helpers/http')
+    const send = vi.fn().mockResolvedValue({
+      status,
+      text: '<html>Sample private error</html>',
+      headers: { 'content-type': 'text/html' },
+    })
+    setRequestTransport(send)
+    try {
+      await expect(transcribe(wav(), speech)).rejects.toThrow(message)
+      expect(send.mock.calls[0][0].url).toBe('https://speech.example.com/v1/audio/transcriptions')
+    } finally {
+      setRequestTransport(undefined)
+    }
+  })
+
+  it('accepts plain text and rejects an empty transcript', async () => {
+    const { setRequestTransport } = await import('@/helpers/http')
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 200, text: ' Sample transcript\n', headers: {} })
+      .mockResolvedValueOnce({ status: 200, text: '{"text":" "}', headers: {} })
+    setRequestTransport(send)
+    try {
+      await expect(transcribe(wav(), speech)).resolves.toBe('Sample transcript')
+      await expect(transcribe(wav(), speech)).rejects.toThrow('empty transcript')
+    } finally {
+      setRequestTransport(undefined)
+    }
+  })
+
+  it('reports a timeout without exposing transport details', async () => {
+    const { setRequestTransport } = await import('@/helpers/http')
+    setRequestTransport(vi.fn().mockRejectedValue(new Error('Request timed out after 30s')))
+    try {
+      await expect(transcribe(wav(), speech)).rejects.toThrow('took too long to respond')
+    } finally {
+      setRequestTransport(undefined)
+    }
+  })
+})
+
+it('passes binary multipart through the redirect-controlled mobile bridge', async () => {
+  const request = vi.fn().mockResolvedValue({
+    status: 200,
+    headers: { 'content-type': 'text/plain' },
+    data: btoa('Sample transcript'),
+  })
+  vi.stubGlobal('Capacitor', {
+    isNativePlatform: () => true,
+    Plugins: { CapacitorHttp: { request } },
+  })
+  try {
+    await expect(
+      transcribe(wav(), {
+        kind: 'speech',
+        endpoint: 'https://speech.example.com',
+        apiKey: '',
+        modelId: 'sample-model',
+      })
+    ).resolves.toBe('Sample transcript')
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://speech.example.com/audio/transcriptions',
+        method: 'POST',
+        dataType: 'file',
+        disableRedirects: true,
+      })
+    )
+    const sent = request.mock.calls[0][0]
+    const form = await new Response(Buffer.from(sent.data, 'base64'), {
+      headers: { 'content-type': sent.headers['Content-Type'] },
+    }).formData()
+    expect(form.has('language')).toBe(false)
+    expect(new Uint8Array(await (form.get('file') as File).arrayBuffer())).toEqual(wav())
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

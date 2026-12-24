@@ -8,7 +8,7 @@ import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
  * to type out what it hears. That asking matters: a chat model given speech will cheerfully
  * *answer* it instead, so the instruction is explicit and the temperature is nailed to zero.
  */
-import { request as requestUrl } from '@/helpers/http'
+import { headerValue, request as requestUrl, requestText } from '@/helpers/http'
 import { clientHeaders } from './client/clientName'
 
 export interface TranscriptionModel {
@@ -45,6 +45,7 @@ export const DEFAULT_TRANSCRIPTION = {
 }
 
 export interface TranscribeOptions {
+  kind?: 'chat' | 'speech'
   clientName?: string
   apiKey: string
   modelId: string
@@ -85,6 +86,8 @@ const unwrap = (text: string): string =>
     .trim()
 
 export async function transcribe(wav: Uint8Array, options: TranscribeOptions): Promise<string> {
+  if (options.kind === 'speech') return transcribeSpeech(wav, options)
+
   if (!options.apiKey) {
     throw new UiError(uiMessage('streamBError.a58f1e0c12'))
   }
@@ -128,4 +131,84 @@ export async function transcribe(wav: Uint8Array, options: TranscribeOptions): P
   }
 
   return unwrap(body?.choices?.[0]?.message?.content ?? '')
+}
+
+export function speechEndpoint(address: string | undefined): string | null {
+  let url: URL
+  try {
+    url = new URL(address ?? '')
+  } catch {
+    return null
+  }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null
+
+  const path = url.pathname.replace(/\/+$/, '')
+  url.pathname = path.endsWith('/audio/transcriptions') ? path : `${path}/audio/transcriptions`
+  return url.href
+}
+
+async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Promise<string> {
+  const url = speechEndpoint(options.endpoint)
+  if (!url) throw new UiError(uiMessage('streamBError.speechAddress'))
+  if (!options.modelId.trim()) throw new UiError(uiMessage('streamBError.speechModel'))
+
+  const boundary = `abele-${crypto.randomUUID()}`
+  const fields = { model: options.modelId, response_format: 'json', language: options.language }
+  const encoder = new TextEncoder()
+  const parts = Object.entries(fields)
+    .filter(([, value]) => value)
+    .map(
+      ([name, value]) =>
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+    )
+  const prefix = encoder.encode(
+    parts.join('') +
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="recording.wav"\r\nContent-Type: audio/wav\r\n\r\n`
+  )
+  const suffix = encoder.encode(`\r\n--${boundary}--\r\n`)
+  const body = new Uint8Array(prefix.length + wav.length + suffix.length)
+  body.set(prefix)
+  body.set(wav, prefix.length)
+  body.set(suffix, prefix.length + wav.length)
+
+  const response = await requestText({
+    url,
+    method: 'POST',
+    headers: {
+      ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}),
+      'Content-Type': `multipart/form-data; boundary=${boundary}`,
+    },
+    body: body.buffer,
+    sameOriginRedirects: true,
+    maxRedirects: 0,
+  }).catch((error: unknown) => {
+    const timeout = error instanceof Error && /time[ -]?out|timed out/i.test(error.message)
+    throw new UiError(
+      uiMessage(timeout ? 'streamBError.speechTimeout' : 'streamBError.speechNetwork')
+    )
+  })
+  const { status } = response
+  if (status === 401 || status === 403) throw new UiError(uiMessage('streamBError.speechAuth'))
+  if (status === 404) throw new UiError(uiMessage('streamBError.speechNotFound'))
+  if (status === 413) throw new UiError(uiMessage('streamBError.speechTooLarge'))
+  if (status === 429) throw new UiError(uiMessage('streamBError.speechRateLimit'))
+  if (status >= 500)
+    throw new UiError(uiMessage('streamBError.speechServer', { v0: String(status) }))
+  if (status >= 300) throw new UiError(uiMessage('streamBError.7fce93039c', { v0: String(status) }))
+
+  const type = headerValue(response.headers, 'content-type') ?? ''
+  let text = response.text.trim()
+  if (/html/i.test(type) || /^(<!doctype\s+html|<html\b)/i.test(text))
+    throw new UiError(uiMessage('streamBError.speechResponse'))
+  if (text && (/json/i.test(type) || text.startsWith('{'))) {
+    try {
+      const result = JSON.parse(text) as { text?: unknown } | null
+      if (typeof result?.text !== 'string') throw new Error()
+      text = result.text.trim()
+    } catch {
+      throw new UiError(uiMessage('streamBError.speechResponse'))
+    }
+  }
+  if (!text) throw new UiError(uiMessage('streamBError.speechEmpty'))
+  return text
 }

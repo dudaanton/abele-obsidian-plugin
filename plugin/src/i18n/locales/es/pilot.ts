@@ -1,5 +1,29 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const es = {
+  'streamBError.speechAddress': 'Introduce una URL válida para el servidor de voz.',
+  'streamBError.speechModel': 'Introduce el nombre de un modelo de voz.',
+  'streamBError.speechTimeout': 'El servidor de voz tardó demasiado en responder.',
+  'streamBError.speechNetwork':
+    'No se pudo conectar al servidor de voz. Comprueba la URL y la conexión.',
+  'streamBError.speechAuth': 'El servidor de voz denegó el acceso. Comprueba la clave guardada.',
+  'streamBError.speechNotFound': 'El servidor de voz no encontró el punto de acceso o el modelo.',
+  'streamBError.speechTooLarge': 'La grabación supera el límite de subida del servidor de voz.',
+  'streamBError.speechRateLimit':
+    'El servidor de voz recibe demasiadas solicitudes. Inténtalo más tarde.',
+  'streamBError.speechServer': 'El servidor de voz devolvió un error (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'El servidor de voz devolvió una respuesta inesperada. Comprueba la URL.',
+  'streamBError.speechEmpty': 'El servidor de voz devolvió una transcripción vacía.',
+  'settings.voice.connection': 'Tipo de conexión',
+  'settings.voice.chat': 'Chat Completions',
+  'settings.voice.speech': 'Reconocimiento de voz compatible con OpenAI',
+  'settings.voice.baseUrl': 'URL del servidor',
+  'settings.voice.baseUrlHint':
+    'Introduce la URL base HTTPS (con /v1 si es necesario) o la dirección completa /audio/transcriptions.',
+  'settings.voice.languageHint':
+    'Código de idioma opcional. Déjalo vacío para que se detecte automáticamente.',
+  'settings.voice.savedKey': 'Clave guardada',
+  'settings.voice.noKey': 'Sin clave',
   'settings.metadata.tracePointRemove': 'Eliminar punto de registro',
   'requests.file.formUnsupported':
     'Este campo de formulario no se puede representar en un archivo Bruno',

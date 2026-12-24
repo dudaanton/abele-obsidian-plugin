@@ -1,4 +1,84 @@
 {
+  "settings.voice.connection": {
+    "englishHash": "678c1ee00b0a88e694571694afc9fc046100472b450695e23711ac3b1878d9c5",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.chat": {
+    "englishHash": "4a16c291e07dc901cd2a45c8901d9b8085c83903772c150cc1b3a328e24414bf",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.speech": {
+    "englishHash": "4706dc5ae172af430269654f106aa5a46d60c43f3d7c6bfcf7e9d08af1024d22",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.baseUrl": {
+    "englishHash": "22f5ebc3ad3ff7638885810bfd9485a3d1b536966124cae45727d4181760f9ba",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.baseUrlHint": {
+    "englishHash": "75d0d7210fbcf445ecb4ae007bf870a18f94df53e5dcda146a05417b9526bcfd",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.languageHint": {
+    "englishHash": "bb36f2a4b58a9891dfe3dcb09cdbe3e93f3288db70f9830eacee8d1f804142a9",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.savedKey": {
+    "englishHash": "85ec79d9e7e2f0917dc50a240e0ae002f15067b213255fdf4112bf4fc6db0f21",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.noKey": {
+    "englishHash": "e867868d5a03a82c270b14f6a438429bd067694862534e1ef480cd54b8f18657",
+    "context": "Voice input settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
   "kit.cancel": {
     "englishHash": "4d3f40f04c4288052255b978663d11d047fb80c63470cb4e0b2aba39660b50ed",
     "context": "Shared control default or accessible label",

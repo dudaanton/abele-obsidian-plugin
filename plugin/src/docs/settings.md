@@ -450,3 +450,9 @@ notes whose `type` is in `noteTypes` (empty is any; ignored for task events), un
 is filled in, when `value` is empty). `throttleSeconds` is how often at most it runs for one
 note, 0 for every change; `includeExternal` also runs it for changes that arrived by sync;
 `enabled: false` keeps it without running it. A rule an agent adds needs an `id` of its own.
+
+In Models → Voice input, choose **OpenAI-compatible speech-to-text** to send dictation to a
+speech server. Enter its HTTPS base URL with the API prefix the server uses, such as `/v1`, or
+the full `/audio/transcriptions` URL. Enter the server's model name and optionally a language
+code. Select a key from the saved secrets if the server requires one. The connection uses its
+own key selection.

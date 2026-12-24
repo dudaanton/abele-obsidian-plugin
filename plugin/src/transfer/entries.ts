@@ -215,7 +215,11 @@ export const SECTIONS: Section[] = [
   ),
   // Whole voice connection travels, including its optional clientName.
   aiBlock('ai-voice', 'Voice input', ['voice'], {
-    secretsOf: (settings) => [ai(settings).voice?.apiKeyId || DEFAULT_TRANSCRIPTION.apiKeyId],
+    secretsOf: (settings) =>
+      [
+        ai(settings).voice?.apiKeyId || DEFAULT_TRANSCRIPTION.apiKeyId,
+        ai(settings).voice?.speechApiKeyId ?? '',
+      ].filter(Boolean),
   }),
   // Whole providers travel, including apiMode, clientName and each model's requestTimeoutSeconds
   // and explicit reasoningDisabled choice.

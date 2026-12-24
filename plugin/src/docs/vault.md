@@ -4291,3 +4291,9 @@ cannot restore that copy. The service must redeliver all unconfirmed items.
 A different script or parameters replace the stopped subscription and discard its local
 backlog without acknowledging it. Deleting the chat removes the local subscription.
 The device-local inbox does not move with the chat to another device.
+
+Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
+Completions. The speech server connection stores its address, model, optional language and saved
+key ID in `speechEndpoint`, `speechModelId`, `speechLanguage` and `speechApiKeyId` within
+`ai.voice`. The Voice input transfer section carries both connections and can include their
+referenced secrets. Key values live in the secret store.

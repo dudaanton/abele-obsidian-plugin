@@ -31,6 +31,7 @@ export function keyDestinations(settings: AbeleSettings): Destination[] {
     'Voice input',
     ai?.voice?.endpoint || DEFAULT_TRANSCRIPTION.endpoint
   )
+  add(ai?.voice?.speechApiKeyId, 'Speech-to-text server', ai?.voice?.speechEndpoint)
   add(ai?.braveSearchApiKey, 'Brave Search', 'https://api.search.brave.com')
   add(FIREFLY_TOKEN_KEY_ID, 'Firefly III', settings.fireflyBaseUrl)
   for (const secret of ai?.secrets ?? []) {

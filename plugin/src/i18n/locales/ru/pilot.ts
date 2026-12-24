@@ -1,5 +1,30 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const ru = {
+  'streamBError.speechAddress': 'Укажите корректный адрес сервера распознавания речи.',
+  'streamBError.speechModel': 'Укажите название модели распознавания речи.',
+  'streamBError.speechTimeout': 'Сервер распознавания речи слишком долго не отвечал.',
+  'streamBError.speechNetwork':
+    'Не удалось связаться с сервером распознавания речи. Проверьте адрес и подключение.',
+  'streamBError.speechAuth':
+    'Сервер распознавания речи отказал в доступе. Проверьте сохранённый ключ.',
+  'streamBError.speechNotFound': 'Сервер распознавания речи не нашёл указанный маршрут или модель.',
+  'streamBError.speechTooLarge': 'Запись превышает лимит загрузки сервера распознавания речи.',
+  'streamBError.speechRateLimit':
+    'Сервер распознавания речи получает слишком много запросов. Попробуйте позже.',
+  'streamBError.speechServer': 'Сервер распознавания речи вернул ошибку (HTTP {v0}).',
+  'streamBError.speechResponse':
+    'Сервер распознавания речи вернул неожиданный ответ. Проверьте адрес.',
+  'streamBError.speechEmpty': 'Сервер распознавания речи вернул пустой текст.',
+  'settings.voice.connection': 'Тип подключения',
+  'settings.voice.chat': 'Chat Completions',
+  'settings.voice.speech': 'Распознавание речи, совместимое с OpenAI',
+  'settings.voice.baseUrl': 'Адрес сервера',
+  'settings.voice.baseUrlHint':
+    'Укажите базовый адрес HTTPS (с /v1, если требуется) или полный адрес /audio/transcriptions.',
+  'settings.voice.languageHint':
+    'Необязательный код языка. Оставьте поле пустым для автоопределения.',
+  'settings.voice.savedKey': 'Сохранённый ключ',
+  'settings.voice.noKey': 'Без ключа',
   'settings.metadata.tracePointRemove': 'Удалить точку записи',
   'requests.file.formUnsupported': 'Это поле формы нельзя записать в файл Bruno',
   'requests.file.secretPending':

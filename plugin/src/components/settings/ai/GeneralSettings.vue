@@ -483,76 +483,122 @@
         :title="t('settings.ai.GeneralSettings.voice_input.8748f239')"
         :desc="t('settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a')"
       >
-        <Setting
-          :name="t('settings.ai.GeneralSettings.model.5e2c614c')"
-          :desc="t('settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f')"
-        >
+        <Setting :name="t('settings.voice.connection')">
           <Dropdown
-            :model-value="voiceModelChoice"
-            :options="voiceModelOptions"
-            @update:model-value="chooseVoiceModel"
+            :model-value="voice.kind || 'chat'"
+            :options="voiceConnectionOptions"
+            @update:model-value="chooseVoiceConnection"
           />
         </Setting>
-
-        <Setting v-if="voiceModelNote" :name="voiceModelName" :desc="voiceModelNote" />
-
-        <template v-if="voiceModelChoice === 'custom'">
+        <template v-if="voice.kind === 'speech'">
           <Setting
-            :name="t('settings.ai.GeneralSettings.model_id.7789530b')"
-            :desc="t('settings.ai.GeneralSettings.any_model_that_accepts_audio.ee899177')"
+            :name="t('settings.voice.baseUrl')"
+            :desc="t('settings.voice.baseUrlHint')"
+            :error="speechAddressInvalid ? t('streamBError.speechAddress') : undefined"
           >
             <Input
-              :model-value="voice.modelId"
-              :placeholder="t('settings.ai.GeneralSettings.vendor_model.ba723767')"
-              @update:model-value="setVoice('modelId', $event)"
+              v-model:model-value="speechAddressInput"
+              placeholder="https://speech.example.com/v1"
+              :invalid="speechAddressInvalid"
+              @commit="setVoice('speechEndpoint', $event)"
+            />
+          </Setting>
+          <Setting :name="t('settings.ai.GeneralSettings.model_id.7789530b')">
+            <Input
+              :model-value="voice.speechModelId || ''"
+              @update:model-value="setVoice('speechModelId', $event)"
             />
           </Setting>
           <Setting
-            :name="t('settings.ai.GeneralSettings.endpoint.3df9726c')"
-            :desc="t('settings.ai.GeneralSettings.left_empty_openrouter_s_chat.cfc34cb7')"
+            :name="t('settings.ai.GeneralSettings.language.a4fe6526')"
+            :desc="t('settings.voice.languageHint')"
           >
             <Input
-              :model-value="voice.endpoint"
-              placeholder="https://openrouter.ai/api/v1/chat/completions"
-              @update:model-value="setVoice('endpoint', $event)"
+              :model-value="voice.speechLanguage || ''"
+              placeholder="en"
+              @update:model-value="setVoice('speechLanguage', $event)"
+            />
+          </Setting>
+          <Setting :name="t('settings.voice.savedKey')">
+            <Dropdown
+              :model-value="voice.speechApiKeyId || ''"
+              :options="speechKeyOptions"
+              @update:model-value="setVoice('speechApiKeyId', $event)"
             />
           </Setting>
         </template>
+        <template v-else>
+          <Setting
+            :name="t('settings.ai.GeneralSettings.model.5e2c614c')"
+            :desc="t('settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f')"
+          >
+            <Dropdown
+              :model-value="voiceModelChoice"
+              :options="voiceModelOptions"
+              @update:model-value="chooseVoiceModel"
+            />
+          </Setting>
 
-        <Setting
-          :name="t('settings.ai.GeneralSettings.language.a4fe6526')"
-          :desc="t('settings.ai.GeneralSettings.told_to_the_model_as.35170cef')"
-        >
-          <Input
-            :model-value="voice.language"
-            :placeholder="t('settings.ai.GeneralSettings.russian.5bcc40ad')"
-            @update:model-value="setVoice('language', $event)"
-          />
-        </Setting>
+          <Setting v-if="voiceModelNote" :name="voiceModelName" :desc="voiceModelNote" />
 
-        <Setting
-          :name="t('settings.ai.GeneralSettings.client_name.b6626cd7')"
-          :desc="settingsLabel(CLIENT_NAME_DESCRIPTION)"
-        >
-          <Input
-            :model-value="voice.clientName || ''"
-            :placeholder="t('settings.ai.GeneralSettings.default.21b111cb')"
-            @update:model-value="setVoice('clientName', $event)"
-          />
-        </Setting>
+          <template v-if="voiceModelChoice === 'custom'">
+            <Setting
+              :name="t('settings.ai.GeneralSettings.model_id.7789530b')"
+              :desc="t('settings.ai.GeneralSettings.any_model_that_accepts_audio.ee899177')"
+            >
+              <Input
+                :model-value="voice.modelId"
+                :placeholder="t('settings.ai.GeneralSettings.vendor_model.ba723767')"
+                @update:model-value="setVoice('modelId', $event)"
+              />
+            </Setting>
+            <Setting
+              :name="t('settings.ai.GeneralSettings.endpoint.3df9726c')"
+              :desc="t('settings.ai.GeneralSettings.left_empty_openrouter_s_chat.cfc34cb7')"
+            >
+              <Input
+                :model-value="voice.endpoint"
+                placeholder="https://openrouter.ai/api/v1/chat/completions"
+                @update:model-value="setVoice('endpoint', $event)"
+              />
+            </Setting>
+          </template>
 
-        <Setting
-          :name="t('settings.ai.GeneralSettings.openrouter_api_key.89616b71')"
-          :desc="t('settings.ai.GeneralSettings.stored_in_the_keychain_shared.26300c21')"
-        >
-          <SecretField
-            :value="storedSecret(voiceKeyName)"
-            :model-value="voiceSecretInput"
-            :placeholder="'sk-or-...'"
-            @update:model-value="voiceSecretInput = $event"
-            @save="applyVoiceSecret"
-          />
-        </Setting>
+          <Setting
+            :name="t('settings.ai.GeneralSettings.language.a4fe6526')"
+            :desc="t('settings.ai.GeneralSettings.told_to_the_model_as.35170cef')"
+          >
+            <Input
+              :model-value="voice.language"
+              :placeholder="t('settings.ai.GeneralSettings.russian.5bcc40ad')"
+              @update:model-value="setVoice('language', $event)"
+            />
+          </Setting>
+
+          <Setting
+            :name="t('settings.ai.GeneralSettings.client_name.b6626cd7')"
+            :desc="settingsLabel(CLIENT_NAME_DESCRIPTION)"
+          >
+            <Input
+              :model-value="voice.clientName || ''"
+              :placeholder="t('settings.ai.GeneralSettings.default.21b111cb')"
+              @update:model-value="setVoice('clientName', $event)"
+            />
+          </Setting>
+
+          <Setting
+            :name="t('settings.ai.GeneralSettings.openrouter_api_key.89616b71')"
+            :desc="t('settings.ai.GeneralSettings.stored_in_the_keychain_shared.26300c21')"
+          >
+            <SecretField
+              :value="storedSecret(voiceKeyName)"
+              :model-value="voiceSecretInput"
+              :placeholder="'sk-or-...'"
+              @update:model-value="voiceSecretInput = $event"
+              @save="applyVoiceSecret"
+            />
+          </Setting>
+        </template>
       </Section>
 
       <Section :title="t('settings.ai.GeneralSettings.image_generation.8f4716e6')">
@@ -834,7 +880,7 @@ import SecretField from '../SecretField.vue'
 import ProviderSettings from './ProviderSettings.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { savedKeysWithIds } from '@/ai/savedKeyIds'
-import { TRANSCRIPTION_MODELS } from '@/ai/transcription'
+import { speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import { DEFAULT_RETRY, type RetrySettings } from '@/ai/retry'
 import { DEFAULT_VOICE_SETTINGS, voiceKeyId, type VoiceSettings } from '@/ai/transcriptionSettings'
 import { CLIENT_NAME_DESCRIPTION } from '@/ai/client/clientName'
@@ -1184,8 +1230,32 @@ const setRetry = <K extends keyof RetrySettings>(key: K, value: RetrySettings[K]
 
 const voice = ref<VoiceSettings>({ ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) })
 const voiceSecretInput = ref('')
+const speechAddressInput = ref(voice.value.speechEndpoint ?? '')
+watch(
+  () => voice.value.speechEndpoint,
+  (endpoint) => {
+    speechAddressInput.value = endpoint ?? ''
+  }
+)
 
 const voiceKeyName = computed(() => voiceKeyId(voice.value))
+
+const voiceConnectionOptions = computed(() => [
+  { value: 'chat', display: t('settings.voice.chat') },
+  { value: 'speech', display: t('settings.voice.speech') },
+])
+const speechAddressInvalid = computed(() =>
+  Boolean(speechAddressInput.value.trim() && !speechEndpoint(speechAddressInput.value))
+)
+const speechKeyOptions = computed(() => [
+  { value: '', display: t('settings.voice.noKey') },
+  ...secrets.value
+    .filter((secret) => secret.keyId)
+    .map((secret) => ({ value: secret.keyId, display: secret.name || secret.keyId })),
+])
+const chooseVoiceConnection = (value: string) => {
+  if (value === 'chat' || value === 'speech') setVoice('kind', value)
+}
 
 const voiceModelOptions = [
   ...TRANSCRIPTION_MODELS.map((model) => ({ value: model.id, display: model.name })),
