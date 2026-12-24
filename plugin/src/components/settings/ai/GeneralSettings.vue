@@ -481,7 +481,7 @@
 
       <Section
         :title="t('settings.ai.GeneralSettings.voice_input.8748f239')"
-        :desc="t('settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a')"
+        :desc="t('settings.voice.description')"
       >
         <Setting :name="t('settings.voice.connection')">
           <Dropdown
@@ -530,7 +530,7 @@
         <template v-else>
           <Setting
             :name="t('settings.ai.GeneralSettings.model.5e2c614c')"
-            :desc="t('settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f')"
+            :desc="t('settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a')"
           >
             <Dropdown
               :model-value="voiceModelChoice"

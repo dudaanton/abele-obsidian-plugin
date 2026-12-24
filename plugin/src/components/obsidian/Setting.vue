@@ -77,6 +77,12 @@ defineProps<{
     min-width: 0;
     flex-wrap: wrap;
 
+    > .abele-obsidian-setting__error {
+      flex: 0 0 100%;
+      color: var(--text-error);
+      text-align: start;
+    }
+
     // Obsidian's control column is a flex row that shrinks its children to fit, which would
     // leave a dropdown as wide as its longest option and a text field far wider. Stretching
     // both gives every row the same right-hand column.

@@ -587,8 +587,7 @@ An agent's own instructions are its prompt blocks, on the Agents tab.
 
 ## Voice input
 
-In **Settings → Abele → AI Agent → Models → Voice input**, choose **OpenAI-compatible
-speech-to-text** to use your own server. Enter its HTTPS base URL including any API prefix
+In **Settings → Abele → AI Agent → Models → Voice input**, choose **Speech-to-text server** to use your own server. Enter its HTTPS base URL including any API prefix
 such as `/v1` (the usual ending), or enter the full `/audio/transcriptions` URL. Enter the model name the server
 expects. You can also select a saved key and enter a language code such as `en`. Leave the
 language blank for automatic detection and choose **No key** for a server without authentication.

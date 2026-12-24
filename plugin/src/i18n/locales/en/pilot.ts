@@ -13,8 +13,9 @@ export const en = {
     'The speech server returned an unexpected response. Check its URL.',
   'streamBError.speechEmpty': 'The speech server returned an empty transcript.',
   'settings.voice.connection': 'Connection kind',
-  'settings.voice.chat': 'Chat Completions',
-  'settings.voice.speech': 'OpenAI-compatible speech-to-text',
+  'settings.voice.chat': 'Chat model',
+  'settings.voice.speech': 'Speech-to-text server',
+  'settings.voice.description': 'Dictate into chat or notes.',
   'settings.voice.baseUrl': 'Server URL',
   'settings.voice.baseUrlHint':
     'Enter the HTTPS base URL, usually ending in /v1, or the full /audio/transcriptions endpoint.',
@@ -1884,7 +1885,7 @@ export const en = {
     'Wait for the model to connect or send the next response chunk, not for the whole answer. 1–3600 seconds; empty restores 60. Used for chat and background models without their own timeout.',
   'settings.ai.GeneralSettings.voice_input.8748f239': 'Voice input',
   'settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a':
-    'Dictate into the chat, or into a note with the “Dictate into the note” command. OpenRouter has no transcription endpoint, so the audio goes to a model that hears — these two were picked for price, for running in Europe, and for not training on what is sent.',
+    'Audio is sent to a chat model that can transcribe speech.',
   'settings.ai.GeneralSettings.model.5e2c614c': 'Model',
   'settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f':
     'What turns speech into text.',

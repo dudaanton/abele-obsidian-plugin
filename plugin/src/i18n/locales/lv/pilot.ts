@@ -12,8 +12,9 @@ export const lv = {
   'streamBError.speechResponse': 'Runas serveris atbildēja neparedzētā formātā. Pārbaudiet URL.',
   'streamBError.speechEmpty': 'Runas serveris atgrieza tukšu atšifrējumu.',
   'settings.voice.connection': 'Savienojuma veids',
-  'settings.voice.chat': 'Chat Completions',
-  'settings.voice.speech': 'Ar OpenAI saderīga runas atpazīšana',
+  'settings.voice.chat': 'Čata modelis',
+  'settings.voice.speech': 'Runas serveris',
+  'settings.voice.description': 'Diktējiet čatā vai piezīmēs.',
   'settings.voice.baseUrl': 'Servera URL',
   'settings.voice.baseUrlHint':
     'Ievadiet HTTPS pamata URL, kas parasti beidzas ar /v1, vai pilnu /audio/transcriptions adresi.',
@@ -1910,7 +1911,7 @@ export const lv = {
     'Pagaidiet, līdz modelis izveido savienojumu vai nosūtīs nākamo atbildes daļu, nevis visu atbildi. 1–3600 sekundes; tukšs atjauno 60. Izmanto tērzēšanai un fona modeļiem bez sava taimauta.',
   'settings.ai.GeneralSettings.voice_input.8748f239': 'Balss ievade',
   'settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a':
-    'Diktējiet tērzēšanā vai piezīmē ar komandu “Diktēt piezīmē”. OpenRouter nav transkripcijas galapunkta, tāpēc audio tiek pārraidīts uz modeli, kas dzird — šie divi tika izvēlēti, lai noteiktu cenu, lai darbotos Eiropā un neapmācītos par to, kas tiek nosūtīts.',
+    'Ieraksts tiek nosūtīts čata modelim, kas spēj atšifrēt runu.',
   'settings.ai.GeneralSettings.model.5e2c614c': 'Modelis',
   'settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f': 'Kas runu pārvērš tekstā.',
   'settings.ai.GeneralSettings.model_id.7789530b': 'Modeļa id',

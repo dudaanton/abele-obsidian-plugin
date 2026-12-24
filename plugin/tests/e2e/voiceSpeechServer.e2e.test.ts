@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { expect, it } from 'vitest'
 import { boundedCapture } from './helpers/boundedCapture'
 import {
+  enterPhone,
   evalJson,
   evalLong,
   hasTestApi,
@@ -73,7 +74,7 @@ it.skipIf(!available)(
       expect(uploads).toEqual(['sample-model', 'sample-large'])
 
       for (const mobile of [false, true]) {
-        if (mobile) await reloadApp('app.emulateMobile(true)')
+        if (mobile) await enterPhone()
         const prefix = shots + (mobile ? '/phone-' : '/desktop-')
         expect(
           await evalLong(
@@ -107,15 +108,26 @@ it.skipIf(!available)(
           }
           await press('.abele-settings__nav .abele-tabs__tab', 'AI Agent')
           await press('.abele-ai-settings__tabs .abele-tabs__tab', 'Models')
+          if (${mobile} && (!root.querySelector('.abele-settings__content_phone') || root.querySelector('.abele-settings__nav'))) {
+            throw Error('Phone settings must show the selected page without a sidebar')
+          }
           const row = label => [...root.querySelectorAll('.setting-item')].find(item => item.querySelector('.setting-item-name')?.textContent.trim() === label)
           const capture = async (name, field) => {
-            field.scrollIntoView({ block: 'center' })
+            field.scrollIntoView({ block: 'center', behavior: 'instant' })
             await wait(300)
             const image = await (${boundedCapture.toString()})(() => settingsWindow.webContents.capturePage(), 15000)
             require('fs').writeFileSync(${JSON.stringify(prefix)} + name + '.png', image.toPNG())
           }
           const picker = await until(() => row('Connection kind')?.querySelector('select'))
           if (picker.value !== 'chat') throw Error('Chat connection is not the default')
+          const spacing = item => {
+            const style = item.ownerDocument.defaultView.getComputedStyle(item)
+            return [style.paddingBlockStart, style.paddingBlockEnd, style.marginBlockStart, style.marginBlockEnd, style.rowGap].join('/')
+          }
+          if (spacing(row('Connection kind')) !== spacing(row('Auxiliary Model'))) {
+            throw Error('Voice settings row spacing differs from the neighbouring section')
+          }
+          if (!${mobile}) await capture('neighbour', row('Auxiliary Model'))
           await capture('chat', picker)
           picker.value = 'speech'
           picker.dispatchEvent(new Event('change', { bubbles: true }))
@@ -132,6 +144,11 @@ it.skipIf(!available)(
           await capture('filled', address)
           enter(address, 'invalid-address')
           const error = await until(() => row('Server URL')?.querySelector('[role="alert"]'))
+          const style = error.ownerDocument.defaultView.getComputedStyle(error)
+          if (!['start', 'left'].includes(style.textAlign) ||
+              Math.abs(error.getBoundingClientRect().left - address.getBoundingClientRect().left) > 2) {
+            throw Error('The address error must start under the address field')
+          }
           await capture('error', error)
           return 'captured'
         } finally {

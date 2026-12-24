@@ -1,4 +1,9 @@
 {
+  "settings.voice.description": {
+    "englishHash": "b10f3f53c4255bb546f91302e827e89ef7e00217ae50ac68ec4e98ddacdbdbca",
+    "context": "Voice input settings",
+    "reviewedLocales": ["ru", "de", "es", "lv"]
+  },
   "settings.voice.connection": {
     "englishHash": "678c1ee00b0a88e694571694afc9fc046100472b450695e23711ac3b1878d9c5",
     "context": "Voice input settings",
@@ -10,7 +15,7 @@
     ]
   },
   "settings.voice.chat": {
-    "englishHash": "4a16c291e07dc901cd2a45c8901d9b8085c83903772c150cc1b3a328e24414bf",
+    "englishHash": "86e06e24db4367aa18dfe892c1c656164c02aae1514561b28a16615ec6e313e3",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -20,7 +25,7 @@
     ]
   },
   "settings.voice.speech": {
-    "englishHash": "4706dc5ae172af430269654f106aa5a46d60c43f3d7c6bfcf7e9d08af1024d22",
+    "englishHash": "be03eb0d8658f8ef8a1d30da63bcdf835f11fd2ce25e04eba0107d9ad18a9e1f",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -11960,7 +11965,7 @@
     ]
   },
   "settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a": {
-    "englishHash": "5ac229e5c542b69695fa4052c0623933069cb2b70e63039c32aefe6cc6477b77",
+    "englishHash": "a3b3ebf80ec565419de99fb68244f86ce51c45c36d37ec71181c37c0a04bb439",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",

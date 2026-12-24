@@ -15,8 +15,9 @@ export const es = {
     'El servidor de voz devolvió una respuesta inesperada. Comprueba la URL.',
   'streamBError.speechEmpty': 'El servidor de voz devolvió una transcripción vacía.',
   'settings.voice.connection': 'Tipo de conexión',
-  'settings.voice.chat': 'Chat Completions',
-  'settings.voice.speech': 'Reconocimiento de voz compatible con OpenAI',
+  'settings.voice.chat': 'Modelo de chat',
+  'settings.voice.speech': 'Servidor de voz',
+  'settings.voice.description': 'Dicta en chats o notas.',
   'settings.voice.baseUrl': 'URL del servidor',
   'settings.voice.baseUrlHint':
     'Introduce la URL base HTTPS, que suele terminar en /v1, o la dirección completa /audio/transcriptions.',
@@ -1957,7 +1958,7 @@ export const es = {
     'Espere a que el modelo se conecte o envíe el siguiente fragmento de respuesta, no la respuesta completa. 1–3600 segundos; restauraciones vacías 60. Se utiliza para chat y modelos en segundo plano sin su propio tiempo de espera.',
   'settings.ai.GeneralSettings.voice_input.8748f239': 'Entrada de voz',
   'settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a':
-    'Dítelo en el chat o en una nota con el comando "Dictar en la nota". OpenRouter no tiene un punto final de transcripción, por lo que el audio va a un modelo que escucha; estos dos fueron elegidos por su precio, por funcionar en Europa y por no entrenarse con lo que se envía.',
+    'El audio se envía a un modelo de chat que puede transcribir voz.',
   'settings.ai.GeneralSettings.model.5e2c614c': 'Modelo',
   'settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f':
     'Lo que convierte el habla en texto.',

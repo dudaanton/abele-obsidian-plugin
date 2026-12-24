@@ -16,8 +16,9 @@ export const ru = {
     'Сервер распознавания речи вернул неожиданный ответ. Проверьте адрес.',
   'streamBError.speechEmpty': 'Сервер распознавания речи вернул пустой текст.',
   'settings.voice.connection': 'Тип подключения',
-  'settings.voice.chat': 'Chat Completions',
-  'settings.voice.speech': 'Распознавание речи, совместимое с OpenAI',
+  'settings.voice.chat': 'Модель чата',
+  'settings.voice.speech': 'Сервер распознавания',
+  'settings.voice.description': 'Диктуйте в чат или заметки.',
   'settings.voice.baseUrl': 'Адрес сервера',
   'settings.voice.baseUrlHint':
     'Укажите базовый адрес HTTPS, который обычно заканчивается на /v1, или полный адрес /audio/transcriptions.',
@@ -1938,7 +1939,7 @@ export const ru = {
     'Время ожидания подключения или следующей части ответа модели. От 1 до 3600 секунд, по умолчанию 60. Применяется к моделям чата и фоновым моделям без собственного тайм-аута.',
   'settings.ai.GeneralSettings.voice_input.8748f239': 'Голосовой ввод',
   'settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a':
-    'Диктуйте в чат или используйте команду «Диктовать в заметку». У OpenRouter нет отдельного API для распознавания речи, поэтому запись отправляется модели с поддержкой аудио. Две предложенные модели выбраны с учётом цены, обработки данных в Европе и того, что они не обучаются на отправленных данных.',
+    'Запись отправляется модели чата, которая умеет распознавать речь.',
   'settings.ai.GeneralSettings.model.5e2c614c': 'Модель',
   'settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f':
     'Что превращает речь в текст.',

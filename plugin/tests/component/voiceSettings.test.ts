@@ -118,11 +118,18 @@ it('opens the speech server fields without borrowing the chat connection', async
     .find((dropdown) =>
       (dropdown.props('options') as { value: string }[]).some((option) => option.value === 'speech')
     )
+  expect(picker?.props('options')).toEqual([
+    { value: 'chat', display: 'Chat model' },
+    { value: 'speech', display: 'Speech-to-text server' },
+  ])
+  expect(wrapper.text()).toContain('Dictate into chat or notes.')
+  expect(wrapper.text()).toContain('Audio is sent to a chat model')
   expect(picker?.props('modelValue')).toBe('chat')
   await picker?.vm.$emit('update:model-value', 'speech')
   expect(wrapper.text()).toContain('usually ending in /v1')
   expect(wrapper.text()).toContain('/audio/transcriptions')
   expect(wrapper.text()).not.toContain('OpenRouter API key')
+  expect(wrapper.text()).not.toContain('Audio is sent to a chat model')
   expect(voiceSettings().kind).toBe('speech')
   const address = wrapper
     .findAllComponents(Input)
