@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   activeVaultName,
-  evalJson,
+  enterPhone,
   evalLong,
   evalRaw,
   hasTestApi,
@@ -87,6 +87,9 @@ const probeLib = `(() => {
       win.setContentSize(w + 2, h + 2)
       await wait(300)
       win.setContentSize(w, h)
+      // The next field is aimed at on this page: it has to have its own size back first.
+      if (!(await until(() => innerWidth === w && innerHeight === h, 5000)))
+        throw new Error('the window did not come back to ' + w + '×' + h + ': ' + innerWidth + '×' + innerHeight)
     }
     await wait(400)
     let img
@@ -193,7 +196,7 @@ const probeLib = `(() => {
     async aim(which) {
       const el = fieldOf(which)
       el.scrollIntoView({ block: 'center' })
-      await still(() => JSON.stringify(el.getBoundingClientRect()))
+      if (!(await still(() => JSON.stringify(el.getBoundingClientRect())))) throw new Error(which + ' never stood still to be touched')
       const r = el.getBoundingClientRect()
       return [Math.round(r.left + r.width / 2), Math.round(r.top + Math.min(r.height / 2, 20))]
     },
@@ -361,45 +364,14 @@ async function runProbe(): Promise<Report> {
   return report
 }
 
-const windowSize = (): [number, number] =>
-  onPhone()
-    ? evalJson<[number, number]>(`[innerWidth, innerHeight]`, 30_000)
-    : evalJson<[number, number]>(
-        `require('@electron/remote').getCurrentWindow().getContentSize()`,
-        30_000
-      )
-
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  if (onPhone()) return
-  evalRaw(
-    `(() => {
-      require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height})
-      return 'ok'
-    })()`,
-    30_000
-  )
-  // Until the page has the new size and has drawn at it.
-  evalRaw(
-    `(async () => {
-      const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-      for (let end = Date.now() + 5000; Date.now() < end && !(innerWidth === ${width} && innerHeight === ${height}); ) await wait(50)
-      await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), new Promise((r) => setTimeout(r, 250))])
-      return 'ok'
-    })()`,
-    30_000
-  )
-}
-
 const available = isObsidianRunning() && hasTestApi()
 
 describe.skipIf(!available)('typing into a long form on a phone, keyboard up', () => {
   let report: Report = {}
-  let size: [number, number] = [0, 0]
 
   beforeAll(async () => {
-    size = windowSize()
-    await reloadApp('app.emulateMobile(true)')
-    await setWindowSize(PHONE.width, PHONE.height)
+    // Sized before its one reload, and checked to have that size.
+    await enterPhone(PHONE.width, PHONE.height)
     // Real key input on the desktop goes through the DevTools protocol.
     if (!onPhone()) runCli(['dev:debug', 'on'], 30_000)
     report = await runProbe()
@@ -412,7 +384,6 @@ describe.skipIf(!available)('typing into a long form on a phone, keyboard up', (
 
   afterAll(async () => {
     if (!available) return
-    if (size[0]) await setWindowSize(size[0], size[1])
     await reloadApp('app.emulateMobile(false)')
   }, 120_000)
 

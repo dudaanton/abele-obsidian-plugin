@@ -21,7 +21,7 @@ import {
 } from './helpers/obsidianCli'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { shotDir } from './helpers/shots'
-import { until, WAIT_PRELUDE } from './helpers/wait'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele quick button e2e'
@@ -29,16 +29,6 @@ const NOTE = `${DIR}/Long note.md`
 const BOOK = `${DIR}/rich.epub`
 const SHOTS = shotDir('abele-phone')
 
-const setWindowSize = async (width: number, height: number): Promise<void> => {
-  evalRaw(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
-    30_000
-  )
-  if (
-    !(await until(() => evalJson<boolean>(`innerWidth === ${width} && innerHeight === ${height}`)))
-  )
-    throw new Error('viewport did not reach the requested size')
-}
 const attachDebugger = (): void => void runCli(['dev:debug', 'on'], 30_000)
 
 const reload = async (how: string): Promise<void> => {
@@ -120,7 +110,11 @@ const PRELUDE = `
           const sameColumn = u.right > b.offsetLeft && u.left < b.offsetLeft + b.offsetWidth
           return still(el) && (!sameColumn || b.offsetTop + b.offsetHeight <= u.top)
         })
-    })) throw new Error('quick button did not finish placement and slide')
+    })) throw new Error('quick button did not finish placement and slide: ' + JSON.stringify({
+      below, tucked, button: !!fab(), place: fab()?.style.getPropertyValue('--abele-floating-button-top'),
+      isTucked: fab()?.classList.contains('abele-floating-button_tucked'),
+      under: [...document.querySelectorAll(below)].map(box),
+    }))
     const b = fab()
     const under = [...document.querySelectorAll(below)].filter((e) => e.getClientRects().length).map(box)
     // Where it stands, without the slide to the edge: offsets ignore a transform.
@@ -195,7 +189,6 @@ function standsClear(r: Report): void {
 
 describe.skipIf(!available)('the quick button on a phone', () => {
   let savedQuick: unknown = null
-  let size: [number, number] = [0, 0]
 
   beforeAll(async () => {
     attachDebugger()
@@ -205,9 +198,6 @@ describe.skipIf(!available)('the quick button on a phone', () => {
       (_, i) => `Paragraph ${i + 1}. Some ordinary words to read, long enough to wrap on a phone.`
     ).join('\n\n')
     savedQuick = evalJson<unknown>('window.__abeleTest.AbeleConfig.getInstance().quickButton')
-    size = evalJson<[number, number]>(
-      `require('@electron/remote').getCurrentWindow().getContentSize()`
-    )
     evalRaw(
       `(async () => {
         const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
@@ -230,8 +220,9 @@ describe.skipIf(!available)('the quick button on a phone', () => {
   }, 240_000)
 
   afterAll(async () => {
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         app.saveLocalStorage('abele-quick-button-away', null)
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
@@ -241,10 +232,12 @@ describe.skipIf(!available)('the quick button on a phone', () => {
         if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
-      60_000
-    )
-    if (size[0]) await setWindowSize(size[0], size[1])
-    await reload('app.emulateMobile(false)')
+        60_000
+      )
+    } finally {
+      // A desktop again, at the size it had before the phone, whatever the cleanup came to.
+      await reload('app.emulateMobile(false)')
+    }
   }, 180_000)
 
   it('in a note: above the navigation bar, a menu on a tap, tucked by a scroll, gone while typing', async () => {
@@ -406,7 +399,8 @@ describe.skipIf(!available)('the quick button on a phone', () => {
   it('over the chat: above its message box, with a new chat in the menu', async () => {
     const r = await run<{ error?: string; rest?: Report; menu?: string[] }>(`
       app.commands.executeCommandById('abele:show-ai-sidebar')
-      await until(() => !app.workspace.rightSplit.collapsed && document.querySelector('.workspace-drawer .abele-chat-input'))
+      if (!await until(() => !app.workspace.rightSplit.collapsed && document.querySelector('.workspace-drawer .abele-chat-input')))
+        throw new Error('the drawer with the chat did not open')
       await wait(1200) // Obsidian's drawer-opening sequence remains outside this migration.
       document.activeElement?.blur?.()
       await until(() => fab())
