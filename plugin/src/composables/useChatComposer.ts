@@ -84,7 +84,7 @@ export function useChatComposer(options: ChatComposerOptions) {
   }
 
   // Text from outside — a context menu, "Chat about this" — for the tab in front. One arriving
-  // with a tab switch is put in by the switch above, so this waits a tick and takes only what
+  // with a tab switch is put in by the chat's own switch, so this waits a tick and takes only what
   // is still left, rather than racing it.
   function consumePendingInput() {
     void nextTick(() => {
