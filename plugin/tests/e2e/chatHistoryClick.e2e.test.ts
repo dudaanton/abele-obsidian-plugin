@@ -5,11 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   runCli,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 
@@ -146,11 +146,7 @@ for (const touch of [false, true]) {
     () => {
       beforeAll(async () => {
         if (touch) {
-          await reloadApp('app.emulateMobile(true)')
-          evalRaw(
-            `(() => { require('@electron/remote').getCurrentWindow().setContentSize(390, 844); return true })()`
-          )
-          await reloadApp()
+          await reloadApp(phoneEntry(390, 844))
         }
         runCli(['dev:debug', 'on'])
       }, 180_000)

@@ -7,6 +7,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import {
   PRELUDE,
@@ -36,10 +37,7 @@ for (const mobile of [false, true]) {
           size = evalJsonIdempotent(
             `[...require('@electron/remote').getCurrentWindow().getContentSize()]`
           )
-          evalRawIdempotent(
-            `(() => { require('@electron/remote').getCurrentWindow().setContentSize(390, 844); return 'ok' })()`
-          )
-          await reloadApp('app.emulateMobile(true)')
+          await reloadApp(phoneEntry(390, 844))
         }
         gh = await startFakeGithub({ mode: 'wide-readme' })
         enableGithub(gh.origin, !mobile)

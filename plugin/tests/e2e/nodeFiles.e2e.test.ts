@@ -3,7 +3,7 @@ import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
-import { reloadApp, evalRaw, evalJson, evalLong } from './helpers/obsidianCli'
+import { reloadApp, evalRaw, evalJson, evalLong, phoneEntry } from './helpers/obsidianCli'
 import { outwardBoxShadowReach } from '../helpers/focusRingPaint'
 import { shotDir } from './helpers/shots'
 const SHOTS = shotDir('abele-phone')
@@ -16,8 +16,7 @@ describe('phone-sized node files', () => {
   beforeEach(async () => {
     bounds = evalJson<number[]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
     evalRaw(`(${modalDismiss})(document)?.click()`)
-    await reloadApp('app.emulateMobile(true)')
-    evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
+    await reloadApp(phoneEntry(390, 844))
   })
   afterEach(async () => {
     if (!bounds) return

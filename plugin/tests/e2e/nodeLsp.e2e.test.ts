@@ -1,7 +1,7 @@
 import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { onPhone, targets } from './helpers/target'
-import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
+import { evalJson, evalLong, evalRaw, reloadApp, phoneEntry } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 
 targets('desktop', 'phone')
@@ -13,11 +13,9 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
     : evalJson<number[]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
   try {
     for (const mobile of onPhone() ? [true] : [false, true]) {
-      await reloadApp(`app.emulateMobile(${mobile})`)
-      if (!onPhone())
-        evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${mobile ? '390,844' : '1000,800'})`
-        )
+      await reloadApp(mobile ? phoneEntry(390, 844) : 'app.emulateMobile(false)')
+      if (!mobile)
+        evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1000,800)`)
       const results = JSON.parse(
         await evalLong(
           `(async () => {

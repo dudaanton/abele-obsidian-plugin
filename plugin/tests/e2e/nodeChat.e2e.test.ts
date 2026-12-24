@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { OPEN_LOCAL_NODE_FORM } from './helpers/nodeSettingsForm'
-import { evalRaw, evalJson, reloadPlugin, reloadApp } from './helpers/obsidianCli'
+import { evalRaw, evalJson, reloadPlugin, reloadApp, phoneEntry } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
@@ -250,8 +250,7 @@ it('restores unsent offline drafts without auto-sending, then sends explicitly a
       `require('@electron/remote').getCurrentWindow().getContentSize()`
     )
     try {
-      await reloadApp('app.emulateMobile(true)')
-      evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390, 844)`)
+      await reloadApp(phoneEntry(390, 844))
       evalAsync(
         `(async () => { ${PRELUDE} await chats.revealSidebar({ focus: false }); await until(() => document.querySelector('.abele-node-chat textarea')?.value === 'Sample offline follow-up'); await wait(400); return JSON.stringify(true) })()`
       )

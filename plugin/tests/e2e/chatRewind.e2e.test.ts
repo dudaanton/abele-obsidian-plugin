@@ -10,7 +10,14 @@ import { modalDismiss } from './helpers/modalDismiss'
  * plugin's folder. Requires Obsidian with the development build — see docs/Testing.md.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { hasTestApi, isObsidianRunning, evalJson, evalRaw, reloadApp } from './helpers/obsidianCli'
+import {
+  hasTestApi,
+  isObsidianRunning,
+  evalJson,
+  evalRaw,
+  phoneEntry,
+  reloadApp,
+} from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { evalAsync } from './helpers/githubLive'
 
@@ -293,10 +300,9 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
     )
     try {
       for (const mobile of [false, true]) {
-        await reloadApp(`app.emulateMobile(${mobile})`)
-        evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${mobile ? '390,844' : '1100,850'})`
-        )
+        await reloadApp(mobile ? phoneEntry(390, 844) : 'app.emulateMobile(false)')
+        if (!mobile)
+          evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1100,850)`)
         for (const state of ['conflict', 'legacy', 'empty']) {
           const result = evalAsync<{
             error?: string

@@ -5,11 +5,11 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   restoreDesktopWindow,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { chatCompactionProbe } from './helpers/chatCompactionProbe'
@@ -58,8 +58,7 @@ it.each(['desktop', 'phone'])(
     expect(isObsidianRunning() && hasTestApi()).toBe(true)
     try {
       if (screen === 'phone') {
-        await reloadApp('app.emulateMobile(true)')
-        evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390,844)")
+        await reloadApp(phoneEntry(390, 844))
       }
       const progress = join(shotDir('abele-compaction'), `${screen}-phases.jsonl`)
       const reports = JSON.parse(await evalLong(chatCompactionProbe(progress), 600000)) as {

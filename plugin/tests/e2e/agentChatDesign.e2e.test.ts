@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   restoreDesktopWindow,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -232,8 +232,7 @@ describe('the real agent chat design', () => {
       expect(isObsidianRunning() && hasTestApi()).toBe(true)
       try {
         if (screen === 'phone') {
-          await reloadApp('app.emulateMobile(true)')
-          evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
+          await reloadApp(phoneEntry(390, 844))
         }
         const raw = await evalLong(probe(screen), 180_000)
         if (raw.startsWith('Error:')) throw Error(raw)

@@ -2,11 +2,11 @@ import { expect, it } from 'vitest'
 import { chatSaveProbe } from './helpers/chatSaveProbe'
 import {
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   restoreDesktopWindow,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { ownScrollTaskCpu } from './helpers/scrollBlocking'
 import { targets } from './helpers/target'
@@ -19,8 +19,7 @@ it.each(['desktop', 'phone'])(
     expect(isObsidianRunning() && hasTestApi()).toBe(true)
     try {
       if (screen === 'phone') {
-        await reloadApp('app.emulateMobile(true)')
-        evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390,844)")
+        await reloadApp(phoneEntry(390, 844))
       }
       const reports = JSON.parse(await evalLong(chatSaveProbe(), 180000)) as {
         phases: { name: string; start: number; end: number; reads: number }[]

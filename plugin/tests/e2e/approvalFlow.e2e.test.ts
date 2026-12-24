@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   evalLong,
-  evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   restoreDesktopWindow,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { approvalScript } from './helpers/approvalFlowScript'
 import { onPhone, targets } from './helpers/target'
@@ -19,8 +19,7 @@ describe('approval transitions in the running chat', () => {
       expect(isObsidianRunning() && hasTestApi()).toBe(true)
       try {
         if (screen === 'mobile') {
-          await reloadApp('app.emulateMobile(true)')
-          evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
+          await reloadApp(phoneEntry(390, 844))
         }
         // Native screenshots have their own bounded host calls; the semantic waits above
         // still fail on their own. Allow the complete probe to return that evidence.

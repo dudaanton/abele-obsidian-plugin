@@ -28,6 +28,7 @@ import {
   evalRaw,
   hasTestApi,
   isObsidianRunning,
+  phoneEntry,
   reloadApp,
 } from './helpers/obsidianCli'
 import { onPhone } from './helpers/target'
@@ -537,8 +538,7 @@ describe.skipIf(!available)('what a note shows, in an agent reply and a script v
 
     beforeAll(async () => {
       size = windowSize()
-      await reloadApp('app.emulateMobile(true)')
-      await setWindowSize(PHONE.width, PHONE.height)
+      await reloadApp(phoneEntry(PHONE.width, PHONE.height))
       report = await runProbe('phone', 150_000)
       console.info(
         `\n  ${report.shots.join('\n  ')}\n  ${JSON.stringify({ ...report, shots: undefined })}\n`

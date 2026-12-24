@@ -17,7 +17,14 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
  *   `/tmp/abele-phone/script-toolbar.png`.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { hasTestApi, isObsidianRunning, evalRaw, evalJson, reloadApp } from './helpers/obsidianCli'
+import {
+  hasTestApi,
+  isObsidianRunning,
+  evalRaw,
+  evalJson,
+  reloadApp,
+  phoneEntry,
+} from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 import { SCRIPT_FIXTURE, type ScriptFixtureSnapshot } from './helpers/scriptFixture'
@@ -288,10 +295,7 @@ describe.skipIf(!available)('scripts on the toolbar', () => {
       await app.vault.saveConfig()
       return { ok: true }
     `)
-    evalRaw(
-      `(() => { require('@electron/remote').getCurrentWindow().setContentSize(390, 844); return 'ok' })()`
-    )
-    await reloadApp('app.emulateMobile(true)')
+    await reloadApp(phoneEntry(390, 844))
 
     const r = run<{
       error?: string

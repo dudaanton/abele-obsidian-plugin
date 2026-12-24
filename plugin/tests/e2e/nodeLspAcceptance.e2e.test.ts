@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { startPairedNode, PAIRED_PRELUDE } from './helpers/pairedNode'
-import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
+import { evalJson, evalLong, evalRaw, reloadApp, phoneEntry } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { waitForPairedConnection } from './helpers/waitForPairedConnection'
@@ -259,11 +259,10 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
     try {
       for (const mobile of [false, true]) {
         // Changing emulation reloads the page, so no evalLong job may span this boundary.
-        await reloadApp(`app.emulateMobile(${mobile})`)
+        await reloadApp(mobile ? phoneEntry(390, 844) : 'app.emulateMobile(false)')
         await node.restoreTransport()
-        evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${mobile ? '390,844' : '1000,800'})`
-        )
+        if (!mobile)
+          evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1000,800)`)
         const checks = JSON.parse(
           await evalLong(
             `(async()=>{

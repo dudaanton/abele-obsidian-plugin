@@ -6,6 +6,7 @@ import {
   evalRaw,
   hasTestApi,
   isObsidianRunning,
+  phoneEntry,
   reloadApp,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
@@ -35,10 +36,11 @@ it.skipIf(!available).each([
   { name: 'desktop', width: 1280, height: 900, mobile: false },
   { name: 'phone', width: 390, height: 844, mobile: true },
 ])('shows node tool settings, ordinary calls and a durable approval on $name', async (size) => {
-  if (size.mobile) await reloadApp('app.emulateMobile(true)')
-  evalRaw(
-    `require('@electron/remote').getCurrentWindow().setContentSize(${size.width}, ${size.height})`
-  )
+  if (size.mobile) await reloadApp(phoneEntry(size.width, size.height))
+  else
+    evalRaw(
+      `require('@electron/remote').getCurrentWindow().setContentSize(${size.width}, ${size.height})`
+    )
   const result = await evalLong(`(async () => {
     const api = window.__abeleTest, config = api.AbeleConfig.getInstance(), registry = api.AgentRegistry.getInstance();
     const before = JSON.parse(JSON.stringify(config.ai)), wait = (ms=250) => new Promise(r=>setTimeout(r,ms));

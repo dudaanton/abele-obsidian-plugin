@@ -9,6 +9,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -352,10 +353,8 @@ describe.skipIf(!available)('presentation notes in the running app', () => {
   it('fits a phone layout, fills the window for play, and pages with taps, swipes and keyboard', async () => {
     if (!onPhone()) {
       emulated = true
-      await reloadApp('app.emulateMobile(true)')
-      evalRaw(
-        "require('@electron/remote').getCurrentWindow().setMinimumSize(0,0); require('@electron/remote').getCurrentWindow().setContentSize(390,844)"
-      )
+      evalRaw("require('@electron/remote').getCurrentWindow().setMinimumSize(0,0)")
+      await reloadApp(phoneEntry(390, 844))
     }
     const r = resultJson(
       await evalLong(`(async () => { ${PRELUDE}

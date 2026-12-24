@@ -8,6 +8,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -170,8 +171,7 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
   }, 180_000)
 
   it('keeps the phone-width header control separate and shows one-, two- and three-digit counts in Files from this chat', async () => {
-    await reloadApp('app.emulateMobile(true)')
-    evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
+    await reloadApp(phoneEntry(390, 844))
     await new Promise((resolve) => setTimeout(resolve, 1500))
     check(await measure())
   }, 180_000)

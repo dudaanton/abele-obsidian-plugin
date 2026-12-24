@@ -8,6 +8,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -233,10 +234,8 @@ describe.skipIf(!available)('shared presenter show', () => {
   it('fits a local presenter on a phone with visible notes, previews and timer', async () => {
     if (!onPhone()) {
       emulated = true
-      await reloadApp('app.emulateMobile(true)')
-      evalRaw(
-        "require('@electron/remote').getCurrentWindow().setMinimumSize(0,0);require('@electron/remote').getCurrentWindow().setContentSize(390,844)"
-      )
+      evalRaw("require('@electron/remote').getCurrentWindow().setMinimumSize(0,0)")
+      await reloadApp(phoneEntry(390, 844))
     }
     const r = resultJson(
       await evalLong(`(async()=>{

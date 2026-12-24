@@ -8,6 +8,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -138,8 +139,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
     beforeAll(async () => {
       if (layout === 'phone layout') {
         originalSize = evalJson('require("@electron/remote").getCurrentWindow().getContentSize()')
-        await reloadApp('app.emulateMobile(true)')
-        evalRaw('require("@electron/remote").getCurrentWindow().setContentSize(390,844)')
+        await reloadApp(phoneEntry(390, 844))
       }
       old = JSON.parse(
         await evalLong(

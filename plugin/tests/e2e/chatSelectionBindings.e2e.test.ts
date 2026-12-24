@@ -7,6 +7,7 @@ import {
   isObsidianRunning,
   reloadApp,
   waitForTestApi,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { WAIT_PRELUDE } from './helpers/wait'
@@ -79,8 +80,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
     beforeAll(async () => {
       if (layout === 'phone layout') {
         size = evalJson('require("@electron/remote").getCurrentWindow().getContentSize()')
-        await reloadApp('app.emulateMobile(true)')
-        evalRaw('require("@electron/remote").getCurrentWindow().setContentSize(390,844)')
+        await reloadApp(phoneEntry(390, 844))
       }
       saved = await evalLong(
         `(async()=>{${BINDING_SETUP} return JSON.stringify(bindingOld)})()`,

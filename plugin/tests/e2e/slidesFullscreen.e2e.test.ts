@@ -8,6 +8,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  phoneEntry,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -283,10 +284,8 @@ describe.skipIf(!available)('fullscreen show without permanent chrome', () => {
   })
   it.skipIf(onPhone())('fits and navigates under phone emulation', async () => {
     emulated = true
-    await reloadApp('app.emulateMobile(true)')
-    evalRaw(
-      "require('@electron/remote').getCurrentWindow().setMinimumSize(0,0);require('@electron/remote').getCurrentWindow().setContentSize(390,844)"
-    )
+    evalRaw("require('@electron/remote').getCurrentWindow().setMinimumSize(0,0)")
+    await reloadApp(phoneEntry(390, 844))
     verify(await probe('emulated-phone'), true)
   })
   it.skipIf(onPhone())(

@@ -1,7 +1,7 @@
 /** Live settings, unattended approvals and the memory approval card on desktop and phone. */
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
+import { evalLong, reloadApp, phoneEntry } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
@@ -220,9 +220,8 @@ describe('agent rights in the running app', () => {
   it.skipIf(onPhone())(
     'keeps the approval readable in an emulated phone viewport',
     async () => {
-      await reloadApp('app.emulateMobile(true)')
+      await reloadApp(phoneEntry(390, 844))
       try {
-        evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
         const report = JSON.parse(await evalLong(probe(false, 'emulated'), 120_000)) as Report
         console.info(report)
         assertMemory(report)
