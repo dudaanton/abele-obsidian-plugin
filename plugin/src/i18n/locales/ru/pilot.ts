@@ -24,6 +24,9 @@ export const ru = {
   'requests.valuesNotKept':
     'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
   'requests.file.environmentProblem': '{file} — некорректный файл окружения',
+  'requests.import.bodyFile':
+    'Тело читается из файла {file} и не импортировано: вставьте его в запрос.',
+  'requests.import.multipart': 'Форма multipart не импортирована: добавьте тело запроса вручную.',
   'requests.file.headerProblem': 'Ожидаются имя заголовка и двоеточие',
 
   'requests.file.sending': 'отправляется…',

@@ -209,6 +209,26 @@
       "de"
     ]
   },
+  "requests.import.multipart": {
+    "englishHash": "a893ab2ba95893f1b32e4749eb615ee3629c938773ff32f1e01c54b0e50f2c1a",
+    "context": "What an import of requests could not bring along",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.import.bodyFile": {
+    "englishHash": "c77ebd0513ce92dfc7a0efea6a632a2831c5d9fad8a25166b38014c01db9a313",
+    "context": "What an import of requests could not bring along",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.file.environmentProblem": {
     "englishHash": "04294eda7c4c98e18c2501a16accef5316b69b13ecb52788b4e145fd0015f433",
     "context": "Partial parsing diagnostics in project request files",

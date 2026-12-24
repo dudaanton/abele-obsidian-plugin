@@ -25,6 +25,9 @@ export const es = {
   'requests.valuesNotKept':
     'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
   'requests.file.environmentProblem': '{file} no es un archivo de entorno válido',
+  'requests.import.bodyFile': 'El cuerpo se lee de {file} y no se importó: pégalo en la solicitud.',
+  'requests.import.multipart':
+    'El formulario multipart no se importó: añade el cuerpo de la solicitud a mano.',
   'requests.file.headerProblem': 'Se esperaba un nombre de cabecera y dos puntos',
 
   'requests.file.sending': 'enviando…',

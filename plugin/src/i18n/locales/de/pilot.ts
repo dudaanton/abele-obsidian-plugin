@@ -24,6 +24,10 @@ export const de = {
   'requests.valuesNotKept':
     'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
   'requests.file.environmentProblem': '{file} ist keine gültige Umgebungsdatei',
+  'requests.import.bodyFile':
+    'Der Body wird aus {file} gelesen und wurde nicht importiert: Füge ihn in die Anfrage ein.',
+  'requests.import.multipart':
+    'Das Multipart-Formular wurde nicht importiert: Füge den Body der Anfrage selbst hinzu.',
   'requests.file.headerProblem': 'Headername und Doppelpunkt erwartet',
 
   'requests.file.sending': 'wird gesendet…',

@@ -462,3 +462,74 @@ describe('bringing imported requests into the project', () => {
     )
   })
 })
+
+describe('curl lines as people and browsers write them', () => {
+  const one = (line: string) => importRequests(line).requests[0]!.doc
+  it('reads options written together with their values or with each other', () => {
+    expect(
+      one(`curl -XPUT -d'{"qty":2}' -HAccept:text/plain https://example.test/a`)
+    ).toMatchObject({
+      method: 'PUT',
+      url: 'https://example.test/a',
+      headers: [{ key: 'Accept', value: 'text/plain' }],
+      body: { text: '{"qty":2}' },
+    })
+    expect(one('curl -sSX DELETE https://example.test/a')).toMatchObject({
+      method: 'DELETE',
+      url: 'https://example.test/a',
+    })
+    expect(one('curl -sI https://example.test/a').method).toBe('HEAD')
+    expect(one('curl --head https://example.test/a').method).toBe('HEAD')
+    const signedIn = importRequests('curl -usample-user:sample-pass https://example.test/a')
+    expect(signedIn.leftOut).toEqual(['the user and password of -u'])
+    expect(JSON.stringify(signedIn)).not.toContain('sample-pass')
+  })
+  it('never takes the value of an option for the address', () => {
+    for (const option of [
+      '-F file=sample',
+      '--cert sample.pem',
+      '--resolve a:1:b',
+      '-T sample.txt',
+    ])
+      expect(one(`curl ${option} https://example.test/a`).url).toBe('https://example.test/a')
+  })
+  it('sends --json as JSON', () => {
+    expect(one(`curl --json '{"qty":2}' https://example.test/a`)).toMatchObject({
+      method: 'POST',
+      url: 'https://example.test/a',
+      headers: [
+        { key: 'Content-Type', value: 'application/json' },
+        { key: 'Accept', value: 'application/json' },
+      ],
+      body: { format: 'json', text: '{"qty":2}' },
+    })
+  })
+  it('says which bodies a command keeps elsewhere, instead of sending their names', () => {
+    const file = importRequests('curl https://example.test/a -d @sample.json')
+    expect(file.requests[0]!.doc.method).toBe('POST')
+    expect(file.requests[0]!.doc.body).toBeUndefined()
+    expect(file.warnings?.join()).toContain('sample.json')
+    const form = importRequests('curl https://example.test/a -F photo=@sample.png')
+    expect(form.requests[0]!.doc.method).toBe('POST')
+    expect(form.warnings).toHaveLength(1)
+    // Written to be sent as it is.
+    expect(one(`curl https://example.test/a --data-raw '@sample'`).body?.text).toBe('@sample')
+  })
+  it('reads the quoting a browser copies special characters with', () => {
+    const line = String.raw`curl 'https://example.test/a' --data-raw $'{"note":"it\'s \u0021 a\\nb"}'`
+    expect(one(line).body?.text).toBe(String.raw`{"note":"it's ! a\nb"}`)
+  })
+  it('joins lines continued with Windows line ends', () => {
+    expect(one("curl 'https://example.test/a' \\\r\n  -H 'Accept: text/plain'\r\n")).toMatchObject({
+      url: 'https://example.test/a',
+      headers: [{ key: 'Accept', value: 'text/plain' }],
+    })
+  })
+  it('says a method no request can have, instead of sending another one', () => {
+    const r = importRequests('curl -X PURGE https://example.test/a')
+    expect(r.requests).toEqual([])
+    expect(r.skipped).toEqual([
+      'PURGE https://example.test/a: PURGE is not a method a request can have',
+    ])
+  })
+})

@@ -24,6 +24,10 @@ export const lv = {
   'requests.valuesNotKept':
     'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
   'requests.file.environmentProblem': '{file} nav derīgs vides fails',
+  'requests.import.bodyFile':
+    'Pamatteksts tiek lasīts no faila {file} un nav importēts: ielīmējiet to pieprasījumā.',
+  'requests.import.multipart':
+    'Multipart veidlapa nav importēta: pievienojiet pieprasījuma pamattekstu pats.',
   'requests.file.headerProblem': 'Jānorāda galvenes nosaukums un kols',
 
   'requests.file.sending': 'sūta…',
