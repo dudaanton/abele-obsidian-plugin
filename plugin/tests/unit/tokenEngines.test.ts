@@ -1423,6 +1423,52 @@ it('keeps asking through the same port after a connection is stopped and started
   }
 })
 
+it('keeps listing a conflict copy until its file is gone', async () => {
+  const copies = ['Notes/one (Conflicted copy).md', 'Notes/two (Conflicted copy).md']
+  const f = inspectionFixture(
+    false,
+    '/',
+    copies.map((path) => ({ path, content: 'sample' }))
+  )
+  f.release()
+  try {
+    await f.ui.connect(f.encoded)
+    const id = f.registry.records()[0].id
+    await f.ui.sync(id)
+    const runtime = Reflect.get(f.host, 'live').get(id)
+    const status: EngineStatus = { ...runtime.engine.status, state: 'idle', pending: 0 }
+    const report = (conflicts: string[]) =>
+      ({
+        pull: { applied: 0, held: [], skipped: 0, cursor: 1, deferred: 0, bootstrapped: false },
+        push: {
+          committed: {
+            results: conflicts.map((path) => ({ status: 'conflict', conflict_path: path })),
+          },
+          applied: 0,
+          merged: 0,
+          conflicts: conflicts.length,
+          replayed: false,
+          kept: [],
+          rejected: [],
+        },
+        secondPull: null,
+        collisions: [],
+        deferred: 0,
+        joined: false,
+      }) as unknown as SyncReport
+    const changed = Reflect.get(f.host, 'changed').bind(f.host)
+    await changed(id, status, report([copies[0]]))
+    await changed(id, status, report([copies[1]]))
+    await changed(id, status, report([]))
+    expect(f.ui.activity.value[id].conflicts).toEqual(copies)
+    await f.app.vault.adapter.remove(copies[0])
+    await changed(id, status, report([]))
+    expect(f.ui.activity.value[id].conflicts).toEqual([copies[1]])
+  } finally {
+    await f.host.close()
+  }
+})
+
 it('publishes waiting paths and exact retry metadata through existing connection activity', async () => {
   const fixture = inspectionFixture()
   fixture.release()

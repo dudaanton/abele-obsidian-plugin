@@ -1870,9 +1870,16 @@ export class TokenEngines {
       )
       const replaced = new Set(refused.map((one) => one.path))
       activity.refused = [...activity.refused.filter((one) => !replaced.has(one.path)), ...refused]
-      activity.conflicts = results.flatMap((one) =>
+      const copies = results.flatMap((one) =>
         one.status === 'conflict' ? [one.conflict_path] : []
       )
+      // A copy stays listed until its file is gone: the next run says nothing of older ones.
+      const earlier = await Promise.all(
+        (this.ui.activity.value[id]?.conflicts ?? []).map(async (path) =>
+          (await this.stillHere(path)) ? [path] : []
+        )
+      )
+      activity.conflicts = [...new Set([...earlier.flat(), ...copies])]
     }
     // Collision evidence survives status-only notifications until the next scan.
     const collisions = report?.collisions ?? runtime?.pathCollisions ?? []
@@ -1954,6 +1961,16 @@ export class TokenEngines {
       this.ui.publish(id, activity, status.state !== 'syncing')
     if (!report && !this.closed && this.ui.registry.records().some((one) => one.id === id))
       await TokenSettingsPort.forConnection(this.ui, id, this.app).noticed(status, report)
+  }
+  /** Obsidian's index answers for a note; a config file, or one just written, is looked up. */
+  private async stillHere(path: string): Promise<boolean> {
+    if (this.app.vault.getAbstractFileByPath(path)) return true
+    try {
+      return (await vaultDisk(this.app.vault).stat(path)) !== null
+    } catch (error) {
+      console.debug('[abele-sync] a conflict copy could not be checked', error)
+      return true
+    }
   }
   /** Explicit reset/unload cancellation; does not forget records or bypass departure checks. */
   private async detachedCopies(
