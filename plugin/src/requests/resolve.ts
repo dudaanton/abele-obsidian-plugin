@@ -55,6 +55,12 @@ export interface Outgoing {
   body?: string
 }
 
+/** What a body is said to be when the request does not say it itself. */
+const BODY_TYPE: Partial<Record<string, string>> = {
+  json: 'application/json',
+  form: 'application/x-www-form-urlencoded',
+}
+
 export function outgoing(doc: RequestDoc, vars: Record<string, string>): Outgoing {
   const headers: Record<string, string> = {}
   for (const h of on(doc.headers)) headers[fill(h.key, vars).trim()] = fill(h.value, vars)
@@ -62,12 +68,9 @@ export function outgoing(doc: RequestDoc, vars: Record<string, string>): Outgoin
     doc.body?.text && doc.method !== 'GET' && doc.method !== 'HEAD'
       ? fill(doc.body.text, vars)
       : undefined
-  if (
-    body !== undefined &&
-    doc.body?.format === 'json' &&
-    !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
-  )
-    headers['Content-Type'] = 'application/json'
+  const type = body === undefined ? undefined : BODY_TYPE[doc.body!.format]
+  if (type && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type'))
+    headers['Content-Type'] = type
   return {
     method: doc.method,
     url: addressOf(doc, vars),

@@ -143,3 +143,15 @@ describe('checks of an answer', () => {
     ])
   })
 })
+
+it('says a form body is a form unless the request names another type', () => {
+  const request = doc({ headers: [], body: { format: 'form', text: 'qty=2' } })
+  expect(outgoing(request, {}).headers).toEqual({
+    'Content-Type': 'application/x-www-form-urlencoded',
+  })
+  request.headers = [{ key: 'content-type', value: 'text/plain' }]
+  expect(outgoing(request, {}).headers).toEqual({ 'content-type': 'text/plain' })
+  expect(outgoing(doc({ headers: [], body: { format: 'text', text: 'x' } }), {}).headers).toEqual(
+    {}
+  )
+})
