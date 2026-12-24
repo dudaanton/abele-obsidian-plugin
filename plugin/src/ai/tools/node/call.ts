@@ -119,7 +119,7 @@ export class NodeToolCall {
     readonly params: Record<string, unknown>,
     readonly session: ChatSession,
     readonly host: NodeAgentHost,
-    readonly ctx: ToolContext | undefined,
+    readonly ctx: ToolContext,
     private readonly signal: AbortSignal | undefined,
     private readonly pages: NodeReadPages
   ) {

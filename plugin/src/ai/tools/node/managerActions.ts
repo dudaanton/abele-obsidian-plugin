@@ -138,9 +138,8 @@ export async function runManagerAction(
 ): Promise<AgentToolResult> {
   const { name, params, guard, safe } = call
   const repo = client.repository
-  const approval = () => requireOwnerApproval(call)
-  call.require(approval)
-  approval()
+  call.require(() => requireOwnerApproval(call))
+  requireOwnerApproval(call)
   if (!git) throw new Error('This action requires a Git worktree')
   const operation = managerOperation(call, target)
   const expected_head = z

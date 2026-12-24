@@ -78,12 +78,8 @@ export async function mutateFile(
   call.require(permissionGuard)
   permissionGuard()
   // Preflight retries too: a local capability refusal has not submitted an RPC.
-  if (NODE_FILE_OPERATIONS.includes(name))
-    await nodePathMethod(
-      client,
-      name === 'node_mv' ? 'fileMove' : name === 'node_cp' ? 'fileCopy' : 'fileRemove',
-      safe
-    )
+  const method = name === 'node_mv' ? 'fileMove' : name === 'node_cp' ? 'fileCopy' : 'fileRemove'
+  if (NODE_FILE_OPERATIONS.includes(name)) await nodePathMethod(client, method, safe)
   const principal = connection.principal()
   const perform = async (record: NodeMutationRecord): Promise<AgentToolResult> => {
     try {
@@ -104,7 +100,7 @@ export async function mutateFile(
           ? await repo.mutationResult(record.operation_id)
           : await client.fileMutationResult(record.operation_id)
         if (receipt === undefined) {
-          await mutation!.store.settle(record, 'pending')
+          await mutation.store.settle(record, 'pending')
           return pendingMutation(record, 'pending')
         }
         const result = git
@@ -126,7 +122,7 @@ export async function mutateFile(
         if (result.state === 'saved' && result.content_id !== contentHash(record.after))
           throw new Error('Saved receipt content does not match the proposed text')
         guard()
-        await mutation!.store.settle(record, result.state, result)
+        await mutation.store.settle(record, result.state, result)
         guard()
         console.debug('[Abele node tools] Write receipt', result.operation_id, result.state)
         return answer(result, {
@@ -134,8 +130,6 @@ export async function mutateFile(
           ...(result.state === 'saved' ? { diff: { old: record.before, new: record.after } } : {}),
         })
       }
-      const method =
-        name === 'node_mv' ? 'fileMove' : name === 'node_cp' ? 'fileCopy' : 'fileRemove'
       const fn = await nodePathMethod(client, method, safe)
       guard()
       receipt = await fn(record.request.params, record.operation_id)
@@ -145,7 +139,7 @@ export async function mutateFile(
       const state = z.enum(['applied', 'conflict', 'outcome_unknown']).parse(result.state)
       if (result.operation_id !== record.operation_id)
         throw new Error('Node file-operation receipt does not match the admitted operation')
-      await mutation!.store.settle(record, state, result)
+      await mutation.store.settle(record, state, result)
       guard()
       return answer(result, {
         ...result,
@@ -190,9 +184,9 @@ export async function mutateFile(
     after: string
   ) => {
     guard()
-    return mutation!.store.reserve({
-      key: mutation!.key,
-      chat_id: mutation!.chat,
+    return mutation.store.reserve({
+      key: mutation.key,
+      chat_id: mutation.chat,
       call_id: call.callId,
       principal,
       tool: name as NodeMutationRecord['tool'],
@@ -217,7 +211,6 @@ export async function mutateFile(
     throw new Error('File content changed; repeat node_read before editing')
   if (NODE_FILE_OPERATIONS.includes(name)) {
     if (!expected) throw new Error('File operations require an exact source content identity')
-    const method = name === 'node_mv' ? 'fileMove' : name === 'node_cp' ? 'fileCopy' : 'fileRemove'
     const request = {
       ...(git ? { worktree_id: id } : { workspace_id: id }),
       ...(name === 'node_rm'
