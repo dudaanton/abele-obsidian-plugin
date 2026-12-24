@@ -315,7 +315,7 @@ describe('Forgejo repository adapter', () => {
       '/repos/sample/project/pulls/12.diff':
         'diff --git a/src/sample.ts b/src/sample.ts\n--- a/src/sample.ts\n+++ b/src/sample.ts\n@@ -1 +1 @@\n-before\n+after\n',
       '/repos/sample/project/pulls/12/reviews?limit=50&page=1': [{ id: 7 }],
-      '/repos/sample/project/pulls/12/reviews/7/comments?limit=50&page=1': [
+      '/repos/sample/project/pulls/12/reviews/7/comments': [
         { id: 8, path: 'src/sample.ts', body: 'Sample review', created_at: '2026-01-01T00:00:00Z' },
       ],
     })
@@ -325,6 +325,41 @@ describe('Forgejo repository adapter', () => {
       patch: '@@ -1 +1 @@\n-before\n+after\n',
       reviewComments: [{ body: 'Sample review', location: 'src/sample.ts' }],
     })
+  })
+  it('lists every comment once, as these addresses answer without pages', async () => {
+    const all = Array.from({ length: 60 }, (_, index) => ({
+      id: index + 1,
+      path: 'src/sample.ts',
+      body: `Sample comment ${index + 1}`,
+      created_at: '2026-01-01T00:00:00Z',
+    }))
+    const answers: Record<string, unknown> = {
+      '/issues/12/comments': all,
+      '/pulls/12/files': [{ filename: 'src/sample.ts', status: 'modified' }],
+      '/pulls/12/reviews': [{ id: 7 }],
+      '/pulls/12/reviews/7/comments': all,
+    }
+    const source = forgejoRepository(
+      new ForgejoClient(
+        base,
+        { connectionId: 'sample', generation: 'one', assertCurrent() {} },
+        async ({ url }) => ({
+          status: 200,
+          headers: {},
+          text: '',
+          json: answers[url.split('/sample/project')[1].split('?')[0]],
+          arrayBuffer: new ArrayBuffer(0),
+        }),
+        ''
+      ),
+      'sample/project'
+    )
+    const talk = await source.github!.conversation!(12, false)
+    expect(talk.comments).toHaveLength(60)
+    expect(talk.complete).toBe(true)
+    const changed = await source.github!.pullFiles!(12)
+    expect(changed.files[0].reviewComments).toHaveLength(60)
+    expect(changed.reviewCommentsProblem).toBeUndefined()
   })
   it('loads a PR body without inventing aggregate counts', async () => {
     const { source } = fixture({
@@ -336,7 +371,7 @@ describe('Forgejo repository adapter', () => {
         user: null,
         labels: [],
       },
-      '/repos/sample/project/issues/12/comments?limit=50&page=1': [],
+      '/repos/sample/project/issues/12/comments': [],
     })
     expect(
       await source.github!.loadTarget(

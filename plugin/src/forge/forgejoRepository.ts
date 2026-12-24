@@ -186,11 +186,11 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
       const reviews = await client.pages<{ id: number }>(`${api}/pulls/${number}/reviews`)
       if (!reviews.complete) reviewCommentsProblem = 'Not all reviews could be listed.'
       for (const review of reviews.value) {
-        const rows = await client.pages<
-          RawComment & { path: string; old_line_num?: number; new_line_num?: number }
+        // Not paged by the service: every page asked for would be the same whole list.
+        const rows = await client.get<
+          (RawComment & { path: string; old_line_num?: number; new_line_num?: number })[]
         >(`${api}/pulls/${number}/reviews/${review.id}/comments`)
-        if (!rows.complete) reviewCommentsProblem = 'Not all inline comments could be listed.'
-        for (const row of rows.value) {
+        for (const row of rows) {
           const line = row.new_line_num || row.old_line_num
           const list = comments.get(row.path) ?? []
           list.push({
@@ -408,9 +408,10 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
     const problems: string[] = []
     const problemMessages: UiMessage[] = []
     try {
-      const page = await client.pages<RawComment>(`${api}/issues/${number}/comments`)
+      // Not paged by the service: every page asked for would be the same whole list.
+      const rows = await client.get<RawComment[]>(`${api}/issues/${number}/comments`)
       comments.push(
-        ...page.value.map((row) => ({
+        ...rows.map((row) => ({
           id: String(row.id),
           body: row.body ?? '',
           author: row.user?.login ?? 'ghost',
@@ -419,7 +420,6 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
           url: commentUrl(row.html_url, number, pull),
         }))
       )
-      complete = page.complete
     } catch {
       client.session.assertCurrent()
       complete = false

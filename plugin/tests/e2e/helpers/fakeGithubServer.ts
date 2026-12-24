@@ -884,18 +884,11 @@ async function forgejo(req: IncomingMessage, res: ServerResponse, url: URL, orig
     const { additions: _a, deletions: _d, changed_files: _f, commits: _c, ...native } = f.pull
     return send(res, 200, { ...native, merged: false })
   }
+  // Neither service pages the comments of an issue or a review: `page` and `limit` are ignored.
   if (path === `/issues/${ISSUE}/comments`)
-    return send(
-      res,
-      200,
-      paged([...f.issueComments, ...(nativeComments[`${account}:${ISSUE}`] ?? [])])
-    )
+    return send(res, 200, [...f.issueComments, ...(nativeComments[`${account}:${ISSUE}`] ?? [])])
   if (path === `/issues/${PULL}/comments`)
-    return send(
-      res,
-      200,
-      paged([...f.pullComments, ...(nativeComments[`${account}:${PULL}`] ?? [])])
-    )
+    return send(res, 200, [...f.pullComments, ...(nativeComments[`${account}:${PULL}`] ?? [])])
   if (path === `/pulls/${PULL}/reviews`)
     return send(
       res,
@@ -906,7 +899,7 @@ async function forgejo(req: IncomingMessage, res: ServerResponse, url: URL, orig
     return send(
       res,
       200,
-      paged(f.reviewComments.map((c) => ({ ...c, old_line_num: 0, new_line_num: c.line })))
+      f.reviewComments.map((c) => ({ ...c, old_line_num: 0, new_line_num: c.line }))
     )
   if (path === `/pulls/${PULL}/commits`) return send(res, 200, paged(f.commits))
   if (path === '/commits') return send(res, 200, paged(f.commits))
