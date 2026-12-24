@@ -196,7 +196,8 @@ it('keeps typed text through one outside change after another, and still offers 
   expect(shown()).toContain('three')
   expect(saveShown()).toBe(true)
 
-  await view.save()
+  document.querySelector<HTMLElement>('.action-save')!.click()
+  await flushPromises()
   expect(text).toContain('typed')
   expect(trust.note).toHaveBeenCalledWith('Scripts/sample.js', text)
   expect(saveShown()).toBe(false)
@@ -280,4 +281,86 @@ it('vouches for text typed here and written on close', async () => {
   await view.onUnloadFile(file)
   expect(text).toBe('one\ntyped')
   expect(trust.note).toHaveBeenCalledWith('Scripts/sample.js', 'one\ntyped')
+})
+
+// The host saves every unsaved tab with a bare `save()` when the app quits or goes to the
+// background: nobody pressed Save.
+it('writes merged text when the app goes to the background without vouching for it', async () => {
+  await open('one\n')
+  type('typed')
+  await arrives('one\ntwo\n')
+  await view.save()
+  expect(text).toBe('one\ntwo\ntyped')
+  expect(saveShown()).toBe(false)
+  expect(trust.note).not.toHaveBeenCalled()
+})
+
+it('vouches for text typed here and written when the app goes to the background', async () => {
+  await open('one\n')
+  type('typed')
+  await view.save()
+  expect(trust.note).toHaveBeenCalledWith('Scripts/sample.js', 'one\ntyped')
+})
+
+it('does not vouch for merged text at a later background save, until Save is pressed', async () => {
+  await open('one\n')
+  type('typed')
+  await arrives('one\ntwo\n')
+  await view.save()
+  type(' more')
+  await view.save()
+  expect(text).toBe('one\ntwo\ntyped more')
+  expect(trust.note).not.toHaveBeenCalled()
+
+  type(' still')
+  document.querySelector<HTMLElement>('.action-save')!.click()
+  await flushPromises()
+  expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', text)
+
+  type(' own')
+  await view.save()
+  expect(trust.note).toHaveBeenLastCalledWith('Scripts/sample.js', text)
+  expect(trust.note).toHaveBeenCalledTimes(2)
+})
+
+it('does not vouch for merged text after another change replaced it in a saved tab', async () => {
+  await open('one\n')
+  type('typed')
+  await arrives('one\ntwo\n')
+  await view.save()
+  await arrives('one\ntwo\ntyped\nthree\n')
+  type('own')
+  await view.save()
+  expect(text).toBe('one\ntwo\ntyped\nthree\nown')
+  expect(trust.note).not.toHaveBeenCalled()
+})
+
+it('does not take Save for an answer about a change that arrived after it was pressed', async () => {
+  await open('one\n')
+  type('typed')
+  const recorded = deferred<void>()
+  trust.note.mockImplementationOnce(() => recorded.promise)
+  document.querySelector<HTMLElement>('.action-save')!.click()
+  await arrives('one\ntwo\n')
+  recorded.resolve()
+  await flushPromises()
+  expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', 'one\ntyped')
+  type(' more')
+  await view.save()
+  expect(text).toBe('one\ntwo\ntyped more')
+  expect(trust.note).toHaveBeenCalledOnce()
+})
+
+it('vouches for merged text saved with the keyboard', async () => {
+  await open('one\n')
+  type('typed')
+  await arrives('one\ntwo\n')
+  const press = (key: { ctrlKey?: boolean; metaKey?: boolean }) =>
+    editor().contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true, ...key })
+    )
+  if (press({ ctrlKey: true })) press({ metaKey: true })
+  await flushPromises()
+  expect(text).toBe('one\ntwo\ntyped')
+  expect(trust.note).toHaveBeenCalledWith('Scripts/sample.js', text)
 })

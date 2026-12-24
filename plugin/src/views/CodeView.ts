@@ -50,7 +50,10 @@ export class CodeView extends TextFileView {
    */
   private dirty = false
   private suppressDirty = false
-  /** The unsaved text has a change from outside merged into it, not saved here since. */
+  /**
+   * The text has a change from outside merged into it that nobody has pressed Save on since.
+   * Writing the file does not clear it: the host does that on its own.
+   */
   private mergedOutside = false
   /** The file's text as this tab last took it from the disk or wrote it. */
   private takenText: string | null = null
@@ -85,7 +88,7 @@ export class CodeView extends TextFileView {
 
     // Save and Find where a tab keeps what can be done with it, its header, as glyphs.
     this.saveAction = this.addAction('save', t('streamC.9d6e26c9ca138daa'), () => {
-      void this.save()
+      void this.savePressed()
     })
     this.saveAction.toggle(false)
     this.addAction('search', t('streamC.0df49879fe2f3c6a'), () => this.toggleSearch())
@@ -95,14 +98,28 @@ export class CodeView extends TextFileView {
    * Saves, and when the text was edited in this tab and the file is a script, records it as
    * written on this device — so a script edited here stays confirmed; see `ScriptTrust.ts`.
    * Only an edit counts: a save of text this tab merely reloaded from a synced change would
-   * otherwise confirm what arrived without anybody having written it. For the same reason the
-   * save on the way out records nothing once an outside change was merged into the edit.
+   * otherwise confirm what arrived without anybody having written it. For the same reason text
+   * with an outside change merged into it is recorded only when a person pressed Save here: the
+   * host calls this by itself, with nothing to tell it by, when the tab closes, the app quits or
+   * a phone puts it in the background.
    */
   async save(clear?: boolean): Promise<void> {
+    await this.write(clear, false)
+  }
+
+  /** Save pressed in this tab, on the button or the keyboard. */
+  private savePressed(): Promise<void> {
+    return this.write(undefined, true)
+  }
+
+  private async write(clear: boolean | undefined, pressed: boolean): Promise<void> {
     const edited = this.dirty
     const path = this.file?.path
-    if (edited && path && !(clear && this.mergedOutside))
-      await noteLocalScriptWrite(path, this.getViewData())
+    let recorded: string | null = null
+    if (edited && path && (pressed || !this.mergedOutside)) {
+      recorded = this.getViewData()
+      await noteLocalScriptWrite(path, recorded)
+    }
     const saving = super.save(clear)
     // Not before: a change arriving while the edit was being recorded has to be merged into it.
     this.setDirty(false)
@@ -113,7 +130,8 @@ export class CodeView extends TextFileView {
       throw error
     }
     this.takenText = this.diskText()
-    if (!this.dirty) this.mergedOutside = false
+    // Not when a change was merged in after Save was pressed: that text was not the one recorded.
+    if (recorded !== null && this.takenText === recorded) this.mergedOutside = false
   }
 
   /** The file's text as the host last read or wrote it; not in its published types. */
@@ -158,8 +176,10 @@ export class CodeView extends TextFileView {
       })
     }
     // Merged with what was typed here, it is still to be written.
-    this.mergedOutside = !clear && data !== disk
-    this.setDirty(this.mergedOutside)
+    const merged = !clear && data !== disk
+    // A later change that replaces the saved text may still hold the one merged before it.
+    this.mergedOutside = merged || (!clear && this.mergedOutside)
+    this.setDirty(merged)
     this.suppressDirty = false
   }
 
@@ -370,7 +390,7 @@ export class CodeView extends TextFileView {
             {
               key: 'Mod-s',
               run: () => {
-                void this.save()
+                void this.savePressed()
                 return true
               },
             },
