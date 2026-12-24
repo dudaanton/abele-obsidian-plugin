@@ -216,6 +216,8 @@ export class NodeChatPresenter implements ChatPresentationSession {
   private deliveryError = ''
   private dirty = false
   private readonly unusableArtifacts = new Set<string>()
+  /** Outputs of the open transcript: the device cache is shared and may drop any of them. */
+  private outputs: Record<string, Record<string, unknown>> = {}
   private readonly interruptingRuns = new Set<string>()
   /** Local Stop evidence belongs to one turn; long-lived processes reuse their run id. */
   private readonly ownerStoppedTurnStarts = new Set<number>()
@@ -453,6 +455,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
         )
         this.restoredPrefixComplete.value = visible.some((event) => event.type === 'chat.restored')
         const hydrated = await this.hydrateTranscript(active, artifactData)
+        this.outputs = artifactData
         if (this.destroyed) return
         this.firstKept.value = visible[0]?.seq ?? firstKept
         const projection = reduceTranscript(hydrated, this.ownerStoppedTurnStarts)
@@ -627,6 +630,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
         data.mapped !== true &&
         NORMALIZED_ARTIFACT_EVENTS.has(event.type)
       ) {
+        if (!artifactData[id] && this.outputs[id]) artifactData[id] = this.outputs[id]
         if (!artifactData[id]) {
           const cached = await readStore(client.store, (state) => state.artifactData?.[id])
           if (cached) artifactData[id] = { ...cached }
@@ -1610,5 +1614,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
     this.stopDraftWatch()
     this.visibleEvents.clear()
     this.inheritedPrefixes.clear()
+    this.outputs = {}
   }
 }

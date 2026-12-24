@@ -181,6 +181,23 @@ it('keeps a bounded number of tool outputs, never dropping one the chat shows', 
   }
 })
 
+it('does not read an output again when another chat pushed it out of the device cache', async () => {
+  const f = await normalizedArtifact()
+  try {
+    await f.presenter.refresh()
+    expect(f.request).toHaveBeenCalledOnce()
+    await f.store.transaction((raw) => {
+      ;(raw as NodeClientState).artifactData = { 'sample-other': { index: 1 } }
+    })
+    await f.presenter.refresh()
+    await f.presenter.refresh()
+    expect(f.request).toHaveBeenCalledOnce()
+    expect(f.presenter.messages.value.map((m) => m.content)).toEqual(['Recovered answer'])
+  } finally {
+    f.presenter.destroy()
+  }
+})
+
 async function normalizedArtifact() {
   const store = new MemoryClientStore()
   const client = new NodeClient(
