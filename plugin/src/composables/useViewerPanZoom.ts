@@ -9,6 +9,7 @@ export function useViewerPanZoom(
     close: () => void
     maxFitScale?: number
     wheelZoom?: boolean
+    shouldFocus?: () => boolean
     swipe?: (direction: 'prev' | 'next') => void
   }
 ) {
@@ -148,7 +149,7 @@ export function useViewerPanZoom(
   let resize: ResizeObserver | null = null
   onMounted(() => {
     fit()
-    frame.value?.focus()
+    if (options.shouldFocus?.() !== false) frame.value?.focus()
     const win = frame.value?.ownerDocument.defaultView as
       | (Window & { ResizeObserver?: typeof ResizeObserver })
       | null

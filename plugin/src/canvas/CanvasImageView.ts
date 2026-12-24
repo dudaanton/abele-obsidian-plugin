@@ -36,25 +36,37 @@ export class CanvasImageView extends ItemView {
   }
   async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
     const changed = JSON.stringify(state) !== JSON.stringify(this.state)
-    this.state = { ...state }
-    await super.setState(state, result)
-    ;(this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(this.getDisplayText())
-    if (changed) result.history = true
     this.abort?.abort()
     const abort = (this.abort = new AbortController())
+    this.state = { ...state }
+    await super.setState(state, result)
+    if (abort.signal.aborted) return
+    ;(this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(this.getDisplayText())
+    if (changed) result.history = true
+    this.mounted?.unmount()
+    this.mounted = null
     const file = this.app.vault.getAbstractFileByPath(this.sourcePath())
-    if (!(file instanceof TFile)) return
+    if (!(file instanceof TFile)) {
+      this.contentEl.setText(t('kit.imageMissing'))
+      return
+    }
+    // History waits for setState. A slow vault or linked asset must not hold the leaf busy.
+    this.contentEl.setText(t('kit.loadingImage'))
+    void this.renderPicture(file, this.state, abort)
+  }
+  private async renderPicture(file: TFile, state: Record<string, unknown>, abort: AbortController) {
     try {
+      const source = await vaultDisk(this.app.vault).read(file.path)
+      if (abort.signal.aborted) return
       const picture = await canvasPicture(
         this.app,
-        parseCanvas(await vaultDisk(this.app.vault).read(file.path)),
+        parseCanvas(source),
         file.path,
         { ...state, maxSide: 3200 },
         () => true,
         abort.signal
       )
       if (abort.signal.aborted) return
-      this.mounted?.unmount()
       this.contentEl.empty()
       this.mounted = mountKit(this.contentEl, GalleryViewer, {
         images: [
@@ -70,6 +82,7 @@ export class CanvasImageView extends ItemView {
         galleryFilePath: file.path,
         embedded: true,
         snapshot: true,
+        isActive: () => this.app.workspace.getActiveViewOfType(CanvasImageView) === this,
         onClose: () => {
           // The gallery's Escape and swipe-to-close follow the leaf's native Back path.
           void (this.leaf as unknown as { history: { back(): Promise<void> } }).history.back()

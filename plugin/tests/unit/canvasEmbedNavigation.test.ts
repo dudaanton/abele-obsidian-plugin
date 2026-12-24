@@ -3,6 +3,7 @@ import { CanvasEmbed } from '@/canvas/embed'
 import { useVault } from '../helpers/testEnv'
 import * as opening from '@/canvas/opening'
 import { CanvasImageView } from '@/canvas/CanvasImageView'
+import { canvasPicture } from '@/canvas/pictureAdapter'
 import { mountKit } from '@/components/obsidian/mount'
 
 vi.mock('@/components/GalleryViewer.vue', () => ({ default: {} }))
@@ -117,6 +118,60 @@ it('opens a canvas in the current leaf rather than an unrelated tab', async () =
   expect(leaf.setViewState).toHaveBeenCalledWith(expect.objectContaining({ type: 'abele-canvas' }))
 })
 
+it('finishes history restore while a picture stalls and still mounts a slow picture', async () => {
+  const { app, leaf, widget } = await setup()
+  widget.unload()
+  const view = new CanvasImageView(leaf as never)
+  Object.assign(view, { app, contentEl: document.createElement('div') })
+  const render = vi.mocked(canvasPicture).getMockImplementation()!
+  let finish!: () => void
+  vi.mocked(canvasPicture).mockImplementationOnce(async (...args) => {
+    await new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    return render(...args)
+  })
+  vi.mocked(mountKit).mockClear()
+  const result = { history: false }
+  const restored = vi.fn()
+  void view.setState({ file: 'sample.canvas' }, result).then(restored)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(restored).toHaveBeenCalledOnce()
+  expect(result.history).toBe(true)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(view.contentEl.textContent).toContain('Loading image')
+  finish()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mountKit).toHaveBeenCalledOnce()
+  await view.onClose()
+})
+
+it('ignores a picture that finishes after the view closes', async () => {
+  const { app, leaf, widget } = await setup()
+  widget.unload()
+  const view = new CanvasImageView(leaf as never)
+  Object.assign(view, { app, contentEl: document.createElement('div') })
+  const render = vi.mocked(canvasPicture).getMockImplementation()!
+  let finish!: () => void
+  vi.mocked(canvasPicture).mockImplementationOnce(async (...args) => {
+    await new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    return render(...args)
+  })
+  vi.mocked(mountKit).mockClear()
+  const result = { history: false }
+  const restored = vi.fn()
+  void view.setState({ file: 'sample.canvas' }, result).then(restored)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(restored).toHaveBeenCalledOnce()
+  expect(result.history).toBe(true)
+  await view.onClose()
+  finish()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mountKit).not.toHaveBeenCalled()
+})
+
 it('records image navigation and restores its source and crop, with Edit opening the same leaf', async () => {
   const { app, leaf, widget } = await setup()
   widget.unload()
@@ -130,6 +185,7 @@ it('records image navigation and restores its source and crop, with Edit opening
   await view.setState(state, result)
   expect(result.history).toBe(true)
   expect(view.getState()).toEqual(state)
+  await vi.waitFor(() => expect(mountKit).toHaveBeenCalled())
   expect(mountKit).toHaveBeenCalledWith(
     expect.anything(),
     expect.anything(),

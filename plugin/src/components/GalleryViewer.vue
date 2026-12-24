@@ -150,6 +150,7 @@ const props = defineProps<{
   /** A generated snapshot in a workspace leaf, with the same image gestures. */
   embedded?: boolean
   snapshot?: boolean
+  isActive?: () => boolean
   chatId?: string
   /** An unsent image: the drawing returned to the chat replaces this attachment. */
   replaceAttachment?: string
@@ -259,6 +260,7 @@ const {
   {
     close,
     maxFitScale: 1,
+    shouldFocus: props.isActive,
     wheelZoom: true,
     swipe: (direction) => (direction === 'next' ? next() : prev()),
   }
@@ -568,6 +570,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (props.isActive?.() === false) return
   switch (e.key) {
     case 'Escape':
       e.stopPropagation()
@@ -587,8 +590,10 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  // Blur active element to prevent keyboard popup on mobile
-  ;(viewDocument(frame.value).activeElement as HTMLElement)?.blur()
+  if (props.isActive?.() !== false) {
+    // Blur active element to prevent keyboard popup on mobile
+    ;(viewDocument(frame.value).activeElement as HTMLElement)?.blur()
+  }
 })
 
 useViewWindow(frame, (_, { document: doc }) => {

@@ -20,15 +20,33 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
-async function open() {
+async function open(isActive?: () => boolean) {
   ;(GlobalStore.getInstance() as any)._app = buildFakeVault([])
   wrapper = mount(GalleryViewer, {
-    props: { images, startIndex: 0, galleryFilePath: '' },
+    attachTo: isActive ? document.body : undefined,
+    props: { images, startIndex: 0, galleryFilePath: '', isActive },
     global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
   })
   await flushPromises()
   return wrapper
 }
+
+it('preserves editor focus and ignores keys while the gallery leaf is inactive', async () => {
+  const input = document.body.appendChild(document.createElement('input'))
+  input.focus()
+  let active = false
+  try {
+    const viewer = await open(() => active)
+    expect(document.activeElement).toBe(input)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(viewer.emitted('close')).toBeUndefined()
+    active = true
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(viewer.emitted('close')).toHaveLength(1)
+  } finally {
+    input.remove()
+  }
+})
 
 it('moves gallery keyboard navigation to the new document', async () => {
   const frame = document.createElement('iframe')
