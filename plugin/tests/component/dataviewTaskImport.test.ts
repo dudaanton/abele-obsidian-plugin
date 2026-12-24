@@ -107,3 +107,53 @@ it('makes nothing of a task that is no longer in the note', async () => {
   expect(taskNotes()).toEqual([])
   expect(state.processedTasksFailed).toBe(2)
 })
+
+/** A task of several lines, searched for as `note` has it: its own lines, without the marker. */
+const searchFor = async (note: string, lines: string) => {
+  const offset = note.indexOf(lines)
+  const task = {
+    task: true,
+    path: SOURCE,
+    text: lines.replace('- [ ] ', ''),
+    position: { start: { offset }, end: { offset: offset + lines.length } },
+  }
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, note)
+  app.plugins.plugins.dataview.api.query = async () => ({ value: { values: [task] } })
+  await state.search()
+}
+const LONG = '- [ ] Water the plants\n  every day\n  before noon'
+
+it('replaces every line of a task that has several', async () => {
+  await searchFor(`Before\n${LONG}\nBetween these beds\n`, LONG)
+  await state.createTasksNotes()
+  expect(await text()).toMatch(/^Before\n- \[ \] \[\[Tasks\/[^\n]+\]\]\nBetween these beds\n$/)
+  expect(state.processedTasksFailed).toBe(0)
+})
+
+it('replaces a task whose block id Dataview leaves out of its words', async () => {
+  await searchFor('- [ ] Water the plants ^sample-id\nAfter\n', '- [ ] Water the plants ^sample-id')
+  state.dvTasks[0].text = 'Water the plants'
+  await state.createTasksNotes()
+  expect(await text()).toBe('- [ ] [[Tasks/Water the plants|Water the plants]]\nAfter\n')
+})
+
+it.each([
+  ['removed', '- [ ] Water the plants\n  before noon'],
+  ['rewritten', '- [ ] Water the plants\n  each week\n  before noon'],
+])('leaves the note alone when a later line of the task was %s', async (_, lines) => {
+  await searchFor(`Before\n${LONG}\nBetween these beds\n`, LONG)
+  const now = `Before\n${lines}\nBetween these beds\n`
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, now)
+  await state.createTasksNotes()
+  expect(await text()).toBe(now)
+  expect(taskNotes()).toEqual([])
+  expect(state.processedTasksFailed).toBe(1)
+})
+
+it('keeps the line break before a task that moved by one character', async () => {
+  const line = '- [ ] Water the plants '
+  await searchFor(`Before\n${line}\nAfter\n`, line)
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, `Before!\n${line}\nAfter\n`)
+  await state.createTasksNotes()
+  expect(await text()).toBe('Before!\n- [ ] [[Tasks/Water the plants|Water the plants]]\nAfter\n')
+})

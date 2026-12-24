@@ -214,31 +214,32 @@ const search = async () => {
 //   return content.slice(0, start) + content.slice(end)
 // }
 
-const LIST_MARK = /^[\s>]*(?:[-*+]|\d+[.)])\s+\[.\]\s*/
+const LIST_MARK = /^[ \t>]*(?:[-*+]|\d+[.)])\s+\[.\]\s*/
 const oneLine = (text: string) => text.replace(/[\s>]+/g, ' ').trim()
 
 /**
  * Where the task stands in the note as it is now: where Dataview saw it or, when the note was
  * written to since, the one other place that has it. Null when that cannot be told for certain.
+ * All its lines have to be there: what is replaced is never anything but the task.
  */
 const findTask = (content: string, task: DVTask): { start: number; end: number } | null => {
   const { start, end } = task.position
-  const words = task.text.trim().split('\n')
-  const startsAt = (at: number) => {
-    const mark = LIST_MARK.exec(content.slice(at))?.[0]
-    return mark !== undefined && content.startsWith(words[0].trimEnd(), at + mark.length)
-  }
-  if (startsAt(start.offset)) return { start: start.offset, end: end.offset }
-
   const length = end.offset - start.offset
+  const words = oneLine(task.text)
+  const standsAt = (at: number) => {
+    const text = content.slice(at, at + length)
+    const mark = LIST_MARK.exec(text)?.[0]
+    if (mark === undefined) return false
+    const line = oneLine(text.slice(mark.length))
+    // A block id at the end may be missing from the words Dataview gives.
+    return line === words || line.replace(/ \^[\w-]+$/, '') === words
+  }
+  if (standsAt(start.offset)) return { start: start.offset, end: end.offset }
+
   const places: number[] = []
   for (const line of content.matchAll(/^([\s>]*?)(?=(?:[-*+]|\d+[.)])\s+\[.\])/gm)) {
     const at = line.index + line[0].length
-    if (
-      startsAt(at) &&
-      oneLine(content.slice(at, at + length)).endsWith(oneLine(words[words.length - 1]))
-    )
-      places.push(at)
+    if (standsAt(at)) places.push(at)
   }
   return places.length === 1 ? { start: places[0], end: places[0] + length } : null
 }
