@@ -5,6 +5,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { evalJson, evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { buildJustifiedEpub, JUSTIFIED_BOOK_ID } from '../fixtures/books/justifiedBook'
+import { WAIT_PRELUDE } from './helpers/wait'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -38,6 +40,7 @@ describe.skipIf(!available)('nested inline chapter wrappers', () => {
     evalRaw(`(async()=>{
       window.__abeleTest.reader.eink.set({on:false})
       const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader={...cfg.reader,flow:'paginated',font:'serif',fontSize:110,lineHeight:1.5,columns:2,maxWidth:720,bookStyles:true};await cfg.saveSettings()
+      const old=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(old)await app.vault.delete(old,true)
       await app.vault.createFolder(${JSON.stringify(DIR)})
       const b=Uint8Array.from(atob(${JSON.stringify(Buffer.from(zipSync(entries)).toString('base64'))}),c=>c.charCodeAt(0));await app.vault.createBinary(${JSON.stringify(BOOK)},b.buffer);return 'ok'
     })()`)
@@ -54,17 +57,29 @@ describe.skipIf(!available)('nested inline chapter wrappers', () => {
     const result = JSON.parse(
       await evalLong(
         `(async()=>{
-      const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async f=>{for(let i=0;i<200;i++){const v=f();if(v)return v;await wait(50)}throw Error('reader did not settle')}
+      ${WAIT_PRELUDE}
+      ${READER_REST}
       let l;try{l=(${createFixtureTab})(app.workspace)}catch{l=app.workspace.getLeaf(false)}
       await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
-      const v=await until(()=>l.view.model?.status==='ready'&&l.view.reading&&l.view);v.model.panel=false;await v.engine.goTo(0);await wait(800)
+      const v=await until(()=>l.view.model?.status==='ready'&&l.view.reading&&l.view)
+      if(!v)throw Error('the book did not open: '+l.view.model?.status+' '+l.view.model?.message)
+      v.model.panel=false
+      await rest(v,{until:()=>!v.contentEl.querySelector('.abele-book-reader__panel'),label:'The opened book'})
+      await v.engine.goTo(0);await rest(v,{index:0,label:'The first chapter'})
       const d=v.engine.renderer.getContents()[0].doc,display=['outer','middle','inner'].map(id=>d.defaultView.getComputedStyle(d.getElementById(id)).display)
       const checks=[]
+      const path=window.__abeleTest.AbeleConfig.getInstance().reader.placesPath||'abele-book-places.json'
+      let place=null
       for(const id of ['p1-2-0','p1-4-0']){
         const p=d.getElementById(id),r=d.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,20)
-        const target=v.engine.getCFI(0,r);await v.engine.goTo(target);await wait(2200)
-        const path=window.__abeleTest.AbeleConfig.getInstance().reader.placesPath||'abele-book-places.json'
-        const place=JSON.parse(await app.vault.adapter.read(path))[${JSON.stringify(`id:${ID}`)}]
+        const target=v.engine.getCFI(0,r);await v.engine.goTo(target);await rest(v,{index:0,label:'The page of '+id})
+        // Written a while after the page came to rest: the file may still hold an earlier page's place.
+        const previous=place?.cfi
+        const written=await until(async()=>{
+          place=JSON.parse(await app.vault.adapter.read(path))[${JSON.stringify(`id:${ID}`)}]
+          return place.cfi!==previous&&v.engine.resolveNavigation(place.cfi).anchor(d).intersectsNode(p.firstChild)
+        })
+        if(!written)throw Error('the place of '+id+' was not written; the file holds '+JSON.stringify(place))
         const live=v.engine.resolveNavigation(v.engine.lastLocation.cfi).anchor(d)
         const saved=v.engine.resolveNavigation(place.cfi).anchor(d)
         checks.push({id,target,place,liveText:String(live),savedText:String(saved),includesTarget:saved.intersectsNode(p.firstChild)})

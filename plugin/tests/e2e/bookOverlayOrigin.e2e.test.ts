@@ -62,6 +62,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         'params={"width":960,"height":1280,"deviceScaleFactor":1,"mobile":false}',
       ])
     evalRaw(`(async () => {
+      const old=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(old)await app.vault.delete(old,true)
       await app.vault.createFolder(${JSON.stringify(DIR)})
       await app.vault.createFolder(${JSON.stringify(`${DIR}/Fonts`)})
       const put=async(path,data)=>{const b=Uint8Array.from(atob(data),c=>c.charCodeAt(0));await app.vault.createBinary(path,b.buffer)}

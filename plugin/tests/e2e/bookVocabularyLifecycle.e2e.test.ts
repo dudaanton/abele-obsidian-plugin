@@ -32,6 +32,8 @@ it('keeps simultaneous reader vocabularies scoped and tears down the final subsc
     }
     try {
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
+      const old = app.vault.getAbstractFileByPath(dir)
+      if (old) await app.vault.delete(old, true)
       await app.vault.createFolder(dir)
       for (const [name, data] of [['en', ${JSON.stringify(Buffer.from(english).toString('base64'))}], ['lv', ${JSON.stringify(Buffer.from(otherLanguage).toString('base64'))}]]) {
         await app.vault.createBinary(dir + '/' + name + '.epub', Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer)
