@@ -33,6 +33,7 @@ import type { ChatAttentionState } from './ChatAttentionState'
 import type { ChatTurn } from './ChatTurn'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
+import type { ChatSending } from './ChatSending'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -135,6 +136,7 @@ export interface PersistenceHost {
   readonly error: Ref<string | null>
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
   readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
+  readonly sending: Pick<ChatSending, 'partQueue' | 'noteWritten'>
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
     ChatReplyEdits,
@@ -717,6 +719,7 @@ export class ChatPersistence {
           revision,
           written: await storage.writtenRevision(kept.file),
         }
+        this.host.sending.noteWritten(separate.messages)
         return kept.file.path
       } catch (error) {
         if (!asked) throw error
@@ -729,6 +732,7 @@ export class ChatPersistence {
     const saved = await storage.saveChat(separate, plan, undefined, undefined, file?.parent?.path)
     if (!saved) throw new UiError(uiMessage('streamBError.dee0fd6565'))
     await log.commitCooperatively(separate, plan)
+    this.host.sending.noteWritten(separate.messages)
     console.warn(`[Abele] ${file?.path ?? title}: kept in ${saved.path}`)
     new Notice(t('chat.savedBeside', { path: saved.path }), 0)
     if (!moves) {
@@ -749,6 +753,7 @@ export class ChatPersistence {
     this.transcript.savedPrivateCount = separate.internalMessages.length
     this.separateCopy = null
     this.host.replyEdits.bindingWriteBlocked = false
+    this.host.sending.partQueue()
     this.host.currentChatFile.value = saved
     this.chatTitle.value = separate.metadata.title ?? ''
     this.host.attentionState.committedAttention = {}
@@ -1128,6 +1133,7 @@ export class ChatPersistence {
       )
       if (file) {
         await log.commitCooperatively(snapshot, plan)
+        this.host.sending.noteWritten(snapshot.messages)
         const { log: written } = this
         // Nobody waits for it: it is asked for when somebody else has changed the file.
         void ChatStorage.getInstance()

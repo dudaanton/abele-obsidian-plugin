@@ -56,11 +56,13 @@ export async function sendThroughChain(
   host: ScriptSendHost,
   content: string,
   attachments?: string[],
-  replyTo?: ChatReplyTo[]
+  replyTo?: ChatReplyTo[],
+  /** The id it waited in the queue under, by which it is known to have been sent. */
+  queuedId?: string
 ): Promise<void> {
   const first = host.interceptor.chain('message')[0]
   const bubble: ChatMessage = {
-    id: nanoid(),
+    id: queuedId ?? nanoid(),
     role: 'user',
     content,
     attachments: attachments?.length ? attachments : undefined,

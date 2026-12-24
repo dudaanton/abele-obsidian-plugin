@@ -1,0 +1,249 @@
+/**
+ * One chat open in several tabs: what waits in its queue is sent once, by the tab it was typed in
+ * while that one is open, and is neither lost nor shown twice in any of them.
+ */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import type { TFile } from 'obsidian'
+import { ChatSession } from '@/ai/ChatSession'
+import { ChatService } from '@/ai/ChatService'
+import { ChatStorage } from '@/ai/ChatStorage'
+import { ChatSummarizer } from '@/ai/ChatSummarizer'
+import { AgentLoop } from '@/ai/client/AgentLoop'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { parseChat, serializeChat } from '@/ai/ChatLog'
+import { DEFAULT_AI_SETTINGS } from '@/ai/types'
+import type { Message } from '@/ai/client'
+import { useVault } from '../helpers/testEnv'
+
+const PATH = 'Samples/Sample.abchat'
+let app: ReturnType<typeof useVault>
+let sessions: ChatSession[]
+/** What each turn was started with: the texts of the person nobody has answered. */
+let turns: string[][]
+
+const textOf = (message: Message) =>
+  typeof message.content === 'string'
+    ? message.content
+    : message.content.map((part) => ('text' in part ? part.text : '')).join('')
+
+const file = () => app.vault.getAbstractFileByPath(PATH) as TFile
+const onDisk = async () => parseChat(await app.vault.read(file()))
+const texts = (session: ChatSession) =>
+  session.allMessages.value.filter((m) => m.role === 'user').map((m) => m.content)
+const waiting = (session: ChatSession) => session.queuedMessages.value.map((q) => q.content)
+
+async function open(): Promise<ChatSession> {
+  const session = new ChatSession(ChatService.getInstance())
+  sessions.push(session)
+  await session.load(file())
+  return session
+}
+
+/** Types a message while the tab is busy, as in the middle of an answer. */
+async function typeWhileBusy(session: ChatSession, text: string) {
+  session.isStreaming.value = true
+  await session.sendMessage(text)
+  session.isStreaming.value = false
+}
+
+beforeEach(() => {
+  app = useVault([
+    {
+      path: PATH,
+      content: serializeChat({
+        metadata: { type: 'abele-chat', chatId: 'sample-chat', activeLeafId: 'a1' },
+        messages: [
+          { id: 'u1', role: 'user', content: 'first', timestamp: 1 },
+          { id: 'a1', parentId: 'u1', role: 'assistant', content: 'answer', timestamp: 2 },
+        ],
+        internalMessages: [
+          { role: 'user', content: 'first', timestamp: 1, chatMessageId: 'u1' },
+          {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'answer' }],
+            timestamp: 2,
+            chatMessageId: 'a1',
+          } as unknown as Message,
+        ],
+      }),
+    },
+  ])
+  AbeleConfig.getInstance().ai = {
+    ...DEFAULT_AI_SETTINGS,
+    providers: [
+      {
+        id: 'p1',
+        name: 'Sample',
+        baseUrl: 'http://localhost/v1',
+        apiKeyId: '',
+        models: [
+          { id: 'm1', name: 'M1', contextWindow: 9999, maxTokens: 10, supportsReasoning: false },
+        ],
+      },
+    ],
+    chatHistory: [],
+  }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const registry = AgentRegistry.getInstance()
+  registry.setDefault(registry.create({ name: 'Sample', providerId: 'p1', modelId: 'm1' }).id)
+  vi.spyOn(ChatService.getInstance(), 'saveTabs').mockImplementation(() => {})
+  vi.spyOn(ChatService.getInstance(), 'getSystemPrompt').mockResolvedValue('')
+  for (const key of ['generateTitle', 'generateSummary', 'autoCompactIfNeeded'] as const)
+    vi.spyOn(ChatSummarizer.prototype, key).mockResolvedValue(undefined)
+  turns = []
+  sessions = []
+  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+    const messages = [...opts.messages, ...((await opts.beforeIteration?.()) ?? [])]
+    const answered = messages.findLastIndex((m) => m.role === 'assistant')
+    turns.push(
+      messages
+        .slice(answered + 1)
+        .filter((m) => m.role === 'user')
+        .map(textOf)
+    )
+    messages.push({
+      role: 'assistant',
+      content: [{ type: 'text', text: `reply ${turns.length}` }],
+      stopReason: 'stop',
+      timestamp: 3,
+    } as unknown as Message)
+    return { messages }
+  })
+})
+
+afterEach(async () => {
+  for (const session of sessions) if (!session.isDestroyed) await session.flush()
+  for (const session of sessions) session.destroy()
+  ChatStorage.destroy()
+  vi.restoreAllMocks()
+})
+
+it('is sent by the tab it was typed in, not by another one that ends a turn first', async () => {
+  const typed = await open()
+  await typeWhileBusy(typed, 'waits')
+  const other = await open()
+  expect(waiting(other)).toEqual(['waits'])
+
+  await other.sendMessage('something else')
+  expect(turns.flat()).not.toContain('waits')
+  expect(waiting(typed)).toEqual(['waits'])
+
+  await typed.drainQueue()
+  await other.drainQueue()
+  expect(turns.flat().filter((text) => text === 'waits')).toHaveLength(1)
+  expect(waiting(typed)).toEqual([])
+  expect(waiting(other)).toEqual([])
+  expect((await onDisk()).messages.filter((m) => m.content === 'waits')).toHaveLength(1)
+})
+
+it('is not given to the turn another tab is in', async () => {
+  const typed = await open()
+  await typeWhileBusy(typed, 'waits')
+  const other = await open()
+  expect(await other.takeQueued()).toEqual([])
+  expect(await typed.takeQueued()).toHaveLength(1)
+})
+
+it('is sent by another tab once the one it was typed in is closed', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  await typed.saveForRelease()
+  typed.destroy()
+
+  await other.drainQueue()
+  expect(turns).toEqual([['waits']])
+  await other.flush()
+  expect((await onDisk()).metadata?.queuedMessages).toBeUndefined()
+})
+
+it('is sent by one of the tabs left, whichever is first', async () => {
+  const typed = await open()
+  const others = [await open(), await open()]
+  await typeWhileBusy(typed, 'waits')
+  await typed.saveForRelease()
+  typed.destroy()
+
+  await Promise.all(others.map((tab) => tab.drainQueue()))
+  expect(turns).toEqual([['waits']])
+})
+
+it('stays in the file when another tab saves the chat', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  await other.renameChat('Sample title')
+  const saved = app.vault.getFiles().find((one) => one.extension === 'abchat')!
+  expect(parseChat(await app.vault.read(saved)).metadata?.queuedMessages).toMatchObject([
+    { content: 'waits' },
+  ])
+})
+
+it('goes from every tab when it is taken back in one of them', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  other.removeQueuedMessage(other.queuedMessages.value[0].id)
+  expect(waiting(typed)).toEqual([])
+  await typed.drainQueue()
+  expect(turns).toEqual([])
+})
+
+it('is left alone by stopping another tab, and handed back only by its own', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  other.isStreaming.value = true
+  expect(other.takeQueuedMessages()).toEqual([])
+  other.abort()
+  other.isStreaming.value = false
+  expect(waiting(typed)).toEqual(['waits'])
+  expect(typed.takeQueuedMessages().map((q) => q.content)).toEqual(['waits'])
+  expect(waiting(other)).toEqual([])
+})
+
+it('is not shown as waiting by a file read after it was sent', async () => {
+  const typed = await open()
+  await typeWhileBusy(typed, 'waits')
+  const before = await app.vault.read(file())
+  await typed.drainQueue()
+  await typed.flush()
+  const sent = (await onDisk()).messages.find((m) => m.content === 'waits')!
+  // A write cut short after the bubble: the list of what waits is still the old one.
+  const listed = parseChat(before).metadata!.queuedMessages!
+  expect(sent.id).toBe(listed[0].id)
+  typed.destroy()
+  const saved = await onDisk()
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      metadata: { ...saved.metadata!, queuedMessages: listed },
+      messages: saved.messages,
+      internalMessages: saved.internalMessages,
+    })
+  )
+  const reopened = await open()
+  expect(waiting(reopened)).toEqual([])
+  expect(texts(reopened)).toEqual(['first', 'waits'])
+})
+
+it('is still listed as waiting by a save that does not have its bubble yet', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  let answer = () => {}
+  vi.spyOn(typed, 'runAgentLoop' as never).mockImplementation(
+    (() => new Promise<void>((resolve) => (answer = resolve))) as never
+  )
+  const draining = typed.drainQueue()
+  await flushPromises()
+  expect(texts(typed)).toContain('waits')
+  expect(waiting(typed)).toEqual([])
+  expect(other.snapshot().metadata.queuedMessages).toMatchObject([{ content: 'waits' }])
+  await typed.flush()
+  expect(other.snapshot().metadata.queuedMessages).toBeUndefined()
+  answer()
+  await draining
+})

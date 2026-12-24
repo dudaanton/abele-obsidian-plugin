@@ -736,6 +736,7 @@ export class ChatSession
         },
         { deep: true, flush: 'sync' }
       )
+      watch(this.currentChatFile, (file) => file && this.sending.joinQueue(), { flush: 'sync' })
       this.attentionState.trackAttention()
       this.watchScope()
       this.watchCompaction()
@@ -1466,8 +1467,9 @@ export class ChatSession
     if (this.queuedMessages.value.length && !this.destroyed) this.markDirty()
     // A batch preparing attachments still belongs to the queue. Direct Stop callers may
     // not have taken it back to the composer; keep it recoverable and do not auto-send it.
-    if (this.destroyed || (!closing && !this.sending.queuePreparation && !wasAborted))
-      this.queuedMessages.value = []
+    if (this.destroyed) this.queuedMessages.value = []
+    else if (!closing && !this.sending.queuePreparation && !wasAborted)
+      this.sending.takeQueuedMessages()
     else this.sending.currentQueuedMessages()
   }
 
@@ -1496,7 +1498,7 @@ export class ChatSession
     this.attentionState.answeredCalls.clear()
     this.transcript.displayPages = null
     this.archivedMessageCount.value = 0
-    this.queuedMessages.value = []
+    this.sending.leaveQueue()
     await this.rewindLog?.flush()
     this.rewindLog = null
     this.log.forget()
@@ -1677,6 +1679,7 @@ export class ChatSession
   snapshot(): ChatSnapshot {
     const config = AbeleConfig.getInstance().ai
     const overrides = this.overrides.value
+    const queued = this.sending.queueToSave()
     const resolved = [
       ...new Set([...(this.attention.value.resolved ?? []), ...this.attentionState.attentionAcks]),
     ]
@@ -1704,8 +1707,8 @@ export class ChatSession
       commentId: this.commentId ?? undefined,
       commentLocation: this.commentId ? this.currentChatFile.value?.path : undefined,
       bindingRecovery: this.replyEdits.bindingRecovery,
-      queuedMessages: this.queuedMessages.value.length
-        ? this.queuedMessages.value.map((q) => ({ ...q, attachments: q.attachments?.slice() }))
+      queuedMessages: queued.length
+        ? queued.map((q) => ({ ...q, attachments: q.attachments?.slice() }))
         : undefined,
       agentId: this.agentId.value || undefined,
       openToolSections: this.toolset.initialSections.length
@@ -1963,7 +1966,7 @@ export class ChatSession
     this.summary.value = result.metadata?.summary ?? ''
     // A reload stops the old turn. Keep its queue visible for explicit editing/resending,
     // rather than starting a model request merely because the chat was opened.
-    this.queuedMessages.value = result.metadata?.queuedMessages ?? []
+    this.sending.restoreQueue(result.metadata?.queuedMessages ?? [])
 
     // Migrate old flat format → tree format once
     const needsMigration =
@@ -2081,9 +2084,6 @@ export class ChatSession
     return cloneChatPath(this.snapshot(), messageId)
   }
 
-  /** null starts a sibling of the first message, with no conversation prefix. */
-  createBranch(messageId: string | null): void {
-    if (this.displayPages) {
   /**
    * The whole history, for a press that moves the conversation. False when it cannot be had now:
    * the chat says why and stays as it is, and the press can be made again.
@@ -2102,6 +2102,9 @@ export class ChatSession
     return !this.destroyed && generation === this.generation
   }
 
+  /** null starts a sibling of the first message, with no conversation prefix. */
+  createBranch(messageId: string | null): void {
+    if (this.displayPages) {
       void this.readWholeHistory().then((read) => read && this.createBranch(messageId))
       return
     }
@@ -2452,6 +2455,7 @@ export class ChatSession
     if (this.destroyed) return
     if (this.kind !== 'run') AgentsService.getInstance().untrack(this)
     if (this.kind !== 'run') this.persistence.keepForClosing()
+    this.sending.leaveQueue()
     this.destroyed = true
     this.draft.value.imports?.retire()
     this.draft.value = { text: '', attachments: [] }
@@ -2868,7 +2872,8 @@ export class ChatSession
     delegationWake?: DelegationWakeFence,
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    causalChain?: readonly string[]
+    causalChain?: readonly string[],
+    queuedId?: string
   ): Promise<void> {
     return this.sending.sendMessage(
       content,
@@ -2876,7 +2881,8 @@ export class ChatSession
       delegationWake,
       replyTo,
       fromChat,
-      causalChain
+      causalChain,
+      queuedId
     )
   }
   sendComposerMessage(
@@ -2903,7 +2909,8 @@ export class ChatSession
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
     automaticNotice: boolean | FileWake = false,
-    deferPublication?: (bubble: ChatMessage) => void
+    deferPublication?: (bubble: ChatMessage) => void,
+    queuedId?: string
   ): Promise<Message> {
     return this.sending.userMessage(
       content,
@@ -2912,7 +2919,8 @@ export class ChatSession
       replyTo,
       fromChat,
       automaticNotice,
-      deferPublication
+      deferPublication,
+      queuedId
     )
   }
   takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {

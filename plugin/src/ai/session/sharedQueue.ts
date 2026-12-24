@@ -1,0 +1,176 @@
+import type { TFile } from 'obsidian'
+import type { QueuedMessage } from '../types'
+
+/** One open tab of a chat, as the queue it shares with the other tabs of that chat sees it. */
+export interface QueueHolder {
+  /** The file of the chat; null until its first save. */
+  readonly file: TFile | null
+  queued: QueuedMessage[]
+  /** Whether its conversation has a message by this id. */
+  has(id: string): boolean
+  /** What its file says of the queue is to be written again. */
+  queueChanged(): void
+}
+
+/** A message whose bubble is in the conversation, and not yet known to be in a file. */
+interface Unwritten {
+  message: QueuedMessage
+  /** The tab it was sent from, until that one is closed. */
+  sender: QueueHolder | null
+  file: TFile | null
+}
+
+/**
+ * What the tabs of one chat tell each other about the messages waiting in it.
+ *
+ * A chat has one queue in its file, and each tab opened from that file used to send all of it.
+ * Every tab goes on showing the queue, but a message is sent by the tab it was typed in, or, once
+ * that one is closed, by the first that gets to it. A message sent or taken back anywhere goes
+ * from all of them at once, before anything is awaited.
+ *
+ * Automatic wakes belong to one session by their own fence and are never shared.
+ */
+export class SharedQueue {
+  private readonly tabs = new Set<QueueHolder>()
+  private readonly owners = new Map<string, QueueHolder>()
+  /** Sent or taken back since the app started: a file may still list them. */
+  private readonly settled = new Set<string>()
+  private readonly unwritten = new Map<string, Unwritten>()
+
+  private others(tab: QueueHolder): QueueHolder[] {
+    const path = tab.file?.path
+    if (!path) return []
+    return [...this.tabs].filter((other) => other !== tab && other.file?.path === path)
+  }
+
+  /** The tab has a file now: from here on its queue and the ones of the other tabs are one. */
+  join(tab: QueueHolder): void {
+    this.tabs.add(tab)
+    const others = this.others(tab)
+    // An older version of the file lists as waiting what an open tab has as sent.
+    this.settle(
+      tab,
+      tab.queued.map(({ id }) => id).filter((id) => [tab, ...others].some((one) => one.has(id)))
+    )
+    if (!others.length) return
+    const all = [tab, ...others].flatMap((one) => one.queued.filter((q) => !q.delegationWake))
+    for (const one of [tab, ...others]) this.show(one, all)
+  }
+
+  private show(tab: QueueHolder, messages: QueuedMessage[]): void {
+    const known = new Set(tab.queued.map((q) => q.id))
+    const added = messages.filter((q) => !known.has(q.id) && known.add(q.id))
+    if (added.length) tab.queued = [...tab.queued, ...added]
+  }
+
+  /** What a file lists that is still to be sent. */
+  waiting(listed: QueuedMessage[]): QueuedMessage[] {
+    return listed.filter((q) => !this.settled.has(q.id))
+  }
+
+  add(tab: QueueHolder, message: QueuedMessage): void {
+    tab.queued = [...tab.queued, message]
+    if (message.delegationWake) return
+    this.owners.set(message.id, tab)
+    for (const other of this.others(tab)) this.show(other, [message])
+  }
+
+  /** Whether this tab may send it: it was typed here, or in a tab that is closed. */
+  sends(tab: QueueHolder, message: QueuedMessage): boolean {
+    if (message.delegationWake) return true
+    const owner = this.owners.get(message.id)
+    return owner === undefined || owner === tab
+  }
+
+  claim(tab: QueueHolder, message: QueuedMessage): void {
+    if (!message.delegationWake) this.owners.set(message.id, tab)
+  }
+
+  /** Taken back, or on its way into the conversation: no tab shows or sends it any more. */
+  settle(tab: QueueHolder, ids: Iterable<string>): void {
+    const gone = new Set(ids)
+    if (!gone.size) return
+    for (const id of gone) {
+      this.settled.add(id)
+      this.owners.delete(id)
+    }
+    // Whatever file they are open from: a chat kept in a separate file has its queue in both.
+    const others = new Set(this.others(tab))
+    for (const one of new Set([tab, ...this.tabs])) {
+      if (!one.queued.some((q) => gone.has(q.id))) continue
+      one.queued = one.queued.filter((q) => !gone.has(q.id))
+      if (one !== tab && !others.has(one)) one.queueChanged()
+    }
+  }
+
+  /** Its bubble is about to be shown in this tab, and is only in memory until the next save. */
+  sent(tab: QueueHolder, message: QueuedMessage): void {
+    this.settle(tab, [message.id])
+    this.unwritten.set(message.id, { message, sender: tab, file: tab.file })
+  }
+
+  /**
+   * What a save of this tab lists as waiting: its queue, and what was sent and is in no file yet.
+   * An app closed before the bubble is written still has the message then, and one closed after
+   * it knows by the bubble's id that the message was sent.
+   */
+  toSave(tab: QueueHolder): QueuedMessage[] {
+    if (!this.unwritten.size) return tab.queued
+    const path = tab.file?.path
+    const sent = [...this.unwritten.values()]
+      .filter(({ sender, file }) => {
+        const at = (sender?.file ?? file)?.path
+        return sender === tab || (!!path && at === path)
+      })
+      .map(({ message }) => message)
+    return sent.length ? [...sent, ...tab.queued] : tab.queued
+  }
+
+  /** These messages are in a file. Returns whether any had been listed as waiting until now. */
+  written(messages: { id: string }[]): boolean {
+    if (!this.unwritten.size) return false
+    let any = false
+    for (const { id } of messages) if (this.unwritten.delete(id)) any = true
+    return any
+  }
+
+  /**
+   * The conversation of this tab goes on in another file. What was typed here goes with it; what
+   * is another tab's stays with the first file.
+   */
+  part(tab: QueueHolder): void {
+    const others = this.others(tab)
+    if (!others.length) return
+    const mine = (q: QueuedMessage) => !!q.delegationWake || this.owners.get(q.id) === tab
+    tab.queued = tab.queued.filter(mine)
+    tab.queueChanged()
+    const gone = new Set(tab.queued.map((q) => q.id))
+    for (const other of others)
+      if (other.queued.some((q) => gone.has(q.id))) {
+        other.queued = other.queued.filter((q) => !gone.has(q.id))
+        other.queueChanged()
+      }
+  }
+
+  /** The tab is closed, or begins another conversation: what it had waiting is anybody's. */
+  leave(tab: QueueHolder): void {
+    this.tabs.delete(tab)
+    for (const [id, owner] of this.owners) if (owner === tab) this.owners.delete(id)
+    for (const entry of this.unwritten.values())
+      if (entry.sender === tab) {
+        entry.file = tab.file ?? entry.file
+        entry.sender = null
+      }
+  }
+}
+
+const queues = new WeakMap<object, SharedQueue>()
+const withoutApp = {}
+
+/** One for everything opened in this app. */
+export function sharedQueueOf(app: object | undefined): SharedQueue {
+  const key = app ?? withoutApp
+  let queue = queues.get(key)
+  if (!queue) queues.set(key, (queue = new SharedQueue()))
+  return queue
+}

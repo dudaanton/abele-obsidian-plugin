@@ -42,6 +42,7 @@ import type { ChatTurn } from './ChatTurn'
 import type { ChatApprovals } from './ChatApprovals'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
+import { sharedQueueOf, type QueueHolder, type SharedQueue } from './sharedQueue'
 
 /** What sending needs from the chat around it. */
 export interface SendingHost {
@@ -74,7 +75,8 @@ export interface SendingHost {
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
     automaticNotice?: boolean | FileWake,
-    deferPublication?: (bubble: ChatMessage) => void
+    deferPublication?: (bubble: ChatMessage) => void,
+    queuedId?: string
   ): Promise<Message>
   runAgentLoop(unattended?: boolean, onFirstAssistantTurn?: () => Promise<void>): Promise<void>
   /** Holds the chat busy until the returned release is called; calling it again does nothing. */
@@ -101,7 +103,8 @@ export interface SendingHost {
     delegationWake?: DelegationWakeFence,
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    causalChain?: readonly string[]
+    causalChain?: readonly string[],
+    queuedId?: string
   ): Promise<void>
   /** The file this chat is saved in; null until its first save. */
   readonly currentChatFile: ShallowRef<TFile | null>
@@ -137,7 +140,7 @@ export interface SendingHost {
  *
  * It owns the queue and the attachment preparation Stop can cancel.
  */
-export class ChatSending {
+export class ChatSending implements QueueHolder {
   activeMessageTurns = 0
   /** Counts the sends that got past every refusal: the message is in the chat or its queue. */
   private sendsTaken = 0
@@ -161,11 +164,88 @@ export class ChatSending {
    * than after the whole turn.
    */
   readonly queuedMessages = ref<QueuedMessage[]>([])
+  /** The queued message being given a turn: it stays in the queue until the chat has taken it. */
+  private startingQueued: string | null = null
+  private sharedQueue: SharedQueue | null = null
 
   constructor(
     private readonly host: SendingHost,
     private readonly transcript: ChatTranscript
   ) {}
+
+  private get shared(): SharedQueue {
+    return (this.sharedQueue ??= sharedQueueOf(GlobalStore.getInstance().app))
+  }
+
+  get file(): TFile | null {
+    return this.host.currentChatFile.value
+  }
+  get queued(): QueuedMessage[] {
+    return this.queuedMessages.value
+  }
+  set queued(messages: QueuedMessage[]) {
+    this.queuedMessages.value = messages
+  }
+
+  has(id: string): boolean {
+    return this.transcript.allChatMessages.some((message) => message.id === id)
+  }
+  queueChanged(): void {
+    this.host.markDirty()
+  }
+
+  /** The chat has a file: its queue is one with the queues of its other tabs. */
+  joinQueue(): void {
+    if (!this.host.destroyed) this.shared.join(this)
+  }
+
+  /** The queue as the file has it, without what was sent already and only the file says waits. */
+  restoreQueue(listed: QueuedMessage[]): void {
+    this.queued = this.shared.waiting(listed)
+    this.joinQueue()
+  }
+
+  /** The tab is closed or begins another conversation; its other tabs may send what it had. */
+  leaveQueue(): void {
+    this.shared.leave(this)
+    this.startingQueued = null
+    this.queued = []
+  }
+
+  /** The conversation goes on in a file of its own, before it is given that file. */
+  partQueue(): void {
+    this.shared.part(this)
+  }
+
+  queueToSave(): QueuedMessage[] {
+    return this.shared.toSave(this)
+  }
+
+  /** A file has these messages now, so it need not say any longer that they wait. */
+  noteWritten(messages: ChatMessage[]): void {
+    if (this.shared.written(messages) && !this.host.destroyed) this.host.markDirty()
+  }
+
+  /** What this tab may send of the queue: not what was typed in another tab that is open. */
+  private sendableQueue(): QueuedMessage[] {
+    return this.currentQueuedMessages().filter((q) => this.shared.sends(this, q))
+  }
+
+  /**
+   * Takes a queued message out of the queue of every tab for its bubble, which carries its id.
+   * False when it was taken back meanwhile, or is in the conversation already.
+   */
+  private takeOut(id: string): boolean {
+    const message = this.queued.find((q) => q.id === id)
+    if (!message) return false
+    if (this.has(id)) {
+      this.shared.settle(this, [id])
+      this.host.markDirty()
+      return false
+    }
+    this.shared.sent(this, message)
+    return true
+  }
 
   /** Keep ordinary user messages, but drop wakes from a stopped or replaced session. */
   currentQueuedMessages(): QueuedMessage[] {
@@ -186,7 +266,8 @@ export class ChatSending {
     delegationWake?: DelegationWakeFence,
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    causalChain?: readonly string[]
+    causalChain?: readonly string[],
+    queuedId?: string
   ): Promise<void> {
     const started = performance.now()
     const history = this.transcript.displayPages ? 'paged' : 'loaded'
@@ -197,7 +278,9 @@ export class ChatSending {
         delegationWake,
         replyTo,
         fromChat,
-        causalChain
+        causalChain,
+        undefined,
+        queuedId
       )
     } finally {
       console.debug('[Abele] Chat send', { history, elapsedMs: performance.now() - started })
@@ -228,7 +311,9 @@ export class ChatSending {
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
     causalChain?: readonly string[],
-    accepted?: () => void
+    accepted?: () => void,
+    /** The message is in the queue under this id, and leaves it only when the chat takes it. */
+    queuedId?: string
   ): Promise<void> {
     const conversation = this.host.generation
     if (this.transcript.displayPages && !(this.transcript.displayPages.phone && this.host.isBusy)) {
@@ -256,21 +341,19 @@ export class ChatSending {
     // it a turn of its own when the one it waited behind ends without another iteration.
     if (delegationWake?.taskWakeId && this.host.wakes.fileWakeBlocked) return
     if (this.host.isBusy) {
+      if (queuedId) return
       // A question on screen means the retry got its answer: what is sent beside it waits for the
       // agent, and stopping the loop here would cancel the question under the person's reply.
       const wasRetrying =
         !this.host.pendingQuestions.value &&
         (this.host.retrying.value !== null || this.host.turn.autoRetryInProgress)
-      this.queuedMessages.value = [
-        ...this.queuedMessages.value,
-        {
-          id: nanoid(),
-          content,
-          attachments: attachments?.length ? [...attachments] : undefined,
-          ...(replyTo?.length ? { replyTo: replyTo.map((to) => ({ ...to })) } : {}),
-          ...(delegationWake ? { delegationWake: { ...delegationWake } } : {}),
-        },
-      ]
+      this.shared.add(this, {
+        id: nanoid(),
+        content,
+        attachments: attachments?.length ? [...attachments] : undefined,
+        ...(replyTo?.length ? { replyTo: replyTo.map((to) => ({ ...to })) } : {}),
+        ...(delegationWake ? { delegationWake: { ...delegationWake } } : {}),
+      })
       accepted?.()
       this.sendsTaken++
       // The new message owns the next turn. Settle the wait before any further retry fires.
@@ -283,6 +366,11 @@ export class ChatSending {
       return
     }
 
+    // From here to its bubble nothing is awaited, so no tab sees it twice or not at all.
+    if (queuedId) {
+      if (!this.takeOut(queuedId)) return
+      this.startingQueued = null
+    }
     accepted?.()
     this.sendsTaken++
     // The interceptor looks first, when there is one and the message is its kind. Never in a
@@ -290,7 +378,7 @@ export class ChatSending {
     if (!isCurrent && !fromChat && this.interceptorHolds(content)) {
       this.host.errorPresentation.value = null
       this.host.error.value = null
-      return sendThroughChain(this.scriptSendHost(), content, attachments, replyTo)
+      return sendThroughChain(this.scriptSendHost(), content, attachments, replyTo, queuedId)
     }
 
     const gen = this.host.generation
@@ -335,7 +423,9 @@ export class ChatSending {
           !isCurrent && !fromChat,
           replyTo,
           fromChat,
-          delegationWake?.fileWake ?? !!delegationWake
+          delegationWake?.fileWake ?? !!delegationWake,
+          undefined,
+          queuedId
         )
         // Stop may arrive while attachments/message preparation is awaiting I/O.
         if (isCurrent && !isCurrent()) return
@@ -517,17 +607,19 @@ export class ChatSending {
    * that is already running. What is left was typed when there was no such loop — after its
    * last iteration, or while the chat was being compacted — so it needs a turn of its own.
    * Waiting on approval is not the moment: the loop resumes once the tool is answered, and
-   * takes the queue with it.
+   * takes the queue with it. What was typed in another open tab of the chat is that tab's to send.
    */
   async drainQueue(): Promise<void> {
     if (this.stoppedQueuePreparation) return
     if (this.host.isBusy) return
     if (this.host.pendingToolCalls.value.length) return
 
-    const [next, ...rest] = this.currentQueuedMessages()
+    if (this.startingQueued) return
+    const [next] = this.sendableQueue()
     if (!next) return
+    if (!next.delegationWake) return this.startQueued(next)
 
-    this.queuedMessages.value = rest
+    this.queuedMessages.value = this.queuedMessages.value.filter((q) => q.id !== next.id)
     const { sendsTaken } = this
     const { generation } = this.host
     try {
@@ -539,6 +631,29 @@ export class ChatSending {
         this.queuedMessages.value = [next, ...this.queuedMessages.value]
       throw error
     }
+  }
+
+  /** One refused, where its history could not be read, was never out of the queue. */
+  private async startQueued(next: QueuedMessage): Promise<void> {
+    const { sendsTaken } = this
+    this.shared.claim(this, next)
+    this.startingQueued = next.id
+    try {
+      await this.host.sendMessage(
+        next.content,
+        next.attachments,
+        undefined,
+        next.replyTo,
+        undefined,
+        undefined,
+        next.id
+      )
+    } finally {
+      if (this.startingQueued === next.id) this.startingQueued = null
+    }
+    // Taken back while its history was read: the one behind it is next.
+    if (this.sendsTaken === sendsTaken && !this.queued.some((q) => q.id === next.id))
+      await this.drainQueue()
   }
 
   /**
@@ -622,9 +737,11 @@ export class ChatSending {
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
     automaticNotice: boolean | FileWake = false,
-    deferPublication?: (bubble: ChatMessage) => void
+    deferPublication?: (bubble: ChatMessage) => void,
+    queuedId?: string
   ): Promise<Message> {
     const bubble = this.userBubble(content, attachments, replyTo, fromChat, automaticNotice)
+    if (queuedId) bubble.id = queuedId
     if (deferPublication) {
       deferPublication(bubble)
       return this.modelMessage(bubble, false)
@@ -677,13 +794,14 @@ export class ChatSending {
    * Stop can then return it to the composer without publishing incomplete bubbles.
    */
   async takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {
-    const queued = this.currentQueuedMessages()
+    const queued = this.sendableQueue()
     // Only the run of messages at the front that the interceptor would not look at: one it
     // would look at waits for its own turn, through `drainQueue` and `sendMessage`, rather
     // than slipping into this one past it. Order is kept, so nothing behind it goes first.
     const cut = queued.findIndex((q) => !q.delegationWake && this.interceptorHolds(q.content))
     const taken = cut === -1 ? queued : queued.slice(0, cut)
     if (!taken.length) return []
+    for (const q of taken) this.shared.claim(this, q)
     const generation = this.host.generation
     const controller = new AbortController()
     const signal = controller.signal
@@ -707,7 +825,8 @@ export class ChatSending {
             !!q.delegationWake,
             (prepared) => {
               bubble = prepared
-            }
+            },
+            q.delegationWake ? undefined : q.id
           ),
           signal
         )
@@ -726,6 +845,7 @@ export class ChatSending {
           (q.delegationWake && !this.host.wakes.isDelegationWakeCurrent(q.delegationWake))
         )
           continue
+        if (!q.delegationWake && !this.takeOut(q.id)) continue
         if (bubble) this.publishUserMessage(bubble, !q.delegationWake)
         if (!q.delegationWake) humanMessage = true
         this.host.readGuard.note(message.role === 'user' ? (message.reads ?? []) : [])
@@ -749,14 +869,17 @@ export class ChatSending {
 
   /** Drop what is waiting and hand it back, for whoever stopped the agent to keep. */
   takeQueuedMessages(): QueuedMessage[] {
-    const queued = this.queuedMessages.value
-    this.queuedMessages.value = []
+    const queued = this.queuedMessages.value.filter((q) => this.shared.sends(this, q))
+    this.shared.settle(
+      this,
+      queued.map((q) => q.id)
+    )
     if (queued.length) this.host.markDirty()
     return queued
   }
 
   removeQueuedMessage(id: string): void {
-    this.queuedMessages.value = this.queuedMessages.value.filter((m) => m.id !== id)
+    this.shared.settle(this, [id])
     this.host.markDirty()
   }
 
