@@ -91,6 +91,54 @@ describe('persisted parent completion', () => {
     expect(parent.completedAt).toBeNull()
   })
 
+  it.each(['deleted', 'already done'])(
+    'goes on to the other parents when the note of one is %s',
+    async (state) => {
+      const {
+        app,
+        tasks: [first, second, child],
+      } = setup([
+        { name: 'Sample first' },
+        { name: 'Sample second' },
+        { name: 'Sample child', groups: ['[[Sample first]]', '[[Sample second]]'] },
+      ])
+      const file = app.vault.getFileByPath(first.taskPath)!
+      if (state === 'deleted') await app.vault.delete(file as never)
+      else
+        await app.fileManager.processFrontMatter(file, (fm) => {
+          fm.completed = '2030-01-02'
+        })
+      await child.toggle()
+      expect(second.completedAt).not.toBeNull()
+      expect(await app.vault.read(app.vault.getFileByPath(second.taskPath)!)).toContain(
+        'completed:'
+      )
+    }
+  )
+
+  it('keeps what is above a parent done by hand closed when its child is unticked', async () => {
+    const {
+      app,
+      tasks: [top, parent, child],
+    } = setup([
+      { name: 'Sample top', completed: '2030-01-01', automatic: true },
+      {
+        name: 'Sample parent',
+        groups: ['[[Sample top]]'],
+        completed: '2030-01-01',
+        automatic: true,
+      },
+      { name: 'Sample child', groups: ['[[Sample parent]]'], completed: '2030-01-01' },
+    ])
+    await app.fileManager.processFrontMatter(app.vault.getFileByPath(parent.taskPath)!, (fm) => {
+      fm.completed = '2030-01-02'
+      delete fm[AUTO_COMPLETED]
+    })
+    await child.toggle()
+    expect(top.completedAt).not.toBeNull()
+    expect(await app.vault.read(app.vault.getFileByPath(top.taskPath)!)).toContain('completed:')
+  })
+
   it('leaves the child open and its parent alone when the disk refuses the write', async () => {
     const {
       app,

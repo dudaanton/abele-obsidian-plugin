@@ -37,14 +37,19 @@ export async function completeTaskParents(task: Task) {
         (n) => n.done,
         (n) => n.task.oldProps[AUTO_COMPLETED] === n.task.completedAt?.format(DATE_FORMAT)
       )
+  // Bottom up. A parent is reached through the subtasks that already stand the new way; one whose
+  // note says otherwise is left alone, and so is what is only above it, not the parents beside it.
+  const settled = new Set([current])
   for (const node of parents) {
+    if (!(tree.subtasks.get(node) ?? []).some((sub) => settled.has(sub))) continue
     const parent = node.task
     const file = getFileByPath(parent.taskPath)
-    if (!file) return
+    if (!file) continue
     const completed = task.completedAt
     let changed = false
     const update = (fm: Record<string, unknown>) => {
       // Recheck persisted provenance: the index may still describe an older completion.
+      if (!!fm.completed === !!completed) settled.add(node)
       if (completed ? !!fm.completed : !fm.completed || fm[AUTO_COMPLETED] !== fm.completed) return
       changed = true
       if (completed) {
@@ -69,7 +74,8 @@ export async function completeTaskParents(task: Task) {
     } else {
       await app.fileManager.processFrontMatter(file, update)
     }
-    if (!changed) return
+    if (!changed) continue
+    settled.add(node)
     parent.completedAt = completed
     if (completed) {
       parent.oldProps.completed = completed.format(DATE_FORMAT)
