@@ -1,7 +1,7 @@
 /** Starting and stopping a timer, from the press to the entry's note. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config as mountConfig, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import type { App } from 'obsidian'
+import { Notice, type App } from 'obsidian'
 import Icon from '@/components/obsidian/Icon.vue'
 import TimeEntryItem from '@/components/TimeEntryItem.vue'
 import TimeTrackingSidebar from '@/components/TimeTrackingSidebar.vue'
@@ -75,6 +75,7 @@ const stop = async (surface: keyof typeof surfaces) => {
 }
 
 beforeEach(() => {
+  Notice.shown.length = 0
   mountConfig.global.stubs = { ...originalStubs, Section: false }
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(new Date('2028-03-01T12:00:00'))
@@ -91,6 +92,7 @@ afterEach(() => {
   VaultWatcherWrapper.destroy()
   AbeleConfig.getInstance().timeEntryPathTemplate = oldTemplate
   mountConfig.global.stubs = originalStubs
+  mountConfig.global.config = {}
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -113,6 +115,17 @@ describe.each(['sidebar', 'row'] as const)('stopping a timer in the %s', (surfac
     expect(await text()).toContain("end: '2028-03-01T10:30:00'")
     expect(await text()).not.toContain('T12:00:00')
   })
+
+  it('says why the timer still runs when its note cannot be written', async () => {
+    open([running(PATH)])
+    const errors: unknown[] = []
+    mountConfig.global.config = { errorHandler: (error) => void errors.push(error) }
+    vi.spyOn(app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('locked'))
+    await stop(surface)
+    expect(Notice.shown).toEqual(['Could not stop the timer: locked'])
+    expect(errors).toEqual([new Error('locked')])
+    expect(await text()).not.toContain('end:')
+  })
 })
 
 describe('several running timers', () => {
@@ -130,6 +143,7 @@ describe('several running timers', () => {
     await expect(createTimeEntry(undefined, false)).rejects.toThrow('sample disk is full')
     expect(await text(OTHER)).toMatch(/end: '?2028-03-01T12:00:00/)
     expect(await text()).not.toContain('end:')
+    expect(Notice.shown).toEqual(['Could not stop the timer: sample disk is full'])
     // No new timer beside one that is still running.
     expect(app.vault.getMarkdownFiles()).toHaveLength(2)
   })

@@ -3,6 +3,7 @@ import { TimeEntryCreateDTO, DATETIME_FORMAT } from '@/entities/TimeEntry'
 import { TimeEntryNoteTemplate } from '@/templates/TimeEntryNoteTemplate'
 import { extractAliasOrNameFromWikilink } from '@/helpers/pathsHelpers'
 import { renderTemplate } from '@/helpers/notesUtils'
+import { sayFailure } from '@/helpers/sayFailure'
 import dayjs from 'dayjs'
 import { getAvailablePath } from '@/helpers/vaultUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -47,9 +48,12 @@ function getNewTimeEntryPath(params?: {
 
 /** Ends a timer unless its note already has an end: one stopped on another device keeps its own. */
 export const stopTimeEntryFile = async (file: TFile, at = dayjs()): Promise<void> => {
-  await GlobalStore.getInstance().app.fileManager.processFrontMatter(file, (frontmatter) => {
-    if (!frontmatter.end) frontmatter.end = at.format(DATETIME_FORMAT)
-  })
+  const { fileManager } = GlobalStore.getInstance().app
+  await sayFailure('area.timerNotStopped', () =>
+    fileManager.processFrontMatter(file, (frontmatter) => {
+      if (!frontmatter.end) frontmatter.end = at.format(DATETIME_FORMAT)
+    })
+  )
 }
 
 /** One start or stop at a time, so that a second tap sees what the first one made. */

@@ -1,5 +1,6 @@
 import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { sayFailure } from '@/helpers/sayFailure'
 import { getAttachmentFolder } from '@/ai/tools/imageUtils'
 
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi', 'ogv']
@@ -139,6 +140,10 @@ export async function setCoverFromMedia(
   new Notice('Cover set')
 }
 
+/** A cover chosen by hand: a failure is said on screen. A script is given the error instead. */
+export const chooseCover = (mediaFile: TFile, noteFile: TFile): Promise<void> =>
+  sayFailure('area.coverNotSet', () => setCoverFromMedia(mediaFile, noteFile))
+
 /**
  * Command: set cover from the first image/video in the current note.
  */
@@ -150,7 +155,7 @@ export async function setCoverFromFirstMedia(): Promise<void> {
     return
   }
 
-  const content = await app.vault.cachedRead(noteFile)
+  const content = await sayFailure('area.coverNotSet', () => app.vault.cachedRead(noteFile))
   const mediaFile = findFirstMedia(content, noteFile.path)
 
   if (!mediaFile) {
@@ -158,5 +163,5 @@ export async function setCoverFromFirstMedia(): Promise<void> {
     return
   }
 
-  await setCoverFromMedia(mediaFile, noteFile)
+  await chooseCover(mediaFile, noteFile)
 }

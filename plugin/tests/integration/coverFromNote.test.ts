@@ -32,10 +32,10 @@ it('writes the first picture of the note, keeping its properties and what was ju
   expect(Notice.shown).toEqual(['Cover set'])
 })
 
-it('does not say the cover is set when the note could not be written', async () => {
+it('says why the cover was not set when the note could not be written', async () => {
   const before = await app.vault.read(note())
   vi.spyOn(app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('locked'))
   await expect(setCoverFromFirstMedia()).rejects.toThrow('locked')
   expect(await app.vault.read(note())).toBe(before)
-  expect(Notice.shown).toEqual([])
+  expect(Notice.shown).toEqual(['Could not set the cover: locked'])
 })

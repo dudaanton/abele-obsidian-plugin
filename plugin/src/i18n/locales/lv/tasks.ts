@@ -12,6 +12,10 @@ export const tasks = {
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Neizdevās atrast brīvu ceļu jaunajam uzdevumam.',
   'area.taskNotSaved': 'Neizdevās saglabāt uzdevumu: {error}',
+  'area.timerNotStopped': 'Neizdevās apturēt taimeri: {error}',
+  'area.commentNotAdded': 'Neizdevās pievienot komentāru: {error}',
+  'area.coverNotSet': 'Neizdevās iestatīt vāku: {error}',
+  'area.calendarNoteNotMoved': 'Neizdevās pārvietot piezīmi kalendārā: {error}',
   'area.noActiveMarkdownEditorFound': 'Nav atrasts aktīvs Markdown redaktors.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Neizdevās atrast brīvu ceļu jaunajam laika ierakstam.',

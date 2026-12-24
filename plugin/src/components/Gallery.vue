@@ -300,7 +300,7 @@ import Button from './obsidian/Button.vue'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
 import GalleryViewer, { type ViewerImage } from './GalleryViewer.vue'
-import { setCoverFromMedia } from '@/commands/setCover'
+import { chooseCover } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
 import { t } from '@/i18n'
@@ -716,7 +716,7 @@ async function setAsCover(index: number) {
   if (!(mediaFile instanceof TFile)) return
   const noteFile = app.vault.getAbstractFileByPath(props.gallery.filePath)
   if (!(noteFile instanceof TFile)) return
-  await setCoverFromMedia(mediaFile, noteFile)
+  await chooseCover(mediaFile, noteFile)
 }
 
 function removeImage(index: number) {

@@ -12,6 +12,10 @@ export const tasks = {
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Не удалось найти свободный путь для новой задачи.',
   'area.taskNotSaved': 'Не удалось сохранить задачу: {error}',
+  'area.timerNotStopped': 'Не удалось остановить таймер: {error}',
+  'area.commentNotAdded': 'Не удалось добавить комментарий: {error}',
+  'area.coverNotSet': 'Не удалось установить обложку: {error}',
+  'area.calendarNoteNotMoved': 'Не удалось перенести заметку в календаре: {error}',
   'area.noActiveMarkdownEditorFound': 'Активный редактор Markdown не найден.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Не удалось найти свободный путь для новой записи времени.',

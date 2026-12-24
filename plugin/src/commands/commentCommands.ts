@@ -12,6 +12,7 @@ import { Editor, MarkdownView, Notice, TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { CommentService } from '@/ai/CommentService'
 import { dispatchCommentsChanged } from '@/editor/CommentPlugin'
+import { sayFailure } from '@/helpers/sayFailure'
 import { anchorFor, stripMarkers } from '@/editor/commentMarkers'
 
 export async function commentHere(editor: Editor, file: TFile): Promise<void> {
@@ -49,7 +50,9 @@ export async function commentHere(editor: Editor, file: TFile): Promise<void> {
   const quoted = selection ? stripMarkers(text.slice(from, anchor.quoteTo)) : ''
 
   const service = CommentService.getInstance()
-  const session = await service.create(file, anchor.pos, quoted.trim() ? quoted : undefined, from)
+  const session = await sayFailure('area.commentNotAdded', () =>
+    service.create(file, anchor.pos, quoted.trim() ? quoted : undefined, from)
+  )
 
   // Open and focused: someone who just asked for a comment is about to type a question. Its
   // tab is brought forward in the sidebar at once — setting `open` alone was what the margin
@@ -75,6 +78,6 @@ export async function commentHereInView(view: MarkdownView): Promise<void> {
   const file = view.file
   if (!file) return
 
-  await view.save()
+  await sayFailure('area.commentNotAdded', () => view.save())
   await commentHere(view.editor, file)
 }

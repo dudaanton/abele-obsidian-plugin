@@ -89,6 +89,46 @@
       "de"
     ]
   },
+  "area.timerNotStopped": {
+    "englishHash": "0a2555408c2e80edcb8efe0d6f20d958c7462a8b803de8811e4f4a79c2683d7a",
+    "context": "Notice after stopping a timer fails to write its note; error is the system message",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "area.commentNotAdded": {
+    "englishHash": "6947f6c33c2ddbe115fc23efe2dd5b29e9dbcd1a3ba508f0ace8edbc5233ea01",
+    "context": "Notice after starting a comment chat from a note fails; error is the system message",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "area.coverNotSet": {
+    "englishHash": "560977a6896755e56c43145892ec2288c6f69bcde64e338e804421f86699cec0",
+    "context": "Notice after setting a picture as the cover of a note fails; error is the system message",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "area.calendarNoteNotMoved": {
+    "englishHash": "dd348590a0f0a48ecdd58183e9bc44aa91200b194a3ef2f00c37e175d83c7319",
+    "context": "Notice after dropping a note on another day or hour of a base calendar fails to write its dates; error is the system message",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "area.noActiveMarkdownEditorFound": {
     "englishHash": "6721f44d344d8b0587325a66c8bb8d0f9864229f2bd7abf647422ba19dbd6150",
     "context": "Task, calendar, finance or property presentation; stored values stay unchanged",

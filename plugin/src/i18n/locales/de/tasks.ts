@@ -12,6 +12,10 @@ export const tasks = {
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Kein freier Pfad für die neue Aufgabe gefunden.',
   'area.taskNotSaved': 'Aufgabe konnte nicht gespeichert werden: {error}',
+  'area.timerNotStopped': 'Timer konnte nicht gestoppt werden: {error}',
+  'area.commentNotAdded': 'Kommentar konnte nicht hinzugefügt werden: {error}',
+  'area.coverNotSet': 'Titelbild konnte nicht festgelegt werden: {error}',
+  'area.calendarNoteNotMoved': 'Notiz konnte im Kalender nicht verschoben werden: {error}',
   'area.noActiveMarkdownEditorFound': 'Kein aktiver Markdown-Editor gefunden.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Kein freier Pfad für den neuen Zeiteintrag gefunden.',

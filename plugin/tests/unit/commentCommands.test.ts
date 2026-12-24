@@ -304,6 +304,24 @@ describe('the two entry points', () => {
     expect(order).toEqual(['save', 'create'])
   })
 
+  it.each(['save', 'create'] as const)(
+    'says why there is no comment when %s fails',
+    async (step) => {
+      const save = vi.fn(async () => {})
+      ;(step === 'save' ? save : create).mockRejectedValue(new Error('sample disk is full'))
+      const view = {
+        file: noteFile(),
+        editor: fakeEditor(PROSE, { ch: 0, to: SELECTION.length, selection: SELECTION }),
+        save,
+      } as unknown as MarkdownView
+
+      await expect(commentHereInView(view)).rejects.toThrow('sample disk is full')
+
+      expect(Notice.shown).toEqual(['Could not add the comment: sample disk is full'])
+      expect(showInSidebar).not.toHaveBeenCalled()
+    }
+  )
+
   it('does nothing in a pane with no file', async () => {
     const save = vi.fn(async () => {})
     const view = {

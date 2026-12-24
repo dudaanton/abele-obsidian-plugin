@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { load } from 'js-yaml'
-import type { QueryController, TFile } from 'obsidian'
+import { Notice, type QueryController, type TFile } from 'obsidian'
 import CalendarBase from '@/components/calendarBase/CalendarBase.vue'
 import { CalendarView } from '@/bases/CalendarView'
 import { getNoteRawFrontmatter } from '@/helpers/notesUtils'
@@ -62,6 +62,7 @@ const showRows = async () => {
 }
 
 beforeEach(async () => {
+  Notice.shown.length = 0
   vi.useFakeTimers({ now: new Date(2028, 2, 6, 10), toFake: ['Date', 'setTimeout'] })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -100,6 +101,18 @@ it('puts the task on the day it was let go on when another device had moved it',
   await vi.waitFor(async () =>
     expect(await app.vault.read(file())).toBe(text('2028-03-10', '2028-03-11'))
   )
+})
+
+it('says why a note stayed where it was when its dates could not be written', async () => {
+  const before = await app.vault.read(file())
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('locked'))
+  drag('2028-03-06', '2028-03-09')
+  await vi.waitFor(() =>
+    expect(Notice.shown).toEqual(['Could not move the note in the calendar: locked'])
+  )
+  await vi.waitFor(() => expect(logged).toHaveBeenCalled())
+  expect(await app.vault.read(file())).toBe(before)
 })
 
 it('draws the task on its new day once the base has seen the change', async () => {

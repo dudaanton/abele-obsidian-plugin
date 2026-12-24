@@ -12,6 +12,10 @@ export const tasks = {
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Failed to determine available path for the new task.',
   'area.taskNotSaved': 'Could not save the task: {error}',
+  'area.timerNotStopped': 'Could not stop the timer: {error}',
+  'area.commentNotAdded': 'Could not add the comment: {error}',
+  'area.coverNotSet': 'Could not set the cover: {error}',
+  'area.calendarNoteNotMoved': 'Could not move the note in the calendar: {error}',
   'area.noActiveMarkdownEditorFound': 'No active Markdown editor found.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Failed to determine available path for the new time entry.',

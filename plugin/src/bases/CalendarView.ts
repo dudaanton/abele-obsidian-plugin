@@ -13,6 +13,7 @@ import {
 import { nanoid } from 'nanoid'
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { sayFailure } from '@/helpers/sayFailure'
 import { KIT_COLORS, type KitColor } from '@/constants/colors'
 import {
   CALENDAR_MODES,
@@ -201,7 +202,11 @@ export class CalendarView extends BasesView {
         })
       },
       create: (day, minute) => this.create(day, minute),
-      move: (item, from, to, minute) => void this.move(item, from, to, minute),
+      move: (item, from, to, minute) => {
+        this.move(item, from, to, minute).catch((error) =>
+          console.error('[Abele] calendar: could not move a note', error)
+        )
+      },
     }
     const store = GlobalStore.getInstance()
     const map = new Map(store.calendarBaseInstances.value)
@@ -298,14 +303,17 @@ export class CalendarView extends BasesView {
       endKey: key(CALENDAR_OPTION.end, CALENDAR_DEFAULTS.end),
       endTimeKey: key(CALENDAR_OPTION.endTime, CALENDAR_DEFAULTS.endTime),
     }
-    await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+    const write = (frontmatter: Record<string, unknown>) => {
       // Moved elsewhere since it was drawn, it still lands on the day it was let go on.
       const now = [keys.dateKey, keys.endKey]
         .map((name) => (name ? readDate(frontmatter[name]) : null))
         .find(Boolean)
       const late = now ? dayNumber(item.start) - dayNumber(now.day) : 0
       applyMove(frontmatter, keys, item, shift + late, minute)
-    })
+    }
+    await sayFailure('area.calendarNoteNotMoved', () =>
+      this.app.fileManager.processFrontMatter(file, write)
+    )
   }
 
   /**

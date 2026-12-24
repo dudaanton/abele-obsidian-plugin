@@ -131,7 +131,7 @@ import ObsidianModal from './obsidian/Modal.vue'
 import { useViewerPanZoom } from '@/composables/useViewerPanZoom'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { createImportedBinary } from '@/media/importImageFile'
-import { setCoverFromMedia } from '@/commands/setCover'
+import { chooseCover } from '@/commands/setCover'
 import {
   canRewritePicture,
   encodePicture,
@@ -547,7 +547,7 @@ async function setAsCover() {
   const { app } = GlobalStore.getInstance()
   const noteFile = app.vault.getAbstractFileByPath(props.galleryFilePath)
   if (!(noteFile instanceof TFile)) return
-  await setCoverFromMedia(mediaFile, noteFile)
+  await chooseCover(mediaFile, noteFile)
 }
 
 function showMoreMenu(e: MouseEvent) {

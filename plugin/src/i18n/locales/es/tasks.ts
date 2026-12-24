@@ -12,6 +12,10 @@ export const tasks = {
   'area.failedToDetermineAvailablePathForTheNewTask':
     'No se pudo encontrar una ruta disponible para la nueva tarea.',
   'area.taskNotSaved': 'No se pudo guardar la tarea: {error}',
+  'area.timerNotStopped': 'No se pudo detener el temporizador: {error}',
+  'area.commentNotAdded': 'No se pudo añadir el comentario: {error}',
+  'area.coverNotSet': 'No se pudo establecer la portada: {error}',
+  'area.calendarNoteNotMoved': 'No se pudo mover la nota en el calendario: {error}',
   'area.noActiveMarkdownEditorFound': 'No se encontró un editor Markdown activo.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'No se pudo encontrar una ruta disponible para el nuevo registro de tiempo.',
