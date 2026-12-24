@@ -1,4 +1,3 @@
-import { confirmWholeChat, needsDesktop } from './phoneChatPages'
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import { listenerRefusal } from '@/automations/listenerPermission'
@@ -28,11 +27,9 @@ import {
   UiError,
   uiMessage,
 } from '@/i18n/streamBErrors'
-
 import { t } from '@/i18n'
 import { ScriptService } from '@/scripting/ScriptService'
 import type { ChatLetter, LetterChat } from '@/chats/chatLetters'
-import { restoreChatLetters } from './chatLetterRecovery'
 import {
   computed,
   effectScope,
@@ -42,6 +39,7 @@ import {
   watch,
   type EffectScope,
   type ShallowRef,
+  type Ref,
 } from 'vue'
 import { TFile, Notice } from 'obsidian'
 import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
@@ -50,13 +48,8 @@ import type { PhoneHistory } from './phoneChatPages'
 import { callStarted, claimCall } from './startedCalls'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
-import {
-  interruptedToolResult,
-  projectInterruptedTools,
-  type ToolInterruption,
-} from './client/toolInterruption'
+import { interruptedToolResult, type ToolInterruption } from './client/toolInterruption'
 import { nanoid } from 'nanoid'
-import { indexChatNavigation } from './chatNavigationIndex'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -73,18 +66,18 @@ import { AgentLoop, failedToolResult } from './client/AgentLoop'
 import { abortable } from './client/abortable'
 import { nodeAccessRefusalOf } from './tools/node/accessRefusal'
 import { mobileBackground } from './mobileBackground'
-import {
-  type AgentEvent,
-  type AgentTool,
-  type AgentToolResult,
-  type Message,
-  type ModelConfig,
-  type ReadMark,
-  type TextContent,
-  type ThinkingContent,
-  type ToolCallContent,
-  type ToolDefinition,
-  type UserContentPart,
+import type {
+  AgentEvent,
+  AgentTool,
+  AgentToolResult,
+  Message,
+  ModelConfig,
+  ReadMark,
+  TextContent,
+  ThinkingContent,
+  ToolCallContent,
+  ToolDefinition,
+  UserContentPart,
 } from './client'
 import { projectBranchCuts } from './chatBranchCuts'
 import { ChatStorage, wasDeletedHere } from './ChatStorage'
@@ -116,7 +109,6 @@ import type {
 } from '@/selection/types'
 import { sameRevision } from '@/selection/revisionMapping'
 import { BindingWriteFailure, type BindingState, type BindingStateChange } from './chatBindingWrite'
-import { projectBindingHistory } from './chatBindingHistory'
 import {
   ChatLogWriter,
   evidenceNow,
@@ -149,7 +141,6 @@ import {
   compatibleReplyHistory,
   interceptorRevision,
   isReplyCorrection,
-  projectReplyHistory,
   undoRevision,
   type ReplyProposal,
   type ReplyHighlight,
@@ -198,9 +189,7 @@ import {
   type DelegationWakeFence,
   type ChatReplyTo,
 } from './types'
-
 import type { CommentState } from '@/editor/CommentPlugin'
-
 import { createAgentTools, getToolRegistry } from './tools'
 import { isScriptPath } from '@/scripting/scriptPath'
 import { createEditSelectionTool } from './tools/EditSelectionTool'
@@ -234,7 +223,6 @@ import {
   SINGLE_ENTRY_ID,
   withLegacyPatch,
 } from './interceptor/entries'
-
 import { matchesPattern } from './interceptor/pattern'
 import {
   getPathToLeaf,
@@ -245,8 +233,8 @@ import {
   backfillParentIds,
   backfillChatMessageIds,
 } from './chatTree'
-
 import type { ChatService } from './ChatService'
+import { type TranscriptHost, ChatTranscript, linkToBubbles } from './session/ChatTranscript'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -346,7 +334,9 @@ export interface SessionOptions {
   anchor?: CommentAnchor
 }
 
-export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStoragePort {
+export class ChatSession
+  implements SummarizerHost, InterceptorHost, AnchorStoragePort, TranscriptHost
+{
   readonly createdAt = Date.now()
   private readonly delegateHost?: ToolContext['delegate']
   private readonly toolCeiling?: (tool: AgentTool) => boolean
@@ -366,6 +356,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   public readonly id: string
 
+  /** The message tree, the model history behind it, and the archive pages still on disk. */
+  readonly transcript: ChatTranscript = new ChatTranscript(this)
+  readonly archivedMessageCount: Ref<number> = this.transcript.archivedMessageCount
+  readonly messages: Ref<ChatMessage[]> = this.transcript.messages
+  readonly allMessages: Ref<ChatMessage[]> = this.transcript.allMessages
+
   private agentLoop: AgentLoop | null = null
   private turnAbortController: AbortController | null = null
   private turnAborted = false
@@ -377,7 +373,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private delegationStopEpoch = 0
   private unsubscribe: (() => void) | null = null
   private streamStartTime = 0
-  private allInternalMessages: Message[] = []
   /** The countdown to an automatic retry, for the chat to show; null when nothing is waiting. */
   readonly retrying = ref<{ attempt: number; of: number; secondsLeft: number } | null>(null)
   /** A retry countdown handing back to its loop is still the same unfinished turn. */
@@ -396,37 +391,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private retryStoppedByMessage = false
   private retryHasOutput = false
   private requestRetryHandled = false
-  private allChatMessages: ChatMessage[] = []
-  private displayPages: OpenChatPages | null = null
-  readonly archivedMessageCount = ref(0)
-  // A result reconstructed from a public letter can sit in the middle of
-  // private history. It is a projection, never a new row at the append cursor.
-  private recoveredResults?: WeakSet<Message>
-  /** Rows given a link to their message on opening, by what the file still has for them. */
-  private rowNames = new WeakMap<Message, string>()
-  private savedPrivateCount = 0
-
-  private restorePageLetters(messages: ChatMessage[], history: Message[]) {
-    const restored = restoreChatLetters(messages, history, t('chat.letterInterrupted'))
-    if (restored.history.length !== history.length) {
-      this.recoveredResults ??= new WeakSet<Message>()
-      const recorded = new Set(history)
-      for (const row of restored.history) if (!recorded.has(row)) this.recoveredResults.add(row)
-    }
-    return restored
-  }
-
-  private recordedHistory() {
-    const recovered = this.recoveredResults
-    return recovered
-      ? this.allInternalMessages.filter((row) => !recovered.has(row))
-      : this.allInternalMessages
-  }
-  private modelLoading: Promise<void> | null = null
-  private historyLoading: Promise<void> | null = null
-  private pageLoading: Promise<number> | null = null
-  private searchLoading: Promise<void> | null = null
-  private displayRevision = ''
   get phoneHistoryPaged() {
     return !!this.displayPages?.phone
   }
@@ -434,226 +398,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return this.displayPages !== null
   }
 
-  /** Fetch one older display page without decoding the model transcript. */
-  async loadOlderPage(interactive = true): Promise<number> {
-    if (this.searchLoading) {
-      await this.searchLoading
-      return 0
-    }
-    if (this.pageLoading) return this.pageLoading
-    const pages = this.displayPages
-    if (!pages?.remaining) return 0
-    this.pageLoading = (async () => {
-      const older = await pages.older()
-      if (this.destroyed || this.displayPages !== pages) return 0
-      if (pages.phone) {
-        this.log.adoptArchived(older)
-        const wake = pages.phone.updatedWake
-        if (wake) {
-          const index = older.findIndex((message) => message.id === wake.id)
-          if (index >= 0) {
-            older[index] = wake
-            pages.phone.updatedWake = undefined
-          }
-        }
-      }
-      this.allChatMessages = [...older, ...this.allChatMessages]
-      this.archivedMessageCount.value = pages.remaining
-      this.updateVisibleMessages()
-      return older.length
-    })()
-    try {
-      return await this.pageLoading
-    } catch (error) {
-      console.debug('[Abele] Rebuilding an unavailable archived chat page', error)
-      this.pageLoading = null
-      if (!interactive || pages.phone) throw error
-      const before = this.allChatMessages.length
-      await this.ensureCompleteHistory()
-      return this.allChatMessages.length - before
-    } finally {
-      this.pageLoading = null
-    }
-  }
-
-  /** Search explicitly asks for the archive; opening the view does not. */
-  async prepareHistorySearch(): Promise<void> {
-    if (this.searchLoading) return this.searchLoading
-    const pages = this.displayPages
-    if (!pages?.remaining) return
-    this.searchLoading = (async () => {
-      await this.pageLoading
-      const older: ChatMessage[][] = []
-      try {
-        while (pages.remaining && this.displayPages === pages && !this.destroyed)
-          older.push(await pages.older(true))
-      } finally {
-        if (this.displayPages === pages && !this.destroyed) {
-          const rows = older.reverse().flat()
-          if (pages.phone) this.log.adoptArchived(rows)
-          this.allChatMessages = [...rows, ...this.allChatMessages]
-          this.archivedMessageCount.value = pages.remaining
-          this.updateVisibleMessages()
-        }
-      }
-    })()
-    try {
-      await this.searchLoading
-    } catch (error) {
-      console.debug('[Abele] Rebuilding unavailable chat search pages', error)
-      this.searchLoading = null
-      await this.ensureCompleteHistory()
-    } finally {
-      this.searchLoading = null
-    }
-  }
-
   async prepareDraftEdit() {
     if (this.displayPages?.phone) await this.ensureModelHistory()
   }
-
-  private async ensureModelHistory(interactive = true) {
-    const pages = this.displayPages
-    const phone = pages?.phone
-    if (!phone) return this.ensureCompleteHistory()
-    if (phone.prepare) {
-      if (this.modelLoading !== null) return this.modelLoading
-      const prepare = phone.prepare.bind(phone)
-      this.modelLoading = (async () => {
-        const disk = await prepare((message: ChatMessage) => this.log.matchesPage(message))
-        if (!disk.phone?.writable) needsDesktop()
-        // Keep local dividers and injected instructions. Only the missing
-        // private prefix and the authority to append come from the source.
-        await this.log.adoptPageContext(disk.snapshot.internalMessages)
-        await this.pageLoading
-        await this.searchLoading
-        if (this.destroyed || this.displayPages !== pages) needsDesktop()
-        disk.phone.check()
-        if (pages.remaining > disk.remaining) {
-          const rows = disk.snapshot.messages.slice(0, pages.remaining - disk.remaining)
-          this.log.adoptArchived(rows)
-          this.allChatMessages = [...rows, ...this.allChatMessages]
-          pages.remaining = disk.remaining
-          this.archivedMessageCount.value = pages.remaining
-          this.updateVisibleMessages()
-        }
-        disk.remaining = pages.remaining
-        pages.older = async (search) => {
-          const rows = await disk.older(search)
-          pages.remaining = disk.remaining
-          return rows
-        }
-        this.savedPrivateCount = disk.snapshot.internalMessages.length
-        const restored = this.restorePageLetters(
-          [...(disk.phone.earlier ?? []), ...this.allChatMessages],
-          [...disk.snapshot.internalMessages, ...this.allInternalMessages]
-        )
-        this.allInternalMessages = restored.history
-        this.userMessageCount =
-          disk.phone.userCount ?? this.messages.value.filter((m) => m.role === 'user').length
-        pages.phone = { ...disk.phone, cached: true }
-      })()
-      try {
-        await this.modelLoading
-      } catch (error) {
-        if (!interactive || this.displayPages !== pages) throw error
-        phone.check()
-        await this.ensureCompleteHistory()
-      } finally {
-        this.modelLoading = null
-      }
-      return
-    }
-    if (!phone.writable) {
-      if (interactive) return this.ensureCompleteHistory()
-      needsDesktop()
-    }
-    phone.check()
-  }
-
-  /** No model action or rewrite may operate on a display-only slice. */
-  async ensureCompleteHistory(): Promise<void> {
-    if (this.historyLoading) return this.historyLoading
-    const pages = this.displayPages
-    const file = this.currentChatFile.value
-    if (!pages || !file) return
-    let barrier: Promise<void> | undefined
-    this.historyLoading = (async () => {
-      if (pages.phone) {
-        await confirmWholeChat()
-        await this.modelLoading?.catch(() => {})
-        while (this.writing !== null) await this.writing
-        pages.phone.check()
-        if (this.destroyed || this.displayPages !== pages)
-          throw new DOMException('Cancelled', 'AbortError')
-        this.displayRevision = `${file.stat.mtime}:${file.stat.size}`
-        // Serialize the transition with checkpoints, including saves requested
-        // while the authoritative reader or the writer adoption yields.
-        barrier = this.historyLoading.then(
-          () => {},
-          () => {}
-        )
-        this.writing = barrier
-      }
-      // Cache eviction can interrupt either reader; the authoritative reload repairs both.
-      await this.pageLoading?.catch(() => {})
-      await this.searchLoading?.catch(() => {})
-      if (`${file.stat.mtime}:${file.stat.size}` !== this.displayRevision)
-        throw new UiError(uiMessage('streamBError.c85c1160fb'))
-      const complete = await ChatStorage.getInstance().loadChat(file)
-      if (this.destroyed || this.displayPages !== pages) return
-      if (`${file.stat.mtime}:${file.stat.size}` !== this.displayRevision)
-        throw new UiError(uiMessage('streamBError.c85c1160fb'))
-      pages.phone?.check()
-      const next = pages.phone ? new ChatLogWriter() : this.log
-      await next.adoptCooperatively(complete)
-      if (this.destroyed || this.displayPages !== pages) return
-      let merged: ChatMessage[]
-      if (pages.phone) {
-        const rows = this.log.mergePages(this.allChatMessages, complete.messages)
-        if (!rows) throw new UiError(uiMessage('streamBError.c85c1160fb'))
-        merged = rows
-        this.log = next
-      } else {
-        const current = new Map(this.allChatMessages.map((message) => [message.id, message]))
-        merged = complete.messages.map((message) => {
-          const held = current.get(message.id)
-          current.delete(message.id)
-          return held ?? message
-        })
-        for (const message of current.values()) merged.push(message)
-      }
-      const letters = pages.phone
-        ? this.restorePageLetters(merged, [
-            ...complete.internalMessages,
-            ...this.recordedHistory().slice(this.savedPrivateCount),
-          ])
-        : this.restorePageLetters(merged, [
-            ...complete.internalMessages,
-            ...this.allInternalMessages,
-          ])
-      this.allChatMessages = letters.messages
-      this.allInternalMessages = letters.history
-      this.committedAttention = complete.metadata?.attention ?? {}
-      this.attention.value = mergeAttentionTruth(this.attention.value, this.committedAttention)
-      this.displayPages = null
-      this.archivedMessageCount.value = 0
-      this.updateVisibleMessages()
-      this.userMessageCount = this.allChatMessages.filter(
-        (message) => message.role === 'user'
-      ).length
-    })()
-    try {
-      await this.historyLoading
-    } finally {
-      if (barrier && this.writing === barrier) this.writing = null
-      this.historyLoading = null
-    }
-  }
-  private activeLeafId: string | null = null
-  private pendingBranchCut: string | undefined
   private branchSelectionRevision = 0
-  private userMessageCount = 0
   public readonly chatTitle = ref('')
   public readonly manualTitle = ref(false)
   private chatCreated = ''
@@ -728,7 +476,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private lastModelId = ''
 
   /** What the chat's file already holds, so a save writes only the difference. */
-  private log = new ChatLogWriter()
+  log = new ChatLogWriter()
   /** Refuses a write to a file this conversation has not seen as it is now. See `readGuard.ts`. */
   private readonly readGuard = new ReadGuard({
     history: () => this.getMessagesForModel(),
@@ -741,8 +489,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         ? getPathToLeaf(this.allChatMessages, this.activeLeafId)
         : this.allChatMessages
       // Keep the existing conversation-wide store on ordinary paths; explicit cuts narrow it.
-      return this.pendingBranchCut || path.some((message) => message.branchCutAfter)
-        ? this.getBranchInternalMessages()
+      return this.transcript.pendingBranchCut || path.some((message) => message.branchCutAfter)
+        ? this.transcript.getBranchInternalMessages()
         : this.allInternalMessages
     },
   })
@@ -753,23 +501,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    */
   private rewindLog: ChatRewind | null = null
   /** Local publications/settings and writes, including edits that never call markDirty. */
-  private localRevision = 0
+  localRevision = 0
   private dirty = false
-  private writing: Promise<void> | null = null
+  writing: Promise<void> | null = null
   private lastWriteRevision: number | null = null
   private persistTimer: number | null = null
-
-  // Reactive state for Vue components
-  public readonly messages = ref<ChatMessage[]>([])
-  public readonly allMessages = ref<ChatMessage[]>([])
-  private readonly navigationIndex = shallowRef<ReturnType<typeof indexChatNavigation> | null>(null)
   get nodeCardIndices(): readonly number[] | undefined {
-    const index = this.navigationIndex.value
+    const index = this.transcript.navigationIndex.value
     return index?.path === toRaw(this.messages.value) ? index.cards : undefined
   }
   get helperMessages(): ChatMessage[] {
     const all = this.allMessages.value,
-      index = this.navigationIndex.value
+      index = this.transcript.navigationIndex.value
     return index?.all === toRaw(all) ? index.helpers.map((position) => all[position]) : all
   }
   public readonly isStreaming = ref(false)
@@ -802,7 +545,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   public readonly attention = shallowRef<LocalAttention>({})
   private restoringAttention = false
   private readonly attentionAcks = new Set<string>()
-  private committedAttention: LocalAttention = {}
+  committedAttention: LocalAttention = {}
   private persistFailed = false
   /** Why the conversation is not saved, for as long as it is not, and where its copy went. */
   public readonly unsaved = shallowRef<{ reason: string; copy?: string } | null>(null)
@@ -1310,7 +1053,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** Set by `noteTouched`, read at the end of a turn to decide whether to recap. */
   private wroteThisTurn = false
 
-  private destroyed = false
+  destroyed = false
 
   /**
    * True once `destroy()` has run. Anything holding a session it does not own — the comment
@@ -1333,7 +1076,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private readonly onPersist: (() => void) | null
 
   constructor(
-    private readonly chatService: ChatService,
+    readonly chatService: ChatService,
     id?: string,
     options: SessionOptions = {}
   ) {
@@ -2497,24 +2240,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   // ── Tree helpers ─────────────────────────────────────────────────
 
-  private appendChatMessage(msg: ChatMessage): void {
-    this.localRevision++
-    msg.parentId = this.activeLeafId || undefined
-    if (this.pendingBranchCut) {
-      if (msg.parentId !== this.pendingBranchCut)
-        throw new UiError(uiMessage('streamBError.cf2e4ddaac'))
-      msg.branchCutAfter = this.pendingBranchCut
-      this.pendingBranchCut = undefined
-    }
-    this.allChatMessages.push(msg)
-    this.activeLeafId = msg.id
-  }
-
-  private rememberInternal(...messages: Message[]): void {
-    this.localRevision++
-    this.allInternalMessages.push(...messages)
-  }
-
   recordNodeCommandOperation(callId: string, operation: string): void {
     this.updateChatMessage(
       (message) => message.role === 'tool-call' && message.toolCallId === callId,
@@ -2523,112 +2248,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.markDirty()
   }
 
-  updateVisibleMessages(): void {
-    this.localRevision++
-    const path = this.activeLeafId ? getPathToLeaf(this.allChatMessages, this.activeLeafId) : []
-    const all = [...this.allChatMessages]
-    this.navigationIndex.value = indexChatNavigation(all, path)
-    this.messages.value = path
-    this.allMessages.value = all
-  }
-
-  private updateChatMessage(
-    predicate: (m: ChatMessage) => boolean,
-    updater: (m: ChatMessage) => ChatMessage
-  ): void {
-    for (let i = this.allChatMessages.length - 1; i >= 0; i--) {
-      if (predicate(this.allChatMessages[i])) {
-        this.allChatMessages[i] = updater(this.allChatMessages[i])
-        break
-      }
-    }
-    this.updateVisibleMessages()
-  }
-
   private linkInternalMessages(newMsgs: Message[]): void {
-    const visiblePath = this.messages.value
-    let lastUserIdx = -1
-    for (let i = visiblePath.length - 1; i >= 0; i--) {
-      if (visiblePath[i].role === 'user') {
-        lastUserIdx = i
-        break
-      }
-    }
-    const runChatMsgs = lastUserIdx >= 0 ? visiblePath.slice(lastUserIdx + 1) : visiblePath
-    const assistantChatMsgs = runChatMsgs.filter((m) => m.role === 'assistant')
-
-    // Match from the end: new assistant messages correspond to the last N chat messages
-    const newAssistantCount = newMsgs.filter((m) => m.role === 'assistant').length
-    let assistantIdx = assistantChatMsgs.length - newAssistantCount
-    let lastLinkedId: string | undefined
-    for (const msg of newMsgs) {
-      if (msg.role === 'assistant') {
-        if (assistantIdx >= 0 && assistantIdx < assistantChatMsgs.length) {
-          msg.chatMessageId = assistantChatMsgs[assistantIdx].id
-        }
-        assistantIdx++
-        if (msg.chatMessageId) lastLinkedId = msg.chatMessageId
-      } else if (msg.role === 'toolResult') {
-        const chatMsg = runChatMsgs.find((m) => m.toolCallId === msg.toolCallId)
-        if (chatMsg) msg.chatMessageId = chatMsg.id
-        if (msg.chatMessageId) {
-          lastLinkedId = msg.chatMessageId
-          // Results checkpoint before their injections enter history. Bind ownership now,
-          // while the result is present, so later checkpoints and persisted branches keep it.
-          for (const injected of msg.injectMessages ?? [])
-            injected.chatMessageId = msg.chatMessageId
-        }
-      } else if (!msg.chatMessageId && lastLinkedId) {
-        // Batch injections follow all results, but still belong to their originating call.
-        const owner = newMsgs.find(
-          (m) => m.role === 'toolResult' && m.injectMessages?.includes(msg)
-        )
-        msg.chatMessageId = owner?.chatMessageId || lastLinkedId
-      }
-    }
+    linkToBubbles(this.messages.value, newMsgs)
   }
 
   // ── Agent loop execution ──────────────────────────────────────
-
-  private getBranchInternalMessages(
-    path = this.activeLeafId ? getPathToLeaf(this.allChatMessages, this.activeLeafId) : []
-  ): Message[] {
-    if (!path.length) return []
-    const projected = projectBranchCuts(path, this.allInternalMessages, this.pendingBranchCut)
-    return getInternalMessagesForPath(path, projected)
-  }
-
-  summaryMessages() {
-    const opening = this.displayPages?.phone?.opening
-    if (!opening) return this.messages.value
-    const ids = new Set(opening.map((m) => m.id))
-    return [...opening, ...this.messages.value.filter((m) => !ids.has(m.id))]
-  }
-
-  private getMessagesForModel(): Message[] {
-    let path = this.activeLeafId ? getPathToLeaf(this.allChatMessages, this.activeLeafId) : []
-    const earlier = this.displayPages?.phone?.earlier
-    if (earlier?.length) {
-      const ids = new Set(path.map((m) => m.id))
-      path = [...earlier.filter((m) => !ids.has(m.id)), ...path]
-    }
-    const internal = projectInterruptedTools(
-      this.getBranchInternalMessages(path),
-      new Map(
-        path.flatMap((m) =>
-          m.toolCallId && m.toolExecution ? [[m.toolCallId, m.toolExecution]] : []
-        )
-      )
-    )
-
-    for (let i = internal.length - 1; i >= 0; i--) {
-      const m = internal[i]
-      if (m.role === 'system' && m.content.startsWith(ChatSummarizer.COMPACT_MARKER)) {
-        return projectBindingHistory(path, projectReplyHistory(path, internal.slice(i)))
-      }
-    }
-    return projectBindingHistory(path, projectReplyHistory(path, internal))
-  }
 
   /**
    * A turn, tried again by itself when the failure was the sort that passes on its own.
@@ -3873,7 +3497,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const gen = this.generation
     this.errorPresentation.value = null
     this.error.value = null
-    this.userMessageCount++
+    this.transcript.userMessageCount++
     this.wroteThisTurn = false
     this.turnPolicy.clear()
 
@@ -4878,7 +4502,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.movedTo = null
     this.conflict = null
     this.attemptedSnapshot = null
-    this.displayPages = null
+    this.transcript.displayPages = null
     this.archivedMessageCount.value = 0
     this.queuedMessages.value = []
     await this.rewindLog?.flush()
@@ -4894,10 +4518,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.allChatMessages = []
     this.initialSections = []
     this.activeLeafId = null
-    this.pendingBranchCut = undefined
+    this.transcript.pendingBranchCut = undefined
     this.messages.value = []
     this.allMessages.value = []
-    this.navigationIndex.value = null
+    this.transcript.navigationIndex.value = null
     this.streamingContent.value = ''
     this.streamingThinking.value = ''
     this.pendingToolCalls.value = []
@@ -4908,7 +4532,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.error.value = null
     this.attention.value = {}
     this.committedAttention = {}
-    this.userMessageCount = 0
+    this.transcript.userMessageCount = 0
     this.chatTitle.value = ''
     this.manualTitle.value = false
     this.chatCreated = ''
@@ -5872,8 +5496,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         })
       )
     const paged = this.displayPages !== null
-    const from = paged ? this.savedPrivateCount : 0
-    const internal = this.recordedHistory().slice(from)
+    const from = paged ? this.transcript.savedPrivateCount : 0
+    const internal = this.transcript.recordedHistory().slice(from)
     const wake = this.displayPages?.phone?.updatedWake
     const joined = this.log.joinFile(
       disk,
@@ -5881,7 +5505,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       internal,
       this.snapshot()
         .internalMessages.slice(from)
-        .map((row, index) => this.rowNames.get(internal[index]) ?? evidenceNow(row, lines)),
+        .map((row, index) => this.transcript.rowNames.get(internal[index]) ?? evidenceNow(row, lines)),
       next
     )
     // Putting a row in its place writes the file anew, which would drop its unreadable lines.
@@ -5896,12 +5520,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
     this.log = next
-    const letters = this.restorePageLetters(joined.messages, joined.internalMessages)
+    const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
     this.allChatMessages = letters.messages
     this.allInternalMessages = letters.history
-    this.displayPages = null
+    this.transcript.displayPages = null
     this.archivedMessageCount.value = 0
-    this.savedPrivateCount = disk.internalMessages.length
+    this.transcript.savedPrivateCount = disk.internalMessages.length
     this.currentChatFile.value = file
     // A title given elsewhere stands unless this session has given another one since, or the file
     // is an older version of itself and its title an older title.
@@ -5916,7 +5540,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.applyAttentionTruth(theirs)
     this.updateVisibleMessages()
     if (paged)
-      this.userMessageCount = this.allChatMessages.filter(
+      this.transcript.userMessageCount = this.allChatMessages.filter(
         (message) => message.role === 'user'
       ).length
     console.debug('[Abele] Joined a chat with its changed file', {
@@ -6036,7 +5660,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (file) renameDelegationIdentity(file.path, saved.path)
     this.log = log
     this.movedTo = saved
-    this.savedPrivateCount = separate.internalMessages.length
+    this.transcript.savedPrivateCount = separate.internalMessages.length
     this.separateCopy = null
     this.bindingWriteBlocked = false
     this.currentChatFile.value = saved
@@ -6335,7 +5959,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             }))
           : undefined,
       activeLeafId: this.activeLeafId || undefined,
-      pendingBranchCut: this.pendingBranchCut,
+      pendingBranchCut: this.transcript.pendingBranchCut,
       customSystemPrompt: this.customSystemPrompt.value || undefined,
       customSystemPromptNotePath: this.customSystemPromptNotePath.value || undefined,
       // Only a choice this chat made; a chat following its agent says nothing, and picks up
@@ -6351,7 +5975,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             : this.allChatMessages
           ).filter((m) => this.log.pageChanged(m))
         : this.allChatMessages,
-      internalMessages: this.recordedHistory().map((message) => {
+      internalMessages: this.transcript.recordedHistory().map((message) => {
         if (message.role !== 'toolResult' || message.toolName !== 'manage_background_tasks')
           return message
         const tool = this.allChatMessages.find((row) => row.toolCallId === message.toolCallId)
@@ -6432,7 +6056,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         target,
         this.destroyed ? phone : this.displayPages?.phone
       )
-      if (file) this.savedPrivateCount = snapshot.internalMessages.length
+      if (file) this.transcript.savedPrivateCount = snapshot.internalMessages.length
     } finally {
       console.debug('[Abele] Chat save', {
         plan: plan.kind,
@@ -6518,15 +6142,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       })
     }
     return this.rewindLog
-  }
-
-  /** The user message the running turn answers: the last one on the path shown. */
-  private currentTurnId(): string | null {
-    for (let i = this.messages.value.length - 1; i >= 0; i--) {
-      const m = this.messages.value[i]
-      if (m.role === 'user' && !m.draft) return m.id
-    }
-    return null
   }
 
   /** The notes this chat has written to, for the recap prompt. Part of `SummarizerHost`. */
@@ -6624,7 +6239,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.displayPages &&
       !this.discussionNeedsReconciliation &&
       !this.commentIdentity &&
-      `${file.stat.mtime}:${file.stat.size}` === this.displayRevision &&
+      `${file.stat.mtime}:${file.stat.size}` === this.transcript.displayRevision &&
       toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
     )
       return
@@ -6732,12 +6347,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   ): Promise<void> {
     if (this.destroyed) return
     this.conflict = null
-    this.displayPages = options.pages ?? null
-    this.displayRevision = options.pages?.revision ?? ''
+    this.transcript.displayPages = options.pages ?? null
+    this.transcript.displayRevision = options.pages?.revision ?? ''
     this.archivedMessageCount.value = options.pages?.remaining ?? 0
-    this.savedPrivateCount = result.internalMessages?.length ?? 0
+    this.transcript.savedPrivateCount = result.internalMessages?.length ?? 0
     const earlier = options.pages?.phone?.earlier ?? []
-    const letters = this.restorePageLetters(
+    const letters = this.transcript.restorePageLetters(
       [...earlier, ...result.messages],
       result.internalMessages || []
     )
@@ -6809,7 +6424,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       !this.allChatMessages.some((m) => m.parentId)
     if (needsMigration) {
       backfillParentIds(this.allChatMessages)
-      this.log.nameRows(this.recordedHistory(), this.rowNames)
+      this.log.nameRows(this.transcript.recordedHistory(), this.transcript.rowNames)
       backfillChatMessageIds(this.allChatMessages, this.allInternalMessages)
     }
 
@@ -6824,7 +6439,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       (leaf && this.allChatMessages.some((m) => m.id === leaf) ? leaf : null) ||
       findDefaultLeaf(this.allChatMessages)?.id ||
       null
-    this.pendingBranchCut =
+    this.transcript.pendingBranchCut =
       result.metadata?.pendingBranchCut === this.activeLeafId
         ? result.metadata.pendingBranchCut
         : undefined
@@ -6832,7 +6447,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     void this.rewind.load()
 
     // Counting the loaded path does not need to create a reactive proxy for every old row.
-    this.userMessageCount =
+    this.transcript.userMessageCount =
       options.pages?.phone?.userCount ??
       toRaw(this.messages.value).filter((m) => m.role === 'user').length
 
@@ -6970,7 +6585,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     this.branchSelectionRevision++
     this.activeLeafId = messageId
-    this.pendingBranchCut = cut
+    this.transcript.pendingBranchCut = cut
     this.results.settle()
     this.updateVisibleMessages()
     this.markDirty()
@@ -6991,7 +6606,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     this.branchSelectionRevision++
     this.activeLeafId = msg.parentId || null
-    this.pendingBranchCut = msg.branchCutAfter
+    this.transcript.pendingBranchCut = msg.branchCutAfter
     this.results.settle()
     this.updateVisibleMessages()
 
@@ -7064,7 +6679,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const leaf = followContinuation ? findDeepestLeaf(this.allChatMessages, messageId) : target
     this.branchSelectionRevision++
     this.activeLeafId = leaf.id
-    this.pendingBranchCut = undefined
+    this.transcript.pendingBranchCut = undefined
     this.results.settle()
     this.updateVisibleMessages()
     this.markDirty()
@@ -7257,7 +6872,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       save: () => this.save(),
       modelMessage: (bubble) => this.modelMessage(bubble),
       remember: (...messages) => this.rememberInternal(...messages),
-      countUserMessage: () => void this.userMessageCount++,
+      countUserMessage: () => void this.transcript.userMessageCount++,
       runTurnFor: (bubble, policy) => this.runTurnFor(bubble, policy),
       drainQueue: () => this.drainQueue(),
     }
@@ -7359,7 +6974,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const gen = this.generation
     this.errorPresentation.value = null
     this.error.value = null
-    this.userMessageCount++
+    this.transcript.userMessageCount++
     this.wroteThisTurn = false
     this.turnPolicy.set(policy)
 
@@ -7458,18 +7073,85 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.clearSaveRetry()
     this.abort()
     this.abortBackground()
-    this.displayPages = null
+    this.transcript.displayPages = null
     this.archivedMessageCount.value = 0
     this.allInternalMessages = []
     this.allChatMessages = []
     this.activeLeafId = null
-    this.pendingBranchCut = undefined
+    this.transcript.pendingBranchCut = undefined
     this.messages.value = []
     this.allMessages.value = []
-    this.navigationIndex.value = null
+    this.transcript.navigationIndex.value = null
     this.pendingToolCalls.value = []
     this.currentChatFile.value = null
     this.effects.stop()
     this.scopeResolver.destroy()
+  }
+
+  // The rest answers for the parts above under the names the chat has always had: its callers and
+  // the parts themselves reach one another through these, never around them.
+
+  // ── The conversation itself (ChatTranscript) ──
+
+  get allInternalMessages(): Message[] {
+    return this.transcript.allInternalMessages
+  }
+  set allInternalMessages(value: Message[]) {
+    this.transcript.allInternalMessages = value
+  }
+  get allChatMessages(): ChatMessage[] {
+    return this.transcript.allChatMessages
+  }
+  set allChatMessages(value: ChatMessage[]) {
+    this.transcript.allChatMessages = value
+  }
+  get displayPages(): OpenChatPages | null {
+    return this.transcript.displayPages
+  }
+  get activeLeafId(): string | null {
+    return this.transcript.activeLeafId
+  }
+  set activeLeafId(value: string | null) {
+    this.transcript.activeLeafId = value
+  }
+  get userMessageCount(): number {
+    return this.transcript.userMessageCount
+  }
+  loadOlderPage(interactive = true): Promise<number> {
+    return this.transcript.loadOlderPage(interactive)
+  }
+  prepareHistorySearch(): Promise<void> {
+    return this.transcript.prepareHistorySearch()
+  }
+  async ensureModelHistory(interactive = true): Promise<void> {
+    if (!this.displayPages?.phone) return this.ensureCompleteHistory()
+    return this.transcript.ensurePhoneModelHistory(interactive)
+  }
+  ensureCompleteHistory(): Promise<void> {
+    return this.transcript.ensureCompleteHistory()
+  }
+  appendChatMessage(msg: ChatMessage): void {
+    return this.transcript.appendChatMessage(msg)
+  }
+  rememberInternal(...messages: Message[]): void {
+    return this.transcript.rememberInternal(...messages)
+  }
+  updateVisibleMessages(): void {
+    return this.transcript.updateVisibleMessages()
+  }
+  updateChatMessage(
+    predicate: (m: ChatMessage) => boolean,
+    updater: (m: ChatMessage) => ChatMessage
+  ): void {
+    return this.transcript.updateChatMessage(predicate, updater)
+  }
+  summaryMessages(): ChatMessage[] {
+    return this.transcript.summaryMessages()
+  }
+  getMessagesForModel(): Message[] {
+    return this.transcript.getMessagesForModel()
+  }
+  currentTurnId(): string | null {
+    return this.transcript.currentTurnId()
   }
 }
