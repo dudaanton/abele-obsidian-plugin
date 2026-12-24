@@ -11,19 +11,28 @@ import {
   reloadApp,
   waitForLiveWindow,
 } from './helpers/obsidianCli'
+import { rebindFixtureListener } from './helpers/fixtureRebind'
+import { exposeToPhone, screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
-import { targets } from './helpers/target'
+import { onPhone, targets } from './helpers/target'
 
-targets('desktop')
-const available = isObsidianRunning() && hasTestApi()
+targets('desktop', 'phone')
+const realPhone = onPhone()
+const available = realPhone || (isObsidianRunning() && hasTestApi())
 const shots = shotDir('abele-voice-speech')
 
 it.skipIf(!available)(
   'uploads WAV and shows the connection settings on desktop and phone layouts',
   async () => {
     const uploads: string[] = []
+    const receiverErrors: string[] = []
+    const wav = [...encodeWav(new Float32Array([0, 0.1, -0.1]), TARGET_SAMPLE_RATE)]
+    const apiKey = realPhone ? 'sample-speech-key' : ''
     const server = createServer(async (req, res) => {
+      if (req.method === 'GET' && req.url === '/') return res.end('ready')
       try {
+        expect(req.method).toBe('POST')
+        expect(req.headers.authorization).toBe(apiKey ? `Bearer ${apiKey}` : undefined)
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         const form = await new Response(Buffer.concat(chunks), {
@@ -33,9 +42,7 @@ it.skipIf(!available)(
         expect(req.url).toBe('/v1/audio/transcriptions')
         expect(audio.type).toBe('audio/wav')
         expect(audio.name).toBe('recording.wav')
-        expect(new Uint8Array(await audio.arrayBuffer()).slice(0, 4)).toEqual(
-          new Uint8Array([82, 73, 70, 70])
-        )
+        expect([...new Uint8Array(await audio.arrayBuffer())]).toEqual(wav)
         expect(form.get('language')).toBe('en')
         expect(form.get('response_format')).toBe('json')
         const model = String(form.get('model'))
@@ -44,44 +51,63 @@ it.skipIf(!available)(
           res.statusCode = 413
           res.setHeader('content-type', 'text/html')
           res.end('<html>Sample request rejected</html>')
+        } else if (realPhone) {
+          res.setHeader('content-type', 'text/plain; charset=utf-8')
+          res.end('Sample transcript')
         } else {
           res.setHeader('content-type', 'application/json')
           res.end(JSON.stringify({ text: 'Sample transcript' }))
         }
       } catch (error) {
+        receiverErrors.push(String(error))
         res.statusCode = 400
-        res.end(String(error))
+        res.end()
       }
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    let port = (server.address() as import('node:net').AddressInfo).port
+    let unexpose: (() => Promise<void>) | undefined
     try {
-      const { port } = server.address() as import('node:net').AddressInfo
+      if (realPhone) {
+        const excluded = new Set([port])
+        unexpose = await exposeToPhone(port, 20000, true, async () => {
+          port = await rebindFixtureListener(server, excluded)
+          return port
+        })
+      }
       const base = `http://127.0.0.1:${port}/v1/`
-      const wav = [...encodeWav(new Float32Array([0, 0.1, -0.1]), TARGET_SAMPLE_RATE)]
       const result = await evalLong(`(async () => {
       const { transcribe } = window.__abeleTest
       const wav = new Uint8Array(${JSON.stringify(wav)})
-      const options = { kind: 'speech', endpoint: ${JSON.stringify(base)}, apiKey: '', modelId: 'sample-model', language: 'en' }
+      const options = { kind: 'speech', endpoint: ${JSON.stringify(base)}, apiKey: ${JSON.stringify(apiKey)}, modelId: 'sample-model', language: 'en' }
       const text = await transcribe(wav, options)
       const error = await transcribe(wav, { ...options, modelId: 'sample-large' })
         .then(() => '', error => error.message)
       return { text, error }
     })()`)
+      expect(receiverErrors).toEqual([])
       expect(JSON.parse(result)).toEqual({
         text: 'Sample transcript',
         error: 'The recording exceeds the speech server’s upload limit.',
       })
       expect(uploads).toEqual(['sample-model', 'sample-large'])
 
-      for (const mobile of [false, true]) {
-        if (mobile) await enterPhone()
-        const prefix = shots + (mobile ? '/phone-' : '/desktop-')
+      const layouts = realPhone
+        ? [true]
+        : process.env.ABELE_E2E_REAL_PHONE === '1'
+          ? [false]
+          : [false, true]
+      for (const mobile of layouts) {
+        if (mobile && !realPhone) await enterPhone()
+        const prefix = shots + (realPhone ? '/real-phone-' : mobile ? '/phone-' : '/desktop-')
         expect(
           await evalLong(
             `(async () => {
         const config = window.__abeleTest.AbeleConfig.getInstance()
         const previous = JSON.parse(JSON.stringify(config.ai))
-        const remote = require('@electron/remote')
+        const realPhone = ${realPhone}
+        const remote = realPhone ? null : require('@electron/remote')
+        let screenshotPending = false
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
         const until = async fn => {
           for (let attempt = 0; attempt < 120; attempt++) {
@@ -91,17 +117,22 @@ it.skipIf(!available)(
           }
           throw Error('Voice settings did not render')
         }
+        const restore = async () => {
+          app.setting.close()
+          config.editSettings(() => { config.ai = previous })
+          await config.saveSettings()
+        }
         try {
           config.editSettings(() => { config.ai.enabled = true; delete config.ai.voice })
           app.setting.open()
           app.setting.openTabById('abele')
           if (app.setting.activeTab?.id === 'abele') app.setting.activeTab.display()
           const root = await until(() => app.setting.activeTab?.id === 'abele' && app.setting.activeTab.containerEl)
-          const settingsWindow = await (${waitForLiveWindow.toString()})(
+          const settingsWindow = remote && await (${waitForLiveWindow.toString()})(
             () => remote.BrowserWindow.getAllWindows(), app.vault.getName(), 5000, wait,
             () => root.ownerDocument === document ? remote.getCurrentWindow() : undefined
           )
-          settingsWindow.setContentSize(${mobile ? 390 : 900}, ${mobile ? 844 : 800})
+          settingsWindow?.setContentSize(${mobile ? 390 : 900}, ${mobile ? 844 : 800})
           const press = async (selector, label) => {
             const el = await until(() => [...root.querySelectorAll(selector)].find(node => node.textContent.trim() === label))
             el.click()
@@ -128,7 +159,7 @@ it.skipIf(!available)(
             throw Error('Voice settings row spacing differs from the neighbouring section')
           }
           if (!${mobile}) await capture('neighbour', row('Auxiliary Model'))
-          await capture('chat', picker)
+          if (!realPhone) await capture('chat', picker)
           picker.value = 'speech'
           picker.dispatchEvent(new Event('change', { bubbles: true }))
           const address = await until(() => row('Server URL')?.querySelector('input'))
@@ -141,6 +172,13 @@ it.skipIf(!available)(
           enter(row('Model id').querySelector('input'), 'sample-model')
           enter(row('Language').querySelector('input'), 'en')
           await until(() => config.ai.voice?.speechLanguage === 'en')
+          if (realPhone) {
+            address.scrollIntoView({ block: 'center', behavior: 'instant' })
+            await wait(300)
+            window.__abeleVoiceSettingsRestore = restore
+            screenshotPending = true
+            return 'captured'
+          }
           await capture('filled', address)
           enter(address, 'invalid-address')
           const error = await until(() => row('Server URL')?.querySelector('[role="alert"]'))
@@ -152,20 +190,36 @@ it.skipIf(!available)(
           await capture('error', error)
           return 'captured'
         } finally {
-          app.setting.close()
-          config.editSettings(() => { config.ai = previous })
-          await config.saveSettings()
+          if (!screenshotPending) await restore()
         }
       })()`,
             85_000
           )
         ).toBe('captured')
+        if (realPhone) screenshot(prefix + 'filled.png')
       }
     } finally {
       try {
-        if (evalJson<boolean>('!!app.isMobile')) await reloadApp('app.emulateMobile(false)')
+        if (realPhone) {
+          await evalLong(
+            `(async () => {
+            const restore = window.__abeleVoiceSettingsRestore
+            delete window.__abeleVoiceSettingsRestore
+            await restore?.()
+            return true
+          })()`,
+            15_000
+          )
+        } else if (evalJson<boolean>('!!app.isMobile')) {
+          await reloadApp('app.emulateMobile(false)')
+        }
       } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()))
+        try {
+          await unexpose?.()
+        } finally {
+          server.closeAllConnections()
+          await new Promise<void>((resolve) => server.close(() => resolve()))
+        }
       }
     }
   },
