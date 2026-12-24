@@ -9,6 +9,7 @@
 import { reactive } from 'vue'
 import { t } from '@/i18n'
 import { credential, SECRET_NAME, scrubSecrets, literalSecretParts } from './importers/shared'
+import { canonicalJson } from '@/helpers/canonicalJson'
 import { FileCollections, type FileEnvironmentBase } from './FileCollections'
 import type { HttpOutcome, HttpSend } from '@/components/debugger/http/types'
 import {
@@ -26,6 +27,8 @@ import {
   collectionOf,
   followSend,
   freeName,
+  isConflict,
+  isUnanswered,
   originOf,
   outcomeOf,
   reasonOf,
@@ -49,6 +52,8 @@ import type {
 
 export interface RequestEntry {
   doc?: RequestDoc
+  /** What `doc` was read or last written as, where the node says so. */
+  revision?: string
   error?: string
   history: HttpSend[]
   /** The answer shown: the latest, or the one of `shown`. */
@@ -142,6 +147,8 @@ export class RequestsModel {
   private readonly touched = new Map<string, number>()
   /** The write of a saved request on its way to the node. */
   private readonly writing = new Map<string, Promise<unknown>>()
+  /** What was sent to be saved with no answer: it may be what the node has now. */
+  private readonly unanswered = new Map<string, RequestDoc>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
   /** The sends of a request side by side, in the order Send was pressed. The tab shows the last of
@@ -354,10 +361,20 @@ export class RequestsModel {
     }
     // A secret's value never leaves memory: what was typed for it is kept here, not written.
     this.held.remember(env)
-    const saved = await this.rpc.saveEnvironment(this.projectId, {
-      ...env,
-      vars: env.vars.map(({ value, ...v }) => (v.secret ? v : { ...v, value: value ?? '' })),
-    })
+    const saved = await this.rpc
+      .saveEnvironment(this.projectId, {
+        ...env,
+        vars: env.vars.map(({ value, ...v }) => (v.secret ? v : { ...v, value: value ?? '' })),
+      })
+      .catch(async (error: unknown) => {
+        if (!isConflict(error)) throw error
+        // Opened again, it shows what the other device wrote.
+        if (env.name === this.chosenEnvironment())
+          await this.readEnvironment(env.name).catch((e) =>
+            console.debug('[requests] Changed environment not read', e)
+          )
+        throw new Error(reasonOf(error))
+      })
     if (env.name === this.state.environment) this.state.env = saved
     if (!this.state.environments.includes(env.name)) this.state.environments.push(env.name)
     return saved
@@ -433,10 +450,11 @@ export class RequestsModel {
         return
       }
       const seen = this.touched.get(id)
-      const read = await this.rpc.get(this.projectId, id)
+      const read = await this.rpc.read(this.projectId, id)
       // An edit waiting to be written, or written while this was read, is newer than the answer.
       if (!this.saves.has(id) && !this.writing.has(id) && this.touched.get(id) === seen) {
-        entry.doc = read
+        entry.doc = read.request
+        entry.revision = read.revision
         entry.error = undefined
       }
       await this.readHistory(id)
@@ -547,14 +565,53 @@ export class RequestsModel {
     }
   }
 
+  /** A whole request in place of the one there, as an agent saves it. */
+  async replace(id: string, doc: RequestDoc) {
+    try {
+      await this.write(id, doc)
+    } catch (error) {
+      if (!isConflict(error)) throw error
+      // Read again, it shows what the other device wrote.
+      await this.open(id).catch((e) => console.debug('[requests] Changed request not read', e))
+      throw new Error(reasonOf(error))
+    }
+    this.entry(id).doc = doc
+  }
+
   private async write(id: string, doc: RequestDoc) {
-    const work = this.rpc.save(this.projectId, id, doc)
+    // Saves based on a revision go one after another: each is based on what the one before wrote.
+    const before = this.entry(id).revision === undefined ? undefined : this.writing.get(id)
+    const work = before
+      ? before.catch(() => {}).then(() => this.writeOver(id, doc))
+      : this.writeOver(id, doc)
     this.writing.set(id, work)
     try {
       await work
     } finally {
       this.touch(id)
       if (this.writing.get(id) === work) this.writing.delete(id)
+    }
+  }
+
+  private async writeOver(id: string, doc: RequestDoc) {
+    const entry = this.entry(id)
+    const save = async () => {
+      entry.revision = (
+        await this.rpc.save(this.projectId, id, doc, { revision: entry.revision })
+      ).revision
+      this.unanswered.delete(id)
+    }
+    try {
+      await save()
+    } catch (error) {
+      if (isUnanswered(error)) this.unanswered.set(id, doc)
+      const ours = isConflict(error) ? this.unanswered.get(id) : undefined
+      if (!ours) throw error
+      // An earlier save from here got no answer: what the node has may be its doing.
+      const now = await this.rpc.read(this.projectId, id)
+      if (canonicalJson(now.request) !== canonicalJson(ours)) throw error
+      entry.revision = now.revision
+      await save()
     }
   }
 
@@ -627,6 +684,11 @@ export class RequestsModel {
       this.saves.delete(id)
       const doc = this.entry(id).doc
       if (doc && id.startsWith('file:') && this.files?.port.writeLast) inFiles.set(id, doc)
+      else if (doc && this.writing.has(id))
+        // Waiting for the save before it, it would not leave at all: it goes as it is.
+        void this.rpc
+          .save(this.projectId, id, doc)
+          .catch((e) => console.debug('[requests] Last edit not written', e))
       else if (doc)
         void this.saveDoc(id, doc).catch((e) =>
           console.debug('[requests] Last edit not written', e)
@@ -771,13 +833,24 @@ export class RequestsModel {
 
   async rename(id: string, name: string) {
     await this.flush(id)
-    const doc = { ...(this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))), name }
+    const known = this.entry(id)
+    const base = known.doc
+      ? { request: known.doc, revision: known.revision }
+      : await this.rpc.read(this.projectId, id)
+    const doc = { ...base.request, name }
     const to = requestIdFor(collectionOf(id), name)
-    await this.rpc.save(this.projectId, to, doc, to === id ? {} : { from: id })
+    const { revision } = await this.rpc
+      .save(this.projectId, to, doc, {
+        ...(to === id ? {} : { from: id }),
+        revision: base.revision,
+      })
+      .catch((error: unknown) => {
+        throw isConflict(error) ? new Error(reasonOf(error)) : error
+      })
     if (to !== id) {
-      this.state.entries[to] = { ...this.entry(id), doc }
+      this.state.entries[to] = { ...this.entry(id), doc, revision }
       delete this.state.entries[id]
-    } else this.entry(id).doc = doc
+    } else Object.assign(this.entry(id), { doc, revision })
     await this.refreshList()
     return to
   }
@@ -842,7 +915,11 @@ export class RequestsModel {
     await this.flush(id)
     const entry = this.entry(id)
     if (!entry.doc && id.startsWith('file:')) await this.open(id)
-    const doc = (entry.doc ??= await this.rpc.get(this.projectId, id))
+    if (!entry.doc) {
+      const read = await this.rpc.read(this.projectId, id)
+      if (!entry.doc) Object.assign(entry, { doc: read.request, revision: read.revision })
+    }
+    const doc = entry.doc!
     // The environment it goes in, whatever is picked while it is on its way.
     const use = await this.environmentToSend(options.environment)
     const file = this.files?.get(id)

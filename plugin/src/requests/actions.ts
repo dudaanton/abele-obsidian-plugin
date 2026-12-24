@@ -187,6 +187,7 @@ export function editEnvironment(model: RequestsModel) {
               name: edit.name,
               vars: edit.vars,
               ...(edit.stepHeader ? { step_header: true } : {}),
+              ...(env.revision ? { revision: env.revision } : {}),
             },
             base
           )

@@ -565,10 +565,10 @@ describe('a request opened again moments after typing in it', () => {
 
   it('keeps it when the edit is written while the node is still answering', async () => {
     const { node, model } = await opened()
-    const read = await node.rpc.get('project-1', id)
+    const read = await node.rpc.read('project-1', id)
     let answer!: () => void
     const held = new Promise<void>((resolve) => (answer = resolve))
-    vi.spyOn(node.rpc, 'get').mockImplementation(async () => {
+    vi.spyOn(node.rpc, 'read').mockImplementation(async () => {
       await held
       return read
     })

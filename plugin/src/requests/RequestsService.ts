@@ -17,7 +17,7 @@ import {
 } from '@/ai/tools/secretUtils'
 import { RequestsModel, forgetRequestSecrets, type RequestsPorts } from './RequestsModel'
 import type { Outgoing } from './resolve'
-import { HttpRpc, nodeHttpSupported, httpRecordingCapabilities } from './wire'
+import { HttpRpc, nodeHttpRevisions, nodeHttpSupported, httpRecordingCapabilities } from './wire'
 import type { RequestRecording } from './ports'
 import { distinctProjects, projectOfTab, serverAddress } from './projectContext'
 import { originOf } from './shapes'
@@ -40,12 +40,16 @@ const key = (c: Pick<RequestsContext, 'registrationId' | 'projectId' | 'worktree
 /** The node's requests over its connection, looked up only when a request is made: a node
  * removed since says so then, instead of breaking whatever holds the model. */
 export function rpcFor(registrationId: string) {
+  const connected = async () => {
+    const connection = NodeService.getInstance().connection(registrationId)
+    if (connection.state.value !== 'connected') await connection.connect()
+    return connection
+  }
   return {
-    rpc: new HttpRpc(async (method, params) => {
-      const connection = NodeService.getInstance().connection(registrationId)
-      if (connection.state.value !== 'connected') await connection.connect()
-      return connection.client.request(method, params)
-    }),
+    rpc: new HttpRpc(
+      async (method, params) => (await connected()).client.request(method, params),
+      async () => nodeHttpRevisions((await connected()).described)
+    ),
   }
 }
 

@@ -36,10 +36,13 @@ export class NodeConnection {
   readonly activity = new NodeRequestActivity()
   readonly version = ref('')
   private capabilities = ''
+  /** What the node last said of itself: read on every connection and by the regular probe. */
+  described: unknown
   private capabilityKey(description: unknown): string {
     return JSON.stringify((description as { capabilities?: unknown } | null)?.capabilities ?? {})
   }
   private recordVersion(description: unknown): void {
+    this.described = description
     this.capabilities = this.capabilityKey(description)
     if (
       description &&

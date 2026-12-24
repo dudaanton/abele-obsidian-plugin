@@ -16,8 +16,13 @@ export const doc = (over: Partial<RequestDoc> = {}): RequestDoc => ({
   ...over,
 })
 
-/** A node in memory: files as a map, sends answered after a few status reads. */
-export function fakeNode() {
+/** A node in memory: files as a map, sends answered after a few status reads. With `revisions` it
+ * refuses a save over what changed since it was read; without, it refuses to be asked about them,
+ * as an older node does. */
+export function fakeNode({ revisions = false } = {}) {
+  const revisionOf = (value: unknown) => `r:${JSON.stringify(value)}`
+  const asked = (p: any, value: unknown) =>
+    p.with_revision || p.revision ? { revision: revisionOf(value) } : {}
   const files = new Map<string, RequestDoc>([['Samples/Create sample.http', doc()]])
   const envs = new Map<string, EnvironmentDoc>([
     [
@@ -39,6 +44,7 @@ export function fakeNode() {
   const calls: string[] = []
   const request = async (method: string, p: any): Promise<unknown> => {
     calls.push(method)
+    if (!revisions && ('revision' in p || 'with_revision' in p)) throw new Error('invalid_request')
     switch (method) {
       case 'http.v1.list': {
         const collections = new Map<string, any[]>()
@@ -62,22 +68,30 @@ export function fakeNode() {
       }
       case 'http.v1.request.get':
         if (!files.has(p.id)) throw new Error('http_request_not_found')
-        return { id: p.id, request: files.get(p.id) }
+        return { id: p.id, request: files.get(p.id), ...asked(p, files.get(p.id)) }
       case 'http.v1.request.save':
         if (p.create && files.has(p.id)) throw new Error('http_request_exists')
+        if (p.revision) {
+          const now = files.get(p.from ?? p.id)
+          if (revisionOf(now) !== p.revision && revisionOf(now) !== revisionOf(p.request))
+            throw new Error('http_conflict')
+        }
         if (p.from) files.delete(p.from)
         files.set(p.id, p.request)
-        return { id: p.id }
+        return { id: p.id, ...asked(p, p.request) }
       case 'http.v1.request.delete':
         files.delete(p.id)
         return { deleted: true }
       case 'http.v1.collection.create':
         return { name: p.name }
       case 'http.v1.env.get':
-        return envs.get(p.name)
+        return { ...envs.get(p.name), ...asked(p, envs.get(p.name)) }
       case 'http.v1.env.save':
+        if ('revision' in p.environment) throw new Error('invalid_request')
+        if (p.revision && revisionOf(envs.get(p.environment.name)) !== p.revision)
+          throw new Error('http_conflict')
         envs.set(p.environment.name, p.environment)
-        return p.environment
+        return { ...p.environment, ...asked(p, p.environment) }
       case 'http.v1.send': {
         sent.push(p)
         const id = `s${String(++n).padStart(26, '0')}`
@@ -130,7 +144,7 @@ export function fakeNode() {
     }
     throw new Error(`unexpected ${method}`)
   }
-  return { files, envs, sent, history, calls, rpc: new HttpRpc(request) }
+  return { files, envs, sent, history, calls, request, rpc: new HttpRpc(request, () => revisions) }
 }
 
 export function ports(over: Partial<RequestsPorts> = {}): RequestsPorts {

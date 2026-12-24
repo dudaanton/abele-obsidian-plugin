@@ -369,8 +369,7 @@ export function createRequestTools(
             const format = str(p.body_format) as typeof kept.format | undefined
             doc.body = { ...kept, ...(format ? { format } : {}) }
           }
-          await m.rpc.save(m.projectId, existing, doc)
-          m.entry(existing).doc = doc
+          await m.replace(existing, doc)
           await m.load()
           return kept
             ? `Saved ${existing}. Its body was kept; pass an empty body to clear it.`

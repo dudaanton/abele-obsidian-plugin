@@ -78,8 +78,17 @@ export function sentAtWords(iso: string, now = new Date()) {
 
 export const reasonOf = (e: unknown) => {
   const message = e instanceof Error ? e.message : typeof e === 'string' ? e : 'Unknown failure'
-  return message === 'http_request_not_found' ? t('node.error.requestMissing') : message
+  if (message === 'http_request_not_found') return t('node.error.requestMissing')
+  return isConflict(e) ? t('node.error.stale') : message
 }
+
+const codeOf = (e: unknown) =>
+  e && typeof e === 'object' && 'code' in e ? e.code : e instanceof Error ? e.message : undefined
+/** The node refused a save: what it was based on has changed there since. */
+export const isConflict = (e: unknown) => codeOf(e) === 'http_conflict'
+/** Nothing says whether what was asked for was done. */
+export const isUnanswered = (e: unknown) =>
+  ['outcome_unknown', 'disconnected', 'request_timeout'].some((code) => code === codeOf(e))
 
 export function outcomeOf(outcome: WireOutcome, codeSteps?: number): HttpOutcome {
   switch (outcome.state) {

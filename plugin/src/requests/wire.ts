@@ -60,6 +60,8 @@ export const EnvironmentSchema = z.object({
   vars: z.array(VarSchema),
   step_header: z.boolean().optional(),
   local: z.array(z.string()).optional(),
+  /** What was read, where the node says so: a save based on it is refused once it changed. */
+  revision: z.string().optional(),
 })
 export type EnvironmentDoc = z.infer<typeof EnvironmentSchema>
 
@@ -123,7 +125,22 @@ export interface OutgoingSend {
 
 /** The `http.v1` methods over a node connection's generic request; every answer is validated. */
 export class HttpRpc {
-  constructor(private readonly request: (method: string, params: unknown) => Promise<unknown>) {}
+  /** Whether the node answers with revisions, as the last read found it. An older one refuses
+   * parameters it does not know, so it is never sent any of this. */
+  private revisions = false
+  constructor(
+    private readonly request: (method: string, params: unknown) => Promise<unknown>,
+    private readonly keepsRevisions: () => boolean | Promise<boolean> = () => false
+  ) {}
+  private async asked() {
+    this.revisions = await this.keepsRevisions()
+    return this.revisions ? { with_revision: true } : {}
+  }
+  /** What a save sends of the revision it is based on; a new one is asked for in any case. */
+  private basedOn(revision?: string) {
+    if (!this.revisions) return {}
+    return { ...(revision ? { revision } : {}), with_revision: true }
+  }
   async destination(projectId: string, url: string) {
     return z
       .object({
@@ -136,24 +153,35 @@ export class HttpRpc {
   async list(projectId: string) {
     return ListSchema.parse(await this.request('http.v1.list', { project_id: projectId }))
   }
-  async get(projectId: string, id: string) {
+  async read(projectId: string, id: string) {
     return z
-      .object({ id: z.string(), request: RequestDocSchema })
-      .parse(await this.request('http.v1.request.get', { project_id: projectId, id })).request
+      .object({ id: z.string(), request: RequestDocSchema, revision: z.string().optional() })
+      .parse(
+        await this.request('http.v1.request.get', {
+          project_id: projectId,
+          id,
+          ...(await this.asked()),
+        })
+      )
+  }
+  async get(projectId: string, id: string) {
+    return (await this.read(projectId, id)).request
   }
   async save(
     projectId: string,
     id: string,
     request: RequestDoc,
-    options: { from?: string; create?: boolean } = {}
+    options: { from?: string; create?: boolean; revision?: string } = {}
   ) {
-    await this.request('http.v1.request.save', {
+    const saved = await this.request('http.v1.request.save', {
       project_id: projectId,
       id,
       request,
       ...(options.from ? { from: options.from } : {}),
       ...(options.create ? { create: true } : {}),
+      ...this.basedOn(options.revision),
     })
+    return z.object({ revision: z.string().optional() }).catch({}).parse(saved)
   }
   async remove(projectId: string, id: string) {
     await this.request('http.v1.request.delete', { project_id: projectId, id })
@@ -163,7 +191,11 @@ export class HttpRpc {
   }
   async environment(projectId: string, name: string) {
     return EnvironmentSchema.parse(
-      await this.request('http.v1.env.get', { project_id: projectId, name })
+      await this.request('http.v1.env.get', {
+        project_id: projectId,
+        name,
+        ...(await this.asked()),
+      })
     )
   }
   async saveEnvironment(projectId: string, environment: Omit<EnvironmentDoc, 'local'>) {
@@ -175,6 +207,7 @@ export class HttpRpc {
           vars: environment.vars,
           ...(environment.step_header ? { step_header: true } : {}),
         },
+        ...this.basedOn(environment.revision),
       })
     )
   }
@@ -232,6 +265,7 @@ const HttpDescription = z.object({
           status: z.string(),
           destination_owner: z.boolean().optional(),
           recording_correlation: z.boolean().optional(),
+          save_revision: z.boolean().optional(),
         })
         .optional(),
     }),
@@ -244,6 +278,12 @@ export function httpRecordingCapabilities(description: unknown) {
     destination: flags?.status === 'supported' && flags.destination_owner === true,
     correlation: flags?.status === 'supported' && flags.recording_correlation === true,
   }
+}
+/** Whether a save may name what it is based on, to be refused when that changed meanwhile. */
+export function nodeHttpRevisions(description: unknown): boolean {
+  const r = HttpDescription.safeParse(description)
+  const flags = r.success ? r.data.capabilities.capabilities.http_v1 : undefined
+  return flags?.status === 'supported' && flags.save_revision === true
 }
 /** Saved requests are offered where the node says it keeps and sends them. */
 export function nodeHttpSupported(description: unknown): boolean {

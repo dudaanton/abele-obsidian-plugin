@@ -1241,7 +1241,8 @@ order.http`), method, address as written and last status, and the environments.
   `body.items[0].qty == 2`, `header content-type contains json`, `ms < 500`; `script_before` and
   `script_after` name scripts marked `@request`. Replacing takes everything you give, so pass the
   params, headers, scripts and checks to keep; only a `body` you leave out stays as it was, and
-  `body: ""` clears it.
+  `body: ""` clears it. A save is refused when the request changed on another device since it
+  was read here: read it again, then save.
 - `http_send(id, environment?, into_recording?)` sends it from the node and answers with the
   status, the checks and the body up to 80 lines or 6 KB. A key goes in only where the person has
   already allowed its address; a script waiting to be confirmed stops the send. When
