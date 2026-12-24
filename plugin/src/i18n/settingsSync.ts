@@ -4,15 +4,18 @@ import { currentLocale, relativeFormatter, t } from './index'
 import { formatWhen } from '../sync/format'
 import type { MessageKey } from './types'
 
-const keys = new Map<string, MessageKey>(
-  Object.entries(en)
-    .filter(([key]) => key.startsWith('settings.sync.presentation.'))
-    .map(([key, value]) => [typeof value === 'string' ? value : value.other, key as MessageKey])
-)
+let templates: Map<string, MessageKey> | undefined
+/** Built with the first line of sync text, not with the bundle. */
+const keys = () =>
+  (templates ??= new Map<string, MessageKey>(
+    Object.entries(en)
+      .filter(([key]) => key.startsWith('settings.sync.presentation.'))
+      .map(([key, value]) => [typeof value === 'string' ? value : value.other, key as MessageKey])
+  ))
 
 /** The sync engine supplies templates and values separately; diagnostics are never parsed. */
 export const settingsSyncText: SyncText = (template, values, one) => {
-  const key = keys.get(template)
+  const key = keys().get(template)
   return key
     ? (t as (key: MessageKey, values?: Record<string, string | number>) => string)(key, values)
     : englishSyncText(template, values, one)
