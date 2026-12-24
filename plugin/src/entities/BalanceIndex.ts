@@ -380,13 +380,26 @@ export class BalanceIndex {
   private startWatching(): void {
     const { app } = GlobalStore.getInstance()
 
-    // Rebuild once when metadataCache finishes initial resolve
-    let initialResolved = false
+    // Rebuild once when metadataCache finishes initial resolve, and once it settles after a move:
+    // the lists take a moved note's new path only then.
+    let awaitingResolve = true
     this.eventRefs.push(
       app.metadataCache.on('resolved', () => {
-        if (!initialResolved) {
-          initialResolved = true
+        if (awaitingResolve) {
+          awaitingResolve = false
           this.debouncedRebuild()
+        }
+      })
+    )
+
+    // A short link to a moved account still reads the same, so no 'changed' follows the rename
+    this.eventRefs.push(
+      app.vault.on('rename', (_file, oldPath) => {
+        const path = normalizePath(oldPath)
+        const moved = (tracked: Map<string, unknown>) =>
+          tracked.has(path) || [...tracked.keys()].some((key) => key.startsWith(`${path}/`))
+        if (moved(this.transactionsList.transactions) || moved(this.accountsList.accounts)) {
+          awaitingResolve = true
         }
       })
     )

@@ -137,6 +137,50 @@ describe('BalanceIndex deferred events', () => {
     expect(bi.version.value).toBe(version + 1)
   })
 
+  it('keeps the balance of an account that moved to another folder', async () => {
+    const file = app.vault.getFileByPath('Cash.md')!
+    await GlobalStore.getInstance().app.vault.rename(file, 'Accounts/Cash.md')
+    app.emit('vault', 'rename', file, 'Cash.md')
+    app.emit('metadataCache', 'resolved')
+    vi.advanceTimersByTime(300)
+    expect(bi.getBalanceAtDate('Accounts/Cash.md', at)).toBe(12)
+    expect(bi.getNetWorthAtDateByCurrency(at, 'EUR')).toBe(12)
+  })
+
+  it('waits for the moved account to be listed, however late the metadata settles', async () => {
+    const file = app.vault.getFileByPath('Cash.md')!
+    await GlobalStore.getInstance().app.vault.rename(file, 'Accounts/Cash.md')
+    app.emit('vault', 'rename', file, 'Cash.md')
+    vi.advanceTimersByTime(1000)
+    app.emit('metadataCache', 'resolved')
+    vi.advanceTimersByTime(300)
+    expect(bi.getBalanceAtDate('Accounts/Cash.md', at)).toBe(12)
+  })
+
+  it('follows an account whose folder was renamed', async () => {
+    const file = app.vault.getFileByPath('Cash.md')!
+    const vault = GlobalStore.getInstance().app.vault
+    await vault.rename(file, 'Old/Cash.md')
+    app.emit('vault', 'rename', file, 'Cash.md')
+    app.emit('metadataCache', 'resolved')
+    vi.advanceTimersByTime(300)
+    await vault.rename(file, 'New/Cash.md')
+    app.emit('vault', 'rename', app.vault.getAbstractFileByPath('New'), 'Old')
+    app.emit('metadataCache', 'resolved')
+    vi.advanceTimersByTime(300)
+    expect(bi.getBalanceAtDate('New/Cash.md', at)).toBe(12)
+  })
+
+  it('does not rebuild for the rename of an unrelated note', async () => {
+    const version = bi.version.value
+    const file = app.vault.getFileByPath('Plain.md')!
+    await GlobalStore.getInstance().app.vault.rename(file, 'Other.md')
+    app.emit('vault', 'rename', file, 'Plain.md')
+    app.emit('metadataCache', 'resolved')
+    vi.advanceTimersByTime(300)
+    expect(bi.version.value).toBe(version)
+  })
+
   it('cancels a scheduled rebuild on cleanup', () => {
     app.emit('metadataCache', 'changed', app.vault.getFileByPath('Tx.md'))
     const version = bi.version.value
