@@ -1,7 +1,7 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { FileView, Notice, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
-import { h, shallowReactive, type VNode } from 'vue'
+import { h, nextTick, shallowReactive, type VNode } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { applyWordEdit, type WordEdit } from './edit'
 import { readOfficeBytes } from '@/ooxml/vaultAdapter'
@@ -31,7 +31,7 @@ export class DocxView extends FileView {
   /** The file is being let go: what was typed is on its way to it, and nothing reloads the page. */
   private closing = false
   private vue: KitMount | null = null
-  private page: { leave(): void } | null = null
+  private page: { leave(): void; unsaved(): WordEdit[] } | null = null
   private controls: KitMount | null = null
   /** Closes the window open over the page, if one is. */
   private closeDialog: (() => void) | null = null
@@ -75,6 +75,13 @@ export class DocxView extends FileView {
       return
     }
     if (bytes && this.document && sameBytes(this.document.original, bytes)) return
+    // Words that are not in the file yet would go with the page: it stays until they are.
+    await nextTick()
+    if (token !== this.token || this.saving || this.closing) return
+    if (this.editing || this.page?.unsaved().length) {
+      this.externalChange = true
+      return
+    }
     await this.onLoadFile(file)
   }
   getViewType() {
@@ -144,16 +151,20 @@ export class DocxView extends FileView {
     this.document = null
     this.contentEl.empty()
   }
-  /** The open paragraph and the changes still queued reach the file before it is let go of; a
-   *  change that could not be saved is said, as the page that would show it is going. */
+  /** The open paragraph, the changes still queued and the paragraphs an earlier save failed on
+   *  reach the file before it is let go of; a change that could not be saved is said, as the page that would show it is going. */
   private async saveBeforeClosing(): Promise<void> {
     this.closing = true
     this.page?.leave()
     const shown = this.state.save.state === 'failed'
     await this.pending
     const save = this.state.save
-    if (!shown && save.state === 'failed')
-      new Notice(t('streamC.7e1efe342c6d71de', { v1: String(save.reason) }))
+    let reason = !shown && save.state === 'failed' ? save.reason : ''
+    // The page hears of the last save before it is asked what is still missing.
+    await nextTick()
+    for (const edit of this.page?.unsaved() ?? [])
+      await this.enqueue(edit).catch((error: Error) => (reason = error.message))
+    if (reason) new Notice(t('streamC.7e1efe342c6d71de', { v1: reason }))
   }
   /** Where a paragraph stands now, given its number when only the first `since` edits were in;
    *  null when an edit after them took it apart or away. */
@@ -341,7 +352,7 @@ export class DocxView extends FileView {
       render: () =>
         h(WordPage, {
           ref: (page: unknown) => {
-            this.page = page as { leave(): void } | null
+            this.page = page as { leave(): void; unsaved(): WordEdit[] } | null
           },
           model: this.state.model,
           save: this.state.save,

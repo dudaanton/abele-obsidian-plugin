@@ -348,3 +348,87 @@ it('does not put a picked picture into a document opened since', async () => {
   await vi.waitFor(() => expect(Notice.shown).toHaveLength(1))
   expect(write).not.toHaveBeenCalled()
 })
+
+/** Types into two paragraphs one after another while every write fails. */
+async function twoFailed() {
+  const env = await opened(paragraph('Sample one') + paragraph('Sample two'))
+  const { app, view, state } = env
+  document.body.append(view.contentEl)
+  const write = app.vault.modifyBinary.bind(app.vault)
+  const spy = vi.spyOn(app.vault, 'modifyBinary').mockRejectedValue(new Error('Sample failure'))
+  const line = (number: number) =>
+    view.contentEl.querySelector<HTMLElement>(`[data-paragraph="${number}"] .abele-word-line__text`)
+  const field = () => view.contentEl.querySelector<HTMLTextAreaElement>('textarea')
+  const put = async (text: string) => {
+    field()!.value = text
+    field()!.dispatchEvent(new Event('input'))
+    await flush()
+  }
+  line(1)!.click()
+  await flush()
+  await put('Sample one, changed')
+  line(2)!.click()
+  await flush()
+  await put('Sample two, changed')
+  field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(state.save.state).toBe('failed'))
+  await flush()
+  await flush()
+  Notice.shown.length = 0
+  const mend = () => spy.mockImplementation(write)
+  return { ...env, line, field, put, spy, mend }
+}
+
+it('saves every unsaved paragraph when the document closes, not only the one shown', async () => {
+  const { app, file, view, mend } = await twoFailed()
+  mend()
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample one, changed', 'Sample two, changed'])
+  expect(Notice.shown).toEqual([])
+})
+
+it('says so when an unsaved paragraph still cannot be saved on closing', async () => {
+  const { app, file, view } = await twoFailed()
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample one', 'Sample two'])
+  expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*Sample failure/)])
+})
+
+it('leaves out a draft that was put back to what the file holds', async () => {
+  const { app, file, view, put, mend } = await twoFailed()
+  await put('Sample one')
+  mend()
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample one', 'Sample two, changed'])
+})
+
+it('saves an unsaved paragraph when it is opened again after another one was saved', async () => {
+  const { app, file, line, field, put, state, mend } = await twoFailed()
+  mend()
+  field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(state.save.state).toBe('saved'))
+  await flush()
+  line(2)!.click()
+  await flush()
+  expect(field()!.value).toBe('Sample two, changed')
+  await put('Sample two, changed twice')
+  field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(async () =>
+    expect(await texts(app, file)).toEqual(['Sample one, changed', 'Sample two, changed twice'])
+  )
+})
+
+it('does not read the document anew over paragraphs that are not saved yet', async () => {
+  const { app, file, view, put, spy, mend } = await twoFailed()
+  await put('Sample one')
+  mend()
+  const changed = sampleDocx(paragraph('Sample one') + paragraph('Sample outside change'))
+  await app.vault.modifyBinary(file, changed.buffer as ArrayBuffer)
+  spy.mockClear()
+  Object.assign(view, { editing: false })
+  await view.onDocumentModified(file)
+  Notice.shown.length = 0
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample one', 'Sample outside change'])
+  expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*changed/)])
+})

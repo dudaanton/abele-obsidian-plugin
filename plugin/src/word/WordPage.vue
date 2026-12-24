@@ -261,6 +261,8 @@ const selected = ref<number | null>(null)
 const draft = ref('')
 const baseline = ref('')
 const pendingDrafts = reactive(new Map<number, string>())
+/** The drafts handed over and not refused yet: what is typed next goes on from them. */
+const underWay = new Set<number>()
 watch(editing, (value) => emit('editorState', value !== null))
 /** A paragraph added or taken out moves the numbers after it, and what is kept by them. */
 watch(paragraphs, (now, before) => {
@@ -268,6 +270,12 @@ watch(paragraphs, (now, before) => {
   const moved = props.moved ?? movedParagraphs(before, now)
   const drafts = new Map(pendingDrafts)
   pendingDrafts.clear()
+  const sent = [...underWay]
+  underWay.clear()
+  for (const number of sent) {
+    const to = moved(number)
+    if (to !== null) underWay.add(to)
+  }
   // The field left open is a draft too, and goes the way of the others when its place is gone.
   if (editing.value !== null && moved(editing.value) === null) {
     if (draft.value !== baseline.value) drafts.set(editing.value, draft.value)
@@ -287,6 +295,7 @@ watch(paragraphs, (now, before) => {
 watch(
   () => props.save.state,
   (state) => {
+    if (state === 'failed') underWay.clear()
     if (
       state === 'failed' &&
       editing.value !== null &&
@@ -306,7 +315,10 @@ watch(
     }
     if (state === 'saved') {
       for (const p of paragraphs.value)
-        if (pendingDrafts.get(p.number) === paragraphText(p)) pendingDrafts.delete(p.number)
+        if (pendingDrafts.get(p.number) === paragraphText(p)) {
+          pendingDrafts.delete(p.number)
+          underWay.delete(p.number)
+        }
     }
   }
 )
@@ -365,8 +377,14 @@ const base = (operation: WordPageEdit['operation']): WordPageEdit => ({
 /** What was typed goes in as one replacement of the paragraph's text, before anything else. */
 const flush = () => {
   const p = current.value
-  if (editing.value === null || !p || draft.value === baseline.value) return
+  if (editing.value === null || !p) return
+  if (draft.value === baseline.value) {
+    // Put back to what the document holds, it is no draft any more.
+    if (draft.value === paragraphText(p)) pendingDrafts.delete(p.number)
+    return
+  }
   pendingDrafts.set(p.number, draft.value)
+  underWay.add(p.number)
   emit('edit', paragraphTextEdit({ number: p.number, text: baseline.value }, draft.value))
   baseline.value = draft.value
 }
@@ -379,7 +397,7 @@ const open = (p: WordPageParagraph) => {
   pictureChosen.value = false
   emit('context', p.number)
   draft.value = pendingDrafts.get(p.number) ?? paragraphText(p)
-  baseline.value = props.save.state === 'failed' ? paragraphText(p) : draft.value
+  baseline.value = underWay.has(p.number) ? draft.value : paragraphText(p)
   selection.value = { from: draft.value.length, to: draft.value.length }
 }
 
@@ -493,7 +511,17 @@ const onKeys = (e: KeyboardEvent) => {
 const zoom = ref(100)
 const zoomBy = (by: number) => (zoom.value = Math.min(200, Math.max(50, zoom.value + by)))
 
-defineExpose({ open, leave })
+/** What was typed and is not in the document, as edits that would put it there. */
+const unsaved = (): WordPageEdit[] =>
+  paragraphs.value.flatMap((p) => {
+    const text = pendingDrafts.get(p.number)
+    const held = paragraphText(p)
+    return text === undefined || text === held
+      ? []
+      : [paragraphTextEdit({ number: p.number, text: held }, text)]
+  })
+
+defineExpose({ open, leave, unsaved })
 </script>
 
 <style lang="scss">
