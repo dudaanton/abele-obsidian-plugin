@@ -25,11 +25,16 @@ interface GalleryBlock {
   bg: boolean
 }
 
-function findGalleryBlocks(doc: Text): GalleryBlock[] {
+/** One search per document: the field, the cursor filter and Enter all ask for the same text. */
+const blocksByDoc = new WeakMap<Text, readonly GalleryBlock[]>()
+
+function findGalleryBlocks(doc: Text): readonly GalleryBlock[] {
+  const known = blocksByDoc.get(doc)
+  if (known) return known
   const lines: string[] = []
   for (let i = 1; i <= doc.lines; i++) lines.push(doc.line(i).text)
 
-  return findGalleryTextBlocks(lines).map((block) => {
+  const blocks = findGalleryTextBlocks(lines).map((block) => {
     const header = doc.line(block.headerLine + 1)
     return {
       headerFrom: header.from,
@@ -41,6 +46,8 @@ function findGalleryBlocks(doc: Text): GalleryBlock[] {
       bg: block.bg,
     }
   })
+  blocksByDoc.set(doc, blocks)
+  return blocks
 }
 
 function buildGalleryDecorations(state: EditorState): DecorationSet {

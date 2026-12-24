@@ -1,4 +1,4 @@
-import { StateEffect, StateField, RangeSetBuilder, EditorState } from '@codemirror/state'
+import { StateEffect, StateField, RangeSetBuilder, EditorState, type Text } from '@codemirror/state'
 import {
   Decoration,
   DecorationSet,
@@ -16,6 +16,33 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { FooterWidget } from './FooterWidget'
 export const refreshTaskTarget = StateEffect.define<string>()
 // import { HeaderWidget } from './HeaderWidget'
+
+interface TaskLine {
+  from: number
+  to: number
+  text: string
+  /** Where the link on it points, as written. */
+  path: string
+}
+
+/**
+ * The checklist lines with a link, found once per document. Whether such a link is a task is
+ * asked of the metadata each time, so this holds nothing that changes without the text.
+ */
+const taskLinesByDoc = new WeakMap<Text, readonly TaskLine[]>()
+
+function taskLinesOf(doc: Text): readonly TaskLine[] {
+  const known = taskLinesByDoc.get(doc)
+  if (known) return known
+  const lines: TaskLine[] = []
+  for (let i = 1; i <= doc.lines; i++) {
+    const { from, to, text } = doc.line(i)
+    const link = parseTaskLine(text)
+    if (link) lines.push({ from, to, text, path: taskLinkPath(link) })
+  }
+  taskLinesByDoc.set(doc, lines)
+  return lines
+}
 
 function buildTaskDecorations(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>()
@@ -35,9 +62,7 @@ function buildTaskDecorations(state: EditorState): DecorationSet {
   //   (p: { key: string }) => p.key === 'type'
   // )?.value
 
-  for (let i = 1; i <= state.doc.lines; i++) {
-    const line = state.doc.line(i)
-
+  for (const line of taskLinesOf(state.doc)) {
     // if (line.text.trim() === '---' && frontmatterStartLine === null) {
     //   frontmatterStartLine = i
     //
@@ -144,14 +169,8 @@ export const taskStateField = StateField.define<DecorationSet>({
       if (!cache) return decorations
       // Only matching checklist lines are resolved. Keep every unrelated decoration intact,
       // including the footer, and let CodeMirror redraw just the changed ranges.
-      for (let i = 1; i <= tr.state.doc.lines; i++) {
-        const line = tr.state.doc.line(i)
-        const link = parseTaskLine(line.text)
-        if (
-          !link ||
-          !paths.includes(cache.getFirstLinkpathDest(taskLinkPath(link), file.path)?.path)
-        )
-          continue
+      for (const line of taskLinesOf(tr.state.doc)) {
+        if (!paths.includes(cache.getFirstLinkpathDest(line.path, file.path)?.path)) continue
         const wikilink = taskLinkOnLine(line.text, file.path, cache)
         const selected = tr.state.selection.ranges.some((range) =>
           rangesOverlap(range.from, range.to, line.from, line.to)
@@ -188,11 +207,7 @@ export const taskMetadataExtension = ViewPlugin.fromClass(
     private readonly event
     private links: string[] = []
     private index(state: EditorState) {
-      this.links = []
-      for (let i = 1; i <= state.doc.lines; i++) {
-        const link = parseTaskLine(state.doc.line(i).text)
-        if (link) this.links.push(taskLinkPath(link))
-      }
+      this.links = taskLinesOf(state.doc).map((line) => line.path)
     }
     constructor(view: EditorView) {
       this.index(view.state)

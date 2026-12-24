@@ -1,4 +1,4 @@
-import { StateField, RangeSetBuilder, EditorState } from '@codemirror/state'
+import { StateField, RangeSetBuilder, EditorState, type Text } from '@codemirror/state'
 import { Decoration, DecorationSet, EditorView } from '@codemirror/view'
 import { editorLivePreviewField } from 'obsidian'
 
@@ -23,9 +23,14 @@ interface HighlightMatch {
   closeTo: number
 }
 
-function findHighlights(state: EditorState): HighlightMatch[] {
+/** One search per document: a cursor moving through a note leaves its text the same. */
+const highlightsByDoc = new WeakMap<Text, HighlightMatch[]>()
+
+function findHighlights(doc: Text): HighlightMatch[] {
+  const known = highlightsByDoc.get(doc)
+  if (known) return known
   const matches: HighlightMatch[] = []
-  const text = state.doc.toString()
+  const text = doc.toString()
 
   HIGHLIGHT_RE.lastIndex = 0
   let match: RegExpExecArray | null
@@ -41,6 +46,7 @@ function findHighlights(state: EditorState): HighlightMatch[] {
     matches.push({ from: fullFrom, to: fullTo, color, openFrom, openTo, closeFrom, closeTo })
   }
 
+  highlightsByDoc.set(doc, matches)
   return matches
 }
 
@@ -51,7 +57,7 @@ function buildHighlightDecorations(state: EditorState): DecorationSet {
     return builder.finish()
   }
 
-  const highlights = findHighlights(state)
+  const highlights = findHighlights(state.doc)
 
   const marks: { from: number; to: number; decoration: Decoration }[] = []
 
