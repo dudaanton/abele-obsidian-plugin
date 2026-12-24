@@ -16,9 +16,10 @@ async function sample(): Promise<Sample> {
   const vault = await s.add('vault', '/'),
     media = await s.add('media', 'Media', vault.server)
   s.ui.runtimeStopLimitMs = 3000
-  await s.host.evict(vault.id, 'Media/sample.bin')
-  await s.host.evict(media.id, 'Media/second.bin')
+  // The sync of one connection brings back what another one offloaded of the files they share, so
+  // the folder's own connection comes last.
   await s.host.evict(vault.id, 'Notes/plain.txt')
+  await s.host.evict(media.id, 'Media/second.bin')
   vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Sample share')
   return { s, vault: vault.id, media: media.id, server: vault.server }
 }

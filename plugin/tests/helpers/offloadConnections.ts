@@ -418,8 +418,8 @@ export async function offloadConnections(files: { path: string; content: string 
   })
   const secrets = {
     get: (id: string) => keys.get(id) ?? null,
-    set: (id: string, key: string) => void keys.set(id, key),
-    remove: (id: string) => void keys.delete(id),
+    set: (id: string, key: string) => void (killed === null && keys.set(id, key)),
+    remove: (id: string) => void (killed === null && keys.delete(id)),
   }
   const open = () =>
     new TokenUi(registry, secrets, transport, {
