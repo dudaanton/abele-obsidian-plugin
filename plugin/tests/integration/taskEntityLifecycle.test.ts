@@ -597,6 +597,20 @@ describe('changing a note that moved on since its card was drawn', () => {
     expect(env.app.vault.getMarkdownFiles()).toHaveLength(1)
   })
 
+  it.each(['2028-03-01T09:30', '2028-03-01T09:30:00'])(
+    'keeps a time stored inside the date (%s) through a tick and into the next occurrence',
+    async (due) => {
+      const env = taskHarness({ due, recurrence: 'every day' })
+      const task = make()
+      await task.load()
+      expect(task.dueTime.format('YYYY-MM-DD HH:mm')).toBe('2028-03-01 09:30')
+      await task.toggle()
+      expect(await env.read()).toContain(due)
+      const next = env.app.vault.getMarkdownFiles().find((file) => file !== env.file)!
+      expect(await env.read(next)).toMatch(/due: '2028-03-02'\n[\s\S]*dueTime: '09:30'/)
+    }
+  )
+
   it('shows what the note says when a tick could not be written', async () => {
     const env = taskHarness()
     const task = make()

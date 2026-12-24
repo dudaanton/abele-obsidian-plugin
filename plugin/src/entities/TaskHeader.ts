@@ -1,4 +1,5 @@
 import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers/datesHelper'
+import { readTaskDates } from '@/helpers/taskDates'
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, parseNoteContent } from '@/helpers/notesUtils'
 import {
@@ -69,12 +70,7 @@ export class TaskHeader {
       this.completedAt = parseDateOrNull(task.completed)
       this.recurrence = task.recurrence || null
       this.content = task.content
-      this.date = parseDateOrNull(task.date)
-      this.dateTime = parseDateTimeOrNull(task.date, task.dateTime)
-      this.date = applyTimeToDate(this.date, this.dateTime)
-      this.due = parseDateOrNull(task.due)
-      this.dueTime = parseDateTimeOrNull(task.due, task.dueTime)
-      this.due = applyTimeToDate(this.due, this.dueTime)
+      Object.assign(this, readTaskDates(task))
 
       this.oldProps = { ...task, content: undefined }
     } else {

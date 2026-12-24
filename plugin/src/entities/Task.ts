@@ -1,7 +1,8 @@
 import { createTask } from '@/commands/createTask'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 import { DATE_FORMAT } from '@/constants/dates'
-import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers/datesHelper'
+import { parseDateOrNull } from '@/helpers/datesHelper'
+import { readTaskDates } from '@/helpers/taskDates'
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
@@ -166,12 +167,7 @@ export class Task {
 
   private applyProperties(frontmatter: Record<string, any>) {
     this.recurrence = frontmatter.recurrence || null
-    this.date = parseDateOrNull(frontmatter.date)
-    this.dateTime = parseDateTimeOrNull(frontmatter.date, frontmatter.dateTime)
-    this.date = applyTimeToDate(this.date, this.dateTime)
-    this.due = parseDateOrNull(frontmatter.due)
-    this.dueTime = parseDateTimeOrNull(frontmatter.due, frontmatter.dueTime)
-    this.due = applyTimeToDate(this.due, this.dueTime)
+    Object.assign(this, readTaskDates(frontmatter))
 
     this.oldProps = { ...frontmatter, content: undefined }
   }

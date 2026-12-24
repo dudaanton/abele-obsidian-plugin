@@ -169,6 +169,23 @@ describe('editing dates in the task note header', () => {
     expect(log).not.toHaveBeenCalled()
   })
 
+  it.each(["'2028-03-01T09:30'", '2028-03-01T09:30', '2028-03-01T09:30:00'])(
+    'keeps a time stored inside the date, as %s, when something else is edited',
+    async (due) => {
+      const env = taskHarness()
+      env.editor.setValue(`---\ntype: task\ndue: ${due}\n---\nWater seedlings`)
+      const header = make()
+      await header.load()
+      expect(header.due.format('YYYY-MM-DD HH:mm')).toBe('2028-03-01 09:30')
+      await header.addRecurrence('every week')
+      expect(await parseNoteContent(env.file, env.text())).toMatchObject({
+        due: '2028-03-01',
+        dueTime: '09:30',
+        recurrence: 'every week',
+      })
+    }
+  )
+
   it('does not write when the file or its editor is absent', async () => {
     const env = taskHarness()
     env.close()

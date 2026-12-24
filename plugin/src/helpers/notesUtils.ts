@@ -24,7 +24,11 @@ function normalizeFrontmatterDates(
     Object.entries(attributes).map(([key, value]) => {
       if (!(value instanceof Date)) return [key, value]
       const source = sourceAttributes[key]
-      return [key, isCalendarDate(source) ? source : dayjs(value).format('YYYY-MM-DDTHH:mm:ss')]
+      if (isCalendarDate(source)) return [key, source]
+      // A time with no zone is the clock on the wall, which YAML's own reading takes for UTC.
+      const local =
+        typeof source === 'string' && !/\d(Z|\s*[+-]\d{1,2}(:?\d{2})?)$/i.test(source.slice(10))
+      return [key, dayjs(local ? source : value).format('YYYY-MM-DDTHH:mm:ss')]
     })
   )
 }
