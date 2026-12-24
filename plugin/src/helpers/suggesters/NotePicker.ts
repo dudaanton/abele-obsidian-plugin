@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, FuzzySuggestModal, TFile } from 'obsidian'
 
 export interface NotePickerOptions {
@@ -24,9 +25,9 @@ class NoteModal extends FuzzySuggestModal<TFile> {
     private readonly options: NotePickerOptions
   ) {
     super(app)
-    this.setPlaceholder(options.placeholder ?? 'Search for a note...')
+    this.setPlaceholder(options.placeholder ?? t('screens.picker.note'))
     // Said in place of Obsidian's bare "No results found.", naming what was looked for.
-    this.emptyStateText = 'No note has that in its name.'
+    this.emptyStateText = t('screens.picker.noteNone')
   }
 
   getItems(): TFile[] {

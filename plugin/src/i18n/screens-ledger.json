@@ -3708,5 +3708,680 @@
     "englishHash": "2627351c4b99cc68e6aa8665a04db97a8385eef202c0a0306318862bc943bffe",
     "context": "Kind of thing a notification is about",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.unknownLower": {
+    "englishHash": "bca45daa794e5072f1295a1b657853720e9545aca5ae935cdcf3a846db3e747e",
+    "context": "Ends a sentence like \"Could not open a chat: …\"",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.panels.linkCopied": {
+    "englishHash": "7cde41165fe82bade4226e0996324fc582a1a46fa0ff7b039973e028a251f13c",
+    "context": "Small parts of the interface shared by panels",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.changed": {
+    "englishHash": "6715af2ef598faedef27600b3715af96f3cd98f0b76b7906bbfb84758a60fda5",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.failed": {
+    "englishHash": "4a6cc8b7e280cd8f9253e87668e00b74033d4d51fbbfdd169523c40cbe0b873b",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.open": {
+    "englishHash": "3e52f04f92e08070a6a4ea9721ad715dd53f2bfced6dab220fbd379613a796d0",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.progress": {
+    "englishHash": "217d4d83d39a86b4b17a98bcede108735eab1698f51c75090f1af0ca9987f7b9",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.done": {
+    "englishHash": "16552c2580bbe8b82d3582de9eb3e20ef0e0015937c0b4f5e2bc329368476226",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.cancelled": {
+    "englishHash": "5818a573ef661fa044e31430985d64c6cef7bf3d496ec9806461a3d28c79ebd1",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.forwarded": {
+    "englishHash": "19c4653439719e6989d761fa36e70a18564df610a606b6e2637753b4588fab23",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.scheduled": {
+    "englishHash": "aced3ec23d8ffaad9e696899cabe4dedea7d6196c383f8b7b9dcc8ff3a19ca5a",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.question": {
+    "englishHash": "b9af1957d9fdeaa7a00f9959b1d3d7a0b86e7668490814638482312eddff520e",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.checkbox.important": {
+    "englishHash": "3e0d2dac1681556b57afb107a40090e51f1bc0b360757ecc610cf67a60216116",
+    "context": "Checkbox states of a checklist item, in its menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.proportionsTitle": {
+    "englishHash": "5a4d3e868b707a7f432b29fe1181ccaad5ed05b001a30b039ab13763332b8e75",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.weights": {
+    "englishHash": "ac248bc0e637a9617a1f7055ed226644a5aa9979d9f39ca9a594f2ae85471130",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.weightsDesc": {
+    "englishHash": "bd3ed70667a0f5029fab2885b34f6e6b69f5244883a5170559bc5fee24111e24",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.weightsWrong": {
+    "englishHash": "e90638f4a97f84f631f4234bd827857d4f46de7f9c315b8b353c1d5b059e638c",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.changed": {
+    "englishHash": "8d5489ee00a8b52a6d915329aafb092ac807aca022b9002b27bbdba49aadcce3",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.failed": {
+    "englishHash": "511f4a9106169eef811e5ef8b46be948d1713b5a0315e2ef6d94539230b4d38b",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.add": {
+    "englishHash": "ab75db956dfe9daea5d2201a9106d95ec708b0270c6120a656190d5d52b6b24c",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.left": {
+    "englishHash": "6f84fbfe9ea3a0aedcb2915780cbf498dff51668379ed51cf1638c6e9be8423b",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.right": {
+    "englishHash": "4c5948af3f598433e0759c2704a08689c84aae01e63f03264d02af068e47216c",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.proportions": {
+    "englishHash": "ed328f29bc1f9f6a025d546ba5f202b3aec90cade247b4bb4f4fa851b2d79222",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.custom": {
+    "englishHash": "95c9d71fe1ab7fee3cfeb86b8b6e4106c2302158d005e3ab6f4bbe07dca7d1db",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.aside": {
+    "englishHash": "44d1858701d02d86bd59c98093488ea2dbc89ad524dcc8adf7f90575d7873725",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.main": {
+    "englishHash": "046454767ffec7121696c1bc05bdea50d3b35e2745f692b348371ccf8b5b2bee",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.stack": {
+    "englishHash": "d79eed46c434c209f23eaf4d116714ef14b948e2b4c9063974edb37d116d48d1",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.keep": {
+    "englishHash": "3c6f261d387c75a67bc47dfadec0e20ad53e9bc5bb0bcd6eecb39c13fb294665",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.asideFirst": {
+    "englishHash": "911361cbd0f7b51015a43404a51cd06634035f4ef230f7e2addeae78fc4c9966",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.asideCollapse": {
+    "englishHash": "05e2d01dd80dd91d5ea798d9b2f441164bb195be8d9d402c6cd03503c8ca250e",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.remove": {
+    "englishHash": "916d99e13e6a97cb16f40d2a7763803e1567ea9ce4ec65da508e442a4ff44c1f",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.options": {
+    "englishHash": "ea3e49aeed1d781c33e65e97268a992c36a4b8c5ffba32ae83e760277ab8fcce",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.unrendered": {
+    "englishHash": "43fa32e75a6ddf14039bcdc71ab2e732279456d44a83611cfeb86a3193f08b88",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachChatTo": {
+    "englishHash": "19b2178a9b7512cb4cecae127e580e493890c167d0add5d7f9660cc1fc877ef5",
+    "context": "Placeholder of the chat picker",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attached": {
+    "englishHash": "7d805a445089706fbcc0d95cdcf7934f567be159b3412ef2ddbb38e88c9191b1",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.theChat": {
+    "englishHash": "ee5884406e184db9c38075e9c21c360cc02b29815445d736a8a868085a624799",
+    "context": "Stands for a chat with no title, inside \"Attached … to a note\"",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachedTo": {
+    "englishHash": "ede1521e4f88b1edb69b63b15e7afe3cb1d2a444e21aef727c5f469854342bc7",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.detachedFrom": {
+    "englishHash": "f529b3820e40d465b8ff6320fb1c184c09101f4812cb4ad1872e7e5475b4ce1a",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.notesFailed": {
+    "englishHash": "beb5a44551548f06dbad6716e14ca5a9ec37edc5b96030aa233afef90f7b7996",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachTo": {
+    "englishHash": "084e2b72c89d667b9b5f661ff9645f7da2da9ede80b1a97c1224d520726fed7a",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachToNote": {
+    "englishHash": "c67d10ab45402f5f7bbc115ded381c6e1789ce283d64053383fd9038ae113ec9",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.detachFrom": {
+    "englishHash": "ab85791319a6ea091b34fed8956223a5738b5e0887e5506adec1b49266564d0e",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachThisChat": {
+    "englishHash": "a7a29f55042cac9cb6249b7e478e76ffafd1f7815e6c0a49d53e93720f5929ac",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachFailed": {
+    "englishHash": "9f67c83ca33a79cf98e5446c2ce08301b144958489e8abc792fe90ca899b11e7",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.openChatFailed": {
+    "englishHash": "79dd946b5f3835345de14a649902af0087c6cd1cdf50276d5de49ef511153cd8",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.attachFileFailed": {
+    "englishHash": "0223e99bdee44fc8dabe9cbc2d3cf0eed71c3193ade0f188370dc8b98d4726d2",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.noteActions.failed": {
+    "englishHash": "2cbdb5b6e125e8a58ca00604d8633f930811ae18063663c53af9d88015fa9995",
+    "context": "Menu actions that connect a note and an agent chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.quickMenu.startTimer": {
+    "englishHash": "e9c0365117d638f47509b6de9b4b402f7d96d16645a39a98bf44568d3d6a5013",
+    "context": "The quick menu opened by the floating button on a phone",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.quickMenu.choose": {
+    "englishHash": "017c846ba13f6f191a2b0ec6b0f98e718be2aa9643056f05a98a18e964dc95fd",
+    "context": "The quick menu opened by the floating button on a phone",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.quickMenu.palette": {
+    "englishHash": "f98c917d562ca8fceccac671c864359ea6dbe65de41b2919232276cbfd885193",
+    "context": "The quick menu opened by the floating button on a phone",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.none": {
+    "englishHash": "8bc1d6a0b4a30f55439d2cdfc987156d4b33ef9685bafa4ef699779121f69a6d",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.inOrder": {
+    "englishHash": "60c0a6afe603e2fd9fa9d4bcf7340fed6b6d50d19d85b0869b78451e1ca34f77",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.reindexed": {
+    "englishHash": "2010489b6bbeb2a9d9438dbb7d3c0e8430c012303c96da0358b25154fbd6729c",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.removed": {
+    "englishHash": "5b4e686a9197ef78b22617f70a2dd58617d8a670832f09394c7eb02425857d8e",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.ask": {
+    "englishHash": "b40d57f5736d6224dfbd27b0efd986908cd4d61c2a81c4f7614338ff75010a9f",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.askText": {
+    "englishHash": "5259182ac6dbd42ca15532ce526d53d17ae0d512b47e81816a8cb9fbf0d1deee",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.remove": {
+    "englishHash": "9469a102f04ea196365c93fa64ca212b2b242f572b394238063093cc809020f5",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.footnotes.removeTip": {
+    "englishHash": "9dc5e825aa69ee126034af91b236714a0f9ee877ae4fc5250956221c85e6b7ae",
+    "context": "Commands that remove and renumber footnotes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.paste.unread": {
+    "englishHash": "ad0c1febe7f1f23ba116f35246cb94bfb2cfea3b3fa692ac8d132a8363624043",
+    "context": "Command that pastes text from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.paste.empty": {
+    "englishHash": "bb25108e71d7607d334be262f51d694a66a1a4714f22285affc88da40a5268a8",
+    "context": "Command that pastes text from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.paste.noEditor": {
+    "englishHash": "6721f44d344d8b0587325a66c8bb8d0f9864229f2bd7abf647422ba19dbd6150",
+    "context": "Command that pastes text from the clipboard",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.commentAnchor.notHere": {
+    "englishHash": "1c715eba909b71c000adffe76db10152f664f95747542867f64054f3df1175b0",
+    "context": "Comments on a piece of a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.commentAnchor.missing": {
+    "englishHash": "7ef7a8b7a4d956bc6232d2f5e7b2db6e6911d5d426d294ecebf144a6975b1653",
+    "context": "Comments on a piece of a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.commentAnchor.add": {
+    "englishHash": "f28a1895793a5cc2a9a3cc338fad7d8d59979fa35197dcbbf80599ff74a1cc8c",
+    "context": "Comments on a piece of a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.commentAnchor.anchorsFailed": {
+    "englishHash": "8b315d2bdb1252bec2cc7f7925b3eeb08a92c49e7aed6675bd1767f45773ba31",
+    "context": "Comments on a piece of a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.fromVault": {
+    "englishHash": "b3d7103a3eeac88e8c769f37cfc8dfb924ecceb848c155801dbeee3243187316",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.fromDisk": {
+    "englishHash": "717283085af8f5f869c46371887236736ebf25b724dbb211b7d060536ffc920f",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.agentChat": {
+    "englishHash": "544c8aa075b2b00bb9c47630c7fbca749cde999a92925d755ff448e62e85337f",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.importFailed": {
+    "englishHash": "f0059a7352105ebcaa3f63dcca605ef8ce1bd66370e7d73c9469e8c47e27f0b4",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.draw": {
+    "englishHash": "6a2092b83b75df01a617daaf604e2ab20a9bb4f4e24b49299eea8d558dbfe46f",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.preview": {
+    "englishHash": "20226b68d54670727a768ad51f756d4cc770655f1d0fac2311d6342739b8a9b0",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.openFile": {
+    "englishHash": "dbcec03a3e78fe859d184c05954657755da47a7c50ea207a28b7d13aa1c36778",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.copyPath": {
+    "englishHash": "d50ea1a038f42053e8260e774b2ba5bedccb7824498892aee03052fe1c62ece5",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.pathCopied": {
+    "englishHash": "2be29772ccdb9342f1fbcaf4075a7adcd3a26b8b4202020cc8f04fcaa26cde70",
+    "context": "Attaching files and pictures in the chat input",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatPlace.switchLater": {
+    "englishHash": "b1d5c45ae0a99fddfb14a98029627e043df0abea690df7f851402c9b598e0833",
+    "context": "Moving between continuations and saved places of a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatPlace.gone": {
+    "englishHash": "b60a6141ff0bfaca40d334b01d24aae46dddfafaf22e9efffc9d9138933f5b70",
+    "context": "Moving between continuations and saved places of a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatPlace.discussionGone": {
+    "englishHash": "4fb25ac53365c5e47ea2c0383abe31447485e7db2967318c46916bb6ab8fc0ed",
+    "context": "Moving between continuations and saved places of a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatPlace.placeGone": {
+    "englishHash": "24b7109411faae046285a888c528abd6f24227cedf9cee988594c871f0d16c04",
+    "context": "Moving between continuations and saved places of a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatPlace.savedGone": {
+    "englishHash": "331279a432783dd55035485a2ffcce87f016cfe23329c05af74791b684d17938",
+    "context": "Moving between continuations and saved places of a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.timeline.moveFailed": {
+    "englishHash": "cdbe84ff753127c471af640a198f4d84925d0c721faf541705bec06ce4f6d75a",
+    "context": "Dragging a task on the timeline",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.abeleLink.noName": {
+    "englishHash": "2b62a6b44f823507b5298dca06c6ca6a094e35ea4354b59778564ecac0267046",
+    "context": "Notices when an abele:// link cannot run",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.abeleLink.unknown": {
+    "englishHash": "81a6effa7b8d41046faafabab09a91b91e373aa15fa6462012a5d0a7f73d881e",
+    "context": "Notices when an abele:// link cannot run",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.abeleLink.noCommand": {
+    "englishHash": "83490da0d613a402822732aabb74e1e24d381c0575372e814912c4a9e193a000",
+    "context": "Notices when an abele:// link cannot run",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.abeleLink.failed": {
+    "englishHash": "056d4ebdcd2f35ea69699bce518a58ea2cf5047cc119057cbc72f4467c0f7534",
+    "context": "Notices when an abele:// link cannot run",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.locate": {
+    "englishHash": "6dbdcfc9bb14e22626a7fe8a0f27a4f95de490fa68a1cb4d2395e610453acce5",
+    "context": "Location and picked places on a map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.noLocation": {
+    "englishHash": "46f5329acabe494e9918d87c1186eba0de735b2886c926f722f74c4a5f86ce59",
+    "context": "Location and picked places on a map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.selected": {
+    "englishHash": "67c7282367bb282d321192bdaffc15b84f2ba65d4ea076df5501e122f7fe37c6",
+    "context": "Location and picked places on a map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.chat": {
+    "englishHash": "139c7f1268b122ee8ebf972cd686866d3c58fe5416f560df16eb4657df95fc56",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.chatNone": {
+    "englishHash": "67635cebc5d3cdfce668f7cf923c6dcbd676e4504f8c2f12a761b105ca265720",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.note": {
+    "englishHash": "f9cc09f4c8c99eeb2b7c0eb7f9bb351f2587c0f10e70bfff9cea85a3bdf70e60",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.noteNone": {
+    "englishHash": "19523e4ac1faedee16e29c80c267205874444e3c72c07514e72d8f640279523d",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.file": {
+    "englishHash": "b2a79444e3298641e1508febabe7e16318be30868499164d45f48cf57f99c2bf",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.fileNone": {
+    "englishHash": "7c8071997f28614848b98ac7d62ae166dc06d26d3120955a9332123812d6484e",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.image": {
+    "englishHash": "0896b5bc55c6b1b9df8fd249f84c1828ce28475608c29d9f39ca5653f518fda7",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.imageNone": {
+    "englishHash": "1854d4fa32b9d1b81131fc4457a634799c1ba2b7c6d13d462f6a191c8165cee3",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.create": {
+    "englishHash": "6a13525e0b671a1efccad39be5a28c0f44c55791c0a4fe294e7cad9a405b3aa2",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.newNote": {
+    "englishHash": "6bc294575523ebc911a3d05f1db4fecaa162d4640165c12f614671b13f31db01",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.picker.noSuchNote": {
+    "englishHash": "e9de2271513ad8314edd531b9187e90d72abf49f7b3def1eb2f1347a03747859",
+    "context": "Search pickers for notes, chats and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.copyLine": {
+    "englishHash": "78b51aa375f56cdcbc54c9087b7578dbbef65ad8b84ede415ac7960965129298",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.copyLines": {
+    "englishHash": "0c8f82f1699b7a7430044c815392e97b959c4257b58e7fa6f814d28e7b6cd7a4",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.lintWhich": {
+    "englishHash": "1c52a868949540a52b2b54fcee0ca335af38dfd123db15c52979b649a88ac7f6",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.lintFolder": {
+    "englishHash": "92a630a391ca7faa4e25cdf9088c2f97905288695527912002b327f890d0553d",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.lintNote": {
+    "englishHash": "37a65c384acffebb67f817c172234bbef828ac176329254384f71d93a0f19265",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.lintNotes": {
+    "englishHash": "c80aa61a559c718698599cc6f8d926bf251212e199eb4baedd6d6af7702a8a7e",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.createInGroup": {
+    "englishHash": "27d7267be415909a2d4755a684df61337c47b64439a11e30071dab575420cbf2",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.asCode": {
+    "englishHash": "84b66518c94f4cf86da4947b476a8bb271e15471e9c3aa772bc283a515aba6d3",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.aliases": {
+    "englishHash": "98d889349e3e85a65ffe09b968865d62926dbc15c3a415755b02733dc7e31e8d",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.aliasesMade": {
+    "englishHash": "8c36bf463706e0e5957942d2c4cb3199f22de7ccb714a9cc3cd9d5f60d7f99ba",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileMenu.aliasesNone": {
+    "englishHash": "af0d70cc036aa0bb11d43bbca1a70b9e6656fb02b85afda84148272e0de9dc56",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.noDaily": {
+    "englishHash": "fa2f9f3fbe59ede7e4e09eae3b9163a2b30cd27c414aabf998a74e3ea17d2f30",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.snippetsReloaded": {
+    "englishHash": "17c37fa775a00ab91abbee231183e80fc8f3d8c546018a4c13528288a7396084",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.noSnippets": {
+    "englishHash": "6242603e631dbf96d18d322a9831a2b0ea174b406a062ddf8f7b887e0ca331d2",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.newSnippet": {
+    "englishHash": "ca349003f963724e839b6d810cab11d8c4cff4672d6cffe77d9669e4065b7c28",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.exists": {
+    "englishHash": "4a503045511f826c731b67631b474cbf1c0ac8a33ab508becea0b29586c480ce",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.settingsUnread": {
+    "englishHash": "5242bba5b57698dea19e9888ddabfe9634db941339d84653a1245de4ca06629d",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.syncPaused": {
+    "englishHash": "395b65f57282b2d7917f6e8f1bdf3c4bbb59e02342b006f9a4b3a05ae4c64983",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.syncAttention": {
+    "englishHash": "86feeb881a1f93ca9e43950fe4dd95f515985b708f3e662d6e217763afe3d362",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.syncPauseFailed": {
+    "englishHash": "5d53b9ca10db7b54f0a6ee76440e6cc27c6d3fdee45804474379181c237a0988",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.syncConfig": {
+    "englishHash": "0670212b296ca9884bd627e09b8508133a95f290c71579ed1dcbb0006f10b1fc",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.privateFile": {
+    "englishHash": "890a638e6b479a2d3ef60bd07841e9e3d4fa173a446a78f2dd005c22920c3a56",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.startup.twoCursors": {
+    "englishHash": "0f62e378ef4117f5a4177517ff2f32747ff97a4e2777224d192b002108d33ad3",
+    "context": "Notices of commands and of the plugin itself",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.waiting": {
+    "englishHash": "012a3bb511c03f6596fce238df9008abd936dbb9a8fbfd771d6224df3ab1c61a",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.failed": {
+    "englishHash": "58e82b24f8f56d2e7733e04c91d0acf6be50e386cad2d979ddbd4f878c63278f",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.loading": {
+    "englishHash": "7228381a3781ff14c1b97f35bb49724de11b50e6c80daac240862d4deb4a4cdb",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.parsing": {
+    "englishHash": "a5251c8e73d6909fb8516dd3dddc7b6403f26f5cb90f9ce3bf30a86a0a700d7c",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.detailed": {
+    "englishHash": "d4b04a9a7b9dfd41129ae2ecc5ebdb367a33274f0631ef3b40722785e36f7435",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.fit": {
+    "englishHash": "3419ed5a2eae4a62d0d98f7ec0148e40da080c15c5ae32fdf7129e1c41f46141",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.zen.title": {
+    "englishHash": "f93a412cd3a27b92762b8199082da41fba5721d9042ed66f54cfbfeec8981cea",
+    "context": "Zen mode",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.two": {
+    "englishHash": "cb3a1d60817770d1afb0c4a483a9015bd10b501e0d6c1d11122d101018921c62",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.three": {
+    "englishHash": "e2e4ea59f82a8baeeadf8f5f68b743dc495381410208bded58b28b6d7fb0855b",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.columns.withAside": {
+    "englishHash": "87737d468587cba424e41a7950390df9f98d0fe02f60dc267e80a59e5d0ba065",
+    "context": "Columns in a note: their menu and proportions window",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.commentAnchor.moved": {
+    "englishHash": "855541de916d8075464824d6642cf582370346879dfabdad209f59a52b9df2e7",
+    "context": "Comments on a piece of a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.zen.exit": {
+    "englishHash": "5947f25b1a6de3cd5e997f76b89854929386c7cf17ed5ac663790e3655b1771c",
+    "context": "Zen mode",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.badGeometry": {
+    "englishHash": "bf4a63a8d6dedd26b17016e40e5bc1c28a7be363e54d0b7c1e24494c5e05f572",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.stl.unparsed": {
+    "englishHash": "ba1777371eb56fa4911c89702098328bd414fb23ec5c9f892c3be0000ce55334",
+    "context": "Viewer of 3D models",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.mapPlace.here": {
+    "englishHash": "a29d496295d809a995a99eeb075878d103518146747187e6e00e59d6be7d59e0",
+    "context": "Location and picked places on a map",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

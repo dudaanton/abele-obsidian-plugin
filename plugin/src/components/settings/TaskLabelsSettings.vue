@@ -62,7 +62,7 @@ import Button from '../obsidian/Button.vue'
 import LabelDot from '../obsidian/LabelDot.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { KIT_COLORS, KIT_COLOR_NAMES, isKitColor } from '@/constants/colors'
+import { KIT_COLORS, isKitColor } from '@/constants/colors'
 import { DEFAULT_LABEL_PROPERTY, labelColor, labelKey } from '@/helpers/taskMeta'
 
 const config = AbeleConfig.getInstance()
@@ -80,7 +80,7 @@ const newLabel = ref('')
 /** The save is debounced; this redraws the preview at once rather than half a second later. */
 const changed = ref(0)
 
-const colorOptions = KIT_COLORS.map((color) => ({ value: color, display: KIT_COLOR_NAMES[color] }))
+const colorOptions = KIT_COLORS.map((color) => ({ value: color, display: t(`kit.colour.${color}`) }))
 
 const save = debounceSave(() => config.saveSettings(), 500)
 

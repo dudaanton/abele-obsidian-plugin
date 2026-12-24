@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, Editor, MarkdownView, Notice } from 'obsidian'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -31,7 +32,7 @@ export function reindexFootnotes(editor: Editor) {
   }
 
   if (refOrder.length === 0) {
-    new Notice('No footnotes found')
+    new Notice(t('screens.footnotes.none'))
     return
   }
 
@@ -46,7 +47,7 @@ export function reindexFootnotes(editor: Editor) {
   }
 
   if (!needsChange) {
-    new Notice('Footnotes are already in order')
+    new Notice(t('screens.footnotes.inOrder'))
     return
   }
 
@@ -90,7 +91,7 @@ export function reindexFootnotes(editor: Editor) {
   editor.setValue(finalLines.join('\n'))
   editor.setCursor({ line: Math.min(cursor.line, finalLines.length - 1), ch: cursor.ch })
 
-  new Notice(`Reindexed ${used} footnotes`)
+  new Notice(t('screens.footnotes.reindexed', { count: used }))
 }
 
 /**
@@ -118,7 +119,7 @@ export async function removeFootnote(label: string): Promise<void> {
   editor.setValue(result)
   const lineCount = result.split('\n').length
   editor.setCursor({ line: Math.min(cursor.line, lineCount - 1), ch: cursor.ch })
-  new Notice(`Removed footnote [^${label}]`)
+  new Notice(t('screens.footnotes.removed', { label }))
 }
 
 /**
@@ -159,10 +160,10 @@ export function withoutFootnote(content: string, label: string): string {
 /** Asks before a footnote goes. Resolves false if the user closes it any other way. */
 function askToRemove(app: App, label: string): Promise<boolean> {
   return confirmDialog({
-    title: `Remove footnote [^${label}]?`,
-    message: 'The footnote and every reference to it are removed from this note.',
-    confirmText: 'Remove',
-    confirmTooltip: 'Remove the footnote and its references',
+    title: t('screens.footnotes.ask', { label }),
+    message: t('screens.footnotes.askText'),
+    confirmText: t('screens.footnotes.remove'),
+    confirmTooltip: t('screens.footnotes.removeTip'),
   })
 }
 

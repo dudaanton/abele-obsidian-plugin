@@ -118,7 +118,7 @@ export class GroupPicker extends SuggestModal<GroupNote> {
     super(app)
     this.vault = vaultGroups(app, key)
     this.setPlaceholder(t('area.addAGroup'))
-    this.emptyStateText = 'No such note'
+    this.emptyStateText = t('screens.picker.noSuchNote')
     GroupPicker.last = this
   }
 

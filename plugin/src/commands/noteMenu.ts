@@ -15,7 +15,7 @@ import {
   type NoteSelection,
 } from './chatAboutNote'
 import { attachChatToNote, attachNoteToChat, canAttachTo, registerAttachChat } from './attachChat'
-import { NOTE_ACTIONS } from './noteActions'
+import { NOTE_ACTIONS, noteActionTitle } from './noteActions'
 import { t } from '@/i18n'
 import { noteWikilink } from './noteWikilink'
 
@@ -23,7 +23,9 @@ function run(job: Promise<unknown>): void {
   void job.catch((error: unknown) => {
     console.error('[Abele] Note action failed:', error)
     new Notice(
-      `Could not complete the note action: ${error instanceof Error ? error.message : 'unknown error'}`
+      t('screens.noteActions.failed', {
+        reason: error instanceof Error ? error.message : t('screens.panels.unknownLower'),
+      })
     )
   })
 }
@@ -57,7 +59,7 @@ export function addNoteActions(
     if (!job) return
     menu.addItem((item) =>
       item
-        .setTitle(action.title)
+        .setTitle(noteActionTitle(action))
         .setIcon(action.icon)
         .setSection('abele-note-actions')
         .onClick(() => run(job()))

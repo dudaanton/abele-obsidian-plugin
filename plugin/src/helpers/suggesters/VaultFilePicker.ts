@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, FuzzySuggestModal, TFile } from 'obsidian'
 import { isAllowedAttachment } from '@/ai/attachments'
 
@@ -10,9 +11,9 @@ class VaultFileModal extends FuzzySuggestModal<TFile> {
     private readonly accepts: (file: TFile) => boolean = (f) => isAllowedAttachment(f.path)
   ) {
     super(app)
-    this.setPlaceholder('Search for a file...')
+    this.setPlaceholder(t('screens.picker.file'))
     // Said in place of Obsidian's bare "No results found.", naming what was looked for.
-    this.emptyStateText = 'No file has that in its name.'
+    this.emptyStateText = t('screens.picker.fileNone')
   }
 
   getItems(): TFile[] {

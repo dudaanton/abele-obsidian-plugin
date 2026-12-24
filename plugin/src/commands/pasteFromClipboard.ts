@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Editor, Notice } from 'obsidian'
 
 export const pasteFromClipboard = async (editor: Editor) => {
@@ -9,17 +10,17 @@ export const pasteFromClipboard = async (editor: Editor) => {
   try {
     text = await navigator.clipboard.readText()
   } catch {
-    new Notice('Could not read the clipboard.', 3000)
+    new Notice(t('screens.paste.unread'), 3000)
     return
   }
 
   if (!text) {
-    new Notice('Clipboard is empty or does not contain text.', 3000)
+    new Notice(t('screens.paste.empty'), 3000)
     return
   }
 
   if (!editor) {
-    new Notice('No active Markdown editor found.', 3000)
+    new Notice(t('screens.paste.noEditor'), 3000)
     return
   }
 

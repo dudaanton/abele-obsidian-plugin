@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { uiTimers } from '@/helpers/viewDocument'
 import { ref, type Ref } from 'vue'
 import { Menu, TFile, Notice } from 'obsidian'
@@ -31,13 +32,16 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
   const showAttachMenu = (event: MouseEvent) => {
     const menu = new Menu()
     menu.addItem((item) => {
-      item.setTitle('From vault').setIcon('vault').onClick(pickFromVault)
+      item.setTitle(t('screens.chatAttach.fromVault')).setIcon('vault').onClick(pickFromVault)
     })
     menu.addItem((item) => {
-      item.setTitle('From disk').setIcon('hard-drive').onClick(pickFromDisk)
+      item.setTitle(t('screens.chatAttach.fromDisk')).setIcon('hard-drive').onClick(pickFromDisk)
     })
     menu.addItem((item) => {
-      item.setTitle('Agent chat').setIcon('messages-square').onClick(pickFromChats)
+      item
+        .setTitle(t('screens.chatAttach.agentChat'))
+        .setIcon('messages-square')
+        .onClick(pickFromChats)
     })
     menu.showAtMouseEvent(event)
   }
@@ -194,7 +198,12 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
         ready(converted.path, owner)
       })
       .catch((err) => {
-        new Notice(`Failed to import ${file.name}: ${err instanceof Error ? err.message : err}`)
+        new Notice(
+          t('screens.chatAttach.importFailed', {
+            name: file.name,
+            reason: err instanceof Error ? err.message : String(err),
+          })
+        )
       })
       .finally(done)
   }
@@ -224,7 +233,12 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
             }
           }
         } catch (err) {
-          new Notice(`Failed to import ${file.name}: ${err instanceof Error ? err.message : err}`)
+          new Notice(
+            t('screens.chatAttach.importFailed', {
+              name: file.name,
+              reason: err instanceof Error ? err.message : String(err),
+            })
+          )
         }
       }
     } finally {

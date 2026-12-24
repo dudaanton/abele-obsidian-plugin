@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { nextTick, ref, shallowRef, type Ref } from 'vue'
 import { useViewWindow } from './useViewWindow'
 import dayjs from 'dayjs'
@@ -284,7 +285,7 @@ export function useTimelineDrag(
           landing.value = previousLanding
           anchor.value = null
           rollback = true
-          new Notice('Could not move the task. Its date has not changed.')
+          new Notice(t('screens.timeline.moveFailed'))
         } finally {
           range.value = null
           clearVisual()

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { promptDialog } from '@/components/obsidian/dialogs'
 import { TAbstractFile, TFile, EventRef, Notice, normalizePath } from 'obsidian'
@@ -116,12 +117,12 @@ export class SnippetService {
   async createSnippet(): Promise<void> {
     const folder = this.folder
     if (!folder) {
-      new Notice('CSS snippets folder is not configured')
+      new Notice(t('screens.startup.noSnippets'))
       return
     }
 
     const { app } = GlobalStore.getInstance()
-    const name = await promptDialog({ title: 'New CSS snippet' })
+    const name = await promptDialog({ title: t('screens.startup.newSnippet') })
 
     if (!name) return
 
@@ -134,7 +135,7 @@ export class SnippetService {
     }
 
     if (app.vault.getAbstractFileByPath(path)) {
-      new Notice(`File already exists: ${path}`)
+      new Notice(t('screens.startup.exists', { path }))
       return
     }
 

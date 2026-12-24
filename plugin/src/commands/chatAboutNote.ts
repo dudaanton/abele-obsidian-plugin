@@ -36,10 +36,9 @@ import { lineSubpath, type LineRange } from '@/lineLinks/parse'
 import { BOOK_VIEW_TYPE } from '@/reader/viewType'
 import { selectedReadingComment } from '@/comments/reading'
 import { selectedLines } from '@/lineLinks/register'
-import { NOTE_ACTIONS } from './noteActions'
+import { NOTE_ACTIONS, noteActionTitle } from './noteActions'
 import { t } from '@/i18n'
 
-export const CHAT_ABOUT_TITLE = NOTE_ACTIONS[1].title
 const CHAT_ABOUT_ICON = NOTE_ACTIONS[1].icon
 
 /** Whether this is something a chat can be about. */
@@ -156,7 +155,11 @@ export async function chatAboutNote(
 function run(file: TFile, selection: NoteSelection | null): void {
   void chatAboutNote(file, selection).catch((e: unknown) => {
     console.error('[Abele] Chat about this failed:', e)
-    new Notice(`Could not open a chat: ${e instanceof Error ? e.message : 'unknown error'}`)
+    new Notice(
+      t('screens.noteActions.openChatFailed', {
+        reason: e instanceof Error ? e.message : t('screens.panels.unknownLower'),
+      })
+    )
   })
 }
 
@@ -177,7 +180,7 @@ export function registerChatAbout(plugin: Plugin, menus = true): void {
         const selection = pane ? viewSelection(pane) : null
         menu.addItem((item) =>
           item
-            .setTitle(CHAT_ABOUT_TITLE)
+            .setTitle(noteActionTitle(NOTE_ACTIONS[1]))
             .setIcon(CHAT_ABOUT_ICON)
             .onClick(() => run(file, selection))
         )
@@ -192,7 +195,7 @@ export function registerChatAbout(plugin: Plugin, menus = true): void {
         const selection = editorSelection(editor)
         menu.addItem((item) =>
           item
-            .setTitle(CHAT_ABOUT_TITLE)
+            .setTitle(noteActionTitle(NOTE_ACTIONS[1]))
             .setIcon(CHAT_ABOUT_ICON)
             .onClick(() => run(file, selection))
         )

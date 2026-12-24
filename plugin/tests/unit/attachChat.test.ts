@@ -9,7 +9,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { FuzzySuggestModal, Menu, Notice, TFile, TFolder, type Plugin } from 'obsidian'
 import {
-  ATTACH_CHAT_TITLE,
   attachChatToNote,
   attachNoteToChat,
   chatNotesMenu,
@@ -31,6 +30,8 @@ vi.mock('@/editor/CommentPlugin', () => ({
   dispatchCommentsChanged: vi.fn(),
   setCommentInfoSource: vi.fn(),
 }))
+
+const ATTACH_CHAT_TITLE = 'Attach a chat to note'
 
 const NOTE_A = 'Notes/A.md'
 const NOTE_B = 'Notes/B.md'

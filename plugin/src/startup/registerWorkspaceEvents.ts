@@ -1,3 +1,5 @@
+import { t } from '@/i18n'
+import { settingsSyncText } from '@/i18n/settingsSync'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { deferredCleanup } from '@/helpers/deferredCleanup'
 import { MarkdownView, Notice, TFile, TFolder } from 'obsidian'
@@ -5,7 +7,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { createNoteInGroup } from '@/commands/createNoteInGroup'
 import { registerNoteMenu } from '@/commands/noteMenu'
-import { NOTE_ACTIONS } from '@/commands/noteActions'
+import { NOTE_ACTIONS, noteActionTitle } from '@/commands/noteActions'
 import { AI_SIDEBAR_VIEW_TYPE } from '@/views/AiSidebarView'
 import { CODE_VIEW_TYPE } from '@/views/CodeView'
 import { ChatService } from '@/ai/ChatService'
@@ -13,7 +15,6 @@ import { previewImage } from '@/commands/utilityDialogs'
 import { openChat } from '@/ai/openChat'
 
 import { scopeShortName, tokenUi } from '@/sync/tokenUi'
-import { settingsSyncText } from '@/i18n/settingsSync'
 import { registerExternalFileActions } from '@/sync/external/registerActions'
 import { registerExternalPresentation } from '@/sync/external/registerPresentation'
 import { historyConnection } from '@/sync/tokenHistory'
@@ -72,7 +73,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
       if (file instanceof TFolder && AbeleConfig.getInstance().ai.enabled) {
         menu.addItem((item) => {
           item
-            .setTitle(NOTE_ACTIONS[0].title)
+            .setTitle(noteActionTitle(NOTE_ACTIONS[0]))
             .setIcon(NOTE_ACTIONS[0].icon)
             .onClick(async () => {
               const chatService = ChatService.getInstance()
@@ -132,7 +133,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
       if (IMAGE_EXTENSIONS.includes(file.extension.toLowerCase())) {
         menu.addItem((item) => {
           item
-            .setTitle('Preview')
+            .setTitle(t('screens.chatAttach.preview'))
             .setIcon('eye')
             .onClick(() => {
               void previewImage(file.path)
@@ -144,7 +145,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
       if (file.extension === 'md') {
         menu.addItem((item) => {
           item
-            .setTitle('Create note in group')
+            .setTitle(t('screens.fileMenu.createInGroup'))
             .setIcon('file-plus')
             .onClick(() => createNoteInGroup(file))
         })
@@ -171,7 +172,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
         return
       menu.addItem((item) => {
         item
-          .setTitle('Open as code')
+          .setTitle(t('screens.fileMenu.asCode'))
           .setIcon('code')
           .onClick(async () => {
             const leaf = workspaceTab(plugin.app.workspace)
@@ -203,7 +204,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
 
       menu.addItem((item) => {
         item
-          .setTitle('Find and create aliases')
+          .setTitle(t('screens.fileMenu.aliases'))
           .setIcon('link')
           .onClick(async () => {
             let created = 0
@@ -226,9 +227,9 @@ export function registerWorkspaceEvents(plugin: Plugin) {
             }
 
             if (created > 0) {
-              new Notice(`Created ${created} alias${created > 1 ? 'es' : ''}`)
+              new Notice(t('screens.fileMenu.aliasesMade', { count: created }))
             } else {
-              new Notice('All aliases already exist')
+              new Notice(t('screens.fileMenu.aliasesNone'))
             }
           })
       })

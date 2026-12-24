@@ -49,8 +49,7 @@ export function registerTextComments(plugin: Plugin): TextComments {
   const add = (view: MarkdownView, selection: CommentSelection) => {
     void comments
       .add(selection, async () => {
-        if (view.file?.path !== selection.note)
-          throw new Error('The note moved or was closed. Select the passage again')
+        if (view.file?.path !== selection.note) throw new Error(t('screens.commentAnchor.moved'))
         await view.save()
       })
       .catch((error) => new Notice(error instanceof Error ? error.message : String(error)))
@@ -74,7 +73,7 @@ export function registerTextComments(plugin: Plugin): TextComments {
       if (!selection) return
       menu.addItem((item) =>
         item
-          .setTitle('Add comment')
+          .setTitle(t('screens.commentAnchor.add'))
           .setIcon('message-square')
           .onClick(() => add(info, selection))
       )
@@ -96,7 +95,9 @@ export function registerTextComments(plugin: Plugin): TextComments {
           .catch(
             (error) =>
               new Notice(
-                `Could not update text comment anchors: ${error instanceof Error ? error.message : String(error)}`
+                t('screens.commentAnchor.anchorsFailed', {
+                  reason: error instanceof Error ? error.message : String(error),
+                })
               )
           )
       } else if (file instanceof TFile && file.extension === 'abcomment') comments.invalidate()

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Notice, setIcon } from 'obsidian'
 import type { IControl, Map, Marker } from 'maplibre-gl'
 import { getDeviceLocation, type DeviceLocation } from '@/services/DeviceLocation'
@@ -48,8 +49,8 @@ export class MapLocationControl implements IControl {
     }
     const button = doc.win.createEl('button')
     button.type = 'button'
-    button.title = 'Show my location'
-    button.setAttribute('aria-label', 'Show my location')
+    button.title = t('screens.mapPlace.locate')
+    button.setAttribute('aria-label', t('screens.mapPlace.locate'))
     setIcon(button, 'locate-fixed')
     button.addEventListener('click', this.locate)
     container.appendChild(button)
@@ -115,7 +116,7 @@ export class MapLocationControl implements IControl {
       this.circleElement.addEventListener('click', (event) => event.stopPropagation())
       const dot = doc.win.createDiv()
       dot.className = 'maplibregl-user-location-dot'
-      dot.title = `Current location (accuracy ${Math.round(accuracy)} m)`
+      dot.title = t('screens.mapPlace.here', { meters: Math.round(accuracy) })
       dot.addEventListener('click', (event) => event.stopPropagation())
       this.circle = new this.library.Marker({ element: this.circleElement, pitchAlignment: 'map' })
         .setLngLat([longitude, latitude])
@@ -135,11 +136,7 @@ export class MapLocationControl implements IControl {
       )
     } catch (error) {
       if (!request.signal.aborted && this.map) {
-        new Notice(
-          error instanceof Error
-            ? error.message
-            : 'Location is unavailable on this device. Check Location Services and Obsidian permissions, then try again.'
-        )
+        new Notice(error instanceof Error ? error.message : t('screens.mapPlace.noLocation'))
       }
     } finally {
       if (this.request === request) {

@@ -11,7 +11,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Menu, Notice, TFile, TFolder, type Plugin } from 'obsidian'
 import {
-  CHAT_ABOUT_TITLE,
   chatAboutNote,
   canChatAbout,
   registerChatAbout,
@@ -23,6 +22,8 @@ import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
 import type { ScopeEntry } from '@/ai/ScopeResolver'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
+
+const CHAT_ABOUT_TITLE = 'Chat about this'
 
 const NOTE = 'Projects/Budget.md'
 const OTHER = 'Journal/2026-09-24.md'

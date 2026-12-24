@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   FileView,
   MarkdownRenderChild,
@@ -84,7 +85,7 @@ export class StlSurface {
       return
     }
     if (active.size >= MAX_CONTEXTS) {
-      this.status.setText('Waiting for a viewer…')
+      this.status.setText(t('screens.stl.waiting'))
       if (!waiting.includes(this)) waiting.push(this)
       return
     }
@@ -106,7 +107,7 @@ export class StlSurface {
       })
       .catch((error) => {
         if (generation !== this.generation) return
-        this.status.setText(`Could not show model: ${String(error)}`)
+        this.status.setText(t('screens.stl.failed', { reason: String(error) }))
         active.delete(this)
         startWaiting()
       })

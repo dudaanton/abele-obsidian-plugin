@@ -14,7 +14,7 @@ class FolderModal extends FuzzySuggestModal<TFolder> {
 
   constructor(app: App) {
     super(app)
-    this.setPlaceholder('Lint which folder?')
+    this.setPlaceholder(t('screens.fileMenu.lintWhich'))
   }
 
   getItems(): TFolder[] {
@@ -94,7 +94,7 @@ export function registerLinter(plugin: Plugin): void {
       if (file instanceof TFolder) {
         menu.addItem((item) =>
           item
-            .setTitle('Lint this folder')
+            .setTitle(t('screens.fileMenu.lintFolder'))
             .setIcon(LinterView.getIcon())
             .setSection('action')
             .onClick(() => void lintInView(app, folderTarget(file)))
@@ -102,7 +102,7 @@ export function registerLinter(plugin: Plugin): void {
       } else if (file instanceof TFile && file.extension === 'md') {
         menu.addItem((item) =>
           item
-            .setTitle('Lint this note')
+            .setTitle(t('screens.fileMenu.lintNote'))
             .setIcon(LinterView.getIcon())
             .setSection('action')
             .onClick(() => void lintInView(app, { kind: 'notes', paths: [file.path] }))
@@ -126,7 +126,7 @@ export function registerLinter(plugin: Plugin): void {
       if (!paths.size) return
       menu.addItem((item) =>
         item
-          .setTitle(`Lint ${paths.size} ${paths.size === 1 ? 'note' : 'notes'}`)
+          .setTitle(t('screens.fileMenu.lintNotes', { count: paths.size }))
           .setIcon(LinterView.getIcon())
           .setSection('action')
           .onClick(() => void lintInView(app, { kind: 'notes', paths: [...paths] }))

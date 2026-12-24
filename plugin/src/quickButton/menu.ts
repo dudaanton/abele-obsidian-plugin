@@ -13,6 +13,7 @@
  *   of `noteActions`;
  * - the command palette, the way to everything that is not listed.
  */
+import { t } from '@/i18n'
 import { MarkdownView, type App, type Menu, type TFile, type View } from 'obsidian'
 import type { QuickAction } from './settings'
 
@@ -162,7 +163,7 @@ export function fillQuickMenu(menu: Menu, deps: QuickMenuDeps): void {
   if (own === 0 && deps.actions.length === 0) {
     menu.addItem((item) =>
       item
-        .setTitle('Choose what this menu holds…')
+        .setTitle(t('screens.quickMenu.choose'))
         .setIcon('settings')
         .setSection(ALWAYS)
         .onClick(() => deps.openSettings())
@@ -170,7 +171,7 @@ export function fillQuickMenu(menu: Menu, deps: QuickMenuDeps): void {
   }
   menu.addItem((item) =>
     item
-      .setTitle('Command palette')
+      .setTitle(t('screens.quickMenu.palette'))
       .setIcon('terminal-square')
       .setSection(ALWAYS)
       .onClick(() => void commandsOf(deps.app).executeCommandById('command-palette:open'))

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, Notice } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { runScriptByName } from '@/scripting/runScript'
@@ -9,27 +10,27 @@ import { runScriptByName } from '@/scripting/runScript'
 export async function handleLinkAction(app: App, params: Record<string, string>): Promise<void> {
   const linkName = params.name
   if (!linkName) {
-    new Notice('Abele link: missing "name" parameter')
+    new Notice(t('screens.abeleLink.noName'))
     return
   }
 
   const config = AbeleConfig.getInstance()
   const link = config.links.find((l) => l.name === linkName)
   if (!link) {
-    new Notice(`Abele link: no link configured with name "${linkName}"`)
+    new Notice(t('screens.abeleLink.unknown', { name: linkName }))
     return
   }
 
   if (link.type === 'command') {
     if (!link.commandId) {
-      new Notice('Abele link: no command configured')
+      new Notice(t('screens.abeleLink.noCommand'))
       return
     }
     try {
       ;(app as any).commands.executeCommandById(link.commandId)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      new Notice(`Abele link error: ${msg}`, 10000)
+      new Notice(t('screens.abeleLink.failed', { reason: msg }), 10000)
       console.error(`[Abele Link] Error executing command ${link.commandId}:`, err)
     }
     return

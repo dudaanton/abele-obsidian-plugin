@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, FuzzySuggestModal, Notice, TFile } from 'obsidian'
 import { imageFileForImport } from '@/media/importImageFile'
 
@@ -26,9 +27,9 @@ class ImagePickerModal extends FuzzySuggestModal<TFile> {
 
   constructor(app: App) {
     super(app)
-    this.setPlaceholder('Search for an image or video...')
+    this.setPlaceholder(t('screens.picker.image'))
     // Said in place of Obsidian's bare "No results found.", naming what was looked for.
-    this.emptyStateText = 'No picture or video has that in its name.'
+    this.emptyStateText = t('screens.picker.imageNone')
   }
 
   getItems(): TFile[] {
@@ -66,7 +67,12 @@ export async function pickImageFile(app: App): Promise<TFile | null> {
   try {
     return await imageFileForImport(app, file)
   } catch (error) {
-    new Notice(`Failed to import ${file.name}: ${error instanceof Error ? error.message : error}`)
+    new Notice(
+      t('screens.chatAttach.importFailed', {
+        name: file.name,
+        reason: error instanceof Error ? error.message : String(error),
+      })
+    )
     return null
   }
 }

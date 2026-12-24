@@ -350,7 +350,7 @@ export function registerCoreCommands(plugin: CoreCommandHost) {
     callback: () => {
       const journal = AbeleConfig.getInstance().journals.find((j) => j.isDefaultDailyJournal)
       if (!journal) {
-        new Notice('No default daily journal configured')
+        new Notice(t('screens.startup.noDaily'))
         return
       }
       journal.createJournalNote(dayjs())
@@ -372,7 +372,7 @@ export function registerCoreCommands(plugin: CoreCommandHost) {
     icon: 'refresh-cw',
     callback: async () => {
       await SnippetService.getInstance().reload()
-      new Notice('CSS snippets reloaded')
+      new Notice(t('screens.startup.snippetsReloaded'))
     },
   })
 

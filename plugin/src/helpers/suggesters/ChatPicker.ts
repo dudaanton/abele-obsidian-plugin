@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, FuzzySuggestModal, TFile } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
 import type { AiChatHistoryEntry } from '@/ai/types'
@@ -19,9 +20,9 @@ class ChatModal extends FuzzySuggestModal<AiChatHistoryEntry> {
     private readonly options: ChatPickerOptions
   ) {
     super(app)
-    this.setPlaceholder(options.placeholder ?? 'Search for a chat...')
+    this.setPlaceholder(options.placeholder ?? t('screens.picker.chat'))
     // Said in place of Obsidian's bare "No results found.", naming what was looked for.
-    this.emptyStateText = 'No chat has that in its name.'
+    this.emptyStateText = t('screens.picker.chatNone')
   }
 
   getItems(): AiChatHistoryEntry[] {

@@ -249,7 +249,7 @@ export default class AbelePlugin extends Plugin {
         // Sync tab in view to say it, so it is said here too.
         const ui = tokenUi.value
         if (ui?.rows.value.length && ui.rows.value.every((one) => one.paused)) {
-          new Notice('Sync is paused. Resume it to sync this device.')
+          new Notice(t('screens.startup.syncPaused'))
           return
         }
         if (ui)
@@ -257,7 +257,7 @@ export default class AbelePlugin extends Plugin {
             ui.rows.value.filter((one) => !one.paused).map((one) => ui.sync(one.id))
           ).then((results) => {
             if (results.some((one) => one.status === 'rejected'))
-              new Notice('Some connections need attention. Open sync settings for details.')
+              new Notice(t('screens.startup.syncAttention'))
           })
       },
     })
@@ -273,9 +273,7 @@ export default class AbelePlugin extends Plugin {
           void Promise.allSettled(ui.rows.value.map((one) => ui.pause(one.id, paused))).then(
             (results) => {
               if (results.some((one) => one.status === 'rejected'))
-                new Notice(
-                  'Some connections could not be paused or resumed. Open sync settings for details.'
-                )
+                new Notice(t('screens.startup.syncPauseFailed'))
             }
           )
         }
@@ -525,12 +523,7 @@ export default class AbelePlugin extends Plugin {
               if (this.syncStarted)
                 void this.tokenEngines
                   ?.updateScriptsFolder(AbeleConfig.getInstance().ai.scriptsFolder || 'Scripts')
-                  .catch(
-                    () =>
-                      new Notice(
-                        'Sync configuration could not be updated. Restart Obsidian to recover.'
-                      )
-                  )
+                  .catch(() => new Notice(t('screens.startup.syncConfig')))
             })
           )
           this.tokenEngines.announce()
@@ -583,12 +576,7 @@ export default class AbelePlugin extends Plugin {
               if (file && !offloads.isOffloaded(offloads.originalPath(file.path)))
                 void Promise.resolve(this.tokenEngines?.hydrate(file.path))
                   .then(() => ui.opened(file.path))
-                  .catch(
-                    () =>
-                      new Notice(
-                        'The private file question could not be opened. Reopen the note to try again.'
-                      )
-                  )
+                  .catch(() => new Notice(t('screens.startup.privateFile')))
             })
           )
         } catch (error) {

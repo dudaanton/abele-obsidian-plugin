@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import type { App } from 'obsidian'
 import { TextInputSuggest } from './suggest'
 import { folderOf, noteSuggestions, titleOf, type NoteFilter, type NotePick } from '../noteFilter'
@@ -40,7 +41,10 @@ export class FilteredNoteSuggest extends TextInputSuggest<NotePick> {
     this.rows.draw(
       el,
       'create' in pick
-        ? { title: `Create "${pick.create}"`, note: 'New note' }
+        ? {
+            title: t('screens.picker.create', { name: pick.create }),
+            note: t('screens.picker.newNote'),
+          }
         : { title: titleOf(this.vaultApp, pick.file), note: folderOf(pick.file) }
     )
   }

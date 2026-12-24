@@ -153,7 +153,7 @@ export function registerZen(plugin: Plugin): void {
       null,
       { remove: true }
     )
-    state.action = (leaf.view as ItemView).addAction?.('minimize-2', 'Exit zen mode', () =>
+    state.action = (leaf.view as ItemView).addAction?.('minimize-2', t('screens.zen.exit'), () =>
       leave(state)
     )
   }
@@ -197,7 +197,7 @@ export function registerZen(plugin: Plugin): void {
     menus.add(menu)
     menu.addItem((item) =>
       item
-        .setTitle('Zen mode')
+        .setTitle(t('screens.zen.title'))
         .setIcon('maximize-2')
         .onClick(() => toggle(leaf))
     )

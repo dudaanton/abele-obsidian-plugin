@@ -186,7 +186,7 @@ export function linkToLines(app: App, file: TFile, lines: LineRange): string {
 
 async function copyLinkToLines(app: App, editor: Editor, file: TFile): Promise<void> {
   await navigator.clipboard.writeText(linkToLines(app, file, selectedLines(editor)))
-  new Notice('Link copied')
+  new Notice(t('screens.panels.linkCopied'))
 }
 
 export function registerLineLinks(plugin: Plugin): void {
@@ -210,7 +210,11 @@ export function registerLineLinks(plugin: Plugin): void {
       const lines = selectedLines(editor)
       menu.addItem((item) =>
         item
-          .setTitle(lines.from === lines.to ? 'Copy link to line' : 'Copy link to lines')
+          .setTitle(
+            lines.from === lines.to
+              ? t('screens.fileMenu.copyLine')
+              : t('screens.fileMenu.copyLines')
+          )
           .setIcon('link')
           .setSection('selection')
           .onClick(() => void copyLinkToLines(app, editor, file))

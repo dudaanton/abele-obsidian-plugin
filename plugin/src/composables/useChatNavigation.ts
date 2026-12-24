@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch, watchEffect, type Ref } from 'vue'
 import { Notice } from 'obsidian'
 import type { ChatSession } from '@/ai/ChatSession'
@@ -136,7 +137,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
       version: owner.conversationVersion.value,
       selection: chatService.tabSelectionVersion,
       intent: navigationIntent,
-      label: 'Switch to the selected continuation when the agent finishes',
+      label: t('screens.chatPlace.switchLater'),
       run,
     }
   }
@@ -268,7 +269,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
         return
       }
       if (!owner.switchBranch(id)) {
-        new Notice('That continuation is unavailable')
+        new Notice(t('screens.chatPlace.gone'))
         return
       }
       const chosen = selectedNavigationFork(
@@ -338,7 +339,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
     const loaded = await comments.load(id)
     if (!isCurrent() || session.value !== owner) return
     const opened = loaded && (await comments.showInSidebar(id, isCurrent))
-    if (!opened && isCurrent()) new Notice('Discussion could not be opened — it may be unavailable')
+    if (!opened && isCurrent()) new Notice(t('screens.chatPlace.discussionGone'))
     if (opened && messageId && session.value === loaded && intent === navigationIntent)
       await applyNavigationJump(loaded, messageId, part, query)
   }
@@ -353,7 +354,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
     )
   }
   const expireNavigationPlace = (saved: NavigationPlace) => {
-    new Notice('The saved place is no longer in this conversation')
+    new Notice(t('screens.chatPlace.placeGone'))
     navigationReturns.value = navigationReturns.value.filter((place) => place !== saved)
   }
   const restoreNavigationPlace = async (saved: NavigationPlace) => {
@@ -424,7 +425,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
         return
       }
       if (!saved.leafId || !owner.switchBranch(saved.leafId, false)) {
-        new Notice('The saved continuation is unavailable')
+        new Notice(t('screens.chatPlace.savedGone'))
         return
       }
     }

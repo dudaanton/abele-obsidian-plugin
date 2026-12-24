@@ -289,7 +289,7 @@ import KeyAddressNotice from './KeyAddressNotice.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { secrets } from '@/secrets/SecretStore'
 import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
-import { KIT_COLORS, KIT_COLOR_NAMES, type KitColor } from '@/constants/colors'
+import { KIT_COLORS, type KitColor } from '@/constants/colors'
 import {
   DEFAULT_REFRESH_MINUTES,
   MIN_REFRESH_MINUTES,
@@ -343,7 +343,7 @@ const reading = ref(false)
 
 const colorOptions = KIT_COLORS.filter((c) => c !== 'grey').map((color) => ({
   value: color,
-  display: KIT_COLOR_NAMES[color],
+  display: t(`kit.colour.${color}`),
 }))
 const sourceOptions = [
   { value: 'ics', display: t('settings.CalendarsSettings.secret_link_ics.a3f8db65') },

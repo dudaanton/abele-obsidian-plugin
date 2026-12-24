@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { setIcon, type App, type TFile } from 'obsidian'
 import type { Material, Object3D, Texture } from 'three'
 import WorkerConstructor from './parse.worker?worker&inline'
@@ -33,19 +34,19 @@ export async function createStlViewer(
   if (signal?.aborted) result.dispose()
   try {
     if (stopped) return result
-    status.setText('Loading model…')
+    status.setText(t('screens.stl.loading'))
     const bytes = await vaultDisk(app.vault).readBinary(file.path)
     if (stopped) return result
-    status.setText('Parsing model…')
+    status.setText(t('screens.stl.parsing'))
     const format = file.extension.toLowerCase() === '3mf' ? '3mf' : 'stl'
     worker = new WorkerConstructor()
     const parsed = await new Promise<CoreResult>((resolve, reject) => {
       worker.onmessage = ({ data }: MessageEvent<CoreResult & { error?: string }>) => {
         if (data.error) reject(new Error(data.error))
         else if (data.kind === 'meshes' || data.kind === 'fallback') resolve(data)
-        else reject(new Error('Invalid model geometry'))
+        else reject(new Error(t('screens.stl.badGeometry')))
       }
-      worker.onerror = () => reject(new Error('Could not parse model'))
+      worker.onerror = () => reject(new Error(t('screens.stl.unparsed')))
       signal?.addEventListener('abort', () => reject(new Error('Model is no longer visible')), {
         once: true,
       })
@@ -79,13 +80,13 @@ export async function createStlViewer(
       content = group
     } else {
       // Textures and richer materials require the full loader's DOM APIs.
-      status.setText('Loading detailed model…')
+      status.setText(t('screens.stl.detailed'))
       content = parseThreeMf(bytes, () => requestTextureDraw())
     }
     if (format === '3mf') content.rotation.x = -Math.PI / 2
     content.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(content)
-    if (box.isEmpty()) throw new Error('Invalid model geometry')
+    if (box.isEmpty()) throw new Error(t('screens.stl.badGeometry'))
     const center = box.getCenter(new THREE.Vector3())
     const diameter = box.getSize(new THREE.Vector3()).length()
     content.position.sub(center)
@@ -145,7 +146,7 @@ export async function createStlViewer(
     const button = host.ownerDocument.win.createEl('button')
     button.type = 'button'
     button.className = 'clickable-icon abele-stl-reset'
-    button.setAttribute('aria-label', 'Fit model to view')
+    button.setAttribute('aria-label', t('screens.stl.fit'))
     setIcon(button, 'scan')
     button.addEventListener('click', fit)
     host.append(button)
@@ -184,7 +185,7 @@ export async function createStlViewer(
     result.failed = true
     if (!stopped)
       status.setText(
-        `Could not show model: ${error instanceof Error ? error.message : String(error)}`
+        t('screens.stl.failed', { reason: error instanceof Error ? error.message : String(error) })
       )
     worker?.terminate()
   }

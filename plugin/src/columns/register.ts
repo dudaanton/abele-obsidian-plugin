@@ -46,26 +46,26 @@ export class ColumnRatioModal extends Modal {
     super(app)
   }
   onOpen(): void {
-    this.setTitle('Column proportions')
+    this.setTitle(t('screens.columns.proportionsTitle'))
     let input = this.ratio.join(':')
     new Setting(this.contentEl)
-      .setName('Weights')
-      .setDesc('One positive number per column, separated by a colon.')
+      .setName(t('screens.columns.weights'))
+      .setDesc(t('screens.columns.weightsDesc'))
       .addText((text) =>
         text.setValue(input).onChange((value) => {
           input = value
         })
       )
     new Setting(this.contentEl)
-      .addButton((button) => button.setButtonText('Cancel').onClick(() => this.close()))
+      .addButton((button) => button.setButtonText(t('kit.cancel')).onClick(() => this.close()))
       .addButton((button) =>
         button
-          .setButtonText('Apply')
+          .setButtonText(t('screens.common.apply'))
           .setCta()
           .onClick(() => {
             const parsed = parseColumnsHeader('[!abele-columns|ratio=' + input.trim() + ']')
             if (!parsed?.ratio || !columnWeights(parsed.ratio, this.ratio.length)) {
-              new Notice('Use one positive weight per column.')
+              new Notice(t('screens.columns.weightsWrong'))
               return
             }
             this.save(parsed.ratio)
@@ -85,7 +85,7 @@ function editorTarget(editor: Editor, record: ColumnSource): Target {
     record,
     write(next) {
       if (editor.getValue() !== text) {
-        new Notice('The note changed. Open the column menu again.')
+        new Notice(t('screens.columns.changed'))
         return
       }
       const suffix = text.length - record.to
@@ -109,25 +109,25 @@ function columnMenu(
   const menu = new Menu()
   const change = (action: ColumnChange) => {
     void Promise.resolve(target.write(changeColumns(target.text, target.record, action))).catch(
-      (error) => new Notice(error instanceof Error ? error.message : 'Could not update columns.')
+      (error) => new Notice(error instanceof Error ? error.message : t('screens.columns.failed'))
     )
   }
   menu.addItem((item) =>
     item
-      .setTitle('Add column')
+      .setTitle(t('screens.columns.add'))
       .setIcon('plus')
       .onClick(() => change({ type: 'add' }))
   )
   menu.addItem((item) =>
     item
-      .setTitle('Move column left')
+      .setTitle(t('screens.columns.left'))
       .setIcon('arrow-left')
       .setDisabled(index <= 0)
       .onClick(() => change({ type: 'move', index, to: index - 1 }))
   )
   menu.addItem((item) =>
     item
-      .setTitle('Move column right')
+      .setTitle(t('screens.columns.right'))
       .setIcon('arrow-right')
       .setDisabled(index >= target.record.columns.length - 1)
       .onClick(() => change({ type: 'move', index, to: index + 1 }))
@@ -142,12 +142,12 @@ function columnMenu(
     : [Array<number>(target.record.columns.length).fill(1)])
     menu.addItem((item) =>
       item
-        .setTitle('Proportions ' + ratio.join(':'))
+        .setTitle(t('screens.columns.proportions', { ratio: ratio.join(':') }))
         .onClick(() => change({ type: 'options', ratio, mobile: target.record.options.mobile }))
     )
   menu.addItem((item) =>
     item
-      .setTitle('Custom proportions…')
+      .setTitle(t('screens.columns.custom'))
       .onClick(() =>
         new ColumnRatioModal(
           plugin.app,
@@ -160,16 +160,14 @@ function columnMenu(
   for (const role of ['main', 'aside'] as const)
     menu.addItem((item) =>
       item
-        .setTitle(
-          role === 'aside' ? 'Use this column as an aside' : 'Use this column as main content'
-        )
+        .setTitle(role === 'aside' ? t('screens.columns.aside') : t('screens.columns.main'))
         .onClick(() => change({ type: 'role', index, role }))
     )
   const mobileLabels = {
-    stack: 'Stack on narrow screens',
-    keep: 'Keep side by side on narrow screens',
-    'aside-first': 'Show asides first on narrow screens',
-    'aside-collapse': 'Collapse asides on narrow screens',
+    stack: t('screens.columns.stack'),
+    keep: t('screens.columns.keep'),
+    'aside-first': t('screens.columns.asideFirst'),
+    'aside-collapse': t('screens.columns.asideCollapse'),
   }
   for (const mobile of ['stack', 'keep', 'aside-first', 'aside-collapse'] as const)
     menu.addItem((item) =>
@@ -188,7 +186,7 @@ function columnMenu(
   menu.addSeparator()
   menu.addItem((item) =>
     item
-      .setTitle('Remove columns')
+      .setTitle(t('screens.columns.remove'))
       .setIcon('columns-2')
       .onClick(() => {
         void Promise.resolve(target.write(removeColumns(target.text, target.record))).catch(
@@ -241,7 +239,7 @@ export function registerColumns(plugin: Plugin): void {
       record,
       async write(next) {
         await plugin.app.vault.process(file, (text) => {
-          if (text !== info.text) throw Error('The note changed. Open the column menu again.')
+          if (text !== info.text) throw Error(t('screens.columns.changed'))
           return next
         })
       },
@@ -282,7 +280,7 @@ export function registerColumns(plugin: Plugin): void {
       controls.addEventListener('pointerdown', (event) => event.stopPropagation())
       new ButtonComponent(controls)
         .setIcon('columns-2')
-        .setTooltip('Column options')
+        .setTooltip(t('screens.columns.options'))
         .onClick((event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -327,11 +325,11 @@ export function registerColumns(plugin: Plugin): void {
     editorCallback: (editor) => {
       const menu = new Menu()
       for (const [kind, name] of [
-        ['two', 'Two equal columns'],
-        ['three', 'Three equal columns'],
-        ['aside', 'Text with an aside'],
+        ['two', 'screens.columns.two'],
+        ['three', 'screens.columns.three'],
+        ['aside', 'screens.columns.withAside'],
       ] as const)
-        menu.addItem((item) => item.setTitle(name).onClick(() => insert(editor, kind)))
+        menu.addItem((item) => item.setTitle(t(name)).onClick(() => insert(editor, kind)))
       const cm = (editor as Editor & { cm?: EditorView }).cm,
         r = cm?.coordsAtPos(cm.state.selection.main.head)
       menu.showAtPosition({ x: r?.left ?? 0, y: r?.bottom ?? 0 })

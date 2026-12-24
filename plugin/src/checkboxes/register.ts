@@ -31,7 +31,7 @@ function editorTarget(view: EditorView, number: number, plugin: Plugin): Target 
     set(marker) {
       // A menu is a snapshot. Never edit another item after the document moved under it.
       if (number > view.state.doc.lines || view.state.doc.line(number).text !== original) {
-        new Notice('The checklist changed. Open its state menu again.')
+        new Notice(t('screens.checkbox.changed'))
         return
       }
       const at = view.state.doc.line(number).from + box.from
@@ -48,7 +48,7 @@ export function replaceCheckboxLine(
   marker: CheckboxMarker
 ): string {
   const lines = text.split('\n')
-  if (lines[line] !== expected) throw new Error('The checklist changed. Open its state menu again.')
+  if (lines[line] !== expected) throw new Error(t('screens.checkbox.changed'))
   lines[line] = changeCheckbox(lines[line], marker)
   return lines.join('\n')
 }
@@ -106,16 +106,14 @@ export function registerCheckboxes(plugin: Plugin): void {
     for (const state of CHECKBOX_STATES) {
       menu.addItem((item) =>
         item
-          .setTitle(state.label)
+          .setTitle(t(state.labelKey))
           .setIcon(state.icon)
           .setChecked(state.marker === selected.marker)
           .onClick(() => {
             void Promise.resolve()
               .then(() => selected.set(state.marker))
               .catch((error: unknown) => {
-                new Notice(
-                  error instanceof Error ? error.message : 'Could not change checkbox state.'
-                )
+                new Notice(error instanceof Error ? error.message : t('screens.checkbox.failed'))
               })
           })
       )

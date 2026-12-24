@@ -19,17 +19,5 @@ export const KIT_COLORS = [
 
 export type KitColor = (typeof KIT_COLORS)[number]
 
-export const KIT_COLOR_NAMES: Record<KitColor, string> = {
-  grey: 'Grey',
-  red: 'Red',
-  orange: 'Orange',
-  yellow: 'Yellow',
-  green: 'Green',
-  cyan: 'Cyan',
-  blue: 'Blue',
-  purple: 'Purple',
-  pink: 'Pink',
-}
-
 export const isKitColor = (value: unknown): value is KitColor =>
   typeof value === 'string' && (KIT_COLORS as readonly string[]).includes(value)

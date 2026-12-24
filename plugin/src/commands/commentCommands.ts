@@ -8,6 +8,7 @@
  * decides what "the end of the selection" means when the selection stopped halfway through a
  * link, an embed or anything else a marker written into the middle of would break.
  */
+import { t } from '@/i18n'
 import { Editor, MarkdownView, Notice, TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { CommentService } from '@/ai/CommentService'
@@ -32,7 +33,7 @@ export async function commentHere(editor: Editor, file: TFile): Promise<void> {
    */
   const anchor = anchorFor(text, to)
   if (!anchor) {
-    new Notice('A comment cannot be anchored inside code, frontmatter, a table or a callout title')
+    new Notice(t('screens.commentAnchor.notHere'))
     return
   }
 

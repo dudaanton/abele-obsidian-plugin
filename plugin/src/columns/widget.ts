@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Prec, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import {
@@ -77,7 +78,7 @@ class ColumnWidget extends WidgetType {
       child.unload()
       rendered.empty()
       rendered.createEl('p', {
-        text: 'Could not render columns. Open the source to edit this area.',
+        text: t('screens.columns.unrendered'),
       })
       console.error('Abele: column rendering failed', error)
     })

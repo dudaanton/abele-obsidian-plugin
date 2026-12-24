@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { viewDocument } from '@/helpers/viewDocument'
 import { MarkdownView, Notice, Platform, SuggestModal, TFile, type App } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -137,7 +138,7 @@ export class TextComments implements CommentInfoSource {
       )
       if (this.dead || this.closed.has(origin.doc)) return
       if (!threads.length) {
-        new Notice('The text comment file is missing or unavailable')
+        new Notice(t('screens.commentAnchor.missing'))
         return
       }
       if (threads.length > 1) {

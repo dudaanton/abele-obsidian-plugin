@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { getIcon } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -219,7 +220,7 @@ export async function renderMap(el: HTMLElement, config: MapConfig): Promise<Map
           if (disposed || mine !== lookup || placePopup !== popup) return
           show({
             kind: 'place',
-            title: place?.name || 'Selected place',
+            title: place?.name || t('screens.mapPlace.selected'),
             details: [place?.address || '', place?.kind || ''].filter(Boolean),
           })
         } catch {

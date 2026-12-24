@@ -779,7 +779,47 @@
     "components/rows/ItemList.vue",
     "editor/MapCodeblock.ts",
     "github/notifications/NotificationsView.ts",
-    "helpers/accountRows.ts"
+    "helpers/accountRows.ts",
+    "checkboxes/register.ts",
+    "checkboxes/states.ts",
+    "columns/register.ts",
+    "columns/widget.ts",
+    "commands/attachChat.ts",
+    "commands/chatAboutNote.ts",
+    "commands/commentCommands.ts",
+    "commands/fileChatAction.ts",
+    "commands/footnoteCommands.ts",
+    "commands/noteActions.ts",
+    "commands/noteMenu.ts",
+    "commands/pasteFromClipboard.ts",
+    "comments/TextComments.ts",
+    "comments/register.ts",
+    "composables/useChatInputAttachments.ts",
+    "composables/useChatMessageMedia.ts",
+    "composables/useChatNavigation.ts",
+    "composables/useTimelineDrag.ts",
+    "helpers/linkHandler.ts",
+    "helpers/mapLocationControl.ts",
+    "helpers/mapRender.ts",
+    "helpers/suggesters/ChatPicker.ts",
+    "helpers/suggesters/FilteredNoteSuggest.ts",
+    "helpers/suggesters/ImagePicker.ts",
+    "helpers/suggesters/NotePicker.ts",
+    "helpers/suggesters/VaultFilePicker.ts",
+    "lineLinks/register.ts",
+    "linter/register.ts",
+    "main.ts",
+    "notePlaces/register.ts",
+    "quickButton/menu.ts",
+    "quickButton/noteActions.ts",
+    "services/SnippetService.ts",
+    "services/settingsKeeper.ts",
+    "startup/registerCoreCommands.ts",
+    "startup/registerWorkspaceEvents.ts",
+    "stl/register.ts",
+    "stl/viewer.ts",
+    "zen/registerZen.ts",
+    "constants/colors.ts"
   ],
   "exceptions": [
     {
@@ -1596,6 +1636,21 @@
       "path": "github/notifications/NotificationsView.ts",
       "text": "https://github.com",
       "reason": "Service address"
+    },
+    {
+      "path": "composables/useChatInputAttachments.ts",
+      "text": "text/plain",
+      "reason": "Media type"
+    },
+    {
+      "path": "composables/useChatInputAttachments.ts",
+      "text": "text/html",
+      "reason": "Media type"
+    },
+    {
+      "path": "startup/registerWorkspaceEvents.ts",
+      "text": "Open version history · {name}",
+      "reason": "Template that settingsSyncText translates"
     }
   ],
   "commandFiles": [

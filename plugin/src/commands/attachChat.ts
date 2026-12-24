@@ -24,10 +24,9 @@ import { ChatService } from '@/ai/ChatService'
 import { grantNote, type NoteSelection } from './chatAboutNote'
 import { linkToLines } from '@/lineLinks/register'
 import { noteWikilink } from './noteWikilink'
-import { NOTE_ACTIONS } from './noteActions'
+import { NOTE_ACTIONS, noteActionTitle } from './noteActions'
 import { t } from '@/i18n'
 
-export const ATTACH_CHAT_TITLE = NOTE_ACTIONS[3].title
 export const ATTACH_ICON = NOTE_ACTIONS[3].icon
 export const DETACH_ICON = 'unlink'
 
@@ -42,7 +41,7 @@ export function canAttachTo(file: TAbstractFile | null | undefined): file is TFi
 const titleOf = (chatPath: string): string =>
   ChatStorage.getInstance()
     .getHistory()
-    .find((e) => e.path === chatPath)?.title || 'the chat'
+    .find((e) => e.path === chatPath)?.title || t('screens.noteActions.theChat')
 
 const nameOf = (notePath: string): string => notePath.replace(/^.*\//, '').replace(/\.md$/, '')
 
@@ -51,11 +50,13 @@ export async function attachChatToNote(note: TFile): Promise<boolean> {
   const { app } = GlobalStore.getInstance()
   const chat = await pickChat(app, undefined, {
     hide: (entry) => entry.notes?.some((n) => n.path === note.path) ?? false,
-    placeholder: `Attach a chat to ${nameOf(note.path)}...`,
+    placeholder: t('screens.noteActions.attachChatTo', { name: nameOf(note.path) }),
   })
   if (!chat) return false
   if (!(await attachNote(chat.path, note.path))) return false
-  new Notice(`Attached “${titleOf(chat.path)}” to ${nameOf(note.path)}`)
+  new Notice(
+    t('screens.noteActions.attached', { chat: titleOf(chat.path), name: nameOf(note.path) })
+  )
   return true
 }
 
@@ -88,11 +89,13 @@ export async function attachNoteToChat(
 
 /** Attaches a chat to one note, and says so — the chat's end has no card to show it. */
 export async function attachFromChat(chatPath: string, notePath: string): Promise<void> {
-  if (await attachNote(chatPath, notePath)) new Notice(`Attached to ${nameOf(notePath)}`)
+  if (await attachNote(chatPath, notePath))
+    new Notice(t('screens.noteActions.attachedTo', { name: nameOf(notePath) }))
 }
 
 async function detachFromChat(chatPath: string, notePath: string): Promise<void> {
-  if (await detachNote(chatPath, notePath)) new Notice(`Detached from ${nameOf(notePath)}`)
+  if (await detachNote(chatPath, notePath))
+    new Notice(t('screens.noteActions.detachedFrom', { name: nameOf(notePath) }))
 }
 
 /**
@@ -113,22 +116,22 @@ export function chatNotesMenu(session: ChatSession): Menu {
   const run = (job: Promise<void>): void => {
     job.catch((e: unknown) => {
       console.error('[Abele] Attaching the chat failed:', e)
-      const reason = e instanceof Error ? e.message : 'unknown error'
-      new Notice(`Could not change the chat's notes: ${reason}`)
+      const reason = e instanceof Error ? e.message : t('screens.panels.unknownLower')
+      new Notice(t('screens.noteActions.notesFailed', { reason }))
     })
   }
 
   if (canAttachTo(active) && !linked.includes(active.path)) {
     menu.addItem((item) =>
       item
-        .setTitle(`Attach to ${active.basename}`)
+        .setTitle(t('screens.noteActions.attachTo', { name: active.basename }))
         .setIcon(ATTACH_ICON)
         .onClick(() => run(attachFromChat(chatPath, active.path)))
     )
   }
   menu.addItem((item) =>
     item
-      .setTitle('Attach to a note…')
+      .setTitle(t('screens.noteActions.attachToNote'))
       .setIcon('file-search')
       .onClick(() => run(pickAndAttach(app, chatPath, linked, active)))
   )
@@ -137,7 +140,7 @@ export function chatNotesMenu(session: ChatSession): Menu {
   for (const path of linked) {
     menu.addItem((item) =>
       item
-        .setTitle(`Detach from ${nameOf(path)}`)
+        .setTitle(t('screens.noteActions.detachFrom', { name: nameOf(path) }))
         .setIcon(DETACH_ICON)
         .onClick(() => run(detachFromChat(chatPath, path)))
     )
@@ -154,7 +157,7 @@ export async function pickAndAttach(
   const note = await pickNote(app, {
     first: active?.path,
     exclude: new Set(linked),
-    placeholder: 'Attach this chat to a note...',
+    placeholder: t('screens.noteActions.attachThisChat'),
   })
   if (note) await attachFromChat(chatPath, note.path)
 }
@@ -162,7 +165,11 @@ export async function pickAndAttach(
 function run(note: TFile): void {
   void attachChatToNote(note).catch((e: unknown) => {
     console.error('[Abele] Attaching a chat failed:', e)
-    new Notice(`Could not attach the chat: ${e instanceof Error ? e.message : 'unknown error'}`)
+    new Notice(
+      t('screens.noteActions.attachFailed', {
+        reason: e instanceof Error ? e.message : t('screens.panels.unknownLower'),
+      })
+    )
   })
 }
 
@@ -177,7 +184,7 @@ export function registerAttachChat(plugin: Plugin, menus = true): void {
         if (!aiEnabled() || !canAttachTo(file)) return
         menu.addItem((item) =>
           item
-            .setTitle(ATTACH_CHAT_TITLE)
+            .setTitle(noteActionTitle(NOTE_ACTIONS[3]))
             .setIcon(ATTACH_ICON)
             .onClick(() => run(file))
         )

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { Notice } from 'obsidian'
 import type { SectionSettings } from '@/sync/abeleSectionEngine'
 import { SettingsEdits, settingsSnapshot } from './settingsEdits'
@@ -671,11 +672,7 @@ export class SettingsKeeper {
   private tellUnreadable(): void {
     if (this.unreadableTold) return
     this.unreadableTold = true
-    new Notice(
-      'Abele could not read its settings file, so changes to settings are not being saved. ' +
-        'Fix the file, or put back an earlier copy of it from its version history, and reload ' +
-        'the plugin. Deleting it would remove it from every synced device too.'
-    )
+    new Notice(t('screens.startup.settingsUnread'))
   }
 }
 

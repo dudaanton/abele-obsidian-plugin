@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 /**
  * Notes come back where they were left: the scroll and the cursor of each, kept on this device.
@@ -312,11 +313,5 @@ async function adoptAndWarn(
   }
   if (!otherPluginEnabled(plugin) || store.loadLocalStorage(NOTICE_KEY)) return
   store.saveLocalStorage(NOTICE_KEY, true)
-  new Notice(
-    'Abele now remembers where each note was left, and so does the "Remember cursor position" ' +
-      'plugin. The two will both scroll notes as they open: turn that plugin off, or turn off ' +
-      '"Remember where notes were left" in Abele\'s settings. Abele\'s keeps a jump to a ' +
-      'heading, a search result or a book highlight where it lands.',
-    0
-  )
+  new Notice(t('screens.startup.twoCursors'), 0)
 }

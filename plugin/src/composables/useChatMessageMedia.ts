@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { Menu, Notice, TFile } from 'obsidian'
 import type { ChatMessage } from '@/ai/types'
@@ -113,7 +114,7 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     const menu = new Menu()
     menu.addItem((item) =>
       item
-        .setTitle('Draw on it')
+        .setTitle(t('screens.chatAttach.draw'))
         .setIcon('pen-line')
         .onClick(() => drawOn(path))
     )
@@ -126,20 +127,20 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
       const path = imagePath.value
       menu.addItem((item) =>
         item
-          .setTitle('Draw on it')
+          .setTitle(t('screens.chatAttach.draw'))
           .setIcon('pen-line')
           .onClick(() => drawOn(path))
       )
     }
     menu.addItem((item) => {
       item
-        .setTitle('Preview')
+        .setTitle(t('screens.chatAttach.preview'))
         .setIcon('eye')
         .onClick(() => openImagePreview())
     })
     menu.addItem((item) => {
       item
-        .setTitle('Open file')
+        .setTitle(t('screens.chatAttach.openFile'))
         .setIcon('file')
         .onClick(() => {
           if (imagePath.value) void openVaultFile(imagePath.value)
@@ -147,12 +148,12 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     })
     menu.addItem((item) => {
       item
-        .setTitle('Copy path')
+        .setTitle(t('screens.chatAttach.copyPath'))
         .setIcon('link')
         .onClick(() => {
           if (imagePath.value) {
             navigator.clipboard.writeText(imagePath.value)
-            new Notice('Path copied')
+            new Notice(t('screens.chatAttach.pathCopied'))
           }
         })
     })
