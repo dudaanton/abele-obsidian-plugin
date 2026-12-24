@@ -306,6 +306,8 @@ export class TokenOffloadCoordinator {
           // Only a physically absent original needs materializing before incoming placement.
           if (physical && (await physical.stat(file.path))) continue
           const key = caseKey(file.path)
+          // A file the server renamed is listed under both names; one download brings it back.
+          if (!this.absent.get(id)?.files.some((one) => caseKey(one.path) === key)) continue
           let running = this.inflight.get(key)
           if (running === undefined) {
             const hydrate = this.hydration.get(id)

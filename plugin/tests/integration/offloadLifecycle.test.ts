@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
 import { STARTUP_STOP } from '@/sync/startupSafety'
+import { pathCoordinatorOf } from '@/sync/pathCoordinator'
+import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { offloadConnections } from '../helpers/offloadConnections'
 
 const path = 'Media/sample.bin',
@@ -233,6 +235,23 @@ it('downloads a file renamed on the server when asked by its old name', async ()
     await s.host.hydrate(path)
     expect(await s.app.vault.adapter.read('Media/moved.bin')).toBe(content)
     expect(await s.app.vault.adapter.exists(path)).toBe(false)
+  } finally {
+    await s.close()
+  }
+})
+
+it('brings a file renamed on the server back once when its folder is prepared after a restart', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    await s.host.evict(media.id, path)
+    media.server.rename(path, 'Media/moved.bin')
+    await s.ui.sync(media.id)
+    await s.restart()
+    await s.running(media.id)
+    await tokenOffloadsOf(s.app.vault, pathCoordinatorOf(s.app.vault)).prepare(['Media'])
+    expect(await s.app.vault.adapter.read('Media/moved.bin')).toBe(content)
+    expect(media.server.downloads).toEqual(['Media/moved.bin'])
   } finally {
     await s.close()
   }
