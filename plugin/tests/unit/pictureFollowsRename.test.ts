@@ -73,3 +73,17 @@ it('keeps the drawing and says so when the note is gone', async () => {
   expect(app.vault.getAbstractFileByPath('Pictures/sample drawn.png')).not.toBeNull()
   expect(Notice.shown).toEqual([expect.stringContaining('Pictures/sample drawn.png')])
 })
+
+it('still replaces the chat attachment it was opened from, moved or not', async () => {
+  const { view, move } = await opened()
+  Object.assign(view, { replaceAttachment: PICTURE })
+  await move(PICTURE, 'Other/renamed.png')
+  expect(view.getState()).toMatchObject({ replaceAttachment: 'Other/renamed.png' })
+  // Sent once, the attachment is the drawn copy, not the picture in the tab.
+  Object.assign(view, { replaceAttachment: NOTE })
+  await move(NOTE, 'Other/copy.png')
+  expect(view.getState()).toMatchObject({
+    path: 'Other/renamed.png',
+    replaceAttachment: 'Other/copy.png',
+  })
+})

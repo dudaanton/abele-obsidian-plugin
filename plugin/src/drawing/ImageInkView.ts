@@ -242,9 +242,10 @@ export class ImageInkView extends ItemView {
     showTitle(this, this.path)
   }
 
-  /** The picture, or the note it was opened from, moved: the ink is still saved where they are. */
+  /** The picture, the note or the attachment it was opened from moved: each is followed. */
   private followRename(path: string, oldPath: string): void {
     if (this.embed?.note === oldPath) this.embed = { ...this.embed, note: path }
+    if (this.replaceAttachment === oldPath) this.replaceAttachment = path
     if (this.path !== oldPath) return
     this.path = path
     showTitle(this, path)
