@@ -6,10 +6,13 @@ import type { HttpTransport } from '@/forge/transport'
 
 const base = deployment('forgejo', 'https://forge.example.test/team')
 const sha = 'a'.repeat(40)
+const NOT_FOUND = Symbol('404')
 function fixture(data: Record<string, unknown>) {
   const http = vi.fn<HttpTransport>(async (request) => {
     const path = request.url.slice(base.apiBase.length)
     if (!(path in data)) throw new Error(`Unexpected fake request: ${path}`)
+    if (data[path] === NOT_FOUND)
+      return { status: 404, headers: {}, text: '', json: {}, arrayBuffer: new ArrayBuffer(0) }
     const json = data[path]
     return {
       status: 200,
@@ -200,7 +203,7 @@ describe('Forgejo repository adapter', () => {
       [`/repos/sample/project/git/commits/${sha}`]: raw,
       [`/repos/sample/project/git/commits/${sha}.diff`]:
         'diff --git a/old.ts b/old.ts\n--- a/old.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-before\n',
-      '/repos/sample/project/commits/feature%2Fone': { sha },
+      '/repos/sample/project/git/commits/feature%2Fone': { sha },
       [`/repos/sample/project/commits?sha=${sha}&path=src%2Fsample.ts&limit=100&page=1`]: [raw],
     })
     const commit = await source.commit(sha)
@@ -238,6 +241,34 @@ describe('Forgejo repository adapter', () => {
         () => {}
       )
     ).toMatchObject({ sha, message: 'Sample root', files: [] })
+  })
+  it('opens the front page by the published single-commit address', async () => {
+    const { source } = fixture({
+      '/repos/sample/project': {
+        name: 'project',
+        owner: { login: 'sample' },
+        default_branch: 'main',
+      },
+      '/repos/sample/project/commits/refs%2Fheads%2Fmain': NOT_FOUND,
+      '/repos/sample/project/git/commits/refs%2Fheads%2Fmain': { sha },
+      [`/repos/sample/project/contents?ref=${sha}`]: [
+        { name: 'sample.ts', path: 'sample.ts', type: 'file', size: 1 },
+      ],
+    })
+    expect(await source.home()).toMatchObject({
+      resolvedCommit: sha,
+      entries: [{ path: 'sample.ts' }],
+    })
+  })
+  it('still resolves a ref on a server that only knows the short commit address', async () => {
+    const { source } = fixture({
+      '/repos/sample/project/git/commits/main': NOT_FOUND,
+      '/repos/sample/project/commits/main': { sha },
+      '/repos/sample/project/git/commits/missing': NOT_FOUND,
+      '/repos/sample/project/commits/missing': NOT_FOUND,
+    })
+    expect(await source.resolve('main')).toBe(sha)
+    await expect(source.resolve('missing')).rejects.toMatchObject({ status: 404 })
   })
   it('keeps an immutable SHA distinct from a branch with the same spelling', async () => {
     const { source } = fixture({
@@ -370,7 +401,7 @@ describe('Forgejo repository adapter', () => {
   })
   it('reads UTF-8 contents with the selected ref and native immutable navigation', async () => {
     const { source } = fixture({
-      '/repos/sample/project/commits/feature%2Fone': { sha },
+      '/repos/sample/project/git/commits/feature%2Fone': { sha },
       [`/repos/sample/project/contents/src/sample.ts?ref=${sha}`]: {
         type: 'file',
         encoding: 'base64',

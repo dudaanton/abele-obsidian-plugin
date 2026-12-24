@@ -150,9 +150,15 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
     const at = ref ?? (await source.defaultBranch())
     const qualified =
       kind === 'branch' ? `refs/heads/${at}` : kind === 'tag' ? `refs/tags/${at}` : at
-    const sha = (
-      await client.get<{ sha: string }>(`${api}/commits/${encodeURIComponent(qualified)}`)
-    ).sha
+    const name = encodeURIComponent(qualified)
+    // The published address of one commit, which takes a ref as well as a SHA. A server that
+    // does not have it is asked at the short one before the ref counts as missing.
+    const { sha } = await client
+      .get<{ sha: string }>(`${api}/git/commits/${name}`)
+      .catch((error: unknown) => {
+        if (!(error instanceof ForgejoError) || error.status !== 404) throw error
+        return client.get<{ sha: string }>(`${api}/commits/${name}`)
+      })
     if (!/^[a-f\d]{40}$/i.test(sha)) throw new UiError(uiMessage('streamBError.d4d581aba2'))
     return sha
   }

@@ -959,7 +959,8 @@ async function forgejo(req: IncomingMessage, res: ServerResponse, url: URL, orig
         .join(''),
       'text/plain'
     )
-  const commit = /^\/commits\/(.+)$/.exec(path)
+  // Like the real services: one commit, by SHA or ref, is under `git/`; `/commits/{ref}` alone is not served.
+  const commit = /^\/git\/commits\/(.+)$/.exec(path)
   if (commit) {
     const ref = commit[1].replace(/^refs\/(heads|tags)\//, '')
     if (!repositoryFilesAt(ref)) return fail()

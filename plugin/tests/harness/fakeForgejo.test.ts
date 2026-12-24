@@ -67,6 +67,15 @@ describe.each(['forgejo', 'gitea'] as const)('local %s API personality', (mode) 
       new Uint8Array([31, 139])
     )
   })
+  it('serves a commit by ref only at the address the services publish', async () => {
+    const api = `${server.origin}/forge/api/v1/repos/${OWNER}/${REPO}`
+    for (const ref of ['main', encodeURIComponent('refs/heads/main')]) {
+      expect(await (await globalThis.fetch(`${api}/git/commits/${ref}`)).json()).toMatchObject({
+        sha: HEAD_SHA,
+      })
+      expect((await globalThis.fetch(`${api}/commits/${ref}`)).status).toBe(404)
+    }
+  })
   it('uses native paths, metadata, credentials, pagination and raw diffs', async () => {
     const api = `${server.origin}/forge/api/v1`
     const user = await globalThis.fetch(`${api}/user`, {
