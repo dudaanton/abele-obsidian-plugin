@@ -3388,7 +3388,10 @@ record links and temporary restricted upload records use the `scope-original-set
 `scope-stopped` prevents an interrupted or cancelled setup from restarting unnoticed.
 `scope-pauses` retains the chosen per-item pause states when owned keys are replaced.
 These records never sync or transfer. Changing scope retires only device-owned keys and
-engine records; local files and server files remain. Group membership is resolved by the
+engine records; local files and server files remain. Offloaded files of the connections being
+replaced are brought back before any of these records is saved; if one cannot come back, the
+change is refused and they go on as before. When a change was saved while a `scope-source`
+connection still had such files, that connection opens once, paused, only to bring them back. Group membership is resolved by the
 server's scoped manifests and changes, including members first created on another device.
 
 Per-item engine records use `abele-sync-item-connections-v1` separately from the legacy
@@ -3919,6 +3922,20 @@ Deleting a connection's server scope stores a device-local request UUID and, aft
 the server receipt in that connection's state before disconnecting. An uncertain attempt stays
 stopped across restart and retries the same request; it never removes local files. A server
 `scope_deleted` refusal likewise persists a stopped marker until explicit disconnect.
+
+The attempt is `abele-sync-token-state:server-delete`, and its `phase` says how far it got.
+While it is `preparing`, nothing was sent: offloaded files are being brought back and other
+connections checked, and after a restart, a resume or a disconnect the attempt is dropped and
+the connection goes on. It becomes `sent` right before the request, after a last check of what
+the deletion takes; from then on only the server's answer or a disconnect ends it, and a retry
+repeats the same request without needing a key that still works. An attempt without a phase was
+saved by an earlier version: it counts as unsent only when its ledger holds no departure proof,
+which was always required before sending. The request carries no server revision, so a file
+another device adds between the last check and the request is deleted too.
+
+A connection whose access ended can be disconnected although its ledger never received a
+departure proof; its records and recovery evidence stay. One that only needs a new token still
+refuses while a file of it exists only on the server.
 
 Deleting server items from an issued share drains issuer connections in the same server space.
 Before the request, candidate paths are persisted in each connection's device-only
