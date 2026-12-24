@@ -96,6 +96,15 @@ describe('the highlights note', () => {
     ])
   })
 
+  it('keeps every paragraph of a highlight across several as its text, none as its comment', () => {
+    const text = 'Fear is the mind-killer.\n\n \nIt is the little death.'
+    const joined = 'Fear is the mind-killer.\nIt is the little death.'
+    for (const comment of ['', 'One.\n\nTwo.']) {
+      const md = upsertHighlight(note, hl(A, { text, comment }), LINK(A), compare)
+      expect(parseHighlights(md)).toEqual([hl(A, { text: joined, comment })])
+    }
+  })
+
   it('puts highlights in the order of the book, whatever order they are made in', () => {
     let md = note
     for (const cfi of [C, A, B]) md = upsertHighlight(md, hl(cfi), LINK(cfi), compare)

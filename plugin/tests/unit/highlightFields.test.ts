@@ -91,6 +91,19 @@ describe('a template with the quote and the comment as fields of their own', () 
     ])
   })
 
+  it('keeps every paragraph of the words when the highlight is recoloured', () => {
+    const frame = entryFrame(parseNoteTemplate(AFTER))
+    const md = noteWith(AFTER, hl(A, { text: 'One.\n\nTwo.', comment: 'Mine.' }))
+    const [read] = parseHighlights(md, undefined, frame)
+    const pink = upsertHighlight(md, { ...read, color: 'pink' }, LINK(A), compare, undefined, {
+      frame,
+    })
+    expect(pink).toContain('> One.\n> Two.\n')
+    expect(parseHighlights(pink, undefined, frame)).toEqual([
+      hl(A, { color: 'pink', text: 'One.\nTwo.', comment: 'Mine.' }),
+    ])
+  })
+
   it('writes a comment added later into its field, and nothing else', () => {
     const frame = entryFrame(parseNoteTemplate(AFTER))
     const md = noteWith(AFTER, hl(A), hl(B))

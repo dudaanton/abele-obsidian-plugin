@@ -390,7 +390,11 @@ export function patchHighlightLinks(
 
 /** One highlight as its callout, the links — to the place, to its chat — already made. */
 export function highlightBlock(h: Highlight, link: string, chatLink?: string): string {
-  const quote = h.text.replace(/\r\n?/g, '\n').trim()
+  // A blank line ends the words and starts the comment, so the words have none of their own.
+  const quote = h.text
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n(?:[^\S\n]*\n)+/g, '\n')
+    .trim()
   const kind = h.plain && h.discussion ? 'chat' : `quote|${h.color}`
   const title = h.discussion && chatLink ? `${link} · ${chatLink}` : link
   const lines = [`> [!${kind}] ${title}`, ...quote.split('\n').map((l) => `> ${l}`.trimEnd())]
