@@ -594,6 +594,7 @@
     "node/NodeChatPresenter.ts",
     "node/NodePairingDialogHost.ts",
     "node/NodePathController.ts",
+    "node/nodePathFolders.ts",
     "node/nodePathNewChat.ts",
     "node/nodePathFileMenu.ts",
     "node/nodePathAction.ts",
