@@ -31,9 +31,6 @@ it('counts no characters in it', async () => {
     destroy: () => {},
   } as unknown as Awaited<ReturnType<typeof openVaultBook>>)
   const file = { path: 'sample.azw3', basename: 'sample', extension: 'azw3', stat: { mtime: 1 } }
-  const loaded = await loadBookText(
-    { vault: {} } as unknown as App,
-    file as unknown as TFile
-  )
+  const loaded = await loadBookText({ vault: {} } as unknown as App, file as unknown as TFile)
   expect(loaded.sections.map((s) => s.size)).toEqual([0, 100])
 })

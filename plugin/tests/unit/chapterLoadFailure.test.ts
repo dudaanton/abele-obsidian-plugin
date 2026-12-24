@@ -9,10 +9,9 @@ const body = source.slice(
   source.indexOf('    async #display('),
   source.indexOf('    async goTo(target)')
 )
-const turning = source.slice(
-  source.indexOf('    #canGoToIndex('),
-  source.indexOf('    async #goTo(')
-) + source.slice(source.indexOf('    #adjacentIndex('), source.indexOf('    prev(distance)'))
+const turning =
+  source.slice(source.indexOf('    #canGoToIndex('), source.indexOf('    async #goTo(')) +
+  source.slice(source.indexOf('    #adjacentIndex('), source.indexOf('    prev(distance)'))
 const engine = (over: Record<string, unknown>) =>
   Object.assign(new Function(`return ({ ${split(body)} })`)(), {
     _index: 0,

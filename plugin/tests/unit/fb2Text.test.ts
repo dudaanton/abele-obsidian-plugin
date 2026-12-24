@@ -72,7 +72,8 @@ describe('a FictionBook', () => {
   })
 
   it('keeps the words of a line that stand in a tag the format does not have', async () => {
-    const line = 'one <i>two</i> <emphasis>three <b>four</b></emphasis> <a l:href="#n1"><u>five</u></a>'
+    const line =
+      'one <i>two</i> <emphasis>three <b>four</b></emphasis> <a l:href="#n1"><u>five</u></a>'
     const body = await open(`<poem><stanza><v>${line}</v></stanza></poem>`)
     expect(body.querySelector('.stanza')?.textContent).toBe('one two three four five')
     expect(body.querySelector('.stanza em')?.textContent).toBe('three four')
