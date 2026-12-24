@@ -149,6 +149,27 @@ describe('a Kindle book', () => {
   })
 })
 
+describe('a Kindle book with a damaged header', () => {
+  /** The book with one 32-bit number of its metadata, counted from the start of it, changed. */
+  const damaged = (...changes: [offset: number, value: number][]) => {
+    const data = buildKf8({ parts: [{ skeleton: page(), fragment: '<p>Text.</p>' }] })
+    const at = Buffer.from(data).indexOf('EXTH')
+    const view = new DataView(data.buffer, data.byteOffset)
+    for (const [offset, value] of changes) view.setUint32(at + offset, value)
+    return new MOBI({ unzlib: (bytes) => bytes }).open(new Blob([data as BlobPart]))
+  }
+
+  it('is refused when it counts more metadata than it has, not read on past its end', async () => {
+    await expect(damaged([8, 3])).rejects.toThrow('EXTH')
+  })
+
+  it('is not read over and over at an entry of no length', async () => {
+    // The author, of no length, counted five times.
+    const book = await damaged([8, 5], [12, 100], [16, 0])
+    expect(book.metadata?.author).toHaveLength(1)
+  })
+})
+
 describe('a part of a Kindle book that is not well-formed', () => {
   const parts = [
     { skeleton: page(), fragment: '<p>Broken <br> words.</p>' },

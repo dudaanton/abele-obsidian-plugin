@@ -446,6 +446,8 @@ const getEXTH = (buf, encoding) => {
     const results = {}
     let offset = 12
     for (let i = 0; i < count; i++) {
+        // ABELE PATCH: a damaged count may be in the billions, and would be gone through to its end.
+        if (offset + 8 > buf.byteLength) throw new Error('EXTH header is cut short')
         const type = getUint(buf.slice(offset, offset + 4))
         const length = getUint(buf.slice(offset + 4, offset + 8))
         if (type in EXTH_RECORD_TYPE) {
@@ -457,6 +459,7 @@ const getEXTH = (buf, encoding) => {
                 results[name].push(value)
             } else results[name] = value
         }
+        if (!length) break // ABELE PATCH: nothing after it can be found
         offset += length
     }
     return results
