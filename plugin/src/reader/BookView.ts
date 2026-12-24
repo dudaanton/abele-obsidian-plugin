@@ -667,6 +667,7 @@ export class BookView extends FileView {
         console.warn('[Abele] the book’s place was not found in it, opened at the start', e)
         await reader.init({ lastLocation: null, showTextStart: true })
       }
+      if (token !== this.loadToken) return
       // Read further on another device while open here: the tab follows when it is not being read
       // itself, rather than writing this older place back over it at the next page turn.
       this.follow = followPlace(
@@ -674,10 +675,10 @@ export class BookView extends FileView {
         () => reader.lastLocation?.cfi,
         (cfi) => reader.goTo(cfi)
       )
-      if (token !== this.loadToken) return
       const asked = this.pendingPlace
       this.pendingPlace = null
       if (asked) await this.reading.goToPlace(asked)
+      if (token !== this.loadToken) return
       const words = this.pendingWords
       this.pendingWords = null
       if (words) this.searchWords(words)

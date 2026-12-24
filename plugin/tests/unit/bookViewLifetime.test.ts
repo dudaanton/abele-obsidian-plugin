@@ -103,6 +103,26 @@ afterEach(async () => {
   for (const fn of unload.splice(0)) fn()
 })
 
+describe('a book closed while it opens', () => {
+  it.each(['place', 'link'] as const)('leaves nothing listening, at its %s', async (at) => {
+    const listening = vi.spyOn(bookPlaces(), 'onNewer')
+    const held = deferred()
+    const reader = fakeReader(at === 'place' ? () => held.promise : undefined)
+    if (at === 'link') reader.goTo.mockImplementation(() => held.promise)
+    const { view, show, close } = tab(reader)
+    if (at === 'link') view.setEphemeralState({ subpath: '#page=2' })
+    const showing = show(OLD)
+    await vi.waitFor(() => expect(at === 'place' ? reader.init : reader.goTo).toHaveBeenCalled())
+    const before = listening.mock.calls.length
+    await close()
+    held.resolve()
+    await showing
+    expect(listening.mock.calls.length).toBe(before)
+    expect(view.model.status).toBe('loading')
+    expect((view as unknown as { follow: unknown }).follow).toBeNull()
+  })
+})
+
 describe('ink drawn just before the tab closes', () => {
   it('has its callout put in the note this book’s highlights go to', async () => {
     const { view, show, close } = tab(fakeReader())
