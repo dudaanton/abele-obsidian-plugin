@@ -197,6 +197,40 @@ describe('a page drawn on here while another device writes it', () => {
     expect(await kept()).toEqual([50, 1])
   })
 
+  /** The page's file as it is when only its start has arrived: `whole` strokes and part of one. */
+  const cut = async (whole: number, ...at: number[]) => {
+    const lines = inkSvg({ width: 612, height: 792, strokes: at.map(stroke) }).split('\n')
+    const text = [...lines.slice(0, 2 + whole), lines[2 + whole].slice(0, 30)].join('\n')
+    await app.vault.modify(app.vault.getAbstractFileByPath(INK) as TFile, text)
+  }
+
+  it('does not take the strokes missing from a file cut short for erased ones', async () => {
+    await put(1, 2, 3, 4, 5)
+    const mac = device()
+    await mac.ink.load()
+    mac.draw(6)
+    await mac.ink.flush()
+    await cut(3, 1, 2, 3, 4, 5, 6)
+    await mac.arrived()
+    expect(mac.shown()).toEqual([1, 2, 3, 4, 5, 6])
+    mac.ink.undo()
+    expect(mac.shown()).toEqual([1, 2, 3, 4, 5])
+    mac.draw(7)
+    await mac.ink.flush()
+    expect(await kept()).toEqual([1, 2, 3, 4, 5, 7])
+  })
+
+  it('keeps the new strokes a file cut short does hold when it is written over', async () => {
+    await put(1, 2, 3)
+    const mac = device()
+    await mac.ink.load()
+    await cut(2, 50, 1, 2, 3)
+    mac.draw(7)
+    await mac.ink.flush()
+    expect((await kept())?.sort()).toEqual([1, 2, 3, 50, 7])
+    expect(mac.shown().sort()).toEqual([1, 2, 3, 50, 7])
+  })
+
   it('still takes another device’s page as it is when nothing waits here', async () => {
     await put(50, 60)
     const mac = device()

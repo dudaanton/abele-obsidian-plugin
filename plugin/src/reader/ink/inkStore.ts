@@ -18,12 +18,13 @@ import {
   inkPageOf,
   inkPathOf,
   inkSvg,
+  inkSvgWhole,
   parseInkSvg,
   removeInkCallout,
   upsertInkCallout,
   type InkPage,
 } from './inkFile'
-import { mergeInk } from './inkMerge'
+import { mergeInk, withUnread } from './inkMerge'
 import type { InkStroke } from './stroke'
 
 export class InkStore {
@@ -67,7 +68,8 @@ export class InkStore {
     const text = file instanceof TFile ? await this.app.vault.read(file) : ''
     if (this.written.get(path) === text) return undefined
     this.written.delete(path)
-    if (file instanceof TFile) return parseInkSvg(text) ?? undefined
+    if (file instanceof TFile)
+      return inkSvgWhole(text) ? (parseInkSvg(text) ?? undefined) : undefined
     return null
   }
 
@@ -88,7 +90,9 @@ export class InkStore {
     const merged = (text: string): InkPage | undefined => {
       const disk = text === this.written.get(path) ? null : parseInkSvg(text)
       if (!disk) return page
-      return { ...disk, ...page, strokes: mergeInk(base, page?.strokes ?? [], disk.strokes) }
+      // Of a file cut short only what it holds counts, never what it lacks.
+      const theirs = inkSvgWhole(text) ? disk.strokes : withUnread(disk.strokes, base)
+      return { ...disk, ...page, strokes: mergeInk(base, page?.strokes ?? [], theirs) }
     }
     const before = existing instanceof TFile ? await vault.read(existing) : ''
     let out = existing instanceof TFile ? merged(before) : page

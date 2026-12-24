@@ -101,6 +101,9 @@ const attrsOf = (tag: string): Record<string, string> => {
 
 const TOOLS: readonly InkTool[] = ['pen', 'marker']
 
+/** Whether a page's file is all there: one still arriving, or cut short, lacks its closing tag. */
+export const inkSvgWhole = (text: string): boolean => /<\/svg\s*>/.test(text)
+
 /** A page's ink read back from its file; null for a file that is not the reader's. */
 export function parseInkSvg(text: string): InkPage | null {
   const root = /<svg\b[^>]*>/.exec(text)

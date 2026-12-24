@@ -52,6 +52,12 @@ export function mergeInk(
   return [...mine.filter((s) => !takeOne(erased, keyOf(s))), ...drawn]
 }
 
+/** What only the start of a file holds, with the strokes of `base` it may not have come to yet. */
+export const withUnread = (
+  start: readonly InkStroke[],
+  base: readonly InkStroke[]
+): InkStroke[] => [...start, ...beyond(base, start)]
+
 /** Whether the two hold the same strokes, whatever their order. */
 export const sameInk = (a: readonly InkStroke[], b: readonly InkStroke[]): boolean =>
   a.length === b.length && !beyond(a, b).length
