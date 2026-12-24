@@ -26,6 +26,8 @@ interface TabsState {
   closedNodes?: ClosedNodeChat[]
   nodeParents?: Record<string, string>
   closedRuns?: string[]
+  /** What was typed in a chat that is gone, until another takes it. */
+  unsent?: SavedDraft
 }
 
 /** The live tabs a saved layout is read from and restored into. */
@@ -38,7 +40,6 @@ type LayoutHost = DraftsHost &
     | 'fileLoads'
     | 'getPresentation'
     | 'isRunTab'
-    | 'keepUnsent'
     | 'linkNodeSessions'
     | 'mutatePresentation'
     | 'newSession'
@@ -93,6 +94,7 @@ export class TabLayout {
 
   /** Call after plugin load to restore tabs from previous session */
   async restore(): Promise<void> {
+    const firstRestore = !this.tabsRestored
     this.tabsRestored = true
     const generation = ++this.restoreGeneration
     this.continueRestore?.()
@@ -104,6 +106,8 @@ export class TabLayout {
     this.closedNodeChats.value = state?.closedNodes ?? []
     this.nodeParentPaths.value = state?.nodeParents ?? {}
     this.closedRunIds.value = state?.closedRuns ?? []
+    // Read once: a later restore finds them here already.
+    if (firstRestore && state?.unsent) this.drafts.keepUnsentDraft(state.unsent)
     if (!state) {
       if (this.host.sessions.size === 0)
         this.host.mutatePresentation(() => this.host.createTabNow())
@@ -244,7 +248,7 @@ export class TabLayout {
       if (!this.host.tabOrder.value.length)
         this.host.mutatePresentation(() => this.host.createTabNow())
       // A chat that is no longer there, or written in already: the words wait in the one in front instead.
-      for (const draft of unplaced) if (draft.text) this.host.keepUnsent(draft.text)
+      for (const draft of unplaced) this.drafts.keepUnsentDraft(draft)
     } catch (e) {
       console.error('[Abele] Failed to parse saved tabs:', e)
       if (generation === this.restoreGeneration && this.host.sessions.size === 0)
@@ -267,6 +271,7 @@ export class TabLayout {
     const active = this.host.activeTabId.value ? order.indexOf(this.host.activeTabId.value) : 0
     const ids = saved(order)
     const drafts = this.drafts.take(ids)
+    const unsent = this.drafts.unsent
     const state: TabsState = {
       tabs: ids.map((id, at) => ({
         ...(this.host.getPresentation(id)?.reference ?? {
@@ -288,16 +293,17 @@ export class TabLayout {
         ? { nodeParents: { ...this.nodeParentPaths.value } }
         : {}),
       ...(this.closedRunIds.value.length ? { closedRuns: [...this.closedRunIds.value] } : {}),
+      ...(unsent ? { unsent } : {}),
     }
     const { app } = GlobalStore.getInstance()
     try {
       app.saveLocalStorage(STORAGE_KEY, state)
     } catch (error) {
-      if (!this.drafts.dropped()) throw error
+      if (!this.drafts.dropped() && !unsent) throw error
       // The device's store is full: the tabs matter more than what is typed in them.
       console.warn('[Abele chat] drafts could not be kept', error)
       const tabs = state.tabs.map(({ draft: _draft, ...tab }) => tab)
-      app.saveLocalStorage(STORAGE_KEY, { ...state, tabs })
+      app.saveLocalStorage(STORAGE_KEY, { ...state, tabs, unsent: undefined })
     }
   }
 

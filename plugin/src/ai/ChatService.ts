@@ -12,6 +12,7 @@ import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatFileLoads } from './service/ChatFileLoads'
 import { cloneIntoTab } from './service/cloneIntoTab'
+import type { TabDrafts } from './service/TabDrafts'
 import { TabLayout } from './service/TabLayout'
 import { systemPrompt, turnContext } from './service/chatPrompt'
 import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
@@ -130,13 +131,16 @@ export class ChatService {
   public readonly pendingInput = ref<PendingInput | null>(null)
 
   /**
-   * Dictated words whose chat was closed or replaced before they came. The next chat to be in
-   * front takes them beside its own draft, unsent. Apart from `pendingInput`, which the next
-   * thing put in a chat replaces.
+   * Words whose chat is gone: dictated ones it was closed or replaced before, or a draft it had
+   * when the app was ended. The next chat to be in front takes them beside its own draft, unsent.
+   * Apart from `pendingInput`, which the next thing put in a chat replaces. On the device with
+   * the tabs until then.
    */
-  public readonly unsentWords = ref('')
-  keepUnsent(words: string): void {
-    this.unsentWords.value = [this.unsentWords.value, words].filter(Boolean).join(' ')
+  public readonly unsentWords: TabDrafts['unsentWords'] = this.layout.drafts.unsentWords
+  /** Vault paths of the files that went with them. */
+  public readonly unsentFiles: TabDrafts['unsentFiles'] = this.layout.drafts.unsentFiles
+  keepUnsent(words: string, files: string[] = []): void {
+    this.layout.drafts.keepUnsent(words, files)
   }
 
   /**

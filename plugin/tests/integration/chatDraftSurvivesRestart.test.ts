@@ -125,6 +125,35 @@ it('waits in the chat in front when its own is no longer there', async () => {
   expect(service.unsentWords.value).toBe('Sample words')
 })
 
+it('is still there after a second restart when no chat was opened to take it', async () => {
+  const draft = { text: 'Sample words', attachments: ['sample-image.png'] }
+  app.saveLocalStorage(KEY, {
+    tabs: [{ chatFilePath: 'SampleChats/gone.abchat', draft }],
+    activeIndex: 0,
+  })
+  await ChatService.getInstance().restoreTabs()
+  for (let restart = 0; restart < 2; restart++) {
+    const service = await killAndReopen()
+    expect(service.unsentWords.value).toBe('Sample words')
+    expect(service.unsentFiles.value).toEqual(['sample-image.png'])
+  }
+})
+
+it('is gone from the device once a chat has taken it', async () => {
+  const service = ChatService.getInstance()
+  await service.restoreTabs()
+  service.keepUnsent('Sample words', ['sample-image.png'])
+  await nextTick()
+  expect(app.loadLocalStorage(KEY)).toMatchObject({ unsent: { text: 'Sample words' } })
+
+  session(service).draft.value.text = 'Sample words'
+  service.unsentWords.value = ''
+  service.unsentFiles.value = []
+  await nextTick()
+  expect(app.loadLocalStorage(KEY)).not.toHaveProperty('unsent')
+  expect(drafts()[0].draft).toEqual({ text: 'Sample words' })
+})
+
 it('keeps the tabs when a draft is too long or the device has no room for it', async () => {
   const service = ChatService.getInstance()
   await service.restoreTabs()
@@ -136,9 +165,13 @@ it('keeps the tabs when a draft is too long or the device has no room for it', a
 
   const real = app.saveLocalStorage.bind(app)
   vi.spyOn(app, 'saveLocalStorage').mockImplementation((key, value) => {
-    if (JSON.stringify(value).includes('"draft"')) throw new Error('QuotaExceededError')
+    if (/"(draft|unsent)"/.test(JSON.stringify(value))) throw new Error('QuotaExceededError')
     real(key, value)
   })
   service.saveTabs()
+  expect(drafts()).toHaveLength(2)
+  session(service, 1).draft.value.text = ''
+  service.keepUnsent('Sample words')
+  await nextTick()
   expect(drafts()).toHaveLength(2)
 })

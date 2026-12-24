@@ -98,14 +98,21 @@ export function useChatComposer(options: ChatComposerOptions) {
       }
       // After it, because new-chat text replaces the draft these join.
       const words = chatService.unsentWords.value
-      if (!words || !session.value) return
-      input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
+      const paths = chatService.unsentFiles.value
+      if ((!words && !paths.length) || !session.value) return
+      if (words) input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
+      for (const file of filesOf(paths)) input.addAttachment(file)
       chatService.unsentWords.value = ''
+      chatService.unsentFiles.value = []
     })
   }
 
   watch(
-    [() => chatService.pendingInput.value, () => chatService.unsentWords.value],
+    [
+      () => chatService.pendingInput.value,
+      () => chatService.unsentWords.value,
+      () => chatService.unsentFiles.value,
+    ],
     consumePendingInput
   )
   // A pending clone hides the composer without changing tab or conversation lifetime.

@@ -1,4 +1,4 @@
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { debounceSave } from '@/helpers/beforeHidden'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ChatService } from '../ChatService'
@@ -9,7 +9,8 @@ import { hasDraft, restoreDraft, savedDrafts, type SavedDraft } from '../savedDr
 export type DraftsHost = Pick<ChatService, 'activeTabId' | 'saveTabs' | 'sessions' | 'tabOrder'>
 
 /**
- * What is typed in the tabs and not sent, for the saved layout to carry.
+ * What is typed in the tabs and not sent, for the saved layout to carry, and what was typed in
+ * chats that are gone since.
  *
  * It decides when a change to a draft is worth saving the layout for: a moment after typing, and
  * at once when a draft is sent or cleared. `TabLayout` writes and reads the layout itself.
@@ -19,6 +20,11 @@ export class TabDrafts {
   private readonly kept = new Set<string>()
   private readonly saveLater = debounceSave(() => this.host.saveTabs(), 1000)
   private readonly stopDrafts: () => void
+  private readonly stopUnsent: () => void
+  /** Words whose chat is gone, until another takes them. */
+  readonly unsentWords = ref('')
+  /** Vault paths of the files that went with them. */
+  readonly unsentFiles = ref<string[]>([])
 
   constructor(
     private readonly host: DraftsHost,
@@ -39,6 +45,28 @@ export class TabDrafts {
         else if (host.tabOrder.value.some((id) => hasDraft(draftOf(id)))) this.saveLater()
       }
     )
+    this.stopUnsent = watch([this.unsentWords, this.unsentFiles], () => {
+      if (tabsRestored()) host.saveTabs()
+    })
+  }
+
+  keepUnsent(words: string, files: string[] = []): void {
+    this.unsentWords.value = [this.unsentWords.value, words].filter(Boolean).join(' ')
+    if (files.length) this.unsentFiles.value = [...new Set([...this.unsentFiles.value, ...files])]
+  }
+
+  /** The same for a draft read from the device, whatever is in it. */
+  keepUnsentDraft({ text, attachments }: SavedDraft): void {
+    this.keepUnsent(
+      typeof text === 'string' ? text : '',
+      Array.isArray(attachments) ? attachments : []
+    )
+  }
+
+  /** What waits for a chat to take it, as the layout saves it. */
+  get unsent(): SavedDraft | undefined {
+    if (!this.unsentWords.value && !this.unsentFiles.value.length) return undefined
+    return { text: this.unsentWords.value, attachments: [...this.unsentFiles.value] }
   }
 
   /** The drafts of these tabs as the layout is about to save them, one per tab. */
@@ -70,5 +98,6 @@ export class TabDrafts {
   destroy(): void {
     this.saveLater.flush()
     this.stopDrafts()
+    this.stopUnsent()
   }
 }

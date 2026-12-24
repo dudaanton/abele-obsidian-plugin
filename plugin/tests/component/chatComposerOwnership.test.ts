@@ -22,7 +22,10 @@ let image: TFile
 let wrapper: ReturnType<typeof mount>
 
 beforeEach(async () => {
-  const app = useVault([{ path: 'sample-image.png', content: '' }])
+  const app = useVault([
+    { path: 'sample-image.png', content: '' },
+    { path: 'sample-other.png', content: '' },
+  ])
   image = app.vault.getAbstractFileByPath('sample-image.png') as TFile
   resetFakeNoteEditors()
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS }
@@ -31,6 +34,7 @@ beforeEach(async () => {
   service.activeTabId.value = 'tab-a'
   service.pendingInput.value = null
   service.unsentWords.value = ''
+  service.unsentFiles.value = []
   a = fakeChatSession({ kind: 'chat', overrides: { sendMessage: vi.fn() } })
   b = fakeChatSession({ kind: 'chat', overrides: { sendMessage: vi.fn() } })
   vi.spyOn(service, 'ensureInitialized').mockImplementation(() => {})
@@ -137,6 +141,22 @@ it.each(['open', 'closed'])(
       expect(b.draft.value.text).toBe('Sample other draft\nspoken words')
       expect(service.unsentWords.value).toBe('')
     }
+  }
+)
+
+it.each(['Sample words', ''])(
+  'takes the files of a message whose chat is gone (%j)',
+  async (text) => {
+    a.draft.value.attachments = [image]
+    service.keepUnsent(text, ['sample-image.png', 'sample-other.png', 'sample-gone.png'])
+    await flushPromises()
+    expect(a.draft.value.text).toBe(text)
+    expect(a.draft.value.attachments.map((file) => file.path)).toEqual([
+      'sample-image.png',
+      'sample-other.png',
+    ])
+    expect(service.unsentWords.value).toBe('')
+    expect(service.unsentFiles.value).toEqual([])
   }
 )
 
