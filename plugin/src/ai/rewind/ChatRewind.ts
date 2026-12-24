@@ -101,8 +101,10 @@ export class ChatRewind implements Recording {
     if (!tracker || rewindLimitBytes() === 0 || !chat || !turn)
       return { app: this.app, close: async () => {} }
     const scope = tracker.scope({
+      // Asked as an operation starts, not as it ends: a stop cannot recall a write already under
+      // way, and what it changed must stay possible to take back.
+      accepts: isCurrent,
       record: (op, changes, blobs) => {
-        if (!isCurrent()) return
         this.record(op, changes, blobs, { chat, run, turn, tool })
         void this.flush()
       },

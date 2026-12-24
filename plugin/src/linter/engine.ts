@@ -252,9 +252,11 @@ export async function fixFile(
   app: App,
   file: TFile,
   rules: ActiveRule[],
-  only?: string
+  only?: string,
+  signal?: AbortSignal
 ): Promise<FixOutcome> {
   const { before, after } = await previewFix(app, file, rules, only)
+  signal?.throwIfAborted()
   if (after === before) return 'unchanged'
   return writeIfUnchanged(app, file, before, after)
 }

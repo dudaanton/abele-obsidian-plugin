@@ -24,6 +24,8 @@ import {
 /** Where an operation's changes go: a chat's log, which also keeps the copies of binaries. */
 export interface Recording {
   record(op: string, changes: Change[], blobs: Map<string, ArrayBuffer>): void
+  /** Whether an operation starting now is this recording's; asked once, before it runs. */
+  accepts?(): boolean
 }
 
 /** Opportunistic binary snapshots above this are not copied; explicit prepared writes retain theirs. */
@@ -370,7 +372,7 @@ export class ChangeTracker {
     )
     if (!mine.length) return run()
 
-    const recordings = [...this.recordings.keys()]
+    const recordings = [...this.recordings.keys()].filter((r) => r.accepts?.() ?? true)
     for (const other of others) other.uncertain = true
     const active = { paths: mine, uncertain: others.length > 0 }
     this.ownerRoot.active.push(active)

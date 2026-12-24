@@ -27,6 +27,30 @@ it('does not publish snapshots from an invalidated tool invocation', async () =>
   expect((await store.readLog('sample-chat'))?.entries ?? []).toEqual([])
 })
 
+it('keeps the change of a write that was under way when the turn was stopped', async () => {
+  const app = useVault([{ path: 'sample.md', content: 'before' }]) as unknown as App
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS }
+  const file = app.vault.getAbstractFileByPath('sample.md') as TFile
+  let current = true
+  const modify = app.vault.modify.bind(app.vault)
+  app.vault.modify = async (note, text) => {
+    await modify(note, text)
+    current = false
+  }
+  ChangeTracker.install(app)
+  const log = new ChatRewind(
+    app,
+    { key: () => 'sample-chat', turn: () => 'sample-turn' },
+    memoryStore()
+  )
+  const owner = log.track('write', 'sample-run', undefined, () => current)
+  await owner.app.vault.modify(file, 'after')
+  await owner.close()
+  expect(log.entries.value.map((entry) => entry.turn)).toEqual(['sample-turn'])
+  await log.apply(await log.planTurn('sample-turn'))
+  expect(await app.vault.read(file)).toBe('before')
+})
+
 it.each(['chat-b', null])(
   'saves late text and binary edits under the captured owner after host becomes %s',
   async (next) => {

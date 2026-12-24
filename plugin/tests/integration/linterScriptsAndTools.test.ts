@@ -227,6 +227,17 @@ function check() { return [] }
       expect(await read(app.vault.getFileByPath(path)!)).toBe('text\n')
   })
 
+  it('lint_fix writes nothing once it is stopped', async () => {
+    const stop = new AbortController()
+    const read = app.vault.read.bind(app.vault)
+    app.vault.read = async (f) => {
+      if (f.path === 'Notes/bare.md') stop.abort()
+      return read(f)
+    }
+    await createLintFixTool().execute('1', { path: 'Notes/bare.md', rule: 'no-h1' }, stop.signal)
+    expect(await read(app.vault.getFileByPath('Notes/bare.md')!)).toBe('# bare\ntext\n')
+  })
+
   it('refuses a path that is neither a note nor a folder', async () => {
     await expect(createLintTool().execute('1', { path: 'Nowhere' })).rejects.toThrow(
       /No note or folder/

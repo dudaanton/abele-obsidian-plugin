@@ -140,10 +140,11 @@ export function createLintFixTool(): AgentTool {
         if (signal?.aborted) break
         if (!rulesFor(app, file, rules).some((r) => r.rule.fix !== undefined)) continue
         try {
-          const outcome = await fixFile(app, file, rules, only)
+          const outcome = await fixFile(app, file, rules, only, signal)
           if (outcome === 'fixed') fixed.push(file.path)
           if (outcome === 'changed-underneath') skipped.push(file.path)
         } catch (err) {
+          if (signal?.aborted) break
           // Deleted, moved or unreadable mid-run: said about that note, and the run goes on.
           failed.push(`${file.path} (${err instanceof Error ? err.message : String(err)})`)
         }
