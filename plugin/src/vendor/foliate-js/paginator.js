@@ -462,6 +462,7 @@ export class Paginator extends HTMLElement {
     #justAnchored = false
     #locked = false // while true, prevent any further navigation
     #settling = null
+    #turning = null
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -1121,7 +1122,13 @@ export class Paginator extends HTMLElement {
         }
     }
     async goTo(target) {
-        if (this.#locked) return
+        // ABELE PATCH: going somewhere while a page is turning waits for the turn to end. Upstream
+        // dropped it without a word, so a chapter picked then was never shown.
+        if (this.#locked) {
+            const view = this.#view
+            while (this.#locked) await this.#turning
+            if (view && !this.#view) return // the book was closed meanwhile
+        }
         const resolved = await target
         if (this.#canGoToIndex(resolved.index)) return this.#goTo(resolved)
     }
@@ -1167,6 +1174,8 @@ export class Paginator extends HTMLElement {
             return this.#turnPage(dir, distance)
         }
         this.#locked = true
+        let turned
+        this.#turning = new Promise(resolve => turned = resolve)
         try {
             const prev = dir === -1
             const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
@@ -1181,6 +1190,7 @@ export class Paginator extends HTMLElement {
         } finally {
             this.#settling = null
             this.#locked = false
+            turned()
         }
     }
     prev(distance) {

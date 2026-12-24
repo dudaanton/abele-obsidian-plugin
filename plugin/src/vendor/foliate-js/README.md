@@ -120,6 +120,10 @@ Every change is marked `ABELE PATCH` at its site.
 14. **Speech is supplied by the host** (`view.js`). The unused `initTTS` entry point and
     upstream's `tts.js` are omitted. Abele's narrator and read-aloud controls remain unchanged.
 
+15. **Going somewhere waits for a page that is turning** (`paginator.js`, `goTo`). Upstream dropped
+    it while a turn held the lock, so a chapter picked then, or another device's place followed by
+    the turn itself, was never shown while the reader said it had been.
+
 ## Additions
 
 `view.d.ts`, `epub.d.ts` and `frame-options.d.ts` type the parts of the modules beside them that
