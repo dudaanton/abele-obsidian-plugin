@@ -4,8 +4,8 @@ The plugin's own services — model and image providers, voice input, web search
 Firefly and MCP servers — send their key to the address in their settings, on every device and
 without a question. It makes no difference whether that address was typed here or came by sync.
 
-An address that an agent put there with `write_settings`, or that an imported settings file gave
-to a key already in use, is different: the key waits until the person allows that address. The
+An address that an agent put there with `write_settings`, or that an imported settings file brought
+without its key, is different: the key waits until the person allows that address. The
 wait is noted in the service's own `unconfirmedAddresses` (`fireflyUnconfirmedAddresses` for
 Firefly) and travels with the settings, so no other device sends the key either. A plugin version
 that does not know this note ignores it. An agent cannot remove the note. The person allows the
@@ -466,4 +466,5 @@ speech server. Enter its HTTPS base URL with the API prefix the server uses, suc
 the full `/audio/transcriptions` URL. Enter the server's model name and optionally a language
 code. If the server requires a key, the person types it in **API key** in the same section, as for
 a model provider. Blank means no key is sent. The key goes to the address in these settings on
-every device; an address an agent or an imported file put there waits for the person first.
+every device; an address put there by an agent, or by an imported file that did not bring the
+key, waits for the person first.

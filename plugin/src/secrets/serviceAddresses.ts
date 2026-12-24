@@ -104,23 +104,15 @@ export function unconfirmedDestinations(settings: AbeleSettings): Destination[] 
 export interface ServiceAddressSnapshot {
   all: Set<string>
   allowed: Set<string>
-  keyIds: Set<string>
 }
 
 export function snapshotServiceAddresses(settings: AbeleSettings): ServiceAddressSnapshot {
   const slots = serviceSlots(settings)
   const held = new Set(slots.filter(isNoted).map(pairOf))
-  const named = (settings.ai?.secrets ?? []).flatMap((key) =>
-    (key.allowedOrigins ?? []).map((origin) => ({ keyId: key.keyId, origin }))
-  )
-  // Voice input names a default key even in settings nobody has touched.
-  const chosen = settings.ai?.voice
-    ? slots
-    : slots.filter((slot) => slot.keyId !== DEFAULT_TRANSCRIPTION.apiKeyId)
   return {
     all: new Set(slots.map(pairOf)),
-    allowed: new Set([...slots, ...named].map(pairOf).filter((pair) => !held.has(pair))),
-    keyIds: new Set([...chosen, ...(settings.ai?.secrets ?? [])].map((one) => one.keyId)),
+    // Where a named key may go is a separate permission, which the device may not have confirmed.
+    allowed: new Set(slots.map(pairOf).filter((pair) => !held.has(pair))),
   }
 }
 
@@ -154,20 +146,21 @@ export function noteEditByAgent(settings: AbeleSettings, before: ServiceAddressS
 }
 
 /**
- * After an import: a new address waits when the key it names was here before the file came. A key
- * the file brought itself goes where the file says. What the file notes as waiting waits here too.
+ * After an import: a new address waits unless the file brought its key too. That holds even when
+ * the key is not on this device: the settings may travel to one that has it. What the file notes
+ * as waiting waits here too.
  */
 export function noteImport(
   settings: AbeleSettings,
   before: ServiceAddressSnapshot,
-  existing: (keyId: string) => boolean
+  brought: (keyId: string) => boolean
 ): void {
   const arrivedWaiting = new Set(unconfirmedDestinations(settings).map(pairOf))
   rewriteNotes(
     settings,
     (slot) =>
       !before.allowed.has(pairOf(slot)) &&
-      (arrivedWaiting.has(pairOf(slot)) || existing(slot.keyId))
+      (arrivedWaiting.has(pairOf(slot)) || !brought(slot.keyId))
   )
 }
 

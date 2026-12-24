@@ -217,12 +217,12 @@ export function beginImport(settings: AbeleSettings) {
   return {
     /** Called with the file's settings applied and its keys stored. */
     finish(broughtIds: string[], brought: Record<string, string>): void {
-      noteImport(settings, snapshot, (keyId) => {
-        const arrived =
+      noteImport(
+        settings,
+        snapshot,
+        (keyId) =>
           broughtIds.includes(keyId) && !!brought[keyId] && store.get(keyId) === brought[keyId]
-        // A key with no value here may have one on a device these settings travel to.
-        return !arrived && (!!store.get(keyId) || snapshot.keyIds.has(keyId))
-      })
+      )
     },
   }
 }

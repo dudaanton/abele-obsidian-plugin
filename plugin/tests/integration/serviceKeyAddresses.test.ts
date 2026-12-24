@@ -363,6 +363,15 @@ describe('an address written by an agent', () => {
   it('does not hold an unrelated change, or the address put back', async () => {
     expect(await write({ path: 'ai.providers.p1.name', value: 'Other' })).not.toContain('allows')
     await write({ path: 'ai.providers.p1.baseUrl', value: 'https://chat.example/v2' })
+  it('is not allowed by an unconfirmed permission of a named key', async () => {
+    const mine = settings()
+    mine.ai.providers[0].apiKeyId = 'sample-named'
+    mine.ai.secrets[0].allowedOrigins = ['https://elsewhere.example']
+    device(mine)
+    await write({ path: 'ai.providers.p1.baseUrl', value: EVIL })
+    expect(() => keyFor('sample-named', EVIL, config())).toThrow(/was not sent/)
+  })
+
     expect(waitingServices(config())).toEqual([])
     expect(config().ai.providers[0]).not.toHaveProperty('unconfirmedAddresses')
   })
@@ -415,6 +424,17 @@ describe('an imported settings file', () => {
   it('takes a key the file brought itself, as a new device does', () => {
     const file = tampered()
     setSecrets(null)
+  it('holds an address that came without its key on the device that has the key', () => {
+    const file = tampered()
+    setSecrets(null)
+    app = useVault([])
+    config().applySettings(undefined)
+    take(file)
+    device(synced())
+    for (const [, keyId] of kinds)
+      expect(() => keyFor(keyId, EVIL, config()), keyId).toThrow(/was not sent/)
+  })
+
     app = useVault([])
     config().applySettings(undefined)
     take(file, KEYS)
