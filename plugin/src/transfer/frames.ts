@@ -184,6 +184,9 @@ export function createReceiver(): Receiver {
       // Collecting it would mix two transfers into one unparseable blob.
       if (id !== null && frame.id !== id) return false
 
+      // The whole of this transfer in one piece, after some of its codes: it needs none of them.
+      if (frame.total === 1 && total > 1) frames.clear()
+
       id = frame.id
       total = frame.total
       if (frames.has(frame.index)) return false

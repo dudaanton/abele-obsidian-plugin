@@ -186,7 +186,7 @@ import Dropdown from '../../obsidian/Dropdown.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { createReceiver } from '@/transfer/frames'
+import { createReceiver, parseFrame } from '@/transfer/frames'
 import { decodePayload, isEncrypted } from '@/transfer/payload'
 import {
   applyEntries,
@@ -452,10 +452,25 @@ const onPasted = (value: string) => {
  * time it arrives: something along the way may have wrapped it, and a frame that has been
  * wrapped is one the checksum will refuse anyway.
  */
-const swallow = async (text: string) => {
+const swallow = (text: string) => takeAll(text.split(/\s+/).filter(Boolean))
+
+/**
+ * What a person handed over at once: a paste, a file, a photo. Unlike a code the camera happens
+ * to see, it is meant, so pieces of another transfer start that one over: the sender may have
+ * opened their window again, which gives the transfer a new name.
+ */
+const takeAll = async (texts: string[]) => {
   let any = false
-  for (const token of text.split(/\s+/)) if (token && (await take(token))) any = true
-  return any
+  for (const text of texts) if (await take(text)) any = true
+
+  const pieces = texts.map((text) => ({ text, id: parseFrame(text)?.id })).filter(({ id }) => id)
+  const latest = pieces.at(-1)?.id
+  if (phase.value !== 'collect' || !latest || !receiver.id || receiver.done) return any
+  if (latest === receiver.id) return any
+
+  reset()
+  for (const piece of pieces) if (piece.id === latest) await take(piece.text)
+  return true
 }
 
 /**
@@ -640,7 +655,7 @@ const fromFile = async (file?: File) => {
 
   if (!found.length)
     error.value = t('settings.transfer.TransferScanModal.no_code_in_that_picture.34801264')
-  for (const text of found) await take(text)
+  await takeAll(found)
 }
 
 /**

@@ -529,6 +529,29 @@ describe('reading a transfer on the other device', () => {
   })
 })
 
+describe('a transfer started again part way through', () => {
+  const blob = Uint8Array.from({ length: 1500 }, (_, index) => index % 251)
+  const paste = async (wrapper: ReturnType<typeof mount>, frames: string[]) => {
+    await wrapper.findComponent(Input).vm.$emit('update:model-value', frames.join('\n'))
+    await flushPromises()
+  }
+
+  it('collects the new one when its codes are pasted', async () => {
+    const wrapper = open(TransferScanModal)
+    await clickButton(wrapper, 'Paste the text')
+    await paste(wrapper, toFrames(blob, 'ABCD').slice(0, 2))
+    expect(wrapper.text()).toContain('2 / 4')
+
+    // The box still holds the old codes, and the new one is added after them.
+    await paste(wrapper, [...toFrames(blob, 'ABCD').slice(0, 2), toFrames(blob, 'WXYZ')[2]])
+    expect(wrapper.text()).toContain('1 / 4')
+
+    await paste(wrapper, toFrames(blob, 'WXYZ').slice(0, 2))
+    expect(wrapper.text()).toContain('3 / 4')
+    wrapper.unmount()
+  })
+})
+
 describe('the scripts, skills and prompts themselves', () => {
   const sendFile = async (name: string) => {
     const wrapper = open(TransferSettings)

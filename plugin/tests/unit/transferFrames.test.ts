@@ -138,6 +138,27 @@ describe('the whole transfer as one line', () => {
     expect(receiver.assemble()).toEqual(original)
   })
 
+  it('replaces the codes already read when the whole of the same transfer arrives', () => {
+    const original = blob(3000)
+    for (const index of [0, 2]) {
+      const receiver = createReceiver()
+      receiver.accept(toFrames(original, 'ABCD')[index])
+
+      expect(receiver.accept(toText(original, 'ABCD'))).toBe(true)
+      expect(receiver.done).toBe(true)
+      expect(receiver.assemble()).toEqual(original)
+    }
+  })
+
+  it('leaves the codes already read alone when the whole of another transfer passes by', () => {
+    const receiver = createReceiver()
+    receiver.accept(toFrames(blob(3000), 'ABCD')[0])
+
+    expect(receiver.accept(toText(blob(3000), 'WXYZ'))).toBe(false)
+    expect(receiver.id).toBe('ABCD')
+    expect(receiver.received).toBe(1)
+  })
+
   it('says it is the first of one, so nothing waits for a second', () => {
     const parsed = parseFrame(toText(blob(9000), 'ABCD'))
 
