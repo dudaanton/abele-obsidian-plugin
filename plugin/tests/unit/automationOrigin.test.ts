@@ -69,6 +69,31 @@ describe('the automations behind a write', () => {
     vi.advanceTimersByTime(6000)
     expect(writes.originOf('Notes/a.md').chain).toEqual([])
   })
+
+  it('are not kept alive by a person who goes on editing the note', async () => {
+    writes.markChain('Notes/a.md', ['r1'])
+    for (let i = 0; i < 2; i++) {
+      await vault().modify(a(), `typed ${i}`)
+      expect(writes.originOf('Notes/a.md').chain).toEqual(['r1'])
+      vi.advanceTimersByTime(2000)
+    }
+    for (let i = 2; i < 5; i++) {
+      vi.advanceTimersByTime(2000)
+      await vault().modify(a(), `typed ${i}`)
+    }
+
+    expect(writes.originOf('Notes/a.md')).toEqual({ origin: 'local', chain: [] })
+  })
+
+  it('start afresh once the old ones have ended', async () => {
+    writes.markChain('Notes/a.md', ['r1'])
+    vi.advanceTimersByTime(4000)
+    await vault().modify(a(), 'typed')
+    vi.advanceTimersByTime(4000)
+    writes.markChain('Notes/a.md', ['r2'])
+
+    expect(writes.originOf('Notes/a.md').chain).toEqual(['r2'])
+  })
 })
 
 describe('uninstalled', () => {

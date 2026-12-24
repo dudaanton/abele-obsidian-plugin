@@ -38,6 +38,8 @@ type Method = (...args: unknown[]) => unknown
 interface Mark {
   until: number
   chain: string[]
+  /** The chain's own end. Only its automations move it: a person typing on does not. */
+  chainUntil: number
 }
 
 export const pathOf = (arg: unknown): string | null => {
@@ -59,23 +61,24 @@ export class LocalWrites {
     const mark = this.marks.get(path)
     const until = Date.now() + this.windowMs
     if (mark && mark.until > Date.now()) mark.until = until
-    else this.marks.set(path, { until, chain: [] })
+    else this.marks.set(path, { until, chain: [], chainUntil: 0 })
     this.prune()
   }
 
   /** The automations — oldest first — whose script is writing this path. */
   markChain(path: string, chain: string[]): void {
     const mark = this.marks.get(path)
-    const live = mark && mark.until > Date.now() ? mark.chain : []
+    const live = mark && mark.chainUntil > Date.now() ? mark.chain : []
     const merged = [...live]
     for (const id of chain) if (!merged.includes(id)) merged.push(id)
-    this.marks.set(path, { until: Date.now() + this.windowMs, chain: merged })
+    const until = Date.now() + this.windowMs
+    this.marks.set(path, { until, chain: merged, chainUntil: until })
   }
 
   originOf(path: string): { origin: ChangeOrigin; chain: string[] } {
     const mark = this.marks.get(path)
     if (!mark || mark.until <= Date.now()) return { origin: 'external', chain: [] }
-    return { origin: 'local', chain: [...mark.chain] }
+    return { origin: 'local', chain: mark.chainUntil > Date.now() ? [...mark.chain] : [] }
   }
 
   /** Forgets expired marks, so the map holds only the last few seconds of writing. */
