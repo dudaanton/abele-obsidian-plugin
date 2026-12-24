@@ -173,9 +173,12 @@ const probeScript = (tag: string): string => `(async () => {
     headingFor(firstTitle).focus()
     key(headingFor(firstTitle), 'Enter')
     await until(() => headingFor(firstTitle).getAttribute('aria-expanded') === 'true', 5000)
+    // One key, one change: a second one would fold it back.
+    await wait(300)
     report.keyboard.push(headingFor(firstTitle).getAttribute('aria-expanded'))
     key(headingFor(firstTitle), ' ')
     await until(() => headingFor(firstTitle).getAttribute('aria-expanded') === 'false', 5000)
+    await wait(300)
     report.keyboard.push(headingFor(firstTitle).getAttribute('aria-expanded'))
   } catch (e) {
     report.error = String((e && e.stack) || e)

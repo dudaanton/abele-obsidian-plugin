@@ -321,6 +321,8 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
       row(root(), 'files').querySelector('.abele-property-files__remove').click()
       await need(() => app.metadataCache.getFileCache(note)?.frontmatter?.files?.length === 1, 'the removed file gone from the note')
       await until(() => names('files').length === 1)
+      // The card must stay gone when the note is read again.
+      await wait(500)
       return { types, file, files, afterEdit, afterRemove: names('files'), stored: app.metadataCache.getFileCache(note)?.frontmatter?.files }
     `)
     expect(r.error).toBeUndefined()
