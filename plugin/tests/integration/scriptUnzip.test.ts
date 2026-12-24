@@ -78,6 +78,23 @@ describe('script archive extraction', () => {
       ).sort()
     ).toEqual(['Output/.metadata', 'Output/sub/second.md', 'Output/valid.md'])
   })
+  it('reads names an archiver wrote as UTF-8 without saying so', async () => {
+    const bytes = zip({ 'заметка.md': 'text', 'папка/π.md': 'text', 'plain.md': 'text' })
+    const view = new DataView(bytes.buffer)
+    for (let n = 0; n + 10 < bytes.length; n++) {
+      const signature = view.getUint32(n, true)
+      const flags = signature === 0x04034b50 ? n + 6 : signature === 0x02014b50 ? n + 8 : 0
+      if (flags) view.setUint16(flags, view.getUint16(flags, true) & ~0x800, true)
+    }
+    expect((await extract(bytes)).sort()).toEqual([
+      'Output/plain.md',
+      'Output/заметка.md',
+      'Output/папка/π.md',
+    ])
+  })
+  it('keeps a name that is not UTF-8 as the archive gives it', async () => {
+    expect(await extract(zip({ 'café.md': 'text' }))).toEqual(['Output/café.md'])
+  })
   it('rejects excessive entry counts before creating anything', async () => {
     const files: Record<string, string> = {}
     for (let n = 0; n <= 5000; n++) files[`sample-${n}.txt`] = ''

@@ -24,6 +24,20 @@ function relativePath(raw: string): string {
   return result.join('/')
 }
 
+/**
+ * The entry's name as it was written. Without the archive's UTF-8 mark the names arrive read as
+ * Latin-1, and some archivers write UTF-8 without the mark: bytes that are valid UTF-8 are that.
+ */
+function entryName(raw: string): string {
+  const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0))
+  if (bytes.every((byte) => byte < 0x80) || [...raw].some((char) => char > '\u00ff')) return raw
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return raw
+  }
+}
+
 /** Validate and inflate the whole archive before admitting any writes. Hidden files stay valid. */
 export async function extractArchive(
   bytes: Uint8Array,
@@ -49,7 +63,7 @@ export async function extractArchive(
       if (allocation > MAX_UNZIP_BYTES || allocationBytes + allocation > MAX_UNZIP_BYTES)
         throw new Error('Unpacked archive size exceeds 512 MB')
       allocationBytes += allocation
-      const path = relativePath(entry.name)
+      const path = relativePath(entryName(entry.name))
       if (entry.name.endsWith('/') || entry.name.endsWith('\\')) return false
       if (!path) throw new Error('Archive entry has an empty file path')
       return false
@@ -63,7 +77,7 @@ export async function extractArchive(
   const planned = Object.entries(entries).map(([raw, data]) => {
     total += data.byteLength
     if (total > MAX_UNZIP_BYTES) throw new Error('Unpacked archive size exceeds 512 MB')
-    const path = relativePath(raw)
+    const path = relativePath(entryName(raw))
     return { path: folder ? `${folder}/${path}` : path, data }
   })
   const created: string[] = []
