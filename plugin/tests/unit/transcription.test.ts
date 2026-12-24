@@ -246,6 +246,56 @@ describe('speech server responses', () => {
     }
   })
 
+  it.each([
+    ['text/plain', '<h1>Service unavailable</h1>', null],
+    ['', '<div><p>Service unavailable</p></div>', null],
+    ['', '<!-- error -->\n<title>Service unavailable</title>', null],
+    ['text/plain', '< 5 and 6 > 4', '< 5 and 6 > 4'],
+    ['', 'Write <example> as a placeholder', 'Write <example> as a placeholder'],
+    ['', '<example> is a placeholder', '<example> is a placeholder'],
+    ['text/plain; charset=utf-8', '{"text":"sample"}', '{"text":"sample"}'],
+    ['application/json', '{"text":"sample"}', 'sample'],
+    ['', '{"text":"sample"}', 'sample'],
+  ])('interprets %s response %s', async (type, text, expected) => {
+    const { setRequestTransport } = await import('@/helpers/http')
+    setRequestTransport(
+      vi.fn().mockResolvedValue({
+        status: 200,
+        text,
+        headers: type ? { 'content-type': type } : {},
+      })
+    )
+    try {
+      const result = transcribe(wav(), speech)
+      if (expected === null) await expect(result).rejects.toThrow('unexpected response')
+      else await expect(result).resolves.toBe(expected)
+    } finally {
+      setRequestTransport(undefined)
+    }
+  })
+
+  it('allows ten minutes for upload and recognition together', async () => {
+    const { setRequestTransport } = await import('@/helpers/http')
+    vi.useFakeTimers()
+    setRequestTransport(() => new Promise(() => {}))
+    try {
+      const completed = vi.fn()
+      const result = transcribe(wav(), speech).catch(completed)
+      await vi.advanceTimersByTimeAsync(599_999)
+      expect(completed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await result
+      expect(completed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'The speech server took too long to respond.',
+        })
+      )
+    } finally {
+      setRequestTransport(undefined)
+      vi.useRealTimers()
+    }
+  })
+
   it('reports a timeout without exposing transport details', async () => {
     const { setRequestTransport } = await import('@/helpers/http')
     setRequestTransport(vi.fn().mockRejectedValue(new Error('Request timed out after 30s')))
@@ -257,60 +307,66 @@ describe('speech server responses', () => {
   })
 })
 
-it('passes binary multipart through the redirect-controlled mobile bridge', async () => {
-  const request = vi.fn().mockResolvedValue({
-    status: 200,
-    headers: { 'content-type': 'text/plain' },
-    data: btoa('Sample transcript'),
-  })
-  vi.stubGlobal('Capacitor', {
-    isNativePlatform: () => true,
-    Plugins: { CapacitorHttp: { request } },
-  })
-  try {
-    await expect(
-      transcribe(wav(), {
-        kind: 'speech',
-        endpoint: 'https://speech.example.com',
-        apiKey: '',
-        modelId: 'sample-model',
-      })
-    ).resolves.toBe('Sample transcript')
-
-    expect(request).toHaveBeenCalledWith(
-      expect.objectContaining({
-        url: 'https://speech.example.com/audio/transcriptions',
-        method: 'POST',
-        dataType: 'formData',
-        disableRedirects: true,
-      })
-    )
-    expect(request.mock.calls[0][0].data).toEqual([
-      { type: 'string', key: 'model', value: 'sample-model' },
-      { type: 'string', key: 'response_format', value: 'json' },
-      {
-        type: 'base64File',
-        key: 'file',
-        fileName: 'recording.wav',
-        contentType: 'audio/wav',
-        value: Buffer.from(wav()).toString('base64'),
-      },
-    ])
-
-    request.mockResolvedValue({
-      status: 413,
-      headers: { 'content-type': 'text/html' },
-      data: '<html>Sample private error</html>',
+it.each(['ios', 'android'])(
+  'passes binary multipart and the speech deadline through the %s bridge',
+  async (platform) => {
+    const request = vi.fn().mockResolvedValue({
+      status: 200,
+      headers: { 'content-type': 'text/plain' },
+      data: btoa('Sample transcript'),
     })
-    await expect(
-      transcribe(wav(), {
-        kind: 'speech',
-        endpoint: 'https://speech.example.com',
-        apiKey: '',
-        modelId: 'sample-model',
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      getPlatform: () => platform,
+      Plugins: { CapacitorHttp: { request } },
+    })
+    try {
+      await expect(
+        transcribe(wav(), {
+          kind: 'speech',
+          endpoint: 'https://speech.example.com',
+          apiKey: '',
+          modelId: 'sample-model',
+        })
+      ).resolves.toBe('Sample transcript')
+
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://speech.example.com/audio/transcriptions',
+          method: 'POST',
+          dataType: 'formData',
+          disableRedirects: true,
+          connectTimeout: platform === 'ios' ? 600_000 : 30_000,
+          readTimeout: 600_000,
+        })
+      )
+      expect(request.mock.calls[0][0].data).toEqual([
+        { type: 'string', key: 'model', value: 'sample-model' },
+        { type: 'string', key: 'response_format', value: 'json' },
+        {
+          type: 'base64File',
+          key: 'file',
+          fileName: 'recording.wav',
+          contentType: 'audio/wav',
+          value: Buffer.from(wav()).toString('base64'),
+        },
+      ])
+
+      request.mockResolvedValue({
+        status: 413,
+        headers: { 'content-type': 'text/html' },
+        data: '<html>Sample private error</html>',
       })
-    ).rejects.toThrow('upload limit')
-  } finally {
-    vi.unstubAllGlobals()
+      await expect(
+        transcribe(wav(), {
+          kind: 'speech',
+          endpoint: 'https://speech.example.com',
+          apiKey: '',
+          modelId: 'sample-model',
+        })
+      ).rejects.toThrow('upload limit')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   }
-})
+)

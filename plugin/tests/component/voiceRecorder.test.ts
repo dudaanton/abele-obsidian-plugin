@@ -248,6 +248,26 @@ describe('once there is a recording', () => {
     expect(recorder.reset).not.toHaveBeenCalled()
   })
 
+  it('cancels a pending request and keeps the recording ready to retry', async () => {
+    let finish!: (value: string) => void
+    transcribe.mockReturnValue(
+      new Promise<string>((resolve) => {
+        finish = resolve
+      })
+    )
+    const wrapper = open()
+    void clickButton(wrapper, 'Insert')
+    await flushPromises()
+    const signal = transcribe.mock.calls[0][1].signal as AbortSignal
+    await clickButton(wrapper, 'Cancel')
+    expect(signal.aborted).toBe(true)
+    finish('Late transcript')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Insert')
+    expect(wrapper.emitted('text')).toBeFalsy()
+    expect(recorder.reset).not.toHaveBeenCalled()
+  })
+
   it('says it is working while the model has it', async () => {
     let release = (_: string) => {}
     transcribe.mockReturnValue(new Promise<string>((resolve) => (release = resolve)))

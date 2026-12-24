@@ -589,10 +589,11 @@ An agent's own instructions are its prompt blocks, on the Agents tab.
 
 In **Settings → Abele → AI Agent → Models → Voice input**, choose **OpenAI-compatible
 speech-to-text** to use your own server. Enter its HTTPS base URL including any API prefix
-such as `/v1`, or enter the full `/audio/transcriptions` URL. Enter the model name the server
+such as `/v1` (the usual ending), or enter the full `/audio/transcriptions` URL. Enter the model name the server
 expects. You can also select a saved key and enter a language code such as `en`. Leave the
 language blank for automatic detection and choose **No key** for a server without authentication.
 
 Abele sends mono 16 kHz, 16-bit WAV, about 1.92 MB per minute, in a multipart upload.
 A 25 MB server upload limit holds approximately 13 minutes of audio. The recording remains
-available for playback or retry when transcription fails.
+available for playback or retry when transcription fails. Speech server requests have a
+10-minute deadline for the upload and recognition combined.

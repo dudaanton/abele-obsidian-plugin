@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import GeneralSettings from '@/components/settings/ai/GeneralSettings.vue'
+import Input from '@/components/obsidian/Input.vue'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
 import SecretField from '@/components/settings/SecretField.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -119,8 +120,34 @@ it('opens the speech server fields without borrowing the chat connection', async
     )
   expect(picker?.props('modelValue')).toBe('chat')
   await picker?.vm.$emit('update:model-value', 'speech')
+  expect(wrapper.text()).toContain('usually ending in /v1')
   expect(wrapper.text()).toContain('/audio/transcriptions')
   expect(wrapper.text()).not.toContain('OpenRouter API key')
   expect(voiceSettings().kind).toBe('speech')
-  expect(transcriptionOptions().apiKey).toBe('')
+  const address = wrapper
+    .findAllComponents(Input)
+    .find((field) => field.props('placeholder') === 'https://speech.example.com/v1')
+  expect(address).toBeDefined()
+  await address?.vm.$emit('commit', 'https://speech.example.com/v1')
+  expect(transcriptionOptions()).toMatchObject({
+    endpoint: 'https://speech.example.com/v1/audio/transcriptions',
+    apiKey: '',
+  })
+})
+
+it('offers the selected key when only the voice settings and secret were transferred', async () => {
+  const id = 'sample-transferred-key'
+  app.secretStorage.setSecret(id, 'sample-value')
+  AbeleConfig.getInstance().ai.voice = {
+    ...voiceSettings(),
+    kind: 'speech',
+    speechApiKeyId: id,
+  }
+  const wrapper = open()
+  const picker = wrapper
+    .findAllComponents(Dropdown)
+    .find((field) => field.props('modelValue') === id)
+  expect(picker?.props('options')).toContainEqual({ value: id, display: id })
+  await picker?.vm.$emit('update:model-value', '')
+  expect(voiceSettings().speechApiKeyId).toBe('')
 })

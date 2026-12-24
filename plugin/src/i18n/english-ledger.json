@@ -40,7 +40,7 @@
     ]
   },
   "settings.voice.baseUrlHint": {
-    "englishHash": "75d0d7210fbcf445ecb4ae007bf870a18f94df53e5dcda146a05417b9526bcfd",
+    "englishHash": "16f96370311df91e4d2df93f3c636b46fa5fd473460428b35c1e7d5c2fa6f1e9",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",

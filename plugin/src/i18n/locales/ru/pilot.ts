@@ -20,7 +20,7 @@ export const ru = {
   'settings.voice.speech': 'Распознавание речи, совместимое с OpenAI',
   'settings.voice.baseUrl': 'Адрес сервера',
   'settings.voice.baseUrlHint':
-    'Укажите базовый адрес HTTPS (с /v1, если требуется) или полный адрес /audio/transcriptions.',
+    'Укажите базовый адрес HTTPS, который обычно заканчивается на /v1, или полный адрес /audio/transcriptions.',
   'settings.voice.languageHint':
     'Необязательный код языка. Оставьте поле пустым для автоопределения.',
   'settings.voice.savedKey': 'Сохранённый ключ',

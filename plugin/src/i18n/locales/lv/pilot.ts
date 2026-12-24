@@ -16,7 +16,7 @@ export const lv = {
   'settings.voice.speech': 'Ar OpenAI saderīga runas atpazīšana',
   'settings.voice.baseUrl': 'Servera URL',
   'settings.voice.baseUrlHint':
-    'Ievadiet HTTPS pamata URL (ar /v1, ja vajadzīgs) vai pilnu /audio/transcriptions adresi.',
+    'Ievadiet HTTPS pamata URL, kas parasti beidzas ar /v1, vai pilnu /audio/transcriptions adresi.',
   'settings.voice.languageHint':
     'Neobligāts valodas kods. Atstājiet tukšu automātiskai noteikšanai.',
   'settings.voice.savedKey': 'Saglabātā atslēga',

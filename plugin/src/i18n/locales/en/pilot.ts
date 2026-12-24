@@ -17,7 +17,7 @@ export const en = {
   'settings.voice.speech': 'OpenAI-compatible speech-to-text',
   'settings.voice.baseUrl': 'Server URL',
   'settings.voice.baseUrlHint':
-    'Enter the HTTPS base URL (including /v1 if required) or the full /audio/transcriptions endpoint.',
+    'Enter the HTTPS base URL, usually ending in /v1, or the full /audio/transcriptions endpoint.',
   'settings.voice.languageHint': 'Optional language code. Leave blank for automatic detection.',
   'settings.voice.savedKey': 'Saved key',
   'settings.voice.noKey': 'No key',

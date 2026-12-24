@@ -211,27 +211,36 @@ const words = async (): Promise<string | null> => {
   if (!blob) return null
 
   const mine = ++attempt
+  const request = new AbortController()
+  transcriptionRequest = request
   busy.value = true
   failure.value = ''
   try {
     const wav = await toWav(blob, win() as Window & typeof window)
-    const text = await transcribe(wav, transcriptionOptions())
+    if (request.signal.aborted) return null
+    const text = await transcribe(wav, { ...transcriptionOptions(), signal: request.signal })
     return mine === attempt ? text : null
   } catch (error) {
     if (mine === attempt) failure.value = error instanceof Error ? error.message : String(error)
     return null
   } finally {
-    if (mine === attempt) busy.value = false
+    if (mine === attempt) {
+      transcriptionRequest = undefined
+      busy.value = false
+    }
   }
 }
 
 /**
  * Cancelled, the answer is let go when it comes and the recording is back as it was, to be
- * sent again or thrown away. The request itself runs on: no provider can be told to stop.
+ * sent again or thrown away. Native HTTP may finish after the local request is cancelled.
  */
 let attempt = 0
+let transcriptionRequest: AbortController | undefined
 const cancelWords = () => {
   attempt++
+  transcriptionRequest?.abort()
+  transcriptionRequest = undefined
   busy.value = false
 }
 
@@ -276,6 +285,7 @@ const toNote = async () => {
 if (props.autoStart) void begin()
 
 onBeforeUnmount(() => {
+  cancelWords()
   stopPlaying()
   recorder.dispose()
 })

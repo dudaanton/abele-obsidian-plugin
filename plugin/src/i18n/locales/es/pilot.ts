@@ -19,7 +19,7 @@ export const es = {
   'settings.voice.speech': 'Reconocimiento de voz compatible con OpenAI',
   'settings.voice.baseUrl': 'URL del servidor',
   'settings.voice.baseUrlHint':
-    'Introduce la URL base HTTPS (con /v1 si es necesario) o la dirección completa /audio/transcriptions.',
+    'Introduce la URL base HTTPS, que suele terminar en /v1, o la dirección completa /audio/transcriptions.',
   'settings.voice.languageHint':
     'Código de idioma opcional. Déjalo vacío para que se detecte automáticamente.',
   'settings.voice.savedKey': 'Clave guardada',

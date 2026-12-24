@@ -1247,12 +1247,19 @@ const voiceConnectionOptions = computed(() => [
 const speechAddressInvalid = computed(() =>
   Boolean(speechAddressInput.value.trim() && !speechEndpoint(speechAddressInput.value))
 )
-const speechKeyOptions = computed(() => [
-  { value: '', display: t('settings.voice.noKey') },
-  ...secrets.value
-    .filter((secret) => secret.keyId)
-    .map((secret) => ({ value: secret.keyId, display: secret.name || secret.keyId })),
-])
+const speechKeyOptions = computed(() => {
+  const options = [
+    { value: '', display: t('settings.voice.noKey') },
+    ...secrets.value
+      .filter((secret) => secret.keyId)
+      .map((secret) => ({ value: secret.keyId, display: secret.name || secret.keyId })),
+  ]
+  const selected = voice.value.speechApiKeyId
+  if (selected && !options.some((option) => option.value === selected)) {
+    options.push({ value: selected, display: selected })
+  }
+  return options
+})
 const chooseVoiceConnection = (value: string) => {
   if (value === 'chat' || value === 'speech') setVoice('kind', value)
 }

@@ -47,6 +47,7 @@ export const DEFAULT_TRANSCRIPTION = {
 
 export interface TranscribeOptions {
   kind?: 'chat' | 'speech'
+  signal?: AbortSignal
   clientName?: string
   apiKey: string
   modelId: string
@@ -85,6 +86,7 @@ export async function transcribe(wav: Uint8Array, options: TranscribeOptions): P
   const response = await requestUrl({
     url: options.endpoint || DEFAULT_TRANSCRIPTION.endpoint,
     method: 'POST',
+    signal: options.signal,
     headers: {
       ...clientHeaders(options.clientName),
       Authorization: `Bearer ${options.apiKey}`,
@@ -164,11 +166,13 @@ async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Pr
   const response = await requestText({
     url,
     method: 'POST',
+    signal: options.signal,
     headers: {
       ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}),
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
     },
     body: body.buffer,
+    timeoutMs: 600_000,
     nativeMultipart: () => [
       ...entries.map(([key, value]) => ({ type: 'string' as const, key, value })),
       { ...file, type: 'base64File', value: toBase64(wav) },
@@ -190,11 +194,18 @@ async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Pr
     throw new UiError(uiMessage('streamBError.speechServer', { v0: String(status) }))
   if (status >= 300) throw new UiError(uiMessage('streamBError.7fce93039c', { v0: String(status) }))
 
-  const type = headerValue(response.headers, 'content-type') ?? ''
+  const type = headerValue(response.headers, 'content-type')?.split(';')[0].trim().toLowerCase()
   let text = response.text.trim()
-  if (/html/i.test(type) || /^(<!doctype\s+html|<html\b)/i.test(text))
+  // Match markup at the beginning, including error fragments without a document wrapper.
+  // A comparison or an angle bracket within the transcript is ordinary text.
+  const html =
+    /^(?:<!--|<!doctype\s+html\b|<\/?(?:html|head|body|title|meta|link|style|script|main|section|article|header|footer|div|span|p|h[1-6]|pre|code|strong|em|b|i|a|br|hr|img|ul|ol|li|table|tr|td|form)(?=[\s/>])[^>]*>)/i
+  if (type === 'text/html' || type === 'application/xhtml+xml' || html.test(text))
     throw new UiError(uiMessage('streamBError.speechResponse'))
-  if (text && (/json/i.test(type) || text.startsWith('{'))) {
+  if (
+    text &&
+    (type?.endsWith('/json') || type?.endsWith('+json') || (!type && text.startsWith('{')))
+  ) {
     try {
       const result = JSON.parse(text) as { text?: unknown } | null
       if (typeof result?.text !== 'string') throw new Error()

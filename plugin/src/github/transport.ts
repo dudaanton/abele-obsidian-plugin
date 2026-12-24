@@ -21,6 +21,7 @@ interface HopLimits {
   timeoutMs?: number
   exactBytes?: boolean
   nativeMultipart?: () => NativeMultipartPart[]
+  ios?: boolean
 }
 
 export class NativeJsonBytesUnavailable extends Error {}
@@ -54,6 +55,8 @@ export async function nativeRequest(
   limits: HopLimits = {}
 ): Promise<RequestUrlResponse> {
   limits.signal?.throwIfAborted()
+  const timeout = limits.timeoutMs || Infinity
+  const readTimeout = limits.nativeMultipart ? timeout : Math.min(timeout, 60_000)
   const r = await bridge.request({
     url: request.url,
     method: request.method ?? 'GET',
@@ -70,8 +73,9 @@ export async function nativeRequest(
         : { data: request.body }),
     responseType: 'arraybuffer',
     disableRedirects: true,
-    connectTimeout: Math.min(limits.timeoutMs || Infinity, 30_000),
-    readTimeout: Math.min(limits.timeoutMs || Infinity, 60_000),
+    // Capacitor on iOS uses connectTimeout as the single URLRequest timeout.
+    connectTimeout: limits.nativeMultipart && limits.ios ? readTimeout : Math.min(timeout, 30_000),
+    readTimeout,
   })
   limits.signal?.throwIfAborted()
   const declared = Object.entries(r.headers ?? {}).find(
@@ -206,8 +210,11 @@ function desktopRequest(request: RequestUrlParam, limits: HopLimits): Promise<Re
     const abort = () => call.destroy(new Error('Request aborted'))
     limits.signal?.addEventListener('abort', abort, { once: true })
     call.once('close', () => limits.signal?.removeEventListener('abort', abort))
-    call.setTimeout(Math.min(limits.timeoutMs || Infinity, 60_000), () =>
-      call.destroy(new Error('Request timed out'))
+    call.setTimeout(
+      limits.nativeMultipart
+        ? limits.timeoutMs || 0
+        : Math.min(limits.timeoutMs || Infinity, 60_000),
+      () => call.destroy(new Error('Request timed out'))
     )
     call.on('error', reject)
     if (request.body !== undefined)
@@ -222,12 +229,19 @@ export function singleHopRequest(
 ): Promise<RequestUrlResponse> {
   const bridge = (
     window as typeof window & {
-      Capacitor?: { isNativePlatform?(): boolean; Plugins?: { CapacitorHttp?: NativeHttp } }
+      Capacitor?: {
+        isNativePlatform?(): boolean
+        getPlatform?(): string
+        Plugins?: { CapacitorHttp?: NativeHttp }
+      }
     }
   ).Capacitor
   if (bridge?.isNativePlatform?.()) {
     if (bridge.Plugins?.CapacitorHttp)
-      return nativeRequest(request, bridge.Plugins.CapacitorHttp, limits)
+      return nativeRequest(request, bridge.Plugins.CapacitorHttp, {
+        ...limits,
+        ios: bridge.getPlatform?.() === 'ios',
+      })
     return Promise.reject(new Error('A redirect-controlled native HTTP transport is unavailable.'))
   }
   if (typeof require === 'function') return desktopRequest(request, limits)
