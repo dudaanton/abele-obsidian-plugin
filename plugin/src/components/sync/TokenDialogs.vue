@@ -336,9 +336,7 @@ const connection = computed(() => props.ui.rows.value.find((one) => one.id === p
 const approval = computed(
   () =>
     props.ui.approvalStatus.value[props.candidate?.id ?? ''] ??
-    (props.candidate?.status === 'queued'
-      ? 'Approved — will be installed as soon as the connection is available.'
-      : '')
+    (props.candidate?.status === 'queued' ? t('screens.fileApproval.queued') : '')
 )
 const title = computed(
   () =>
@@ -411,7 +409,7 @@ watch(text, async (value, _, cleanup) => {
     try {
       tokenScope(decodeAccessToken(value))
     } catch (cause) {
-      error.value = connectionError(cause)
+      error.value = connectionError(cause, false, settingsSyncText)
     }
     return
   }
@@ -427,7 +425,7 @@ watch(text, async (value, _, cleanup) => {
   } catch (cause) {
     if (alive && !controller.signal.aborted) {
       scopeFailure.value = cause
-      error.value = connectionError(cause)
+      error.value = connectionError(cause, false, settingsSyncText)
     }
   } finally {
     if (!controller.signal.aborted) checking.value = false
@@ -456,7 +454,7 @@ async function run(action: () => Promise<void>) {
     await action()
   } catch (cause) {
     if (alive && epoch === generation && (input === null || input === text.value))
-      error.value = connectionError(cause)
+      error.value = connectionError(cause, false, settingsSyncText)
   } finally {
     if (alive && epoch === generation) busy.value = false
   }

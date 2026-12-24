@@ -28,8 +28,7 @@ export interface ServerDeleteSource {
 export const serverDeleteSource = shallowRef<ServerDeleteSource | null>(null)
 
 /** Why the action cannot be taken, or nothing when it can. */
-export const READ_ONLY =
-  'This key can only read. Only someone who can change these files can delete them.'
+export const READ_ONLY = 'screens.serverDelete.readOnly'
 
 export type DeletionSafetyPhase = 'installation' | 'retained' | 'listing' | 'classification'
 const safetyPhases = {
@@ -42,12 +41,13 @@ export class ServerDeleteWait extends Error {
   constructor(stage: 'stop' | 'safety' | 'disconnect', phase?: DeletionSafetyPhase) {
     super(
       (stage === 'stop'
-        ? 'Sync is still stopping.'
+        ? t('screens.serverDelete.waitStop')
         : stage === 'safety'
-          ? 'Safety check is still running.'
-          : 'Local disconnect is still finishing.') +
+          ? t('screens.serverDelete.waitSafety')
+          : t('screens.serverDelete.waitDisconnect')) +
         (stage === 'safety' && phase ? ' ' + t(safetyPhases[phase]) : '') +
-        ' Local files are kept. Try Delete from the server again.'
+        ' ' +
+        t('screens.serverDelete.waitAgain')
     )
   }
 }
@@ -60,21 +60,19 @@ export function serverDeleteFailure(host: string, error: unknown): string {
     (error as { code?: string })?.code === 'forbidden' ||
     (error as { status?: number })?.status === 403
   )
-    return 'This connection does not allow that action.'
+    return t('screens.serverDelete.forbidden')
   let reason: string | undefined
   if (error instanceof ServerDeleteWait) reason = error.message
   else if (error instanceof ExternalRecoveryRequired)
     // Render only locally defined reasons, never arbitrary exception or server response text.
     reason = error.message.includes('installation or retained-byte recovery is unfinished')
-      ? 'Local installation or retained-byte recovery is unfinished. The connection and recovery evidence remain intact.'
-      : 'Local external-file recovery or disconnect preparation is required. The connection and recovery evidence remain intact.'
+      ? t('screens.serverDelete.installRecovery')
+      : t('screens.serverDelete.externalRecovery')
   else {
     const stage = (error as { deletionStage?: unknown } | null)?.deletionStage
-    if (stage === 'stop')
-      reason = 'Sync could not finish stopping. Local files are kept. Try again.'
+    if (stage === 'stop') reason = t('screens.serverDelete.stopFailed')
     if (stage === 'safety' || stage === 'disconnect')
-      reason =
-        'Local safety checks could not finish. Files and recovery evidence are kept. Try again.'
+      reason = t('screens.serverDelete.safetyFailed')
   }
   if (reason)
     return notDeleted ? reason : t('streamC.6225fbec300d3010', { v1: String(host) }) + ' ' + reason

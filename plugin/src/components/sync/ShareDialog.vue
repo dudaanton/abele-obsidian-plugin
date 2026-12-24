@@ -1,24 +1,18 @@
 <template>
   <Modal
-    title="Share access"
+    :title="t('screens.shareDialog.title')"
     size="tall"
     phone-sheet
     modal-class="abele-share-dialog"
     :can-close="() => !busy"
     @close="close"
   >
-    <Section
-      :desc="
-        searching
-          ? undefined
-          : 'Give someone folders, groups and single notes with one token, or connect another device of yours to the whole vault. What a token opens can change later.'
-      "
-    >
+    <Section :desc="searching ? undefined : t('screens.shareDialog.intro')">
       <!-- The set is long and wraps: its field under its words, the dialog's full width. -->
       <div class="abele-share-dialog__field">
-        <div v-if="!searching" class="setting-item-name">What to share</div>
+        <div v-if="!searching" class="setting-item-name">{{ t('screens.shareDialog.what') }}</div>
         <div v-if="!searching" class="setting-item-description">
-          The whole vault is for your own devices.
+          {{ t('screens.shareDialog.whatDesc') }}
         </div>
         <SharePicker
           v-model="picked"
@@ -48,16 +42,22 @@
           {{ t('sync.deviceScope.beforeKey', { count: waiting.files }) }}
         </div>
       </div>
-      <Setting name="Read only" desc="They get every change but cannot change anything.">
+      <Setting
+        :name="t('screens.shareDialog.readOnly')"
+        :desc="t('screens.shareDialog.readOnlyDesc')"
+      >
         <Checkbox :is-enabled="readOnly" @toggle="readOnly = !readOnly" />
       </Setting>
-      <Setting name="Name" desc="Who or what it is for, to know it later."
-        ><Input v-model="label" maxlength="200" placeholder="A second device, a colleague"
+      <Setting :name="t('screens.shareDialog.name')" :desc="t('screens.shareDialog.nameDesc')"
+        ><Input
+          v-model="label"
+          maxlength="200"
+          :placeholder="t('screens.shareDialog.namePlaceholder')"
       /></Setting>
-      <Setting name="Token">
+      <Setting :name="t('screens.shareDialog.token')">
         <Button
-          text="Create token"
-          tooltip="Create one token for everything chosen above"
+          :text="t('screens.shareDialog.create')"
+          :tooltip="t('screens.shareDialog.createTip')"
           :disabled="busy || !!sending || !label.trim() || !picked.length"
           @click="run(issue)"
         />
@@ -65,20 +65,21 @@
     </Section>
     <Section
       v-if="issued"
-      title="New token"
-      desc="Anyone with this token can read and change what it opens. Send it privately."
+      :title="t('screens.shareDialog.newToken')"
+      :desc="t('screens.shareDialog.newTokenDesc')"
     >
       <Input :model-value="issued" as-text-area :rows="3" readonly />
       <div class="abele-token-dialog__copy">
-        <Button text="Copy" tooltip="Copy this token to the clipboard" @click="run(copy)" />
+        <Button
+          :text="t('screens.shareDialog.copy')"
+          :tooltip="t('screens.shareDialog.copyTip')"
+          @click="run(copy)"
+        />
       </div>
-      <QrCode :text="issued" label="Scan to connect to these shared files" />
+      <QrCode :text="issued" :label="t('screens.shareDialog.scan')" />
     </Section>
-    <Section
-      title="Tokens given"
-      desc="Open one to add to it, take something out or revoke it. What the other side has stays with them."
-    >
-      <EmptyState v-if="!shares.length" text="No tokens given yet." />
+    <Section :title="t('screens.shareDialog.given')" :desc="t('screens.shareDialog.givenDesc')">
+      <EmptyState v-if="!shares.length" :text="t('screens.shareDialog.noneGiven')" />
       <Setting
         v-for="one in shares"
         :key="one.id"
@@ -104,7 +105,12 @@
     </Section>
     <p v-if="error" class="abele-token-dialog__error" role="alert">{{ error }}</p>
     <template #footer>
-      <Button text="Close" tooltip="Close this window" :disabled="busy" @click="close" />
+      <Button
+        :text="t('screens.shareDialog.close')"
+        :tooltip="t('screens.common.closeWindow')"
+        :disabled="busy"
+        @click="close"
+      />
     </template>
   </Modal>
   <ShareDetail
@@ -158,9 +164,11 @@ import Progress from '../obsidian/Progress.vue'
 import ShareDetail from './ShareDetail.vue'
 import ServerDeleteModal from './ServerDeleteModal.vue'
 import { connectionError } from '@/sync/tokenUi'
+import { settingsSyncText } from '@/i18n/settingsSync'
 import {
   itemGlyph,
   itemLabel,
+  itemName,
   setTitle,
   type IssuedShare,
   type ShareItem,
@@ -193,12 +201,11 @@ const pending = computed(() =>
 const sending = ref<{ sent: number; total: number } | null>(null)
 const openedShare = computed(() => shares.value.find((one) => one.id === opened.value) ?? null)
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const summary = (one: IssuedShare) =>
   [
-    count(one.items.length, 'item', 'items'),
-    one.readOnly ? 'Read only' : '',
-    one.revokedAt ? 'Revoked' : 'Active',
+    t('screens.shareDialog.items', { count: one.items.length }),
+    one.readOnly ? t('screens.shareDialog.readOnly') : '',
+    one.revokedAt ? t('screens.shareDialog.revoked') : t('screens.shareDialog.active'),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -216,21 +223,23 @@ const deleteChoices = computed(() =>
     ? [
         ...openedShare.value.items.map((one) => ({
           value: one.id,
-          label: 'Only ' + itemLabel(one),
+          label: t('screens.shareDialog.only', { item: itemLabel(one) }),
         })),
         {
           value: ALL,
-          label: `The whole share, ${count(openedShare.value.items.length, 'item', 'items')}`,
+          label: t('screens.shareDialog.whole', { count: openedShare.value.items.length }),
         },
       ]
     : []
 )
 const deleteNote = computed(
-  () => (deleting.value?.item ? '' : 'The token is revoked. ') + t(SERVER_DELETE_DEVICE_NOTE)
+  () =>
+    (deleting.value?.item ? '' : t('screens.shareDialog.isRevoked') + ' ') +
+    t(SERVER_DELETE_DEVICE_NOTE)
 )
 const deleteName = computed(() => {
   const item = openedShare.value?.items.find((one) => one.id === deleting.value?.item)
-  return item ? `“${itemLabel(item).split(': ')[1]}”` : `“${openedShare.value?.label}”`
+  return item ? `“${itemName(item)}”` : `“${openedShare.value?.label}”`
 })
 
 async function run(action: () => Promise<void>) {
@@ -240,7 +249,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (cause) {
-    error.value = connectionError(cause)
+    error.value = connectionError(cause, false, settingsSyncText)
   } finally {
     busy.value = false
   }
@@ -278,7 +287,7 @@ async function issue() {
 }
 async function copy() {
   await navigator.clipboard.writeText(issued.value)
-  new Notice('Token copied')
+  new Notice(t('screens.shareDialog.copied'))
 }
 onMounted(() => {
   void run(reload)

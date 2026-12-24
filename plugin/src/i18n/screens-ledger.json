@@ -2338,5 +2338,550 @@
     "englishHash": "85fa03b3d03d4faed793e980f5813b75173c5ef3057b5fc6dc37203a68c6772a",
     "context": "Choosing a template, filling its variables, and the notices about template commands",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.title": {
+    "englishHash": "35aefb4cc2fb3315319e05ef6b85cc4b7ad4f1cc8551461f51862287f5f2b1bc",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.asksCreate": {
+    "englishHash": "037c895edf5e919c4f8c5b2a810d33df2fc45853f0e23b8430d961f50a7b96b0",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.asksReplace": {
+    "englishHash": "8286ffb02bd4ff1b2aff6f78be67c4defc550e75fff637756024b0249d0befd0",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.asksAdd": {
+    "englishHash": "7575a3945879c1d268870eb08710c155bfaf430eedf9609df7eb59f8da0e2d10",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.current": {
+    "englishHash": "24b4170f3207ac6861a117661d4e21627a8d2b40384e66358f2dc464c5c47589",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.after": {
+    "englishHash": "3e5f259ae78b3f5c5036e810a883016157b6659ab668e8ba1c5f1383cfda1439",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.cancelTip": {
+    "englishHash": "4c4ee314b51149a56a5d7280680a060c8ddbf401e4dd05bf2877b7939b80a82c",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.replace": {
+    "englishHash": "b4d0143858d004aa5355eb76c41a0595ff5b8dacfa0ef0f674a47c827433ed1c",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.add": {
+    "englishHash": "bbf9a27c4aee81f2be07d77fea170b260e4a9c7a040622d3af9a50396f6ba181",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.writeTip": {
+    "englishHash": "964cfddaedc56e6219b16c7a5f6ac1cb4665b3bf7c40bc03248eb7605665fba8",
+    "context": "Question before a link writes into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.noData": {
+    "englishHash": "bdb6b495c26e237fe55145a8d77914af8cd6d9587cc8a23c86ccf8fd70d363e3",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.noJournal": {
+    "englishHash": "44a0d8db0d6c0a939d0c5fc7e429d7d67f11e61a447df8751b6f811c015fd244",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.ordinaryOnly": {
+    "englishHash": "ee0bf2fbba29524ce337a9a831f6c05941faca7438d07e7259ad6fa511368d32",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.notNote": {
+    "englishHash": "6f29fad15c2b08d5420bc1390e15bbc4dd104db18cd740356f6ac6de6b23fb08",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.notFound": {
+    "englishHash": "1219217abd633f0ca4d431c1d1168898fed7944c52b3d23e5569467827cf4564",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.targetChanged": {
+    "englishHash": "15b5d894cd97b4c338cc8b7b1b22ce2f2f041ae55fef5446ea56d83ab2f9037d",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.protocol.noteChanged": {
+    "englishHash": "d718b0cd234e8fe4069137c4b407303cd7d54b53b5dc29e63cb4f671f28828bd",
+    "context": "Why a link could not write into a note",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.vault": {
+    "englishHash": "a38169e87c21108789ebdabfa0c643e72582897e25ae916d5f1ec803cf783036",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.folder": {
+    "englishHash": "a39200f4a4cb342d8991384676a18b9cc4dd08b947817a77489c00be3aeae303",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.group": {
+    "englishHash": "eb4f8dea23a4dea4ae7c151badc11ead527a4ea47bda096d1b2a659090df5cd2",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.file": {
+    "englishHash": "eb86fc4a743322428d1b398ed35db7e9f31858a18e1b4f986a88c9efa8b7b6e1",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.nothing": {
+    "englishHash": "3bb7428ab84c16b5965135ba48067b52e974539d217b9fd2afa32606ee0596fe",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.synced": {
+    "englishHash": "452a9c566cfadbcdf0ce46ff745805113c233e09372e53ad3f14e3694591f19e",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.syncing": {
+    "englishHash": "2371628b3e5afd29b96c39159980b13134fc21d8dea2204c5b99479ea0439101",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.receiving": {
+    "englishHash": "07dd9e53ef7e853ffc748a1177a2c6b9bd1a1f1b225221a0eb1475ca80f98ae5",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.paused": {
+    "englishHash": "78b95c6ff6d25a598b4ca1d8674e053d2f6c83a434030ca07bfcc26843ce662a",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.moved": {
+    "englishHash": "e4105a9a1a38bd258e5cec0985d636530d85a8007cea5cdc4a34faac7f43afd3",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.detached": {
+    "englishHash": "16e65287b0b55de086a2cf27054566bff8a48283bd470be0cb6dfe33a8be4257",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.attention": {
+    "englishHash": "8fccaa9970c5bf7483f3f5bb625176321f94b43f0e49693040d3e8066f0a9944",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.waiting": {
+    "englishHash": "aa3732c972462358d77dacfea9fb83fdd907d82fd8966298c2046d32637c32ce",
+    "context": "State of one shared item on this device",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.loses": {
+    "englishHash": "29e39a084616de7ba2471ca26ed71606025207b79edaa6689992c39e08264056",
+    "context": "What a token holder stops receiving when the files are deleted from the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.limit": {
+    "englishHash": "ff6b4034d617c58d0a7cbe50a30d418cdd0b0207584b9b98c09dcfbef1692559",
+    "context": "Picker of folders, groups and files to share",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.takeOut": {
+    "englishHash": "c5374842c21612fe10bc33d4f61cccaef8c88249ab1ad361f50a93d146005bb3",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.ownDevices": {
+    "englishHash": "8e75cec73aab9929639e0cdd75818e70f18df6f145af698d597b2f6cc20d4944",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.inside": {
+    "englishHash": "08b9767c85587e7be741f857a6cdaf9a2052296d67e03526e6890f534412322d",
+    "context": "What a sync token opens: folders, groups and files",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.title": {
+    "englishHash": "ecf828cac2e540a1bbee6c5278d2d25f3c57c7362bc705969dc0993a9d4c5f73",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.detachedTip": {
+    "englishHash": "eff4c66783ccbe37c4ec917c0361bd5133fe58d1fa4a30cc66ee43b449d84704",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.movedTip": {
+    "englishHash": "5512f5f408f4ad260777317c9709b5d8ca6020fc40a35790a023c994de387490",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.itemTip": {
+    "englishHash": "37660a0a3a0b85e5d22608ea7dc7194002049deee9665b67b510b64a26b0e8bb",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.follow": {
+    "englishHash": "4d42d3beece32c244ecbf9b5d5439c0c663e1e2b29ae5f6368d7b41d84962044",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.resume": {
+    "englishHash": "17ec900c1df58714a59aa0d1fabddc8e2948e3cf5ef72feeb6c1e978a5e15973",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.pause": {
+    "englishHash": "e07e9d61ac3b04e44952ce49bbfb93b00aaf994b48c6b2f4bf8d5f4917df5d35",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.reveal": {
+    "englishHash": "0910ec2cc24d139694959cef9e99260adaaa43cefb3cee270f98cfce4deeb939",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.connectionItems.removeCopy": {
+    "englishHash": "6434356da733c4237045bf1b6062bd38f368151c1ab953e6ec68965146eab2e9",
+    "context": "Items of a sync connection and their menu",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.title": {
+    "englishHash": "28881f9c22f23534f21d21e87a428075dc58fd9f741427ba5a60f051f9be1b27",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.intro": {
+    "englishHash": "8c0c3c519b2de68bb5a04cbb350ccf22082bfd0720b42bb0475d24cd4eda1901",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.what": {
+    "englishHash": "5affa503889ad258a56ed3eabefe628aca3c268823f7ab79b911ad4f7769d446",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.whatDesc": {
+    "englishHash": "24b59db7ae3d5f937828a76da00f056aeb1a8d52ae3c1bc2e1665ea0336332df",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.readOnly": {
+    "englishHash": "52805c75c6883ff24a5f0731425cae4dcce3fc693c07a86f402c419bb3e864b7",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.readOnlyDesc": {
+    "englishHash": "ec98fcfc9c454ea9d13f853258c3b752658cf4acfc50bb9c952daa8f20f9d049",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.name": {
+    "englishHash": "6cc5df35f0338e230e9e633ead9991f08f62cab45a3264978daedc6747867305",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.nameDesc": {
+    "englishHash": "650bda2775b0b091237bec8b907d0d7f49eaf04f332ce6196c5e2dfc3d9b371c",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.namePlaceholder": {
+    "englishHash": "b0c98b2f03b94998699889a5ac5b034003d15bcacf87cdfaf524d97a50b2eaa5",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.token": {
+    "englishHash": "46a257ec631202f1ef4dedfaab32ac248f04e7abd2417f03613501fc6eff4532",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.create": {
+    "englishHash": "7b620a5411733705a7bacc0d2ed38b45c2eaafd94d7cb36b5375512a040314ab",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.createTip": {
+    "englishHash": "5fc015c090a778a5aba40547ecc903024f0b2cfec17159487e8b2e71a20a287d",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.newToken": {
+    "englishHash": "b8f3e24c3b37193d882074713eba1864607b09bc74739cd35a8fc710043b414d",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.newTokenDesc": {
+    "englishHash": "e1845359aa45a8242afabce4e954ff8b490beb55314b63384af7cb9b2ee2abc9",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.copy": {
+    "englishHash": "4f60d1e142affa9c95598f06cc5fd65a39395ea317819d200f25e466661ccc7c",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.copyTip": {
+    "englishHash": "a097264a492e86eedc9c53924f91e827cc71ac2174379c2683f3da793ac3f9d1",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.scan": {
+    "englishHash": "54315fbc0d7c2d2350f7c4ae81f424f86844eb26867637213813a9381654fde3",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.given": {
+    "englishHash": "83a6d04ecbf76365540ae86d912cc8a53c0e227f90f1a3ad56455aa0fcd1780a",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.givenDesc": {
+    "englishHash": "5299edd3f361834d79226baf5578a4ade8d686c2b792cb3cd1ea32ffca14356e",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.noneGiven": {
+    "englishHash": "5f56d534eec28ddf51168c88e91c7dc18dc0a1b9d557c473a5ff15a0b5dc4662",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.close": {
+    "englishHash": "d7cf5045c01b2eb981a4b2640ddf66c8de124d3874c0df894afd23a04e256eca",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.items": {
+    "englishHash": "e13d9cd2cc2c7a728ae6298949e2241686e33a2a322a7f1c8662c64c9b3be623",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.revoked": {
+    "englishHash": "d99a83659f1621b92c0b42b4ae57ad7263a32bbc305afa9e3389ee4bd86d6738",
+    "context": "State of a sync token",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.active": {
+    "englishHash": "f030108f5a0822ae1ed2cd17313520765ffa922406dc22804a6bba69a3d844b8",
+    "context": "State of a sync token",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.only": {
+    "englishHash": "7c0d7130ccf2cd6d617ed38a446a9873bf9bb4d928ac54b5a0c8d87cda326a81",
+    "context": "Choice of what to delete from the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.whole": {
+    "englishHash": "920ceb383b7472ce4ae0dc9b668717d6a35b657873531f03dbc6491d448ef95b",
+    "context": "Choice of what to delete from the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.isRevoked": {
+    "englishHash": "74f0391cf2c1589fe3240125e286d186649a6399302b20c353be8ecf0389cae2",
+    "context": "Note in the question before deleting a whole share from the server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDialog.copied": {
+    "englishHash": "e425227be7d09b6753567e52e40572867c827679b359ae7320ea1a85478760d6",
+    "context": "Share access window: create and list sync tokens",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.canChange": {
+    "englishHash": "ed74f6952619a8fb14d09512495a413da7bb056ce0a567d5a10ae0b5c310372b",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.givenOn": {
+    "englishHash": "95940dc2bd15d1f4b00969b4a636b89ef2186c272ccdf750bfda0e809d1cfc55",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokedOn": {
+    "englishHash": "022b1aa97aeb8880af75abb2b293d12e609002c96ff157e335750896b8e36afa",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.opens": {
+    "englishHash": "301c5e11122cfaf8ceff1ecf8d5edd2f4fb4acf6cabd3ac79364546b3a286bac",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.itemTip": {
+    "englishHash": "02654b2a7963bb09d27d0f8d1652acc1f7c884a14e94a355c882950794badb47",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.they": {
+    "englishHash": "65c1f3b890e9b6a341f1f742c13950ead3b82a2d89ba5f7d787d9fcc378a545c",
+    "context": "Stands for the token holder when the token has no name",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.keeps": {
+    "englishHash": "1c42d99622b22c0621d2258a522764de717c806c0508b5f0d6bd0b857f5127fb",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.keep": {
+    "englishHash": "ecbd65902e9e5ab00f64974714ae52c8d9de7a18494776f7dc38816b04b856a3",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.keepTip": {
+    "englishHash": "41ea09e48c617a74db3f4417b4fa24f41b2832b07d7906c9fca40fb35e27d25b",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.remove": {
+    "englishHash": "9469a102f04ea196365c93fa64ca212b2b242f572b394238063093cc809020f5",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.removeTip": {
+    "englishHash": "f627b6719adfdcb090bdb5110ec8e7f701033dfa8745214e334e02b5b56b78a6",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.addPlaceholder": {
+    "englishHash": "c2415b9426701ea7561d0805ce38443d136e743506532480f47505ae490c473e",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.addDesc": {
+    "englishHash": "fb950f7ce793cfc7ed94b28a904a5221f9806f2285e0607eb1530a83562851b3",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokeAsk": {
+    "englishHash": "9e0dd3b2213c247aa83ded0a34c55c8a00e4048a25bc334246dd1d8091fb197b",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokeDesc": {
+    "englishHash": "077caefa2ec933362ea8208616632320c2fe47b8d633256352eded82dba83f97",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.keepAccess": {
+    "englishHash": "aa888da20224a4fe70b07fedb14e88bb7a4d1c26bc4626c77661c4145ace0c7d",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.keepAccessTip": {
+    "englishHash": "1557f1da78c0a05f15674fd8a89a82c98c77ebfca37358232870f6b69cae8435",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revoke": {
+    "englishHash": "4a2d097339f1a027320d8e1a5cca37fff4e8b9b25daefee64ba16254ecbbdbaf",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokeTip": {
+    "englishHash": "3986d918406abc1e63c3d30944456b371ce1cb6884631d35c5cbf41b93eee5dd",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokeMore": {
+    "englishHash": "25f2a0d222f1b0a21aea9ac75d3c7f6b13b57806b6a077051a7afc25c8422f9e",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.revokeMoreTip": {
+    "englishHash": "bef588caa0859f68d49eb777f3f4e5e1ffe1ed0360a990f01f6faf9cdf190986",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.removeMenu": {
+    "englishHash": "b21f59353c8a18214e4c56f7f353b1c95cda1f3b19d0c90683b3a9eef3237e88",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shareDetail.deleteMenu": {
+    "englishHash": "9e738099a209d398787aee2ad48eac9dee5f82c3c3f215e02a332cbea6672156",
+    "context": "One given sync token: what it opens and how to change it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.forbidden": {
+    "englishHash": "2c03a83961dcc2d4297e2746864fce016691beabf1c40823d7d2179c1a99227c",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.unread": {
+    "englishHash": "3bbe79ca09e7e4eefbb16ec054c9bff5a7bf9176b6b05da35145e3ffac5ab2e6",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.oldServer": {
+    "englishHash": "b4522661b8b2f21da0d0efc1b59e2ef580143c99bd43ce4b246514a1c25e382c",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.readOnly": {
+    "englishHash": "3cb7d0fe64358fe19bbeee6cf6ad117d4ea0d0e0e30fc00745abd725dd35f713",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.waitStop": {
+    "englishHash": "cc7ae8f7e6ac30abf6c238f15f638f3ac5242a04b091c24f55317674b7307bf7",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.waitSafety": {
+    "englishHash": "4bbe7ecb619520c2d826e12b4b3df78dad79d8b811e25f5b6f43afb5d268bce5",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.waitDisconnect": {
+    "englishHash": "8c75f046f25a29e2c25897c926bff7c93b6c1ee5bb52a0e631aba40c3d3c90ad",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.waitAgain": {
+    "englishHash": "3b2dc6715515d0e245bc384421af2b4e06fc9f37184d62cdd96b2fbae6f2aed5",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.installRecovery": {
+    "englishHash": "4beb4c01b12553287958aba56beb37807f65fabe06f8c3b8f5af5e7e71d16626",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.externalRecovery": {
+    "englishHash": "8f12a11e7cf36008ef29d01ef840108a6221a780a32a51be9e2474656660ab11",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.stopFailed": {
+    "englishHash": "40e3392c9336e2917fd528f3a049fa9871c9a3fe7af0be832257e5ed07816dd6",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.serverDelete.safetyFailed": {
+    "englishHash": "0ba5849a859877b0e163e1d6db91c2086acd9ca96d51111093775f576f4cf6d5",
+    "context": "Why files could not be deleted from the sync server",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.share.allDetached": {
+    "englishHash": "6b5aa279ba8c0538ec50730aa9ddc88912033dc4dbd9f32f0b577af082d1fc25",
+    "context": "State of a sync connection",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fileApproval.queued": {
+    "englishHash": "9402dc7bec43bd4aa613837a54869be8ea39fa315945a78d99d80e20c14fb011",
+    "context": "A file from another device waiting for approval",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

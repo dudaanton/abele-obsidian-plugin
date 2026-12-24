@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import type { App } from 'obsidian'
 import { TextInputSuggest } from './suggest'
 import { watchSuggestionKeyboard } from './shareSuggestionKeyboard'
@@ -80,7 +81,9 @@ export class ShareItemSuggest extends TextInputSuggest<ShareItem> {
       this.stopKeyboard = watchSuggestionKeyboard(this.inputEl, popup)
     const covered = coveredBy(item, (this.options.covers ?? this.options.taken)())
     const place =
-      item.kind === 'vault' ? (this.options.vaultNote ?? 'For your own devices') : itemPlace(item)
+      item.kind === 'vault'
+        ? (this.options.vaultNote ?? t('screens.share.ownDevices'))
+        : itemPlace(item)
     this.rows.draw(el, {
       icon: itemGlyph(item),
       title: itemName(item),
@@ -89,7 +92,12 @@ export class ShareItemSuggest extends TextInputSuggest<ShareItem> {
       noteTooltip: place,
       titleClass: covered ? 'abele-share-pick__covered' : undefined,
       aux: covered
-        ? [{ flair: 'In ' + itemName(covered), cls: 'abele-share-pick__in' }]
+        ? [
+            {
+              flair: t('screens.share.inside', { name: itemName(covered) }),
+              cls: 'abele-share-pick__in',
+            },
+          ]
         : this.options.members?.(item)
           ? [{ flair: this.options.members(item), cls: 'abele-share-pick__in' }]
           : undefined,

@@ -7,6 +7,8 @@
  * connection is one scope as before and the Share dialog offers one folder or group.
  */
 import { shallowRef } from 'vue'
+import { t } from '@/i18n'
+import { displayCount, displayLocale } from '@/i18n/screensText'
 import type { ServerDeleteFacts } from '@/components/sync/serverDelete'
 
 export type ShareKind = 'vault' | 'folder' | 'group' | 'file'
@@ -25,7 +27,7 @@ const base = (path: string) => path.split('/').pop() ?? path
 
 /** The item as a list shows it: a folder's last segment, a note without `.md`. */
 export function itemName(item: ShareItem): string {
-  if (item.kind === 'vault') return 'Whole vault'
+  if (item.kind === 'vault') return t('screens.share.vault')
   const name = base(item.path)
   return item.kind === 'folder' ? name : name.replace(/\.md$/i, '')
 }
@@ -47,15 +49,18 @@ export function itemGlyph(item: ShareItem): string {
 
 /** The item in a sentence: “Folder: Garden”, “Group: Reading circle”, “File: Plum jam”. */
 export function itemLabel(item: ShareItem): string {
-  if (item.kind === 'vault') return 'Whole vault'
-  const kind = { folder: 'Folder', group: 'Group', file: 'File' }[item.kind]
-  return `${kind}: ${itemName(item)}`
+  if (item.kind === 'vault') return t('screens.share.vault')
+  const name = itemName(item)
+  if (item.kind === 'folder') return t('screens.share.folder', { name })
+  return item.kind === 'group'
+    ? t('screens.share.group', { name })
+    : t('screens.share.file', { name })
 }
 
 /** A set's name where it has none of its own: its first item and how many more. */
 export function setTitle(items: ShareItem[], label?: string | null): string {
   if (label?.trim()) return label.trim()
-  if (!items.length) return 'Nothing shared'
+  if (!items.length) return t('screens.share.nothing')
   const first = itemLabel(items[0]).replace(': ', ' ')
   return items.length > 1 ? `${first} + ${items.length - 1}` : first
 }
@@ -118,27 +123,28 @@ export function itemTone(state: ItemState): ItemTone {
   }
 }
 
-const n = (value: number) => value.toLocaleString('en').replace(/,/g, ' ')
+const n = (value: number) =>
+  displayLocale() ? displayCount(value) : value.toLocaleString('en').replace(/,/g, ' ')
 
 /** One line under the item's name: what it is doing, or what it waits on. */
 export function itemLine(state: ItemState): string {
   switch (state.kind) {
     case 'synced':
-      return 'Synced'
+      return t('screens.share.synced')
     case 'syncing':
       return state.totalKnown === false
-        ? 'Syncing'
+        ? t('screens.share.syncing')
         : state.total > 0
-          ? `Receiving ${n(state.completed)} of ${n(state.total)}`
-          : 'Synced'
+          ? t('screens.share.receiving', { completed: n(state.completed), total: n(state.total) })
+          : t('screens.share.synced')
     case 'paused':
-      return 'Paused on this device'
+      return t('screens.share.paused')
     case 'moved':
-      return `Moved on the server to ${state.to}`
+      return t('screens.share.moved', { path: state.to })
     case 'error':
       return state.reason
     case 'detached':
-      return 'No longer shared · your copy stays'
+      return t('screens.share.detached')
   }
 }
 
@@ -157,9 +163,9 @@ export function setTone(items: ConnectionItem[]): ItemTone {
 /** The set's line: the connection's own while every item is well, else how many are not. */
 export function setLine(items: ConnectionItem[], line: string): string {
   const red = items.filter((one) => itemTone(one.state) === 'red').length
-  if (red) return `${red} of ${items.length} need${red === 1 ? 's' : ''} attention`
+  if (red) return t('screens.share.attention', { count: red, total: items.length })
   const orange = items.filter((one) => itemTone(one.state) === 'orange').length
-  if (orange) return `${orange} of ${items.length} waiting`
+  if (orange) return t('screens.share.waiting', { count: orange, total: items.length })
   return line
 }
 

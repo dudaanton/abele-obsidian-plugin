@@ -49,6 +49,7 @@ import Modal from '../obsidian/Modal.vue'
 import Button from '../obsidian/Button.vue'
 import { displayCount } from '@/i18n/screensText'
 import { connectionError } from '@/sync/tokenUi'
+import { settingsSyncText } from '@/i18n/settingsSync'
 import { itemName, type ConnectionItem } from '@/sync/shareSets'
 
 const props = defineProps<{ item: ConnectionItem; remove: () => Promise<void> }>()
@@ -72,7 +73,7 @@ async function confirm() {
     await props.remove()
     emit('done')
   } catch (error) {
-    failure.value = connectionError(error)
+    failure.value = connectionError(error, false, settingsSyncText)
   } finally {
     busy.value = false
   }

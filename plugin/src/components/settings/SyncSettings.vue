@@ -242,8 +242,8 @@ const line = (row: TokenConnectionRecord) => {
     return setLine(
       items,
       items.every((item) => item.state.kind === 'detached')
-        ? 'No longer shared · copy kept'
-        : 'Synced'
+        ? t('screens.share.allDetached')
+        : t('screens.share.synced')
     )
   return items ? setLine(items, own) : own
 }
@@ -400,7 +400,10 @@ function more(event: MouseEvent, row: TokenConnectionRecord) {
         .setWarning(!!facts?.canWrite)
         .setDisabled(!facts?.canWrite)
       if (item.dom)
-        setTooltip(item.dom, facts && !facts.canWrite ? (facts.unavailableReason ?? READ_ONLY) : '')
+        setTooltip(
+          item.dom,
+          facts && !facts.canWrite ? (facts.unavailableReason ?? t(READ_ONLY)) : ''
+        )
     }
     configure(serverDeleteSource.value?.facts(row.id) ?? null)
     item.onClick(() => {

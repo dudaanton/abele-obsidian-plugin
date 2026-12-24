@@ -1,26 +1,36 @@
 <template>
-  <ObsidianModal title="Write to a note?" size="wide" @close="emit('close')">
+  <ObsidianModal :title="t('screens.protocol.title')" size="wide" @close="emit('close')">
     <div class="abele-protocol-write">
       <p>
-        A link asks to
-        {{ write.creates ? 'create' : write.mode === 'replace' ? 'replace' : 'add text to' }} this
-        note:
+        {{
+          t(
+            write.creates
+              ? 'screens.protocol.asksCreate'
+              : write.mode === 'replace'
+                ? 'screens.protocol.asksReplace'
+                : 'screens.protocol.asksAdd'
+          )
+        }}
       </p>
       <code class="abele-protocol-write__path">{{ write.path }}</code>
       <details v-if="write.current !== null && write.mode === 'replace'">
-        <summary>Current contents</summary>
+        <summary>{{ t('screens.protocol.current') }}</summary>
         <pre>{{ write.current }}</pre>
       </details>
-      <p>Contents after this change:</p>
+      <p>{{ t('screens.protocol.after') }}</p>
       <pre>{{ write.content }}</pre>
     </div>
     <template #footer>
-      <Button text="Cancel" tooltip="Close without writing" @click="emit('close')" />
       <Button
-        :text="write.mode === 'replace' ? 'Replace note' : 'Add to note'"
+        :text="t('kit.cancel')"
+        :tooltip="t('screens.protocol.cancelTip')"
+        @click="emit('close')"
+      />
+      <Button
+        :text="write.mode === 'replace' ? t('screens.protocol.replace') : t('screens.protocol.add')"
         :warning="write.mode === 'replace'"
         :accent="write.mode !== 'replace'"
-        tooltip="Write the contents shown into this note"
+        :tooltip="t('screens.protocol.writeTip')"
         @click="accept"
       />
     </template>
@@ -28,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import ObsidianModal from '../obsidian/Modal.vue'
 import Button from '../obsidian/Button.vue'
 import type { ProtocolWrite } from '@/helpers/protocolWrite'

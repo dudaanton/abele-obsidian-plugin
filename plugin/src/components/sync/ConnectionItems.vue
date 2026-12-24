@@ -1,5 +1,5 @@
 <template>
-  <Section title="What's shared" class="abele-connection-items">
+  <Section :title="t('screens.connectionItems.title')" class="abele-connection-items">
     <ListRow
       v-for="item in items"
       :key="item.id"
@@ -34,10 +34,10 @@
           icon="more-horizontal"
           :tooltip="
             item.state.kind === 'detached'
-              ? 'Show in files, remove your copy'
+              ? t('screens.connectionItems.detachedTip')
               : item.state.kind === 'moved'
-                ? 'Follow it, pause on this device, show in files'
-                : 'Pause on this device, show in files'
+                ? t('screens.connectionItems.movedTip')
+                : t('screens.connectionItems.itemTip')
           "
           @click="menu($event, item)"
         />
@@ -53,6 +53,7 @@
  * its copy here; only then may the copy be removed. Deleting from the server is not here: only
  * whoever gave the token may.
  */
+import { t } from '@/i18n'
 import { Menu } from 'obsidian'
 import Section from '../obsidian/Section.vue'
 import ListRow from '../obsidian/ListRow.vue'
@@ -82,7 +83,7 @@ function menu(event: MouseEvent, item: ConnectionItem) {
   if (state.kind === 'moved')
     menu.addItem((one) =>
       one
-        .setTitle(`Follow it to ${state.to}`)
+        .setTitle(t('screens.connectionItems.follow', { path: state.to }))
         .setIcon('folder-input')
         .onClick(() => emit('follow', item))
     )
@@ -90,14 +91,14 @@ function menu(event: MouseEvent, item: ConnectionItem) {
     const paused = item.state.kind === 'paused'
     menu.addItem((one) =>
       one
-        .setTitle(paused ? 'Resume on this device' : 'Pause on this device')
+        .setTitle(paused ? t('screens.connectionItems.resume') : t('screens.connectionItems.pause'))
         .setIcon(paused ? 'play' : 'pause')
         .onClick(() => emit('pause', item, !paused))
     )
   }
   menu.addItem((one) =>
     one
-      .setTitle('Show in files')
+      .setTitle(t('screens.connectionItems.reveal'))
       .setIcon('folder-search')
       .onClick(() => emit('reveal', item))
   )
@@ -105,7 +106,7 @@ function menu(event: MouseEvent, item: ConnectionItem) {
     menu.addSeparator()
     menu.addItem((one) =>
       one
-        .setTitle('Remove your copy…')
+        .setTitle(t('screens.connectionItems.removeCopy'))
         .setIcon('trash-2')
         .setWarning(true)
         .onClick(() => emit('remove-copy', item))

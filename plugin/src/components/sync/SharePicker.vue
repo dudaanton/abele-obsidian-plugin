@@ -35,7 +35,7 @@
         <Icon
           icon="x"
           :disabled="disabled"
-          :tooltip="`Take ${itemName(item)} out`"
+          :tooltip="t('screens.share.takeOut', { name: itemName(item) })"
           class="multi-select-pill-remove-button"
           @click="
             !disabled &&
@@ -69,7 +69,7 @@
         :model-value="phone ? query : ''"
         :placeholder="
           full
-            ? (fullText ?? `A share holds up to ${SHARE_LIMIT} items`)
+            ? (fullText ?? t('screens.share.limit', { count: SHARE_LIMIT }))
             : (placeholder ?? t(`sync.scopePicker.${kind}.add`))
         "
         :make-suggest="phone ? undefined : makeSuggest"
@@ -114,7 +114,9 @@
         <SuggestionRow
           :icon="itemGlyph(item)"
           :title="itemName(item)"
-          :note="item.kind === 'vault' ? (vaultNote ?? 'For your own devices') : itemPlace(item)"
+          :note="
+            item.kind === 'vault' ? (vaultNote ?? t('screens.share.ownDevices')) : itemPlace(item)
+          "
           note-class="abele-share-pick__path"
           :note-tooltip="itemPlace(item)"
           :title-class="coveredBy(item, covers()) ? 'abele-share-pick__covered' : undefined"
@@ -122,7 +124,9 @@
             coveredBy(item, covers())
               ? [
                   {
-                    flair: 'In ' + itemName(coveredBy(item, covers())!),
+                    flair: t('screens.share.inside', {
+                      name: itemName(coveredBy(item, covers())!),
+                    }),
                     cls: 'abele-share-pick__in',
                   },
                 ]

@@ -741,7 +741,15 @@
     "components/TemplateSelectModal.vue",
     "components/TemplateVariablesModal.vue",
     "templates/GenericTemplate.ts",
-    "templates/TemplateTrust.ts"
+    "templates/TemplateTrust.ts",
+    "components/protocol/ProtocolWriteModal.vue",
+    "components/sync/ConnectionItems.vue",
+    "components/sync/ShareDetail.vue",
+    "components/sync/ShareDialog.vue",
+    "components/sync/SharePicker.vue",
+    "helpers/protocolHandler.ts",
+    "helpers/suggesters/ShareItemSuggest.ts",
+    "sync/shareSets.ts"
   ],
   "exceptions": [
     {
@@ -1543,6 +1551,11 @@
       "path": "components/MigrateFromFireflyModal.vue",
       "text": "{{accountType}}",
       "reason": "Template syntax"
+    },
+    {
+      "path": "helpers/protocolHandler.ts",
+      "text": "Abele: ",
+      "reason": "Product name before a notice"
     }
   ],
   "commandFiles": [

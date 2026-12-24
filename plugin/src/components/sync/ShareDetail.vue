@@ -6,11 +6,15 @@
         <StatusDot :tone="share.revokedAt ? 'faint' : 'green'" :label="stateWord" />
         <span>{{ stateWord }}</span>
         <span class="abele-share-detail__quiet"
-          >· {{ share.readOnly ? 'Read only' : 'Can change files' }} · {{ given }}</span
+          >·
+          {{
+            share.readOnly ? t('screens.shareDialog.readOnly') : t('screens.shareDetail.canChange')
+          }}
+          · {{ given }}</span
         >
       </div>
 
-      <Section title="What it opens">
+      <Section :title="t('screens.shareDetail.opens')">
         <ListRow
           v-for="item in share.items"
           :key="item.id"
@@ -22,20 +26,24 @@
           <template v-if="!share.revokedAt" #actions>
             <Icon
               icon="more-horizontal"
-              tooltip="Remove from this share, delete from the server"
+              :tooltip="t('screens.shareDetail.itemTip')"
               @click="itemMenu($event, item)"
             />
           </template>
           <!-- Asked under the item it is about, as revoking is: nothing goes by one click. -->
           <template v-if="removing?.id === item.id" #detail>
             <div class="abele-share-detail__ask">
-              <p>{{ who }} keeps their copy. Nothing is deleted, here or on the server.</p>
+              <p>{{ t('screens.shareDetail.keeps', { who }) }}</p>
               <div class="abele-share-detail__buttons">
-                <Button text="Keep" tooltip="Leave it in the share" @click="removing = null" />
                 <Button
-                  text="Remove"
+                  :text="t('screens.shareDetail.keep')"
+                  :tooltip="t('screens.shareDetail.keepTip')"
+                  @click="removing = null"
+                />
+                <Button
+                  :text="t('screens.shareDetail.remove')"
                   :disabled="busy"
-                  :tooltip="`Stop sharing ${itemName(item)}; their copy stays`"
+                  :tooltip="t('screens.shareDetail.removeTip', { name: itemName(item) })"
                   @click="run(() => removeItem(item))"
                 />
               </div>
@@ -48,25 +56,29 @@
             :choices="choices"
             :in-share="share.items"
             :disabled="busy"
-            placeholder="Add a folder, group or file…"
+            :placeholder="t('screens.shareDetail.addPlaceholder')"
             @update:model-value="(items) => run(() => addItems(items))"
           />
           <p class="abele-share-detail__quiet">
-            What you add reaches {{ who }} by itself. No new token.
+            {{ t('screens.shareDetail.addDesc', { who }) }}
           </p>
         </div>
       </Section>
 
       <Setting
         v-if="revoking"
-        :name="`Revoke ${share.label}?`"
-        desc="This token stops receiving and sending changes. What they have stays with them."
+        :name="t('screens.shareDetail.revokeAsk', { name: share.label })"
+        :desc="t('screens.shareDetail.revokeDesc')"
       >
-        <Button text="Keep access" tooltip="Cancel revocation" @click="revoking = false" />
         <Button
-          text="Revoke"
+          :text="t('screens.shareDetail.keepAccess')"
+          :tooltip="t('screens.shareDetail.keepAccessTip')"
+          @click="revoking = false"
+        />
+        <Button
+          :text="t('screens.shareDetail.revoke')"
           warning
-          tooltip="Close access for this token"
+          :tooltip="t('screens.shareDetail.revokeTip')"
           :disabled="busy"
           @click="run(revokeShare)"
         />
@@ -76,13 +88,18 @@
     <template #footer>
       <Button
         v-if="!share.revokedAt"
-        text="Revoke…"
+        :text="t('screens.shareDetail.revokeMore')"
         warning
         class="abele-share-detail__revoke"
-        tooltip="Close this access; what they have stays with them"
+        :tooltip="t('screens.shareDetail.revokeMoreTip')"
         @click="revoking = true"
       />
-      <Button text="Close" tooltip="Close this window" :disabled="busy" @click="close" />
+      <Button
+        :text="t('screens.shareDialog.close')"
+        :tooltip="t('screens.common.closeWindow')"
+        :disabled="busy"
+        @click="close"
+      />
     </template>
   </Modal>
 </template>
@@ -93,6 +110,7 @@
  * list, a way to add to it and to take an item out, each item's way off the server, and revoking
  * at the foot, apart. Taking an item out deletes nothing anywhere; the other side keeps a copy.
  */
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { Menu } from 'obsidian'
 import Modal from '../obsidian/Modal.vue'
@@ -104,6 +122,8 @@ import ListRow from '../obsidian/ListRow.vue'
 import StatusDot from '../obsidian/StatusDot.vue'
 import SharePicker from './SharePicker.vue'
 import { connectionError } from '@/sync/tokenUi'
+import { settingsSyncText } from '@/i18n/settingsSync'
+import { displayLocale } from '@/i18n/screensText'
 import { itemGlyph, itemName, itemPlace, type IssuedShare, type ShareItem } from '@/sync/shareSets'
 
 const props = defineProps<{
@@ -121,12 +141,16 @@ const removing = ref<ShareItem | null>(null)
 const revoking = ref(false)
 
 /** Who the share is for, as the sentences under it name them. */
-const who = computed(() => props.share.label || 'They')
-const stateWord = computed(() => (props.share.revokedAt ? 'Revoked' : 'Active'))
+const who = computed(() => props.share.label || t('screens.shareDetail.they'))
+const stateWord = computed(() =>
+  props.share.revokedAt ? t('screens.shareDialog.revoked') : t('screens.shareDialog.active')
+)
 const given = computed(() => {
   const at = props.share.revokedAt ?? props.share.createdAt
-  const day = new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  return (props.share.revokedAt ? 'revoked ' : 'given ') + day
+  const day = new Date(at).toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short' })
+  return props.share.revokedAt
+    ? t('screens.shareDetail.revokedOn', { day })
+    : t('screens.shareDetail.givenOn', { day })
 })
 
 async function run(action: () => Promise<void>) {
@@ -136,7 +160,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (cause) {
-    error.value = connectionError(cause)
+    error.value = connectionError(cause, false, settingsSyncText)
   } finally {
     busy.value = false
   }
@@ -160,14 +184,14 @@ function itemMenu(event: MouseEvent, item: ShareItem) {
   const menu = new Menu().setUseNativeMenu(false)
   menu.addItem((one) =>
     one
-      .setTitle('Remove from this share…')
+      .setTitle(t('screens.shareDetail.removeMenu'))
       .setIcon('circle-minus')
       .onClick(() => (removing.value = item))
   )
   menu.addSeparator()
   menu.addItem((one) =>
     one
-      .setTitle('Delete from the server…')
+      .setTitle(t('screens.shareDetail.deleteMenu'))
       .setIcon('cloud-off')
       .setWarning(true)
       .onClick(() => emit('delete', item))

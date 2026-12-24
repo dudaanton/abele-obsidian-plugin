@@ -918,8 +918,8 @@ export class TokenItemSets implements ShareSetSource {
             unavailableReason:
               (error as { code?: string })?.code === 'forbidden' ||
               (error as { status?: number })?.status === 403
-                ? 'This connection does not allow that action.'
-                : 'Could not read the files this would delete. Try again.',
+                ? t('screens.serverDelete.forbidden')
+                : t('screens.serverDelete.unread'),
           })
           this.changed()
         })
@@ -962,14 +962,14 @@ export class TokenItemSets implements ShareSetSource {
           : (await client.ownedItems(token.id)).items.filter(visible).map((item) => item.scope)
       const losses = [
         ...new Set(
-          scopes.filter(losesScope).map(
-            (scope) =>
-              'Loses ' +
-              itemLabel({
+          scopes.filter(losesScope).map((scope) =>
+            t('screens.share.loses', {
+              item: itemLabel({
                 id: scope.id,
                 kind: shareKind(scope.kind, scope.path),
                 path: scope.path,
-              })
+              }),
+            })
           )
         ),
       ]

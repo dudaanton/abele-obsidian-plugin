@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { App, Notice, TFile } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { renderTemplate } from '@/helpers/notesUtils'
@@ -17,7 +18,7 @@ export async function handleProtocolAction(
   const notice = (message: string) => {
     new Notice(`Abele: ${message}`)
   }
-  if (!params.data) return notice('Missing required parameter: data')
+  if (!params.data) return notice(t('screens.protocol.noData'))
   const config = AbeleConfig.getInstance()
   const protectedFolders = () => [app.vault.configDir, config.ai?.scriptsFolder ?? '']
   const date = dayjs().format(DATE_FORMAT)
@@ -26,18 +27,16 @@ export async function handleProtocolAction(
       ? config.journals.find((j) => j.name.toLowerCase() === (params.journal ?? '').toLowerCase())
       : undefined
   if (params.daily !== undefined && (!journal || journal.recurrence !== 'daily'))
-    return notice('A daily journal is required')
+    return notice(t('screens.protocol.noJournal'))
   const rawPath = journal
     ? renderTemplate(journal.newPathTemplate || '', { date })
     : params.path || ''
   const path = protocolNotePath(rawPath, protectedFolders())
-  if (!path)
-    return notice(
-      'Links can write only ordinary notes, outside scripts, hidden and settings folders'
-    )
+  if (!path) return notice(t('screens.protocol.ordinaryOnly'))
   const existing = app.vault.getAbstractFileByPath(path)
-  if (existing && !(existing instanceof TFile)) return notice(`Not a note: ${path}`)
-  if (!existing && !journal) return notice(`File not found: ${path}`)
+  if (existing && !(existing instanceof TFile))
+    return notice(t('screens.protocol.notNote', { path }))
+  if (!existing && !journal) return notice(t('screens.protocol.notFound', { path }))
   const current = existing instanceof TFile ? await app.vault.read(existing) : null
   let base = current ?? ''
   if (current === null && journal?.templatePath) {
@@ -52,7 +51,7 @@ export async function handleProtocolAction(
     !protocolNotePath(path, protectedFolders()) ||
     app.vault.getAbstractFileByPath(path) !== existing
   )
-    return notice('The target changed; open the link again to review it')
+    return notice(t('screens.protocol.targetChanged'))
   if (existing instanceof TFile) {
     let changed = false
     await app.vault.process(existing, (now) => {
@@ -62,7 +61,7 @@ export async function handleProtocolAction(
       }
       return content
     })
-    if (changed) notice('The note changed; open the link again to review it')
+    if (changed) notice(t('screens.protocol.noteChanged'))
   } else {
     const parent = path.split('/').slice(0, -1).join('/')
     if (parent && !app.vault.getAbstractFileByPath(parent)) await app.vault.createFolder(parent)

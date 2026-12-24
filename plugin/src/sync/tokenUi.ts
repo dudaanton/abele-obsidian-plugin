@@ -1219,9 +1219,7 @@ export class TokenUi {
       bytes,
       canWrite: authority.read_only === false,
       unavailableReason:
-        authority.read_only === undefined
-          ? 'This server is too old. Update the server to delete a connection.'
-          : undefined,
+        authority.read_only === undefined ? t('screens.serverDelete.oldServer') : undefined,
       access: tokens.items
         .filter(
           (one) =>
