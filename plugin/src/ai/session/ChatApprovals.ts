@@ -436,6 +436,17 @@ export class ChatApprovals {
     await this.host.runAgentLoop()
   }
 
+  /**
+   * The bubble of a call this response made. A provider may give an id again, in a later answer
+   * or on a sibling branch: only the visible path after its last answer tells which call it is.
+   */
+  private callBubble(tc: ToolCallContent): ChatMessage | undefined {
+    const path = this.transcript.messages.value
+    const answer = path.findLastIndex((m) => m.role === 'assistant')
+    const isCall = (m: ChatMessage) => m.role === 'tool-call' && m.toolCallId === tc.id
+    return path.slice(answer + 1).find(isCall) ?? this.transcript.allChatMessages.findLast(isCall)
+  }
+
   ensurePendingToolCallMessage(
     tc: ToolCallContent,
     status: 'pending' | 'approved' = 'pending'
@@ -549,11 +560,9 @@ export class ChatApprovals {
     }
     if (!tool) {
       const errText = this.host.missingToolHint(tc.name) ?? `Tool "${tc.name}" not found`
-      const toolChatMsg = this.transcript.allChatMessages.find(
-        (m) => m.role === 'tool-call' && m.toolCallId === tc.id
-      )
+      const toolChatMsg = this.callBubble(tc)
       this.transcript.updateChatMessage(
-        (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
+        (m) => m.id === toolChatMsg?.id,
         (m) => ({ ...m, toolResult: errText, toolStatus: 'rejected' as const })
       )
       this.transcript.rememberInternal({
@@ -610,12 +619,10 @@ export class ChatApprovals {
       modelContent.push({ type: 'text', text: editedNote })
     }
 
-    const toolChatMsg = this.transcript.allChatMessages.find(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id
-    )
+    const toolChatMsg = this.callBubble(tc)
 
     this.transcript.updateChatMessage(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
+      (m) => m.id === toolChatMsg?.id,
       (m) => ({
         ...m,
         toolParams: copyToolArgs(args),
@@ -787,11 +794,9 @@ export class ChatApprovals {
    * and the queue moves on. Refused by the person or, for them, by an interceptor script.
    */
   private recordRefusal(tc: ToolCallContent, reasonText: string, modelGuidance?: string): void {
-    const toolChatMsg = this.transcript.allChatMessages.find(
-      (m) => m.toolCallId === tc.id && m.toolStatus === 'pending'
-    )
+    const toolChatMsg = this.callBubble(tc)
     this.transcript.updateChatMessage(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
+      (m) => m.id === toolChatMsg?.id,
       (m) => ({
         ...m,
         toolResult: reasonText,

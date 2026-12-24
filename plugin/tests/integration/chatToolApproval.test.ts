@@ -340,3 +340,42 @@ describe('a call still waiting to be asked about', () => {
     expect(looksBusy()).toBe(false)
   })
 })
+
+describe('a call id the provider gives again on another branch', () => {
+  const missing = () =>
+    vi.spyOn(session as unknown as { getTools: () => AgentTool[] }, 'getTools').mockReturnValue([])
+
+  /** The same request answered twice, each answer stopping on a call with the same id. */
+  const branches = async (answer: () => unknown) => {
+    let turn = 0
+    turns = vi
+      .spyOn(AgentLoop.prototype, 'run')
+      .mockImplementation(async (opts) =>
+        ++turn % 2
+          ? { messages: [...opts.messages], pausedAt: [call('same')] }
+          : { messages: [...opts.messages, reply('all done')] }
+      )
+    await session.sendMessage('add the cards')
+    await answer()
+    const first = session.messages.value.find((m) => m.toolCallId === 'same')!
+    session.repeatMessage(session.messages.value.find((m) => m.role === 'user')!.id)
+    await vi.waitFor(() => expect(session.pendingToolCalls.value).toHaveLength(1))
+    await vi.waitFor(() => expect(looksBusy()).toBe(false))
+    await answer()
+    const second = session.messages.value.find((m) => m.toolCallId === 'same')!
+    expect(second.id).not.toBe(first.id)
+    const sent = turns.mock.calls.at(-1)![0].messages as (Message & { chatMessageId?: string })[]
+    expect(sent.filter((m) => m.role === 'toolResult').map((m) => m.chatMessageId)).toEqual([
+      second.id,
+    ])
+  }
+
+  it('keeps the result of an approved call with the branch it ran on', () =>
+    branches(() => session.approveToolCall()))
+  it('keeps the refusal with the branch it was given on', () =>
+    branches(() => session.rejectToolCall()))
+  it('keeps the word of a missing tool with the branch it was called on', () => {
+    missing()
+    return branches(() => session.approveToolCall())
+  })
+})
