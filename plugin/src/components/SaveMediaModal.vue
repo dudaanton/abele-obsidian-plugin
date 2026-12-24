@@ -350,12 +350,16 @@ const scanFile = async (file: TFile, seen: Set<string>): Promise<MediaItem[]> =>
   return found
 }
 
+/** The notes themselves, by the path they were found under: a rename since is followed. */
+const scannedNotes = new Map<string, TFile>()
+
 const scan = async () => {
   scanning.value = true
   scanned.value = false
   items.value = []
   scannedFiles.value = 0
   scannedPatterns = getMediaPatterns()
+  scannedNotes.clear()
 
   try {
     const files = getFilesToScan()
@@ -365,6 +369,7 @@ const scan = async () => {
     for (const file of files) {
       const found = await scanFile(file, seen)
       if (found.length) {
+        scannedNotes.set(file.path, file)
         items.value = [...items.value, ...found]
       }
       scannedFiles.value++
@@ -585,7 +590,7 @@ const pointAtSaved = (content: string, url: string, localPath: string): string =
 }
 
 const replaceAllInNote = async (filePath: string, url: string, localPath: string) => {
-  const file = app.vault.getAbstractFileByPath(filePath)
+  const file = app.vault.getAbstractFileByPath(scannedNotes.get(filePath)?.path ?? filePath)
   if (!(file instanceof TFile)) return
   await app.vault.process(file, (content) => pointAtSaved(content, url, localPath))
 }
