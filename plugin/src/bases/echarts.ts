@@ -1,37 +1,6 @@
-import { use, init, registerTheme } from 'echarts/core'
 import type { EChartsType } from 'echarts/core'
-import { LineChart, BarChart, PieChart, HeatmapChart, ScatterChart } from 'echarts/charts'
-import {
-  CalendarComponent,
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  TitleComponent,
-  VisualMapComponent,
-} from 'echarts/components'
-import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
 import { isPrintMode } from '@/markdown/printMode'
-
-let registered = false
-function ensureRegistered() {
-  if (registered) return
-  use([
-    LineChart,
-    BarChart,
-    PieChart,
-    HeatmapChart,
-    ScatterChart,
-    CalendarComponent,
-    GridComponent,
-    TooltipComponent,
-    LegendComponent,
-    TitleComponent,
-    VisualMapComponent,
-    CanvasRenderer,
-    SVGRenderer,
-  ])
-  registered = true
-}
+import { chartLibrary } from '@/bases/echartsRuntime'
 
 const THEME_NAME = 'obsidian-abele'
 
@@ -159,7 +128,7 @@ function buildTheme(doc: Document): Record<string, any> {
 
 /** Initialize an ECharts instance with the Obsidian theme applied */
 export function echartsInit(el: HTMLElement): EChartsType {
-  ensureRegistered()
+  const { init, registerTheme } = chartLibrary()
   if (isPrintMode(el)) {
     const chart = init(
       el,
@@ -195,7 +164,7 @@ export function printChartWith(
   height: number,
   render: (chart: EChartsType) => void
 ): void {
-  ensureRegistered()
+  const { init } = chartLibrary()
   const width = Math.min(el.clientWidth || 720, 720)
   const chart = init(
     el,

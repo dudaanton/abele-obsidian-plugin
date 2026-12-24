@@ -8,12 +8,7 @@
  */
 import type { Extension } from '@codemirror/state'
 import { LanguageSupport, type Language } from '@codemirror/language'
-import { json } from '@codemirror/lang-json'
-import { javascript } from '@codemirror/lang-javascript'
-import { css } from '@codemirror/lang-css'
-import { html } from '@codemirror/lang-html'
-import { xml } from '@codemirror/lang-xml'
-import { yaml } from '@codemirror/lang-yaml'
+import { css, html, javascript, json, xml, yaml } from '@/editor/languageRuntime'
 
 const BUNDLED: Record<string, () => Extension> = {
   json: json,

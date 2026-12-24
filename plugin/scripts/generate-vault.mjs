@@ -62,24 +62,83 @@ function makeRandom(seed) {
 // ── vocabulary ──────────────────────────────────────────────────────────────────
 
 const FIRST_NAMES = [
-  'Anna', 'John', 'Maria', 'Peter', 'Elena', 'David', 'Sofia', 'Marcus', 'Nina', 'Oliver',
-  'Клара', 'Артём', 'Дарья', 'Игорь', 'Полина', 'Тимур', 'Вера', 'Родион',
+  'Anna',
+  'John',
+  'Maria',
+  'Peter',
+  'Elena',
+  'David',
+  'Sofia',
+  'Marcus',
+  'Nina',
+  'Oliver',
+  'Клара',
+  'Артём',
+  'Дарья',
+  'Игорь',
+  'Полина',
+  'Тимур',
+  'Вера',
+  'Родион',
 ]
 const LAST_NAMES = [
-  'Perkins', 'Swanson', 'Knope', 'Ludgate', 'Haverford', 'Dwyer', 'Traeger', 'Wyatt',
-  'Соколов', 'Морозова', 'Лебедев', 'Кузнецова',
+  'Perkins',
+  'Swanson',
+  'Knope',
+  'Ludgate',
+  'Haverford',
+  'Dwyer',
+  'Traeger',
+  'Wyatt',
+  'Соколов',
+  'Морозова',
+  'Лебедев',
+  'Кузнецова',
 ]
 const PLACE_NAMES = [
-  'Pawnee', 'Riverside Park', 'Coffee House', 'City Library', 'Old Harbour', 'North Bridge',
-  'Ветряная гора', 'Старый маяк', 'Тихая бухта',
+  'Pawnee',
+  'Riverside Park',
+  'Coffee House',
+  'City Library',
+  'Old Harbour',
+  'North Bridge',
+  'Ветряная гора',
+  'Старый маяк',
+  'Тихая бухта',
 ]
 const PROJECT_WORDS = [
-  'Atlas', 'Beacon', 'Compass', 'Delta', 'Ember', 'Foundry', 'Granite', 'Harbor',
-  'Ionic', 'Juniper', 'Keystone', 'Lattice', 'Meridian', 'Nimbus', 'Orchard', 'Prism',
+  'Atlas',
+  'Beacon',
+  'Compass',
+  'Delta',
+  'Ember',
+  'Foundry',
+  'Granite',
+  'Harbor',
+  'Ionic',
+  'Juniper',
+  'Keystone',
+  'Lattice',
+  'Meridian',
+  'Nimbus',
+  'Orchard',
+  'Prism',
 ]
 const TOPIC_WORDS = [
-  'Architecture', 'Retrospective', 'Research', 'Notes', 'Planning', 'Review', 'Draft',
-  'Summary', 'Interview', 'Analysis', 'Roadmap', 'Postmortem', 'Spec', 'Proposal',
+  'Architecture',
+  'Retrospective',
+  'Research',
+  'Notes',
+  'Planning',
+  'Review',
+  'Draft',
+  'Summary',
+  'Interview',
+  'Analysis',
+  'Roadmap',
+  'Postmortem',
+  'Spec',
+  'Proposal',
 ]
 const SENTENCES = [
   'Обсудили план на следующий квартал и зафиксировали риски.',
@@ -93,13 +152,28 @@ const SENTENCES = [
 ]
 const CURRENCIES = ['EUR', 'USD', 'GBP']
 const EXPENSE_CATEGORIES = [
-  'Groceries', 'Rent', 'Transport', 'Utilities', 'Dining', 'Books', 'Health',
-  'Software', 'Travel', 'Gifts', 'Education', 'Hardware',
+  'Groceries',
+  'Rent',
+  'Transport',
+  'Utilities',
+  'Dining',
+  'Books',
+  'Health',
+  'Software',
+  'Travel',
+  'Gifts',
+  'Education',
+  'Hardware',
 ]
 const REVENUE_CATEGORIES = ['Salary', 'Consulting', 'Dividends', 'Refunds']
 const RECURRENCES = [
-  'every day', 'every week on Monday', 'every 2 weeks on Friday', 'every month on 1',
-  'every last Friday', 'every first day of month', 'every year',
+  'every day',
+  'every week on Monday',
+  'every 2 weeks on Friday',
+  'every month on 1',
+  'every last Friday',
+  'every first day of month',
+  'every year',
 ]
 
 // ── file collection ─────────────────────────────────────────────────────────────
@@ -248,7 +322,13 @@ function generate({ out, files: targetFiles, seed }) {
       const subName = safeName(`${pick(PROJECT_WORDS)} ${root.name} ${i + 1}`)
       const subPath = `Notes/${subName}.md`
       if (writer.has(subPath)) continue
-      const sub = { path: subPath, name: subName, parent: rootGroup.name, root: root.name, depth: 1 }
+      const sub = {
+        path: subPath,
+        name: subName,
+        parent: rootGroup.name,
+        root: root.name,
+        depth: 1,
+      }
       groups.push(sub)
       groupsByRoot.get(root.name).push(sub)
 
@@ -313,8 +393,10 @@ function generate({ out, files: targetFiles, seed }) {
     places.push({ path: relPath, name })
     writer.add(
       relPath,
-      note({ type: 'place', created: '2024-02-01', groups: [`[[${pick(placeGroups).name}]]`] },
-        `${name}\n\n${pick(SENTENCES)}\n`)
+      note(
+        { type: 'place', created: '2024-02-01', groups: [`[[${pick(placeGroups).name}]]`] },
+        `${name}\n\n${pick(SENTENCES)}\n`
+      )
     )
   }
 
@@ -336,9 +418,7 @@ function generate({ out, files: targetFiles, seed }) {
   const regularNotes = []
   let noteIndex = 0
   while (regularNotes.length < budget.notes) {
-    const title = safeName(
-      `${pick(PROJECT_WORDS)} ${pick(TOPIC_WORDS)} ${++noteIndex}`
-    )
+    const title = safeName(`${pick(PROJECT_WORDS)} ${pick(TOPIC_WORDS)} ${++noteIndex}`)
     const relPath = `Notes/${title}.md`
     if (writer.has(relPath)) continue
 
@@ -488,8 +568,12 @@ function generate({ out, files: targetFiles, seed }) {
     categoryNotes.push({ name: category })
     writer.add(relPath, note({ type: 'finance-category' }, `${category}\n`))
   }
-  stats.accounts = assetAccounts.length + liabilityAccounts.length +
-    expenseAccounts.length + revenueAccounts.length + CURRENCIES.length
+  stats.accounts =
+    assetAccounts.length +
+    liabilityAccounts.length +
+    expenseAccounts.length +
+    revenueAccounts.length +
+    CURRENCIES.length
   stats.categories = categoryNotes.length
 
   let transactionCount = 0
@@ -547,10 +631,7 @@ function generate({ out, files: targetFiles, seed }) {
     }
 
     // Real transactions describe what the money was for, naming the notes involved.
-    writer.add(
-      relPath,
-      note(props, `${title}\n\n${pick(SENTENCES)} ${bodyLinks(int(1, 3))}\n`)
-    )
+    writer.add(relPath, note(props, `${title}\n\n${pick(SENTENCES)} ${bodyLinks(int(1, 3))}\n`))
     transactionCount++
   }
   stats.transactions = transactionCount

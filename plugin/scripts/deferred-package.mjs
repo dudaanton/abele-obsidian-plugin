@@ -1,18 +1,40 @@
 import { build } from 'esbuild'
 import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 
-/** Wrap a bundled package's module body so a single-file build can initialize it on demand. */
-export function deferredPackagePlugin({ source, entry, exports: names, target, minify }) {
+/**
+ * Wrap a bundled package's module body so a single-file build can initialize it on demand.
+ *
+ * `source` is what modules import, or left out for a module of our own, `entry`: that one is
+ * imported by its ordinary path, so tests and the type checker see the file itself and only the
+ * build puts the factory in its place. `external` names what the host provides; it is asked for
+ * inside the factory. `plugins` are esbuild's: Vite's transforms do not reach this bundle.
+ */
+export function deferredPackagePlugin({
+  source,
+  entry,
+  exports: names,
+  target,
+  minify,
+  external = [],
+  plugins = [],
+}) {
+  if (!source && !entry) throw new Error('A deferred package needs a source or an entry')
   const entryPath = entry ?? createRequire(import.meta.url).resolve(source)
-  const virtualId = '\0abele-deferred:' + source
+  const withoutExtension = (file) => file.replace(/\.[jt]s$/, '')
+  const name = source ?? entryPath.split('/').pop()
+  const virtualId = '\0abele-deferred:' + name
   for (const name of names)
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error('Invalid deferred export: ' + name)
   return {
     name: 'abele-deferred-package',
-    api: { source },
+    api: { source: name },
     enforce: 'pre',
-    resolveId(id) {
-      return id === source || id === entryPath ? virtualId : null
+    resolveId(id, importer) {
+      if (id === source || id === entryPath) return virtualId
+      if (!id.startsWith('/') && !(id.startsWith('.') && importer)) return null
+      const file = resolve(id.startsWith('.') ? dirname(importer) : '/', id)
+      return withoutExtension(file) === withoutExtension(entryPath) ? virtualId : null
     },
     async load(id) {
       if (id !== virtualId) return null
@@ -27,6 +49,8 @@ export function deferredPackagePlugin({ source, entry, exports: names, target, m
         target,
         minify,
         legalComments: 'eof',
+        external,
+        plugins,
       })
       return `
         let instance;

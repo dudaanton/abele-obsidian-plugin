@@ -13,7 +13,7 @@ import { buildArtifactPlugin } from './scripts/build-artifact.mjs'
 import { syncPlacementPlugin } from './scripts/sync-placement.mjs'
 import { syncSdkBrowserPlugin } from './scripts/sync-sdk-browser.mjs'
 import { singleZodV3Plugin } from './scripts/single-zod-v3.mjs'
-import { hyperFormulaCataloguePlugin } from './scripts/hyperformula-catalogue.mjs'
+import { hyperFormulaCatalogueEsbuildPlugin } from './scripts/hyperformula-catalogue.mjs'
 import { i18nAssetsPlugin } from './scripts/i18n-assets.mjs'
 import { asciiSourcePlugin } from './scripts/ascii-source.mjs'
 import { deferredPackagePlugin } from './scripts/deferred-package.mjs'
@@ -32,6 +32,47 @@ import { packedAssetsPlugin, packedCall, unpackImport } from './scripts/packed-a
  * rewritten into WeakMaps, which costs about 150 KB.
  */
 const BUILD_TARGET = ['es2022', 'chrome91', 'safari15']
+
+/** Provided by Obsidian. One instance of each: a second copy of the editor's state breaks it. */
+const HOST_MODULES = [
+  'obsidian',
+  'electron',
+  '@codemirror/autocomplete',
+  '@codemirror/collab',
+  '@codemirror/commands',
+  '@codemirror/language',
+  '@codemirror/lint',
+  '@codemirror/search',
+  '@codemirror/state',
+  '@codemirror/view',
+  '@lezer/common',
+  '@lezer/highlight',
+  '@lezer/lr',
+]
+
+/** Modules of ours that gather a large library, evaluated when first called instead of at start. */
+const DEFERRED_MODULES = [
+  { entry: 'src/bases/echartsRuntime.ts', exports: ['chartLibrary'] },
+  {
+    entry: 'src/spreadsheet/formulaRuntime.ts',
+    exports: ['formulaEngine'],
+    plugins: [hyperFormulaCatalogueEsbuildPlugin()],
+  },
+  { entry: 'src/transfer/qrRuntime.ts', exports: ['decodeQr'] },
+  {
+    entry: 'src/editor/languageRuntime.ts',
+    exports: [
+      'css',
+      'html',
+      'javascript',
+      'javascriptLanguage',
+      'json',
+      'jsonLanguage',
+      'xml',
+      'yaml',
+    ],
+  },
+]
 
 function maplibreAssetsPlugin(prod: boolean) {
   const virtualId = 'virtual:maplibre-assets'
@@ -124,11 +165,19 @@ export default defineConfig(async ({ mode }) => {
         target: BUILD_TARGET,
         minify: optimized,
       }),
+      ...DEFERRED_MODULES.map((one) =>
+        deferredPackagePlugin({
+          ...one,
+          entry: path.resolve(__dirname, one.entry),
+          external: HOST_MODULES,
+          target: BUILD_TARGET,
+          minify: optimized,
+        })
+      ),
       i18nAssetsPlugin(__dirname),
       syncPlacementPlugin(),
       syncSdkBrowserPlugin(),
       singleZodV3Plugin(__dirname),
-      hyperFormulaCataloguePlugin(),
       packedAssetsPlugin(),
       lazySchemasPlugin(__dirname),
       // Before the artifact is checked and reported on, so both see the bytes that ship.
@@ -223,22 +272,7 @@ export default defineConfig(async ({ mode }) => {
             'process.env.NODE_ENV': JSON.stringify(optimized ? 'production' : 'development'),
           }),
         ],
-        external: [
-          'obsidian',
-          'electron',
-          '@codemirror/autocomplete',
-          '@codemirror/collab',
-          '@codemirror/commands',
-          '@codemirror/language',
-          '@codemirror/lint',
-          '@codemirror/search',
-          '@codemirror/state',
-          '@codemirror/view',
-          '@lezer/common',
-          '@lezer/highlight',
-          '@lezer/lr',
-          ...builtinModules,
-        ],
+        external: [...HOST_MODULES, ...builtinModules],
       },
     },
   }

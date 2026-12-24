@@ -1,5 +1,5 @@
 /** Bounded, sparse local formula evaluation. HyperFormula is GPL-3.0, like the repository LICENSE. */
-import { AlwaysSparse, DetailedCellError, HyperFormula } from 'hyperformula'
+import { formulaEngine } from '@/spreadsheet/formulaRuntime'
 import { PackageMutation, nodeWithContent, setAttributes } from '@/ooxml/mutation'
 import { escapeXml, patchXml, rawNode, type Patch } from '@/ooxml/xml'
 import { MAX_COLUMNS, MAX_ROWS, parseCell, parseRange } from './address'
@@ -168,6 +168,7 @@ export async function recalculateWorkbook(
       complete: false,
       note: 'Local calculation dependency limit exceeded or dynamic references are not supported; values were not recalculated. Recalculate in a spreadsheet app.',
     }
+  const { AlwaysSparse, DetailedCellError, HyperFormula } = formulaEngine()
   const hf = HyperFormula.buildEmpty({
     licenseKey: 'gpl-v3',
     chooseAddressMappingPolicy: new AlwaysSparse(),

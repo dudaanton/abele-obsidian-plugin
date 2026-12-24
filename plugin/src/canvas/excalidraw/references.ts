@@ -1,5 +1,5 @@
 import { parser } from '@lezer/markdown'
-import { jsonLanguage } from '@codemirror/lang-json'
+import { jsonLanguage } from '@/editor/languageRuntime'
 
 export interface RewriteOptions {
   source: string
@@ -51,7 +51,7 @@ export function rewriteDrawingReferences(
   if (options.kind === 'canvas') {
     // Validate before editing; patch only a file property's string token, retaining all other bytes.
     JSON.parse(text)
-    jsonLanguage.parser.parse(text).iterate({
+    jsonLanguage().parser.parse(text).iterate({
       enter(ref) {
         const node = ref.node
         if (

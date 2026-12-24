@@ -6,7 +6,7 @@
  * an iPhone it is WebKit, which has none — and a phone is exactly what this feature is for, so
  * a decoder ships with the plugin for that case rather than the feature being desktop-only.
  */
-import jsQR from 'jsqr'
+import { decodeQr } from '@/transfer/qrRuntime'
 
 interface DetectedBarcode {
   rawValue: string
@@ -49,7 +49,7 @@ export async function readCodes(image: ImageData): Promise<string[]> {
     }
   }
 
-  const found = jsQR(image.data, image.width, image.height)
+  const found = decodeQr(image.data, image.width, image.height)
   return found ? [found.data] : []
 }
 

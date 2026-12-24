@@ -1,6 +1,6 @@
 import { isDomElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
-import { javascriptLanguage } from '@codemirror/lang-javascript'
+import { javascriptLanguage } from '@/editor/languageRuntime'
 import type { SyntaxNode } from '@lezer/common'
 // What the debugger's panel and a source's margin do about recording: menus, the runs folder,
 // the record point editor's moves. The panel and the margin stay presentational; this is their host.
@@ -280,7 +280,7 @@ export function namesOnLine(text: string, line: number): string[] {
   const start = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0)
   const position = start + (lines[line - 1].match(/^\s*/)?.[0].length ?? 0)
   const end = start + lines[line - 1].length
-  const tree = javascriptLanguage.parser.configure({ dialect: 'ts jsx' }).parse(text)
+  const tree = javascriptLanguage().parser.configure({ dialect: 'ts jsx' }).parse(text)
   const out: string[] = []
   const scopes =
     /^(?:Block|Script|CatchClause|ForStatement|SwitchBody|FunctionDeclaration|FunctionExpression|ArrowFunction|MethodDeclaration)$/

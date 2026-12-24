@@ -1,5 +1,5 @@
 import type { AgentTool } from '../client'
-import { javascriptLanguage } from '@codemirror/lang-javascript'
+import { javascriptLanguage } from '@/editor/languageRuntime'
 
 const EVAL_TIMEOUT = 10_000 // 10 seconds
 
@@ -29,7 +29,7 @@ export function createEvalJsTool(): AgentTool {
 export function refusalFor(code: string): string | null {
   // import() is syntax, not a replaceable global. Generated code is disabled below.
   // Parse tokens rather than rejecting ordinary strings and comments containing this word.
-  const cursor = javascriptLanguage.parser.parse(code).cursor()
+  const cursor = javascriptLanguage().parser.parse(code).cursor()
   let refused = false
   do {
     if (cursor.name === 'import' || (cursor.type.isError && /\bimport\b/.test(code))) refused = true

@@ -1,13 +1,14 @@
 import type { RepositoryTree } from '@/repository/source'
 import { findNode } from '../tree/fileTree'
 
-import { javascriptLanguage } from '@codemirror/lang-javascript'
+import { javascriptLanguage } from '@/editor/languageRuntime'
 
-const parser = javascriptLanguage.parser.configure({ dialect: 'ts jsx' })
+let parser: ReturnType<typeof javascriptLanguage>['parser'] | null = null
 
 /** Module specifiers only; offsets exclude the surrounding quotes. */
 export function importedPaths(text: string): { from: number; to: number; text: string }[] {
   const out: { from: number; to: number; text: string }[] = []
+  parser ??= javascriptLanguage().parser.configure({ dialect: 'ts jsx' })
   parser.parse(text).iterate({
     enter(node) {
       if (node.name !== 'String') return
