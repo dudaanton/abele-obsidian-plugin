@@ -774,6 +774,13 @@ contracts, not an exhaustive inventory; `tests/e2e/*.e2e.test.ts` is the current
   approval through the real dialog, desktop controls, and 390/320-wide sheets with one readable
   body scroller. Captures both metadata and scrolled source views in checkout-local scratch;
   inspect every screenshot. This is desktop phone emulation, not physical iOS certification.
+- `scriptReviewSwitch.e2e.test.ts` — **the review of scripts, switched off and on in Settings**,
+  on a desktop and at 390×844 under `emulateMobile`. A script an agent wrote waits; with the
+  switch off its card's button runs it at once and the chat's Review line goes; with the switch
+  on it waits again, as does the next version. Pictures of Settings › Scripts › General both ways,
+  the library card with the review off, the Scripts group in the agent editor and in a chat's
+  tools, and the import that leaves the review on, in `/tmp/abele-script-review-switch/`. Puts
+  back the settings, this device's script records, the chat and the folder.
 - `sync.e2e.test.ts` — **sync, with nothing stubbed**. Starts the sibling repository's sync
   server and daemon, opens a vault of its own in the running Obsidian with this branch's build in
   it, and pairs it the way the Sync tab does. Then: a note made in Obsidian reaches the daemon

@@ -356,6 +356,7 @@
     "tests/e2e/scriptApproval.e2e.test.ts",
     "tests/e2e/scriptChats.e2e.test.ts",
     "tests/e2e/scriptModal.e2e.test.ts",
+    "tests/e2e/scriptReviewSwitch.e2e.test.ts",
     "tests/e2e/scriptToolbar.e2e.test.ts",
     "tests/e2e/scriptView.e2e.test.ts",
     "tests/e2e/scriptViewButtons.e2e.test.ts",

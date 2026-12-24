@@ -4,9 +4,14 @@ import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
 import { phoneTapTarget } from '../e2e/helpers/phoneTapTarget'
 import { boundedCapture } from '../e2e/helpers/boundedCapture'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
+import { Linter } from 'eslint'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { probePrelude } from '../e2e/helpers/layoutProbe'
+import { horizontalOverflow } from '../e2e/helpers/horizontalOverflow'
+import { SCRIPT_FIXTURE } from '../e2e/helpers/scriptFixture'
+import { openChatSetup } from '../helpers/chatProbeInteractions'
+import { settledGeometry } from '../helpers/settledGeometry'
 import { TIMELINE_FIXTURE_PROBE } from '../e2e/helpers/timelineFixture'
 import { TIMELINE_READY_PROBE } from '../e2e/helpers/timelineReady'
 import { TIMELINE_POSITION_PROBE } from '../e2e/helpers/timelinePosition'
@@ -65,6 +70,7 @@ const files = [
   'pdfExport',
   'galleryPdfPhone',
   'canvasEmbedPhone',
+  'scriptReviewSwitch',
 ]
 
 const cases = files.flatMap((file) =>
@@ -81,6 +87,21 @@ const cases = files.flatMap((file) =>
       ]
     : [{ file, phone: false }]
 )
+
+/** Files whose scripts are also held to naming nothing the page does not have. */
+const selfContained = new Set(['scriptReviewSwitch'])
+const pageGlobals = 'app window document require console setTimeout Event KeyboardEvent indexedDB'
+
+const unresolved = (script: string) =>
+  new Linter()
+    .verify(script, {
+      languageOptions: {
+        ecmaVersion: 2022,
+        globals: Object.fromEntries(pageGlobals.split(' ').map((name) => [name, 'readonly'])),
+      },
+      rules: { 'no-undef': 'error' },
+    })
+    .map((message) => message.message)
 
 it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const source = readFileSync(
@@ -162,6 +183,10 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     params: {},
     observeSelectionDelivery: (): null => null,
     probePrelude,
+    horizontalOverflow,
+    settledGeometry,
+    openChatSetup,
+    SCRIPT_FIXTURE,
     boundedCapture,
     phoneTapTarget,
     waitForLiveWindow,
@@ -205,6 +230,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
           () => new Function(`return (async () => {${script}})()`),
           `${file}:${tree.getLineAndCharacterOfPosition(node.pos).line + 1}`
         ).not.toThrow()
+        if (selfContained.has(file)) expect(unresolved(script), file).toEqual([])
         count++
       }
     }
