@@ -17,7 +17,7 @@ import { ChatService } from '@/ai/ChatService'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { DEFAULT_AI_SETTINGS, type AiProvider } from '@/ai/types'
+import { DEFAULT_AI_SETTINGS, type AiProvider, type ChatMetadata } from '@/ai/types'
 import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
@@ -244,6 +244,37 @@ describe('stopping from an approval', () => {
       .filter((m) => m.role === 'toolResult' && m.toolCallId === 'one')
     expect(results).toEqual([expect.objectContaining({ isError: false })])
     expect(turns).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects a waiting call whose reused id still reads as executing from an earlier save', async () => {
+    let turn = 0
+    turns = vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+      turn++
+      if (turn === 1) return { messages: [...opts.messages], pausedAt: [call('one')] }
+      if (turn === 2) {
+        // A save during the continued turn brings back the state committed while the call ran.
+        session.applyAttentionTruth(
+          { attention: { tools: { one: 'executing' } } } as unknown as ChatMetadata,
+          false
+        )
+        return { messages: [...opts.messages], pausedAt: [call('one')] }
+      }
+      return { messages: [...opts.messages, reply('all done')] }
+    })
+    await session.sendMessage('add the cards')
+    await session.approveToolCall()
+    expect(session.pendingToolCalls.value.map((c) => c.id)).toEqual(['one'])
+    expect(session.attention.value.tools?.one).toBe('executing')
+    expect(looksBusy()).toBe(false)
+
+    await session.rejectToolCall()
+
+    expect(session.pendingToolCalls.value).toEqual([])
+    expect(whileRunning.map((r) => r.id)).toEqual(['one'])
+    expect(turns).toHaveBeenCalledTimes(3)
+    expect(JSON.stringify(turns.mock.calls.at(-1)![0].messages)).toContain(
+      'User rejected this action'
+    )
   })
 
   it('does not let a stale request stop a different pending run', async () => {
