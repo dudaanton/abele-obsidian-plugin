@@ -53,7 +53,7 @@ const run = <T>(body: string): T =>
   )
 
 const wait = `const wait = (ms) => new Promise(r => setTimeout(r, ms));
-const until = async (fn) => { for (let i = 0; i < 80; i++) { const value = fn(); if (value) return value; await wait(100) } throw new Error('Timed out waiting for reader') };`
+const until = async (label, fn) => { for (let i = 0; i < 80; i++) { const value = fn(); if (value) return value; await wait(100) } throw new Error('Timed out waiting for ' + label) };`
 
 describe.skipIf(!available)('reader-file script dashboard', () => {
   beforeAll(() => {
@@ -122,17 +122,17 @@ describe.skipIf(!available)('reader-file script dashboard', () => {
       const service = window.__abeleTest.ScriptService.getInstance()
       const script = service.get(${JSON.stringify(SCRIPT_PATH)})
       await service.execute(script.path, {}, { source: 'command' })
-      const before = await until(() => window.__abeleBookSnapshot)
+      const before = await until('the script to list the books', () => window.__abeleBookSnapshot)
       const tabs = app.workspace.getLeavesOfType('abele-script-view').filter(l => l.view.getState()?.script === ${JSON.stringify(SCRIPT_NAME)})
       const tab = tabs[0]
+      // The script says what it listed before its tab has drawn it.
+      const btn = await until('the Read button of the book', () => tab.view.contentEl.querySelector('.abele-card button'))
       const cards = tab.view.contentEl.querySelectorAll('.abele-card').length
-      const btn = tab.view.contentEl.querySelector('button')
-      if (!btn) throw new Error('Read button not rendered')
       btn.click()
-      const reader = await until(() => app.workspace.getLeavesOfType('abele-book')
+      const reader = await until('the book opened by the button', () => app.workspace.getLeavesOfType('abele-book')
         .find(l => l.view.file?.path === '${FILE}' && l.view.model?.status === 'ready')?.view)
         .catch(e => { throw new Error(String(e) + ': ' + JSON.stringify(app.workspace.getLeavesOfType('abele-book').map(l => ({ path: l.view.file?.path, status: l.view.model?.status, message: l.view.model?.message })))) })
-      const after = await until(() => window.__abeleBookSnapshot?.pageCount && window.__abeleBookSnapshot.highlightCount !== null ? window.__abeleBookSnapshot : null)
+      const after = await until('the page and highlight counts', () => window.__abeleBookSnapshot?.pageCount && window.__abeleBookSnapshot.highlightCount !== null ? window.__abeleBookSnapshot : null)
         .catch(e => { throw new Error(String(e) + ': ' + JSON.stringify(window.__abeleBookSnapshot)) })
       return { before, after, cards, tabs: tabs.length }
     `)
@@ -160,7 +160,7 @@ describe.skipIf(!available)('reader-file script dashboard', () => {
         .find(l => l.view.file?.path === '${FILE}')
       if (!leaf) throw new Error('Sample reader tab missing')
       leaf.detach()
-      await until(() => window.__abeleBookSnapshot?.highlightCount === null)
+      await until('the highlight count to be dropped', () => window.__abeleBookSnapshot?.highlightCount === null)
       return { before, after: window.__abeleBookSnapshot.highlightCount }
     `)
     expect(result.error).toBeUndefined()
@@ -186,8 +186,8 @@ describe.skipIf(!available)('reader-file script dashboard', () => {
         const script = service.get(${JSON.stringify(SCRIPT_PATH)})
         if (!script) throw new Error('The sample script was not restored')
         await service.execute(script.path, {}, { source: 'command' })
-        const view = await until(() => app.workspace.getLeavesOfType('abele-script-view')
-          .find(l => l.view.getState()?.script === ${JSON.stringify(SCRIPT_NAME)} && l.view?.contentEl?.querySelector('.abele-card'))?.view)
+        const view = await until('the script tab with its card', () => app.workspace.getLeavesOfType('abele-script-view')
+          .find(l => l.view.getState()?.script === ${JSON.stringify(SCRIPT_NAME)} && l.view?.contentEl?.querySelector('.abele-card button')?.getBoundingClientRect().width > 0)?.view)
         const card = view.contentEl.querySelector('.abele-card').getBoundingClientRect()
         const button = view.contentEl.querySelector('button').getBoundingClientRect()
         return { card: card.right, button: button.right, viewport: window.innerWidth }
@@ -197,13 +197,16 @@ describe.skipIf(!available)('reader-file script dashboard', () => {
         expect(result.button).toBeLessThanOrEqual(result.viewport)
         runCli(['dev:screenshot', `path=${process.cwd()}/build/book-library-mobile.png`])
       } finally {
-        run(
-          `for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) if (leaf.view.getState()?.script === ${JSON.stringify(SCRIPT_NAME)}) leaf.detach(); return true`
-        )
-        await reloadApp('app.emulateMobile(false)')
-        evalRaw(
-          `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); return 'ok' })()`
-        )
+        try {
+          run(
+            `for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) if (leaf.view.getState()?.script === ${JSON.stringify(SCRIPT_NAME)}) leaf.detach(); return true`
+          )
+        } finally {
+          await reloadApp('app.emulateMobile(false)')
+          evalRaw(
+            `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); return 'ok' })()`
+          )
+        }
       }
     },
     90_000
