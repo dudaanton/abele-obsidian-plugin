@@ -10,6 +10,7 @@
  * in a popout, whose `AudioContext`, timers and `navigator` are not the main window's.
  */
 import { ref, type Ref } from 'vue'
+import { mobileBackground } from '@/ai/mobileBackground'
 import { t } from '@/i18n'
 
 /**
@@ -70,6 +71,7 @@ export function useRecorder(win: Window & typeof window): Recorder {
   /** What was recorded, once the recording under way has ended, whoever ended it. */
   let ended: Promise<Blob | null> = Promise.resolve(null)
   let stopAsked = false
+  let releaseSession: (() => void) | null = null
 
   const supportedType = (): string | undefined =>
     MIME_TYPES.find((type) => win.MediaRecorder?.isTypeSupported?.(type))
@@ -110,6 +112,8 @@ export function useRecorder(win: Window & typeof window): Recorder {
     analyser = null
     void context?.close()
     context = null
+    releaseSession?.()
+    releaseSession = null
   }
 
   /**
@@ -138,6 +142,9 @@ export function useRecorder(win: Window & typeof window): Recorder {
     error.value = ''
     stopAsked = false
     state.value = 'requesting'
+    // Taken before the microphone is asked for: the phone gives none to an app that is playing
+    // under a session without recording in it.
+    releaseSession = mobileBackground.holdForCapture()
     try {
       const granted = await win.navigator.mediaDevices.getUserMedia({ audio: true })
       if (request !== generation) {

@@ -15,6 +15,7 @@ export class MobileBackground {
   private mobile = false
   private settings: BackgroundSettings = { whileAgents: false, always: false }
   private turns = 0
+  private captures = 0
   private playing = false
   private admitted = false
   private generation = 0
@@ -57,6 +58,23 @@ export class MobileBackground {
     }
   }
 
+  /**
+   * The microphone is about to be used. The phone gives an app one audio session: the mixing one
+   * held here allows no recording, and asking for it ends a recording under way. While anything
+   * records, nothing is played and the session is left as it was found.
+   */
+  holdForCapture(): () => void {
+    this.captures++
+    this.update()
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.captures--
+      this.update()
+    }
+  }
+
   /** A real input gesture can admit playback that startup autoplay could not. */
   activate(): void {
     this.update()
@@ -66,7 +84,9 @@ export class MobileBackground {
     if (this.stopTimer !== null) window.clearTimeout(this.stopTimer)
     this.stopTimer = null
     const wanted =
-      this.mobile && (this.settings.always || (this.settings.whileAgents && this.turns > 0))
+      this.mobile &&
+      !this.captures &&
+      (this.settings.always || (this.settings.whileAgents && this.turns > 0))
     if (wanted) {
       if (!this.audio) return
       // Playback that was admitted and has since stopped was paused by the system, for a call

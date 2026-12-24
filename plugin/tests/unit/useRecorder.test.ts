@@ -7,6 +7,7 @@
  * out — and that a refused microphone leaves the thing usable rather than half started.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MobileBackground, mobileBackground } from '@/ai/mobileBackground'
 import { useRecorder } from '@/audio/useRecorder'
 import { deferred } from '../helpers/deferred'
 
@@ -410,4 +411,74 @@ describe('what is said when the microphone does not start', () => {
     expect(recorder.error.value).toContain('unsupported')
     expect(tracks[0].stop).toHaveBeenCalled()
   })
+})
+
+describe('the audio session of a phone', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve))
+
+  it('leaves the session to the microphone, and takes it back afterwards', async () => {
+    const session = { type: 'auto' }
+    const audio = {
+      start: async () => void (session.type = 'ambient'),
+      stop: () => void (session.type = 'auto'),
+      destroy: () => {},
+    }
+    const background = new MobileBackground(audio)
+    const hold = vi
+      .spyOn(mobileBackground, 'holdForCapture')
+      .mockImplementation(() => background.holdForCapture())
+    background.configure(true, { whileAgents: true, always: true })
+    try {
+      await settled()
+      expect(session.type).toBe('ambient')
+      const { win } = fakeWindow({
+        getUserMedia: () =>
+          session.type === 'ambient'
+            ? Promise.reject(new DOMException('Session is not compatible', 'InvalidStateError'))
+            : Promise.resolve({ getTracks: () => [track()] }),
+      })
+      const recorder = useRecorder(win)
+      await recorder.start()
+      expect(recorder.state.value).toBe('recording')
+
+      const endTurn = background.beginTurn()
+      background.activate()
+      await settled()
+      expect(session.type).toBe('auto')
+      expect(background.active).toBe(false)
+
+      await recorder.stop()
+      await settled()
+      expect(session.type).toBe('ambient')
+      endTurn()
+    } finally {
+      background.destroy()
+      hold.mockRestore()
+    }
+  })
+
+  it.each(['refused', 'closed while asking'])(
+    'takes it back when recording was %s',
+    async (how) => {
+      const hold = vi.spyOn(mobileBackground, 'holdForCapture')
+      const release = vi.fn()
+      hold.mockReturnValue(release)
+      try {
+        const answer = deferred<unknown>()
+        const { win } = fakeWindow({ getUserMedia: () => answer.promise })
+        const recorder = useRecorder(win)
+        const starting = recorder.start()
+        expect(release).not.toHaveBeenCalled()
+        if (how === 'refused') answer.reject(new Error('no'))
+        else {
+          recorder.dispose()
+          answer.resolve({ getTracks: () => [track()] })
+        }
+        await starting
+        expect(release).toHaveBeenCalledOnce()
+      } finally {
+        hold.mockRestore()
+      }
+    }
+  )
 })
