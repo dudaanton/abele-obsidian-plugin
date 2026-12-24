@@ -302,3 +302,81 @@ params.finished()
     expect(await app.vault.read(app.vault.getFileByPath('sample-note.md')!)).toBe('original')
   })
 })
+
+describe('a run still going when the script service ends', () => {
+  const LOOP = `// @name Sample\nawait fetch('https://sample.invalid')\nawait write('sample-note.md', 'late')`
+
+  async function start(options: Record<string, unknown> = {}) {
+    const app = useVault([
+      { path: 'sample-note.md', content: 'original' },
+      { path: 'Scripts/sample.js', content: LOOP },
+    ])
+    const gate = deferred<any>()
+    requestUrl.mockReturnValue(gate.promise)
+    const service = ScriptService.getInstance()
+    await service.discover()
+    const run = service
+      .execute('Scripts/sample.js', {}, { source: 'startup', ...options })
+      .catch((error: unknown) => error)
+    await vi.waitFor(() => expect(requestUrl).toHaveBeenCalled())
+    return { app, gate, run, service }
+  }
+  const read = (app: ReturnType<typeof useVault>) =>
+    app.vault.read(app.vault.getFileByPath('sample-note.md')!)
+
+  it('is stopped with it and writes nothing afterwards', async () => {
+    const { app, gate, run } = await start()
+
+    ScriptService.destroy()
+    gate.resolve({ status: 200, headers: {}, text: '' })
+
+    expect(String(await run)).toMatch(/stopped/)
+    await flushPromises()
+    expect(await read(app)).toBe('original')
+    expect(ScriptRuns.getInstance().runs.value[0].status).toBe('stopped')
+  })
+
+  it('is not begun once the service has ended', async () => {
+    const { gate, service } = await start()
+    gate.resolve({ status: 200, headers: {}, text: '' })
+    await flushPromises()
+    requestUrl.mockClear()
+    const admitted = deferred<void>()
+    const admit = service.admit.bind(service)
+    vi.spyOn(service, 'admit').mockImplementation(async (...args) => {
+      const script = await admit(...args)
+      await admitted.promise
+      return script
+    })
+    const late = service.execute('Scripts/sample.js', {}).catch((error: unknown) => error)
+    await flushPromises()
+
+    ScriptService.destroy()
+    admitted.resolve()
+
+    expect(String(await late)).toMatch(/stopped/)
+    expect(requestUrl).not.toHaveBeenCalled()
+  })
+
+  it('leaves a background run to the task that owns it', async () => {
+    const stop = vi.fn()
+    const service = ScriptService.getInstance()
+    useVault([{ path: 'Scripts/sample.js', content: LOOP }])
+    await service.discover()
+    const { run } = await start({
+      background: {
+        id: 'sample-task',
+        revision: service.get('Scripts/sample.js')!.hash,
+        log: () => {},
+        stop,
+      },
+    })
+
+    ScriptService.destroy()
+    await flushPromises()
+
+    expect(stop).not.toHaveBeenCalled()
+    expect(ScriptRuns.getInstance().runs.value[0].status).toBe('running')
+    void run
+  })
+})

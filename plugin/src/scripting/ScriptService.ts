@@ -224,6 +224,7 @@ export class ScriptService {
 
   private cleanup() {
     this.disposed = true
+    this.execution.dispose()
     this.waitingNotice.hide()
     this.discoverAgain = false
     this.markReady()

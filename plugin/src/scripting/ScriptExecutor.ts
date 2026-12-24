@@ -56,8 +56,24 @@ export class ScriptExecutor {
     { run: Promise<string>; channel: FormChannel; current: PendingForm | null }
   >()
   private statusBarEl: HTMLElement | null = null
+  /** What is still running here, to be stopped when the service goes; see `dispose`. */
+  private readonly active = new Set<AbortController>()
+  private disposed = false
 
   constructor(private readonly admission: ScriptAdmission) {}
+
+  /**
+   * Stops every run that is still going, and starts no more.
+   *
+   * A script in a loop would otherwise outlive the plugin that started it: the next instance
+   * starts its own copy and has no way to reach this one. Background runs are left out, since
+   * they are stopped and resumed by the tasks they belong to, and stopping one here would
+   * read as the person stopping it for good.
+   */
+  dispose(): void {
+    this.disposed = true
+    for (const controller of [...this.active]) controller.abort()
+  }
 
   private admit(path: string, source: RunSource | 'lint', signal?: AbortSignal) {
     return this.admission.admit(path, source, signal)
@@ -335,7 +351,10 @@ export class ScriptExecutor {
   ): Promise<{ value: unknown; output: string; resultText: string }> {
     const path = script.path
     opts.signal?.throwIfAborted()
+    // Admission may have waited past the end of the service.
+    if (this.disposed) throw new Error('Script stopped')
     const combinedController = new AbortController()
+    if (!opts.background) this.active.add(combinedController)
     // Keep the parent's cancellation attached to returned closures (interceptor policies and
     // view handlers) too, without retaining manual listeners after a completed run.
     const signal = opts.signal
@@ -461,6 +480,7 @@ export class ScriptExecutor {
       }
       throw err
     } finally {
+      this.active.delete(combinedController)
       this.renderStatusBar()
     }
   }
