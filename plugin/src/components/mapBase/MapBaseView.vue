@@ -182,7 +182,7 @@ const props = withDefaults(
   defineProps<{
     places: MapPlace[]
     batchOne?: boolean
-    loadPlace?: (place: MapPlace) => Promise<CardContent>
+    loadPlace?: (place: MapPlace, onText?: (content: CardContent) => void) => Promise<CardContent>
     contentToken?: number
     history?: Camera
     renderHover?: (place: MapPlace) => HTMLElement | null

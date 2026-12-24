@@ -138,3 +138,52 @@ it('draws the text again when something it embeds has changed', async () => {
   await flushPromises()
   expect(w.get('article').element).not.toBe(text)
 })
+
+/** A `loadPlace` that hands the note over at once and answers when the test says so. */
+function slowEmbeds(text = 'Same words') {
+  const finishes: ((rest: object) => void)[] = []
+  const loadPlace = vi.fn((_: unknown, onText?: (content: any) => void) => {
+    const content = { state: 'ready' as const, text, photos: [] }
+    onText?.(content)
+    return new Promise<any>((resolve) => finishes.push((rest) => resolve({ ...content, ...rest })))
+  })
+  return { loadPlace, finishes }
+}
+
+it('shows the note before the state of its embeds is known, and draws it once', async () => {
+  const { loadPlace, finishes } = slowEmbeds()
+  const w = card({ loadPlace })
+  await flushPromises()
+  expect(w.text()).not.toContain('Loading')
+  const text = w.get('article').element
+  finishes[0]({ embeds: 'a.png:1' })
+  await flushPromises()
+  expect(w.get('article').element).toBe(text)
+
+  await w.setProps({ contentToken: 1 })
+  finishes[1]({ embeds: 'a.png:2' })
+  await flushPromises()
+  expect(w.get('article').element).not.toBe(text)
+})
+
+it('draws the text again when an embed changed before their state was known', async () => {
+  const { loadPlace, finishes } = slowEmbeds()
+  const w = card({ loadPlace })
+  await flushPromises()
+  let text = w.get('article').element
+  finishes[0]({ embeds: 'a.png:2', stale: true })
+  await flushPromises()
+  expect(w.get('article').element).not.toBe(text)
+
+  // The change may also start another reading, which leaves the first one unheard.
+  await w.setProps({ place: { ...place, id: 'next', path: 'Next.md' } })
+  await flushPromises()
+  text = w.get('article').element
+  await w.setProps({ contentToken: 1 })
+  finishes[1]({ embeds: 'a.png:2' })
+  await flushPromises()
+  expect(w.get('article').element).toBe(text)
+  finishes[2]({ embeds: 'a.png:3' })
+  await flushPromises()
+  expect(w.get('article').element).not.toBe(text)
+})

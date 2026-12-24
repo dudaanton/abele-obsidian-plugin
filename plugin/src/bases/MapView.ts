@@ -14,6 +14,7 @@ import {
 } from 'obsidian'
 import { defineComponent, h, shallowReactive, watch } from 'vue'
 import MapBaseView from '@/components/mapBase/MapBaseView.vue'
+import type { CardContent } from '@/components/mapBase/MapPlaceCard.vue'
 import MapFormulaCreate from '@/components/mapBase/MapFormulaCreate.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { confirmDialog } from '@/components/obsidian/dialogs'
@@ -32,7 +33,7 @@ import type { MapProblem } from '@/components/mapBase/problems'
 import { t } from '@/i18n'
 import { cardContent } from '@/maps/cardContent'
 import { vaultUrl } from '@/helpers/vaultUrl'
-import { FileDependencies, followEmbeds } from '@/helpers/fileDependencies'
+import { FileDependencies, followEmbeds, type EmbedCache } from '@/helpers/fileDependencies'
 
 export const MAP_VIEW_ID = 'abele-map'
 export function mapViewOptions(): BasesAllOptions[] {
@@ -91,6 +92,9 @@ export class MapView extends BasesView {
   private disposed = false
   /** What each card read so far was made from, by its note: other files leave the cards be. */
   private readonly cards = new Map<string, FileDependencies>()
+  private readonly embedCache: EmbedCache = new Map()
+  /** The changes seen by each card whose embeds are still being read. */
+  private readonly readings = new Set<[path: string, oldPath?: string][]>()
   private selectedBackground: string | null = null
   private renderProblem: MapProblem | null = null
   private dataProblem: MapProblem | null = null
@@ -124,6 +128,7 @@ export class MapView extends BasesView {
   onload(): void {
     // Body and image changes also refresh an open card when its Bases values stay the same.
     const changed = (file: TAbstractFile, oldPath?: string): void => {
+      for (const changes of this.readings) changes.push([file.path, oldPath])
       for (const drawnFrom of this.cards.values())
         if (drawnFrom.concerns(file.path, oldPath)) {
           this.state.contentToken++
@@ -204,7 +209,8 @@ export class MapView extends BasesView {
           h(MapBaseView, {
             ...this.state,
             history: this.state.restoredCamera,
-            loadPlace: (place: MapPlace) => this.loadPlace(place),
+            loadPlace: (place: MapPlace, onText?: (content: CardContent) => void) =>
+              this.loadPlace(place, onText),
             'onUpdate:list': (on: boolean) => {
               this.state.list = on
             },
@@ -271,7 +277,11 @@ export class MapView extends BasesView {
     const box = this.el.getBoundingClientRect()
     menu.showAtPosition({ x: box.left + 16, y: box.top + 16 })
   }
-  private async loadPlace(place: MapPlace) {
+  /** `onText` is given the card before its embeds are read: they are only watched for changes. */
+  private async loadPlace(
+    place: MapPlace,
+    onText?: (content: CardContent) => void
+  ): Promise<CardContent> {
     const file = this.app.vault.getFileByPath(place.path)
     if (!file) return { state: 'deleted' as const }
     const drawnFrom = new FileDependencies()
@@ -291,8 +301,23 @@ export class MapView extends BasesView {
       // From here on, not after the embeds are read: what they turn out to hold counts at once.
       this.cards.set(place.path, drawnFrom)
       // The text draws its own embeds once: it is drawn again when one of them has changed.
-      const embeds = await followEmbeds(this.app, content.text, file.path, drawnFrom)
-      return { state: 'ready' as const, ...content, embeds }
+      const changes: [path: string, oldPath?: string][] = []
+      this.readings.add(changes)
+      try {
+        onText?.({ state: 'ready', ...content })
+        const embeds = await followEmbeds(
+          this.app,
+          content.text,
+          file.path,
+          drawnFrom,
+          this.embedCache
+        )
+        // Changed after the text was drawn, but before it was known to belong to it.
+        const stale = changes.some(([path, oldPath]) => drawnFrom.concerns(path, oldPath))
+        return { state: 'ready', ...content, embeds, stale }
+      } finally {
+        this.readings.delete(changes)
+      }
     } catch {
       return {
         state: this.app.vault.getFileByPath(place.path) ? ('error' as const) : ('deleted' as const),

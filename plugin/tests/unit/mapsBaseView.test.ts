@@ -376,6 +376,7 @@ it('follows the notes its text embeds, round a loop and past one that cannot be 
 
   // A picture met for the first time while the card is read again already counts.
   texts[deeper.path] = '![[fresh.png]] ![[Slow]]'
+  deeper.stat.mtime = 2
   files.push(note('Sample/Slow.md'))
   let finish!: (text: string) => void
   read.mockImplementation((path) =>
@@ -390,5 +391,100 @@ it('follows the notes its text embeds, round a loop and past one that cannot be 
   expect(await raised('create', 'Sample/fresh.png')).toBe(true)
   finish('')
   await again
+  view.onunload()
+})
+
+it('shows a card before its embeds are read, and reads each of them again only once changed', async () => {
+  const note = (path: string) => ({
+    path,
+    basename: path.split('/').at(-1)!.replace('.md', ''),
+    extension: 'md',
+    stat: { mtime: 1, size: 10 },
+  })
+  const [file, left, right, leaf] = ['Place', 'Left', 'Right', 'Leaf'].map((name) =>
+    note(`Sample/${name}.md`)
+  )
+  const files = [file, left, right, leaf]
+  const texts: Record<string, string> = {
+    [file.path]: 'Body ![[Left]] ![[Right]]',
+    [left.path]: '![[Leaf]]',
+    [right.path]: 'Words',
+    [leaf.path]: 'Words',
+  }
+  const waiting = new Map<string, { resolve: (text: string) => void; reject: () => void }>()
+  let slow = true
+  const read = vi.fn((path: string) =>
+    slow && path !== file.path
+      ? new Promise<string>((resolve, reject) => waiting.set(path, { resolve, reject }))
+      : Promise.resolve(texts[path])
+  )
+  const handlers = new Map<string, (file: { path: string }) => void>()
+  const controller = {
+    config: {
+      get: () => undefined,
+      getAsPropertyId: () => 'note.coordinates',
+      getOrder: () => [],
+      getDisplayName: (id: string) => id,
+    },
+    data: { data: [{ file, getValue: () => ({ toString: () => '12, 20' }) }] },
+    app: {
+      vault: {
+        on: (name: string, handler: (file: { path: string }) => void) =>
+          handlers.set(name, handler),
+        getFileByPath: (path: string) => files.find((f) => f.path === path) ?? null,
+        adapter: { read },
+        getMarkdownFiles: () => [file],
+      },
+      workspace: { on: () => ({}) },
+      metadataCache: {
+        getFirstLinkpathDest: (link: string) =>
+          files.find((f) => f.path === `Sample/${link}.md`) ?? null,
+      },
+    },
+  }
+  const view = new MapView(controller as unknown as QueryController, document.body.createDiv())
+  view.onload()
+  view.onDataUpdated()
+  await nextTick()
+  const onText = vi.fn()
+  const load = () => captured.props!.loadPlace(captured.props!.places[0], onText)
+  const nested = () => read.mock.calls.map(([path]) => path).filter((path) => path !== file.path)
+
+  const first = load()
+  await vi.waitFor(() => expect(waiting.size).toBeGreaterThan(0))
+  // The note itself is there, and the notes of one level are read side by side.
+  expect(onText).toHaveBeenCalledWith(
+    expect.objectContaining({ state: 'ready', text: texts[file.path] })
+  )
+  expect(nested()).toEqual([left.path, right.path])
+  // Another reading meanwhile joins the reads under way.
+  const second = load()
+  await vi.waitFor(() => expect(onText).toHaveBeenCalledTimes(2))
+  expect(nested()).toHaveLength(2)
+  // The leaf is not known to belong to the card yet, but was drawn with it.
+  handlers.get('modify')!(leaf)
+  slow = false
+  waiting.get(left.path)!.resolve(texts[left.path])
+  waiting.get(right.path)!.reject()
+  const answer = await first
+  expect(answer).toMatchObject({ state: 'ready', stale: true })
+  expect((await second).embeds).toBe(answer.embeds)
+  expect(nested()).toEqual([left.path, right.path, leaf.path])
+
+  // A failed read is tried again; what was read is not.
+  read.mockClear()
+  expect(await load()).toMatchObject({ embeds: answer.embeds, stale: false })
+  expect(nested()).toEqual([right.path])
+  read.mockClear()
+  await load()
+  expect(nested()).toEqual([])
+
+  leaf.stat.mtime = 2
+  expect((await load()).embeds).not.toBe(answer.embeds)
+  expect(nested()).toEqual([leaf.path])
+  read.mockClear()
+  left.stat.size = 11
+  await load()
+  expect(nested()).toEqual([left.path])
   view.onunload()
 })

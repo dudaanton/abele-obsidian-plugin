@@ -72,7 +72,7 @@
 
       <Markdown
         v-if="loaded.text"
-        :key="content?.embeds"
+        :key="drawing"
         class="abele-map-card__text"
         :text="loaded.text"
         :file-path="place.path"
@@ -127,6 +127,8 @@ export type CardContent = {
   photos?: MapPlacePhoto[]
   /** The state of what the text embeds; the text is drawn again when it changes. */
   embeds?: string
+  /** Something it embeds changed after the text was given and before `embeds` was known. */
+  stale?: boolean
 }
 
 const props = withDefaults(
@@ -137,7 +139,8 @@ const props = withDefaults(
     /** In the pane beside the map, with the way back to the list. */
     pane?: boolean
     state?: 'ready' | 'deleted' | 'error'
-    loadPlace?: (place: MapPlace) => Promise<CardContent>
+    /** May give the content to `onText` first, while the state of the embeds is still read. */
+    loadPlace?: (place: MapPlace, onText?: (content: CardContent) => void) => Promise<CardContent>
     contentToken?: number
   }>(),
   {
@@ -163,12 +166,19 @@ const content = shallowRef<CardContent | null>(null)
 const pending = shallowRef(false)
 let generation = 0
 let drawnPath: string | null = null
+/** Raised to draw the text again from the start, with what it embeds. */
+const drawing = shallowRef(0)
+/** The state of the embeds the drawn text shows; null until it is known. */
+let drawnEmbeds: string | null = null
+/** The drawn text may show an embed as it was before a change nobody compared. */
+let doubtful = false
 watch(
   () => [props.place, props.contentToken, props.loadPlace],
   async () => {
     const mine = ++generation
+    const path = props.place.path
     // The same place read again keeps what it shows until the new reading is there.
-    const again = drawnPath === props.place.path
+    const again = drawnPath === path
     if (!again) failed.value = new Set()
     if (!props.loadPlace) {
       drawnPath = null
@@ -177,19 +187,32 @@ watch(
       return
     }
     if (!again) pending.value = true
+    // The reading this one replaces never told the state of the embeds it drew.
+    else if (drawnEmbeds === null) doubtful = true
+    let given = false
+    const show = (result: CardContent): void => {
+      if (mine !== generation) return
+      given = true
+      if (drawnPath !== path || result.state !== 'ready') {
+        drawnEmbeds = null
+        doubtful = false
+      }
+      failed.value = new Set()
+      content.value = result
+      pending.value = false
+      drawnPath = path
+    }
     try {
-      const result = await props.loadPlace(props.place)
-      if (mine === generation) {
-        failed.value = new Set()
-        content.value = result
-      }
+      const result = await props.loadPlace(props.place, show)
+      if (mine !== generation) return
+      if (!given || result.state !== 'ready') show(result)
+      if (result.state !== 'ready') return
+      const embeds = result.embeds ?? ''
+      if (drawnEmbeds === null ? doubtful || result.stale : drawnEmbeds !== embeds) drawing.value++
+      drawnEmbeds = embeds
+      doubtful = false
     } catch {
-      if (mine === generation) content.value = { state: 'error' }
-    } finally {
-      if (mine === generation) {
-        pending.value = false
-        drawnPath = props.place.path
-      }
+      show({ state: 'error' })
     }
   },
   { immediate: true }

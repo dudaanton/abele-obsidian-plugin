@@ -1,4 +1,4 @@
-import type { App } from 'obsidian'
+import type { App, TFile } from 'obsidian'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 
 /**
@@ -58,37 +58,62 @@ export function embeddedLinks(text: string): string[] {
   return links.map((link) => link.split('#')[0].trim()).filter(Boolean)
 }
 
+/** What notes embed, by path, with the version of the note it was read from. */
+export type EmbedCache = Map<string, { mtime: number; size: number; links: Promise<string[]> }>
+
+/** What a note embeds, read again only when the note has changed; a failed read is not kept. */
+function linksOf(app: App, note: TFile, cache: EmbedCache): Promise<string[]> {
+  const { mtime, size } = note.stat
+  const known = cache.get(note.path)
+  if (known && known.mtime === mtime && known.size === size) return known.links
+  // Kept while it is being read too, so that readings that overlap share it.
+  const entry = {
+    mtime,
+    size,
+    links: vaultDisk(app.vault)
+      .read(note.path)
+      .then(embeddedLinks)
+      .catch((): string[] => {
+        // A note that cannot be read embeds nothing; its own change still counts.
+        if (cache.get(note.path) === entry) cache.delete(note.path)
+        return []
+      }),
+  }
+  cache.set(note.path, entry)
+  return entry.links
+}
+
 /**
  * Adds everything a note's text embeds to `files`, through the notes it embeds and theirs, each
- * read once. Answers with the state of it all, which differs when any of it has changed.
+ * read once, those of one level side by side. Answers with the state of it all, which differs
+ * when any of it has changed.
  */
 export async function followEmbeds(
   app: App,
   text: string,
   sourcePath: string,
-  files: FileDependencies
+  files: FileDependencies,
+  cache: EmbedCache
 ): Promise<string> {
   const state: string[] = []
   const visited = new Set<string>()
-  const follow = async (body: string, source: string): Promise<void> => {
-    const notes = embeddedLinks(body).flatMap((link) => {
-      files.addLink(link)
-      const file = app.metadataCache.getFirstLinkpathDest(link, source)
-      state.push(`${file?.path ?? ''}:${file?.stat?.mtime ?? 0}`)
-      if (!file) return []
-      files.addPath(file.path)
-      return file.extension === 'md' ? [file] : []
-    })
-    for (const note of notes) {
-      if (visited.has(note.path)) continue
-      visited.add(note.path)
-      // A note that cannot be read embeds nothing; its own change still counts.
-      const inner = await vaultDisk(app.vault)
-        .read(note.path)
-        .catch(() => '')
-      await follow(inner, note.path)
-    }
+  let level = [{ links: embeddedLinks(text), source: sourcePath }]
+  while (level.length) {
+    const notes: TFile[] = []
+    for (const { links, source } of level)
+      for (const link of links) {
+        files.addLink(link)
+        const file = app.metadataCache.getFirstLinkpathDest(link, source)
+        state.push(`${file?.path ?? ''}:${file?.stat?.mtime ?? 0}`)
+        if (!file) continue
+        files.addPath(file.path)
+        if (file.extension !== 'md' || visited.has(file.path)) continue
+        visited.add(file.path)
+        notes.push(file)
+      }
+    level = await Promise.all(
+      notes.map(async (note) => ({ links: await linksOf(app, note, cache), source: note.path }))
+    )
   }
-  await follow(text, sourcePath)
   return state.join('|')
 }
