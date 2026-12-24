@@ -15,12 +15,23 @@ export const changes = {
     await server.edit('Notes/moved.md', 'moved and changed elsewhere')
   },
 } satisfies Record<string, (server: SampleServer) => void | Promise<void>>
+/** What somebody does elsewhere while the app is not running. */
+const later = {
+  'another file taking its old place': (server: SampleServer) =>
+    server.rename('Notes/b.md', 'Notes/a.md'),
+} satisfies Record<string, (server: SampleServer) => void>
 
 /** Kill the app after every single step of receiving one change from the server. Nobody touches a
  * file on this device, so each time it must end with exactly what the server has, by itself. `from` and `every` share the steps out. */
 export async function killedWhileReceiving(
   change: keyof typeof changes,
-  { desktop = false, folders = ['/'], from = 1, every = 1 } = {}
+  {
+    desktop = false,
+    folders = ['/'],
+    from = 1,
+    every = 1,
+    then = undefined as keyof typeof later | undefined,
+  } = {}
 ): Promise<string[]> {
   const problems: string[] = []
   for (let steps = from, finished = false; !finished; steps += every) {
@@ -35,7 +46,7 @@ export async function killedWhileReceiving(
         ids.push(one.id)
       }
       await changes[change](server!)
-      const wanted = server!.contents()
+      let wanted = server!.contents()
       const told = server!.commits.length
       s.killAfter(steps)
       for (const id of ids) await s.ui.sync(id).catch(() => {})
@@ -56,7 +67,11 @@ export async function killedWhileReceiving(
         if (path in wanted && (await s.app.vault.adapter.read(path)) === wanted[path])
           present.add(path)
       const fetched = downloads.length
-      await s.restart()
+      await s.restart(() => {
+        if (!then) return
+        later[then](server!)
+        wanted = server!.contents()
+      })
       for (const id of ids)
         await vi.waitUntil(() => {
           const stopped = s.ui.activity.value[id]?.error

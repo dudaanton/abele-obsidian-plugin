@@ -1842,6 +1842,26 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          `            if ((await placer.pending.matching(change, entry)) === null)
+                throw new ExternalStateError('recovery-required');`,
+          `            // Another file has taken this one's place in the ledger since: at the old path of a
+            // move, or at the path of a new file. The intent can never apply again, and it would
+            // hold these paths for good. Withdraw it when the change is certain to be received
+            // again; the placement then judges the bytes that are here afresh.
+            const taken = entry === null ? intent.base ?? await state.get(intent.target) : null;
+            if (taken !== null && (intent.seq > await state.getCursor() ||
+                await state.getMeta?.('pull-held:' + encodeURIComponent(fileId)) != null)) {
+                await placer.pending.retire(await placer.pending.read(fileId));
+                for (const name of [...protectedPaths, 'pull-write:' + fileId])
+                    await opts.retries?.succeeded(name, 'recovery');
+                console.debug('[abele-sync] pull recovery', 'another file took this place; receiving it again');
+                continue;
+            }
+            if ((await placer.pending.matching(change, entry)) === null)
+                throw new ExternalStateError('recovery-required');`
+        )
+        code = replaceOnce(
+          code,
           'await placer.adopt(change, entry);',
           `// Until its source has moved, a buffered move records neither a stage nor a receipt. With
         // the source still as the ledger knows it, withdraw the intent: the change is received
