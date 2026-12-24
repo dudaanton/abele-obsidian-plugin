@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { noticeWithActions, type ActionNotice } from '@/components/obsidian/notice'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ScriptTrust, sha256 } from '@/scripting/ScriptTrust'
@@ -58,30 +59,27 @@ export async function allowTemplateExecution(
   if (!notices) pending.set(trust, (notices = new Map()))
   const key = `${path}\0${hash}`
   if (notices.get(key)?.notice.containerEl.isConnected) return false
-  const shown = noticeWithActions(
-    `Template "${name}": commands and plugin methods were not run. The note can still be made. Review and confirm this version on this device to enable them next time.`,
-    [
-      {
-        text: 'Review',
-        tooltip: 'Review and confirm this version of the template',
-        accent: true,
-        // Review exactly the held-back snapshot, never approve whatever arrived during the dialog.
-        run: () =>
-          void reviewScript(GlobalStore.getInstance().app, {
-            template: { path, name, source },
-            previous: trust.lastConfirmed(path),
+  const shown = noticeWithActions(t('screens.templates.held', { name }), [
+    {
+      text: t('screens.templates.review'),
+      tooltip: t('screens.templates.reviewTip'),
+      accent: true,
+      // Review exactly the held-back snapshot, never approve whatever arrived during the dialog.
+      run: () =>
+        void reviewScript(GlobalStore.getInstance().app, {
+          template: { path, name, source },
+          previous: trust.lastConfirmed(path),
+        })
+          .then((yes) => {
+            if (yes) {
+              trust.confirm({ path, hash, text: source })
+              notices.delete(key)
+              shown.hide()
+            }
           })
-            .then((yes) => {
-              if (yes) {
-                trust.confirm({ path, hash, text: source })
-                notices.delete(key)
-                shown.hide()
-              }
-            })
-            .catch((error) => console.error('Could not review template', error)),
-      },
-    ]
-  )
+          .catch((error) => console.error('Could not review template', error)),
+    },
+  ])
   notices.set(key, shown)
   closeWithReview()
   return false

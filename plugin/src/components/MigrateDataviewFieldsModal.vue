@@ -1,14 +1,11 @@
 <template>
-  <ObsidianModal title="Dataview fields to properties" @close="emit('close')">
+  <ObsidianModal :title="t('screens.fields.title')" @close="emit('close')">
     <div class="abele-migrate-dvf-modal">
       <template v-if="!running && !result">
         <p class="abele-migrate-dvf-modal__intro">
-          Fields written in a note's text, <code>key:: value</code>, become properties of that note.
+          {{ intro[0] }}<code>key:: value</code>{{ intro[1] }}
         </p>
-        <Setting
-          name="Try first"
-          desc="Shows which notes would change and writes nothing. A note where a key repeats or is already a property is left as it is."
-        >
+        <Setting :name="t('screens.common.tryFirst')" :desc="t('screens.fields.tryDesc')">
           <Checkbox :is-enabled="dryRun" @toggle="dryRun = !dryRun" />
         </Setting>
       </template>
@@ -22,18 +19,18 @@
       >
         <ShortList
           v-if="result?.migratedPaths.length"
-          :heading="dryRunUsed ? 'Would change' : 'Changed'"
+          :heading="dryRunUsed ? t('screens.fields.would') : t('screens.fields.changed')"
           icon="file"
           :items="result.migratedPaths.map(asRow)"
         />
         <ShortList
           v-if="result?.skippedPaths.length"
-          heading="Left as they are"
+          :heading="t('screens.fields.left')"
           icon="file"
           :items="result.skippedPaths.map(asRow)"
         />
         <p v-if="found" class="abele-migrate-dvf-modal__note">
-          Every note and key is also listed in dataview-migration-report.md.
+          {{ t('screens.fields.report') }}
         </p>
       </RunReport>
     </div>
@@ -41,27 +38,23 @@
       <template v-if="result && !running">
         <ObsidianButton
           v-if="dryRunUsed && result.migratedPaths.length"
-          text="Move the fields"
-          tooltip="Now move every inline field into its note's properties"
+          :text="t('screens.fields.move')"
+          :tooltip="t('screens.fields.moveNowTip')"
           accent
           @click="moveForReal"
         />
         <ObsidianButton
           v-else
-          text="Done"
-          tooltip="Close this window"
+          :text="t('screens.common.done')"
+          :tooltip="t('screens.common.closeWindow')"
           accent
           @click="emit('close')"
         />
       </template>
       <ObsidianButton
         v-else
-        :text="dryRun ? 'Try' : 'Move the fields'"
-        :tooltip="
-          dryRun
-            ? 'See which notes would change, writing nothing'
-            : 'Move every inline field into its note\'s properties'
-        "
+        :text="dryRun ? t('screens.common.try') : t('screens.fields.move')"
+        :tooltip="dryRun ? t('screens.fields.tryTip') : t('screens.fields.moveTip')"
         accent
         :loading="running"
         :disabled="running"
@@ -72,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import ObsidianModal from './obsidian/Modal.vue'
 import ObsidianButton from './obsidian/Button.vue'
@@ -86,6 +80,9 @@ import {
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 
+/** The sentence either side of the sample field, which stands in code letters. */
+const intro = t('screens.fields.intro', { code: '\n' }).split('\n')
+
 const dryRun = ref(true)
 const running = ref(false)
 const result = ref<MigrateDataviewFieldsResult | null>(null)
@@ -96,12 +93,10 @@ const found = computed(
 )
 
 const status = computed(() => {
-  if (running.value) return 'Reading the notes…'
+  if (running.value) return t('screens.fields.reading')
   if (!result.value) return ''
-  if (!found.value) return 'No note has an inline Dataview field.'
-  return dryRunUsed.value
-    ? 'Nothing written yet. Move the fields once the list looks right.'
-    : 'Moved the fields into properties'
+  if (!found.value) return t('screens.fields.none')
+  return dryRunUsed.value ? t('screens.fields.tried') : t('screens.fields.moved')
 })
 
 const asRow = (path: string) => ({

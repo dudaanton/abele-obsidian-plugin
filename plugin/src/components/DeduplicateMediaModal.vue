@@ -1,14 +1,14 @@
 <template>
-  <ObsidianModal title="Duplicate media" @close="emit('close')">
+  <ObsidianModal :title="t('screens.dedup.title')" @close="emit('close')">
     <FoundList
       class="abele-dedup"
       icon="copy"
       :state="scanning ? 'working' : scanned && groups.length === 0 ? 'none' : 'list'"
-      working-title="Comparing media files"
-      :working-text="`${scannedFiles} of ${totalFiles} read`"
+      :working-title="t('screens.dedup.working')"
+      :working-text="t('screens.dedup.read', { done: scannedFiles, total: totalFiles })"
       :progress="{ done: scannedFiles, total: totalFiles }"
-      none-title="No duplicates"
-      none-text="No two media files in the vault hold the same bytes."
+      :none-title="t('screens.dedup.noneTitle')"
+      :none-text="t('screens.dedup.noneText')"
       :summary="summary"
       selectable
       :chosen="chosenPending.length"
@@ -22,7 +22,7 @@
         :more="!!open[gIdx]"
         @update:more="open[gIdx] = $event"
         role="listitem"
-        more-label="copies"
+        :more-label="t('screens.dedup.copiesLabel')"
         class="abele-dedup__group"
         :class="{ 'abele-dedup__group_done': group.status === 'done' }"
       >
@@ -32,7 +32,7 @@
             class="abele-dedup__check"
             :checked="group.status === 'pending' && chosen.has(group.hash)"
             :disabled="group.status !== 'pending'"
-            :aria-label="`Merge the copies of ${group.files[0].path}`"
+            :aria-label="t('screens.dedup.chooseGroup', { path: group.files[0].path })"
             @change="toggle(group)"
           />
           <FileThumb :kind="group.files[0].mediaType" :src="group.files[0].resourceUrl" />
@@ -41,14 +41,16 @@
           nameOf(group.files[0].path)
         }}</span>
         <template #meta>
-          <span>{{ group.files.length }} copies</span>
-          <span>saves {{ formatSize(group.size * (group.files.length - 1)) }}</span>
+          <span>{{ t('screens.dedup.copies', { count: group.files.length }) }}</span>
+          <span>{{
+            t('screens.dedup.saves', { size: formatSize(group.size * (group.files.length - 1)) })
+          }}</span>
         </template>
         <template v-if="group.status !== 'pending'" #codes>
           <ResultMark
             :class="group.status === 'done' ? 'abele-dedup__done' : 'abele-dedup__error'"
             :state="group.status === 'done' ? 'done' : 'error'"
-            :text="group.status === 'done' ? 'Merged into the one kept' : group.error"
+            :text="group.status === 'done' ? t('screens.dedup.merged') : group.error"
           />
         </template>
         <template #detail>
@@ -56,7 +58,12 @@
             {{ group.error }}
           </div>
           <!-- Every copy, the one that stays first: choosing another keeps that one instead. -->
-          <div v-show="open[gIdx]" class="abele-dedup__copies" role="radiogroup" :aria-label="'Which copy stays'">
+          <div
+            v-show="open[gIdx]"
+            class="abele-dedup__copies"
+            role="radiogroup"
+            :aria-label="t('screens.dedup.which')"
+          >
             <div
               v-for="(file, fIdx) in group.files"
               :key="file.path"
@@ -70,7 +77,11 @@
             >
               <span class="abele-dedup__copy-path">{{ file.path }}</span>
               <span class="abele-dedup__copy-meta">
-                {{ fIdx === 0 ? 'stays' : `${file.refCount} ${file.refCount === 1 ? 'link' : 'links'}` }}
+                {{
+                  fIdx === 0
+                    ? t('screens.dedup.stays')
+                    : t('screens.dedup.links', { count: file.refCount })
+                }}
               </span>
             </div>
           </div>
@@ -79,15 +90,19 @@
     </FoundList>
     <template #footer>
       <Button
-        text="Scan again"
-        tooltip="Compare the media files again"
+        :text="t('screens.unusedMedia.again')"
+        :tooltip="t('screens.dedup.again')"
         :disabled="scanning || merging"
         @click="scan"
       />
       <Button
         v-if="pendingGroups.length"
-        :text="merging ? 'Merging…' : `Merge ${chosenPending.length} ${chosenPending.length === 1 ? 'group' : 'groups'}`"
-        tooltip="Keep one copy of each chosen file and point every link at it"
+        :text="
+          merging
+            ? t('screens.dedup.merging')
+            : t('screens.dedup.merge', { count: chosenPending.length })
+        "
+        :tooltip="t('screens.dedup.mergeTip')"
         accent
         :loading="merging"
         :disabled="merging || chosenPending.length === 0"
@@ -98,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, computed, reactive } from 'vue'
 import { hashMediaBytes } from '@/media/contentHash'
 import { TFile } from 'obsidian'
@@ -163,8 +179,7 @@ const chooseAll = (on: boolean) => {
   if (on) for (const g of pendingGroups.value) chosen.add(g.hash)
 }
 const summary = computed(() => {
-  const n = groups.value.length
-  return `${n} ${n === 1 ? 'file' : 'files'} with copies · ${totalDuplicateSize.value} to save`
+  return t('screens.dedup.summary', { count: groups.value.length, size: totalDuplicateSize.value })
 })
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 

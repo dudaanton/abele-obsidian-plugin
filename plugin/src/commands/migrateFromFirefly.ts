@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { fireflyToken } from '@/secrets/legacy'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -138,7 +139,7 @@ async function fetchAllPages<T>(
     }
 
     if (response.status >= 400) {
-      throw new Error(`API error: ${response.status} for ${url}`)
+      throw new Error(t('screens.firefly.apiError', { status: response.status, url }))
     }
 
     const json = response.json
@@ -235,10 +236,7 @@ export async function migrateFromFirefly(
   }
 
   if (!config.baseUrl || !config.token) {
-    new Notice(
-      'Firefly III base URL and API token are required. Set them in plugin settings.',
-      5000
-    )
+    new Notice(t('screens.firefly.needToken'), 5000)
     return result
   }
 
@@ -246,7 +244,7 @@ export async function migrateFromFirefly(
     onProgress?.({ stage, percent, result })
   }
 
-  report('Starting...', 0)
+  report(t('screens.common.starting'), 0)
 
   try {
     // 1. Fetch accounts
@@ -254,9 +252,10 @@ export async function migrateFromFirefly(
       config.baseUrl,
       'accounts?type=all',
       config.token,
-      (page, total, fetched) => report(`Fetching accounts... page ${page}/${total} (${fetched})`, 5)
+      (page, total, fetched) =>
+        report(t('screens.firefly.fetchAccounts', { page, total, fetched }), 5)
     )
-    report(`Creating ${accounts.length} accounts...`, 10)
+    report(t('screens.firefly.createAccounts', { count: accounts.length }), 10)
 
     const accountNameMap = new Map<string, string>()
 
@@ -317,9 +316,9 @@ export async function migrateFromFirefly(
       'categories',
       config.token,
       (page, total, fetched) =>
-        report(`Fetching categories... page ${page}/${total} (${fetched})`, 25)
+        report(t('screens.firefly.fetchCategories', { page, total, fetched }), 25)
     )
-    report(`Creating ${categories.length} categories...`, 30)
+    report(t('screens.firefly.createCategories', { count: categories.length }), 30)
 
     const categoryNameMap = new Map<string, string>()
     for (const category of categories) {
@@ -350,7 +349,7 @@ export async function migrateFromFirefly(
       config.token,
       (page, total, fetched) =>
         report(
-          `Fetching transactions... page ${page}/${total} (${fetched})`,
+          t('screens.firefly.fetchTransactions', { page, total, fetched }),
           40 + Math.round((page / total) * 10)
         )
     )
@@ -361,7 +360,7 @@ export async function migrateFromFirefly(
       for (const split of group.attributes.transactions) {
         const date = dayjs(split.date.substring(0, 10))
         if (!date.isValid()) {
-          result.errors.push(`Invalid date for transaction ${split.transaction_journal_id}`)
+          result.errors.push(t('screens.firefly.badDate', { id: split.transaction_journal_id }))
           continue
         }
 
@@ -445,26 +444,28 @@ export async function migrateFromFirefly(
         }
       }
       const pct = 50 + Math.round(((gi + 1) / totalGroups) * 45)
-      report(`Creating transactions... ${gi + 1}/${totalGroups}`, pct)
+      report(t('screens.firefly.createTransactions', { done: gi + 1, total: totalGroups }), pct)
     }
 
-    report('Complete', 100)
+    report(t('screens.firefly.complete'), 100)
     new Notice(
-      `Migration complete: ${result.accountsCreated} accounts, ${result.categoriesCreated} categories, ${result.transactionsCreated} transactions. ${result.skipped} skipped.`,
+      t('screens.firefly.summary', {
+        accounts: result.accountsCreated,
+        categories: result.categoriesCreated,
+        transactions: result.transactionsCreated,
+        skipped: result.skipped,
+      }),
       10000
     )
 
     if (result.errors.length > 0) {
       console.warn('Migration errors:', result.errors)
-      new Notice(
-        `${result.errors.length} errors during migration. Check console for details.`,
-        5000
-      )
+      new Notice(t('screens.firefly.errors', { count: result.errors.length }), 5000)
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     result.errors.push(msg)
-    new Notice(`Migration failed: ${msg}`, 10000)
+    new Notice(t('screens.firefly.failed', { error: msg }), 10000)
     console.error('Firefly III migration error:', e)
   }
 

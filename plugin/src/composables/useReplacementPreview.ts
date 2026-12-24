@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { ref } from 'vue'
 import { stringifyYaml, type TFile } from 'obsidian'
 import { ReplacementAction } from '@/entities/ReplacementAction'
@@ -84,10 +85,10 @@ export function useReplacementPreview() {
     const results = [...searchResults.value]
     if (
       await confirmDialog({
-        title: 'Apply changes',
-        message: `Are you sure you want to apply the changes to ${results.length} notes?`,
-        confirmText: 'Apply changes',
-        confirmTooltip: 'Apply the previewed changes to these notes',
+        title: t('screens.replace.ask'),
+        message: t('screens.replace.askText', { count: results.length }),
+        confirmText: t('screens.replace.ask'),
+        confirmTooltip: t('screens.replace.askTip'),
       })
     ) {
       for (const result of results) await replaceOne(result)

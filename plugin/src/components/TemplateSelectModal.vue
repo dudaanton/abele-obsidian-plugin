@@ -1,7 +1,7 @@
 <template>
-  <Modal title="Select Template" @close="emit('close')">
+  <Modal :title="t('screens.templates.select')" @close="emit('close')">
     <div class="abele-template-select">
-      <Input v-model="searchQuery" placeholder="Search templates..." />
+      <Input v-model="searchQuery" :placeholder="t('screens.templates.search')" />
 
       <!-- Breadcrumbs -->
       <div v-if="currentPath.length > 0 && !searchQuery" class="abele-template-select__breadcrumbs">
@@ -11,7 +11,7 @@
           tabindex="0"
           @click="navigateTo(-1)"
           @keydown.enter="navigateTo(-1)"
-          >All</span
+          >{{ t('screens.templates.all') }}</span
         >
         <template v-for="(segment, idx) in currentPath" :key="idx">
           <span class="abele-template-select__breadcrumb-separator">/</span>
@@ -26,7 +26,11 @@
         </template>
       </div>
 
-      <div class="abele-template-select__list" role="listbox" aria-label="Templates">
+      <div
+        class="abele-template-select__list"
+        role="listbox"
+        :aria-label="t('screens.templates.list')"
+      >
         <!-- Search mode: flat list -->
         <template v-if="searchQuery">
           <div
@@ -54,7 +58,7 @@
           <EmptyState
             v-if="searchResults.length === 0"
             variant="no-matches"
-            text="No templates found"
+            :text="t('screens.templates.noneFound')"
           />
         </template>
 
@@ -101,15 +105,15 @@
 
           <EmptyState
             v-if="currentFolders.length === 0 && currentTemplates.length === 0"
-            text="No templates available"
+            :text="t('screens.templates.none')"
           />
         </template>
       </div>
     </div>
     <template #footer>
-      <Button text="Cancel" @click="emit('close')" />
+      <Button :text="t('kit.cancel')" @click="emit('close')" />
       <Button
-        text="Select"
+        :text="t('screens.common.pick')"
         :disabled="!selectedTemplate"
         :accent="true"
         @click="confirmSelection"
@@ -119,6 +123,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, shallowRef, computed } from 'vue'
 import Modal from './obsidian/Modal.vue'
 import Input from './obsidian/Input.vue'

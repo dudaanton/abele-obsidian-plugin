@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { TFile, type App, type ReferenceCache } from 'obsidian'
 import { encodeLinkPath } from '@/drawing/embedRelink'
@@ -24,7 +25,7 @@ function replaceTarget(original: string, keep: string): string {
     const fragment = fragmentAt < 0 ? '' : original.slice(from + fragmentAt, to)
     return original.slice(0, from) + encodeLinkPath(keep) + fragment + original.slice(to)
   }
-  throw new Error('Unsupported link syntax. Duplicate files were kept.')
+  throw new Error(t('screens.dedup.badSyntax'))
 }
 
 /** Cached spans must still describe the text being changed, not an older cache revision. */
@@ -46,7 +47,7 @@ export function rewriteMediaLinks(
     if (seen.has(from)) continue
     seen.add(from)
     if (text.slice(from, to) !== link.original) {
-      throw new Error('Link metadata changed. Scan again before merging.')
+      throw new Error(t('screens.dedup.linksChanged'))
     }
     next = next.slice(0, from) + replaceTarget(link.original, keep) + next.slice(to)
     remainder = remainder.slice(0, from) + remainder.slice(to)
@@ -61,14 +62,13 @@ export async function mergeMediaFiles(
 ): Promise<void> {
   const fileAt = (path: string): TFile => {
     const file = app.vault.getAbstractFileByPath(path)
-    if (!(file instanceof TFile)) throw new Error(`File no longer exists: ${path}`)
+    if (!(file instanceof TFile)) throw new Error(t('screens.dedup.gone', { path }))
     return file
   }
   const assertEqual = async (path: string) => {
     const keep = await app.vault.readBinary(fileAt(keepPath))
     const duplicate = await app.vault.readBinary(fileAt(path))
-    if (!equalMediaBytes(keep, duplicate))
-      throw new Error('File bytes differ. Scan again before merging.')
+    if (!equalMediaBytes(keep, duplicate)) throw new Error(t('screens.dedup.differ'))
   }
   for (const path of removePaths) await assertEqual(path)
 
@@ -111,17 +111,14 @@ export async function mergeMediaFiles(
       ext !== 'md' && ext !== 'svg'
     )
     if ([...remove].some((path) => remainingRefs.has(path))) {
-      throw new Error(
-        `Reference in ${file.path} cannot be safely rewritten. Duplicate files were kept.`
-      )
+      throw new Error(t('screens.dedup.cannotRewrite', { path: file.path }))
     }
     expectedSources.set(file.path, after)
     if (after !== before) plans.push({ file, before, after })
   }
   for (const plan of plans) {
     await app.vault.process(plan.file, (current) => {
-      if (current !== plan.before)
-        throw new Error('Note changed during merge. Duplicate files were kept.')
+      if (current !== plan.before) throw new Error(t('screens.dedup.noteChanged'))
       return plan.after
     })
   }
@@ -130,7 +127,7 @@ export async function mergeMediaFiles(
     // changed/new source, including formats for which Obsidian has no metadata index.
     for (const source of app.vault.getFiles().filter(isSource)) {
       if ((await app.vault.read(source)) !== expectedSources.get(source.path)) {
-        throw new Error('References changed during merge. Duplicate files were kept.')
+        throw new Error(t('screens.dedup.refsChanged'))
       }
     }
     // A scan (or the writes above) may have taken a while. Never trust preview-time bytes.

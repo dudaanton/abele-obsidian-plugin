@@ -1,5 +1,5 @@
 <template>
-  <Modal title="Template variables" @close="emit('close')">
+  <Modal :title="t('screens.templates.variables')" @close="emit('close')">
     <div class="template-variables-modal">
       <div class="variables-list">
         <div v-for="variable in variables" :key="variable.name" class="variable-item">
@@ -15,21 +15,21 @@
               <Search
                 :model-value="item"
                 :suggester="FileSuggest"
-                placeholder="Search for a note..."
+                :placeholder="t('screens.templates.searchNote')"
                 @update:model-value="(v: string) => updateListItem(variable.name, idx, v)"
               />
               <ObsidianIcon
                 class="variable-wiki-list__remove"
                 icon="x"
-                tooltip="Take this note off the list"
+                :tooltip="t('screens.templates.offList')"
                 @click="removeListItem(variable.name, idx)"
               />
             </div>
             <ObsidianIcon
               class="variable-wiki-list__add"
               icon="plus"
-              text-right="Add"
-              tooltip="Add another note"
+              :text-right="t('screens.templates.add')"
+              :tooltip="t('screens.templates.addTip')"
               @click="addListItem(variable.name)"
             />
           </div>
@@ -39,7 +39,7 @@
             v-else-if="variable.type === 'wikilink'"
             :model-value="values.get(variable.name) || ''"
             :suggester="FileSuggest"
-            placeholder="Search for a note..."
+            :placeholder="t('screens.templates.searchNote')"
             @update:model-value="(v: string) => updateValue(variable.name, v)"
           />
 
@@ -52,7 +52,9 @@
               (e: Event) => updateValue(variable.name, (e.target as HTMLSelectElement).value)
             "
           >
-            <option value="" disabled>Select {{ variable.name }}</option>
+            <option value="" disabled>
+              {{ t('screens.templates.selectOne', { name: variable.name }) }}
+            </option>
             <option v-for="opt in variable.options" :key="opt" :value="opt">{{ opt }}</option>
           </select>
 
@@ -66,27 +68,27 @@
               <ObsidianIcon
                 class="variable-image__clear"
                 icon="x"
-                tooltip="Take the picture off"
+                :tooltip="t('screens.templates.clearPicture')"
                 @click="clearImage(variable.name)"
               />
             </div>
             <div class="variable-image__actions">
               <ObsidianIcon
                 icon="vault"
-                text-right="Vault"
-                tooltip="Pick a picture from this vault"
+                :text-right="t('screens.templates.vault')"
+                :tooltip="t('screens.templates.vaultTip')"
                 @click="pickImageFromVault(variable.name)"
               />
               <ObsidianIcon
                 icon="hard-drive"
-                text-right="Disk"
-                tooltip="Pick a picture from this device's files"
+                :text-right="t('screens.templates.disk')"
+                :tooltip="t('screens.templates.diskTip')"
                 @click="pickImageFromDisk(variable.name)"
               />
               <ObsidianIcon
                 icon="clipboard-paste"
-                text-right="Clipboard"
-                tooltip="Paste the picture that was copied"
+                :text-right="t('screens.templates.clipboard')"
+                :tooltip="t('screens.templates.clipboardTip')"
                 @click="pickImageFromClipboard(variable.name)"
               />
             </div>
@@ -97,7 +99,7 @@
             v-else-if="variable.type === 'list'"
             :model-value="getTextareaValue(variable.name)"
             :as-text-area="true"
-            placeholder="One per line"
+            :placeholder="t('screens.templates.onePerLine')"
             @update:model-value="(v: string) => updateTextareaValue(variable.name, v)"
           />
 
@@ -112,13 +114,14 @@
       </div>
     </div>
     <template #footer>
-      <Button text="Cancel" @click="emit('close')" />
-      <Button text="Apply" :accent="true" @click="confirmValues" />
+      <Button :text="t('kit.cancel')" @click="emit('close')" />
+      <Button :text="t('screens.common.apply')" :accent="true" @click="confirmValues" />
     </template>
   </Modal>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import { Notice, TFile } from 'obsidian'
 import Modal from './obsidian/Modal.vue'
@@ -276,18 +279,18 @@ async function pickImageFromClipboard(name: string) {
     if (path) {
       setImageValue(name, path)
     } else {
-      new Notice('No images found in clipboard')
+      new Notice(t('screens.gallery.clipboardEmpty'))
     }
   } catch {
-    new Notice('Could not read clipboard')
+    new Notice(t('screens.gallery.clipboardFailed'))
   }
 }
 
 function getPlaceholder(variable: TemplateVariable): string {
   if (variable.type === 'plugin') {
-    return `Enter value for ${variable.name}`
+    return t('screens.templates.enterValue', { name: variable.name })
   }
-  return `Enter ${variable.name}`
+  return t('screens.templates.enter', { name: variable.name })
 }
 
 function confirmValues() {

@@ -1,12 +1,12 @@
 <template>
-  <ObsidianModal title="Import from Toggl" @close="emit('close')">
+  <ObsidianModal :title="t('screens.toggl.title')" @close="emit('close')">
     <div class="abele-migrate-toggl-modal">
       <!-- What to import, until it is imported: then the window is the report alone. -->
       <template v-if="!migrating && !completed">
-        <Setting name="API token" desc="In Toggl: Profile settings, then API token.">
-          <Input v-model="apiToken" password placeholder="Toggl API token" />
+        <Setting :name="t('screens.toggl.token')" :desc="t('screens.toggl.tokenDesc')">
+          <Input v-model="apiToken" password :placeholder="t('screens.toggl.tokenPlaceholder')" />
         </Setting>
-        <Setting name="Period" desc="Time entries in these dates are imported.">
+        <Setting :name="t('screens.toggl.period')" :desc="t('screens.toggl.periodDesc')">
           <PeriodSelector v-model:start="periodStart" v-model:end="periodEnd" />
         </Setting>
       </template>
@@ -25,16 +25,21 @@
     <template #footer>
       <template v-if="completed">
         <ObsidianButton
-          text="Back"
-          tooltip="Change the token or the dates and import again"
+          :text="t('screens.common.back')"
+          :tooltip="t('screens.toggl.backTip')"
           @click="completed = false"
         />
-        <ObsidianButton text="Done" tooltip="Close this window" accent @click="emit('close')" />
+        <ObsidianButton
+          :text="t('screens.common.done')"
+          :tooltip="t('screens.common.closeWindow')"
+          accent
+          @click="emit('close')"
+        />
       </template>
       <ObsidianButton
         v-else
-        text="Import"
-        tooltip="Read the time entries from Toggl and write them into the vault"
+        :text="t('screens.common.importing')"
+        :tooltip="t('screens.toggl.importTip')"
         accent
         :loading="migrating"
         :disabled="migrating || !apiToken"
@@ -45,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import ObsidianModal from './obsidian/Modal.vue'
 import ObsidianButton from './obsidian/Button.vue'
 import Setting from './obsidian/Setting.vue'
@@ -77,16 +83,16 @@ const result = ref<TogglMigrationResult>({
 
 const facts = computed(() =>
   [
-    { label: 'Time entries', value: result.value.entriesCreated },
-    { label: 'Notes', value: result.value.notesCreated },
-    { label: 'Skipped', value: result.value.skipped },
+    { label: t('screens.toggl.entries'), value: result.value.entriesCreated },
+    { label: t('screens.toggl.notes'), value: result.value.notesCreated },
+    { label: t('screens.common.skipped'), value: result.value.skipped },
   ].filter((fact) => fact.value)
 )
 
 const startMigration = async () => {
   migrating.value = true
   completed.value = false
-  statusText.value = 'Starting...'
+  statusText.value = t('screens.common.starting')
   progressPercent.value = 0
   result.value = { entriesCreated: 0, notesCreated: 0, skipped: 0, errors: [] }
 
@@ -104,8 +110,8 @@ const startMigration = async () => {
   migrating.value = false
   completed.value = true
   statusText.value = result.value.errors.length
-    ? `Imported, with ${result.value.errors.length} ${result.value.errors.length === 1 ? 'error' : 'errors'}`
-    : 'Imported from Toggl'
+    ? t('screens.firefly.withErrors', { count: result.value.errors.length })
+    : t('screens.toggl.imported')
   progressPercent.value = 100
 }
 </script>

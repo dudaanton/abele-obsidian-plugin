@@ -4,7 +4,7 @@
       class-prefix="abele-far-bases"
       :replacements="replacements"
       :results="searchResults"
-      preview-label="Preview"
+      :preview-label="t('screens.replace.preview')"
       :use-in-ai-disabled="!props.files.value.length"
       @add-replacement="addReplacement"
       @remove-replacement="removeReplacement"
@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { watch, type Ref } from 'vue'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'

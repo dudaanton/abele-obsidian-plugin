@@ -1,21 +1,21 @@
 <template>
-  <ObsidianModal title="Tasks from Dataview" @close="emit('close')">
+  <ObsidianModal :title="t('screens.dataview.title')" @close="emit('close')">
     <div class="abele-migrate-dv-modal">
       <!-- Which tasks, until they are made into notes: then the window is the report alone. The
            plugin's ID is asked for only when Dataview was not found under its usual one. -->
       <template v-if="!processing && !completed">
         <Setting
           class="abele-migrate-dv-modal__setting"
-          name="Which tasks"
-          desc="A Dataview TASK query. Each task found becomes a note of its own and leaves a link in its place."
+          :name="t('screens.dataview.which')"
+          :desc="t('screens.dataview.whichDesc')"
         >
           <Input v-model="query" placeholder='TASK where contains(tags, "#task")' as-text-area />
         </Setting>
         <Setting
           v-if="missingPlugin"
           class="abele-migrate-dv-modal__setting"
-          name="Dataview's ID"
-          desc="If it is installed under another one."
+          :name="t('screens.dataview.id')"
+          :desc="t('screens.dataview.idDesc')"
         >
           <Input v-model="dataviewId" placeholder="dataview" />
         </Setting>
@@ -27,7 +27,7 @@
         :running="processing"
         :percent="percent"
         :finished="completed"
-        :status="processing ? processingText : 'Made the task notes'"
+        :status="processing ? processingText : t('screens.dataview.made')"
         :facts="facts"
       />
       <FoundList
@@ -35,10 +35,10 @@
         class="abele-migrate-dv-modal__found"
         icon="list-checks"
         :state="searching ? 'working' : searchError ? 'error' : dvTasks?.length ? 'list' : 'none'"
-        working-title="Asking Dataview"
-        none-title="No tasks"
-        none-text="The query found no task."
-        :error-title="missingPlugin ? 'Dataview is not on' : 'The query did not run'"
+        :working-title="t('screens.dataview.working')"
+        :none-title="t('screens.dataview.noneTitle')"
+        :none-text="t('screens.dataview.noneText')"
+        :error-title="missingPlugin ? t('screens.dataview.off') : t('screens.dataview.notRun')"
         :error-text="searchError"
         :summary="summary"
       >
@@ -58,8 +58,10 @@
           v-if="(dvTasks?.length ?? 0) > shownTasks.length"
           quiet
           class="abele-migrate-dv-modal__more"
-          :text="`Show ${(dvTasks?.length ?? 0) - shownTasks.length} more`"
-          tooltip="Show every task the query found"
+          :text="
+            t('screens.dataview.showMore', { count: (dvTasks?.length ?? 0) - shownTasks.length })
+          "
+          :tooltip="t('screens.dataview.showMoreTip')"
           @click="allTasks = true"
         />
       </FoundList>
@@ -67,23 +69,23 @@
     <template #footer>
       <ObsidianButton
         v-if="completed"
-        text="Done"
-        tooltip="Close this window"
+        :text="t('screens.common.done')"
+        :tooltip="t('screens.common.closeWindow')"
         accent
         @click="emit('close')"
       />
       <template v-else>
         <ObsidianButton
-          :text="dvTasks ? 'Search again' : 'Find the tasks'"
-          tooltip="Run the query and list the tasks it finds"
+          :text="dvTasks ? t('screens.dataview.again') : t('screens.dataview.find')"
+          :tooltip="t('screens.dataview.findTip')"
           :accent="!dvTasks?.length"
           :disabled="searching || processing"
           @click="search"
         />
         <ObsidianButton
           v-if="dvTasks?.length && !completed"
-          :text="`Make ${dvTasks.length} task ${dvTasks.length === 1 ? 'note' : 'notes'}`"
-          tooltip="Make a note of each task and leave a link where it was"
+          :text="t('screens.dataview.make', { count: dvTasks.length })"
+          :tooltip="t('screens.dataview.makeTip')"
           accent
           :loading="processing"
           :disabled="searching || processing"
@@ -95,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import ObsidianModal from './obsidian/Modal.vue'
 import ObsidianButton from './obsidian/Button.vue'
@@ -163,7 +166,12 @@ const noteName = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace
 const summary = computed(() => {
   const tasks = dvTasks.value?.length ?? 0
   const notes = new Set(dvTasks.value?.map((task) => task.path)).size
-  return `${tasks} ${tasks === 1 ? 'task' : 'tasks'} in ${notes} ${notes === 1 ? 'note' : 'notes'} would become notes`
+  return t('screens.dataview.summary', {
+    found: t('screens.common.inNotes', {
+      items: t('screens.dataview.tasks', { count: tasks }),
+      count: notes,
+    }),
+  })
 })
 
 const search = async () => {
@@ -179,7 +187,7 @@ const search = async () => {
   dvTasks.value = null
   missingPlugin.value = !dv
   if (!dv) {
-    searchError.value = `No plugin with the ID '${dataviewId.value}' is installed and on. Turn Dataview on in Community plugins, or give the ID it is installed under.`
+    searchError.value = t('screens.dataview.missing', { id: dataviewId.value })
     searching.value = false
     return
   }
@@ -190,7 +198,7 @@ const search = async () => {
 
     const tasks = res.value?.values
     if (!tasks || !Array.isArray(tasks) || !tasks[0].task)
-      throw new Error('No tasks found in the query result.')
+      throw new Error(t('screens.dataview.noTasks'))
 
     dvTasks.value = tasks
   } catch (e) {
@@ -281,10 +289,10 @@ const parseTask = (line: string): ParsedTask => {
 const promptProceeding = async () => {
   if (
     await confirmDialog({
-      title: 'Migrate from Dataview',
-      message: 'Do you have backups of your notes? Proceeding will remove tasks from your notes.',
-      confirmText: 'Proceed',
-      confirmTooltip: 'Create task notes and remove the original tasks',
+      title: t('screens.dataview.askTitle'),
+      message: t('screens.dataview.ask'),
+      confirmText: t('screens.dataview.proceed'),
+      confirmTooltip: t('screens.dataview.proceedTip'),
     })
   ) {
     await createTasksNotes()
@@ -436,15 +444,16 @@ const percent = computed(() => {
 })
 const facts = computed(() =>
   [
-    { label: 'Task notes made', value: processedTasksSuccessfully.value },
-    { label: 'Failed', value: processedTasksFailed.value },
+    { label: t('screens.dataview.madeCount'), value: processedTasksSuccessfully.value },
+    { label: t('screens.common.failed'), value: processedTasksFailed.value },
   ].filter((fact) => fact.value)
 )
 
 const processingText = computed(() => {
-  return `Making task notes · ${processedTasksSuccessfully.value + processedTasksFailed.value} of ${
-    dvTasks.value?.length || 0
-  }`
+  return t('screens.dataview.making', {
+    done: processedTasksSuccessfully.value + processedTasksFailed.value,
+    total: dvTasks.value?.length || 0,
+  })
 })
 
 const emit = defineEmits<{

@@ -1,5 +1,5 @@
 <template>
-  <ObsidianModal title="Import files" @close="emit('close')">
+  <ObsidianModal :title="t('screens.importFiles.title')" @close="emit('close')">
     <div class="abele-import-files">
       <!-- Where files are dropped: a dashed place with what it takes, and a button for a phone,
            which cannot drag. -->
@@ -11,13 +11,19 @@
         @drop.prevent="onDrop"
       >
         <Icon icon="upload" :interactive="false" class="abele-import-files__drop-icon" />
-        <span v-if="!phone" class="abele-import-files__drop-text">Drop files here</span>
+        <span v-if="!phone" class="abele-import-files__drop-text">{{
+          t('screens.importFiles.drop')
+        }}</span>
         <Button
-          text="Choose files"
-          tooltip="Pick files on this device to copy into the vault"
+          :text="t('screens.importFiles.choose')"
+          :tooltip="t('screens.importFiles.chooseTip')"
           @click="fileInputEl?.click()"
         />
-        <span class="abele-import-files__drop-hint">They go to {{ folder || 'the vault' }}</span>
+        <span class="abele-import-files__drop-hint">{{
+          folder
+            ? t('screens.importFiles.goesTo', { folder })
+            : t('screens.importFiles.goesToVault')
+        }}</span>
       </div>
 
       <input
@@ -41,7 +47,13 @@
           <template v-if="f.importing || f.done || f.error" #codes>
             <ResultMark
               :state="f.importing ? 'working' : f.done ? 'done' : 'error'"
-              :text="f.importing ? 'Copying' : f.done ? `Saved as ${f.savedPath}` : f.error"
+              :text="
+                f.importing
+                  ? t('screens.importFiles.copying')
+                  : f.done
+                    ? t('screens.importFiles.savedAs', { path: f.savedPath ?? '' })
+                    : f.error
+              "
             />
           </template>
           <template v-if="f.error" #detail>
@@ -54,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onUnmounted, ref } from 'vue'
 import { Notice, Platform } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -127,7 +140,11 @@ const importFiles = async (fileList: File[]) => {
     files.value = [...files.value]
   }
   if (saved > 0) {
-    new Notice(`${saved} file${saved > 1 ? 's' : ''} imported to ${folder.value || 'the vault'}`)
+    new Notice(
+      folder.value
+        ? t('screens.importFiles.imported', { count: saved, folder: folder.value })
+        : t('screens.importFiles.importedVault', { count: saved })
+    )
   }
 }
 

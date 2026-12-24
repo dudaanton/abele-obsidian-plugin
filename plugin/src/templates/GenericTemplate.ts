@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { getFolderFromPath, toSafeVaultPath } from '@/helpers/pathsHelpers'
 import { ensureVaultFolder } from '@/helpers/vaultFolders'
@@ -72,12 +73,7 @@ export abstract class GenericTemplate<T> {
     // Create the new note
     try {
       // checking if the directory exists, if not, create it
-      const newFile = await this.createFileWithPath(
-        `${fullpath}`,
-        content,
-        overwrite,
-        beforeWrite
-      )
+      const newFile = await this.createFileWithPath(`${fullpath}`, content, overwrite, beforeWrite)
       // Open the created note
       if (focus) {
         const leaf = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf
@@ -89,7 +85,12 @@ export abstract class GenericTemplate<T> {
       }
     } catch (error) {
       if (stopped) throw error
-      new Notice(`Could not create ${fullpath}: ${error instanceof Error ? error.message : error}`)
+      new Notice(
+        t('screens.templates.createFailed', {
+          path: fullpath,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      )
       console.error(`Error creating note ${fullpath}:`, error)
       if (options.rethrow) throw error
     }

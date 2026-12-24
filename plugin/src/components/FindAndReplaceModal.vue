@@ -1,16 +1,12 @@
 <template>
   <ObsidianModal
     size="wide"
-    title="Find and replace"
+    :title="t('screens.replace.title')"
     @close="emit('close')"
     @expose-id="setScrollContainer"
   >
     <div class="abele-sar-fm-modal">
-      <Setting
-        heading
-        name="Which notes"
-        desc="Notes that match every condition. Lists are separated by semicolons."
-      />
+      <Setting heading :name="t('screens.replace.which')" :desc="t('screens.replace.whichDesc')" />
       <div class="abele-sar-fm-modal__criteria">
         <CriterionView
           v-for="criterion in criteria"
@@ -21,8 +17,8 @@
         <ObsidianButton
           quiet
           icon="plus"
-          text="Add a condition"
-          tooltip="Another condition every note found must meet"
+          :text="t('screens.replace.addCondition')"
+          :tooltip="t('screens.replace.addConditionTip')"
           class="abele-sar-fm-modal__add-button"
           @click="addCriterion"
         />
@@ -31,7 +27,7 @@
         class-prefix="abele-sar-fm-modal"
         :replacements="replacements"
         :results="searchResults"
-        preview-label="Search"
+        :preview-label="t('screens.replace.search')"
         :use-in-ai-disabled="!searchResults.length"
         :scroll-container="scrollContainer"
         :inline-actions="false"
@@ -48,21 +44,21 @@
     <template #footer>
       <ObsidianButton
         quiet
-        text="Use in AI"
-        tooltip="Hand the notes found to a chat with the agent"
+        :text="t('screens.replace.useAi')"
+        :tooltip="t('screens.replace.useAiTip')"
         :disabled="!searchResults.length"
         @click="sendToAgent"
       />
       <ObsidianButton
-        text="Search"
-        tooltip="Find the notes and show what would change in each"
+        :text="t('screens.replace.search')"
+        :tooltip="t('screens.replace.searchTip')"
         :accent="!searchResults.length"
         @click="search"
       />
       <ObsidianButton
         v-if="searchResults.length"
-        :text="`Replace in ${searchResults.length} ${searchResults.length === 1 ? 'note' : 'notes'}`"
-        tooltip="Make the changes in every note listed"
+        :text="t('screens.replace.replaceIn', { count: searchResults.length })"
+        :tooltip="t('screens.replace.replaceTip')"
         accent
         @click="replace"
       />
@@ -71,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref } from 'vue'
 import { TFile } from 'obsidian'
 import { Criterion } from '@/entities/Criterion'

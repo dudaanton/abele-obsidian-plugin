@@ -718,7 +718,30 @@
     "components/sync/RemoveCopyModal.vue",
     "composables/useGalleryImports.ts",
     "composables/useMessageComments.ts",
-    "media/importImageFile.ts"
+    "media/importImageFile.ts",
+    "commands/utilityDialogs.ts",
+    "components/Criterion.vue",
+    "components/DeduplicateMediaModal.vue",
+    "components/FindAndReplaceBases.vue",
+    "components/FindAndReplaceModal.vue",
+    "components/ImportFilesModal.vue",
+    "components/MigrateDataviewFieldsModal.vue",
+    "components/MigrateFromDataviewModal.vue",
+    "components/ReplacementAction.vue",
+    "components/ReplacementPreviewPanel.vue",
+    "components/SaveMediaModal.vue",
+    "composables/useReplacementPreview.ts",
+    "helpers/bulkReplacement.ts",
+    "helpers/mediaDeduplication.ts",
+    "commands/migrateFromFirefly.ts",
+    "commands/migrateFromToggl.ts",
+    "components/ExcalidrawMigrationModal.vue",
+    "components/MigrateFromFireflyModal.vue",
+    "components/MigrateFromTogglModal.vue",
+    "components/TemplateSelectModal.vue",
+    "components/TemplateVariablesModal.vue",
+    "templates/GenericTemplate.ts",
+    "templates/TemplateTrust.ts"
   ],
   "exceptions": [
     {
@@ -1475,6 +1498,51 @@
       "path": "components/Gallery.vue",
       "text": "px",
       "reason": "CSS length unit"
+    },
+    {
+      "path": "components/SaveMediaModal.vue",
+      "text": "cover, image",
+      "reason": "Example property names, which are data"
+    },
+    {
+      "path": "components/MigrateFromDataviewModal.vue",
+      "text": "TASK where contains(tags, \"#task\")",
+      "reason": "Dataview query syntax"
+    },
+    {
+      "path": "components/MigrateFromDataviewModal.vue",
+      "text": "dataview",
+      "reason": "Plugin ID"
+    },
+    {
+      "path": "components/MigrateDataviewFieldsModal.vue",
+      "text": "key:: value",
+      "reason": "Dataview field syntax"
+    },
+    {
+      "path": "components/MigrateFromFireflyModal.vue",
+      "text": "https://firefly.example.com",
+      "reason": "Example address"
+    },
+    {
+      "path": "components/MigrateFromFireflyModal.vue",
+      "text": "{{name}} {{currency}}",
+      "reason": "Template syntax"
+    },
+    {
+      "path": "components/MigrateFromFireflyModal.vue",
+      "text": "{{name}}",
+      "reason": "Template syntax"
+    },
+    {
+      "path": "components/MigrateFromFireflyModal.vue",
+      "text": "{{currency}}",
+      "reason": "Template syntax"
+    },
+    {
+      "path": "components/MigrateFromFireflyModal.vue",
+      "text": "{{accountType}}",
+      "reason": "Template syntax"
     }
   ],
   "commandFiles": [

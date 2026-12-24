@@ -1,18 +1,18 @@
 <template>
-  <ObsidianModal title="Save remote media" @close="emit('close')">
+  <ObsidianModal :title="t('screens.saveMedia.title')" @close="emit('close')">
     <div class="abele-save-media">
       <!-- What to look through: words in Obsidian's own setting rows. -->
-      <Setting
-        name="Look in"
-        desc="Folders, notes or patterns like Daily/**, separated by commas. Empty looks through every note."
-      >
+      <Setting :name="t('screens.saveMedia.lookIn')" :desc="t('screens.saveMedia.lookInDesc')">
         <Input
           :model-value="places"
-          placeholder="Every note"
+          :placeholder="t('screens.saveMedia.everyNote')"
           @update:model-value="setPlaces($event ?? '')"
         />
       </Setting>
-      <Setting name="Properties" desc="Pictures named in these properties are saved too.">
+      <Setting
+        :name="t('screens.saveMedia.properties')"
+        :desc="t('screens.saveMedia.propertiesDesc')"
+      >
         <Input
           :model-value="mediaProps.join(', ')"
           placeholder="cover, image"
@@ -24,11 +24,11 @@
         v-if="scanning || scanned"
         icon="image-down"
         :state="scanning ? 'working' : items.length === 0 ? 'none' : 'list'"
-        working-title="Looking for pictures from the web"
-        :working-text="`${scannedFiles} of ${totalFiles} notes read`"
+        :working-title="t('screens.saveMedia.working')"
+        :working-text="t('screens.saveMedia.read', { done: scannedFiles, total: totalFiles })"
         :progress="{ done: scannedFiles, total: totalFiles }"
-        none-title="Nothing to save"
-        none-text="Every picture these notes show is already in the vault."
+        :none-title="t('screens.saveMedia.noneTitle')"
+        :none-text="t('screens.saveMedia.noneText')"
         :summary="summary"
         selectable
         :chosen="chosenPending.length"
@@ -55,7 +55,7 @@
                   (item.status === 'pending' || item.status === 'error') && chosen.has(keyOf(item))
                 "
                 :disabled="item.status !== 'pending' && item.status !== 'error'"
-                :aria-label="`Save ${item.url}`"
+                :aria-label="t('screens.saveMedia.choose', { url: item.url })"
                 @change="toggle(item)"
               />
               <FileThumb :kind="kindOf(item)" :src="item.type === 'image' ? item.url : undefined" />
@@ -63,7 +63,7 @@
             <span class="abele-save-media__item-url" :title="item.url">{{ fileOf(item.url) }}</span>
             <template #meta>
               <span>{{ hostOf(item.url) }}</span>
-              <span v-if="item.type === 'property'">in properties</span>
+              <span v-if="item.type === 'property'">{{ t('screens.saveMedia.inProperties') }}</span>
             </template>
             <template v-if="item.status !== 'pending'" #codes>
               <ResultMark
@@ -76,9 +76,11 @@
                 "
                 :text="
                   item.status === 'downloading'
-                    ? 'Downloading'
+                    ? t('screens.saveMedia.downloading')
                     : item.status === 'done'
-                      ? `Saved as ${item.savedPath ?? 'a file in the vault'}`
+                      ? item.savedPath
+                        ? t('screens.importFiles.savedAs', { path: item.savedPath })
+                        : t('screens.saveMedia.savedSomewhere')
                       : item.error
                 "
               />
@@ -92,8 +94,8 @@
     </div>
     <template #footer>
       <Button
-        :text="scanned ? 'Look again' : 'Look'"
-        tooltip="Look through the notes for pictures from the web"
+        :text="scanned ? t('screens.saveMedia.lookAgain') : t('screens.saveMedia.look')"
+        :tooltip="t('screens.saveMedia.lookTip')"
         :accent="!scanned"
         :disabled="scanning || downloadingAll"
         @click="scan"
@@ -101,9 +103,11 @@
       <Button
         v-if="scanned && pendingItems.length"
         :text="
-          downloadingAll ? `Downloading ${downloadProgress}…` : `Download ${chosenPending.length}`
+          downloadingAll
+            ? t('screens.saveMedia.progress', { progress: downloadProgress })
+            : t('screens.saveMedia.download', { count: chosenPending.length })
         "
-        tooltip="Save the chosen pictures into the vault and point the notes at them"
+        :tooltip="t('screens.saveMedia.downloadTip')"
         accent
         :loading="downloadingAll"
         :disabled="downloadingAll || chosenPending.length === 0"
@@ -114,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, computed, reactive } from 'vue'
 import { hashMediaBytes } from '@/media/contentHash'
 import { TFile, TFolder } from 'obsidian'
@@ -212,9 +217,12 @@ const chooseAll = (on: boolean) => {
 const summary = computed(() => {
   const n = items.value.length
   const parts = [
-    `${n} ${n === 1 ? 'picture' : 'pictures'} in ${fileCount.value} ${fileCount.value === 1 ? 'note' : 'notes'}`,
+    t('screens.common.inNotes', {
+      items: t('screens.saveMedia.pictures', { count: n }),
+      count: fileCount.value,
+    }),
   ]
-  if (doneCount.value) parts.push(`${doneCount.value} saved`)
+  if (doneCount.value) parts.push(t('screens.saveMedia.saved', { count: doneCount.value }))
   return parts.join(' · ')
 })
 const noteName = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')

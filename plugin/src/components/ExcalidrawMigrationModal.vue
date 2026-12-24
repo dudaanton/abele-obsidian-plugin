@@ -1,6 +1,6 @@
 <template>
   <ObsidianModal
-    title="Excalidraw drawings to canvases"
+    :title="t('screens.excalidraw.title')"
     phone-sheet
     close-in-footer
     modal-class="abele-excalidraw-migration"
@@ -22,32 +22,37 @@
       >
         <ShortList
           v-if="lost.length"
-          heading="Not carried over"
+          :heading="t('screens.excalidraw.lost')"
           :items="lost"
           icon="circle-slash"
         />
-        <ShortList v-if="results.length" heading="Drawings" :items="results" icon="workflow" />
+        <ShortList
+          v-if="results.length"
+          :heading="t('screens.excalidraw.drawings')"
+          :items="results"
+          icon="workflow"
+        />
       </RunReport>
     </div>
     <template #footer>
       <Button
         v-if="report || failure || !drawings.length"
         data-abele-dismiss
-        text="Done"
-        tooltip="Close this window"
+        :text="t('screens.common.done')"
+        :tooltip="t('screens.common.closeWindow')"
         accent
         @click="emit('close')"
       />
       <template v-else>
         <Button
-          text="Cancel"
-          tooltip="Close this and change nothing"
+          :text="t('kit.cancel')"
+          :tooltip="t('screens.removeCopy.cancelTip')"
           :disabled="running"
           @click="emit('close')"
         />
         <Button
-          :text="`Migrate ${drawingsWord}`"
-          tooltip="Make a canvas beside each drawing; the drawings stay as they are"
+          :text="t('screens.excalidraw.migrate', { count: drawings.length })"
+          :tooltip="t('screens.excalidraw.migrateTip')"
           accent
           :loading="running"
           :disabled="running"
@@ -64,9 +69,11 @@
  * shows where it is while it works, then says what came of it — the counts, what failed and why,
  * what of the drawings the canvases could not carry, and the canvases made.
  */
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
+import { lossLabel, reasonLabel } from '@/i18n/excalidrawLosses'
 import RunReport from './obsidian/RunReport.vue'
 import ShortList from './obsidian/ShortList.vue'
 import type { MigrationReport } from '@/canvas/excalidraw/migrate'
@@ -85,49 +92,58 @@ const failure = ref('')
 const done = ref(0)
 const report = ref<MigrationReport | null>(props.initialReport ?? null)
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const drawingsWord = computed(() => plural(props.drawings.length, 'drawing', 'drawings'))
 const question = computed(() =>
   props.drawings.length
-    ? `${drawingsWord.value} found in this vault. Each gets a new canvas beside it; the drawings themselves are not changed. Links and embeds in referring notes and canvases are updated. Drawings that already have a canvas are skipped.`
-    : 'No Excalidraw drawings were found in this vault.'
+    ? t('screens.excalidraw.question', { count: props.drawings.length })
+    : t('screens.excalidraw.noneFound')
 )
 const percent = computed(() =>
   props.drawings.length ? Math.round((done.value / props.drawings.length) * 100) : 0
 )
 const status = computed(() =>
   failure.value
-    ? 'Migration stopped'
+    ? t('screens.excalidraw.stopped')
     : report.value
       ? report.value.failed
-        ? `Migrated ${report.value.migrated} of ${report.value.files.length}`
-        : 'Migration complete'
-      : `Migrating · ${done.value} of ${props.drawings.length}`
+        ? t('screens.excalidraw.partly', {
+            done: report.value.migrated,
+            total: report.value.files.length,
+          })
+        : t('screens.excalidraw.complete')
+      : t('screens.excalidraw.migrating', { done: done.value, total: props.drawings.length })
 )
 const facts = computed(() =>
   report.value
     ? [
-        { label: 'Migrated', value: report.value.migrated },
-        { label: 'Skipped', value: report.value.skipped },
-        { label: 'Failed', value: report.value.failed },
+        { label: t('screens.excalidraw.migrated'), value: report.value.migrated, always: true },
+        { label: t('screens.common.skipped'), value: report.value.skipped },
+        { label: t('screens.common.failed'), value: report.value.failed },
         {
-          label: 'References rewritten',
+          label: t('screens.excalidraw.rewritten'),
           value: report.value.files.reduce(
             (total, file) => total + (file.references?.rewritten ?? 0),
             0
           ),
         },
-      ].filter((f) => f.value || f.label === 'Migrated')
+      ].filter((f) => f.value || 'always' in f)
     : []
 )
 const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const statusLabel = (status: MigrationReport['files'][number]['status']) =>
+  t(
+    status === 'migrated'
+      ? 'screens.excalidraw.statusMigrated'
+      : status === 'skipped'
+        ? 'screens.excalidraw.statusSkipped'
+        : 'screens.excalidraw.statusFailed'
+  )
 const folder = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 const errors = computed(() =>
   failure.value
     ? [failure.value]
     : (report.value?.files ?? [])
         .filter((f) => f.status === 'failed')
-        .map((f) => `${name(f.source)}: ${f.reason ?? 'failed'}`)
+        .map((f) => `${name(f.source)}: ${f.reason ?? t('screens.excalidraw.statusFailed')}`)
         .concat(
           (report.value?.files ?? []).flatMap((f) =>
             (f.references?.files ?? [])
@@ -147,8 +163,8 @@ const lost = computed(() => {
   return [...kinds]
     .sort((a, b) => b[1].count - a[1].count)
     .map(([title, k]) => ({
-      title,
-      meta: `${k.count} in ${plural(k.files, 'drawing', 'drawings')}`,
+      title: lossLabel(title),
+      meta: t('screens.excalidraw.inDrawings', { items: k.count, count: k.files }),
     }))
 })
 const results = computed(() =>
@@ -156,11 +172,11 @@ const results = computed(() =>
     title: name(f.source),
     meta: [
       folder(f.source),
-      f.status,
+      statusLabel(f.status),
       f.target,
-      f.losses.map((loss) => `${loss.what} ×${loss.count}`).join('; '),
-      f.reason,
-      f.references ? `${f.references.rewritten} references rewritten` : '',
+      f.losses.map((loss) => `${lossLabel(loss.what)} ×${loss.count}`).join('; '),
+      reasonLabel(f.reason),
+      f.references ? t('screens.excalidraw.refs', { count: f.references.rewritten }) : '',
     ]
       .filter(Boolean)
       .join(' · '),

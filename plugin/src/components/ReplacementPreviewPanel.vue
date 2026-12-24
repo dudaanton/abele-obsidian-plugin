@@ -1,6 +1,6 @@
 <template>
   <div class="abele-replacement-preview">
-    <Setting heading name="What to change" />
+    <Setting heading :name="t('screens.replace.what')" />
     <div class="abele-replacement-preview__replacements" :class="`${classPrefix}__replacements`">
       <ReplacementActionView
         v-for="action in replacements"
@@ -11,8 +11,8 @@
       <ObsidianButton
         quiet
         icon="plus"
-        text="Add a change"
-        tooltip="Another change to make in every note found"
+        :text="t('screens.replace.addChange')"
+        :tooltip="t('screens.replace.addChangeTip')"
         class="abele-replacement-preview__add-button"
         :class="`${classPrefix}__add-button`"
         @click="emit('add-replacement')"
@@ -29,19 +29,19 @@
       <ObsidianButton
         :text="previewLabel"
         accent
-        tooltip="Show what would change in each note"
+        :tooltip="t('screens.replace.previewTip')"
         @click="emit('preview')"
       />
       <ObsidianButton
         :text="replaceLabel"
         :disabled="!results.length"
-        tooltip="Make the changes in every note listed"
+        :tooltip="t('screens.replace.replaceTip')"
         @click="emit('replace')"
       />
       <ObsidianButton
         quiet
-        text="Use in AI"
-        tooltip="Hand these notes to a chat with the agent"
+        :text="t('screens.replace.useAi')"
+        :tooltip="t('screens.replace.useTheseTip')"
         :disabled="useInAiDisabled"
         @click="emit('send-to-agent')"
       />
@@ -52,7 +52,7 @@
       class="abele-replacement-preview__head"
       :class="`${classPrefix}__count`"
     >
-      {{ results.length }} {{ results.length === 1 ? 'note' : 'notes' }} would change
+      {{ t('screens.replace.wouldChange', { count: results.length }) }}
     </div>
     <div class="abele-replacement-preview__results" :class="`${classPrefix}__results`" role="list">
       <EntryRow
@@ -62,7 +62,7 @@
         class="abele-replacement-preview__result"
         :class="`${classPrefix}__result`"
         :more="!!open[result.oldPath]"
-        more-label="the change"
+        :more-label="t('screens.replace.theChange')"
         @update:more="open[result.oldPath] = $event"
       >
         <a
@@ -73,18 +73,20 @@
         >
         <template #meta>
           <span v-if="folderOf(result.oldPath)">{{ folderOf(result.oldPath) }}</span>
-          <span v-if="result.newPath !== result.oldPath">moves to {{ result.newPath }}</span>
+          <span v-if="result.newPath !== result.oldPath">{{
+            t('screens.replace.movesTo', { path: result.newPath })
+          }}</span>
         </template>
         <template v-if="result.oldRaw !== result.newRaw" #actions>
           <ObsidianIcon
             icon="replace"
-            tooltip="Apply changes to this note"
+            :tooltip="t('screens.replace.applyOne')"
             class="abele-replacement-preview__apply"
             @click="emit('replace-one', result)"
           />
           <ObsidianIcon
             icon="x"
-            tooltip="Leave this note out"
+            :tooltip="t('screens.replace.leaveOut')"
             class="abele-replacement-preview__drop"
             @click="emit('remove-result', result)"
           />
@@ -103,7 +105,7 @@
       <ScrollMore
         v-if="canLoadMore"
         :shown="visibleCount"
-        label="More notes found below"
+        :label="t('screens.replace.more')"
         @more="loadMore"
       />
     </div>
@@ -111,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import type { ReplacementAction } from '@/entities/ReplacementAction'
 import type { ReplacementPreview } from '@/helpers/bulkReplacement'
@@ -147,8 +150,8 @@ const emit = defineEmits<{
 }>()
 const replaceLabel = computed(() =>
   props.results.length
-    ? `Replace in ${props.results.length} ${props.results.length === 1 ? 'note' : 'notes'}`
-    : 'Replace all'
+    ? t('screens.replace.replaceIn', { count: props.results.length })
+    : t('screens.replace.replaceAll')
 )
 // The changes stay folded: a list of whole notes side by side ran to several screens.
 const open = reactive<Record<string, boolean>>({})

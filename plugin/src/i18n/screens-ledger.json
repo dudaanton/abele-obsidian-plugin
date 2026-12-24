@@ -823,5 +823,1520 @@
     "englishHash": "1fb1557b7b71f13b11e696c35fc45646d3411698dd2891a6f0227ddc191d6169",
     "context": "Menu of the words selected in a chat answer",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.done": {
+    "englishHash": "16552c2580bbe8b82d3582de9eb3e20ef0e0015937c0b4f5e2bc329368476226",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.closeWindow": {
+    "englishHash": "ac2c6f5c0da14e1855ac7f93a0f440086e5819bbf5da9ce7048532e4373e34e5",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.back": {
+    "englishHash": "7ceade8f25b58fe9436d9068b6235f8fe4539810f8bc835341078afadb75042a",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.importing": {
+    "englishHash": "177b228ef7d8cf7a01e22cf6ad51e352f3432d0b38dcc6d70d522be55140dbf7",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.try": {
+    "englishHash": "2babb99ee2dc5572dcbafec757e9488c8c6c473d9b7b3ae24084d1863b3d11a7",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.tryFirst": {
+    "englishHash": "14b12edf25f4bc640043cc0c4739858909cac5ce2f2cfed5b585b6edfcc8891a",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.starting": {
+    "englishHash": "aa8a8e09f840395b296c172a5fa2ed86bec15dbd41f29287981d9316ed5bb539",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.skipped": {
+    "englishHash": "22a31b4fd53755ac43159c6e32ee40d01a11f5e079489a42cc7f16b250469aa2",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.failed": {
+    "englishHash": "a4364c1ff0695334402e90be14486d8dec8b732be0decccbc60da5cb5e1cf696",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.pick": {
+    "englishHash": "a4395168488bb4767077382e40fa33c7924519fdb1695e68d1514f3e7332a0a0",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.apply": {
+    "englishHash": "417cf9c08b0b8d6c7b661371dbe0bfc75445bb4b2a1ca626afd4e4ca1dcbd8d1",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.inNotes": {
+    "englishHash": "9fad1d16060c188ad5e25dd8f9ed579e2de7b3b939a613eb201d567d9bfa25a2",
+    "context": "What was found, then in how many notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.dialogFailed": {
+    "englishHash": "550d23565e5cb4b08e94971788d4ef10c542fb3d63b27efa5bf1938982266e0c",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.common.previewFailed": {
+    "englishHash": "91a13d515c9b54e2f05e53dd6fb0e25d5977639428c4458d494d10ea4d70b66d",
+    "context": "Buttons and small words shared by dialogs",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.title": {
+    "englishHash": "0d73f43a933132424e9ed46582981ef9773c28a47afcf90543fc976c2d637237",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.working": {
+    "englishHash": "4b54620416eedb05c1b1b5814fb894559196db4bb2ac18165f6efd644572b4dd",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.read": {
+    "englishHash": "06013528e1c3effacce61596cef276bf899882a2249717e472874fa3882c5dbc",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.noneTitle": {
+    "englishHash": "b8b00334fd7cebb416f0b667639f4f42856fa24c3645a4ff669f9bc7368644a5",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.noneText": {
+    "englishHash": "5632bead30df3c57909bbf796843a2ff6b7b811aa8b89c45c5e28d81bbcbba42",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.copiesLabel": {
+    "englishHash": "c61e262b7ebf1a440cd0ce09d8b4bc5ad8d6b8794951c62cd9fb900b80a2d475",
+    "context": "Named in the tooltip that unfolds or folds the list of copies",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.chooseGroup": {
+    "englishHash": "82a5a21765fa2d60c0eda0e61a6ae7a40d96005ba77da8610affee5015633324",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.copies": {
+    "englishHash": "943d5797dbf9f34ee8b982c9a0c5cd5344525ccf2d6e31cf97f77ab67ef64327",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.saves": {
+    "englishHash": "52e6224aa62a0bb0424878cd9dabd37a64edd13666a23043670b7b0d4876b132",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.merged": {
+    "englishHash": "32073b55d853e55d2b46988b78d53e780a6cedb0cd38b9639092f805cb9cc772",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.which": {
+    "englishHash": "9022470df9d109403c2a1cbca9d78c32d131cb61af793ae8d153b506d07882ea",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.stays": {
+    "englishHash": "e7b20d985b1f424b45a6c21ea2bad8da1f6793712cb374f4141e9196eeb412b2",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.links": {
+    "englishHash": "96113d638fbc8aa02b4b51f8550b82054a525554e1909b8844d2516be45461d5",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.again": {
+    "englishHash": "4b181f647b9458ef20ccf3c87dea7a93fdce52f427934d2ab74e998ef93b13e5",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.merging": {
+    "englishHash": "7f93a8e6a2ccf8cc0875031b22cd17ffbf5fc43d136d430eb0f34dbf72e34fcf",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.merge": {
+    "englishHash": "510a02e4a6d273fb5caff5a8ed1b14b8c8bbcc29036ade9100de6f29e5bb7ba3",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.mergeTip": {
+    "englishHash": "b75331f45ff319de08c8519f7809a9e0d3273a952c6482698eec0743668a24df",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.summary": {
+    "englishHash": "8f114c50b43d0b1d5f8ad827f69c06f13fd1cea232001753277550f96aabc739",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.badSyntax": {
+    "englishHash": "b18e5c7a7122e08448905b6f73afb8026008e71496bc7b92d3afb60bb93e074b",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.linksChanged": {
+    "englishHash": "a834f024cdef3a3532e7eb67dc8e4f29bd3d767c093181d6d150ad5fc71c8c10",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.gone": {
+    "englishHash": "2596da648700db4d0a69174336c76be0f42cb9e9412312db896fb90f0d26bc15",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.differ": {
+    "englishHash": "150e3aec43d43a1bbe9b8beb805aaaa2a678cd8d8d0630bbab9b477f106db3fd",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.cannotRewrite": {
+    "englishHash": "7a83927ce232aae7c3a47efe52216367cc5a1eefd5d5b9bc0c09317c7a60c21a",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.noteChanged": {
+    "englishHash": "3168f3f63352ee0064378b9579d9cafb9f9daaf3e3c158010c31376803d83ab7",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dedup.refsChanged": {
+    "englishHash": "6d75efdf4f67cb57c630cf5b7e88480979d5559efcba0d91ca54ed77aac6b268",
+    "context": "Dialog that merges identical media files, keeping one copy and trashing the others",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.title": {
+    "englishHash": "ba8975c7e561ab8bd7650b8d397699c604e19981cdd7562f4a8c4ba6aa826a4b",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.which": {
+    "englishHash": "c0943dcc8ca1084548eb319be6c82c48cd30645626af5aafa127cbe1bf7419eb",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.whichDesc": {
+    "englishHash": "ad7c34ceac4a170e764b5edacfe1570b852c196f07bf668cf7864df0bd6492fc",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.addCondition": {
+    "englishHash": "812448858998b27206691d7bd56f9220cbd1a480933b3c2bc7c2d8192981a7c0",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.addConditionTip": {
+    "englishHash": "f0b188d51e5517cc1482fface62df8b2962c75583e9a7df925e72ae21416c277",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.search": {
+    "englishHash": "bde99b13e0a9d5a282291da3d8b0890f6f50ca24317c63d470623523c979ff96",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.searchTip": {
+    "englishHash": "f5484e7947bc59e5810d8615d53a916ca8d8116a074afbc5d25bfce878dd2b60",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.preview": {
+    "englishHash": "20226b68d54670727a768ad51f756d4cc770655f1d0fac2311d6342739b8a9b0",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.useAi": {
+    "englishHash": "a16a303cbc374bb5afa8dc6c2052e26aeba8fc2c5a129651258b678800377a7d",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.useAiTip": {
+    "englishHash": "83f0652d4ecc4bb5ec9827e4d4e4243744315f74a90d85f2945794954b23fc84",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.useTheseTip": {
+    "englishHash": "2d04bfe8121b10127ca58aab4fdcf70950437ef8f46c866a11068d7da1683912",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceIn": {
+    "englishHash": "498ae0e2530e6247f90d6c228b0a5519b551abc3ea5022c4989c38d6384dd896",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceAll": {
+    "englishHash": "f02e2e5b91e9953e5899ce169799bfc3dbaaf62b79a1986e9fa6458ee2c05db1",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceTip": {
+    "englishHash": "bf8792f0d624be6b4cbf32e177cf5883a6139d68b14c0ac57dee3b124422262c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.propertyName": {
+    "englishHash": "df902177b669080ba87709d76e37da7eaaa42c364619dbd463d7630ddfd14ea9",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.value": {
+    "englishHash": "f951b794a3597650ab31f2b677bc86eff3ad6798860f7caa908a8e202955b8dc",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.removeCondition": {
+    "englishHash": "ba7ed106389b0c13f324e757765d318c3680f4f60ff79bd4c53089d209bff18d",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.equals": {
+    "englishHash": "051a23ebfc8a0289df2a50d9808ea03d8c004bbaddfd030ef2209157f7634096",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.contains": {
+    "englishHash": "286a72093468d22edef13181f0b45ba02c7dc8d3dbedc25ae3a2db09164891e3",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.notContains": {
+    "englishHash": "16eda3d7e7749f75b7df3d8d876481a9f4ce2dcef18b48ac6b1699e8db918636",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.startsWith": {
+    "englishHash": "be4ec289f3f1648ce973049b74f80ed51b4b65213e440997e9fb08c8dfd57f6c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.endsWith": {
+    "englishHash": "931f69fe09443bda85b88c2e242f48dd9a15f004cc5a2c3ea352f8d71c076541",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.regex": {
+    "englishHash": "80de83313537995350334a607736414d472af180148ef2d64d7c872d17f0151e",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.exists": {
+    "englishHash": "bcd47d84557fd5c2d0effe1e73889334636140b285e16c672c060f5d3082e2b5",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.notExists": {
+    "englishHash": "be1641507a2efb3ceb7f2da15fed4d63add6f854aeedf0f91050afcd43198dd8",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.path": {
+    "englishHash": "500b08242c2d6b8ffdbb548fd54f6248daf3e790c91d0eb969fc16045e478e5c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.name": {
+    "englishHash": "6cc5df35f0338e230e9e633ead9991f08f62cab45a3264978daedc6747867305",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.property": {
+    "englishHash": "44bdaa55797f42978b48e16362874dac95596a3a32c1ed664fe9db1023e6ad6c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.content": {
+    "englishHash": "57170bb74dc9d2ec590ce3213b0281f3483d8ea7d0e091ed13685e1c82db5815",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.directory": {
+    "englishHash": "8c214aae9670fcbab820bcc7c206cd32b45c916080751feb80801b3df4019d90",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.oldValue": {
+    "englishHash": "15eb8a3b7c7e1de7fb0dff7c98237e0896fdb8a43691ddf02f0390733e2a967b",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.valueToRemove": {
+    "englishHash": "c71067a24c721d1eb05581b1aecf1485a496fb9c37e3d4a96f3d8c04f409082c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.removeChange": {
+    "englishHash": "5910dc1eef9e83056607bca212566390bc193b532d0b983de52319b43b3efce6",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.setProperty": {
+    "englishHash": "e25a61964c1bd816a0cf3e62d544370a4e71a2b0b59dddf338f6306599158057",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.removeProperty": {
+    "englishHash": "089055e543610c2d45f699843443d68a86a28bb18512ee112e8788c7af1c9beb",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.addToList": {
+    "englishHash": "c7d7acb6db3e71c01744c6d01abae47b8599ab9379a837313b3698d402207aa9",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.removeFromList": {
+    "englishHash": "1b790976fd3018b724d01b028ca053f707af4f47e45325ab696fb84319e9c41c",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceInList": {
+    "englishHash": "94bc8e3d2ded6388ea189e9c7972026788ca3ea72c4d7fba3433fb01dc03c451",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.move": {
+    "englishHash": "8f3bd344962d40017ffec2909fc0a976b60f3c3a685445abee19292403c652ee",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceInContent": {
+    "englishHash": "97033ad38c8c3c13cf63cd078f266d19f660f8a93ac468ad20a778e661df7d58",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.replaceInProperty": {
+    "englishHash": "1641a9bfdfbd9c5b6653f22d7f23817f725c18de3e1db59688ea43ef8723e4f9",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.what": {
+    "englishHash": "996bba8628bd6b778553001835be00835c960ef864eb652ba27dec97fdd3a465",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.addChange": {
+    "englishHash": "c27823a98a44126a25a37d48f49a33e17314da2dccb22af28e1380def7664c49",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.addChangeTip": {
+    "englishHash": "d8a7fb57358ba1c49f7438eff17f1cf9032fbfdd31f108fadd6c535aa534cbfa",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.previewTip": {
+    "englishHash": "546b0fe732b5d324fea89223a9868c0325b0cd26c7c4398474faa6e48c081138",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.wouldChange": {
+    "englishHash": "d54f0985d78897b068a39c202c72b48919ce8df3419cb966d59522ec5bc78843",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.theChange": {
+    "englishHash": "e9dbefc92db1b47335fd382bb2c98058297f4d292b39b60846820642e4b7012d",
+    "context": "Named in the tooltip that unfolds or folds the change",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.movesTo": {
+    "englishHash": "e8f15005aa1d499a9dc813fa9b346a148e363b5df8290f5f4b0f523073d63729",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.applyOne": {
+    "englishHash": "cbc26f15706047e0de5654cda4756c37648c503ff84a9e4b9a26262316b1f344",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.leaveOut": {
+    "englishHash": "219f85d4e7f284429aefe6c8df8e82c7f6b42ec5d1441c521992918fb8602e3f",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.more": {
+    "englishHash": "2a9d000d6d0284f1b0531c16164e65bc0847676e7f6d482255803808de978519",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.ask": {
+    "englishHash": "fb7717659b039ea9486597ae03a9dfe3e8021f80498d118988949952b43f3eb0",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.askText": {
+    "englishHash": "8b1c51813f8bb8a644cf5953f3e74f5095b15d183535ad98913c107fa7908bac",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.askTip": {
+    "englishHash": "45961d3384616fd02ff2a3143f38e9453631f3bb0e46bd04bb29dba7483d6427",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.badFrontmatter": {
+    "englishHash": "ea21a8fc48bfdd021c05b0438b3ba2913ff169790e7260f804b86b45cb5d9d38",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.noteGone": {
+    "englishHash": "09682cf2cc81d84a453d7ce0a1c92ec627e9a0b38e75aabbdea55072153218a4",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.noteChanged": {
+    "englishHash": "c23fdca5d564b3b0dda98db226388bb208a566c13c34180a9c2cc2ed4c24648f",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.destinationTaken": {
+    "englishHash": "222e5024b7d9045544c26f024f1952b22d1ac36ecef9ef4fe63c1c3e81dc5058",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.replace.changedBeforeRename": {
+    "englishHash": "68dea639d71720b9e33fd52276c4f861cbe7ab65b7eb7900691df17d84043983",
+    "context": "Find and replace across notes: conditions, changes, preview and the apply question",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.title": {
+    "englishHash": "806cf6a58b0a7206d0de438482985fcb2f7367ff20e9ffafdc002d849ed7fbc6",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.drop": {
+    "englishHash": "0a5f21996a7b3cbb53434b80212afa4ab546ae19359faaf1a53b4bb2c08653ab",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.choose": {
+    "englishHash": "16b1420460be60214b7971f9f3dd5a09762eed3e3d861dce123dfdac82d71b27",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.chooseTip": {
+    "englishHash": "9baf91ae88df1a2a05d6badacd7f3feb2d4a8fc518080e1f76ab6e8e2c896e83",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.goesTo": {
+    "englishHash": "f9a691f36bb76ffefa1391acf4d2241d881758353cb2c2a8423fe42de69d5af6",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.goesToVault": {
+    "englishHash": "b94a3eb5ca71e458f8b3168097b4623554ba8dc586a61c4cdd40be04d8a68beb",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.copying": {
+    "englishHash": "8c1e2683b97c64ae4628c9bdd1bfc8861603674ebc86ee42cc50bce3f91d132a",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.savedAs": {
+    "englishHash": "8bc2dd80a6982ca3a4e7c2402f51e27c736a1bf24a7d46d1855054c3c5b82750",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.imported": {
+    "englishHash": "2a462d55a502d7b88b1dfe4018efdf7f3048d3d965d69515302616f9a79ee357",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.importFiles.importedVault": {
+    "englishHash": "457277db93f20ac0a4992ad630c23ce14f371b6d43416c89adac8e3deb89c3d5",
+    "context": "Dialog that copies files from the device into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.title": {
+    "englishHash": "16cbcbe96fa2912babb913eb92aec395aa2ab110f5962284d1599c79cc652ee2",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.lookIn": {
+    "englishHash": "df732bbffa0660827a5311798260e550e69dc5cc8fc20edc0c28e57b3bcca390",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.lookInDesc": {
+    "englishHash": "24e27685a408e1cd6cba8b19c1e4bdedde52156887d2106663a00a77d00df362",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.everyNote": {
+    "englishHash": "bdc78168922417a48343d58131000aa3db127e7ed173e5259c6503fda544a366",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.properties": {
+    "englishHash": "f69fb651376a7113175629277468da92f62465b38908bc3c362478af78661902",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.propertiesDesc": {
+    "englishHash": "273ee54f779e8b6fb6f9efbc82b4a00b7fc29c3f8860fd10d976b94af62ff275",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.working": {
+    "englishHash": "35105b7be45f8f27b266a32625d382fd2884621d494aeaa001a000daa7b3320c",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.read": {
+    "englishHash": "6f5425bd005d6db07e2bd21b82d31156a70bbdf9d6e99ee3cc3edc6f35db94b2",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.noneTitle": {
+    "englishHash": "9462b5ab98607632f0adc83af69601c2f24387cdb70bb9e33a6339c9750d4dcc",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.noneText": {
+    "englishHash": "eaf0b58fdfc0edc6ce91463efd84ed51cb476e7be3e2e2db19b4adb0f6b309e3",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.choose": {
+    "englishHash": "75102d8a847be06d796ded93c63174e2591282b37f87e7f6072bec84b65f3ca5",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.inProperties": {
+    "englishHash": "60e07715e21fbe56efab3706929025f4a71f1aac5cbf3b1b2f982cae27f1bd96",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.downloading": {
+    "englishHash": "affa8e0334111ac022e7c12a7a84369e6a74071b8b2b260910a84024e09a9a24",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.savedSomewhere": {
+    "englishHash": "a36a5a743339a1f41a169d8d4edef3e3b93f178f2cf10b5a822967102536dd1f",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.look": {
+    "englishHash": "d055205981a9034d5385fa45720a9307224f26413210ed27c6507888f8e885d3",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.lookAgain": {
+    "englishHash": "46193eac7aaa204c5c2b49707b49a49e4ef1b69cfd146c3afc1c6e5f91a1f27d",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.lookTip": {
+    "englishHash": "d1bfdfa123d39bb304cf49541e743acc6097a0b5ffc8f603cc59106ae67b65de",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.progress": {
+    "englishHash": "ef9fb65c53fc04e93a27e55aa80f1c98f8e7dac951c8a564c362c0c12dc69486",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.download": {
+    "englishHash": "72f5411b01c823c4f2e540d326f3390797c537cc78b86aecd753137edeaf8f39",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.downloadTip": {
+    "englishHash": "2d44867713881bd5d81060f2cd6401a8916769a2279357a5ec953f27e4376509",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.pictures": {
+    "englishHash": "f78bb2f48985f0f1c15eb9348aa34622e20ce3c735e39ca4c7e3f1131306359a",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.saveMedia.saved": {
+    "englishHash": "9807427f5f84128995a1ecb98c4b7080655e4fc020b4fba56be51115a20cdf55",
+    "context": "Dialog that downloads pictures notes show from the web into the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.title": {
+    "englishHash": "e5ce32afb139141a219e2de8e137dfe76f680957115b03b5ffe25e88a32c3d03",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.which": {
+    "englishHash": "927b8ec9ed2167c7196b4044dec46d661642a72ec77d1146a4bf6622a7add5b1",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.whichDesc": {
+    "englishHash": "9ba0efc9c0b762251f1d9281fe8ff137a40896cf8ac79bc60869899beb5e8a15",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.id": {
+    "englishHash": "ecfa840d6aa3e2b3264c2828b24fb7be6ac498e2d185f5e5a1fd6c6d01824fe4",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.idDesc": {
+    "englishHash": "4d743c891eebbf446999eebab7ada6778738d5e1fce170290804d501fc0f77e8",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.made": {
+    "englishHash": "9c2da0716ef3352c39cca93354e648cfbd60cf60d7b64214ee31f8241845be90",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.working": {
+    "englishHash": "5b4b6c17a45a67345c7efcab126dd01a11261b6d80da511c96493888275700b9",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.noneTitle": {
+    "englishHash": "1e8beb8e713f954652434dd333ff27693feba729da526ba145f0c0f3c0758058",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.noneText": {
+    "englishHash": "3027437037df35b2a9579e2a0a249e724d30eae1a35d06ed2952e4dce7770bc3",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.off": {
+    "englishHash": "cc5acd0a1a449bda65f3324688a95c1a5341dbc275e5fdfaf31c080af8fac8b8",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.notRun": {
+    "englishHash": "5f2fa948e8c00a3569f9eb9e37410b6d891a8b00d8165e1ca7bf6577cb74e3db",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.showMore": {
+    "englishHash": "927dd3bac3aaa781f40a8fd8088b9e871fa3dec386d095ff00b657f114d8fc2a",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.showMoreTip": {
+    "englishHash": "41e24a0f1e955237af94c718e4e9c28bf020a9068f214815edefbb9162b596fa",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.again": {
+    "englishHash": "93616a2cf95c4b9efd093891462613a9fce95782b6bbe58ed310618470e35425",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.find": {
+    "englishHash": "ecdfabaf32c557c13f740223772ba4b013727222079a390a840499914f2fd895",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.findTip": {
+    "englishHash": "95184acc61e4b79bc54d8cbf79d5b466acbe1d8662d2ac0a3f498de98d3bcc37",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.make": {
+    "englishHash": "c1e566c8793aabd8c4fcbeccbf79dd75105cc708908e19c05d5917bc5b028a57",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.makeTip": {
+    "englishHash": "8172bda1fe04bcbe5e1a70ea55722e406424ddea41a629fbc1724eced1e22a29",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.tasks": {
+    "englishHash": "1cf01f0f4b0771388871400aa412d55448f7d5c20e451362e1037b4ca7e90542",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.summary": {
+    "englishHash": "74a4fbf8636a702d5eeb24cae84ab405b0f952fffc9601ac5c2cf00cbb2fc7e0",
+    "context": "What was found, e.g. \"3 tasks in 2 notes\", and what would happen to it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.missing": {
+    "englishHash": "c30f922df435d8b8be5b9cfd4bfc2f73ad5332896771c1f19dfbc08e725d2351",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.noTasks": {
+    "englishHash": "d0d9d9231227ebd9e2142d09c76a482ad8ec69ab0003d06be80b46c9a83a87a9",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.askTitle": {
+    "englishHash": "1baf24ffcdc28d03c67945cb258bb94cad08ccf2aa9751241a45bea7ba3809e3",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.ask": {
+    "englishHash": "0b35d7cc25971be12182c7281ba18481e6171a4cca6401eb291f941e037048ff",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.proceed": {
+    "englishHash": "806a88914beefc23b92aae050b4297f3c724e5a10cd716a114c31c04a5b4c428",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.proceedTip": {
+    "englishHash": "f9fe55e320e698f0d02abd7eecb87fc1ee120f52e191b292f70ac5c84250b63a",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.madeCount": {
+    "englishHash": "f4c948ec8e2e24b4d2653d49c56e04ea54b00484cd7c9ff70a5b9c98976a5855",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.dataview.making": {
+    "englishHash": "eca9d9d7b34c7c35646767d1b5d741a5616f77d9cae4ab64afd1ce78dd3d9e7f",
+    "context": "Dialog that turns tasks found by a Dataview query into task notes",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.title": {
+    "englishHash": "fd518ce99b073f61f3b2d2c4c3f5668d0286211e92ff11b4feb6d867568506c6",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.intro": {
+    "englishHash": "14ae0d3040cf580585b71bda9e23c70fae37648f687da0d2d528e736d9d33e49",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.tryDesc": {
+    "englishHash": "4afbd478b57b6679fa3f8315083ebb8a7ccfe361d343acb5f4031f9bc6b9c97c",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.would": {
+    "englishHash": "51b0a09a0e61abb9d0e652dc8d4b3116038d73c334ec04bea28edd9f8d15415e",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.changed": {
+    "englishHash": "85821ded8cd8c1c1aa00a327d06bf00595b1e3914c2e1efd4ea6144cadb45221",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.left": {
+    "englishHash": "1d9720d32ff1e2379250a1dfde58b7ba274d6334053ac0603e1f3c3da0db16f1",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.report": {
+    "englishHash": "000bac0164bca9f9b2c0726769344d7a582eed80f8326c0eedd9b74433d579e2",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.move": {
+    "englishHash": "c157c997eb463d974027de14af0d770d1e4f3b6a32aa364ebe88fd95c2b38c7c",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.moveNowTip": {
+    "englishHash": "2e53c4a53745e240aaa537386a300da9f22677fb25aed3f0c97aa5234df157d9",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.moveTip": {
+    "englishHash": "9fb0aa217b6ecd1c491385e852fbe8e073388559653b7cd4c4b4c6bf3ffdfb2c",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.tryTip": {
+    "englishHash": "511d373270a0554388b25021ed99bcd29e9caccbf84a161dcdf2d3db550660ad",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.reading": {
+    "englishHash": "472be6002eff71854f83fb3bfc46038e4b55eb63a32f95542d7cd6e5ba235750",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.none": {
+    "englishHash": "29cc97f2f13d9cd7dfc7b6017e446fe8fdf017a9beeeeec1bb8123dbc741d459",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.tried": {
+    "englishHash": "b4f5b055ca6c47ecf2f6e8d88f9126a4e42d87d8a574ee38bf6f1da593a0232b",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.fields.moved": {
+    "englishHash": "a5138c7a691c0f7b1a57c8d426577fc98b8d0f9159611d2c16acef3126adb164",
+    "context": "Dialog that moves inline Dataview fields into note properties",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.title": {
+    "englishHash": "94582fc01344497fbdd45e485f57d03b51684acb515cdb8782e7b6e2149fda58",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.address": {
+    "englishHash": "e3efc13ae7cf079e26567442b2f39a729db393e5db265314209f4777863842f8",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.addressDesc": {
+    "englishHash": "8e80cb6f4eb774456d4f823883add2ed9580b216323b0a4f9fa9bb583ac5c3db",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.token": {
+    "englishHash": "5d0c691c3f958a8ddbf751ee9ae3179519efebea39ae0c357881c7b6a2905b77",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.tokenDesc": {
+    "englishHash": "a03aca75694dcdfcb7f3b4c6066c8bfa3faa0c9ca838e78a603ddca67987f610",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.tokenPlaceholder": {
+    "englishHash": "46a257ec631202f1ef4dedfaab32ac248f04e7abd2417f03613501fc6eff4532",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.names": {
+    "englishHash": "20a1655bba60140af06492020cb75d2b65ad524d4440472271dc471cd6ad4f43",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.namesDesc": {
+    "englishHash": "5ec84c88931b4f4914a7c5c272fb759ee47390f2a60a46a225b6046b1ce43f89",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.fields": {
+    "englishHash": "dc47a4cd0e8f191f4c013a5daf05c9831348782a6ca1f7fcbf36e1045e0949e0",
+    "context": "The template fields an account note name can use, joined into one list",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.tryDesc": {
+    "englishHash": "c9e37442deb1b4df5461508bc42d717b157cd14ec4ded373f0c89b72849c1591",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.wouldAccounts": {
+    "englishHash": "af37d4036fa9c4c89699d4f59a65d7e2a5dba650b37bd018ff6f4e198bf48573",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.accounts": {
+    "englishHash": "d681c392fdb3075ca20800554d6058e685f809cbb7ea7241086ed0f89560f130",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.wouldCategories": {
+    "englishHash": "d662e0a56d66920fad75ebca223f156813a15727d9f422365158a34ff4339156",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.categories": {
+    "englishHash": "5310a525e2b3eb4e403bff74989d983a2e8dd8b264f43f9125178c942dd30cef",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.firstTransactions": {
+    "englishHash": "5a6734454f0280eeaada9868b415ba8fea61b5afea815adb0b7b0f311761846d",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.transactions": {
+    "englishHash": "e3ec8651eaff6fbd5c7f14dd7946b941ba27a8df5ecc2f048a2eca3b6d84b72d",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.checked": {
+    "englishHash": "5b5ef5321bf895b1a965e15b11bfabdd729ef2d4361c8b1aa61f48e2247ece10",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.agree": {
+    "englishHash": "27da42e3f48df523d1f3fe1f5458f2b73a1d2e532beb69588f7427ac26bcd902",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.off": {
+    "englishHash": "cdd950257df689f0692fa0e1d20b3ad3e42c549e0ee867ce4799a70d34064d46",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.match": {
+    "englishHash": "9a15194135f101e83edd9431ada6c7f04471dcff5fcb2aa816f538063c49ab4c",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.mismatch": {
+    "englishHash": "515b144fc83d87fcbf009f79bb906531e32d30d28f34e30b09a8deb7a23f3460",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.backTip": {
+    "englishHash": "40cc0b0e77b0627a42bcf8a639248b7e3c5b0d3bfcb02a9eeed5cc6fcaefefe6",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.importNowTip": {
+    "englishHash": "f23c9c7365857492a517fd7f13b7f5342e742357ca6e4cc36451d613ccb4ad1b",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.tryTip": {
+    "englishHash": "5a08833cb683de174d708beae6a4ab029ac1bd11a8d3a157ba273809f8dedff5",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.importTip": {
+    "englishHash": "eb04c29464cd750d347bc0f03cbe0d4e07b0f31c00c44e1f5b638b4392876bf7",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.verifying": {
+    "englishHash": "9b6380502b58dd37c307f27daf7d5fd800bd0b53deff19c8d6a982494c7be221",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.tried": {
+    "englishHash": "addfbf872b37eb26e55e76acb1127566ffb701bb9f0591a1aaa0674342a11a27",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.withErrors": {
+    "englishHash": "81a4d74b223f6771b08bd9660468f384885cf6573691722c94bcc89f1e39c442",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.imported": {
+    "englishHash": "cf9c6d91c2481bc38d226e3d1d3c8cb65179798152b1b8522019ce65ac834a9c",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.needToken": {
+    "englishHash": "34616e6ff44e3c7c35fc5f74210b68617ab70b2432487d0a732c326e01734214",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.apiError": {
+    "englishHash": "2330e44e4d41d43b6f257af2176430de929dad59eba82287d2e863c68f9fcf66",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.fetchAccounts": {
+    "englishHash": "354151175fa8d63291252ec001b129f34aab39b0a3d95f309846978f95c51a9a",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.createAccounts": {
+    "englishHash": "902c6f2d90c76b87ba1b47a9ca5c76f818b4e10f5082a96af2060e4765e51826",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.fetchCategories": {
+    "englishHash": "ec80738886b27fbd21d9d01f7c069e36f16a1ec08539a7db0c26bbde13d0d1b6",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.createCategories": {
+    "englishHash": "0031e1f668841adbc9dcc23ec895ccbfd37cc0830cf9ef6f1572c5b6ab83eb2b",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.fetchTransactions": {
+    "englishHash": "e1ebf4fc6e7c3165eea60343aac5fe685d0a5bb3e918a5a2fa66430244ad70f8",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.badDate": {
+    "englishHash": "38f82c3cb69dd4aa59c71d7c9d32647c651f0be9cbed39267301e388789d1d5f",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.createTransactions": {
+    "englishHash": "1346ef64483d09003fa50f1fa24b727bbbcd9fbe1dd7c9788e518cdee4ebe2b7",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.complete": {
+    "englishHash": "da3c01bac3751ab6e64dc3efda0545fa66c95dd407d429c19802b87f46965b22",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.summary": {
+    "englishHash": "4e14b4a3703901e766db9ee31bcc928e9dc45019f434ec37ab3dd852183e280a",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.errors": {
+    "englishHash": "e77ce30cfa270c2fd91edb15769a64819fb9b08d3268ff57f719606912ffbaa4",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.firefly.failed": {
+    "englishHash": "c31939177924aacbb4348f6e2d03634801425365fba9d892c4f8919e720cd5ce",
+    "context": "Dialog that imports accounts, categories and transactions from Firefly III",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.title": {
+    "englishHash": "3088107718d7e00142ee6ae717ea4eb33b8baf11a0a61bf0dc0ec811db139de5",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.token": {
+    "englishHash": "d2398ea31e098a92a08eae6e29c368b8724559eb6a8b733bfa9c2a47304cc932",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.tokenDesc": {
+    "englishHash": "823b912cb80d7d8d3f24683496f756b3ef3d7f2c89634fbcb1f7bbdcc10688fa",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.tokenPlaceholder": {
+    "englishHash": "289951e443dade17b305f7312e81c7be83505300fb9e36daef465ac44f9fbf58",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.period": {
+    "englishHash": "85f0ea3c427bf54a3376ca3111fa27323543a994173f34016e60f0a0a62eb6fa",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.periodDesc": {
+    "englishHash": "943fb50e1fae3fbba224c682d58095a63d3939e8439638f36decf41d9a102977",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.backTip": {
+    "englishHash": "f5bf269ecceace1c41a1108ae92160b4dee4e49c263cb63e231783314255c589",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.importTip": {
+    "englishHash": "d57a7c887a80ec462f7adea8b7df2f2a0913d88e6fc41b2552e9eb4c309b182c",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.entries": {
+    "englishHash": "55e0be0430fc7e1c7a46a7b2109504fa5a7937b743eb6d7ca3b8f5e49da15cbd",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.notes": {
+    "englishHash": "28a939dccbff00d72d3f023442a9d16f293da56937e299cd36513b64f6760570",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.imported": {
+    "englishHash": "256249afbf95adc524c8e19cbbff8803ccc1b145c34f37518c1ebe64c8053c0b",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.fetchProjects": {
+    "englishHash": "c222b6d6266dfea9bc8257b055afca905b9aa2319659c0d8afd9b62c89ae3880",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.projectsFailed": {
+    "englishHash": "62d6c8daadb7b6ea2d61c1b015458e58a215547edc82ec05fd7adec616e98c88",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.fetchEntries": {
+    "englishHash": "237af1ed3bf6326236cd9894a6a388531add53407d57ec6067a5d98c4c235a55",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.entriesFailed": {
+    "englishHash": "8bb8368fe58fdbd04f067284b7833f4bd09cbfed77cb98bb3c090124e3d7a104",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.found": {
+    "englishHash": "7880b59eb0442189db9fbe9d07f0b76fcae86c802e22cc5b551ba6fdc6fb5c3a",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.noPath": {
+    "englishHash": "eed74a612ea1c438ede3dc937d14aaf38403d0b1beab409aa4cc6ba25238c225",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.importing": {
+    "englishHash": "d5131749fd37d46f4532fbf0c491f5c9948fa6a9446d2ad0184bdc3735e3eb58",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.toggl.entryFailed": {
+    "englishHash": "279005144aa8662a0de68c7c7f359f9e2f04af4dd2c1b411431fe7dd14e6d9fb",
+    "context": "Dialog that imports time entries from Toggl",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.title": {
+    "englishHash": "6e5c11fc25f4e5cce753973b3f66cfec0ad3b3271b3bb6b6f33f2d011a93c6d3",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.lost": {
+    "englishHash": "06acedde2a5de16c7f88adc42ee91e25a4db1dbe6f5e573780b78ea8db782e62",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.drawings": {
+    "englishHash": "0058c48f82645e0128375ae18902ca2bbab2c88120f0227004df4adcfb926fbd",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.migrate": {
+    "englishHash": "105b3f87087bb8078f57e5daf48116b1d3fd1a10713b4851c391252ca5a6c20b",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.migrateTip": {
+    "englishHash": "fbb4f8e21d5aa9b4d916ebe5c6231a263b05b30a24fdc6fa7bfc1c96dfe2696d",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.question": {
+    "englishHash": "be9c72da07aa2e0f19912ee16dbe3f983224d9d868c53702378316a525200b4d",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.noneFound": {
+    "englishHash": "e069202da308b469c39c4a73d1a1ea34e868369f9bdc4bae5373d4a84da68504",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.stopped": {
+    "englishHash": "274cadb666aa93b6154e97b06db37ee45b97eaa73edc57611a2b4de0e34bcdf5",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.partly": {
+    "englishHash": "58a71df42762b7f6d89f648684ce42384d8a0cd8f57df163addde46b7cacd63d",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.complete": {
+    "englishHash": "ff59fbc70e9473b7f9ed0886441ec9feb7a92bdcf4c49a3706b02ff58ccaf615",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.migrating": {
+    "englishHash": "7cf7d764abedc9e416fd011670f497fe9f69f80b7b3e97e55f118b4fffb8c7a2",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.migrated": {
+    "englishHash": "c189e77ecbf3f740c7b466e8811fc970285fd8cb95184ed9bb63fb96e0b9f64d",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.rewritten": {
+    "englishHash": "0d7401894173002369016b5879dba092f6d39390d30f174a93087651ee2ece92",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.statusMigrated": {
+    "englishHash": "6cc3fa71f312b0ed5ff8edd9c5098381e057ef269f6cb4ca2a8bd85ef70c1cb3",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.statusSkipped": {
+    "englishHash": "20cab521396d8cd705203732ffe15c16b7a96013900a5d43c22859fdd4723eb4",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.statusFailed": {
+    "englishHash": "33d04bd775e7b6c6436742508b41fa693a15bd2c902fcd994253392abd717740",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.inDrawings": {
+    "englishHash": "c37aa85910cc7cc686a4dcb74b7a6b51d0c6312f7328837498a59968f4b7ea71",
+    "context": "How many items were lost, then in how many drawings",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.refs": {
+    "englishHash": "d809d34dae5fb225ac8bb0285e67f12768947b838f5e9415fa78f842ada47576",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.already": {
+    "englishHash": "598d9d5ec7c81fce7561fea043a97462e26d8d752630b04aaf1ac558b414f193",
+    "context": "Dialog that makes canvases from the Excalidraw drawings in the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.rotation": {
+    "englishHash": "01989595ee7c1dc051b596e33589e0b25eaac4e30ab7c0d67f893e63e42cebab",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.transparency": {
+    "englishHash": "233dcaa8c8a84fd48f0c8cf8d2c6f0276b2b219e8eb021b0af34af18ab7ebdce",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.locked": {
+    "englishHash": "9c927458d66e7424abbec70600820962d7d49e75ba2406cfabcfaf0bf9925b5d",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.grouping": {
+    "englishHash": "0eeab8e33ab2ee1e4bf19693ac5b5ddc130e077b47ea6332df7f53fd1438e05b",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.handDrawn": {
+    "englishHash": "b1bbeb07b3c74d4570ab56387ca855798c5421f5e79535ef1ca2e49d6e9c6c96",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.handFont": {
+    "englishHash": "f10a954933d054fc76def3156c085e9ec0a4d5a162c267dc8bf8352c750b9a57",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.textSize": {
+    "englishHash": "25a5a67ced8600eb58fd4aa344b308e39edf9d8e8e65fd87a63abc54cef20b96",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.fill": {
+    "englishHash": "a964ec500ecf5627f819a851eccd9807a10be6ea16179af7583bd9396ccfc1bd",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.corners": {
+    "englishHash": "0cd878a149bd1a6b1349974e129fc46f72145bd30caed5560fd8904d2c77a872",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.lineWidth": {
+    "englishHash": "d5269226bf9ba277cb0437743b46211d4f0db07d8e01b127c228849ba67aa95f",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.textColour": {
+    "englishHash": "fb99639baa1ba20f435cc58d401f27472a30aec4905801f7980265c9a8a7a534",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.crop": {
+    "englishHash": "aada004d6a91db889b58f629903b2a0a0673f60488dd41ad294a61bb6fe2ff47",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.missingEmbed": {
+    "englishHash": "00ba96c74f89f0e23970d4732882f3e06d8a1699dab7294ad95023be2ef2cba3",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.iframe": {
+    "englishHash": "f51a58d9c51f77bbd027632671b89fe20316f599422e024a1bc448303ecadd87",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.latex": {
+    "englishHash": "5d1aa50af31869c3be8da38cb460c6e5a22b794c5c22077dd851857e487b785a",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.webPicture": {
+    "englishHash": "552529e01f6288917529dab38d6331321ecb7ca6a4b72b7606a28c8c3a45618f",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.missingPicture": {
+    "englishHash": "4bc9b5d9e39c21259463f35e3c19913f0ee0ffa69ae460b6c31f6a91c67e8e2b",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.nested": {
+    "englishHash": "b13194f1a6d32e5191162667113471c4e90299449d115ddb0dcf023c5fd46261",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.arrowhead": {
+    "englishHash": "17dd46b5a7ce95d96d521d447ee72adaa78e1d33dfbcd03c3e8fd6f75ada1f84",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.lineLink": {
+    "englishHash": "33015f727341d9b851570f1d72b41afd796561d7cb273a5a37502253d8d8e5a7",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.route": {
+    "englishHash": "aa717d88a92a840d8aceb01874b8d0e7a289b9661bb9744c62d653bb4cc4659b",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.curves": {
+    "englishHash": "93440667d74697360ddaa718bb67b43e0f44bc0a86a464a5739fef02840e6c5f",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.dashed": {
+    "englishHash": "53d5e22d65bc64f69c3e2d66483b23b3425305f29b32fd3869ec84ae9cf38cf6",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.excalidraw.loss.unsupported": {
+    "englishHash": "aa68c475711a2938eb7be999c2447f2d5cc0fc3b8f6586990355893706e9d11d",
+    "context": "What an Excalidraw drawing had and its canvas could not keep",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.select": {
+    "englishHash": "33ba1648aaa00a17bb50d05cdffe1d8a8f9c60cffae435c0e9fa560b5572ba6a",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.search": {
+    "englishHash": "6d7def1dfeb673d557d3793c5b387adf6daba9a8699ca9a4327db1b211ab38a3",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.all": {
+    "englishHash": "663175a9c461a96d6f0252fc22dbb8ed4951e7a6fc0e31546823bcc69d6021d1",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.list": {
+    "englishHash": "bd8d8bc8b8260f90bb86061a09cf1fc5bdc6ca0f4b1fac1f2c43c6cf39c38947",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.noneFound": {
+    "englishHash": "825921f6ef0928cb0e41b962812e88b70d7495f3c3fe8a4412352f9ca0e72f72",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.none": {
+    "englishHash": "245fdaf8b375b7499160c67b9bbb810b20de61095595bb0495d8395cc627f6df",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.variables": {
+    "englishHash": "19f79512a36ee45ad0addf06df8841ce09e47d452d9756e761cb543ee531b41f",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.searchNote": {
+    "englishHash": "f9cc09f4c8c99eeb2b7c0eb7f9bb351f2587c0f10e70bfff9cea85a3bdf70e60",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.offList": {
+    "englishHash": "2d22c8868557188ab89183170b7156d5298e5315d6ba991332c43c8e0d0d73b1",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.add": {
+    "englishHash": "b071c943d8da1500f4663ca45e70f5bca8855790bdf13be23264a06a39121176",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.addTip": {
+    "englishHash": "e6ff56216d51ca1f8109d4975e98940b40bc0b8aac3f066adb6e3324099317a4",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.selectOne": {
+    "englishHash": "5e9e69606c535603fe9e4d36f317ac7275b8d0162d80996f19aa4ab21eb19352",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.clearPicture": {
+    "englishHash": "b5131d532cc67089bf99aa0a901f11cd053a60d297cf57a18d0da351e64433d4",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.vault": {
+    "englishHash": "e4d35e62e04cc4199ff88f44654ebd51bc83c60bd6b2c94bdf066941985ddc6f",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.vaultTip": {
+    "englishHash": "7d89119c8f698d5bf0954f541b1e4baff8db2ac399f57057f22ed0e2b6e5cb5b",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.disk": {
+    "englishHash": "e715ed4dff48d8e7762d29a82fe9de1cfd4a5069317d90714403f610b683b059",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.diskTip": {
+    "englishHash": "76d3f8dde58eec261ea7b8c13b4b9ea4f5c7568833222c408a606c9124513c72",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.clipboard": {
+    "englishHash": "05ad8ec8f18943432159bd3273e26d16e72e39409f61d3d1c01a7a61c3de377d",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.clipboardTip": {
+    "englishHash": "1b323ff07d6f083942e792def98d37a245b18ef6e400297ba56192a98ec41e5d",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.onePerLine": {
+    "englishHash": "72aa9e6843574618176fe7f8e3e48608a848f0b806eedf5695a86421db57adc0",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.enterValue": {
+    "englishHash": "cad3fc3a72eac4cb8cb5eecce4d65e1e2b92c2e4ca1f94e9b688c5f104824507",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.enter": {
+    "englishHash": "2ffa15ab5f57869cc7f2e4b6ab60a03cce79dc97df6c36b229d15865622187ac",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.held": {
+    "englishHash": "c1ae0d7c606ca9d93c6e5b025f63b1d13e21bc3e65b46daa771a790e8ec0ccbc",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.review": {
+    "englishHash": "552e425de43e12fc97c2b0ca14848411831b4f0018b5f3b3437403c4e4172ef2",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.reviewTip": {
+    "englishHash": "b40fbe77a0b04d294ce5e88dda3e44186fe17618583d95f162fdd54268bd295b",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.templates.createFailed": {
+    "englishHash": "85fa03b3d03d4faed793e980f5813b75173c5ef3057b5fc6dc37203a68c6772a",
+    "context": "Choosing a template, filling its variables, and the notices about template commands",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

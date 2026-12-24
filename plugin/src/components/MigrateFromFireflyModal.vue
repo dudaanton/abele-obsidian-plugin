@@ -1,27 +1,27 @@
 <template>
-  <ObsidianModal title="Import from Firefly III" @close="emit('close')">
+  <ObsidianModal :title="t('screens.firefly.title')" @close="emit('close')">
     <div class="abele-migrate-firefly-modal">
       <!-- Where from and how, until it has run: then the window is the report alone. -->
       <template v-if="!migrating && !completed">
-        <Setting name="Firefly III address" desc="Where your Firefly III opens in a browser.">
+        <Setting :name="t('screens.firefly.address')" :desc="t('screens.firefly.addressDesc')">
           <Input v-model="baseUrl" placeholder="https://firefly.example.com" />
         </Setting>
-        <Setting name="Personal access token" desc="In Firefly III: Profile, then OAuth.">
+        <Setting :name="t('screens.firefly.token')" :desc="t('screens.firefly.tokenDesc')">
           <Input
             :model-value="token"
             password
-            placeholder="Token"
+            :placeholder="t('screens.firefly.tokenPlaceholder')"
             @update:model-value="typeToken"
           />
         </Setting>
         <KeyAddressNotice v-if="!tokenTyped" :key-ids="[FIREFLY_TOKEN_KEY_ID]" :address="baseUrl" />
         <Setting
-          name="Account note names"
-          desc="{{name}}, {{currency}} and {{accountType}} are filled in from each account."
+          :name="t('screens.firefly.names')"
+          :desc="t('screens.firefly.namesDesc', { fields: accountFields })"
         >
           <Input v-model="accountNameTemplate" placeholder="{{name}} {{currency}}" />
         </Setting>
-        <Setting name="Try first" desc="Shows what would be created and writes nothing.">
+        <Setting :name="t('screens.common.tryFirst')" :desc="t('screens.firefly.tryDesc')">
           <Checkbox :is-enabled="dryRun" @toggle="dryRun = !dryRun" />
         </Setting>
       </template>
@@ -39,17 +39,19 @@
         <template v-if="completed && result.preview">
           <ShortList
             v-if="result.preview.accounts.length"
-            :heading="dryRun ? 'Accounts it would create' : 'Accounts'"
+            :heading="dryRun ? t('screens.firefly.wouldAccounts') : t('screens.firefly.accounts')"
             :items="result.preview.accounts.map((title) => ({ title }))"
           />
           <ShortList
             v-if="result.preview.categories.length"
-            :heading="dryRun ? 'Categories it would create' : 'Categories'"
+            :heading="
+              dryRun ? t('screens.firefly.wouldCategories') : t('screens.firefly.categories')
+            "
             :items="result.preview.categories.map((title) => ({ title }))"
           />
           <ShortList
             v-if="result.preview.transactions.length"
-            heading="Transactions, the first 50"
+            :heading="t('screens.firefly.firstTransactions')"
             :items="result.preview.transactions.map((title) => ({ title }))"
           />
         </template>
@@ -58,9 +60,13 @@
           v-if="completed && !dryRun && verificationResults.length > 0"
           class="abele-migrate-firefly-modal__verification"
         >
-          <GroupHeading label="Balances checked">
-            {{ verificationResults.filter((v) => v.match).length }} of
-            {{ verificationResults.length }} agree
+          <GroupHeading :label="t('screens.firefly.checked')">
+            {{
+              t('screens.firefly.agree', {
+                done: verificationResults.filter((v) => v.match).length,
+                total: verificationResults.length,
+              })
+            }}
           </GroupHeading>
           <!-- An account a row: its balance in Firefly at the end, a tick when the notes add up
                to it; where they do not, by how much, in red under the name. -->
@@ -69,7 +75,13 @@
             :key="v.account"
             :text="v.account"
             :note="
-              v.match ? undefined : `notes ${v.calculatedBalance} ${v.currency}, ${v.diff} off`
+              v.match
+                ? undefined
+                : t('screens.firefly.off', {
+                    balance: v.calculatedBalance,
+                    currency: v.currency,
+                    diff: v.diff,
+                  })
             "
             plain
             flush
@@ -84,8 +96,8 @@
                 :state="v.match ? 'done' : 'error'"
                 :text="
                   v.match
-                    ? 'The notes add up to Firefly\'s balance'
-                    : `The notes add up to ${v.diff} ${v.currency} more than Firefly`
+                    ? t('screens.firefly.match')
+                    : t('screens.firefly.mismatch', { diff: v.diff, currency: v.currency })
                 "
               />
             </template>
@@ -96,33 +108,29 @@
     <template #footer>
       <template v-if="completed">
         <ObsidianButton
-          text="Back"
-          tooltip="Change the address, the token or the names and run it again"
+          :text="t('screens.common.back')"
+          :tooltip="t('screens.firefly.backTip')"
           @click="completed = false"
         />
         <ObsidianButton
           v-if="dryRun"
-          text="Import"
-          tooltip="Now write the accounts, categories and transactions as notes"
+          :text="t('screens.common.importing')"
+          :tooltip="t('screens.firefly.importNowTip')"
           accent
           @click="importForReal"
         />
         <ObsidianButton
           v-else
-          text="Done"
-          tooltip="Close this window"
+          :text="t('screens.common.done')"
+          :tooltip="t('screens.common.closeWindow')"
           accent
           @click="emit('close')"
         />
       </template>
       <ObsidianButton
         v-else
-        :text="dryRun ? 'Try' : 'Import'"
-        :tooltip="
-          dryRun
-            ? 'See what would be created, writing nothing'
-            : 'Read accounts, categories and transactions from Firefly III and write them as notes'
-        "
+        :text="dryRun ? t('screens.common.try') : t('screens.common.importing')"
+        :tooltip="dryRun ? t('screens.firefly.tryTip') : t('screens.firefly.importTip')"
         accent
         :loading="migrating"
         :disabled="migrating || !baseUrl || !token"
@@ -133,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { FIREFLY_TOKEN_KEY_ID, fireflyToken, setFireflyToken } from '@/secrets/legacy'
 import ObsidianModal from './obsidian/Modal.vue'
 import ObsidianButton from './obsidian/Button.vue'
@@ -169,6 +178,11 @@ const typeToken = (value: string) => {
   tokenTyped.value = true
 }
 const accountNameTemplate = ref('{{name}} {{currency}}')
+const accountFields = t('screens.firefly.fields', {
+  name: '{{name}}',
+  currency: '{{currency}}',
+  type: '{{accountType}}',
+})
 const dryRun = ref(false)
 
 const migrating = ref(false)
@@ -198,10 +212,10 @@ const verificationResults = ref<VerificationRow[]>([])
 
 const facts = computed(() =>
   [
-    { label: 'Accounts', value: result.value.accountsCreated },
-    { label: 'Categories', value: result.value.categoriesCreated },
-    { label: 'Transactions', value: result.value.transactionsCreated },
-    { label: 'Skipped', value: result.value.skipped },
+    { label: t('screens.firefly.accounts'), value: result.value.accountsCreated },
+    { label: t('screens.firefly.categories'), value: result.value.categoriesCreated },
+    { label: t('screens.firefly.transactions'), value: result.value.transactionsCreated },
+    { label: t('screens.common.skipped'), value: result.value.skipped },
   ].filter((fact) => fact.value)
 )
 
@@ -214,7 +228,7 @@ const importForReal = () => {
 const startMigration = async () => {
   migrating.value = true
   completed.value = false
-  statusText.value = 'Starting...'
+  statusText.value = t('screens.common.starting')
   progressPercent.value = 0
   verificationResults.value = []
 
@@ -244,17 +258,17 @@ const startMigration = async () => {
 
   // Balance verification
   if (!dryRun.value) {
-    statusText.value = 'Verifying balances...'
+    statusText.value = t('screens.firefly.verifying')
     verificationResults.value = await verifyBalances(migrationConfig)
   }
 
   migrating.value = false
   completed.value = true
   statusText.value = dryRun.value
-    ? 'Nothing written yet: this is what it would make'
+    ? t('screens.firefly.tried')
     : result.value.errors.length
-      ? `Imported, with ${result.value.errors.length} ${result.value.errors.length === 1 ? 'error' : 'errors'}`
-      : 'Imported from Firefly III'
+      ? t('screens.firefly.withErrors', { count: result.value.errors.length })
+      : t('screens.firefly.imported')
   progressPercent.value = 100
 }
 

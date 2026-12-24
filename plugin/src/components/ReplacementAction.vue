@@ -6,13 +6,13 @@
         v-if="action.type === 'move'"
         v-model="action.directory"
         class="abele-replacement-action__input"
-        placeholder="Directory"
+        :placeholder="t('screens.replace.directory')"
       />
       <ObisidianInput
         v-else-if="action.type !== 'replace-in-content'"
         v-model="action.property"
         class="abele-replacement-action__input"
-        placeholder="Property name"
+        :placeholder="t('screens.replace.propertyName')"
       />
       <ObisidianInput
         v-if="
@@ -22,20 +22,25 @@
         "
         v-model="action.oldValue"
         class="abele-replacement-action__input abele-replacement-action__input_stretch"
-        placeholder="Old value"
+        :placeholder="t('screens.replace.oldValue')"
       />
       <ObisidianInput
         v-if="action.type !== 'remove-property' && action.type !== 'move'"
         v-model="action.value"
         class="abele-replacement-action__input abele-replacement-action__input_stretch"
-        :placeholder="action.type === 'remove-from-list' ? 'Value to remove' : 'Value'"
+        :placeholder="
+          action.type === 'remove-from-list'
+            ? t('screens.replace.valueToRemove')
+            : t('screens.replace.value')
+        "
       />
     </div>
-    <ObsidianIcon icon="x" tooltip="Remove this change" @click="emit('remove')" />
+    <ObsidianIcon icon="x" :tooltip="t('screens.replace.removeChange')" @click="emit('remove')" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import ObsidianDropdown from './obsidian/Dropdown.vue'
 import ObisidianInput from './obsidian/Input.vue'
 import ObsidianIcon from './obsidian/Icon.vue'
@@ -46,14 +51,14 @@ const props = defineProps<{
 }>()
 
 const typeOptions = [
-  { value: 'set-property', display: 'Set/Add property' },
-  { value: 'remove-property', display: 'Remove property' },
-  { value: 'add-to-list', display: 'Add to list' },
-  { value: 'remove-from-list', display: 'Remove from list' },
-  { value: 'replace-in-list', display: 'Replace in list' },
-  { value: 'move', display: 'Move note' },
-  { value: 'replace-in-content', display: 'Replace in content' },
-  { value: 'replace-in-property', display: 'Replace in property' },
+  { value: 'set-property', display: t('screens.replace.setProperty') },
+  { value: 'remove-property', display: t('screens.replace.removeProperty') },
+  { value: 'add-to-list', display: t('screens.replace.addToList') },
+  { value: 'remove-from-list', display: t('screens.replace.removeFromList') },
+  { value: 'replace-in-list', display: t('screens.replace.replaceInList') },
+  { value: 'move', display: t('screens.replace.move') },
+  { value: 'replace-in-content', display: t('screens.replace.replaceInContent') },
+  { value: 'replace-in-property', display: t('screens.replace.replaceInProperty') },
 ]
 
 const emit = defineEmits<{

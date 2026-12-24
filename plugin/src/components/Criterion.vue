@@ -6,21 +6,26 @@
         v-if="criterion.type === 'property'"
         v-model="criterion.property"
         class="abele-criterion__input"
-        placeholder="Property name"
+        :placeholder="t('screens.replace.propertyName')"
       />
       <ObsidianDropdown v-model="criterion.operator" :options="options" />
       <ObisidianInput
         v-if="criterion.operator !== 'exists' && criterion.operator !== 'notExists'"
         v-model="criterion.value"
         class="abele-criterion__input abele-criterion__input_stretch"
-        placeholder="Value"
+        :placeholder="t('screens.replace.value')"
       />
     </div>
-    <ObsidianIcon icon="x" tooltip="Remove this condition" @click="emit('remove')" />
+    <ObsidianIcon
+      icon="x"
+      :tooltip="t('screens.replace.removeCondition')"
+      @click="emit('remove')"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { Criterion } from '@/entities/Criterion'
 import ObsidianDropdown from './obsidian/Dropdown.vue'
 import ObisidianInput from './obsidian/Input.vue'
@@ -37,23 +42,23 @@ const options = computed(() => {
     case 'name':
     case 'content':
       return [
-        { value: 'equals', display: 'Equals' },
-        { value: 'contains', display: 'Contains' },
-        { value: 'notContains', display: 'Not contains' },
-        { value: 'startsWith', display: 'Starts with' },
-        { value: 'endsWith', display: 'Ends with' },
-        { value: 'regex', display: 'Regex' },
+        { value: 'equals', display: t('screens.replace.equals') },
+        { value: 'contains', display: t('screens.replace.contains') },
+        { value: 'notContains', display: t('screens.replace.notContains') },
+        { value: 'startsWith', display: t('screens.replace.startsWith') },
+        { value: 'endsWith', display: t('screens.replace.endsWith') },
+        { value: 'regex', display: t('screens.replace.regex') },
       ]
     case 'property':
       return [
-        { value: 'equals', display: 'Equals' },
-        { value: 'contains', display: 'Contains' },
-        { value: 'notContains', display: 'Not contains' },
-        { value: 'startsWith', display: 'Starts with' },
-        { value: 'endsWith', display: 'Ends with' },
-        { value: 'regex', display: 'Regex' },
-        { value: 'exists', display: 'Exists' },
-        { value: 'notExists', display: 'Not exists' },
+        { value: 'equals', display: t('screens.replace.equals') },
+        { value: 'contains', display: t('screens.replace.contains') },
+        { value: 'notContains', display: t('screens.replace.notContains') },
+        { value: 'startsWith', display: t('screens.replace.startsWith') },
+        { value: 'endsWith', display: t('screens.replace.endsWith') },
+        { value: 'regex', display: t('screens.replace.regex') },
+        { value: 'exists', display: t('screens.replace.exists') },
+        { value: 'notExists', display: t('screens.replace.notExists') },
       ]
     default:
       return []
@@ -61,10 +66,10 @@ const options = computed(() => {
 })
 
 const typeOptions = [
-  { value: 'path', display: 'Path' },
-  { value: 'name', display: 'Name' },
-  { value: 'property', display: 'Property' },
-  { value: 'content', display: 'Content' },
+  { value: 'path', display: t('screens.replace.path') },
+  { value: 'name', display: t('screens.replace.name') },
+  { value: 'property', display: t('screens.replace.property') },
+  { value: 'content', display: t('screens.replace.content') },
 ]
 
 const emit = defineEmits<{

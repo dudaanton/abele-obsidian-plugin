@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { request as requestUrl } from '@/helpers/http'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TimeEntryNoteTemplate } from '@/templates/TimeEntryNoteTemplate'
@@ -144,25 +145,25 @@ export async function migrateFromToggl(
     onProgress?.({ stage, percent, result: { ...result } })
   }
 
-  report('Fetching projects...', 5)
+  report(t('screens.toggl.fetchProjects'), 5)
   let projectMap: Map<number, string>
   try {
     projectMap = await fetchTogglProjects(apiToken)
   } catch (e) {
-    result.errors.push(`Failed to fetch projects: ${e}`)
+    result.errors.push(t('screens.toggl.projectsFailed', { error: String(e) }))
     projectMap = new Map()
   }
 
-  report('Fetching time entries...', 15)
+  report(t('screens.toggl.fetchEntries'), 15)
   let entries: TogglTimeEntry[]
   try {
     entries = await fetchTogglTimeEntries(apiToken, startDate, endDate)
   } catch (e) {
-    result.errors.push(`Failed to fetch time entries: ${e}`)
+    result.errors.push(t('screens.toggl.entriesFailed', { error: String(e) }))
     return result
   }
 
-  report(`Found ${entries.length} entries`, 20)
+  report(t('screens.toggl.found', { count: entries.length }), 20)
 
   const { app } = GlobalStore.getInstance()
   const config = AbeleConfig.getInstance()
@@ -245,7 +246,7 @@ export async function migrateFromToggl(
 
       const availablePath = await getAvailablePath(rendered)
       if (!availablePath) {
-        result.errors.push(`Could not determine path for entry ${entry.id}`)
+        result.errors.push(t('screens.toggl.noPath', { id: entry.id }))
         result.skipped++
         continue
       }
@@ -262,12 +263,12 @@ export async function migrateFromToggl(
       )
 
       result.entriesCreated++
-      report(`Importing ${i + 1}/${total}...`, percent)
+      report(t('screens.toggl.importing', { done: i + 1, total }), percent)
     } catch (e) {
-      result.errors.push(`Entry ${entry.id}: ${e}`)
+      result.errors.push(t('screens.toggl.entryFailed', { id: entry.id, error: String(e) }))
     }
   }
 
-  report('Done', 100)
+  report(t('screens.common.done'), 100)
   return result
 }

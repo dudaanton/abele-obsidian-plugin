@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { parseYaml, stringifyYaml, TFile, type App } from 'obsidian'
 import { getEditorForFile } from './vaultUtils'
 
@@ -23,7 +24,7 @@ export function replacementFrontmatter(text: string): Record<string, any> {
   const match = FRONTMATTER.exec(text)
   const parsed = match ? parseYaml(match[1]) : null
   if (parsed != null && (typeof parsed !== 'object' || Array.isArray(parsed))) {
-    throw new Error('Frontmatter must be a property map.')
+    throw new Error(t('screens.replace.badFrontmatter'))
   }
   return parsed ?? {}
 }
@@ -48,7 +49,7 @@ export async function applyReplacementPreview(app: App, result: ReplacementPrevi
   result.error = undefined
   try {
     const file = app.vault.getAbstractFileByPath(result.oldPath)
-    if (!(file instanceof TFile)) throw new Error('Note no longer exists. Preview again.')
+    if (!(file instanceof TFile)) throw new Error(t('screens.replace.noteGone'))
     const editor = getEditorForFile(file)
     const assertUnchanged = (current: string, expected: string, mtime: number) => {
       if (
@@ -56,13 +57,13 @@ export async function applyReplacementPreview(app: App, result: ReplacementPrevi
         file.stat.mtime !== mtime ||
         (editor && editor.getValue() !== expected)
       ) {
-        throw new Error('Note changed after preview. Preview again before replacing.')
+        throw new Error(t('screens.replace.noteChanged'))
       }
     }
     // Check rename collisions before writing the note, as well as letting Obsidian enforce
     // them at rename time. Do not leave half of a known-impossible operation applied.
     if (result.newPath !== result.oldPath && app.vault.getAbstractFileByPath(result.newPath)) {
-      throw new Error('Destination already exists. Preview again with a different path.')
+      throw new Error(t('screens.replace.destinationTaken'))
     }
     const next = replacementText(result)
     if (next === result.sourceText) {
@@ -79,7 +80,7 @@ export async function applyReplacementPreview(app: App, result: ReplacementPrevi
     result.sourceMtime = file.stat.mtime
     if (result.oldPath !== result.newPath) {
       if ((await app.vault.read(file)) !== next)
-        throw new Error('Note changed before rename. Preview again.')
+        throw new Error(t('screens.replace.changedBeforeRename'))
       await app.fileManager.renameFile(file, result.newPath)
     }
     result.oldFrontmatter = result.newFrontmatter

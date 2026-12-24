@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -21,7 +22,11 @@ export async function openUtilityDialog(name: keyof typeof dialogs): Promise<voi
   try {
     await openComponentDialog(async () => (await dialogs[name]()).default, {}, { key: name }).ready
   } catch (error) {
-    new Notice(`Could not open dialog: ${error instanceof Error ? error.message : String(error)}`)
+    new Notice(
+      t('screens.common.dialogFailed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    )
   }
 }
 
@@ -44,7 +49,7 @@ export async function previewImage(path: string): Promise<void> {
   try {
     path = await prepareExternalFile(app, path)
   } catch {
-    new Notice('Unavailable offline or through current connections')
+    new Notice(t('screens.gallery.unavailable'))
     return
   }
   const file = app.vault.getAbstractFileByPath(path)
@@ -84,6 +89,10 @@ export async function previewImage(path: string): Promise<void> {
   try {
     await handle.ready
   } catch (error) {
-    new Notice(`Could not open preview: ${error instanceof Error ? error.message : String(error)}`)
+    new Notice(
+      t('screens.common.previewFailed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    )
   }
 }
