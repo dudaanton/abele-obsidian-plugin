@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader reading e2e'
@@ -21,12 +22,27 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
+  /** A tab to open a book in. Right after the last one closes, the workspace still puts a new pane in its place; one asked for then is lost with the old group. */
+  const newTab = () => need(() => {
+    let made
+    try { made = (${createFixtureTab})(app.workspace) } catch { made = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    let found = false
+    app.workspace.iterateAllLeaves((l) => { if (l === made) found = true })
+    if (found) return made
+    made.detach()
+  }, 'a tab in the workspace')
   const open = async (path) => {
-    const leaf = (${createFixtureTab})(app.workspace)
+    const leaf = await newTab()
     await leaf.openFile(app.vault.getAbstractFileByPath(path))
     const view = leaf.view
-    await until(() => view.model?.status === 'ready')
-    await wait(800)
+    await need(() => view.model?.status === 'ready' && view.reading, 'the book to open')
+    await rest(view)
     return { leaf, view }
   }
   const pageDoc = (view) => view.engine.renderer.getContents()[0].doc
@@ -47,12 +63,12 @@ describe.skipIf(!available)('reading a book', () => {
     evalRaw(
       `(async () => {
         window.__abeleReaderSaved = { ...window.__abeleTest.AbeleConfig.getInstance().reader }
-        for (const p of [${JSON.stringify(DIR)}, ${JSON.stringify(`${DIR}/moved`)}])
-          if (!app.vault.getAbstractFileByPath(p)) await app.vault.createFolder(p)
+        // A run stopped while the book was renamed leaves it at the other name.
+        const left = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+        if (left) await app.vault.delete(left, true)
+        for (const p of [${JSON.stringify(DIR)}, ${JSON.stringify(`${DIR}/moved`)}]) await app.vault.createFolder(p)
         const bytes = Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))
-        const old = app.vault.getAbstractFileByPath(${JSON.stringify(BOOK)})
-        if (old) await app.vault.modifyBinary(old, bytes.buffer)
-        else await app.vault.createBinary(${JSON.stringify(BOOK)}, bytes.buffer)
+        await app.vault.createBinary(${JSON.stringify(BOOK)}, bytes.buffer)
         return 'ok'
       })()`,
       60_000
@@ -87,21 +103,26 @@ describe.skipIf(!available)('reading a book', () => {
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       // From the first chapter, wherever an earlier run left the book.
       await view.engine.goTo(view.model.toc[0].href)
-      await until(() => view.engine.renderer.getContents()[0]?.doc?.getElementById('ref1'), 5000)
-      const read = async () => {
-        await until(() => view.model.footnote, 5000)
-        const note = view.model.footnote?.view
-        const doc = await until(() => note?.renderer?.getContents?.()?.[0]?.doc?.body?.innerText?.trim() && note.renderer.getContents()[0].doc, 5000)
-        await wait(300)
+      await rest(view, { until: () => pageDoc(view).getElementById('ref1'), label: 'The first chapter' })
+      const read = async (name) => {
+        const note = (await need(() => view.model.footnote, name + ' note to open')).view
+        // The dialog takes the engine in, and the engine keeps only the note's own words.
+        let previous = '', times = 0
+        const doc = await need(() => {
+          const page = note.renderer?.getContents?.()?.[0]?.doc, text = page?.body?.innerText?.trim()
+          times = text && text === previous ? times + 1 : 0
+          previous = text
+          return times >= 2 && note.closest('.modal') && page
+        }, name + ' note to be drawn')
         return { type: view.model.footnote?.type ?? null, text: doc?.body?.innerText?.trim() ?? '', inDialog: !!note?.closest('.modal'), findings: view.pages.flatMap((p) => p.findings) }
       }
       pageDoc(view).getElementById('ref1').click()
-      const first = await read()
+      const first = await read('the first')
       escape()
-      await wait(400)
+      await until(() => !view.model.footnote && !document.querySelector('.modal-container'))
       const closed = !view.model.footnote
       pageDoc(view).getElementById('ref2').click()
-      const second = await read()
+      const second = await read('the second')
       escape()
       leaf.detach()
       return { first, second, closed }
@@ -121,13 +142,13 @@ describe.skipIf(!available)('reading a book', () => {
     const r = run<{ error?: string; after?: string; back?: boolean; returned?: string }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(view.model.toc[0].href)
-      await wait(800)
+      await rest(view, { until: () => view.model.chapter === 'Chapter 1' })
       pageDoc(view).getElementById('to-three').click()
-      await until(() => view.model.chapter === 'Chapter 3', 5000)
+      await until(() => view.model.chapter === 'Chapter 3' && view.model.canGoBack)
       const after = view.model.chapter
       const back = view.model.canGoBack
       view.contentEl.querySelector('.abele-book-reader__footer .abele-obsidian-icon').click()
-      await until(() => view.model.chapter === 'Chapter 1', 5000)
+      await until(() => view.model.chapter === 'Chapter 1')
       const returned = view.model.chapter
       leaf.detach()
       return { after, back, returned }
@@ -140,14 +161,14 @@ describe.skipIf(!available)('reading a book', () => {
     const r = run<{ error?: string; rows?: string[]; beside?: boolean; chapter?: string }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(view.model.toc[0].href)
-      await wait(500)
+      await rest(view, { until: () => view.model.chapter === 'Chapter 1' })
       view.model.panel = true
-      await wait(500)
+      await rest(view, { until: () => view.contentEl.querySelectorAll('.abele-book-contents .tree-item-self').length > 1, label: 'The page beside its contents' })
       const panel = view.contentEl.querySelector('.abele-book-reader__panel').getBoundingClientRect()
       const stage = view.contentEl.querySelector('.abele-book-reader__stage').getBoundingClientRect()
       const rows = [...view.contentEl.querySelectorAll('.abele-book-contents .tree-item-self')].map((el) => el.textContent.trim())
       ;[...view.contentEl.querySelectorAll('.abele-book-contents .tree-item-self')].find((el) => el.textContent.trim() === 'Chapter 3').click()
-      await until(() => view.model.chapter === 'Chapter 3', 5000)
+      await until(() => view.model.chapter === 'Chapter 3')
       const chapter = view.model.chapter
       // Beside the page when the tab is wide enough to share; a drawer over it when it is not.
       const wide = view.contentEl.querySelector('.abele-book-reader').clientWidth > 640
@@ -165,10 +186,9 @@ describe.skipIf(!available)('reading a book', () => {
     const r = run<{ error?: string; left?: string; reopened?: string; moved?: string }>(`
       let { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(view.model.toc[1].children[0].href)
-      await wait(1000)
+      await rest(view, { until: () => view.model.chapter === 'Chapter 2, part two' })
       const left = view.model.chapter
       leaf.detach()
-      await wait(300)
       ;({ leaf, view } = await open(${JSON.stringify(BOOK)}))
       const reopened = view.model.chapter
       leaf.detach()
@@ -198,7 +218,10 @@ describe.skipIf(!available)('reading a book', () => {
       const cfg = window.__abeleTest.AbeleConfig.getInstance()
       cfg.reader = { ...cfg.reader, flow: 'scrolled', fontSize: 150, font: 'serif', columns: 1 }
       await cfg.saveSettings()
-      await wait(1200)
+      await rest(view, {
+        until: () => view.engine.renderer.getAttribute('flow') === 'scrolled' && getComputedStyle(pageDoc(view).querySelector('p')).fontSize === '24px',
+        label: 'The page in its new settings',
+      })
       const doc = pageDoc(view)
       const p = doc.querySelector('p')
       const renderer = view.engine.renderer
@@ -211,7 +234,7 @@ describe.skipIf(!available)('reading a book', () => {
       document.body.classList.toggle('theme-light', false)
       document.body.classList.toggle('theme-dark', true)
       app.workspace.trigger('css-change')
-      await wait(1000)
+      await until(() => getComputedStyle(pageDoc(view).documentElement).colorScheme === 'dark')
       const theme = getComputedStyle(view.contentEl).getPropertyValue('--text-normal').trim()
       const probe = document.createElement('span')
       probe.style.color = theme

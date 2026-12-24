@@ -14,6 +14,7 @@ import { hasTestApi, isObsidianRunning, evalRaw, evalJson } from './helpers/obsi
 import { evalAsync } from './helpers/githubLive'
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader tab return e2e'
@@ -30,14 +31,20 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const placesFile = window.__abeleTest.AbeleConfig.getInstance().reader?.placesPath || 'abele-book-places.json'
   const placesNow = async () => (await app.vault.adapter.exists(placesFile)) ? app.vault.adapter.read(placesFile) : ''
   const open = async (path) => {
     let leaf
     try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
-    await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading)
-    await wait(800)
+    await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading, 'the book to open')
+    await rest(leaf.view, { label: 'The opened book' })
     return leaf
   }
   /** Another tab in front for a while, then this one again: what it cost and what it left. */
@@ -45,8 +52,10 @@ const PRELUDE = `
     const other = (${createFixtureTab})(app.workspace)
     await other.setViewState({ type: 'empty', active: true })
     app.workspace.setActiveLeaf(other, { focus: true })
-    // The place of the last page turn is written by now.
+    // Time enough for a hidden page to be laid out, if it is going to be.
     await wait(2500)
+    // The place of the last page turn is written, however long the write took.
+    await leaf.view.follow.store.flush()
     const places = await placesNow()
     const whileHidden = hidden()
     const stalls = []
@@ -143,9 +152,13 @@ describe.skipIf(!available)('a book’s tab come back to', () => {
     const r = run<Returned>(`
       const leaf = await open(${JSON.stringify(BOOK)})
       const view = leaf.view
-      await view.engine.goTo(view.model.toc[1].href); await wait(600)
-      await view.engine.next(); await wait(400)
-      await view.engine.next(); await wait(800)
+      await view.engine.goTo(view.model.toc[1].href)
+      await rest(view, { until: () => view.model.currentHref === view.model.toc[1].href })
+      for (let i = 0; i < 2; i++) {
+        const start = view.engine.renderer.start
+        await view.engine.next()
+        await rest(view, { until: () => view.engine.renderer.start !== start, label: 'The next page' })
+      }
       const before = view.engine.lastLocation.cfi
       const doc = view.engine.renderer.getContents()[0].doc
       const out = await awayAndBack(leaf, () => ({ height: doc.documentElement.style.height }))
@@ -165,7 +178,8 @@ describe.skipIf(!available)('a book’s tab come back to', () => {
     const r = run<Returned>(`
       const leaf = await open(${JSON.stringify(PDF)})
       const view = leaf.view
-      await view.engine.goTo(6); await wait(1500)
+      await view.engine.goTo(6)
+      await rest(view, { until: () => view.model.chapter.startsWith('Page 7 of'), label: 'Page 7' })
       const before = view.model.chapter
       const out = await awayAndBack(leaf, () => null)
       return { ...out, before, after: view.model.chapter }

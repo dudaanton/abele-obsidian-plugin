@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader tab reuse e2e'
@@ -26,6 +27,12 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const books = () => app.workspace.getLeavesOfType('abele-book')
   const notesOf = (path) => app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === path)
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -33,8 +40,8 @@ const PRELUDE = `
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await need(() => view.model?.status === 'ready' && view.reading, 'the book to open')
+    await rest(view)
     return { leaf, view }
   }
   const clear = () => {
@@ -97,20 +104,21 @@ describe.skipIf(!available)('a link to a file already open in a tab', () => {
       await noteLeaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(LINKS)}), { state: { mode: 'preview' } })
       const clicks = []
       const click = async (mod) => {
+        // The book elsewhere, so arriving at the words is seen: in front, where a page can come to rest.
+        app.workspace.setActiveLeaf(bookLeaf, { focus: true })
+        await app.workspace.revealLeaf(bookLeaf)
+        await view.engine.goTo(0)
+        await rest(view, { index: 0, label: 'The first chapter' })
+        view.reading.clearSelection()
         app.workspace.setActiveLeaf(noteLeaf, { focus: true })
         await app.workspace.revealLeaf(noteLeaf)
-        // The book elsewhere, so arriving at the words is seen.
-        await view.engine.goTo(0)
-        pageDoc(view)?.getSelection()?.removeAllRanges()
-        await wait(400)
-        const a = await until(() => noteLeaf.view.containerEl.querySelector('.markdown-reading-view a.internal-link[data-href*="cfi="]'), 8000)
-        if (!a) throw new Error('no link in the note')
+        const a = await need(() => noteLeaf.view.containerEl.querySelector('.markdown-reading-view a.internal-link[data-href*="cfi="]'), 'the link in the note')
         a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: mod, ctrlKey: mod }))
-        await wait(300)
       }
       for (let i = 0; i < 2; i++) {
         await click(false)
-        await until(() => pageDoc(view)?.getSelection()?.toString(), 6000)
+        // Selected, in front and named: the chapter's name follows the page it goes to.
+        await until(() => pageDoc(view)?.getSelection()?.toString() && view.model.chapter === 'Chapter 3' && app.workspace.activeLeaf === bookLeaf)
         clicks.push({
           books: books().length,
           front: app.workspace.activeLeaf === bookLeaf,
@@ -120,7 +128,7 @@ describe.skipIf(!available)('a link to a file already open in a tab', () => {
         })
       }
       await click(true)
-      await until(() => books().length === 2, 5000)
+      await until(() => books().length === 2)
       return { clicks, withMod: books().length }
     `)
     expect(r.error).toBeUndefined()
@@ -141,7 +149,7 @@ describe.skipIf(!available)('a link to a file already open in a tab', () => {
     const r = run<{ error?: string; opens?: Seen[]; withMod?: number }>(`
       const { leaf: bookLeaf, view } = await openBook()
       await view.engine.goTo(2)
-      await wait(600)
+      await rest(view, { index: 2 })
       const h1 = pageDoc(view).querySelector('h1')
       const doc = h1.ownerDocument
       const range = doc.createRange()
@@ -149,20 +157,19 @@ describe.skipIf(!available)('a link to a file already open in a tab', () => {
       range.setEnd(h1.firstChild, 7)
       doc.getSelection().removeAllRanges()
       doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need(() => view.model.selection, 'the selected words')
       const h = await view.reading.highlight('yellow')
       if (!h) throw new Error('no highlight made')
-      await until(() => view.model.highlights.length > 0, 8000)
-      const path = view.reading.notes()[0]?.path
-      if (!path) throw new Error('no highlights note')
+      await need(() => view.model.highlights.length > 0, 'the highlight')
+      const path = await need(() => view.reading.notes()[0]?.path, 'the highlights note')
       const opens = []
       for (let i = 0; i < 2; i++) {
         app.workspace.setActiveLeaf(bookLeaf, { focus: true })
         await app.workspace.revealLeaf(bookLeaf)
-        await wait(300)
+        await rest(view, { label: 'The book back in front' })
         await view.reading.openNote(h)
         const leaf = notesOf(path)[0]
-        const flashed = await until(() => leaf?.view.containerEl.querySelectorAll('.abele-line-flash').length, 3000)
+        const flashed = await until(() => leaf?.view.containerEl.querySelectorAll('.abele-line-flash').length)
         opens.push({ notes: notesOf(path).length, front: app.workspace.activeLeaf === leaf, flashed: flashed ?? 0 })
       }
       await view.reading.openNote(h, 'tab')

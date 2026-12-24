@@ -15,6 +15,7 @@ import { WAIT_PRELUDE } from './helpers/wait'
 import { buildJustifiedEpub } from '../fixtures/books/justifiedBook'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { READER_REST } from './helpers/readerRest'
 
 /**
  * The steps that open, search and settle a book run as a job in the app rather than one blocking
@@ -31,6 +32,7 @@ const SHOTS = shotDir('abele-reader-split')
 const VIEW = `app.workspace.getLeavesOfType('abele-book').find(l => l.view.file?.path === ${JSON.stringify(BOOK)})?.view`
 const PRELUDE = `
   ${WAIT_PRELUDE}
+  ${READER_REST}
   const need = async (fn, label) => { const v = await until(fn); if (!v) throw Error(label); return v }
   // A step that never settles names itself instead of running the test out of time.
   const step = (label, promise, state = () => '') => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(Error(label + ' did not finish in 30 s ' + state())), 30000))])
@@ -140,6 +142,8 @@ describe.skipIf(!available)('reader navigation split', () => {
       const cfg = window.__abeleTest.AbeleConfig.getInstance()
       cfg.reader = { ...cfg.reader, flow: 'paginated', columns: 1, font: 'serif', fontSize: 100, lineHeight: 1.5, maxWidth: 1000, bookStyles: true, notesTo: 'book', bookNotes: {} }
       await cfg.saveSettings()
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+      if (old) await app.vault.delete(old, true)
       await app.vault.createFolder(${JSON.stringify(DIR)})
       const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(buildJustifiedEpub()).toString('base64'))}), c => c.charCodeAt(0))
       await app.vault.createBinary(${JSON.stringify(BOOK)}, bytes.buffer)
@@ -266,7 +270,7 @@ describe.skipIf(!available)('reader navigation split', () => {
       ${PRELUDE}
       app.saveLocalStorage(${JSON.stringify(WIDTH_KEY)}, 450)
       const v = await open()
-      await wait(300)
+      await rest(v, { label: 'The page under its drawer' })
       const panel = v.contentEl.querySelector('.abele-book-reader__panel').getBoundingClientRect()
       const handle = v.contentEl.querySelector('.abele-book-reader__resize')
       await shoot('phone-drawer')

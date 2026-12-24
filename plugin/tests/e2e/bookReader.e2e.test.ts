@@ -30,6 +30,7 @@ import {
   buildPlainEpub,
   payload,
 } from '../fixtures/books/maliciousBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader e2e'
@@ -47,6 +48,7 @@ const PRELUDE = `
     }
     return null
   }
+  ${READER_REST}
   const api = window.__abeleTest.reader
   // The first element of a page's head that came from the page: the engine prepends a bare style.
   const ownFirst = (doc) => {
@@ -81,6 +83,7 @@ const visit = (path: string, sandbox: string | null, clickAll: boolean): Visit =
     `(async () => {
     ${PRELUDE}
     const report = {}
+    let leaf
     const origOpen = window.open
     const origRequire = window.require
     try {
@@ -98,7 +101,7 @@ const visit = (path: string, sandbox: string | null, clickAll: boolean): Visit =
 
       api.hooks.sandbox = ${JSON.stringify(sandbox)}
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(path)})
-      const leaf = (${createFixtureTab})(app.workspace)
+      leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(file)
       const view = leaf.view
       if (view.getViewType() !== api.viewType) return { error: 'opened in ' + view.getViewType() }
@@ -150,10 +153,11 @@ const visit = (path: string, sandbox: string | null, clickAll: boolean): Visit =
       report.pwned = [...(window.__abelePwned ?? [])]
       report.messages = [...window.__abeleMessages]
       window.removeEventListener('message', onMessage)
-      leaf.detach()
     } catch (e) {
       report.error = String((e && e.stack) || e)
     } finally {
+      // A page that did not open is closed too: the next book would find its tab in the way.
+      leaf?.detach()
       window.open = origOpen
       window.require = origRequire
       api.hooks.sandbox = null
@@ -192,6 +196,8 @@ describe.skipIf(!available)('a book in the reader', () => {
   afterAll(() => {
     evalRaw(
       `(async () => {
+        for (const leaf of app.workspace.getLeavesOfType('abele-book'))
+          if (leaf.view.file?.path.startsWith(${JSON.stringify(`${DIR}/`)})) leaf.detach()
         const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (dir) await app.vault.delete(dir, true)
         return 'ok'
@@ -256,13 +262,12 @@ describe.skipIf(!available)('a book in the reader', () => {
         try {
           await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/plain.epub`)}))
           const view = leaf.view
-          await until(() => view.engine?.lastLocation)
           // The first chapter settles over a few relocations; take the page it rests on.
-          await wait(1500)
+          await rest(view, { until: () => view.engine.lastLocation })
           const before = view.engine.lastLocation.fraction
           const doc = view.engine.renderer.getContents()[0].doc
           doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-          await until(() => view.engine.lastLocation.fraction > before, 5000)
+          await until(() => view.engine.lastLocation.fraction > before)
           return { before, after: view.engine.lastLocation.fraction, title: view.getDisplayText() }
         } catch (e) {
           return { error: String(e) }
