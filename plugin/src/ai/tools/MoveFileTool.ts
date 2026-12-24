@@ -1,12 +1,51 @@
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import type { AgentTool } from '../client'
 import { guardChatWrite } from './chatWriteGuard'
-import { appOf } from '../toolContext'
-import { scopeOf } from '../toolContext'
+import { appOf, scopeOf, type ToolContext } from '../toolContext'
 import { toSafeVaultPath, describeRename } from '@/helpers/pathsHelpers'
-import { TFile } from 'obsidian'
+import { TFile, type App } from 'obsidian'
 import { noteFileToolScriptCopy } from '@/scripting/trust/fileToolScriptWrite'
 import { vaultDisk } from '@/sync/vaultPathLinks'
+
+/** Refuses a move that cannot land, before anything is written or created for it. */
+export function assertMoveDestination(app: App, to: string): void {
+  assertExternalDestinationAvailable(app, to)
+  if (app.vault.getAbstractFileByPath(to)) throw new Error(`Destination exists: ${to}`)
+  const folders = to.split('/').slice(0, -1)
+  for (let depth = 1; depth <= folders.length; depth++) {
+    const parent = folders.slice(0, depth).join('/')
+    if (app.vault.getAbstractFileByPath(parent) instanceof TFile)
+      throw new Error(`Cannot move to ${to}: ${parent} is a file, not a folder`)
+  }
+}
+
+/**
+ * The move itself, for every tool that makes one: missing folders first, and the file stays in
+ * the chat's scope where it went. `beforeRename` runs once the folders are there.
+ */
+export async function moveFile(
+  app: App,
+  file: TFile,
+  to: string,
+  opts: {
+    signal?: AbortSignal
+    ctx?: ToolContext
+    skipScope?: boolean
+    beforeRename?: () => Promise<void>
+  }
+): Promise<void> {
+  let parent = ''
+  for (const part of to.split('/').slice(0, -1)) {
+    parent = parent ? `${parent}/${part}` : part
+    opts.signal?.throwIfAborted()
+    if (!app.vault.getAbstractFileByPath(parent)) await app.vault.createFolder(parent)
+  }
+  opts.signal?.throwIfAborted()
+  await opts.beforeRename?.()
+  await app.fileManager.renameFile(file, to)
+  if (!opts.skipScope) scopeOf(opts.ctx).addFile(to)
+  scopeOf(opts.ctx).invalidate()
+}
 
 export function createMoveFileTool(opts?: {
   skipScope?: boolean
@@ -40,31 +79,25 @@ export function createMoveFileTool(opts?: {
         throw new Error(`Access denied: ${from} is not in workspace scope`)
       }
       const app = appOf(ctx)
-      assertExternalDestinationAvailable(app, safeTo)
       const file = app.vault.getAbstractFileByPath(from)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${from}`)
       guardChatWrite(file.path)
-      if (app.vault.getAbstractFileByPath(safeTo)) {
-        throw new Error(`Destination exists: ${safeTo}`)
-      }
-      let parent = ''
-      for (const part of safeTo.split('/').slice(0, -1)) {
-        parent = parent ? `${parent}/${part}` : part
-        signal?.throwIfAborted()
-        if (!app.vault.getAbstractFileByPath(parent)) await app.vault.createFolder(parent)
-      }
-      signal?.throwIfAborted()
-      if (!opts?.scriptAuthor && safeTo.endsWith('.js'))
-        await noteFileToolScriptCopy(
-          app,
-          file.path,
-          safeTo,
-          await vaultDisk(app.vault).read(file.path),
-          ctx?.session?.scriptReviewChatId
-        )
-      await app.fileManager.renameFile(file, safeTo)
-      if (!opts?.skipScope) scopeOf(ctx).addFile(safeTo)
-      scopeOf(ctx).invalidate()
+      assertMoveDestination(app, safeTo)
+      await moveFile(app, file, safeTo, {
+        signal,
+        ctx,
+        skipScope: opts?.skipScope,
+        beforeRename: async () => {
+          if (!opts?.scriptAuthor && safeTo.endsWith('.js'))
+            await noteFileToolScriptCopy(
+              app,
+              file.path,
+              safeTo,
+              await vaultDisk(app.vault).read(file.path),
+              ctx?.session?.scriptReviewChatId
+            )
+        },
+      })
       return {
         content: [
           { type: 'text', text: `Moved: ${from} → ${safeTo}${renamed ? ` (${renamed})` : ''}` },

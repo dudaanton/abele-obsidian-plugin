@@ -1,4 +1,3 @@
-import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import type { AgentTool } from '../client'
 import { guardChatWrite } from './chatWriteGuard'
 import { appOf } from '../toolContext'
@@ -9,6 +8,7 @@ import { TFile } from 'obsidian'
 import { contentHash } from '../readGuard'
 import { READ_FIRST_EDIT } from './fileToolDescriptions'
 import { rewriteNote } from './EditFileTool'
+import { assertMoveDestination, moveFile } from './MoveFileTool'
 import { noteFileToolScriptWrite } from '@/scripting/trust/fileToolScriptWrite'
 import { noteAgentScriptWrite } from '@/scripting/trust/agentScriptWrites'
 
@@ -119,6 +119,9 @@ export function createReplaceTool(opts?: {
 
       // Apply actions
       let newPath = path
+      for (const action of actions) newPath = action.applyPathReplacement(newPath)
+      // Before the first write: a move that cannot land must not leave the rest half done.
+      if (newPath !== path) assertMoveDestination(app, newPath)
 
       const applyToProperties = (properties: Record<string, any>): Record<string, any> => {
         let next = { ...properties }
@@ -148,9 +151,6 @@ export function createReplaceTool(opts?: {
         frontmatter = { ...fm }
       })
       const newFrontmatter = applyToProperties(frontmatter)
-      for (const action of actions) newPath = action.applyPathReplacement(newPath)
-
-      if (newPath !== path) assertExternalDestinationAvailable(app, newPath)
 
       // Apply frontmatter changes
       const fmChanged = JSON.stringify(frontmatter) !== JSON.stringify(newFrontmatter)
@@ -206,16 +206,28 @@ export function createReplaceTool(opts?: {
 
       // Move/rename
       if (newPath !== path) {
-        signal?.throwIfAborted()
-        if (!opts?.scriptAuthor)
-          await noteAgentScriptWrite(
-            app,
-            newPath,
-            await app.vault.read(file),
-            ctx?.session?.scriptReviewChatId
+        try {
+          await moveFile(app, file, newPath, {
+            signal,
+            ctx,
+            skipScope: opts?.skipScope,
+            beforeRename: async () => {
+              if (!opts?.scriptAuthor)
+                await noteAgentScriptWrite(
+                  app,
+                  newPath,
+                  await app.vault.read(file),
+                  ctx?.session?.scriptReviewChatId
+                )
+              assertMoveDestination(app, newPath)
+            },
+          })
+        } catch (err) {
+          if (signal?.aborted || (!fmChanged && !contentChanged)) throw err
+          throw new Error(
+            `The changes to ${path} were saved, but it was not moved to ${newPath}: ${err instanceof Error ? err.message : String(err)}`
           )
-        assertExternalDestinationAvailable(app, newPath)
-        await app.fileManager.renameFile(file, newPath)
+        }
       }
 
       // The text as this call left it, for the read guard. Only when it wrote: a call that

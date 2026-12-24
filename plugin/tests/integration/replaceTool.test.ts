@@ -135,3 +135,48 @@ describe('replace that finds nothing', () => {
     expect(await app.vault.read(file())).toContain('status: done')
   })
 })
+
+describe('replace that also moves the note', () => {
+  const done = { type: 'set-property', property: 'status', value: 'done' }
+  const moveTo = (directory: string) => ({ type: 'move', directory })
+  const scoped = () => {
+    const scope = new ScopeResolver()
+    scope.addFile(path)
+    return { scope, interactive: true }
+  }
+
+  it.each([
+    ['a note of that name is there', { path: 'Archive/sample.md', content: 'other' }, 'Archive'],
+    ['a file stands where the folder should be', { path: 'Archive', content: 'x' }, 'Archive/2026'],
+  ])('changes nothing when %s', async (_why, taken, directory) => {
+    app = useVault([
+      { path, frontmatter: { status: 'draft' }, content: 'Sample body\n' },
+      taken,
+    ]) as unknown as App
+    const before = await app.vault.read(file())
+    await expect(replace(done, moveTo(directory))).rejects.toThrow(/exists|is a file/)
+    expect(await app.vault.read(file())).toBe(before)
+  })
+
+  it('makes the missing folder and keeps the note in the chat’s scope', async () => {
+    const ctx = scoped()
+    const result = await createReplaceTool().execute(
+      'call',
+      { path, actions: [done, moveTo('Archive/2026')] },
+      undefined,
+      ctx
+    )
+    const moved = 'Archive/2026/sample.md'
+    expect(result.content[0].text).toBe(`frontmatter updated, moved to ${moved}`)
+    expect(app.vault.getAbstractFileByPath('Archive/2026')).not.toBeNull()
+    expect(ctx.scope.isInScope(moved)).toBe(true)
+  })
+
+  it('says what was saved when the move itself fails', async () => {
+    vi.spyOn(app.fileManager, 'renameFile').mockRejectedValue(new Error('disk refused'))
+    await expect(replace(done, moveTo('Archive'))).rejects.toThrow(
+      `The changes to ${path} were saved, but it was not moved to Archive/sample.md: disk refused`
+    )
+    expect(await app.vault.read(file())).toContain('status: done')
+  })
+})
