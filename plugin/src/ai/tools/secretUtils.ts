@@ -11,6 +11,7 @@ import { httpOrigin } from '@/secrets/DestinationPolicy'
 import { encodeBasicCredentials } from '@/secrets/basicAuth'
 import { allowNamedKeyRecipients, type NamedKeyBinding } from '@/secrets/manualConsent'
 import { checkKeyTransport } from '@/secrets/keyTransport'
+import { fillFormKeys } from '@/requests/resolve'
 
 const PLACEHOLDER = /\$\{abele_key:([^}]+)\}/g
 const KEY_TOOLS = new Set(['fetch', 'download_image', 'download_file'])
@@ -94,6 +95,8 @@ export function savedKeyApproval(tool: string, args: unknown): boolean | null {
 // Only code from the approved script gets the per-invocation placeholder prefix.
 export const scriptKeyPattern = Symbol('scriptKeyPattern')
 export const literalFetchBody = Symbol('literalFetchBody')
+/** The body is a form: a key's value goes in as one part of its field. */
+export const formBody = Symbol('formBody')
 export function fetchKeyParams<T extends Record<string, unknown> | undefined>(
   name: string,
   args: T,
@@ -108,6 +111,7 @@ export function fetchKeyParams<T extends Record<string, unknown> | undefined>(
 }
 export interface SecretRequest {
   [literalFetchBody]?: boolean
+  [formBody]?: boolean
   [scriptKeyPattern]?: RegExp
   url: string
   headers?: Record<string, string>
@@ -118,6 +122,7 @@ export interface SecretRequest {
 export function snapshotSecretRequest(request: SecretRequest): SecretRequest {
   return {
     ...(request[literalFetchBody] ? { [literalFetchBody]: true } : {}),
+    ...(request[formBody] ? { [formBody]: true } : {}),
     ...(request[scriptKeyPattern] ? { [scriptKeyPattern]: request[scriptKeyPattern] } : {}),
     url: request.url,
     headers: { ...request.headers },
@@ -250,11 +255,8 @@ export function prepareSecretRequest(
     if (!value) throw new Error(`Saved key ${name} has no value on this device`)
     values.set(name, value)
   }
-  const fill = (text: string) =>
-    text.replace(
-      request[scriptKeyPattern] ?? PLACEHOLDER,
-      (_, name: string) => values.get(name) ?? ''
-    )
+  const pattern = request[scriptKeyPattern] ?? PLACEHOLDER
+  const fill = (text: string) => text.replace(pattern, (_, name: string) => values.get(name) ?? '')
   const url = fill(request.url)
   if (info.names.length && httpOrigin(url) !== info.origin)
     throw new Error('A saved key cannot change the recipient')
@@ -274,7 +276,11 @@ export function prepareSecretRequest(
     url,
     headers,
     body:
-      request.body === undefined || request[literalFetchBody] ? request.body : fill(request.body),
+      request.body === undefined || request[literalFetchBody]
+        ? request.body
+        : request[formBody]
+          ? fillFormKeys(request.body, pattern, (name) => values.get(name) ?? '')
+          : fill(request.body),
   }
   return {
     ...prepared,

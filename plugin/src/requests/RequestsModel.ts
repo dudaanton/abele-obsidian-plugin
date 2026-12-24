@@ -17,6 +17,7 @@ import {
   evaluateChecks,
   missingVars,
   outgoing,
+  sentAsForm,
   varsOf,
   whyBlocked,
   type Outgoing,
@@ -795,7 +796,11 @@ export class RequestsModel {
             throw new Error(this.held.why(environment, strayed))
         }
       }
-      const keyed = await this.ports.keys.prepare(out, options.interactive, options.signal)
+      const keyed = await this.ports.keys.prepare(
+        sentAsForm(doc, out.headers) ? { ...out, form: true } : out,
+        options.interactive,
+        options.signal
+      )
       const recording =
         (options.intoRecording ?? this.state.intoRecording)
           ? await this.ports.recording(originOf(keyed.out.url))

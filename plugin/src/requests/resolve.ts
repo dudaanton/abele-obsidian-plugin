@@ -8,6 +8,7 @@ import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
 
 const VAR = /\{\{\s*([\w.$[\]-]+)\s*\}\}/g
 const KEY = /\$\{abele_key:([^}]+)\}/g
+const NOTHING = /(?!)/g
 const PLACEHOLDER = /\$\{abele_key:[^}]+\}|\{\{[^{}]*\}\}/g
 
 /** Values with the plain values they are written with put in, `{{host}}/v1`. A secret is never
@@ -62,6 +63,21 @@ export function encodePart(text: string, placeholder = PLACEHOLDER) {
 /** A value written for a form already, `red%20shoes+new`: encoding it again would change it. */
 const FORM_ENCODED = /^(?=.*%[\da-f]{2})(?:[\w.~!*'()+-]|%[\da-f]{2})*$/i
 
+const formPart = (value: string, placeholder: RegExp) =>
+  FORM_ENCODED.test(value) ? value : encodePart(value, placeholder)
+
+/** A form with its keys put in, the last step before it goes, by the rules of `fillForm`. The name
+ * of a key is any text, so its `&` and `=` are not the form's. */
+export function fillFormKeys(text: string, key: RegExp, valueOf: (name: string) => string) {
+  const marks = text.replace(key, (whole) => '_'.repeat(whole.length))
+  return text.replace(key, (whole, name: string, at: number) => {
+    const end = marks.indexOf('&', at)
+    const field = marks.slice(marks.lastIndexOf('&', at) + 1, end < 0 ? undefined : end)
+    // Nothing is left to find in a key's value: all of it is data.
+    return field.includes('=') ? formPart(valueOf(name), NOTHING) : valueOf(name)
+  })
+}
+
 /** A form with its variables put in, each value as one part of its field whatever is in it. What is
  * written out stays to the letter, and a variable standing for whole fields goes in as it is. */
 function fillForm(text: string, vars: Record<string, string>) {
@@ -72,7 +88,7 @@ function fillForm(text: string, vars: Record<string, string>) {
         ? field.replace(VAR, (whole, name: string) => {
             const value = vars[name]
             if (value === undefined) return whole
-            return FORM_ENCODED.test(value) ? value : encodePart(value, KEY)
+            return formPart(value, KEY)
           })
         : fill(field, vars)
     )
@@ -124,6 +140,8 @@ export interface Outgoing {
   url: string
   headers: Record<string, string>
   body?: string
+  /** Said to the key store of a body that is a form: a key goes in as one part of its field. */
+  form?: boolean
 }
 
 /** Whether a value is in a request somewhere, as it is or as an address or a form writes it. */
@@ -142,6 +160,13 @@ const BODY_TYPE: Partial<Record<string, string>> = {
   form: FORM_TYPE,
 }
 
+/** Whether the body leaves as the form it is written as, by the type its headers give it. */
+export function sentAsForm(doc: RequestDoc, headers: Record<string, string>) {
+  if (doc.body?.format !== 'form') return false
+  const given = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
+  return given === undefined || headers[given].toLowerCase().includes(FORM_TYPE)
+}
+
 export function outgoing(
   doc: RequestDoc,
   vars: Record<string, string>,
@@ -150,12 +175,9 @@ export function outgoing(
   const headers: Record<string, string> = {}
   for (const h of on(doc.headers)) headers[fill(h.key, vars).trim()] = fill(h.value, vars)
   const given = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
-  const form =
-    doc.body?.format === 'form' &&
-    (given === undefined || headers[given].toLowerCase().includes(FORM_TYPE))
   const body =
     doc.body?.text && doc.method !== 'GET' && doc.method !== 'HEAD'
-      ? (form ? fillForm : fill)(doc.body.text, vars)
+      ? (sentAsForm(doc, headers) ? fillForm : fill)(doc.body.text, vars)
       : undefined
   const type = body === undefined ? undefined : BODY_TYPE[doc.body!.format]
   if (type && given === undefined) headers['Content-Type'] = type

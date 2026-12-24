@@ -9,6 +9,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DebuggerService } from '@/debugger/DebuggerService'
 import {
+  formBody,
   prepareSecretRequest,
   secretNames,
   secretRequestInfo,
@@ -57,7 +58,12 @@ export function nodeKnown(registrationId: string) {
 export const keyPort: RequestsPorts['keys'] = {
   has: (name) => !!AbeleConfig.getInstance().ai?.secrets?.some((s) => s.name === name && !!s.keyId),
   async prepare(out: Outgoing, interactive: boolean, signal?: AbortSignal) {
-    const request: SecretRequest = { url: out.url, headers: out.headers, body: out.body }
+    const request: SecretRequest = {
+      ...(out.form ? { [formBody]: true } : {}),
+      url: out.url,
+      headers: out.headers,
+      body: out.body,
+    }
     if (!secretNames(request).length) return { out, secrets: [] }
     if (interactive) {
       const { approveScriptKeyRequest } = await import('@/secrets/requestApproval')
