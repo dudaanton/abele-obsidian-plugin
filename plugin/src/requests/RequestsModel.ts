@@ -966,7 +966,8 @@ export class RequestsModel {
   async prepared(id: string): Promise<Outgoing> {
     if (!this.entry(id).doc && id.startsWith('file:')) await this.open(id)
     const doc = this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))
-    return outgoing(doc, this.vars(doc, false, id), this.files?.get(id)?.query)
+    const byName = Object.entries(this.plainVars(id)).filter(([key]) => !SECRET_NAME.test(key))
+    return outgoing(doc, Object.fromEntries(byName), this.files?.get(id)?.query)
   }
 
   /** Why it cannot go as it is, in words; nothing when it can. */

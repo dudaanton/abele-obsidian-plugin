@@ -126,3 +126,21 @@ it('shows on the card of an agent the address the file names', async () => {
   expect(preview?.text).toContain('X-Token: {{token}}')
   expect(preview?.text).not.toContain('sample-pass')
 })
+
+it('copies a request by the names of its secrets even to the address they are kept for', async () => {
+  const { model } = await staging(elsewhere)
+  model.setSecret('token', 'staging-token', 'https://staging.test')
+  const out = await model.prepared(saved)
+  expect(out.url).toBe('https://staging.test/samples')
+  expect(out.headers['X-Token']).toBe('{{token}}')
+})
+
+it('copies by name a secret the file itself writes', async () => {
+  const { model, id } = await staging(
+    '@base = http://other.test\n@password = sample-pass\n@note = kept\n\n' +
+      'GET {{base}}/{{note}}\nX-Pass: {{password}}\n'
+  )
+  const out = await model.prepared(id)
+  expect(out.url).toBe('http://other.test/kept')
+  expect(out.headers['X-Pass']).toBe('{{password}}')
+})
