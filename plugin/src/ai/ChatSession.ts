@@ -3662,7 +3662,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // it a turn of its own when the one it waited behind ends without another iteration.
     if (delegationWake?.taskWakeId && this.fileWakeBlocked) return
     if (this.isBusy) {
-      const wasRetrying = this.retrying.value !== null || this.autoRetryInProgress
+      // A question on screen means the retry got its answer: what is sent beside it waits for the
+      // agent, and stopping the loop here would cancel the question under the person's reply.
+      const wasRetrying =
+        !this.pendingQuestions.value && (this.retrying.value !== null || this.autoRetryInProgress)
       this.queuedMessages.value = [
         ...this.queuedMessages.value,
         {

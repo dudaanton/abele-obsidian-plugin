@@ -15,6 +15,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type AiProvider } from '@/ai/types'
 import type { AssistantMessage, Message } from '@/ai/client'
+import { createQuestionsTool } from '@/ai/tools/QuestionsTool'
 import { useVault } from '../helpers/testEnv'
 
 const provider: AiProvider = {
@@ -273,6 +274,60 @@ describe('trying again on its own', () => {
       expect(session.allMessages.value.at(-1)?.content).toBe('recovered')
     }
   )
+
+  it('delivers an answer and its files to a question asked after a recovered request', async () => {
+    const { OpenAIClient } = await import('@/ai/client/OpenAIClient')
+    vi.spyOn(session, 'getTools').mockReturnValue([createQuestionsTool(session)])
+    vi.spyOn(session, 'needsApproval').mockReturnValue(false)
+    const requests: Message[][] = []
+    vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(
+      async function* (_model, _system, messages) {
+        if (!messages.some((m) => m.role === 'user' && m.content === 'Sample question')) {
+          yield { type: 'done' as const, message: answered('Summary') }
+          return
+        }
+        requests.push(structuredClone(messages))
+        if (requests.length === 1)
+          yield {
+            type: 'error' as const,
+            error: 'Failed to fetch',
+            message: failed('Failed to fetch'),
+          }
+        else if (requests.length === 2)
+          yield {
+            type: 'done' as const,
+            message: {
+              ...answered(''),
+              content: [
+                {
+                  type: 'toolCall' as const,
+                  id: 'sample-call',
+                  name: 'questions',
+                  arguments: { questions: [{ question: 'Sample?', options: [] }] },
+                },
+              ],
+              stopReason: 'toolUse' as const,
+            },
+          }
+        else yield { type: 'done' as const, message: answered('thanks') }
+      }
+    )
+
+    const done = session.sendMessage('Sample question')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(session.pendingQuestions.value).not.toBeNull()
+    const files = session.sendMessage('Sample file note', ['sample-image.png'])
+    session.answerCurrentQuestion('Typed answer')
+    await vi.advanceTimersByTimeAsync(1000)
+    await files
+    await done
+
+    expect(requests).toHaveLength(3)
+    const result = requests[2].findIndex((m) => m.role === 'toolResult')
+    expect(JSON.stringify(requests[2][result])).toContain('Typed answer')
+    expect(JSON.stringify(requests[2].slice(result + 1))).toContain('Sample file note')
+    expect(session.queuedMessages.value).toEqual([])
+  })
 
   it('exhausts two automatic transport retries', async () => {
     loopThat([failed('Failed to fetch')])
