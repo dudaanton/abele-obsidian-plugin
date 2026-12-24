@@ -2,7 +2,7 @@ import { createTask } from '@/commands/createTask'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 import { DATE_FORMAT } from '@/constants/dates'
 import { parseDateOrNull } from '@/helpers/datesHelper'
-import { readTaskDates } from '@/helpers/taskDates'
+import { readTaskDates, type TaskDates } from '@/helpers/taskDates'
 import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
@@ -12,7 +12,12 @@ import {
   wikilinkToPath,
 } from '@/helpers/pathsHelpers'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
-import { matchesGeneratedPath, sameOccurrenceDay, titleStem } from '@/helpers/recurringTaskPager'
+import {
+  matchesGeneratedPath,
+  nextOccurrenceDates,
+  sameOccurrenceDay,
+  titleStem,
+} from '@/helpers/recurringTaskPager'
 import {
   createTaskLinkRegex,
   getNewTaskPathFromString,
@@ -54,8 +59,23 @@ export interface TaskCreateDTO {
   oldProps?: Record<string, any>
 }
 
-/** Next occurrences written since the plugin started, known before their metadata is. */
-const madeOccurrences = new WeakSet<TFile>()
+/**
+ * Next occurrences written since the plugin started, each with the note it was made from. Known
+ * before their metadata is, and through a rename of either note.
+ */
+const madeOccurrences = new WeakMap<TFile, TFile | null>()
+
+/** The groups as written. */
+const groupsOf = (groups: unknown): string[] =>
+  Array.isArray(groups) ? groups.filter((g): g is string => typeof g === 'string') : []
+
+/** What an occurrence takes from the one before it and tells two series of one title apart. */
+const seriesMark = (times: Pick<TaskDates, 'dateTime' | 'dueTime'>, groups: unknown) =>
+  JSON.stringify([
+    times.dateTime?.format('HH:mm') ?? null,
+    times.dueTime?.format('HH:mm') ?? null,
+    groupsOf(groups),
+  ])
 
 /** The stored date moved to another day, any time written inside it kept. */
 function withDay(stored: unknown, day: dayjs.Dayjs): string {
@@ -233,8 +253,7 @@ export class Task {
 
   /** The task's groups as written. A task named among them is this one's parent. */
   get groups(): string[] {
-    const groups = this.oldProps?.groups
-    return Array.isArray(groups) ? groups.filter((g): g is string => typeof g === 'string') : []
+    return groupsOf(this.oldProps?.groups)
   }
 
   /** Path to the task file with extension */
@@ -297,10 +316,15 @@ export class Task {
         { rethrowWriteError: true }
       )
       const file = made ? getFileByPath(made.task.taskPath) : null
-      if (file) madeOccurrences.add(file)
+      if (file) madeOccurrences.set(file, getFileByPath(this.taskPath))
     }
   }
 
+  /**
+   * Whether the next occurrence this task made is still open. Another series may have the same
+   * title and dates, so a note is taken for this task's own only when it was made from it, or,
+   * where that is no longer known, when it looks the same and no other task accounts for it.
+   */
   private async hasOpenOccurrence(
     title: string,
     date: dayjs.Dayjs | null,
@@ -308,26 +332,81 @@ export class Task {
   ): Promise<boolean> {
     const { app } = GlobalStore.getInstance()
     const generated = getNewTaskPathFromString(title)
-    for (const file of app.vault.getMarkdownFiles()) {
-      if (file.path === this.taskPath || !matchesGeneratedPath(file.path, generated)) continue
+    const own = getFileByPath(this.taskPath)
+    const files = app.vault.getMarkdownFiles()
+    // Tasks whose own next occurrence is known, and so is not among the ones counted here.
+    const settled = new Set<TFile | null>([own])
+    let alike = 0
+    let open = false
+    for (const file of files) {
+      if (!matchesGeneratedPath(file.path, generated)) continue
       // Only a note Obsidian knows, or one made here a moment ago and not indexed yet: a file
       // left by a write that failed is no occurrence to rely on.
-      if (!madeOccurrences.has(file) && !getFrontmatterFromCache(file.path)) continue
-      const note = await getNoteData(file.path).catch((error: unknown): null => {
-        console.debug('Could not read a possible next occurrence', error)
-        return null
-      })
+      const known = madeOccurrences.has(file)
+      if (!known && !getFrontmatterFromCache(file.path)) continue
+      const note = await this.readSameTitle(file)
       if (
-        note?.type === 'task' &&
-        !note.completed &&
-        note.recurrence === this.recurrence &&
-        sameOccurrenceDay(parseDateOrNull(note.date), date) &&
-        sameOccurrenceDay(parseDateOrNull(note.due), due) &&
-        titleStem(note.content) === titleStem(this.content)
+        !note ||
+        !sameOccurrenceDay(parseDateOrNull(note.date), date) ||
+        !sameOccurrenceDay(parseDateOrNull(note.due), due)
       )
-        return true
+        continue
+      const source = madeOccurrences.get(file)
+      if (source && source === own) {
+        if (!note.completed) return true
+      } else if (source) {
+        settled.add(source)
+      } else if (this.looksLikeSeriesOf(note)) {
+        alike++
+        if (file !== own && !note.completed) open = true
+      }
     }
-    return false
+    if (!open) return false
+
+    // Each finished task of a series just like this one made one of those.
+    for (const file of files) {
+      if (settled.has(file)) continue
+      const frontmatter = getFrontmatterFromCache(file.path)
+      if (frontmatter?.recurrence !== this.recurrence || !frontmatter.completed) continue
+      const note = await this.readSameTitle(file)
+      if (!note?.completed || !this.looksLikeSeriesOf(note)) continue
+      const dates = readTaskDates(note)
+      const next =
+        dates.date || dates.due
+          ? nextOccurrenceDates({
+              path: file.path,
+              content: note.content,
+              recurrence: this.recurrence,
+              date: dates.date,
+              due: dates.due,
+              completedAt: parseDateOrNull(note.completed),
+            })
+          : { date: null, due: null }
+      if (next && sameOccurrenceDay(next.date, date) && sameOccurrenceDay(next.due, due)) alike--
+    }
+    return alike > 0
+  }
+
+  /** The note when it is a task of this one's title and rule. */
+  private async readSameTitle(file: TFile): Promise<Record<string, any> | null> {
+    const note = await getNoteData(file.path).catch((error: unknown): null => {
+      console.debug('Could not read a possible next occurrence', error)
+      return null
+    })
+    return note?.type === 'task' &&
+      note.recurrence === this.recurrence &&
+      titleStem(note.content) === titleStem(this.content)
+      ? note
+      : null
+  }
+
+  private looksLikeSeriesOf(note: Record<string, any>): boolean {
+    // The day a task was created goes from one occurrence to the next.
+    const created = parseDateOrNull(note.created)
+    return (
+      (!created || !this.createdAt || sameOccurrenceDay(created, this.createdAt)) &&
+      seriesMark(readTaskDates(note), note.groups) === seriesMark(this, this.oldProps?.groups)
+    )
   }
 
   /** Shared completion transition; each surface persists the original note in its own way. */

@@ -164,6 +164,91 @@ describe('task completion in a card and in the note header', () => {
     )
   })
 
+  describe('two repeating tasks that share a title', () => {
+    const series = (path: string, props: Record<string, unknown>) => ({
+      path,
+      frontmatter: { type: 'task', due: '2028-01-30', recurrence: 'every day', ...props },
+      content: TASK_BODY,
+    })
+    const other = 'Tasks/Water seedlings (1).md'
+    const made = (env: ReturnType<typeof taskHarness>) =>
+      env.app.vault.getMarkdownFiles().filter((file) => file.path.includes('2028-01-31'))
+    const cardOf = (path: string) => {
+      const task = new Task({ wikilink: `[[${path.replace(/\.md$/, '')}]]` })
+      models.push(task)
+      return task
+    }
+
+    it.each([
+      ['times', { dueTime: '09:00' }, { dueTime: '21:00' }],
+      ['groups', { groups: ['[[Garden]]'] }, { groups: ['[[Balcony]]'] }],
+      ['nothing else', {}, {}],
+    ])('each get their own next occurrence, told apart by %s', async (_by, first, second) => {
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day', ...first }, [
+        series(other, second),
+      ])
+      for (const path of [TASK_PATH, other]) await cardOf(path).toggle()
+      const next = made(env)
+      expect(next).toHaveLength(2)
+      expect(await parseNoteContent(next[0], await env.read(next[0]))).toMatchObject(first)
+      expect(await parseNoteContent(next[1], await env.read(next[1]))).toMatchObject(second)
+      // Undone and done again, in either order: each still has the one it made.
+      for (const path of [other, TASK_PATH]) {
+        const task = cardOf(path)
+        await task.load()
+        task.completedAt = dayjs()
+        await task.toggle()
+        await task.toggle()
+      }
+      expect(made(env)).toHaveLength(2)
+    })
+
+    it('does not take the occurrence of a reopened task for its own', async () => {
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [series(other, {})])
+      const first = card()
+      await first.toggle()
+      await first.toggle()
+      await cardOf(other).toggle()
+      expect(made(env)).toHaveLength(2)
+    })
+
+    it('keeps its own occurrence after its time was changed', async () => {
+      const env = taskHarness({ due: '2028-01-30', dueTime: '09:00', recurrence: 'every day' })
+      const task = card()
+      await task.toggle()
+      await env.app.fileManager.processFrontMatter(made(env)[0], (fm) => {
+        fm.dueTime = '10:00'
+      })
+      await task.toggle()
+      await task.toggle()
+      expect(made(env)).toHaveLength(1)
+    })
+
+    const occurrence = 'Tasks/Water seedlings 2028-01-31.md'
+    it.each([
+      ['makes one when the only one is of the series already done', 1, 2],
+      ['keeps its own when there is one for each', 2, 2],
+    ])('%s, after a restart', async (_name, existing, expected) => {
+      const next = { due: '2028-01-31' }
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [
+        series(other, { completed: '2028-01-30' }),
+        ...[occurrence, occurrence.replace('.md', ' (1).md')]
+          .slice(0, existing)
+          .map((path) => series(path, next)),
+      ])
+      await card().toggle()
+      expect(made(env)).toHaveLength(expected)
+    })
+
+    it('leaves one of another time to its own series, after a restart', async () => {
+      const env = taskHarness({ due: '2028-01-30', dueTime: '09:00', recurrence: 'every day' }, [
+        series(occurrence, { due: '2028-01-31', dueTime: '21:00' }),
+      ])
+      await card().toggle()
+      expect(made(env)).toHaveLength(2)
+    })
+  })
+
   it('card recurrence from completion uses the instant just checked, not its old due date', async () => {
     const env = taskHarness({ due: '2028-01-05', recurrence: 'every 3 days from completion' })
     const task = card()

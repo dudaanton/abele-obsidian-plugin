@@ -1567,7 +1567,8 @@ Completing a repeating task through its header or card creates the same next occ
 advance each existing `date` and `due` by `recurrence`, or calculate them from the instant of
 completion when the rule says `from completion`. Missing endpoints remain absent. The copy
 has no `completed` property; existing subtasks keep their completion state and group links.
-Undoing completion creates no copy.
+Undoing completion creates no copy, and completing the task again keeps the copy it already made
+while that one is open. Two repeating tasks that share a title each get their own next occurrence.
 Counted rules skip inactive periods: `every 2 weeks on Monday` advances two weeks, and
 `every 2 months on 15` advances two months after the current month's 15th.
 
