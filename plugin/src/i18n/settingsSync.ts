@@ -1,6 +1,7 @@
 import { englishSyncText, type SyncText } from '../sync/presentation'
 import { en } from './locales/en/pilot'
 import { currentLocale, relativeFormatter, t } from './index'
+import { saidWords } from './saidWords'
 import { formatWhen } from '../sync/format'
 import type { MessageKey } from './types'
 
@@ -15,7 +16,9 @@ export const settingsSyncText: SyncText = (template, values, one) => {
   const key = keys.get(template)
   return key
     ? (t as (key: MessageKey, values?: Record<string, string | number>) => string)(key, values)
-    : englishSyncText(template, values, one)
+    : values
+      ? englishSyncText(template, values, one)
+      : saidWords(template)
 }
 
 export function settingsSyncWhen(iso: string): string {

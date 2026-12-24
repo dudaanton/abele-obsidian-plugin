@@ -1,4 +1,5 @@
 import { Notice, type App } from 'obsidian'
+import { saidWords } from '@/i18n/saidWords'
 import { connectionHost, connectionJournalOwner } from './connectionPaths'
 
 type Listener = (owner: string | undefined, text: string) => void
@@ -24,5 +25,5 @@ export function safetyNotice(app: App, kind: string, text: string): void {
   if (!kinds) announced.set(host, (kinds = new Set()))
   if (kinds.has(kind)) return
   kinds.add(kind)
-  new Notice(text)
+  new Notice(saidWords(text))
 }

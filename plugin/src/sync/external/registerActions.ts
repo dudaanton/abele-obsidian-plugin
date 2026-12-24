@@ -3,6 +3,7 @@ import type { SyncText } from '../presentation'
 import { settingsSyncText } from '@/i18n/settingsSync'
 import { streamCUI } from '@/i18n/streamCLabels'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { Notice, TFile, TFolder, type Plugin, type TAbstractFile, type Menu } from 'obsidian'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { externalActionsOf } from './actionHost'
@@ -45,7 +46,7 @@ export function externalStatus(status: string, text: SyncText = settingsSyncText
       'recovery-required': 'Sync recovery is required. The file stays here',
     } as Record<string, string>
   )[status]
-  return message === undefined ? status : text(message)
+  return message === undefined ? saidWords(status) : text(message)
 }
 
 export async function confirmOffload(

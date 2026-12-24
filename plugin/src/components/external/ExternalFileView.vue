@@ -73,6 +73,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 /**
  * The tab of a file kept on the sync server only. Its stub names the file; this says what it is,
@@ -109,7 +110,7 @@ const where = computed(() => {
       return t('streamC.ba5ea463055e38ff')
     case 'failed':
       return props.error
-        ? t('streamC.170593a68983c251', { v1: props.error })
+        ? t('streamC.170593a68983c251', { v1: saidWords(props.error) })
         : t('streamC.130a2155aee9da72')
     default:
       return t('streamC.22a2962c55c4cfe0', { v1: props.file.since })

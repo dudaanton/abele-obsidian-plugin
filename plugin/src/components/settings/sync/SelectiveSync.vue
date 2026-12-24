@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 /**
  * Selective sync: what of the vault this one device takes.
  *
@@ -273,7 +274,7 @@ const save = (): void => {
     selective.value = copyOf(sync.connection.value.selective)
     capDraft.value = maxMegabytes.value
     saveError.value = t('settings.sync.SelectiveSync.nothing_was_changed_value.d24494c2', {
-      value0: String(error instanceof Error ? error.message : String(error)),
+      value0: errorWords(error),
     })
     console.debug('[abele-sync] what this device syncs could not be saved', error)
   })

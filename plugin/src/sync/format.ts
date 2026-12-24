@@ -3,6 +3,7 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 import type { VersionInfo } from '@abele/sync-sdk/protocol'
 import type { SyncState } from './status'
 import { currentLocale, relativeFormatter, t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 
 /**
  * The three things the sync screens have to spell out for a person: when something happened,
@@ -55,9 +56,9 @@ export function formatWhen(iso: string | null): string {
  * which is at least true.
  */
 export function reasonOf(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'string' && error !== '') return error
-  return 'no reason was given'
+  if (error instanceof Error) return errorWords(error)
+  if (typeof error === 'string' && error !== '') return saidWords(error)
+  return t('screens.said.noReason')
 }
 
 /**

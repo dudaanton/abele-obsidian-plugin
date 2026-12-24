@@ -110,6 +110,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { computed, reactive } from 'vue'
 import Section from '../obsidian/Section.vue'
 import EntryRow from '../obsidian/EntryRow.vue'
@@ -166,7 +167,7 @@ const meta = (item: NotSyncedItem) =>
       ? t('sync.notSynced.serverOffline')
       : item.kind === 'waiting' && item.fact === 'server asked to try again later'
         ? t('sync.notSynced.serverBusy')
-        : item.fact,
+        : item.fact && saidWords(item.fact),
     item.devices?.length ? t('sync.notSynced.on', { devices: item.devices.join(', ') }) : '',
     since(item.since),
   ]

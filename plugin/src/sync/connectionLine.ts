@@ -72,7 +72,7 @@ export function connectionLine(
   when: (iso: string) => string = formatWhen
 ): string {
   const stopped = safetyStopReason(activity)
-  if (stopped) return stopped
+  if (stopped) return text(stopped)
   if (activity?.error === SCOPE_DELETED) return connectionStatusText(row, activity, text)
   if (row.rootIssue) return connectionStatusText(row, activity, text)
   if (row.paused) return text('Paused')
@@ -104,8 +104,8 @@ export function connectionLine(
       total: activity.total,
     })
   if (row.status === 'syncing') return text('Syncing')
-  if (activity?.backgroundAttention) return activity.backgroundAttention
-  if (activity?.sharedAttention) return activity.sharedAttention
+  if (activity?.backgroundAttention) return text(activity.backgroundAttention)
+  if (activity?.sharedAttention) return text(activity.sharedAttention)
   if (activity?.conflicts?.length)
     return text(
       '{count} conflict copies',

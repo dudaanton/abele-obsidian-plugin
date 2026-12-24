@@ -261,6 +261,7 @@
 import { settingsSyncText } from '@/i18n/settingsSync'
 const scopeName = (scope: Parameters<typeof scopeSource>[0]) => scopeSource(scope, settingsSyncText)
 import { t, currentLocale } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Notice } from 'obsidian'
@@ -335,7 +336,7 @@ const choices = ref<V2Scope[]>([]),
 const connection = computed(() => props.ui.rows.value.find((one) => one.id === props.connectionId))
 const approval = computed(
   () =>
-    props.ui.approvalStatus.value[props.candidate?.id ?? ''] ??
+    saidWords(props.ui.approvalStatus.value[props.candidate?.id ?? ''] ?? '') ||
     (props.candidate?.status === 'queued' ? t('screens.fileApproval.queued') : '')
 )
 const title = computed(

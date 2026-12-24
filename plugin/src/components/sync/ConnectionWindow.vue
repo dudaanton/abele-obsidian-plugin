@@ -62,7 +62,12 @@
         v-if="refused.length && !activity?.notSynced && !activity?.notSyncedError"
         :title="t('sync.window.notSent')"
       >
-        <Setting v-for="item in refused" :key="item.path" :name="item.path" :desc="item.reason" />
+        <Setting
+          v-for="item in refused"
+          :key="item.path"
+          :name="item.path"
+          :desc="saidWords(item.reason)"
+        />
       </Section>
 
       <Section
@@ -174,6 +179,7 @@
 
 <script setup lang="ts">
 import { viewWindow, uiTimers } from '@/helpers/viewDocument'
+import { saidWords } from '@/i18n/saidWords'
 /**
  * One connection, opened from its row: what it is doing, what it could not send, the conflict
  * copies it saved, what waits for the person, what this device takes, and the last few things
@@ -376,7 +382,9 @@ const tone = computed(() =>
         : 'faint'
 )
 const progress = computed(() => connectionProgress(activity.value))
-const failure = computed(() => trustError.value || props.error || activity.value?.error || '')
+const failure = computed(() =>
+  saidWords(trustError.value || props.error || activity.value?.error || '')
+)
 const refused = computed(() => activity.value?.refused ?? [])
 const notSyncedParts = computed(() => {
   const listed = activity.value?.notSynced

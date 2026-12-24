@@ -8,6 +8,7 @@
  */
 import { shallowRef } from 'vue'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { displayCount, displayLocale } from '@/i18n/screensText'
 import type { ServerDeleteFacts } from '@/components/sync/serverDelete'
 
@@ -142,7 +143,7 @@ export function itemLine(state: ItemState): string {
     case 'moved':
       return t('screens.share.moved', { path: state.to })
     case 'error':
-      return state.reason
+      return saidWords(state.reason)
     case 'detached':
       return t('screens.share.detached')
   }

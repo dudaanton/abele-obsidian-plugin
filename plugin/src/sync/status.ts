@@ -3,6 +3,7 @@ import SyncStatusItem from '@/components/sync/SyncStatusItem.vue'
 import { renderKit } from '@/components/obsidian/mount'
 import { formatWhen } from './format'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 /**
  * What the plugin says sync is doing, in one word and one line.
@@ -238,7 +239,7 @@ export function statusTooltip(status: SyncStatus): string {
   else if (status.state !== 'disconnected') {
     lines.push(t('sync.status.last', { when: formatWhen(status.lastSyncAt) }))
   }
-  if (status.lastError !== null) lines.push(status.lastError)
+  if (status.lastError !== null) lines.push(saidWords(status.lastError))
   return lines.join('\n')
 }
 

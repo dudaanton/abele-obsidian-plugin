@@ -44,6 +44,7 @@
 </template>
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { settingsSyncText } from '@/i18n/settingsSync'
 import { ref } from 'vue'
 import { Notice } from 'obsidian'
@@ -89,7 +90,7 @@ async function preview() {
         .join('\n')
     )
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : String(failure)
+    error.value = errorWords(failure)
     console.debug('[abele-sync] external file rule did not finish', failure)
   } finally {
     busy.value = false

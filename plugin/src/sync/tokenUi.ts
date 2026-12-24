@@ -39,16 +39,16 @@ export function connectionError(
   startup = false,
   text: SyncText = englishSyncText
 ): string {
-  if (error instanceof DirectoryScopeError) return error.message
-  if (error instanceof MobileWholeReadLimitError) return error.message
+  if (error instanceof DirectoryScopeError) return text(error.message)
+  if (error instanceof MobileWholeReadLimitError) return text(error.message)
   if (error instanceof LocalPlacementError || error instanceof FolderScopeError)
-    return error.message
+    return text(error.message)
   const native = nativeSyncFailure(error)
-  if (native) return native.message
-  if (error instanceof ConnectStageError) return error.message
+  if (native) return text(native.message)
+  if (error instanceof ConnectStageError) return text(error.message)
   if (error instanceof Error && /External files:|Sync recovery required/.test(error.message))
     return startup
-      ? error.message
+      ? text(error.message)
       : text('Sync recovery required. Files and connection have been kept.')
   const code = (error as { code?: string } | null)?.code
   if (
@@ -57,8 +57,8 @@ export function connectionError(
     /was cut off before its body arrived/.test(error.message)
   )
     return text('The server response was cut off before it finished. Try syncing again.')
-  if (error instanceof FolderScopeError) return error.message
-  if (code === 'startup-stage' && error instanceof Error) return error.message
+  if (error instanceof FolderScopeError) return text(error.message)
+  if (code === 'startup-stage' && error instanceof Error) return text(error.message)
   return text(
     (
       {
@@ -338,7 +338,7 @@ export function connectionStatusText(
   text: SyncText = englishSyncText
 ): string {
   const stopped = safetyStopReason(activity)
-  if (stopped) return stopped
+  if (stopped) return text(stopped)
   if (activity?.error === SCOPE_DELETED) return text('Deleted on the server')
   if (activity?.reconciliation && activity.reconciliation.phase !== 'complete')
     return activity.reconciliation.reason.startsWith('server generation changed')
