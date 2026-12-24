@@ -10,20 +10,29 @@ export function projectInterruptedTools(
   if (!stopped.size) return messages
   const output: Message[] = []
   const pending = new Map<string, { call: ToolCallContent; timestamp: number }>()
+  /** Calls paired here already: the result written after the next message is the same one. */
+  const paired = new Set<string>()
   const finish = () => {
     for (const [id, { call, timestamp }] of pending) {
       const phase = stopped.get(id)
-      if (phase) output.push({ ...interruptedToolResult(call, phase), timestamp })
+      if (!phase) continue
+      output.push({ ...interruptedToolResult(call, phase), timestamp })
+      paired.add(id)
     }
     pending.clear()
   }
   for (const message of messages) {
-    if (message.role === 'toolResult') pending.delete(message.toolCallId)
-    else finish()
+    if (message.role === 'toolResult') {
+      if (paired.has(message.toolCallId)) continue
+      pending.delete(message.toolCallId)
+    } else finish()
     output.push(message)
     if (message.role === 'assistant')
       for (const call of message.content)
-        if (call.type === 'toolCall') pending.set(call.id, { call, timestamp: message.timestamp })
+        if (call.type === 'toolCall') {
+          paired.delete(call.id)
+          pending.set(call.id, { call, timestamp: message.timestamp })
+        }
   }
   finish()
   return output
