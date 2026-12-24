@@ -585,6 +585,19 @@ describe('Allow', () => {
     expect(ran).toEqual([])
   })
 
+  it('does not ask again about a call refused before its file could say so', async () => {
+    const { session, file } = await open(serializeChat(conversation(2)))
+    asks = [[ask('call-1')]]
+    await session.sendMessage('first')
+    const { metadata } = parseChat(await app.vault.read(file))
+    expect(metadata?.pendingToolCalls).toHaveLength(1)
+    await session.rejectToolCall()
+    // The file as it was while the call still waited, read once more.
+    session.attention.value = {}
+    session.attentionState.applyAttentionTruth(metadata!)
+    expect(session.pendingToolCalls.value).toEqual([])
+  })
+
   it('leaves the call unrun and gives the reason while nothing can be saved', async () => {
     const { session } = await open(serializeChat(conversation(2)))
     asks = [[ask('call-1')]]

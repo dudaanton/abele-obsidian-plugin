@@ -107,6 +107,7 @@ export class ChatAttentionState {
       ) {
         const restored = metadata.pendingToolCalls
           .filter((tc) => !settled.has(tc.id) && !this.attention.value.tools?.[tc.id])
+          .filter((tc) => !this.decidedHere(tc.id))
           .map((tc) => ({ ...tc, type: 'toolCall' as const }))
         if (restored.length) {
           this.host.automaticTurn = metadata.pendingAutomaticTurn ?? true
@@ -116,6 +117,12 @@ export class ChatAttentionState {
     } finally {
       this.restoringAttention = previous
     }
+  }
+
+  /** Answered in this session, whether or not its file has been told so yet. */
+  private decidedHere(id: string): boolean {
+    const row = this.transcript.allChatMessages.findLast((message) => message.toolCallId === id)
+    return row?.toolResult !== undefined || row?.toolStatus === 'rejected'
   }
 
   private startedElsewhere(disk: LocalAttention, id: string): boolean {
