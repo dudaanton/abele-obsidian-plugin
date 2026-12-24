@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { PathTarget } from '@/node/NodePathModel'
 import type { DebuggerBinding } from './DebuggerBinding'
 import type { DebugSources } from './DebugSources'
+import { folderKey } from './owner'
 
 // The session looked at, as it is kept between restarts: which node sessions to observe again
 // and what the person added to them. It never holds enough to start or control a program.
@@ -58,9 +59,7 @@ export function readSelection(raw: unknown) {
 export function selectionTarget(selection: unknown) {
   if (!selection || typeof selection !== 'object') return undefined
   const target = (selection as { target?: Partial<PathTarget> }).target
-  return target && typeof target === 'object'
-    ? JSON.stringify([target.registrationId, target.nodeId, target.kind, target.id])
-    : undefined
+  return target && typeof target === 'object' ? folderKey(target as PathTarget) : undefined
 }
 
 /** The selected session with the others of its folder, in the shape `readSelection` takes. */

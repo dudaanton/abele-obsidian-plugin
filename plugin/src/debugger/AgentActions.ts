@@ -88,22 +88,11 @@ export class AgentActions {
       .filter((p): p is Proposal => !!p)
   }
   /** Deny on the node every one of these the owner has not answered, each once. */
-  retire(proposals: Proposal[], invocation: Invocation) {
-    return this.expireRemote(
-      [
-        ...new Map(
-          proposals
-            .filter(
-              (p) => !this.submitted.has(JSON.stringify([p.principal_key, p.receipt.operation_id]))
-            )
-            .map((p) => [p.key, p])
-        ).values(),
-      ],
-      invocation
+  async retire(proposals: Proposal[], invocation: Invocation) {
+    const unanswered = proposals.filter(
+      (p) => !this.submitted.has(JSON.stringify([p.principal_key, p.receipt.operation_id]))
     )
-  }
-  private async expireRemote(proposals: Proposal[], invocation: Invocation) {
-    for (const p of proposals) {
+    for (const p of new Map(unanswered.map((p) => [p.key, p])).values()) {
       if (!this.control.matches(invocation)) return
       const hash = p.receipt.proposal_hash
       if (!hash) throw new Error('Missing exact proposal hash')

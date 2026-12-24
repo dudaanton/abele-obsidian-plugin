@@ -72,10 +72,7 @@ export class DebuggerService {
     for (const [binding, folder] of entries) {
       void binding.revision.value
       if (
-        folder.target.registrationId === target.registrationId &&
-        folder.target.nodeId === target.nodeId &&
-        folder.target.kind === target.kind &&
-        folder.target.id === target.id &&
+        folderKey(folder.target) === folderKey(target) &&
         (!folder.sessionId || folder.sessionId === binding.sessionId) &&
         binding.controller.current &&
         !['exited', 'disconnected'].includes(binding.controller.session.status)
