@@ -961,12 +961,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * A `tool_use` and its `tool_result` are one pair as far as every provider is concerned, so
    * anything inserted between them is a history the next request is rejected for — and the
    * agent binding, the scope and the kind are all read by a turn already in flight. A turn
-   * running, a turn paused on an approval, a turn waiting on an answer and a compaction
-   * rewriting the history are the four states that means, and everything that would edit the
+   * being prepared or running, a turn paused on an approval, a turn waiting on an answer and a
+   * compaction rewriting the history are the states that means, and everything that would edit the
    * conversation under one of them asks here first.
    */
   get isMidTurn(): boolean {
-    if (this.preparingClone.value) return true
+    // A message whose files are still being read goes out with the agent and scope it was sent to.
+    if (this.preparingClone.value || this.startingTurns.value > 0) return true
     if (this.replyChanging || this.isStreaming.value || this.isCompacting.value) return true
     if (this.interceptor.working.value || this.answerCheck.value) return true
     return this.pendingToolCalls.value.length > 0 || this.pendingQuestions.value !== null

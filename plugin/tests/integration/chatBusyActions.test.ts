@@ -97,6 +97,23 @@ describe('while a sent message is still being prepared', () => {
     await turn.catch(() => {})
     expect(session.branchSwitchBlocked).toBe(false)
   })
+
+  it('takes no note and counts as in a turn until the message has gone', async () => {
+    const gate = deferred<never>()
+    vi.spyOn(
+      session as unknown as { modelMessage(): Promise<never> },
+      'modelMessage'
+    ).mockReturnValueOnce(gate.promise)
+    const turn = session.sendMessage('Sample question', ['sample-image.png'])
+    await Promise.resolve()
+
+    expect(session.isMidTurn).toBe(true)
+    expect(await session.addUserNote('Sample note')).toBe(false)
+
+    gate.reject(new Error('Sample end'))
+    await turn.catch(() => {})
+    expect(session.isMidTurn).toBe(false)
+  })
 })
 
 describe('while nothing is running', () => {

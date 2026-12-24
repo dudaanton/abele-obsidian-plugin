@@ -293,6 +293,27 @@ describe('expanding a comment into a chat', () => {
     expect(parseChatMetadata((await app.vault.read(file)) as string)?.kind).toBe('chat')
   })
 
+  it('waits for a message whose files are still being read', async () => {
+    const service = CommentService.getInstance()
+    const session = await answeredComment()
+    const agent = session.agentId.value
+    let fail!: (reason: Error) => void
+    vi.spyOn(
+      session as unknown as { modelMessage(): Promise<never> },
+      'modelMessage'
+    ).mockReturnValueOnce(new Promise<never>((_, reject) => (fail = reject)))
+    const turn = session.sendMessage('Sample question', ['sample-image.png'])
+    await Promise.resolve()
+
+    expect(await service.expand(session.commentId!)).toBe('busy')
+    expect([session.kind, session.agentId.value]).toEqual(['comment', agent])
+
+    fail(new Error('Sample end'))
+    await turn.catch(() => {})
+    await service.expand(session.commentId!)
+    expect(session.kind).toBe('chat')
+  })
+
   it('keeps the anchor, so the marker still finds the file', async () => {
     const service = CommentService.getInstance()
     const session = await answeredComment()
