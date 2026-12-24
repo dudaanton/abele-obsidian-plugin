@@ -1406,6 +1406,23 @@ it('delivers a completed report when a newer status overtakes its path lookup', 
   }
 })
 
+it('keeps asking through the same port after a connection is stopped and started again', async () => {
+  const f = inspectionFixture()
+  f.release()
+  try {
+    await f.ui.connect(f.encoded)
+    const id = f.registry.records()[0].id
+    const port = TokenSettingsPort.forConnection(f.ui, id, f.app as never)
+    // The row stays, so the prompt mounted for it keeps watching this port.
+    await f.ui.disconnectRuntime(id)
+    expect(TokenSettingsPort.forConnection(f.ui, id, f.app as never)).toBe(port)
+    await f.ui.connectionForgotten(id)
+    expect(TokenSettingsPort.forConnection(f.ui, id, f.app as never)).not.toBe(port)
+  } finally {
+    await f.host.close()
+  }
+})
+
 it('publishes waiting paths and exact retry metadata through existing connection activity', async () => {
   const fixture = inspectionFixture()
   fixture.release()

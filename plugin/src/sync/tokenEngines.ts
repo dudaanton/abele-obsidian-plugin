@@ -268,7 +268,6 @@ export class TokenEngines {
     }
     ui.disconnectRuntime = async (id) => {
       await this.engines.remove(id)
-      TokenSettingsPort.forget(ui, id)
       this.activityEpoch.delete(id)
       this.activityReports.delete(id)
     }
@@ -303,6 +302,8 @@ export class TokenEngines {
     }
     ui.connectionForgotten = async (id) => {
       await this.engines.remove(id)
+      // Not with the runtime: a record that stays is watched through this very port.
+      TokenSettingsPort.forget(ui, id)
       if (ui.registry.records().length === 0) releaseVaultPathGuard(this.app.vault)
     }
     ui.retryConnection = async (id, assertCurrent) => {
