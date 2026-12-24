@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
 import { STARTUP_STOP } from '@/sync/startupSafety'
 import { offloadConnections } from '../helpers/offloadConnections'
@@ -120,6 +120,35 @@ describe('starting beside unfinished offloaded files', () => {
       }
     }
   )
+})
+
+describe('one damaged file beside healthy ones', () => {
+  it('starts the connection although the stub of an interrupted offload cannot be read', async () => {
+    const s = await offloadConnections(files)
+    const read = s.app.vault.adapter.readBinary.bind(s.app.vault.adapter)
+    try {
+      const media = await s.add('media', 'Media')
+      s.dieWhen(reached('eviction', 'remote-only', 'before'))
+      await expect(s.host.evict(media.id, path)).rejects.toThrow()
+      const commits = media.server.commits.length
+      vi.spyOn(s.app.vault.adapter, 'readBinary').mockImplementation(async (one) => {
+        if (one === path + '.abele-ref') throw new Error('EIO: sample disk failure')
+        return read(one)
+      })
+      for (let start = 0; start < 2; start++) {
+        await s.restart()
+        await s.running(media.id)
+        await s.ui.sync(media.id)
+      }
+      expect(await s.host.evict(media.id, 'Media/second.bin')).toMatchObject({ status: 'complete' })
+      expect(media.server.commits).toHaveLength(commits)
+      vi.mocked(s.app.vault.adapter.readBinary).mockRestore()
+      await s.host.hydrate(path)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
 })
 
 it('protects an offloaded file of a relocated folder while its own connection cannot start', async () => {

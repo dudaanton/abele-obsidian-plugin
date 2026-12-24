@@ -600,6 +600,12 @@ export async function projectionEvidence(
         inventory.delete(path)
         return
       }
+      // A journalled stub is never foreign evidence, whatever it holds. Its own connection
+      // settles that one file; the others must not wait for it.
+      if (ownedPaths.has(path.normalize('NFC').toLowerCase())) {
+        console.debug('[abele-sync] an owned stub cannot be read', path, cause)
+        return
+      }
       throw cause
     }
     assertCurrent()

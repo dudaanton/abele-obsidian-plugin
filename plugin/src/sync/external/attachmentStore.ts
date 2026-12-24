@@ -1021,10 +1021,11 @@ export class AttachmentStore {
     this.owned()
     return this.options.host.acquireUse(id)
   }
-  async recover(): Promise<{ pending: number }> {
+  async recover(only?: string): Promise<{ pending: number }> {
     return this.options.serial.run(async () => {
       const document = await this.document()
       for (const op of document.operations) {
+        if (only && op.expected?.fileId !== only) continue
         if (op.kind === 'hydration' && op.phase === 'cleanup-pending' && op.expected) {
           const file = document.files.find((f) => f.fileId === op.expected.fileId)
           const retired = op.ownedArtifacts.find((artifact) => artifact.role === 'retained')
@@ -1111,11 +1112,16 @@ export class AttachmentStore {
         .filter((op) => op.kind !== 'disconnect-preparation' && !SETTLED.includes(op.phase))
         .map((op) => op.expected?.fileId)
     )
-    if (!only && unfinished.size) await this.recover()
     for (const { fileId } of document.files) {
       if (!unfinished.has(fileId) || (only && fileId !== only)) continue
       let outcome: Settlement = 'again'
       try {
+        if (!only)
+          await this.recover(fileId).catch((error: unknown) => {
+            this.owned()
+            // Its bytes could not be compared. What follows decides without them, or holds it.
+            console.debug('[abele-sync] interrupted offload cannot be compared', fileId, error)
+          })
         // A transfer overtaken by a remote change leaves that change's stub work to settle next.
         for (let pass = 0; pass < 3 && outcome === 'again'; pass++) {
           outcome = await this.options.serial.run(() => this.settleFile(fileId))
