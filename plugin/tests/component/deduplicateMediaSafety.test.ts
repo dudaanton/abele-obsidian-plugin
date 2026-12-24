@@ -184,6 +184,25 @@ describe('deduplicate media safety', () => {
     expect(state.groups[0].status).toBe('done')
   })
 
+  it.each([
+    ['a longer line of ticks', '```\ncode\n````\n![[media/sample-copy.png]]\n```\ncode\n```'],
+    ['words in three ticks', '```a``` is\n![[media/sample-copy.png]]\n```\ncode\n```'],
+  ])('keeps a duplicate the note still shows after %s', async (_, text) => {
+    // Obsidian has not indexed the picture yet: only the text says it is used.
+    const { state, vault, files } = await open({ text })
+    await state.mergeAll()
+    expect(vault.getAbstractFileByPath(files[1].path)).not.toBeNull()
+    expect(state.groups[0].status).toBe('error')
+  })
+
+  it('does not take a picture named only in code for one in use', async () => {
+    const { state, vault, files } = await open({
+      text: '> ```\n> ![[media/sample-copy.png]]\n> ```\n`![[media/sample-copy.png]]`',
+    })
+    await state.mergeAll()
+    expect(vault.getAbstractFileByPath(files[1].path)).toBeNull()
+  })
+
   it('refuses stale parsed offsets instead of editing unrelated text', async () => {
     const text = '![[media/sample-copy.png]]'
     const { state, vault, note, files } = await open({

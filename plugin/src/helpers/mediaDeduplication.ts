@@ -4,6 +4,7 @@ import { TFile, type App, type ReferenceCache } from 'obsidian'
 import { encodeLinkPath } from '@/drawing/embedRelink'
 import { mediaReferencesInText, resolveMediaTarget } from './mediaReferences'
 import { markdownLinkTargets } from './markdownLinkTargets'
+import { excludedRegions } from '@/editor/commentMarkers'
 
 export function equalMediaBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
   if (left.byteLength !== right.byteLength) return false
@@ -100,9 +101,10 @@ export async function mergeMediaFiles(
       after = rewritten.text
       remainder = rewritten.remainder
       // Code examples are not references. The actual edits above use Obsidian's parsed spans.
-      remainder = remainder
-        .replace(/^\s*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\s*\1\s*$/gm, '')
-        .replace(/(`+)[\s\S]*?\1/g, '')
+      // The properties are left in: a picture named there is used.
+      for (const region of excludedRegions(remainder).sort((a, b) => b.from - a.from))
+        if (region.kind !== 'frontmatter')
+          remainder = remainder.slice(0, region.from) + remainder.slice(region.to)
     }
     const remainingRefs = mediaReferencesInText(
       app,
