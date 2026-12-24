@@ -778,6 +778,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Combinado en {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» se une al final del párrafo actual',
   'streamC.7e1efe342c6d71de': 'Sin guardar: {v1}',
+  'word.read-again': 'Volver a leer',
+  'word.read-again-hint': 'Mostrar la versión del disco e incluir en ella el texto sin guardar',
+  'word.no-place':
+    'Este texto no está en el documento: su párrafo cambió en la nueva versión. Cópialo y ponlo en su sitio.\n{text}',
   'settings.not-saved':
     'No se pudieron guardar los ajustes. No cierres Obsidian: Abele sigue intentándolo y este mensaje desaparecerá cuando se guarden. Si no desaparece, libera espacio en el dispositivo.',
   'settings.not-saved-sync':

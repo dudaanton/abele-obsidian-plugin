@@ -3439,6 +3439,21 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "word.read-again": {
+    "englishHash": "74de2bec5fe970082c9521212bff1026788a04f816fa028fed9354582abe1c64",
+    "context": "Word page: takes the version on disk and puts the typed words back into it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "word.read-again-hint": {
+    "englishHash": "6c3348bc833bdd3a59dcd1292a8accdc3cdd06f15ed62b15cca025bdcb1aec69",
+    "context": "Word page: takes the version on disk and puts the typed words back into it",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "word.no-place": {
+    "englishHash": "8823e5d96fe97fcad101db6bb53eb3250d638f941c91bf52f7a4cfda9e02d01f",
+    "context": "Word page: words whose paragraph changed in the version on disk",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "settings.not-saved": {
     "englishHash": "ff4e30d739b87d315249585c13967e093792d9aaff44cb4bb35b405f3c19e177",
     "context": "Notice while settings cannot be written",

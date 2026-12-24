@@ -157,6 +157,13 @@
           :class="{ 'abele-word-page__fact_error': save.state === 'failed' }"
           >{{ saveText }}</span
         >
+        <Button
+          v-if="save.state === 'failed' && save.changed"
+          quiet
+          :text="t('word.read-again')"
+          :tooltip="t('word.read-again-hint')"
+          @click="emit('readAgain')"
+        />
       </template>
       <span class="abele-word-page__zoom">
         <Icon
@@ -186,6 +193,7 @@ import { Notice } from 'obsidian'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { paragraphTextEdit } from './textEditor'
 import { movedParagraphs } from './movedParagraphs'
+import Button from '@/components/obsidian/Button.vue'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
 import Icon from '@/components/obsidian/Icon.vue'
 import WordPageLine from './WordPageLine.vue'
@@ -196,6 +204,7 @@ import {
   markCovers,
   paragraphText,
   wordCount,
+  type WordDraft,
   type WordMark,
   type WordPageEdit,
   type WordPageModel,
@@ -226,6 +235,8 @@ const emit = defineEmits<{
   advanced: [paragraph: number, picture: boolean]
   editorState: [open: boolean]
   context: [paragraph: number]
+  /** The file changed on disk: asked for that version, with the words typed here in it. */
+  readAgain: []
 }>()
 
 const MARKS: { mark: WordMark; icon: string; label: string; keys: string }[] = [
@@ -877,6 +888,23 @@ const asEdits = ({ paragraph, offset, text, added }: ComingParagraph): WordPageE
   }),
 ]
 
+/** Every paragraph typed in and not in the document, the open one too; the page keeps them. */
+const drafts = (): WordDraft[] => {
+  giveBack()
+  return paragraphs.value.flatMap((p) => {
+    const text = written(p.number)
+    return text === paragraphText(p) ? [] : [{ paragraph: p.number, text }]
+  })
+}
+
+/** Puts words typed before into their paragraphs, and has them saved as if typed now. */
+const restore = (words: WordDraft[]) => {
+  for (const { paragraph, text } of words) {
+    pendingDrafts.set(paragraph, text)
+    handOver(paragraph, held(paragraph), text)
+  }
+}
+
 /** The page is going: the open field is handed over, and nothing opens after it. */
 const close = () => {
   closing = true
@@ -884,7 +912,7 @@ const close = () => {
   letGo()
 }
 
-defineExpose({ open, leave: close, unsaved })
+defineExpose({ open, leave: close, unsaved, drafts, restore })
 </script>
 
 <style lang="scss">

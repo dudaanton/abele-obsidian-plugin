@@ -754,6 +754,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Merged across {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» moves up onto its end',
   'streamC.7e1efe342c6d71de': 'Not saved: {v1}',
+  'word.read-again': 'Read again',
+  'word.read-again-hint': 'Show the version on disk and put your unsaved words into it',
+  'word.no-place':
+    'This text is not in the document: its paragraph changed in the new version. Copy it and put it where it belongs.\n{text}',
   'settings.not-saved':
     'Your settings could not be saved. Keep Obsidian open: Abele keeps trying, and this message goes away once they are saved. If it stays, free up space on this device.',
   'settings.not-saved-sync':

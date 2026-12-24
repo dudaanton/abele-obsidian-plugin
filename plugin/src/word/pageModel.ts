@@ -68,9 +68,16 @@ export interface WordRange {
 
 export type WordSaveState =
   | { state: 'idle' | 'saving' | 'saved' }
-  | { state: 'failed'; reason: string }
+  /** `changed`: the file is not the one shown, and takes nothing more until it is read again. */
+  | { state: 'failed'; reason: string; changed?: boolean }
 
 export type WordPageEdit = WordEdit
+
+/** What one paragraph is to read, typed over what the document has there. */
+export interface WordDraft {
+  paragraph: number
+  text: string
+}
 
 /** A paragraph with what is not in the document yet. */
 export interface WordUnsaved {

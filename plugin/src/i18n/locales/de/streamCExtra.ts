@@ -778,6 +778,11 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Verbunden über {v1}',
   'streamC.0084334e7798b7a9': '„{v1}“ wird an das Ende dieses Absatzes angefügt',
   'streamC.7e1efe342c6d71de': 'Nicht gespeichert: {v1}',
+  'word.read-again': 'Neu einlesen',
+  'word.read-again-hint':
+    'Die Version auf dem Datenträger zeigen und den nicht gespeicherten Text darin einsetzen',
+  'word.no-place':
+    'Dieser Text steht nicht im Dokument: Sein Absatz wurde in der neuen Version geändert. Kopieren Sie ihn und setzen Sie ihn an die richtige Stelle.\n{text}',
   'settings.not-saved':
     'Die Einstellungen konnten nicht gespeichert werden. Lassen Sie Obsidian geöffnet: Abele versucht es weiter, und diese Meldung verschwindet, sobald sie gespeichert sind. Wenn sie bleibt, geben Sie auf diesem Gerät Speicherplatz frei.',
   'settings.not-saved-sync':

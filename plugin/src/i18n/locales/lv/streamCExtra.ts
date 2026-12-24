@@ -766,6 +766,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Apvienots: {v1}',
   'streamC.0084334e7798b7a9': '“{v1}” pārvietojas uz pašreizējās rindkopas beigām',
   'streamC.7e1efe342c6d71de': 'Nav saglabāts: {v1}',
+  'word.read-again': 'Nolasīt vēlreiz',
+  'word.read-again-hint': 'Rādīt versiju no diska un ievietot tajā nesaglabāto tekstu',
+  'word.no-place':
+    'Šī teksta dokumentā nav: tā rindkopa jaunajā versijā ir mainīta. Nokopējiet to un ielīmējiet īstajā vietā.\n{text}',
   'settings.not-saved':
     'Iestatījumus neizdevās saglabāt. Neaizveriet Obsidian: Abele turpina mēģināt, un šis ziņojums pazudīs, kad tie būs saglabāti. Ja tas nepazūd, atbrīvojiet vietu ierīcē.',
   'settings.not-saved-sync':

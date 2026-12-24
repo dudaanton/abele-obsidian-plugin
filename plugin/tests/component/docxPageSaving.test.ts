@@ -524,3 +524,85 @@ it('says so when a change the page keeps nothing of fails on closing, and saves 
   expect(await texts(app, file)).toEqual(['Sample original draft'])
   expect(Notice.shown).toEqual(['Not saved: Sample failure'])
 })
+
+const again = (view: DocxView) =>
+  [...view.contentEl.querySelectorAll('button')].find((b) => b.textContent === 'Read again')
+const closeField = (view: DocxView) =>
+  view.contentEl
+    .querySelector('textarea')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+/** Three paragraphs, the first typed in, while another program writes the file. */
+async function changedUnderfoot(body: string) {
+  const env = await opened(paragraph('First') + paragraph('Second') + paragraph('Third'))
+  await type(env.view, 'First, typed here')
+  await env.app.vault.modifyBinary(env.file, sampleDocx(body).buffer as ArrayBuffer)
+  closeField(env.view)
+  await vi.waitFor(() => expect(env.state.save.state).toBe('failed'))
+  await flush()
+  Notice.shown.length = 0
+  return env
+}
+
+it('reads a document changed outside again with the words typed here, and goes on saving', async () => {
+  const { app, file, view, state, edit } = await changedUnderfoot(
+    paragraph('New start') + paragraph('First') + paragraph('Second') + paragraph('Third outside')
+  )
+  again(view)!.click()
+  await vi.waitFor(() => expect(state.save.state).toBe('saved'))
+  expect(await texts(app, file)).toEqual([
+    'New start',
+    'First, typed here',
+    'Second',
+    'Third outside',
+  ])
+  expect(again(view)).toBeUndefined()
+  await edit({ operation: 'insert', paragraph: 3, text: ' later' })
+  expect((await texts(app, file))[2]).toBe('Second later')
+  expect(Notice.shown).toEqual([])
+})
+
+it('shows typed words to be copied when their paragraph changed outside too', async () => {
+  const { app, file, view } = await changedUnderfoot(
+    paragraph('First, by others') + paragraph('Second') + paragraph('Third')
+  )
+  document.querySelectorAll('.notice').forEach((el) => el.remove())
+  again(view)!.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector('.notice')?.textContent).toContain('First, typed here')
+  )
+  expect(document.querySelector('.notice button')?.textContent).toBe('Copy')
+  expect(view.contentEl.textContent).toContain('First, by others')
+  expect((await texts(app, file))[0]).toBe('First, by others')
+})
+
+it('keeps the page and its words when the changed document cannot be read', async () => {
+  const { app, file, view, state } = await changedUnderfoot(paragraph('First'))
+  await app.vault.modifyBinary(file, new Uint8Array([1, 2, 3]).buffer)
+  again(view)!.click()
+  await flush()
+  await flush()
+  expect(state.save.state).toBe('failed')
+  expect(view.contentEl.querySelector('textarea')?.value).toBe('First, typed here')
+  expect(again(view)).toBeDefined()
+})
+
+it('offers no reading again when only the write failed', async () => {
+  const { view } = await twoFailed()
+  expect(again(view)).toBeUndefined()
+})
+
+it('counts an edit as saved when the file has it and only reading it back failed', async () => {
+  const { app, file, state, edit } = await opened()
+  const read = app.vault.readBinary.bind(app.vault)
+  const write = app.vault.modifyBinary.bind(app.vault)
+  vi.spyOn(app.vault, 'modifyBinary').mockImplementationOnce(async (...args) => {
+    await write(...args)
+    vi.spyOn(app.vault, 'readBinary')
+      .mockRejectedValueOnce(new Error('Sample read failure'))
+      .mockImplementation(read)
+  })
+  await edit({ operation: 'insert', paragraph: 1, text: ' one' })
+  expect(state.save.state).toBe('saved')
+  await edit({ operation: 'insert', paragraph: 1, text: ' two' })
+  expect(await bodyText(app, file)).toBe('Sample original one two')
+})

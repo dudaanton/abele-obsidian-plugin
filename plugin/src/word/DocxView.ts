@@ -19,11 +19,14 @@ import type { WordPackage } from './package'
 import { wordPageModel } from './pageAdapter'
 import {
   allParagraphs,
+  type WordDraft,
   type WordPageModel,
   type WordSaveState,
   type WordUnsaved,
 } from './pageModel'
 import { movedByEdit } from './movedParagraphs'
+import { placeDrafts } from './readAgain'
+import { noticeWithActions } from '@/components/obsidian/notice'
 import { pageControlsTitle } from './controlsTitle'
 import { insertSize, linkAsk, pictureSize } from './pageDialogs'
 import { WordPicturePicker, isPicture } from './WordPicturePicker'
@@ -37,6 +40,8 @@ export const DOCX_VIEW_TYPE = 'abele-word'
 interface WordPageHandle {
   leave(): void
   unsaved(): WordUnsaved[]
+  drafts(): WordDraft[]
+  restore(words: WordDraft[]): void
 }
 /** What the page asks for with these it keeps until it is in the document, and gives back as `unsaved`. */
 const KEPT_BY_PAGE: readonly WordEdit['operation'][] = [
@@ -63,6 +68,8 @@ export class DocxView extends FileView {
   private controls: KitMount | null = null
   /** Closes the window open over the page, if one is. */
   private closeDialog: (() => void) | null = null
+  /** The file is no longer the version shown: it refuses every edit until it is read again. */
+  private outdated = false
   private pending: Promise<void> = Promise.resolve()
   private abort = new AbortController()
   /** What each edit saved since the document was read did to the paragraphs' numbers. */
@@ -154,6 +161,7 @@ export class DocxView extends FileView {
     this.externalChange = false
     this.pending = Promise.resolve()
     this.moves = []
+    this.outdated = false
     this.lost = ''
     this.contentEl.empty()
     this.contentEl.addClass('abele-word')
@@ -264,8 +272,9 @@ export class DocxView extends FileView {
         const next = await loadWordBytes(updated)
         const model = await wordPageModel(next)
         if (token !== this.token || this.file !== file) throw new Error(t('screens.tabs.docGone'))
-        await writeWordChange(this.app, file, doc.original, updated, signal)
+        await this.write(file, doc.original, updated, signal)
         if (token !== this.token) return
+        this.outdated = false
         const moved = movedByEdit(doc.paragraphs, next.paragraphs, edit)
         this.moves.push(moved)
         this.document = next
@@ -281,10 +290,69 @@ export class DocxView extends FileView {
     this.pending = run.catch((error) => {
       if (token !== this.token) return
       const reason = (error as Error).message
-      this.state.save = { state: 'failed', reason }
+      this.state.save = { state: 'failed', reason, changed: this.outdated }
       if (this.closing && !kept) this.lost = reason
     })
     return run
+  }
+  private async write(
+    file: TFile,
+    before: Uint8Array,
+    updated: Uint8Array,
+    signal: AbortSignal
+  ): Promise<void> {
+    try {
+      await writeWordChange(this.app, file, before, updated, signal)
+    } catch (error) {
+      const now = await readOfficeBytes(this.app, file).catch((): null => null)
+      // It got there, and only could not be read back at once.
+      if (now && sameBytes(now, updated)) return
+      if (this.file === file) this.outdated = !now || !sameBytes(now, before)
+      throw error
+    }
+  }
+  /** Shows the version on disk, with the words typed over the one before it put into the
+   *  paragraphs that still read the same; the words of the others are shown to be copied. */
+  async readAgain(): Promise<void> {
+    const file = this.file
+    const token = this.token
+    await this.pending
+    await nextTick()
+    if (!file || token !== this.token || this.closing) return
+    try {
+      // The page stays, with everything typed, until there is another to show.
+      await loadWordBytes(await readOfficeBytes(this.app, file))
+    } catch (error) {
+      if (token !== this.token) return
+      this.state.save = { state: 'failed', reason: (error as Error).message, changed: true }
+      return
+    }
+    if (token !== this.token || this.closing || !this.page) return
+    const before = allParagraphs(this.state.model)
+    const drafts = this.page.drafts()
+    await this.onLoadFile(file)
+    // Another file was opened meanwhile, or nothing could be: no words have a place then.
+    const page = this.file === file && this.document && !this.closing ? this.page : null
+    const after = page ? allParagraphs(this.state.model) : []
+    const { placed, lost } = placeDrafts(before, after, drafts)
+    page?.restore(placed)
+    if (lost.length) this.showWithoutPlace(lost.join('\n'))
+  }
+  /** Words that are nowhere else now: they stay on the screen, and can be taken from there. */
+  private showWithoutPlace(text: string): void {
+    const shown = noticeWithActions(t('word.no-place', { text }), [
+      {
+        text: t('streamC.e21f935f11d7e966'),
+        tooltip: t('streamC.e21f935f11d7e966'),
+        accent: true,
+        run: () => {
+          void navigator.clipboard.writeText(text).then(
+            () => shown.hide(),
+            (error) => console.warn('[Abele] the words could not be copied', error)
+          )
+        },
+      },
+    ])
   }
   /** One window over the page at a time. While it is open a change from outside waits, and
    *  closing it lets that change reload the page. */
@@ -439,6 +507,9 @@ export class DocxView extends FileView {
           },
           onPickLink: (edit: Omit<WordEdit, 'url'>) => {
             void this.askLink(edit)
+          },
+          onReadAgain: () => {
+            void this.readAgain()
           },
           onContext: (paragraph: number) => {
             this.paragraph = paragraph
