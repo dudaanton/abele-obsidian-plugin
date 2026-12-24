@@ -110,7 +110,8 @@ export const isTorn = (content: string): boolean => content.length > 0 && !conte
 export const RECORD_START = /\{"(?:k":"(?:msg|int)"|v":\d+,"k":"meta(?:-delta)?")/g
 
 /**
- * The whole record at the end of a line that starts with a torn one.
+ * The whole records of a line that is not one: what follows a torn record, and what comes before
+ * a record that was added where the last one had no line break.
  *
  * Builds before 1.46.1 appended straight after whatever the file ended with, so a line cut
  * short by a crash took the first record of the next session's first append down with it. That
@@ -118,17 +119,24 @@ export const RECORD_START = /\{"(?:k":"(?:msg|int)"|v":\d+,"k":"meta(?:-delta)?"
  * escaped, so the first unescaped record opening after the start of the line is where it
  * begins.
  */
-export function salvageGlued(line: string): Record<string, unknown> | null {
+export function salvageGlued(line: string): Record<string, unknown>[] {
   for (const match of line.matchAll(RECORD_START)) {
     if (match.index === 0) continue
     try {
-      const record = JSON.parse(line.slice(match.index)) as unknown
-      if (record && typeof record === 'object') return record as Record<string, unknown>
+      const record = JSON.parse(line.slice(match.index)) as Record<string, unknown> | null
+      if (!record || typeof record !== 'object') continue
+      const head = line.slice(0, match.index)
+      try {
+        const previous = JSON.parse(head) as Record<string, unknown> | null
+        return previous && typeof previous === 'object' ? [previous, record] : [record]
+      } catch {
+        return [...salvageGlued(head), record]
+      }
     } catch {
       // A record opening inside the torn part, or one torn itself: try the next.
     }
   }
-  return null
+  return []
 }
 
 export function parseLegacy(content: string): ParsedChat {
@@ -159,3 +167,4 @@ export function parseLegacy(content: string): ParsedChat {
     }
   }
 }
+
