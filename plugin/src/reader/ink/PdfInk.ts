@@ -6,7 +6,15 @@
  * Drawing is a mode, turned on and off with a button: while it is on the pages answer the pen and
  * nothing else, and when it goes off everything answers as before.
  */
-import { Notice, Platform, Scope, type App, type EventRef, type TAbstractFile, type TFile } from 'obsidian'
+import {
+  Notice,
+  Platform,
+  Scope,
+  type App,
+  type EventRef,
+  type TAbstractFile,
+  type TFile,
+} from 'obsidian'
 import type { View as FoliateView } from '@/vendor/foliate-js/view.js'
 import type { PdfBookExtras, PdfPageDrawn } from '../pdfBook'
 import type { NotesPlace } from '../companion'

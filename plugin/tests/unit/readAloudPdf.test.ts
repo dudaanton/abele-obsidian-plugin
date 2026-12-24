@@ -28,7 +28,9 @@ function open(texts: string[]) {
   let index = 0
   const docs = texts.map((text) => {
     const doc = document.implementation.createHTMLDocument('')
-    doc.body.innerHTML = `<div class="textLayer">${text && `<span>${text}</span>`}</div>`
+    const layer = doc.body.appendChild(doc.createElement('div'))
+    layer.className = 'textLayer'
+    if (text) layer.appendChild(doc.createElement('span')).textContent = text
     return doc
   })
   const engine = {
