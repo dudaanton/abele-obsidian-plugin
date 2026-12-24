@@ -486,3 +486,42 @@ it.each(['ready', 'withdrawn'] as const)(
     }
   }
 )
+
+describe('what another device did to an offloaded file while this one was closed', () => {
+  // BUG: the record of the deleted file still holds the path, so every exchange of its connection
+  // stops with "held representation is not ordinary content".
+  it.fails('deleted it and moved another one into its place', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.restart(() => {
+        media.server.delete(path)
+        media.server.rename('Media/second.bin', path)
+      })
+      await s.running(media.id)
+      await s.ui.sync(media.id)
+      expect(await s.app.vault.adapter.read(path)).toBe('second sample bytes')
+    } finally {
+      await s.close()
+    }
+  })
+  // BUG: both news come in one answer, and the stub of the first is never taken away.
+  it.fails('edited it and then moved it', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.restart(async () => {
+        await media.server.edit(path, 'newer sample bytes')
+        media.server.rename(path, 'Media/moved.bin')
+      })
+      await s.running(media.id)
+      await s.ui.sync(media.id)
+      expect(await s.app.vault.adapter.exists('Media/moved.bin.abele-ref')).toBe(true)
+      expect(await s.app.vault.adapter.exists(path + '.abele-ref')).toBe(false)
+    } finally {
+      await s.close()
+    }
+  })
+})
