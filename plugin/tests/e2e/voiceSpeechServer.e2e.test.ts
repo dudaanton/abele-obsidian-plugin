@@ -321,7 +321,9 @@ it.skipIf(!available)(
             if (store.get(keyId)) throw Error('The sample key slot is occupied')
             const media = navigator.mediaDevices, Recorder = window.MediaRecorder
             window.__abeleVoiceHeld = { data: await plugin.loadData(), local: locals.map(name => app.loadLocalStorage(name)),
-              media: Object.getOwnPropertyDescriptor(media, 'getUserMedia'), Recorder }
+              media: Object.getOwnPropertyDescriptor(media, 'getUserMedia'), Recorder,
+              // Held: WebKit may drop the object of the devices, and the made up microphone with it.
+              devices: media }
             window.__abeleVoiceHeld.microphone = async () => {
               const context = window.__abeleVoiceHeld.context = new AudioContext()
               return context.createMediaStreamDestination().stream
