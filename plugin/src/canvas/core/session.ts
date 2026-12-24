@@ -309,6 +309,15 @@ export class CanvasSession {
   invalidateReferences(): void {
     this.version++ // Revoke prepared writes and delayed approvals immediately, before native rewriting.
   }
+  /** Whether `later` moves a path on that the file still holds from before the `earlier` moves. */
+  movesOn(
+    earlier: readonly CanvasReferenceRename[],
+    later: readonly CanvasReferenceRename[]
+  ): boolean {
+    const graph = this.baseline.graph
+    const rewritten = renameCanvasReferences(graph, [...earlier, ...later])
+    return !equal(rewritten, graph) && !equal(rewritten, renameCanvasReferences(graph, earlier))
+  }
   /** Rebase only a proven reference-only native rewrite, never an external content edit. */
   reconcileReferences(snapshot: GraphSnapshot, renames: readonly CanvasReferenceRename[]): boolean {
     if (

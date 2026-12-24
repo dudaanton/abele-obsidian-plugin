@@ -165,6 +165,75 @@ describe('canvas rename closure', () => {
     expect(lease.document.session.conflict).toBe(false)
     expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: last, x: 40 })
   })
+  /** The picture moves once more, the canvas still holding the path from before both moves. */
+  const moveAgain = async ({ app, host, file, lease }: Awaited<ReturnType<typeof setup>>) => {
+    const last = 'sample-assets/sample-last.svg',
+      asset = app.vault.getAbstractFileByPath(moved) as TFile
+    await app.vault.rename(asset, last)
+    app.emit('vault', 'rename', asset, moved)
+    // The canvas is read again at once, before the host has written anything.
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(true)
+    return last
+  }
+  it('waits for the rewrite of a second move though the first was never written', async () => {
+    const canvas = await setup()
+    const { app, host, file, lease } = canvas
+    await waitOut(canvas)
+    draw(lease.document, 40)
+    const last = await moveAgain(canvas)
+    const graph = parseCanvas(await app.vault.read(file))
+    graph.nodes[0].file = last
+    graph.nodes[1].background = last
+    await app.vault.modify(file, serializeCanvas(graph))
+    app.emit('vault', 'modify', file)
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(false)
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: last, x: 40 })
+  })
+  it('stops waiting for the rewrite of a second move as well', async () => {
+    const canvas = await setup()
+    await waitOut(canvas)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await moveAgain(canvas)
+      await vi.advanceTimersByTimeAsync(11_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await canvasDocuments(canvas.host).flush(canvas.file)
+    expect(canvas.lease.document.referencesPending).toBe(false)
+    expect(() => canvas.lease.document.beginDraft()).not.toThrow()
+  })
+  it('takes the rewrite of the first path after a link added since was moved on', async () => {
+    const canvas = await setup()
+    const { app, host, file, lease } = canvas
+    await waitOut(canvas)
+    const write = async (change: (nodes: typeof initial.nodes) => void) => {
+      const graph = parseCanvas(await app.vault.read(file))
+      change(graph.nodes)
+      await app.vault.modify(file, serializeCanvas(graph))
+      app.emit('vault', 'modify', file)
+      await canvasDocuments(host).flush(file)
+    }
+    draw(lease.document, 40)
+    await canvas.store.publishDraft(file)
+    await canvas.store.change(path, (await canvas.store.snapshot(path)).revision, (graph) => ({
+      ...graph,
+      nodes: [...graph.nodes, { ...graph.nodes[0], id: 'new', file: moved, y: 200 }],
+    }))
+    const last = await moveAgain(canvas)
+    await write((nodes) => (nodes.find((node) => node.id === 'new')!.file = last))
+    expect(lease.document.referencesPending).toBe(false)
+    draw(lease.document, 60)
+    await write((nodes) => {
+      nodes[0].file = last
+      nodes[1].background = last
+    })
+    expect(lease.document.session.conflict).toBe(false)
+    expect(lease.document.session.graph.nodes[0]).toMatchObject({ file: last, x: 60 })
+  })
   it('goes on waiting for a newer rename when the rewrite of an earlier one comes late', async () => {
     const canvas = await setup()
     const { app, host, file, lease, nativeRewrite } = canvas

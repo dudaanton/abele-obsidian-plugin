@@ -251,10 +251,17 @@ export class CanvasDocument {
   }
   observe(snapshot: GraphSnapshot): void {
     if (this.referencesPending) {
+      const unchanged = snapshot.revision === this.session.committed.revision
       if (
         this.referenceRewriteSafe &&
         this.session.reconcileReferences(snapshot, this.referenceRenames)
       ) {
+        // A path from before an earlier move does not name this one's, so the file agrees with
+        // it before the host has written anything.
+        if (this.session.movesOn(this.expiredRenames, this.referenceRenames)) {
+          if (unchanged) return
+          this.expiredRenames.push(...this.referenceRenames)
+        }
         this.referenceRenames = []
         this.referenceRewriteSafe = true
         this.error = null
@@ -262,7 +269,7 @@ export class CanvasDocument {
         return
       }
       // The host has not rewritten source yet. Do not unblock a write of the old paths.
-      if (snapshot.revision === this.session.committed.revision) return
+      if (unchanged) return
       if (this.reconcileLate(snapshot)) return
       this.referenceRenames = []
       this.referenceRewriteSafe = true
