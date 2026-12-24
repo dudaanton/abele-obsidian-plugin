@@ -80,5 +80,17 @@ export const createTaskAndInsert = async (editor: Editor) => {
     taskModel.content = selection
   }
 
-  return taskModel.writeTaskToFile(true)
+  try {
+    return await taskModel.writeTaskToFile(true, true, { rethrow: true })
+  } catch (error) {
+    // The words have already given way to the link: with no task to hold them, they go back.
+    console.debug('The task was not written, its words return to the note', error)
+    const at = editor.getValue().indexOf(taskEmbedded)
+    if (at >= 0)
+      editor.replaceRange(
+        selection,
+        editor.offsetToPos(at),
+        editor.offsetToPos(at + taskEmbedded.length)
+      )
+  }
 }
