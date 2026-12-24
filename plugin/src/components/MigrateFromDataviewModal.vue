@@ -228,7 +228,8 @@ const oneLine = (text: string) => text.replace(/[\s>]+/g, ' ').trim()
 /**
  * Where the task stands in the note as it is now: where Dataview saw it or, when the note was
  * written to since, the one other place that has it. Null when that cannot be told for certain.
- * All its lines have to be there: what is replaced is never anything but the task.
+ * All its lines have to be there, and nothing more on the last one: what is replaced is never
+ * anything but the task, nor a part of a longer one.
  */
 const findTask = (content: string, task: DVTask): { start: number; end: number } | null => {
   const { start, end } = task.position
@@ -237,7 +238,7 @@ const findTask = (content: string, task: DVTask): { start: number; end: number }
   const standsAt = (at: number) => {
     const text = content.slice(at, at + length)
     const mark = LIST_MARK.exec(text)?.[0]
-    if (mark === undefined) return false
+    if (mark === undefined || !/^[ \t]*(?:\r?\n|$)/.test(content.slice(at + length))) return false
     const line = oneLine(text.slice(mark.length))
     // A block id at the end may be missing from the words Dataview gives.
     return line === words || line.replace(/ \^[\w-]+$/, '') === words

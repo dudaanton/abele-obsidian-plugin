@@ -200,3 +200,25 @@ it('counts a task as failed when its note could not be written after the task wa
   expect(state.processedTasksFailed).toBe(1)
   expect(state.processedTasksSuccessfully).toBe(1)
 })
+
+it.each([
+  ['only a longer task begins with its words', '- [ ] Water the plants\n'],
+  ['it was made longer where it stands', 'Before\n- [ ] Water daily\n'],
+  ['it was made longer in a note with Windows line ends', 'Before\r\n- [ ] Water daily\r\n'],
+])('leaves the note alone when %s', async (_, now) => {
+  await searchFor('Before\n- [ ] Water\n- [ ] Water the plants\n', '- [ ] Water')
+  await app.vault.modify(app.vault.getFileByPath(SOURCE)!, now)
+  await state.createTasksNotes()
+  expect(await text()).toBe(now)
+  expect(taskNotes()).toEqual([])
+  expect(state.processedTasksFailed).toBe(1)
+})
+
+it.each([
+  ['spaces after it', '- [ ] Water  \nAfter\n', '  \nAfter\n'],
+  ['nothing after it', '- [ ] Water', ''],
+])('still replaces a task with %s', async (_, note, rest) => {
+  await searchFor(note, '- [ ] Water')
+  await state.createTasksNotes()
+  expect(await text()).toBe(`- [ ] [[Tasks/Water|Water]]${rest}`)
+})
