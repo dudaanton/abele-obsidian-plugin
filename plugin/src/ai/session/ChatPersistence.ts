@@ -1,5 +1,5 @@
 import { type ShallowRef, type Ref, ref, shallowRef, toRaw } from 'vue'
-import { Notice, TFile } from 'obsidian'
+import { Notice, TFile, type TAbstractFile } from 'obsidian'
 import dayjs from 'dayjs'
 import { presentUiError, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -73,6 +73,9 @@ const stillThere = (file: TFile): boolean =>
 /** How long after a failed save the chat tries again by itself. */
 const SAVE_RETRY_MS = 15_000
 const MAX_SAVE_RETRY_MS = 10 * 60_000
+
+/** How long a file changed by somebody else is left to settle before this chat looks at it. */
+const FILE_CHECK_MS = 2_000
 
 /** What saving needs from the chat: a snapshot to write, and the state that says whether disk may be adopted. */
 export interface PersistenceHost {
@@ -189,6 +192,18 @@ export class ChatPersistence {
   /** Sync identity changes cannot be answered by an obsolete writer. Busy holders stay fenced. */
   private discussionNeedsReconciliation = false
   private readonly fallbackTitleTime = Date.now()
+  /** The file as this session last wrote it: news of that write is not somebody else's. */
+  private ownRevision = ''
+  /** Whether it has written it at all. */
+  private wroteFile = false
+  /** Its size then, or when it was opened: the one thing a phone can ask of a long file. */
+  private knownSize = 0
+  /** Somebody else has written the file since, and it was not looked at yet. */
+  private changedElsewhere = false
+  /** It was, and does not hold what this session had saved in it. Until a save puts that back. */
+  private fileLacksOurs = false
+  private fileCheck: number | null = null
+  private stopWatching: (() => void) | null = null
 
   constructor(
     private readonly host: PersistenceHost,
@@ -218,6 +233,77 @@ export class ChatPersistence {
     }, PERSIST_INTERVAL_MS)
   }
 
+  /**
+   * Notices when somebody else changes the file of this open chat. A file put back to an older
+   * version, or cut short, no longer holds what was reported saved: memory does, and only until
+   * the app is closed. Such a file is given back what it lost by an ordinary save, without
+   * waiting for the next thing said here.
+   */
+  watchFile(): void {
+    this.knownSize = this.host.currentChatFile.value?.stat?.size ?? 0
+    if (this.stopWatching || this.host.destroyed || this.host.kind === 'run') return
+    const { vault } = GlobalStore.getInstance().app
+    const changed = (file: TAbstractFile, gone = false) => {
+      const own = !gone && file.path === this.host.currentChatFile.value?.path
+      // The file named as holding what this one does not take is brought up to date as well.
+      if (!own && file.path !== this.separateCopy?.file.path) return
+      if (this.fileCheck !== null) window.clearTimeout(this.fileCheck)
+      if (own) this.changedElsewhere = true
+      this.fileCheck = window.setTimeout(() => {
+        this.fileCheck = null
+        const copy = this.separateCopy
+        const asWritten = !!copy && stillThere(copy.file) && copy.written === revisionOf(copy.file)
+        if (this.changedElsewhere || !asWritten) void this.host.flush()
+      }, FILE_CHECK_MS)
+    }
+    const events = [
+      vault.on('modify', (file) => changed(file)),
+      vault.on('create', (file) => changed(file)),
+      vault.on('delete', (file) => changed(file, true)),
+    ]
+    this.stopWatching = () => {
+      for (const event of events) vault.offref(event)
+      this.clearFileCheck()
+    }
+  }
+
+  private clearFileCheck(): void {
+    if (this.fileCheck !== null) window.clearTimeout(this.fileCheck)
+    this.fileCheck = null
+    this.changedElsewhere = false
+  }
+
+  unwatchFile(): void {
+    this.stopWatching?.()
+    this.stopWatching = null
+  }
+
+  /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
+  private async fileLostOurs(): Promise<boolean> {
+    const held = this.host.currentChatFile.value
+    const file = held && toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(held.path))
+    const { displayPages } = this.transcript
+    this.clearFileCheck()
+    if (!(file instanceof TFile) || this.host.destroyed || this.ownRevision === revisionOf(file))
+      return false
+    // A phone does not read a long file again. A log only grows, so a shorter one is an older one,
+    // and one made anew is not known to have anything of this one. Of a chat shown as pages only
+    // what was said here is worth keeping: it is not the whole conversation.
+    if (displayPages?.phone || deferChat(file)) {
+      const { size } = file.stat
+      const other = size < this.knownSize || (toRaw(held) !== file && size !== this.knownSize)
+      return other && (!displayPages?.phone || this.wroteFile)
+    }
+    try {
+      return await this.log.lacksOurs(
+        await parseChatCooperatively(await this.host.readChatFile(file))
+      )
+    } catch (error) {
+      console.warn('[Abele] Could not look at a chat file changed elsewhere', error)
+      return true
+    }
+  }
+
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
   async flush(): Promise<void> {
     // A run has no file of its own; its coordinator owns one and does its own coalescing.
@@ -238,13 +324,15 @@ export class ChatPersistence {
     // The owning flush handles failure and keeps the dirty state. Another waiter must
     // not leak that same rejection or start a concurrent write.
     while (this.writing) await this.writing.catch(() => {})
-    if (!this.dirty) return
+    if (!this.dirty && !this.changedElsewhere) return
 
+    const changed = this.dirty
     this.dirty = false
     this.clearSaveRetry()
-    this.writing = this.writeOrRecover()
+    this.writing = this.writeOrRecover(changed)
     try {
       await this.writing
+      this.fileLacksOurs = false
       this.persistFailed = false
       this.nothingUnsaved()
     } catch (err) {
@@ -295,7 +383,7 @@ export class ChatPersistence {
    * contradict each other, or the file goes on refusing, the whole conversation moves to a file
    * of its own beside it, and the other one is left exactly as it is.
    */
-  private async writeOrRecover(): Promise<void> {
+  private async writeOrRecover(changed: boolean): Promise<void> {
     if (this.host.destroyed) return this.writeClosing()
     const file = this.host.currentChatFile.value
     const version = this.host.conversationVersion.value
@@ -306,7 +394,14 @@ export class ChatPersistence {
       present instanceof TFile &&
       this.conflict?.file === present &&
       this.conflict.revision === revisionOf(present)
-    if (!met && !this.host.replyEdits.bindingWriteBlocked) {
+    // An unload does not wait: with nothing to look at, the write starts at once.
+    if (this.changedElsewhere) {
+      if (await this.fileLostOurs()) this.fileLacksOurs = true
+      if (this.host.destroyed) return this.writeClosing()
+    }
+    const lost = this.fileLacksOurs
+    if (!changed && !lost) return
+    if (!met && !lost && !this.host.replyEdits.bindingWriteBlocked) {
       try {
         await this.host.writeNow()
         this.attemptedSnapshot = null
@@ -321,6 +416,7 @@ export class ChatPersistence {
     if (!file) throw failure
     if (this.host.destroyed) return this.writeClosing()
     if (version !== this.host.conversationVersion.value) {
+      if (lost) return
       if (!this.attemptedSnapshot || !vault.getAbstractFileByPath(file.path)) throw failure
       await this.saveBeside(this.attemptedSnapshot, file)
       return
@@ -409,6 +505,10 @@ export class ChatPersistence {
     this.movedTo = null
     this.conflict = null
     this.attemptedSnapshot = null
+    this.fileLacksOurs = false
+    this.ownRevision = ''
+    this.wroteFile = false
+    this.clearFileCheck()
   }
 
   /** Called before the session is emptied: what is still to be written is kept for that write. */
@@ -610,7 +710,7 @@ export class ChatPersistence {
         this.separateCopy = {
           ...(await this.saveKept(separate, kept)),
           revision,
-          written: revisionOf(kept.file),
+          written: await storage.writtenRevision(kept.file),
         }
         return kept.file.path
       } catch (error) {
@@ -628,7 +728,12 @@ export class ChatPersistence {
     new Notice(t('chat.savedBeside', { path: saved.path }), 0)
     if (!moves) {
       if (!this.host.destroyed)
-        this.separateCopy = { file: saved, log, revision, written: revisionOf(saved) }
+        this.separateCopy = {
+          file: saved,
+          log,
+          revision,
+          written: await storage.writtenRevision(saved),
+        }
       return saved.path
     }
     if (this.host.destroyed || version !== this.host.conversationVersion.value) return saved.path
@@ -974,6 +1079,7 @@ export class ChatPersistence {
     this.host.applyAttentionTruth(snapshot.metadata, false)
     this.host.localRevision++
     this.host.currentChatFile.value = file
+    this.watchFile()
     this.host.chatService.folders.noteFile(file, snapshot.metadata.treeFolderId)
     // The first moment a new chat has a path to key its index entry on.
     this.host.mirrorNoteLinks()
@@ -1013,7 +1119,21 @@ export class ChatPersistence {
           )
         }
       )
-      if (file) await log.commitCooperatively(snapshot, plan)
+      if (file) {
+        await log.commitCooperatively(snapshot, plan)
+        const { log: written } = this
+        // Nobody waits for it: it is asked for when somebody else has changed the file.
+        void ChatStorage.getInstance()
+          .writtenRevision(file)
+          .then((revision) => {
+            if (this.log !== written) return
+            // Asked for after the write, it can be the stamp of what somebody put there since.
+            const size = Number(revision.split(':')[1] ?? 0)
+            this.knownSize = ChatStorage.getInstance().writtenSize(file) ?? size
+            this.ownRevision = size === this.knownSize ? revision : ''
+            this.wroteFile = true
+          })
+      }
       return file
     } catch (error) {
       // Refused before anything was written: the start found there is somebody else's. So is any

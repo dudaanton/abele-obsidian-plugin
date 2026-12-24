@@ -166,6 +166,25 @@ export class ChatStorage {
     return this.currentAppendCheckpoint(file)?.published === true
   }
 
+  /** The file as the disk has it: a phone tells the vault of its own write only some time later. */
+  async writtenRevision(file: TFile): Promise<string> {
+    try {
+      const { adapter } = GlobalStore.getInstance().app.vault
+      const stat = Platform.isPhone ? await adapter.stat(file.path) : null
+      return stat ? `${stat.mtime}:${stat.size}` : this.pageRevision(file)
+    } catch {
+      // The write is over and went well: not knowing this only costs another look at the file.
+      return ''
+    }
+  }
+
+  private readonly writtenSizes = new WeakMap<TFile, number>()
+
+  /** How long the file was as this app last wrote it: any other length is somebody else's. */
+  writtenSize(file: TFile): number | undefined {
+    return this.writtenSizes.get(toRaw(file))
+  }
+
   pendingOrdinaryAppend(file: TFile): Promise<unknown> | undefined {
     file = toRaw(file)
     if (this.ordinaryAppends.has(file)) return this.discussions.pendingWrite(file)
@@ -1276,6 +1295,10 @@ export class ChatStorage {
               inlineImages(snapshot.internalMessages)
             )))
           : undefined
+      this.writtenSizes.set(
+        existingFile,
+        (nextPrefix ?? prefix)?.bytes ?? new TextEncoder().encode(committedContent).length
+      )
       const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
       const helperMessages = checkpoint?.helperMessages ?? new Map<string, ChatMessage>()
       if (

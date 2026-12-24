@@ -704,6 +704,56 @@ describe('in a file just made that is long already', () => {
   })
 })
 
+describe('a file changed under an open chat, with nothing more said in it', () => {
+  /** Somebody else's version of the file, and the moment it takes this chat to look at it. */
+  async function changedElsewhere(file: TFile, text: string) {
+    await app.vault.modify(file, text)
+    file.stat = { ...file.stat, mtime: file.stat.mtime + 1, size: Buffer.byteLength(text) }
+    app.emit('vault', 'modify', file)
+    await new Promise((resolve) => setTimeout(resolve, 2_100))
+    await vi.waitFor(() => expect(looking()).toBe(false))
+  }
+  let session: ChatSession
+  const looking = () => session.persistence.writing !== null
+  const said = async (file: TFile) =>
+    parseChat(await app.vault.read(file)).messages.map((m) => m.content)
+
+  it.each([0, 80_000])(
+    'gives back what an older version of it lacks (padding %i)',
+    async (padding) => {
+      const start = serializeChat(conversation(2, padding))
+      const opened = await open(start)
+      session = opened.session
+      await session.sendMessage('first')
+      expect(session.unsaved.value).toBeNull()
+      await changedElsewhere(opened.file, start)
+      expect((await said(opened.file)).slice(-2)).toEqual(['first', 'reply to first'])
+    }
+  )
+
+  it('gives back a row it lost where another took its place', async () => {
+    const opened = await open(serializeChat(conversation(2)))
+    session = opened.session
+    await session.sendMessage('first')
+    const lines = (await app.vault.read(opened.file)).trimEnd().split('\n')
+    const last = lines.findLastIndex((line) => line.startsWith('{"k":"int"'))
+    const [lost] = lines.splice(last, 1)
+    const row = { role: 'user', content: 'question 3', timestamp: 9, chatMessageId: 'u3' }
+    lines.push(JSON.stringify({ k: 'msg', ...turn(3)[0] }), JSON.stringify({ k: 'int', ...row }))
+    await changedElsewhere(opened.file, lines.join('\n') + '\n')
+    const text = await app.vault.read(opened.file)
+    expect(text.split('\n').filter((line) => line === lost)).toHaveLength(1)
+  })
+
+  it('leaves alone a file that only has more', async () => {
+    const opened = await open(serializeChat(conversation(2)))
+    session = opened.session
+    const more = serializeChat(conversation(3))
+    await changedElsewhere(opened.file, more)
+    expect(await app.vault.read(opened.file)).toBe(more)
+  })
+})
+
 describe('a line nobody can read', () => {
   const withTornLine = (padding: number) =>
     serializeChat(conversation(2, padding)) + '{"k":"msg","id":"cut\n'

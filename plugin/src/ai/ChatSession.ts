@@ -1912,6 +1912,7 @@ export class ChatSession
     await this.log.adoptCooperatively(result)
     if (this.destroyed) return
     this.currentChatFile.value = file
+    this.persistence.watchFile()
     this.chatService.folders.noteFile(file, result.metadata?.treeFolderId)
     if (result.metadata && deferChat(file))
       void ChatStorage.getInstance()
@@ -2441,6 +2442,7 @@ export class ChatSession
     }
     this.persistence.clearSaveRetry()
     this.abandonForms('chat-closed')
+    this.persistence.unwatchFile()
     this.abort()
     this.abortBackground()
     this.transcript.displayPages = null

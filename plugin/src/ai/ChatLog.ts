@@ -841,6 +841,17 @@ function committedMessage(message: ChatMessage, line: string): ChatMessage {
   return committed
 }
 
+/** Whether a version of a tool call is from before the result another version of it has. */
+function withoutResult(theirs: ChatMessage, ours: ChatMessage | undefined): boolean {
+  return (
+    !!ours?.toolCallId &&
+    ours.toolCallId === theirs.toolCallId &&
+    ours.toolResult !== undefined &&
+    theirs.toolResult === undefined &&
+    (theirs.toolStatus === 'pending' || theirs.toolStatus === 'approved')
+  )
+}
+
 /** Whether one version of a message is another one further on: longer, or with its result. */
 function continues(later: ChatMessage, earlier: ChatMessage): boolean {
   if (
@@ -1136,6 +1147,27 @@ export class ChatLogWriter {
     const ids = new Set(parsed.messages.map((message) => message.id))
     for (const id of this.committedMessages.keys()) if (!ids.has(id)) return true
     return false
+  }
+
+  /**
+   * Whether a file somebody else has written lacks what this session knows it to have held: a row
+   * that is gone, or a message as it was before its later record. Rows are compared one by one:
+   * as many of them can be there with somebody else's in place of one of ours.
+   */
+  async lacksOurs(parsed: ParsedChat): Promise<boolean> {
+    if (this.records === 0) return false
+    if (parsed.version !== 2) return this.legacySnapshot === null
+    if (this.lostFrom(parsed)) return true
+    const lines = new Map<Message, string>()
+    await recordEvidence(parsed.internalMessages, lines)
+    const there = new Set(lines.values())
+    if (this.internalLines.some((line) => !there.has(line))) return true
+    return parsed.messages.some(
+      (theirs) =>
+        this.pageChanged(theirs) &&
+        (parsed.records < this.records ||
+          withoutResult(theirs, this.committedMessages.get(theirs.id) as ChatMessage))
+    )
   }
 
   /** Whether writing these messages over a file would undo or drop something it says. */
