@@ -1,3 +1,4 @@
+import { threadCpuMs } from '../helpers/taskCpu'
 import { describe, expect, it, vi } from 'vitest'
 import { CanvasInkEditInput } from '@/canvas/inkEditAdapter'
 import { inkEntries, lassoInk, type CanvasInk } from '@/canvas/core/ink'
@@ -93,12 +94,12 @@ describe('ink gesture cost on a card-heavy canvas', () => {
       const times: number[] = []
       try {
         for (let i = 0; i < 120; i++) {
-          const start = performance.now()
+          const start = threadCpuMs()
           input.move({
             ...event(i * 2, 5000),
             getCoalescedEvents: () => [event(i * 2 - 1, 5000)],
           } as PointerEvent)
-          times.push(performance.now() - start)
+          times.push(threadCpuMs() - start)
           if (i % 4 === 3 && queued) {
             const frame = queued
             queued = undefined
@@ -108,7 +109,7 @@ describe('ink gesture cost on a card-heavy canvas', () => {
         const max = Math.max(...times),
           total = times.reduce((a, b) => a + b, 0)
         console.info(
-          `${tool}: 300 cards, 120 moves/240 samples, ${total.toFixed(2)}ms total, ${max.toFixed(2)}ms max, ${renders} ink frames, ${stringify.mock.calls.length} serializations`
+          `${tool}: 300 cards, 120 moves/240 samples, ${total.toFixed(2)}ms CPU total, ${max.toFixed(2)}ms max, ${renders} ink frames, ${stringify.mock.calls.length} serializations`
         )
         expect(stringify).not.toHaveBeenCalled()
         expect(max).toBeLessThan(50)

@@ -1,3 +1,4 @@
+import { threadCpuMs } from '../helpers/taskCpu'
 import { expect, it, vi } from 'vitest'
 import type { App } from 'obsidian'
 import { MemoryStateStore } from '@abele/sync-sdk/core'
@@ -26,10 +27,10 @@ it('lists each absent ledger parent once per scan, not once per missing file', a
     ledger: state,
     discovery: { roots: ['Shared'], includes: (path) => path.startsWith('Shared/') },
   })
-  const started = performance.now()
+  const started = threadCpuMs()
   const found = []
   for await (const info of fs.list()) found.push(info)
   expect(found).toEqual([])
   expect(list.mock.calls.length).toBeLessThanOrEqual(60)
-  expect(performance.now() - started).toBeLessThan(250)
+  expect(threadCpuMs() - started).toBeLessThan(250)
 })

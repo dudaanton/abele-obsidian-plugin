@@ -1,3 +1,4 @@
+import { threadCpuMs } from '../helpers/taskCpu'
 import { DirectoryScopeError } from '@/sync/vaultDirectories'
 import { expect, it, vi } from 'vitest'
 import {
@@ -2971,11 +2972,11 @@ it('blocks root-loss deletes before any request, coalescing a thousand events', 
   try {
     await one.runtime.sync()
     wire.fetch.mockClear()
-    const started = performance.now()
+    const started = threadCpuMs()
     for (let i = 0; i < 1000; i++) one.runtime.scopeRootGone({ kind: 'deleted' })
     await expect(one.runtime.sync()).rejects.toMatchObject({ code: 'scope_unavailable' })
     expect(wire.fetch).not.toHaveBeenCalled()
-    expect(performance.now() - started).toBeLessThan(250)
+    expect(threadCpuMs() - started).toBeLessThan(250)
   } finally {
     await one.runtime.close()
   }

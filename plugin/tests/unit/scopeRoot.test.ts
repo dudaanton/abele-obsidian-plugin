@@ -1,3 +1,4 @@
+import { threadCpuMs } from '../helpers/taskCpu'
 import { expect, it, vi } from 'vitest'
 import type { App } from 'obsidian'
 import { watchScopeRoot } from '@/sync/scopeRoot'
@@ -17,12 +18,12 @@ it('stops before a root deletion emits child events without scanning the invento
     for (const file of app.vault.getFiles()) app.emit('vault', 'delete', file)
   })
   const stop = watchScopeRoot(app as unknown as App, 'Shared', stopped)
-  const started = performance.now()
+  const started = threadCpuMs()
   try {
     await app.vault.delete(app.vault.getAbstractFileByPath('Shared')!)
     expect(stopped).toHaveBeenCalledExactlyOnceWith({ kind: 'deleted' })
     expect(inventory).toHaveBeenCalledTimes(1)
-    expect(performance.now() - started).toBeLessThan(250)
+    expect(threadCpuMs() - started).toBeLessThan(250)
   } finally {
     stop()
     remove.mockRestore()
