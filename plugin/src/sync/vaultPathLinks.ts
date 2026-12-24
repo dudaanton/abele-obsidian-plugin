@@ -2659,16 +2659,19 @@ export function checkedVaultPort(
       // suspended app, a starved machine): neither saves nor our steps could run then.
       let age = 0,
         waited = 0,
-        idle = 0
+        idle = 0,
+        length = CHECKED_LEASE_SLICE_MS,
+        began = Date.now()
       const slice = () => {
-        waited = locks.holdsUp(hold) ? waited + CHECKED_LEASE_SLICE_MS : 0
-        age += CHECKED_LEASE_SLICE_MS
-        idle += CHECKED_LEASE_SLICE_MS
-        // Progress early in a slice loses the rest of it: a stuck step ends the lease on
-        // time even when another one beside it answered just after the lease began.
-        const stuck = age >= CHECKED_LEASE_MS && idle >= CHECKED_LEASE_MS - CHECKED_LEASE_SLICE_MS
-        if (!stuck && waited < CHECKED_LEASE_MS) {
-          timer = timers.setTimeout(slice, CHECKED_LEASE_SLICE_MS)
+        age += length
+        waited = locks.holdsUp(hold) ? waited + length : 0
+        idle += length
+        const left = CHECKED_LEASE_MS - Math.max(idle, waited)
+        if (left > 0) {
+          // The last slice is only what remains, so that a limit ends exactly on time.
+          length = Math.min(CHECKED_LEASE_SLICE_MS, left)
+          began = Date.now()
+          timer = timers.setTimeout(slice, length)
           return
         }
         abort.abort()
@@ -2700,7 +2703,12 @@ export function checkedVaultPort(
           // Asked around every host step and chunk, so it also marks that work advances.
           check() {
             if (abort.signal.aborted) throw expired
-            idle = 0
+            const past = Math.min(length, Math.max(0, Date.now() - began))
+            // Progress within the first slice does not move the start: a stuck step ends the
+            // lease on time even when another one beside it answered just after it began.
+            if (age + past <= CHECKED_LEASE_SLICE_MS) return
+            // The part of this slice that is over was before the progress and does not count.
+            idle = -past
           },
           wait<T>(work: Promise<T>): Promise<T> {
             return Promise.race([work, revoked])

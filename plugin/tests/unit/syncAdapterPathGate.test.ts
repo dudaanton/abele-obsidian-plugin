@@ -166,6 +166,38 @@ it('keeps a working checked lease until a save has waited two seconds for it', a
   }
 })
 
+it.each([260, 490])(
+  'gives a step begun %i ms into a checked lease the whole time limit',
+  async (progress) => {
+    vi.useFakeTimers()
+    const loud = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const app = buildFakeVault([])
+    const port = checkedVaultPort(app.vault as never, app.vault.adapter as never, {
+      ready() {},
+      effect: (work) => work(),
+    })
+    const release = await port.acquire(['sample.md'])
+    try {
+      await vi.advanceTimersByTimeAsync(progress)
+      release.check()
+      // Steps that each take most of the limit, none of them stuck.
+      for (let step = 0; step < 5; step++) {
+        await vi.advanceTimersByTimeAsync(1990)
+        expect(() => release.check()).not.toThrow()
+      }
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(loud).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(loud).toHaveBeenCalledOnce()
+      expect(() => release.check()).toThrow('lease')
+    } finally {
+      release()
+      loud.mockRestore()
+      vi.useRealTimers()
+    }
+  }
+)
+
 it('counts a save behind a queued checked lease from when the save began to wait', async () => {
   vi.useFakeTimers()
   const loud = vi.spyOn(console, 'error').mockImplementation(() => {})
