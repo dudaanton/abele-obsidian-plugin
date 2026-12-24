@@ -183,3 +183,69 @@ describe('correlating with money', () => {
     ).toMatchObject({ r: 1, n: 3 })
   })
 })
+
+describe('the period that is not over yet', () => {
+  const months = amounts([
+    ['2025-01-10', 100],
+    ['2025-02-10', 100],
+    ['2025-03-10', 100],
+    ['2025-04-10', 100],
+    ['2025-05-10', 100],
+    ['2025-06-02', 10],
+  ])
+  const ask = (table: Table, spec: AnalyzeSpec, today: string) =>
+    analyzeTable(table, { period: 'month', ...spec }, none, true, today)
+  const both: AnalyzeSpec['analyses'] = [
+    'trend',
+    { type: 'forecast', method: 'linear', horizon: 2 },
+  ]
+  type Points = { points: { period: string; step: number; value: number }[] }
+
+  it('is left out of the trend and the forecast, and said to be', async () => {
+    const a = await ask(months, { analyses: both }, '2025-06-03')
+    expect(a.trend).toMatchObject({ last: { value: 100 }, lastVsPreviousPct: 0 })
+    // The same months as were asked for: the ones after the month that is running.
+    expect((a.forecast as Points).points).toEqual([
+      expect.objectContaining({ period: '2025-07', step: 1, value: 100 }),
+      expect.objectContaining({ period: '2025-08', step: 2, value: 100 }),
+    ])
+    expect((a.warnings as string[]).join()).toContain('2025-06')
+    // What was spent so far is still listed and still counted.
+    expect((a.series as { value: number }[]).map((p) => p.value)).toEqual([
+      100, 100, 100, 100, 100, 10,
+    ])
+  })
+
+  it('takes the empty months up to a later end with it', async () => {
+    const a = await ask(months, { analyses: both, to: '2025-08-31' }, '2025-06-03')
+    expect(a.trend).toMatchObject({ last: { value: 100 } })
+    expect((a.forecast as Points).points.map((p) => [p.period, p.value])).toEqual([
+      ['2025-09', 100],
+      ['2025-10', 100],
+    ])
+  })
+
+  it('counts a month that is over, and says nothing', async () => {
+    const a = await ask(months, { analyses: both }, '2025-07-01')
+    expect(a.trend).toMatchObject({ last: { value: 10 } })
+    expect(a.warnings).toBeUndefined()
+  })
+
+  it('counts the running month where too little is left without it, and says that', async () => {
+    const few = amounts([
+      ['2025-03-10', 100],
+      ['2025-04-10', 90],
+      ['2025-05-10', 80],
+      ['2025-06-02', 10],
+    ])
+    const a = await ask(few, { analyses: ['forecast'] }, '2025-06-03')
+    expect((a.forecast as Points).points).toHaveLength(3)
+    expect((a.warnings as string[]).join()).toMatch(/2025-06.*too few/)
+  })
+
+  it('leaves an average and a balance as they were', async () => {
+    const a = await ask(months, { agg: 'mean', analyses: ['trend'] }, '2025-06-03')
+    expect(a.trend).toMatchObject({ last: { value: 10 } })
+    expect(a.warnings).toBeUndefined()
+  })
+})

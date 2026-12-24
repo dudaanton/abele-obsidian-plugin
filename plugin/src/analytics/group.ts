@@ -4,10 +4,11 @@
 import { anomalies } from './anomalies'
 import type { ChartLine } from './chartSpec'
 import { correlation } from './correlate'
-import { forecast } from './forecast'
+import { forecast, type Forecast } from './forecast'
 import { fromUnits, sumUnits, toUnits } from './money'
 import {
   nextPeriod,
+  periodKey,
   periodStart,
   resample,
   rolling,
@@ -46,6 +47,8 @@ export interface Ctx {
   weekStartsOnMonday: boolean
   /** For a level: the column that tells one account's balance from another's. */
   levelKey?: string
+  /** `YYYY-MM-DD`: a period holding it, or after it, is not over yet. */
+  today: string
 }
 
 /** The column that tells one account's balance from another's, for a level. */
@@ -164,6 +167,20 @@ function edge(points: Point[], agg: Agg): number | null {
   return (agg === 'first' ? values[0] : values[values.length - 1]) ?? null
 }
 
+/**
+ * How many periods at the end of a series are not over yet: the one running today, and the empty
+ * ones up to a later end of the range. A sum or a count so far, taken for a whole period's, reads
+ * as a sharp drop. Periods ahead that hold something were put there on purpose and stay, and so
+ * does everything when the value is an average or a level.
+ */
+function unfinished(series: PeriodValue[], ctx: Ctx, period: Period): number {
+  if (ctx.agg !== 'sum' && ctx.agg !== 'count') return 0
+  const now = periodKey(ctx.today, period, ctx.weekStartsOnMonday)
+  let at = series.length - 1
+  while (at >= 0 && series[at].period > now && series[at].n === 0) at--
+  return at >= 0 && series[at].period === now ? series.length - at : 0
+}
+
 export async function analyseGroup(
   points: Point[],
   analyses: Analysis[],
@@ -181,6 +198,18 @@ export async function analyseGroup(
   if (period && !ctx.period) ctx.period = period
   const series = period ? seriesOf(points, ctx, period) : null
   const values = series ? series.map((p) => p.value) : points.map((p) => p.value)
+  const open = series && period ? unfinished(series, ctx, period) : 0
+  /** The series without the periods that are not over, for what fits a line through it. */
+  const closed = series && open ? series.slice(0, -open) : series
+  const running = series && open ? series[series.length - open].period : ''
+  const leftOut = (what: string) =>
+    warnings.add(
+      `${running} is not over yet, so the ${what} leaves it out; the series still lists what it holds so far.`
+    )
+  const tooFew = (what: string) =>
+    warnings.add(
+      `${running} is not over yet, but the ${what} counts it as a whole one: there are too few periods without it.`
+    )
 
   for (const a of analyses) {
     switch (a.type) {
@@ -224,7 +253,14 @@ export async function analyseGroup(
       }
       case 'trend':
         if (!series) throw new Error('Trend analysis requires a time series')
-        result.trend = trend(series)
+        // Two periods are the least a line goes through.
+        if (open && closed && closed.filter((p) => p.value !== null).length >= 2) {
+          leftOut('trend')
+          result.trend = trend(closed)
+        } else {
+          if (open) tooFew('trend')
+          result.trend = trend(series)
+        }
         break
       case 'seasonality': {
         const by = a.by ?? (period === 'day' ? 'weekday' : 'month')
@@ -246,17 +282,35 @@ export async function analyseGroup(
           warnings.add(
             'Some periods are empty; the forecast works around them, each value kept in its own period. Fill them (fill: "zero" or "previous") if empty means zero or unchanged.'
           )
-        const method =
-          a.method ?? (s.length >= 2 * SEASON[p] && SEASON[p] > 1 ? 'seasonal' : 'linear')
-        const f = forecast(
-          s.map((x) => x.value),
-          {
-            method,
-            horizon: a.horizon ?? 3,
-            window: a.window,
-            season: a.season ?? SEASON[p],
+        const horizon = a.horizon ?? 3
+        const from = (part: PeriodValue[], ahead: number) =>
+          forecast(
+            part.map((x) => x.value),
+            {
+              method:
+                a.method ?? (part.length >= 2 * SEASON[p] && SEASON[p] > 1 ? 'seasonal' : 'linear'),
+              horizon: ahead,
+              window: a.window,
+              season: a.season ?? SEASON[p],
+            }
+          )
+        let f: Forecast
+        if (open && closed) {
+          try {
+            // Counted from the last whole period, answered for the same ones that were asked for.
+            const ahead = from(closed, horizon + open)
+            f = {
+              ...ahead,
+              horizon: ahead.horizon - open,
+              points: ahead.points.slice(open).map((pt) => ({ ...pt, step: pt.step - open })),
+            }
+            leftOut('forecast')
+          } catch {
+            // Too little is left without it: as before, rather than no forecast at all.
+            f = from(s, horizon)
+            tooFew('forecast')
           }
-        )
+        } else f = from(s, horizon)
         let key = s[s.length - 1]?.period
         const labelled = f.points.map((pt) => {
           key = key ? nextPeriod(key, p) : String(pt.step)

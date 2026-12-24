@@ -16,6 +16,7 @@
 import { barChart, lineChart, type ChartLine } from './chartSpec'
 import { analyseGroup, levelKeyOf, total, type Ctx, type Point } from './group'
 import { decimalsOf, fromUnits } from './money'
+import { localDay } from '@/helpers/calendarDays'
 import { sumMoney } from '@/helpers/moneySum'
 import type { Agg } from './resample'
 import { filterRows, pickColumn, type Analysis, type AnalyzeSpec, type SourceReader } from './spec'
@@ -32,7 +33,8 @@ export async function analyzeTable(
   table: Table,
   spec: AnalyzeSpec,
   readOther: SourceReader,
-  weekStartsOnMonday = true
+  weekStartsOnMonday = true,
+  today = localDay(Date.now())
 ): Promise<Record<string, unknown>> {
   const analyses: Analysis[] = (spec.analyses?.length ? spec.analyses : ['describe']).map((a) =>
     typeof a === 'string' ? ({ type: a } as Analysis) : a
@@ -68,6 +70,7 @@ export async function analyzeTable(
           ? 'previous'
           : 'none'),
     weekStartsOnMonday,
+    today,
     // Grouped by account too: the tail folded into "other" holds several.
     levelKey: levelKeyOf(valueCol, table),
   }

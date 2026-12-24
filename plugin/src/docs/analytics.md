@@ -113,6 +113,11 @@ warning; give the source a `currency` to have one total.
   with `detrend: true` to correlate their period-to-period changes. Spearman is steadier with
   outliers. Report `n` and the hint along with `r`, and never present a correlation as a cause.
 
+A sum or a count for a period that is not over yet (this month, on its third day) is left out of
+`trend` and `forecast`, with a warning: they work on whole periods, and the forecast still answers
+for the periods after the running one. The series and the totals keep it. Where too few periods
+would be left, it is counted as before and the warning says so.
+
 ## Examples
 
 Monthly spending in euros, where it is heading and the next three months:
