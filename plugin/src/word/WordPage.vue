@@ -165,6 +165,7 @@ import { t } from '@/i18n'
 
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { paragraphTextEdit } from './textEditor'
+import { movedParagraphs } from './movedParagraphs'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
 import Icon from '@/components/obsidian/Icon.vue'
 import WordPageLine from './WordPageLine.vue'
@@ -254,6 +255,19 @@ const draft = ref('')
 const baseline = ref('')
 const pendingDrafts = reactive(new Map<number, string>())
 watch(editing, (value) => emit('editorState', value !== null))
+/** A paragraph added or taken out moves the numbers after it, and what is kept by them. */
+watch(paragraphs, (now, before) => {
+  if (now.length === before.length) return
+  const moved = movedParagraphs(before, now)
+  const drafts = [...pendingDrafts]
+  pendingDrafts.clear()
+  for (const [number, text] of drafts) {
+    const to = moved(number)
+    if (to !== null) pendingDrafts.set(to, text)
+  }
+  for (const place of [editing, selected])
+    if (place.value !== null) place.value = moved(place.value) ?? place.value
+})
 watch(
   () => props.save.state,
   (state) => {
@@ -417,6 +431,7 @@ const addBelow = () => {
 
 const deleteCurrent = () => {
   if (!writable.value) return
+  pendingDrafts.delete(selected.value!)
   emit('edit', base('paragraph_delete'))
   editing.value = null
   selected.value = null

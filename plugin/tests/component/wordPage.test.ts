@@ -79,6 +79,40 @@ describe('the Word page', () => {
     )
     page.unmount()
   })
+  it('keeps an unsaved draft on its own paragraph when others are added or taken out', async () => {
+    const blocks = (...texts: string[]) => ({
+      styles: [],
+      blocks: texts.map((text, i) => ({
+        kind: 'paragraph' as const,
+        number: i + 1,
+        runs: [{ text }],
+      })),
+    })
+    const page = mount(WordPage, { props: { model: blocks('One', 'Two', 'Three') } })
+    const field = () => page.find<HTMLTextAreaElement>('textarea').element.value
+    const press = (number: number) =>
+      page.find(`[data-paragraph="${number}"] .abele-word-line__text`).trigger('click')
+    await press(2)
+    await page.find('textarea').setValue('Two, unsaved')
+    await press(1)
+    await page.setProps({ save: { state: 'failed', reason: 'Sample failure' } })
+    expect(field()).toBe('Two, unsaved')
+    await page.find('textarea').trigger('keydown', { key: 'Escape' })
+
+    // The first paragraph goes: the second is now the first, and the third the second.
+    await page.setProps({ model: blocks('Two', 'Three'), save: { state: 'saved' } })
+    await press(2)
+    expect(field()).toBe('Three')
+    await press(1)
+    expect(field()).toBe('Two, unsaved')
+
+    // Taken out itself, it takes its draft along.
+    await page.find('[aria-label="Delete this paragraph"]').trigger('click')
+    await page.setProps({ model: blocks('Three'), save: { state: 'saved' } })
+    await press(1)
+    expect(field()).toBe('Three')
+    page.unmount()
+  })
   it('turns the pressed paragraph into a field holding its text', async () => {
     const page = await open()
     const field = page.find<HTMLTextAreaElement>('[data-paragraph="1"] textarea')
