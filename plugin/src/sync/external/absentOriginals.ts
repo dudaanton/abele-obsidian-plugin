@@ -2,8 +2,10 @@ import type { FileInfo } from '@abele/sync-sdk/core'
 import type { ExternalDocument } from './records'
 import { deletedWhileAway } from './settledDeletion'
 
-export type AbsentOriginal = FileInfo & { fileId: string }
-type Head = { path: string; size: number; mtime: number }
+const pick = ({ path, size, mtime, sha }: Head): Head => ({ path, size, mtime, sha })
+
+export type AbsentOriginal = FileInfo & { fileId: string; sha?: string }
+type Head = { path: string; size: number; mtime: number; sha: string }
 
 /** Offloaded files that their own server deleted. Nothing can bring them back, but a server of
  * another connection may still hold the file, and must not take the missing copy for a deletion. */
@@ -41,12 +43,12 @@ export function absentOriginals(
       !operations.some((op) => op.kind === 'eviction' && op.phase === 'delete-ready')
     )
       continue
-    files.push({ path: base.path, size: base.size, mtime: base.mtime, fileId })
+    files.push({ path: base.path, size: base.size, mtime: base.mtime, fileId, sha: base.sha })
     const latest = operations.at(-1)?.expected
     const current =
-      head(file.fileId) ?? (latest && { path: latest.path, size: latest.size, mtime: base.mtime })
-    if (current && current.path !== base.path)
-      files.push({ path: current.path, size: current.size, mtime: current.mtime, fileId })
+      head(file.fileId) ??
+      (latest && { path: latest.path, size: latest.size, mtime: base.mtime, sha: latest.sha })
+    if (current && current.path !== base.path) files.push({ ...pick(current), fileId })
   }
   return files
 }

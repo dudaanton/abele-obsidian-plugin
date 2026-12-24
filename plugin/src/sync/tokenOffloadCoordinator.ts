@@ -14,7 +14,9 @@ import type { Projection } from './external/projection'
 
 export type ExternalDescription = Projection & { changed: boolean; available: boolean }
 /** A file with no original here. `deleted`: its own server has deleted it since. */
-type AbsentFile = FileInfo & { fileId?: string; deleted?: boolean }
+type AbsentFile = FileInfo & { fileId?: string; sha?: string; deleted?: boolean }
+/** Asked by a check of a file's content, with the content the asking ledger knows it by. */
+export const OFFLOADED_CONTENT = Symbol.for('abele.sync.offloaded-content-v1')
 export type TransferProgress = { done: number; total: number }
 
 /** A transfer moved on, or anything else about a file changed. */
@@ -517,6 +519,13 @@ export class TokenOffloadCoordinator {
                 seen.add(caseKey(info.path))
                 yield { ...info }
               }
+          }
+        // A content check needs no download when the file is away with exactly what was expected.
+        if (method === OFFLOADED_CONTENT)
+          return async (path: string, sha: string) => {
+            if (artifact(path) || (await target.stat(path))) return null
+            const away = virtual().find((one) => caseKey(one.path) === caseKey(path))
+            return away?.sha === sha ? { size: away.size, sha } : null
           }
         if (method === 'stat')
           return async (path: string) =>

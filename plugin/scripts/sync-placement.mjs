@@ -90,6 +90,11 @@ async function pairedBaseline(fs, state, entry) {
   return info && info.size === saved.size && info.mtime === saved.mtime &&
     await fs.fileIdentity(entry.path) === saved.identity ? saved : null;
 }
+// A file that is here only as offloaded by another connection is known to have the content the
+// ledger expects. Checking it must neither download it nor wait for the connection that could.
+async function offloadedContent(fs, path, entry) {
+  return (entry && await fs[Symbol.for('abele.sync.offloaded-content-v1')]?.(path, entry.sha)) || null;
+}
 // Where files have no identity, a publication that was recorded as finished still says which version
 // the bytes at its path are, if they are its very bytes. The ledger then has to follow: with the
 // older version there, the next scan would send the received one back as somebody's edit.
@@ -1131,6 +1136,30 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
+          `: proofRequired
+                        ? await freshFingerprintFile(fs, info.path, sha256, signal)`,
+          `: await offloadedContent(fs, info.path, entry) ?? (proofRequired
+                        ? await freshFingerprintFile(fs, info.path, sha256, signal)`
+        )
+        code = replaceOnce(
+          code,
+          `: await fingerprintFile(fs, info.path, sha256, signal);
+                if (fingerprint.size !== info.size)`,
+          `: await fingerprintFile(fs, info.path, sha256, signal));
+                if (fingerprint.size !== info.size)`
+        )
+        code = replaceOnce(
+          code,
+          'if ((await freshFingerprintFile(fs, info.path, sha256, signal)).sha !== entry.sha)',
+          'if ((await offloadedContent(fs, info.path, entry) ?? await freshFingerprintFile(fs, info.path, sha256, signal)).sha !== entry.sha)'
+        )
+        code = replaceOnce(
+          code,
+          'const { sha } = await freshFingerprintFile(fs, info.path, sha256, signal);',
+          'const { sha } = await offloadedContent(fs, info.path, entry) ?? await freshFingerprintFile(fs, info.path, sha256, signal);'
+        )
+        code = replaceOnce(
+          code,
           'found.hashes.set(path, fingerprint.sha);',
           'if (cached === null) await recordPaired(fs, state, info.path, info, fingerprint.sha, beforeIdentity);\n                found.hashes.set(path, fingerprint.sha);'
         )
@@ -1187,9 +1216,10 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             const proof = whole || opts.verifyPaths?.has(wirePath);
             const cached = !proof && !recreatedPaths.has(wirePath) && !revalidate.has(wirePath)
               ? await fs[Symbol.for('abele.sync.cached-scan-hash-v1')]?.(info.path) : null;
-            const fingerprint = proof ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
+            const fingerprint = await offloadedContent(fs, info.path, entry) ??
+              (proof ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
               : revalidate.has(wirePath) ? await sweepFingerprintFile(fs, info.path, info.size, hash, opts.signal)
-              : cached ?? await fingerprintFile(fs, info.path, hash, opts.signal);
+              : cached ?? await fingerprintFile(fs, info.path, hash, opts.signal));
             readNow = proof || (!cached && !fs.fingerprint);
             if (!opts.readOnly) await recordPaired(fs, state, info.path, info, fingerprint.sha, beforeIdentity);`
         )
