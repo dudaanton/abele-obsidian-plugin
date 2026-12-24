@@ -4,6 +4,7 @@ import { cleanNoteName, pathToWikilink } from '@/helpers/pathsHelpers'
 import dayjs from 'dayjs'
 import { createTaskEmbedded, getNewTaskPathFromString } from '@/helpers/tasksUtils'
 import { getAvailablePath } from '@/helpers/vaultUtils'
+import { replaceOnce } from '@/helpers/editorHelpers'
 import { Editor, Notice } from 'obsidian'
 
 const DEFAULT_TASK_NAME = 'New Task'
@@ -23,7 +24,7 @@ export const createTask = async (
     return
   }
 
-  const wikilink = pathToWikilink(availablePath)
+  let wikilink = pathToWikilink(availablePath)
 
   let taskModel: Task
 
@@ -36,6 +37,12 @@ export const createTask = async (
   await taskModel.writeTaskToFile(focus, true, {
     rethrow: options.rethrowWriteError,
     beforeWrite: options.beforeWrite,
+    newNote: {
+      path: availablePath,
+      created: (path) => {
+        wikilink = pathToWikilink(path)
+      },
+    },
   })
 
   return { task: taskModel, wikilink }
@@ -61,7 +68,9 @@ export const createTaskAndInsert = async (editor: Editor) => {
 
   const wikilink = pathToWikilink(availablePath)
 
-  const taskEmbedded = `${shouldCreateNewLine ? '\n' : ''}${createTaskEmbedded(wikilink)}\n`
+  const embedded = (link: string) =>
+    `${shouldCreateNewLine ? '\n' : ''}${createTaskEmbedded(link)}\n`
+  const taskEmbedded = embedded(wikilink)
 
   if (selection) {
     editor.replaceSelection(taskEmbedded)
@@ -81,16 +90,20 @@ export const createTaskAndInsert = async (editor: Editor) => {
   }
 
   try {
-    return await taskModel.writeTaskToFile(true, true, { rethrow: true })
+    return await taskModel.writeTaskToFile(true, true, {
+      rethrow: true,
+      newNote: {
+        path: availablePath,
+        // Before the note opens in place of this one.
+        created: (path) => {
+          if (path !== availablePath)
+            replaceOnce(editor, taskEmbedded, embedded(pathToWikilink(path)))
+        },
+      },
+    })
   } catch (error) {
     // The words have already given way to the link: with no task to hold them, they go back.
     console.debug('The task was not written, its words return to the note', error)
-    const at = editor.getValue().indexOf(taskEmbedded)
-    if (at >= 0)
-      editor.replaceRange(
-        selection,
-        editor.offsetToPos(at),
-        editor.offsetToPos(at + taskEmbedded.length)
-      )
+    replaceOnce(editor, taskEmbedded, selection)
   }
 }

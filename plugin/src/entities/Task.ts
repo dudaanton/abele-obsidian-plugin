@@ -45,6 +45,7 @@ import { groupEntries } from '@/properties/groups'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
+import type { NewNote } from '@/templates/GenericTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { Notice, type TFile } from 'obsidian'
 import { t } from '@/i18n'
@@ -648,7 +649,8 @@ export class Task {
   /**
    * With `change`, the note keeps everything but the properties the change touches, and one that is
    * gone is not made again: `source` is the note the change began on. Without `change` the note is
-   * written whole, made if there is none.
+   * written whole, made if there is none. With `newNote` a new one is made there, or under the next
+   * free name, which is then this task's.
    */
   async writeTaskToFile(
     focus = false,
@@ -658,10 +660,11 @@ export class Task {
       change?: (frontmatter: Record<string, unknown>) => void
       source?: TFile | null
       beforeWrite?: () => void
+      newNote?: NewNote
     } = {}
   ) {
     const { app } = GlobalStore.getInstance()
-    const { change } = options
+    const { change, newNote } = options
     if (change) {
       const { source: file = getFileByPath(this.taskPath) } = options
       requireTaskNote(file)
@@ -676,6 +679,14 @@ export class Task {
     return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite, {
       rethrow: options.rethrow,
       beforeWrite: options.beforeWrite,
+      newNote: newNote && {
+        path: newNote.path,
+        created: (path) => {
+          this._taskPath = path
+          this._taskName = getNameFromPath(path)
+          newNote.created?.(path)
+        },
+      },
     })
   }
 

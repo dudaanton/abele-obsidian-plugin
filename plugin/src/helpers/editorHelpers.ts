@@ -59,3 +59,10 @@ export function insertBlockOnOwnLine(editor: Editor, block: string): EditorPosit
   const after = next.trim() === '' ? '' : '\n'
   return insertOnOwnLine(editor, `${block}${after}`, true)
 }
+
+/** Puts `text` in place of what was written before, wherever it is by now; nothing if it is gone. */
+export function replaceOnce(editor: Editor, written: string, text: string): void {
+  const at = editor.getValue().indexOf(written)
+  if (at < 0) return
+  editor.replaceRange(text, editor.offsetToPos(at), editor.offsetToPos(at + written.length))
+}
