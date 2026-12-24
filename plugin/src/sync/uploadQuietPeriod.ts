@@ -7,25 +7,33 @@ export const UPLOAD_QUIET_MEDIUM_MS = 20_000
 export const UPLOAD_QUIET_LARGE_MS = 30_000
 const QUIET_MESSAGE = 'Waiting for the local upload quiet period'
 
+/** One moment on the system clock and on the monotonic one, which is never adjusted. */
+interface Moment {
+  wall: number
+  steady: number
+}
 interface Wait {
-  until: number
+  since: Moment
   delay: number
   notified: boolean
   /** Set once the wait is over, and kept until the edit is sent: the clock can move
    * back into the wait, when no timer is left to announce the edit again. */
   released: boolean
 }
-/** More time left than the whole wait means the system clock moved back; the wait is over. */
-const expired = ({ until, delay }: Pick<Wait, 'until' | 'delay'>): boolean => {
-  const left = until - Date.now()
-  return left <= 0 || left > delay
+/** The wait ends on whichever clock gets there first: the system clock can move back,
+ * and the monotonic one may stand still while the device sleeps. A system clock earlier
+ * than the start of the wait has moved back too, so the wait is over. */
+const left = ({ since, delay }: Pick<Wait, 'since' | 'delay'>): number => {
+  const wall = since.wall + delay - Date.now()
+  return wall > delay ? 0 : Math.min(wall, since.steady + delay - performance.now())
 }
+const expired = (one: Pick<Wait, 'since' | 'delay'>): boolean => left(one) <= 0
 const released = (one: Wait): boolean => (one.released ||= expired(one))
 
 /** Local pacing uses the engine's transient per-path refusal port. It leaves the
  * real disk and ledger visible to incoming conflict checks and later scans. */
 export class UploadQuietPeriod {
-  private readonly last = new Map<string, number>()
+  private readonly last = new Map<string, Moment>()
   private readonly waiting = new Map<string, Wait>()
   private timer: number | undefined
   private paused = false
@@ -44,7 +52,7 @@ export class UploadQuietPeriod {
   }
 
   synced(path: string): void {
-    this.last.set(path, Date.now())
+    this.last.set(path, { wall: Date.now(), steady: performance.now() })
     if (this.waiting.delete(path)) {
       this.schedule()
       this.changed()
@@ -93,10 +101,10 @@ export class UploadQuietPeriod {
             : info.size <= UPLOAD_QUIET_MEDIUM_BYTES
               ? UPLOAD_QUIET_MEDIUM_MS
               : UPLOAD_QUIET_LARGE_MS
-        const until = (this.last.get(path) ?? -Infinity) + delay
+        const since = this.last.get(path)
         const held = this.waiting.get(path)
-        if (!this.flushing && !(held && released(held)) && !expired({ until, delay })) {
-          this.waiting.set(path, { until, delay, notified: false, released: false })
+        if (!this.flushing && since && !(held && released(held)) && !expired({ since, delay })) {
+          this.waiting.set(path, { since, delay, notified: false, released: false })
         } else ready.push(path)
       }
       if (ready.length && !this.paused) this.notify(ready)
@@ -172,7 +180,7 @@ export class UploadQuietPeriod {
     const due = [...this.waiting.values()].filter((one) => !one.notified)
     if (!due.length) return
     let next = Infinity
-    for (const one of due) next = Math.min(next, released(one) ? 0 : one.until - Date.now())
+    for (const one of due) next = Math.min(next, released(one) ? 0 : left(one))
     this.timer = window.setTimeout(
       () => {
         this.timer = undefined
@@ -186,7 +194,7 @@ export class UploadQuietPeriod {
         if (paths.length) this.notify(paths)
         this.schedule()
       },
-      Math.max(0, next)
+      Math.max(0, Math.ceil(next))
     )
   }
 }
