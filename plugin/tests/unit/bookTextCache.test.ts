@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { App, TFile } from 'obsidian'
 import type { OpenedBook } from '@/reader/openBook'
 import { openVaultBook } from '@/reader/vaultBook'
-import { forgetBookTexts, loadBookText } from '@/reader/bookText'
+import { forgetBookTexts, loadBookText, sectionText } from '@/reader/bookText'
 
 vi.mock('@/reader/vaultBook', () => ({ openVaultBook: vi.fn() }))
 
@@ -23,7 +23,10 @@ const deferred = () => {
 }
 
 beforeEach(() => vi.mocked(openVaultBook).mockReset())
-afterEach(() => forgetBookTexts())
+afterEach(() => {
+  forgetBookTexts()
+  vi.useRealTimers()
+})
 
 it('shares an unchanged book and releases it once on unload', async () => {
   const book = opened()
@@ -86,3 +89,44 @@ it.each(['replace', 'unload'] as const)(
     expect(book.destroy).not.toHaveBeenCalled()
   }
 )
+
+it('releases a book left alone for its few minutes without another one being asked for', async () => {
+  vi.useFakeTimers()
+  const book = opened()
+  vi.mocked(openVaultBook).mockResolvedValue(book)
+  await loadBookText(app, file(1))
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  // Asked for again: its few minutes start over.
+  await loadBookText(app, file(1))
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  expect(book.destroy).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  expect(book.destroy).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('keeps a book that is still opening, and one still being read', async () => {
+  vi.useFakeTimers()
+  const pending = deferred()
+  const book: OpenedBook = { book: { sections: [{}] } as never, destroy: vi.fn() }
+  vi.mocked(openVaultBook).mockReturnValue(pending.promise)
+  const loading = loadBookText(app, file(1))
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  pending.resolve(book)
+  const loaded = await loading
+  expect(book.destroy).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  await sectionText(loaded, 0)
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  expect(book.destroy).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  expect(book.destroy).toHaveBeenCalledOnce()
+})
+
+it('leaves no timer behind on unload', async () => {
+  vi.useFakeTimers()
+  vi.mocked(openVaultBook).mockResolvedValue(opened())
+  await loadBookText(app, file(1))
+  forgetBookTexts()
+  expect(vi.getTimerCount()).toBe(0)
+})

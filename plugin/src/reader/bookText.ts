@@ -35,7 +35,38 @@ export interface LoadedBook {
 
 const KEEP_MS = 5 * 60_000
 const KEEP_BOOKS = 3
-const cache = new Map<string, { at: number; mtime: number; loaded: Promise<LoadedBook> }>()
+interface CachedBook {
+  /** When it was last asked for or read; not counted while it is still opening. */
+  at: number
+  mtime: number
+  loaded: Promise<LoadedBook>
+  /** The book itself, once open. */
+  book?: LoadedBook
+}
+const cache = new Map<string, CachedBook>()
+let expiry = 0
+
+/** Lets go of the books left alone too long, and comes back when the next one will have been. */
+function expire(): void {
+  window.clearTimeout(expiry)
+  expiry = 0
+  const now = Date.now()
+  let next = Infinity
+  for (const [path, entry] of cache) {
+    if (!entry.book) continue
+    const left = entry.at + KEEP_MS - now
+    if (left <= 0) {
+      cache.delete(path)
+      entry.book.destroy()
+    } else next = Math.min(next, left)
+  }
+  if (next < Infinity) expiry = window.setTimeout(expire, next)
+}
+
+/** The book is being read: a long search does not lose it halfway. */
+function inUse(loaded: LoadedBook): void {
+  for (const entry of cache.values()) if (entry.book === loaded) entry.at = Date.now()
+}
 
 /** A name out of a book's metadata, which may be a string, a list, or a name in several languages. */
 export const nameOf = (value: unknown): string => {
@@ -99,11 +130,7 @@ async function load(app: App, file: TFile): Promise<LoadedBook> {
 /** The book, opened now or a moment ago; the cache holds the last few books read. */
 export function loadBookText(app: App, file: TFile): Promise<LoadedBook> {
   const now = Date.now()
-  for (const [path, entry] of cache)
-    if (now - entry.at > KEEP_MS) {
-      cache.delete(path)
-      void entry.loaded.then((b) => b.destroy()).catch(() => {})
-    }
+  expire()
   const hit = cache.get(file.path)
   if (hit && hit.mtime === file.stat.mtime) {
     hit.at = now
@@ -112,11 +139,20 @@ export function loadBookText(app: App, file: TFile): Promise<LoadedBook> {
   // Replacing a changed file must release the old resource owner, even if still opening.
   if (hit) void hit.loaded.then((b) => b.destroy()).catch(() => {})
   const loaded = load(app, file)
-  cache.set(file.path, { at: now, mtime: file.stat.mtime, loaded })
-  loaded.catch(() => {
-    // An older opening may fail after replacement or unload; it no longer owns this slot.
-    if (cache.get(file.path)?.loaded === loaded) cache.delete(file.path)
-  })
+  const entry: CachedBook = { at: now, mtime: file.stat.mtime, loaded }
+  cache.set(file.path, entry)
+  loaded.then(
+    (book) => {
+      entry.book = book
+      entry.at = Date.now()
+      // Replaced or let go while it opened: whoever did that releases it.
+      if (cache.get(file.path) === entry) expire()
+    },
+    () => {
+      // An older opening may fail after replacement or unload; it no longer owns this slot.
+      if (cache.get(file.path) === entry) cache.delete(file.path)
+    }
+  )
   while (cache.size > KEEP_BOOKS) {
     const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
     cache.delete(oldest[0])
@@ -129,6 +165,8 @@ export function loadBookText(app: App, file: TFile): Promise<LoadedBook> {
 export function forgetBookTexts(): void {
   for (const entry of cache.values()) void entry.loaded.then((b) => b.destroy()).catch(() => {})
   cache.clear()
+  window.clearTimeout(expiry)
+  expiry = 0
 }
 
 const BLOCK =
@@ -147,6 +185,7 @@ export interface SectionText {
 export async function sectionText(loaded: LoadedBook, index: number): Promise<SectionText> {
   const section = loaded.book.sections[index]
   if (!section) throw new Error(`There is no part ${index + 1} in this book.`)
+  inUse(loaded)
   if (loaded.pdf) {
     const text = (await loaded.book.pageText?.(index)) ?? ''
     return { text, cfi: section.cfi ?? null, doc: null, nodes: [] }
@@ -228,6 +267,7 @@ export async function searchBookText(
   const keep = () => total > skip && finds.length < max
   if (loaded.pdf && loaded.book.searchPages) {
     for await (const r of loaded.book.searchPages(query, () => false)) {
+      inUse(loaded)
       if ('progress' in r || !wanted(r.index)) continue
       for (const item of r.items) {
         total++
@@ -245,6 +285,7 @@ export async function searchBookText(
   const matcher = searchMatcher(textWalker, { defaultLocale: 'en' })
   for (const [index, section] of loaded.book.sections.entries()) {
     if (!wanted(index)) continue
+    inUse(loaded)
     const doc = await section.createDocument?.()
     if (!doc) continue
     for (const { range, excerpt } of matcher(doc, query)) {
