@@ -77,6 +77,7 @@
         auto-start
         :can-note="canNote && !noteBlocked"
         class="abele-chat-input__voice"
+        @transcribing="onTranscribing"
         @text="onVoiceText"
         @send="onVoiceSend"
         @note="onVoiceNote"
@@ -501,7 +502,22 @@ const withDictated = (dictated: string) => {
   return existing ? `${existing} ${dictated}` : dictated
 }
 
+/** The conversation a recording was made for; another may be in this composer when it is read. */
+let voiceFor: { owner?: ConversationOwner; draft: ChatDraft } | null = null
+const onTranscribing = () => {
+  voiceFor = { owner: draftOwner, draft: draft.value }
+}
+/** Words for a chat no longer in front wait in its own draft, unsent. */
+const keptForOtherChat = (dictated: string): boolean => {
+  const target = voiceFor
+  voiceFor = null
+  if (!target || sameConversation(target.owner, draftOwner)) return false
+  target.draft.text = [target.draft.text.trim(), dictated].filter(Boolean).join(' ')
+  return true
+}
+
 const onVoiceText = (dictated: string) => {
+  if (keptForOtherChat(dictated)) return
   write(withDictated(dictated))
   nextTick(() => {
     autoResize()
@@ -510,11 +526,13 @@ const onVoiceText = (dictated: string) => {
 }
 
 const onVoiceSend = (dictated: string) => {
+  if (keptForOtherChat(dictated)) return
   write(withDictated(dictated))
   nextTick(send)
 }
 
 const onVoiceNote = (dictated: string) => {
+  if (keptForOtherChat(dictated)) return
   write(withDictated(dictated))
   keepNote()
 }

@@ -129,6 +129,8 @@ const emit = defineEmits<{
   (e: 'send', text: string): void
   /** The words, to be kept where the caller keeps notes — nothing is to be asked of a model. */
   (e: 'note', text: string): void
+  /** Transcription has begun: whoever the words are for is settled now, not when they come. */
+  (e: 'transcribing'): void
   (e: 'close'): void
 }>()
 
@@ -210,6 +212,7 @@ const words = async (): Promise<string | null> => {
   const blob = recorder.recording.value
   if (!blob) return null
 
+  emit('transcribing')
   const mine = ++attempt
   const request = new AbortController()
   transcriptionRequest = request
