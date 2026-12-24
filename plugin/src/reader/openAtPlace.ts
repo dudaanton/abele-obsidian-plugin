@@ -38,14 +38,42 @@ export async function openAtPlace(
       return 'place'
     }
     console.warn('[Abele] the book has no such part as its place is in, opened as far in')
+  } catch (e) {
+    // The part is there and the place in it is not: its words have moved.
+    if (!current()) throw e
+    console.warn('[Abele] the book’s place was not found in it, opened as far in', e)
+  }
+  try {
+    if (!Number.isFinite(place.fraction)) throw new Error('How far in it was left is not known.')
     await reader.goToFraction(aimOf(reader, place.fraction))
     return 'near'
   } catch (e) {
-    // A place the book no longer has — another edition of it under the same identifier —
-    // opens it at its start rather than not at all.
     if (!current()) throw e
-    console.warn('[Abele] the book’s place was not found in it, opened at the start', e)
+    console.warn('[Abele] the book did not open as far in as it was left, opened at the start', e)
     await start()
     return 'start'
+  }
+}
+
+/**
+ * The place of a book that could not be opened there and shows its start instead. The pages turned
+ * from the start are not saved over it, so the next opening, here or on another device, still finds
+ * it — until the reading gets as far, or the person goes somewhere in the book themselves.
+ */
+export class KeptPlace {
+  private place: LeftAt | null = null
+
+  keep(place: LeftAt): void {
+    this.place = place
+  }
+
+  letGo(): void {
+    this.place = null
+  }
+
+  /** Whether a page this far in must not be saved as the book's place. */
+  holds(fraction: number): boolean {
+    if (this.place && fraction >= this.place.fraction) this.place = null
+    return !!this.place
   }
 }

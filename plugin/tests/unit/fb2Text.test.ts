@@ -1,5 +1,6 @@
 /** Every word of a FictionBook reaches the page: poems with their titles and notes, annotations. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse, toRange } from '@/vendor/foliate-js/epubcfi.js'
 import { makeFB2 } from '@/vendor/foliate-js/fb2.js'
 
 // The app writes an element of an XML document as XML; the test environment leaves `<br>` open,
@@ -60,5 +61,13 @@ describe('a FictionBook', () => {
       '#text',
       'br',
     ])
+  })
+
+  it('says a place kept before a poem had its title is not there, rather than showing another', async () => {
+    const lines = '<v>One</v><v>Two</v><v>Three</v>'
+    const body = await open(`<poem><title><p>T</p></title><stanza>${lines}</stanza></poem>`)
+    // The third line, when the stanza was the first thing in the poem.
+    const parts = parse('epubcfi(/4/2/2/2/5:1)') as never
+    expect(() => toRange(body.ownerDocument, parts)).toThrow()
   })
 })

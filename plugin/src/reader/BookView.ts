@@ -53,7 +53,7 @@ import { bookCallbacks, type BookActions } from './bookCallbacks'
 import { bookKey } from './positions'
 import { onReaderEvent } from './readerEvents'
 import { bookPlaces, followPlace } from './places'
-import { openAtPlace } from './openAtPlace'
+import { KeptPlace, openAtPlace } from './openAtPlace'
 import { onLookedAgain, type PlaceFollow } from './placeFollow'
 import { bookmarksFor, type PageBookmarks } from './pageBookmarks'
 import { progressOf } from './readingProgress'
@@ -101,6 +101,8 @@ export class BookView extends FileView {
   private key = ''
   /** Stops following the book's place as other devices move it. */
   private follow: PlaceFollow | null = null
+  /** The place this book could not be opened at, kept from the pages turned at its start. */
+  private readonly kept = new KeptPlace()
   private footnotes = new FootnoteHandler()
   private footnoteHref = ''
   /** How a PDF was laid out when it opened: a change to either opens it again. */
@@ -413,6 +415,7 @@ export class BookView extends FileView {
     this.layoutResize = null
     this.follow?.stop()
     this.follow = null
+    this.kept.letGo()
     this.closeFootnote()
     // Before the rest: its last strokes go to the note the book's highlights go to, which the
     // reading says.
@@ -619,6 +622,8 @@ export class BookView extends FileView {
         this.onRelocate((e as CustomEvent<FoliateLocation>).detail)
       )
       onReaderEvent(reader.history, 'index-change', current, () => {
+        // Said for a link, the contents, a search or the slider, never for a page turned.
+        this.kept.letGo()
         this.model.canGoBack = !!this.reader?.history.canGoBack
         this.model.canGoForward = !!this.reader?.history.canGoForward
       })
@@ -659,8 +664,9 @@ export class BookView extends FileView {
       this.model.toc = tocEntries(opened.book.toc)
       const place = await bookPlaces()?.get(this.key)
       if (token !== this.loadToken) return
-      await openAtPlace(reader, place ?? null, () => token === this.loadToken)
+      const at = await openAtPlace(reader, place ?? null, () => token === this.loadToken)
       if (token !== this.loadToken) return
+      if (place?.cfi && at === 'start') this.kept.keep(place)
       this.followPlaceOf(reader)
       const asked = this.pendingPlace
       this.pendingPlace = null
@@ -751,7 +757,7 @@ export class BookView extends FileView {
               count,
             }
           : undefined
-      if (detail.cfi && mine)
+      if (detail.cfi && mine && !this.kept.holds(detail.fraction ?? 0))
         void bookPlaces()?.set(this.key, {
           cfi: detail.cfi,
           fraction: detail.fraction ?? 0,
