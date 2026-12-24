@@ -6,6 +6,7 @@ import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
 
 const VAR = /\{\{\s*([\w.$[\]-]+)\s*\}\}/g
 const KEY = /\$\{abele_key:([^}]+)\}/g
+const PLACEHOLDER = /\$\{abele_key:[^}]+\}|\{\{[^{}]*\}\}/g
 
 /** What the request goes out with: the environment's values that are on, secrets from memory. */
 export function varsOf(
@@ -25,11 +26,12 @@ export function fill(text: string, vars: Record<string, string>) {
   return text.replace(VAR, (whole, name: string) => vars[name] ?? whole)
 }
 
-/** Encodes a part of the query but leaves a key's placeholder for the key store to find. */
-function encodePart(text: string) {
+/** Encodes a part of a query or a form, but leaves a variable for the environment and a key's
+ * placeholder for the key store to find. */
+export function encodePart(text: string) {
   let out = ''
   let at = 0
-  for (const m of text.matchAll(KEY)) {
+  for (const m of text.matchAll(PLACEHOLDER)) {
     out += encodeURIComponent(text.slice(at, m.index)) + m[0]
     at = m.index + m[0].length
   }

@@ -1,6 +1,7 @@
 // A curl line as browsers and docs copy it. Its words are read as a shell would split them;
 // a credential (an Authorization header, a cookie, `-u user:password`) is left out and named.
 import { t } from '@/i18n'
+import { encodePart } from '../resolve'
 import type { Pair } from '../wire'
 import {
   bodyFormat,
@@ -198,7 +199,12 @@ export function importCurl(text: string): Imported {
   } else if (pairs.length)
     body = [
       body,
-      ...pairs.map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`),
+      ...encoded.map((e) => {
+        const eq = e.indexOf('=')
+        return eq > 0
+          ? `${encodePart(e.slice(0, eq))}=${encodePart(e.slice(eq + 1))}`
+          : encodePart(e.slice(eq + 1))
+      }),
     ]
       .filter(Boolean)
       .join('&')

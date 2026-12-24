@@ -1,6 +1,7 @@
 // Collections other clients export as JSON: Postman (v2.0, v2.1), Insomnia (v4) and Bruno. Folders
 // become collections, the export's variables values of the environment; a request this cannot
 // carry (a file upload, a GraphQL or binary body, a method no request has) is skipped and said.
+import { encodePart } from '../resolve'
 import type { EnvVar, Pair } from '../wire'
 import {
   SECRET_NAME,
@@ -103,7 +104,7 @@ export function importPostman(doc: Obj): Imported {
             .map(obj)
             .filter((p) => p.disabled !== true)
             .map(
-              (p) => `${encodeURIComponent(text(p.key))}=${encodeURIComponent(vars(text(p.value)))}`
+              (p) => `${encodePart(text(p.key))}=${encodePart(vars(text(p.value)))}`
             )
             .join('&'),
         }
@@ -160,7 +161,7 @@ export function importInsomnia(doc: Obj): Imported {
           .map(obj)
           .filter((p) => p.disabled !== true)
           .map(
-            (p) => `${encodeURIComponent(text(p.name))}=${encodeURIComponent(vars(text(p.value)))}`
+            (p) => `${encodePart(text(p.name))}=${encodePart(vars(text(p.value)))}`
           )
           .join('&'),
       }
@@ -170,7 +171,7 @@ export function importInsomnia(doc: Obj): Imported {
     }
     const params = list(r.parameters)
       .map(obj)
-      .map((p) => `${encodeURIComponent(text(p.name))}=${encodeURIComponent(vars(text(p.value)))}`)
+      .map((p) => `${encodePart(text(p.name))}=${encodePart(vars(text(p.value)))}`)
     const address =
       text(r.url) +
       (params.length ? `${text(r.url).includes('?') ? '&' : '?'}${params.join('&')}` : '')
@@ -223,7 +224,7 @@ export function importBrunoExport(doc: Obj): Imported {
           text: list(b.formUrlEncoded)
             .map(obj)
             .filter((p) => p.enabled !== false)
-            .map((p) => `${encodeURIComponent(text(p.name))}=${encodeURIComponent(text(p.value))}`)
+            .map((p) => `${encodePart(text(p.name))}=${encodePart(text(p.value))}`)
             .join('&'),
         }
       else if (mode && mode !== 'none') {
@@ -233,7 +234,7 @@ export function importBrunoExport(doc: Obj): Imported {
       const params = list(r.params)
         .map(obj)
         .filter((p) => p.type !== 'path' && p.enabled !== false)
-        .map((p) => `${encodeURIComponent(text(p.name))}=${encodeURIComponent(text(p.value))}`)
+        .map((p) => `${encodePart(text(p.name))}=${encodePart(text(p.value))}`)
       const base = text(r.url).split('?')[0]!
       requests.push(
         ...build(

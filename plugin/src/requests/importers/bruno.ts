@@ -1,5 +1,6 @@
 // A Bruno request (`.bru`): blocks `name { … }`, the method block with the address and the body's
 // kind, `params:query`, `headers`, `body:*` and `assert`, which become checks.
+import { encodePart } from '../resolve'
 import type { Pair } from '../wire'
 import { credential, isMethod, leave, request, type Imported } from './shared'
 
@@ -57,7 +58,7 @@ export function importBruno(text: string, options: { source?: boolean } = {}): I
   const bodyText = form
     ? form
         .filter((p) => !p.off)
-        .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`)
+        .map((p) => `${encodePart(p.key)}=${encodePart(p.value)}`)
         .join('&')
     : (raw ?? []).join('\n').trim()
   const checks = pairs(b.get('assert')).flatMap((a) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { detectFormat, importRequests } from '@/requests/importers'
+import { addressOf } from '@/requests/resolve'
 
 it('reports response variables instead of importing unresolved expressions', () => {
   const result = importRequests(
@@ -532,4 +533,46 @@ describe('curl lines as people and browsers write them', () => {
       'PURGE https://example.test/a: PURGE is not a method a request can have',
     ])
   })
+})
+
+it('keeps variables of a form body as variables the environment fills', () => {
+  const urlencoded = (key: string, params: unknown[]) => ({ mode: 'urlencoded', [key]: params })
+  const postman = importRequests(
+    JSON.stringify({
+      info: { name: 'Sample', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/' },
+      item: [
+        {
+          name: 'Form',
+          request: {
+            method: 'POST',
+            url: 'https://example.test/form',
+            body: urlencoded('urlencoded', [
+              { key: 'item', value: '{{itemId}}' },
+              { key: 'note', value: 'a&b' },
+            ]),
+          },
+        },
+      ],
+    })
+  )
+  expect(postman.requests[0]!.doc.body?.text).toBe('item={{itemId}}&note=a%26b')
+  const bru = importRequests(
+    'post {\n  url: https://example.test/form\n  body: form-urlencoded\n}\n\nbody:form-urlencoded {\n  item: {{itemId}}\n}\n'
+  )
+  expect(bru.requests[0]!.doc.body?.text).toBe('item={{itemId}}')
+})
+
+it('leaves variables of an address readable when it is written out', () => {
+  const doc = importRequests('GET https://example.test/items?id={{itemId}}&q=a%20b').requests[0]!
+    .doc
+  expect(addressOf(doc, {})).toBe('https://example.test/items?id={{itemId}}&q=a%20b')
+  expect(addressOf(doc, { itemId: 'a b' })).toBe('https://example.test/items?id=a%20b&q=a%20b')
+})
+
+it('encodes a curl value given without a name as that value alone', () => {
+  const body = (value: string) =>
+    importRequests(`curl https://example.test/a --data-urlencode '${value}'`).requests[0]!.doc.body
+  expect(body('a b')?.text).toBe('a%20b')
+  expect(body('=a b')?.text).toBe('a%20b')
+  expect(body('note=a b')?.text).toBe('note=a%20b')
 })
