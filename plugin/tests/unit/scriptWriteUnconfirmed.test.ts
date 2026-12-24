@@ -18,7 +18,7 @@ it('leaves a script waiting when the storage refuses its confirmation', async ()
     },
   } as unknown as App
   await noteAgentScriptWrite(app, 'Scripts/sample.js', 'one')
-  const hash = await sha256('typed here')
+  const hash = await sha256(new TextEncoder().encode('typed here'))
   full = true
   expect(() => confirmAgentScript(app, hash)).toThrow('Sample storage is full')
   expect(agentScriptWaiting(app, 'Scripts/sample.js', hash)).toBe(true)
