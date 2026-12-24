@@ -21,7 +21,9 @@ export function assertMoveDestination(app: App, to: string): void {
 
 /**
  * The move itself, for every tool that makes one: missing folders first, and the file stays in
- * the chat's scope where it went. `beforeRename` runs once the folders are there.
+ * the chat's scope where it went. Added only when it would be out of it: an entry of its own turns
+ * the agent's access into the chat's, which then no longer follows the agent. `beforeRename` runs
+ * once the folders are there.
  */
 export async function moveFile(
   app: App,
@@ -43,8 +45,9 @@ export async function moveFile(
   opts.signal?.throwIfAborted()
   await opts.beforeRename?.()
   await app.fileManager.renameFile(file, to)
-  if (!opts.skipScope) scopeOf(opts.ctx).addFile(to)
-  scopeOf(opts.ctx).invalidate()
+  const scope = scopeOf(opts.ctx)
+  scope.invalidate()
+  if (!opts.skipScope && !scope.isInScope(to)) scope.addFile(to)
 }
 
 export function createMoveFileTool(opts?: {

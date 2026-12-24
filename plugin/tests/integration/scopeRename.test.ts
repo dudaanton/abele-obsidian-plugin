@@ -130,6 +130,24 @@ describe('an open chat', () => {
     expect(session.overrides.value.scope).toEqual([{ type: 'file', path: B }])
   })
 
+  it.each(['mv', 'replace'])('goes on mirroring its agent after %s moves a note', async (name) => {
+    const agent = AgentRegistry.getInstance().defaultAgent()!
+    agent.fullVaultAccess = true
+    const session = newSession()
+    session.permissionMode.value = 'allow-all'
+    const tools = (session as unknown as { getTools(): AgentTool[] }).getTools()
+    const params =
+      name === 'mv'
+        ? { from: A, to: B }
+        : { path: A, actions: [{ type: 'move', directory: 'Moved' }] }
+    await tools.find((tool) => tool.name === name)!.execute('c1', params)
+    expect(app.vault.getAbstractFileByPath(A)).toBeNull()
+    expect(session.overrides.value.scope).toBeUndefined()
+    agent.fullVaultAccess = false
+    agent.scope = [{ type: 'folder', path: 'Elsewhere' }]
+    expect(session.scopeResolver.isInScope('Notes/Other.md')).toBe(false)
+  })
+
   it('is not written to once it is closed', async () => {
     const session = newSession()
     session.scopeResolver.addFile(A)
