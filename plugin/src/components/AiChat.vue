@@ -2235,7 +2235,7 @@ const onCommand = async (command: string, accepted?: () => void) => {
       })
       break
     case '/new':
-      onNewTab()
+      if ((await onNewTab()) && accepted) void nextTick(accepted)
       break
     case '/load':
       historyOpen.value = true

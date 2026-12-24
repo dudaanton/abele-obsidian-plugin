@@ -174,6 +174,26 @@ describe('composer submit before Obsidian follows a link', () => {
     expect(wrapper.emitted('command')).toBeUndefined()
   })
 
+  it.each(['/compact', '/load', '/scope', '/prompt'])(
+    'keeps the words written after %s in the field',
+    (command) => {
+      const { wrapper, target, view } = setup()
+      const vm = wrapper.vm as unknown as { setText(value: string): void }
+      vm.setText(`${command} some words\non two lines`)
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+      expect(view!.state.doc.toString()).toBe('some words\non two lines')
+      expect(wrapper.emitted('command')?.[0]?.[0]).toBe(command === '/prompt' ? undefined : command)
+      expect(wrapper.emitted('send')).toBeUndefined()
+    }
+  )
+
   it('still recognizes built-in slash commands', () => {
     const { wrapper, target } = setup()
     ;(wrapper.vm as unknown as { setText(value: string): void }).setText('/compact')

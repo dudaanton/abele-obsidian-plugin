@@ -197,3 +197,33 @@ it('brings back the files of a sent message being edited, and takes them away on
   await send()
   expect(a.sendMessage).toHaveBeenCalledExactlyOnceWith('Describe this', ['sample-image.png'])
 })
+
+it('takes the words after /new to the new chat, still to be sent', async () => {
+  vi.spyOn(service, 'newTab').mockImplementation(async () => {
+    await Promise.resolve()
+    service.activeTabId.value = 'tab-b'
+    return 'tab-b'
+  })
+  input().vm.setText('/new write a plan for the sample trip')
+  await send()
+
+  expect(b.draft.value.text).toBe('write a plan for the sample trip')
+  expect(a.draft.value.text).toBe('')
+  expect(b.sendMessage).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['no new chat could be opened', null, ''],
+  ['the new chat has a draft of its own', 'tab-b', 'sample draft'],
+])('leaves the words after /new where they were when %s', async (_name, opened, draft) => {
+  b.draft.value.text = draft
+  vi.spyOn(service, 'newTab').mockImplementation(async () => {
+    if (opened) service.activeTabId.value = opened
+    return opened
+  })
+  input().vm.setText('/new write a plan')
+  await send()
+
+  expect(a.draft.value.text).toBe('write a plan')
+  expect(b.draft.value.text).toBe(draft)
+})

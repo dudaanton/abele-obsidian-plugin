@@ -425,10 +425,22 @@ const send = () => {
         })
         return
       }
-      emit('command', cmd)
-      write('')
+      // Words after a command of ours are nobody's argument: they stay to be sent.
+      const words = msg.slice(name.length).trim()
+      const owner = draft.value
+      // Set before the command, which may put something of its own in the field.
+      write(words)
       setExpanded(false)
       nextTick(autoResize)
+      if (!words) emit('command', cmd)
+      // The prompts open from an empty field, which these words would have to leave.
+      else if (cmd !== '/prompt')
+        emit('command', cmd, () => {
+          // The command opened another chat: the words are for that one.
+          if (draft.value === owner || owner.text !== words || text.value.trim()) return
+          owner.text = ''
+          write(words)
+        })
       return
     }
   }
