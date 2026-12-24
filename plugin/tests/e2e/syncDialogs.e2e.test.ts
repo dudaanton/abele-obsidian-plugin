@@ -6,13 +6,17 @@ import { rendererMemory } from './helpers/rendererMemory'
 import type { VaultCli } from './helpers/obsidianCli'
 import type { SyncDriver } from './helpers/syncDriver'
 import { installSyncActivityProbe } from './helpers/syncActivityProbe'
+import { installPageBeat } from './helpers/pageBeat'
 
 function assertResponsive(sync: SyncDriver, phase: string): void {
   const before = performance.now()
-  expect(sync.run('await new Promise(resolve=>setTimeout(resolve,0));return true')).toBe(true)
+  // The page says how long it was held; the CLI's own start is not the page's doing.
+  const stalledMs = sync.run<number>(
+    `await new Promise(resolve=>setTimeout(resolve,0));return window.__samplePageBeat.longest(${Date.now()})`
+  )
   const roundTripMs = performance.now() - before
-  console.info('[sync responsiveness]', JSON.stringify({ phase, roundTripMs }))
-  expect(roundTripMs, phase + ' eval round trip').toBeLessThan(1000)
+  console.info('[sync responsiveness]', JSON.stringify({ phase, roundTripMs, stalledMs }))
+  expect(stalledMs, phase + ' page stall during the call').toBeLessThan(1000)
 }
 
 function sampleMemory(vault: VaultCli, phase: string): void {
@@ -114,7 +118,7 @@ liveCase(
         )
         // Hold real I/O at observable phases, without inventing snapshots or log lines.
         a.run(
-          `window.__sampleActivity=(${installSyncActivityProbe.toString()})(host.live.get(${JSON.stringify(id)}),{path:${JSON.stringify(folder + '/')},holdUploadAfter:100,maxHoldMs:15000});return true`
+          `window.__sampleActivity=(${installSyncActivityProbe.toString()})(host.live.get(${JSON.stringify(id)}),{path:${JSON.stringify(folder + '/')},holdUploadAfter:100,maxHoldMs:60000});window.__samplePageBeat=(${installPageBeat.toString()})(window);return true`
         )
         try {
           // Resume itself waits for the cycle. Awaiting it here would wait for
@@ -202,7 +206,7 @@ liveCase(
         } finally {
           await a.long(
             'release and join activity probe',
-            `const probe=window.__sampleActivity;if(probe){probe.restore();try{await probe.join()}finally{delete window.__sampleActivity}}return true`
+            `window.__samplePageBeat?.stop();delete window.__samplePageBeat;const probe=window.__sampleActivity;if(probe){probe.restore();try{await probe.join()}finally{delete window.__sampleActivity}}return true`
           )
           await a.waitIdle()
           closeSyncScreens(a)
