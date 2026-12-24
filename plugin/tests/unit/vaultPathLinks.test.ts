@@ -101,6 +101,12 @@ it('enumerates native filesystem entry points used by sync', () => {
     'vaultPathLinks.ts',
     'nativeVaultFs.ts',
     'boundedVaultIo.ts',
+    'boundedFileSource.ts',
+    'mobileFileAccess.ts',
+    'writeReceipts.ts',
+    'checkedFileLease.ts',
+    'rawMutationPolicy.ts',
+    'connectionPathPolicy.ts',
     'ObsidianFileSystem.ts',
     'external/pluginSafety.ts',
   ]) {

@@ -52,7 +52,15 @@ export function connectionPathPolicy(currentRoot: () => string, privateRoot: str
     'readdir',
   ])
   const pairs = new Set(['rename', 'copy', 'copyFile', 'link'])
+  /** How many leading arguments are paths; an operation without a policy is refused. */
+  const pathCount = (method: string, port: 'Adapter' | 'Native'): number => {
+    if (!singles.has(method) && !pairs.has(method))
+      throw new FolderScopeError(`${port} operation has no scope policy: ${method}`)
+    return pairs.has(method) ? 2 : 1
+  }
   const ancestor = (path: string, target: string) => target.startsWith(path + '/')
+  const scaffoldingProbe = (method: string, path: string, target: string) =>
+    metadata.has(method) && ancestor(path, target)
   const check = (
     path: string,
     method: string,
@@ -85,5 +93,5 @@ export function connectionPathPolicy(currentRoot: () => string, privateRoot: str
       return
     throw new FolderScopeError('The local path is outside this connection; sync stopped: ' + path)
   }
-  return { pathArgument, metadata, singles, pairs, ancestor, check }
+  return { pathArgument, pathCount, scaffoldingProbe, check }
 }

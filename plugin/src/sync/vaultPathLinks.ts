@@ -1,4 +1,7 @@
-import { waitForSyncRead } from './syncTaskBudget'
+/** The guarded vault boundary: the only sync module allowed to touch the raw adapter or Node's
+ * filesystem. Whatever decides a path without touching either lives in its own module beside it
+ * (ancestor walk, connection path policy, raw mutation policy, lease, installation clock). */
+import { SyncTaskBudget, waitForSyncRead } from './syncTaskBudget'
 import {
   observeVaultMutationEvents,
   RECONCILE_ORIGIN,
@@ -20,16 +23,19 @@ import {
   nativeSyscalls as recordNativeSyscalls,
   type NativeLstatSource,
 } from './nativeDiagnostics'
-import { TFile, TFolder } from 'obsidian'
-import { Platform } from 'obsidian'
+import { Platform, TFile, TFolder, type DataAdapter, type Vault } from 'obsidian'
 import { sha256 } from '@noble/hashes/sha2'
-import type { Vault } from 'obsidian'
-import type { DataAdapter } from 'obsidian'
 import { EngineError } from '@abele/sync-sdk/core'
 import { PathCoordinator } from './pathCoordinator'
-import { SyncTaskBudget } from './syncTaskBudget'
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { acquireCheckedLease, leaseTimers } from './checkedFileLease'
+import { connectionPathPolicy } from './connectionPathPolicy'
+import {
+  connectionHost,
+  CONNECTION_HOST,
+  CONNECTION_ROOT_SYMLINK,
+  CONNECTION_PRIVATE_SYMLINK,
+} from './connectionPaths'
 import { issueMutation, rawMutationPolicy } from './rawMutationPolicy'
 import { assertNoLinkedAncestors, lexicalAncestors } from './vaultPathAncestors'
 import {
@@ -2209,16 +2215,6 @@ export function folderMutations(vault: Vault): FolderMutations {
   return mutations
 }
 
-import { FolderScopeError } from './scopedFileSystem'
-import { connectionPathPolicy } from './connectionPathPolicy'
-
-import {
-  connectionHost,
-  CONNECTION_HOST,
-  CONNECTION_ROOT_SYMLINK,
-  CONNECTION_PRIVATE_SYMLINK,
-} from './connectionPaths'
-
 /** One adapter capability for startup, inspection and runtime; no vault-wide fallback. */
 export function connectionAdapter(
   adapter: DataAdapter,
@@ -2227,7 +2223,7 @@ export function connectionAdapter(
 ): DataAdapter {
   adapter = guardedVaultAdapter(adapter)
   const currentRoot = () => (typeof rootInput === 'function' ? rootInput() : rootInput)
-  const { pathArgument, metadata, singles, pairs, ancestor, check } = connectionPathPolicy(
+  const { pathArgument, pathCount, scaffoldingProbe, check } = connectionPathPolicy(
     currentRoot,
     privateRoot
   )
@@ -2252,9 +2248,7 @@ export function connectionAdapter(
             if (typeof value !== 'function') return value
             return (...args: unknown[]) => {
               const method = String(key)
-              if (!singles.has(method) && !pairs.has(method))
-                throw new FolderScopeError('Native operation has no scope policy: ' + method)
-              for (const path of args.slice(0, pairs.has(method) ? 2 : 1))
+              for (const path of args.slice(0, pathCount(method, 'Native')))
                 check(
                   pathArgument(path),
                   method,
@@ -2342,18 +2336,16 @@ export function connectionAdapter(
       if (key === 'getName' || key === 'getBasePath' || key === 'queue') return value.bind(adapter)
       return (...args: unknown[]) => {
         const method = key === RECONCILE_ORIGIN ? 'reconcileInternalFile' : String(key)
-        if (!singles.has(method) && !pairs.has(method))
-          throw new FolderScopeError('Adapter operation has no scope policy: ' + method)
+        const count = pathCount(method, 'Adapter')
         const root = currentRoot()
         const path = pathArgument(args[0])
         // Existing ancestors are scaffolding, never discovery or content access.
-        if (metadata.has(method) && ancestor(path, root)) {
+        if (scaffoldingProbe(method, path, root)) {
           if (method === 'stat')
             return Promise.resolve({ type: 'folder', ctime: 0, mtime: 0, size: 0 })
           return Promise.resolve(method === 'exists' ? true : undefined)
         }
-        for (const input of args.slice(0, pairs.has(method) ? 2 : 1))
-          check(pathArgument(input), method)
+        for (const input of args.slice(0, count)) check(pathArgument(input), method)
         return value.apply(adapter, args)
       }
     },

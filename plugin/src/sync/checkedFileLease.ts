@@ -6,14 +6,12 @@ const CHECKED_LEASE_SLICE_MS = 250
 
 export function leaseTimers() {
   // Lease clocks also run in headless hosts, independently of any UI window.
-  const timers =
-    typeof window !== 'undefined' && typeof window.setTimeout === 'function'
-      ? {
-          setTimeout: window.setTimeout.bind(window),
-          clearTimeout: window.clearTimeout.bind(window),
-        }
-      : { setTimeout: setTimeout.bind(undefined), clearTimeout: clearTimeout.bind(undefined) }
-  return timers
+  return typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+    ? {
+        setTimeout: window.setTimeout.bind(window),
+        clearTimeout: window.clearTimeout.bind(window),
+      }
+    : { setTimeout: setTimeout.bind(undefined), clearTimeout: clearTimeout.bind(undefined) }
 }
 
 /** Hold the paths until released, or until the lease expires. Its clock, its expiry and the
