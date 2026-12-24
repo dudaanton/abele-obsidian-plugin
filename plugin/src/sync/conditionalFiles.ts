@@ -35,6 +35,8 @@ interface Intent {
   data: string
   kind: ConditionalFileOperation['effect']['kind']
 }
+/** The most a checked replacement hashes while it holds saves back (`CHECKED_LEASE_MS`). */
+const LEASED_HASH_MAX_BYTES = 8 * 1024 * 1024
 interface CheckedLease {
   (): void
   check?(): void
@@ -1192,8 +1194,18 @@ export class ConditionalFiles {
         // The pre-gate hash is only a decision hint. Authenticate the captured bytes
         // before publication or retirement, including same-size, same-time edits.
         const info = await h.stat(victim)
+        // Hashing a large file outlasts the lease, which would put the old file back on every
+        // attempt. Its size and date are checked here; retirement below reads it in full once the
+        // new file is in place, and puts bytes nobody expected back as a visible copy.
+        const verifiedLater =
+          replaces &&
+          !retainUnknown &&
+          !op.expected.identity &&
+          !intent.unverifiedVictim &&
+          info?.type === 'file' &&
+          info.size > LEASED_HASH_MAX_BYTES
         const captured =
-          !retainUnknown && info?.type === 'file'
+          !retainUnknown && !verifiedLater && info?.type === 'file'
             ? op.expected.identity
               ? await operation.pairedVersion(victim, op.expected)
               : await observe(victim)
@@ -1211,7 +1223,7 @@ export class ConditionalFiles {
           await operation.archive(folder, id, false)
           return false
         }
-        if (replaces && !retainUnknown && !captured && !intent.unverifiedVictim) {
+        if (replaces && !retainUnknown && !captured && !verifiedLater && !intent.unverifiedVictim) {
           // This capture owns the displaced bytes, but makes no equality claim.
           intent.unverifiedVictim = true
           await operation.record(folder + '/intent.json', intent)
@@ -1224,9 +1236,10 @@ export class ConditionalFiles {
             info.type !== 'file' ||
             info.size !== op.expected.size ||
             info.mtime !== first.mtime ||
-            !captured ||
-            captured.sha !== op.expected.sha ||
-            captured.size !== op.expected.size)
+            (!verifiedLater &&
+              (!captured ||
+                captured.sha !== op.expected.sha ||
+                captured.size !== op.expected.size)))
         ) {
           await operation.restore(victim, op.path)
           await operation.archive(folder, id, false)
