@@ -2,12 +2,7 @@ import { responseSchema } from '@abele/channel-protocol'
 import { uiFieldMessage, uiFields, uiMessage, UiError } from '@/i18n/streamBErrors'
 import { reactive } from 'vue'
 import type { RepositoryRevision as NodeRevision } from '@abele/node-client'
-import {
-  RepositoryChangeBatchSchema,
-  RepositoryInvalidationSchema,
-  type RepositoryChangeBatch,
-  type RepositoryChangesCursor,
-} from '@abele/node-protocol'
+import { RepositoryChangeBatchSchema, RepositoryInvalidationSchema } from '@abele/node-protocol'
 import type {
   RepositoryIdentity,
   RepositorySource,
@@ -34,7 +29,7 @@ import { sortNodes, findNode } from '@/github/tree/fileTree'
 import { readNodeText } from '@/node/NodeFilesModel'
 import { readNodeImage } from '@/node/nodeImagePreview'
 import { nodeRepositoryLink } from './nodeLinks'
-import { applyTreeChanges, nodeTreeNode } from './nodeTreeChanges'
+import { nodeTreeNode } from './nodeTreeChanges'
 import {
   EMPTY_TREE,
   isStale,
@@ -47,6 +42,7 @@ import {
 import { blame } from './nodeBlame'
 import { definitions, search } from './nodeSearch'
 import { commitFiles, compare, comparison, comparisonFile } from './nodeComparison'
+import { NodeLiveTrees } from './nodeLiveTrees'
 
 export { EMPTY_TREE, WORKING_TREE, type NodeRepositoryClient } from './nodeReads'
 const workingPrefix = 'working-'
@@ -68,27 +64,16 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
   private textBytes = 0
   private stopEvents?: () => void
   private timer?: number
-  private subscription?: string
+  subscription?: string
   private watching = false
   private mutableWatch = false
   /** Set once the node is known to send change batches; null until asked. */
   private changeStream: Promise<boolean> | null = null
   private watchRenewal = false
-  private streaming = false
-  private cursor?: RepositoryChangesCursor
-  /** Batches that arrived before the lease said where the stream stands. */
-  private early: RepositoryChangeBatch[] = []
   /** Settles once the first lease said whether and where the change stream stands. */
   private ready?: Promise<void>
-  /** Bumped by every reread: what was read before it no longer follows the stream. */
-  private epoch = 0
-  /** The latest complete batches of this epoch, so a read that overlapped them catches up. */
-  private recent: RepositoryChangeBatch[] = []
-  /** Where the stream stood when each observation of the current files was taken. */
-  private observedAt = new Map<string, { epoch: number; revision: number }>()
-  /** Roots of the trees of the current files handed out, patched by every batch. */
-  private liveRoots = new WeakSet<TreeNode>()
-  private liveTrees = new Set<WeakRef<TreeNode>>()
+  /** The trees handed out that the change stream keeps current. */
+  private readonly live = new NodeLiveTrees(this)
   readonly navigation: RepositorySource['navigation']
   constructor(
     readonly client: NodeRepositoryClient,
@@ -192,7 +177,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
     this.aliases.clear()
   }
   reconnect() {
-    this.forget('reconnect')
+    this.live.forget('reconnect')
     this.refresh()
     this.textCache.clear()
     this.textBytes = 0
@@ -210,18 +195,14 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
     let pending = this.aliases.get(ref)
     if (!pending) {
       // Taken before asking: every batch after this mark may be missing from the observation.
-      const mark = ref === WORKING_TREE ? this.mark() : null
+      const mark = ref === WORKING_TREE ? this.live.mark() : null
       pending = this.read(async () => {
         const key = this.remember(
           ref === WORKING_TREE
             ? (await this.client.repository.observe(this.target)).revision
             : await this.client.repository.resolve({ ...this.target, ref })
         )
-        if (mark) {
-          this.observedAt.set(key, mark)
-          if (this.observedAt.size > 64)
-            this.observedAt.delete(this.observedAt.keys().next().value!)
-        }
+        if (mark) this.live.observed(key, mark)
         return key
       })
       this.aliases.set(ref, pending)
@@ -372,7 +353,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
     const revision = await this.at(sha)
     // Reactive, as GitHub's tree is: a folder read later appears in whatever shows the tree.
     const root: TreeNode = reactive({ name: '', path: '', kind: 'dir' })
-    const liveRoots = () => this.liveRoots
+    const live = this.live
     /** Reads one folder; at the files as they are now while the stream is followed. */
     const read = async (node: TreeNode, fresh: boolean, retry = true): Promise<string> => {
       // The caller's observation may predate the stream; a fresh one knows where it stood.
@@ -397,30 +378,26 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
       if (node.kind !== 'dir' || node.children) return
       // The current files on the change stream are patched in place, so a folder opened later
       // is read as the files are now, then given the batches that overlapped the read.
-      const following = liveRoots().has(root)
+      const following = live.isLive(root)
       const key = await read(node, following)
-      if (following && liveRoots().has(root)) this.catchUp(root, key)
+      if (following && live.isLive(root)) this.live.catchUp(root, key)
     }
-    const key = await read(root, revision.kind === 'working' && this.streaming)
+    const key = await read(root, revision.kind === 'working' && this.live.streaming)
     if (ref === WORKING_TREE) sha = key
-    if (revision.kind === 'working' && this.catchUp(root, key)) {
-      this.liveRoots.add(root)
-      this.liveTrees.add(new WeakRef(root))
+    if (revision.kind === 'working' && this.live.catchUp(root, key)) {
+      this.live.follow(root)
     }
     if (revision.kind === 'working')
       console.debug('[Abele] node repository: a tree of the current files', {
-        live: this.liveRoots.has(root),
-        streaming: this.streaming,
-        at: this.observedAt.get(key) ?? null,
-        cursor: this.cursor ?? null,
-        epoch: this.epoch,
+        live: live.isLive(root),
+        ...live.standing(key),
       })
     return {
       root,
       sha,
       truncated: true,
       get live() {
-        return liveRoots().has(root)
+        return live.isLive(root)
       },
       expand,
       reveal: async (path) => {
@@ -687,7 +664,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
       this.listeners.delete(listener)
     }
   }
-  private emit(event: RepositoryChange) {
+  emit(event: RepositoryChange) {
     console.debug('[Abele] node repository: notify views', {
       workspace: this.identity.workspace,
       subscription: this.subscription,
@@ -748,17 +725,17 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
           console.debug('[Abele] node repository: batch delivered', {
             workspace: this.identity.workspace,
             valid: batch.success,
-            streaming: this.streaming,
-            cursor: this.cursor,
+            streaming: this.live.streaming,
+            cursor: this.live.at,
           })
         if (
           batch.success &&
           // Before the first lease answers, batches are kept until it says where the stream is.
-          (this.streaming || !this.cursor) &&
+          (this.live.streaming || !this.live.at) &&
           batch.data.project_id === this.identity.project &&
           batch.data.worktree_id === this.identity.workspace
         )
-          this.changed(batch.data)
+          this.live.changed(batch.data)
         else if (
           !batch.success &&
           data?.project_id === this.identity.project &&
@@ -768,7 +745,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
             '[Abele] node repository: unreadable batch; rereading the files',
             batch.error
           )
-          this.reread(this.cursor)
+          this.live.reread(this.live.at)
         }
         return
       }
@@ -781,7 +758,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
       )
         return
       // On the change stream every filesystem edit, our own saves included, arrives as a batch.
-      if (this.streaming && parsed.data.reason === 'filesystem') return
+      if (this.live.streaming && parsed.data.reason === 'filesystem') return
       this.refresh()
       this.emit({ kind: 'workspace' })
     })
@@ -809,36 +786,6 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
       new Promise<void>((resolve) => (timer = window.setTimeout(resolve, 3000))),
     ])
     window.clearTimeout(timer)
-  }
-  private mark() {
-    return this.streaming && this.cursor
-      ? { epoch: this.epoch, revision: this.cursor.revision }
-      : null
-  }
-  /**
-   * Applies to a tree read at `revision` the batches that came after its observation. False when
-   * that cannot be known — taken before the stream, before a reread, or too long ago — and the
-   * tree has to be read again instead.
-   */
-  private catchUp(root: TreeNode, key: string) {
-    const mark = this.observedAt.get(key)
-    if (!mark || !this.cursor || mark.epoch !== this.epoch) return false
-    const missed = this.recent.filter((batch) => batch.revision > mark.revision)
-    if (missed.length !== this.cursor.revision - mark.revision) return false
-    for (const batch of missed) if (batch.complete) applyTreeChanges(root, batch.entries)
-    return true
-  }
-  /** Nothing handed out so far follows the stream any more; it is all read again. */
-  private forget(reason: string) {
-    console.debug('[Abele] node repository: the trees handed out stop following the stream', {
-      reason,
-      epoch: this.epoch,
-    })
-    this.epoch++
-    this.recent = []
-    this.observedAt.clear()
-    this.liveRoots = new WeakSet()
-    this.liveTrees.clear()
   }
   stopWatching() {
     console.debug('[Abele] node repository: watch stopped', {
@@ -877,66 +824,6 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
       : Promise.resolve(false)
     return this.changeStream
   }
-  /** Rereads everything once; batches after `cursor` describe what changes from there. */
-  private reread(cursor?: RepositoryChangesCursor) {
-    this.forget('reread')
-    this.cursor = cursor
-    this.refresh()
-    this.emit({ kind: 'workspace' })
-  }
-  private changed(batch: RepositoryChangeBatch) {
-    console.debug('[Abele] node repository: batch received', {
-      workspace: this.identity.workspace,
-      subscription: this.subscription,
-      cursor: this.cursor,
-      stream: batch.stream_id,
-      revision: batch.revision,
-      complete: batch.complete,
-    })
-    if (!this.cursor) {
-      // The lease has not said yet where the stream stands; keep it until it does.
-      if (this.early.length < 64) this.early.push(batch)
-      return
-    }
-    if (batch.stream_id === this.cursor.stream_id && batch.revision <= this.cursor.revision) return
-    const next = { stream_id: batch.stream_id, revision: batch.revision }
-    if (
-      !batch.complete ||
-      batch.stream_id !== this.cursor.stream_id ||
-      batch.revision !== this.cursor.revision + 1
-    ) {
-      console.debug('[Abele] node repository: rereading the files', {
-        reason: 'reason' in batch ? batch.reason : 'revision gap',
-        from: this.cursor,
-        to: next,
-      })
-      this.reread(next)
-      return
-    }
-    this.cursor = next
-    this.recent.push(batch)
-    if (this.recent.length > 32) this.recent.shift()
-    // Reads after this one observe the files again; rows on screen are patched, not reread.
-    this.observeAgain()
-    if (batch.entries.length) {
-      let paths: string[] | null = null
-      for (const ref of this.liveTrees) {
-        const root = ref.deref()
-        if (root) paths = applyTreeChanges(root, batch.entries)
-        else this.liveTrees.delete(ref)
-      }
-      if (!paths)
-        paths = batch.entries.flatMap((e) =>
-          e.change === 'deleted'
-            ? [e.path]
-            : e.change === 'renamed'
-              ? [e.from, e.entry.path]
-              : [e.entry.path]
-        )
-      this.emit({ kind: 'tree', paths: [...new Set(paths)] })
-    }
-    if (batch.git) this.emit({ kind: 'status', paths: batch.git.status.map((row) => row.path) })
-  }
   private async renewWatch() {
     if (this.disposed || this.retired || !this.mutableWatch) return
     const previous = this.subscription
@@ -947,12 +834,12 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
           workspace: this.identity.workspace,
           previous,
           streaming,
-          cursor: this.cursor,
+          cursor: this.live.at,
         })
         const lease = await this.read(() =>
           this.client.repository.watch({
             ...this.target,
-            ...(streaming ? { changes: this.cursor ?? null } : {}),
+            ...(streaming ? { changes: this.live.at ?? null } : {}),
             ...(this.watchRenewal && previous ? { subscription_id: previous } : {}),
           })
         )
@@ -973,12 +860,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
             .unwatch({ ...this.target, subscription_id: previous })
             .catch(() => {})
         if (streaming && lease.changes) {
-          this.streaming = true
-          const early = this.early.splice(0)
-          if (lease.refresh_required) this.reread(lease.changes)
-          // Behind the lease is fine: the node says every batch since is on its way here.
-          else if (!this.cursor) this.cursor = lease.changes
-          for (const batch of early) this.changed(batch)
+          this.live.leased(lease.changes, lease.refresh_required)
         } else if (firstLease) {
           this.refresh()
           this.emit({ kind: 'workspace' })
@@ -1013,7 +895,7 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
     this.textCache.clear()
     this.fileContents.clear()
     this.revisions.clear()
-    this.forget('dispose')
+    this.live.forget('dispose')
     this.textBytes = 0
     if (this.subscription)
       void this.client.repository
