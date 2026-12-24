@@ -27,7 +27,9 @@ import {
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
+import { READER_REST } from './helpers/readerRest'
 import { targets } from './helpers/target'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 targets('desktop')
 
@@ -46,11 +48,13 @@ const reload = async (how: string): Promise<void> => {
 }
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 15000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
-    return null
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const api = window.__abeleTest.reader
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
@@ -61,15 +65,13 @@ const PRELUDE = `
     for (const l of old) if (l !== leaf) l.detach()
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(800)
+    await rest(view)
     return { leaf, view }
   }
-  /** A key pressed as the keyboard presses it: to whatever holds the focus. */
+  /** A key pressed as the keyboard presses it: to whatever holds the focus. What it does is awaited by the step. */
   const press = async (key, code, keyCode) => {
     await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
     await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
-    await wait(700)
   }
   const touch = (type, points = []) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
     type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
@@ -115,19 +117,22 @@ describe.skipIf(!available)('e-ink mode', () => {
   }, 60_000)
 
   afterAll(async () => {
-    evalRaw(
-      `(async () => {
-        window.__abeleTest.reader.eink.set({ on: false, refreshEvery: 0, showKeys: false })
-        for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-        for (const leaf of app.workspace.getLeavesOfType('markdown'))
-          if (leaf.view.file?.path?.startsWith(${JSON.stringify(DIR)})) leaf.detach()
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
-        return 'ok'
-      })()`,
-      44_000
-    )
-    if (evalRaw(`String(app.isMobile)`) === 'true') await reload('app.emulateMobile(false)')
+    try {
+      evalRaw(
+        `(async () => {
+          window.__abeleTest.reader.eink.set({ on: false, refreshEvery: 0, showKeys: false })
+          for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
+          for (const leaf of app.workspace.getLeavesOfType('markdown'))
+            if (leaf.view.file?.path?.startsWith(${JSON.stringify(DIR)})) leaf.detach()
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
+          return 'ok'
+        })()`,
+        44_000
+      )
+    } finally {
+      if (evalRaw(`String(app.isMobile)`) === 'true') await reload('app.emulateMobile(false)')
+    }
   }, 120_000)
 
   it('computes no transition anywhere in the tab or on the page once it is on', async () => {
@@ -148,7 +153,7 @@ describe.skipIf(!available)('e-ink mode', () => {
       probe.style.transition = 'opacity 1s'
       const before = getComputedStyle(probe).transitionDuration
       await toggle()
-      await wait(800)
+      await rest(view, { until: () => view.contentEl.classList.contains('abele-book_eink'), label: 'The page as e-ink mode came on' })
       const on = view.contentEl.classList.contains('abele-book_eink')
       const after = getComputedStyle(probe).transitionDuration
       const moving = [...view.contentEl.querySelectorAll('*')]
@@ -183,16 +188,24 @@ describe.skipIf(!available)('e-ink mode', () => {
       api.eink.set({ on: true })
       // What a book is opened from has the focus: the file list, here a stand-in for it.
       const before0 = document.body.createDiv({ attr: { tabindex: '0' } })
-      before0.focus()
-      const { view } = await open(${JSON.stringify(PROSE)})
-      const focused = view.contentEl.contains(document.activeElement)
-      before0.remove()
+      let view, focused
+      try {
+        before0.focus()
+        ;({ view } = await open(${JSON.stringify(PROSE)}))
+        focused = !!(await until(() => view.contentEl.contains(document.activeElement), 3000))
+      } finally {
+        before0.remove()
+      }
       await view.engine.goTo(1)
-      await wait(800)
+      await rest(view, { index: 1 })
       const before = where(view)
       await press('PageDown', 'PageDown', 34)
+      await until(() => where(view) !== before, 5000)
+      // The next key only once this turn has landed: one sent during it would be lost.
+      await rest(view)
       const after = where(view)
       await press('PageUp', 'PageUp', 33)
+      await until(() => where(view) === before, 5000)
       return { focused, before, after, back: where(view) }
     `)
     expect(r.error).toBeUndefined()
@@ -212,7 +225,7 @@ describe.skipIf(!available)('e-ink mode', () => {
       api.eink.set({ on: true })
       const { view } = await open(${JSON.stringify(RICH)})
       await view.engine.goTo(0)
-      await wait(600)
+      await rest(view, { index: 0 })
       const doc = R(view).getContents()[0].doc
       const p = doc.getElementById('with-note')
       const range = doc.createRange()
@@ -220,17 +233,19 @@ describe.skipIf(!available)('e-ink mode', () => {
       range.setEnd(p.firstChild, 7)
       doc.getSelection().removeAllRanges()
       doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need('the selected word', () => view.model.selection?.text === 'claim', 3000)
       await view.reading.highlight('green')
-      await until(() => view.model.highlights.length === 1, 5000)
-      await wait(500)
+      await need('the highlight in the list', () => view.model.highlights.length === 1, 5000)
       const svg = () => R(view).getContents()[0].overlayer.element
-      const lines = svg().querySelectorAll('line').length
-      const fills = [...svg().querySelectorAll('g')].filter((g) => g.style.opacity).length
+      const drawnLines = () => svg().querySelectorAll('line').length
+      const drawnFills = () => [...svg().querySelectorAll('g')].filter((g) => g.style.opacity).length
+      await until(() => drawnLines() >= 2, 5000)
+      const lines = drawnLines()
+      const fills = drawnFills()
       await toggle()
-      await wait(800)
-      const offLines = svg().querySelectorAll('line').length
-      const offFills = [...svg().querySelectorAll('g')].filter((g) => g.style.opacity).length
+      await until(() => drawnLines() === 0 && drawnFills() > 0, 5000)
+      const offLines = drawnLines()
+      const offFills = drawnFills()
       const h = view.model.highlights[0]
       if (h) await view.reading.remove?.(h)
       return { lines, fills, offLines, offFills }
@@ -254,7 +269,7 @@ describe.skipIf(!available)('e-ink mode', () => {
       const { view } = await open(${JSON.stringify(PDF)})
       // Where an earlier run left it is kept: back to the first page.
       await view.engine.goTo(0)
-      await until(() => /^Page 1 of/.test(view.model.chapter), 3000)
+      await rest(view, { until: () => /^Page 1 of/.test(view.model.chapter), label: 'The first page of the PDF' })
       view.takeFocus()
       const before = view.model.chapter
       await press('PageDown', 'PageDown', 34)
@@ -280,7 +295,7 @@ describe.skipIf(!available)('e-ink mode', () => {
     }>(`
       const { view } = await open(${JSON.stringify(PROSE)})
       await view.engine.goTo(1)
-      await wait(800)
+      await rest(view, { index: 1 })
       const kept = view.contentEl.classList.contains('abele-book_eink')
       const stage = view.contentEl.querySelector('.abele-book-reader__stage').getBoundingClientRect()
       const y = stage.top + stage.height / 2
@@ -289,8 +304,9 @@ describe.skipIf(!available)('e-ink mode', () => {
       await touch('touchStart', [[stage.left + stage.width * 0.7, y]])
       await wait(60)
       await touch('touchEnd')
-      await wait(900)
-      const tapped = where(view) !== from
+      const tapped = !!(await until(() => where(view) !== from, 5000))
+      // The swipe starts from a page at rest, not from one still being turned by the tap.
+      await rest(view)
       // A swipe to the left: the page stays put under the finger, and turns once it lifts.
       from = where(view)
       const start = R(view).start
@@ -299,8 +315,8 @@ describe.skipIf(!available)('e-ink mode', () => {
       for (let i = 1; i <= 6; i++) { await touch('touchMove', [[x0 - i * 40, y]]); await wait(30) }
       const during = R(view).start === start
       await touch('touchEnd')
-      await wait(900)
-      return { mobile: app.isMobile, kept, tapped, during, lifted: where(view) !== from }
+      const lifted = !!(await until(() => where(view) !== from, 5000))
+      return { mobile: app.isMobile, kept, tapped, during, lifted }
     `)
     expect(r.error).toBeUndefined()
     expect(r.mobile).toBe(true)
