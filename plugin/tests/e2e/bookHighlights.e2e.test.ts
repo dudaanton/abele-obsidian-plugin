@@ -9,6 +9,8 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { READER_REST } from './helpers/readerRest'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
 
@@ -20,20 +22,23 @@ const BOOK_NOTE = `${DIR}/rich highlights.md`
 const PDF_NOTE = `${DIR}/plain highlights.md`
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 10000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
-    return null
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const open = async (path) => {
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await rest(view)
     return { leaf, view }
   }
+  /** The boxes drawn over the chapter shown. */
+  const drawnOn = (view) => view.engine.renderer.getContents()[0]?.overlayer?.element.querySelectorAll('rect').length ?? 0
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
   /** Selects characters [from, to) of a text node the way a person's selection arrives. */
   const select = async (view, node, from, to) => {
@@ -43,7 +48,7 @@ const PRELUDE = `
     range.setEnd(node, to)
     doc.getSelection().removeAllRanges()
     doc.getSelection().addRange(range)
-    return until(() => view.model.selection || view.model.active, 3000)
+    return need('the selection of ' + range, () => view.model.selection?.text === String(range), 3000)
   }
   const read = async (path) => {
     const f = app.vault.getAbstractFileByPath(path)
@@ -104,14 +109,14 @@ describe.skipIf(!available)('highlights, links and search', () => {
     }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await wait(600)
+      await rest(view, { index: 0 })
       const p = pageDoc(view).getElementById('with-note')
       await select(view, p.firstChild, 2, 7)
       const selection = { ...view.model.selection }
       await view.reading.highlight('green')
-      await until(() => view.model.highlights.length === 1, 5000)
-      await wait(300)
-      const drawn = view.engine.renderer.getContents()[0].overlayer.element.querySelectorAll('rect').length
+      await need('the highlight in the list', () => view.model.highlights.length === 1, 5000)
+      await until(() => drawnOn(view) > 0, 5000)
+      const drawn = drawnOn(view)
       const listed = view.model.highlights.map((h) => h.text)
       leaf.detach()
       return { selection, note: await read(${JSON.stringify(BOOK_NOTE)}), drawn, listed }
@@ -139,17 +144,18 @@ describe.skipIf(!available)('highlights, links and search', () => {
     }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await until(() => view.engine.renderer.getContents()[0].overlayer?.element.querySelector('rect'), 5000)
-      const reopened = view.engine.renderer.getContents()[0].overlayer.element.querySelectorAll('rect').length
+      await rest(view, { index: 0, until: () => drawnOn(view) > 0, label: 'The page with its highlight' })
+      const reopened = drawnOn(view)
       const doc = pageDoc(view)
       const text = doc.getElementById('with-note').firstChild
       const range = doc.createRange(); range.setStart(text, 3); range.setEnd(text, 4)
       const b = range.getBoundingClientRect()
       text.parentElement.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: doc.defaultView, clientX: b.left + 1, clientY: b.top + b.height / 2 }))
-      await until(() => view.model.active, 3000)
+      await need('the highlight tapped', () => view.model.active, 3000)
       const tapped = view.model.active?.color
-      view.contentEl.querySelector('.abele-book-selection__more').click()
-      await until(() => document.querySelector('.menu-item'))
+      const more = await need('the bar over the highlight', () => view.contentEl.querySelector('.abele-book-selection__more'), 3000)
+      more.click()
+      await need('the menu of the highlight', () => document.querySelector('.menu-item'))
       const menuActions = [...document.querySelectorAll('.menu-item-title')].map(el => el.textContent)
       document.body.click()
       const bar = [...view.contentEl.querySelectorAll('.abele-book-selection__actions .abele-obsidian-icon')]
@@ -188,14 +194,14 @@ describe.skipIf(!available)('highlights, links and search', () => {
     const r = run<{ error?: string; before?: number; after?: number; color?: string }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await wait(500)
+      await rest(view, { index: 0 })
       const before = view.model.highlights.length
       const note = app.vault.getAbstractFileByPath(${JSON.stringify(BOOK_NOTE)})
       await app.vault.process(note, (md) => md + '\\n> [!quote|blue] [[rich.epub#cfi=/6/2!/4/4%5Bwith-note%5D,/1:2,/1:7|Chapter 1]]\\n> claim\\n')
       await until(() => view.model.highlights.length === before + 1, 8000)
-      await wait(400)
+      await until(() => drawnOn(view) > 0, 5000)
       const color = view.model.highlights[0]?.color
-      const after = view.engine.renderer.getContents()[0].overlayer.element.querySelectorAll('rect').length
+      const after = drawnOn(view)
       leaf.detach()
       return { before, after, color }
     `)
@@ -213,7 +219,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       const filler = Array.from({ length: 80 }, (_, i) => 'Paragraph ' + (i + 1) + ' of my own notes.').join('\\n\\n')
       await app.vault.process(note, (md) => md.replace('\\n---\\n', '\\n---\\n\\n> [!quote|yellow] [[rich.epub#cfi=/6/2!/4/2,/1:0,/1:3|Chapter 1]]\\n> claim\\n\\n' + filler + '\\n'))
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
-      await until(() => view.model.highlights.some((h) => h.color === 'blue'), 8000)
+      await need('the highlight written by hand', () => view.model.highlights.some((h) => h.color === 'blue'), 8000)
       const h = view.model.highlights.find((h) => h.color === 'blue')
       const mode = app.vault.getConfig('defaultViewMode')
       const out = {}
@@ -223,18 +229,22 @@ describe.skipIf(!available)('highlights, links and search', () => {
           await view.reading.openNote(h)
           const noteLeaf = app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === ${JSON.stringify(BOOK_NOTE)}).pop()
           const nv = noteLeaf.view
-          await wait(200)
-          const els = [...nv.containerEl.querySelectorAll('.abele-line-flash')]
-          const colour = (el) => (el.matches('[data-callout-metadata]') ? el : el.querySelector('[data-callout-metadata]'))?.getAttribute('data-callout-metadata') ?? 'none'
-          const scroller = m === 'preview' ? nv.containerEl.querySelector('.markdown-reading-view .markdown-preview-view') : nv.containerEl.querySelector('.cm-scroller')
-          const s = scroller.getBoundingClientRect()
-          const b = els[0]?.getBoundingClientRect()
-          out[m] = {
-            flashed: els.map((el) => colour(el) + ':' + el.textContent.trim().slice(0, 40)),
-            visible: !!b && b.top >= s.top && b.bottom <= s.bottom && scroller.scrollTop > 0,
-            cursor: m === 'source' ? nv.editor.getCursor().line : null,
-            callout: nv.editor.getValue().split('\\n').findIndex((l) => l.startsWith('> [!quote|blue]')),
+          const look = () => {
+            const els = [...nv.containerEl.querySelectorAll('.abele-line-flash')]
+            const colour = (el) => (el.matches('[data-callout-metadata]') ? el : el.querySelector('[data-callout-metadata]'))?.getAttribute('data-callout-metadata') ?? 'none'
+            const scroller = m === 'preview' ? nv.containerEl.querySelector('.markdown-reading-view .markdown-preview-view') : nv.containerEl.querySelector('.cm-scroller')
+            const s = scroller.getBoundingClientRect()
+            const b = els[0]?.getBoundingClientRect()
+            return {
+              flashed: els.map((el) => colour(el) + ':' + el.textContent.trim().slice(0, 40)),
+              visible: !!b && b.top >= s.top && b.bottom <= s.bottom && scroller.scrollTop > 0,
+              cursor: m === 'source' ? nv.editor.getCursor().line : null,
+              callout: nv.editor.getValue().split('\\n').findIndex((l) => l.startsWith('> [!quote|blue]')),
+            }
           }
+          // Lines are measured as the note is drawn and it is scrolled again; the flash outlasts that.
+          await until(() => { const seen = look(); return seen.flashed.length && seen.visible }, 2000, 50)
+          out[m] = look()
           noteLeaf.detach()
         }
       } finally {
@@ -267,7 +277,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
     }>(`
       let { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(2)
-      await wait(600)
+      await rest(view, { index: 2 })
       const h1 = pageDoc(view).querySelector('h1')
       await select(view, h1.firstChild, 0, 7)
       const link = view.reading.linkTo(view.model.selection)
@@ -275,18 +285,18 @@ describe.skipIf(!available)('highlights, links and search', () => {
       await app.vault.create(quoteNote, '')
       const noteLeaf = (${createFixtureTab})(app.workspace)
       await noteLeaf.openFile(app.vault.getAbstractFileByPath(quoteNote))
-      await wait(300)
+      // The quote goes into the note last worked in: this one, once the app counts it so.
+      await need('the note to be the last one worked in', () => app.workspace.getLeavesOfType('markdown')
+        .filter((l) => l.view.file).sort((a, b) => (b.activeTime ?? 0) - (a.activeTime ?? 0))[0] === noteLeaf)
       view.reading.quoteIntoNote({ ...view.model.selection })
-      await wait(300)
       const quote = noteLeaf.view.editor.getValue()
       noteLeaf.detach()
-      leaf.detach()
-      await wait(300)
+      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
       const linktext = link.slice(2, link.indexOf('|'))
       await app.workspace.openLinkText(linktext, ${JSON.stringify(BOOK_NOTE)}, 'tab')
-      const arrivedView = await until(() => app.workspace.getLeavesOfType('abele-book')[0]?.view, 5000)
-      await until(() => arrivedView.model.status === 'ready', 10000)
-      await wait(1200)
+      const arrivedView = await need('the link to open the book', () => app.workspace.getLeavesOfType('abele-book')[0]?.view, 5000)
+      await rest(arrivedView, { index: 2, label: 'The book the link opened' })
+      await until(() => pageDoc(arrivedView).getSelection().toString() && arrivedView.model.chapter === 'Chapter 3', 5000)
       const arrived = pageDoc(arrivedView).getSelection().toString()
       const chapter = arrivedView.model.chapter
       arrivedView.leaf.detach()
@@ -334,10 +344,15 @@ describe.skipIf(!available)('highlights, links and search', () => {
       await view.engine.goTo(0)
       // Once the page has been drawn and has settled: a page drawn again replaces its text, and a
       // selection made in the text it replaced is lost.
-      await until(() => pageDoc(view)?.querySelector('#canvas img') && pageDoc(view)?.querySelector('.textLayer span'), 8000)
-      await wait(1000)
+      const words = () => [...(pageDoc(view)?.querySelectorAll('.textLayer span') ?? [])].find((s) => s.textContent.includes('quick brown'))
+      let seen = null
+      await rest(view, { label: 'The first page of the PDF', until: () => {
+        const last = seen
+        seen = words()
+        return seen && seen === last && /^Page 1 of/.test(view.model.chapter) && pageDoc(view).querySelector('#canvas img')
+      } })
       const doc = pageDoc(view)
-      const span = [...doc.querySelectorAll('.textLayer span')].find((s) => s.textContent.includes('quick brown'))
+      const span = words()
       const at = span.firstChild.textContent.indexOf('quick')
       await select(view, span.firstChild, at, at + 11)
       const selection = { ...view.model.selection }
@@ -350,8 +365,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       await view.reading.goToHit(view.model.search.groups[2].hits[0])
       await until(() => pageDoc(view)?.getSelection()?.toString(), 5000)
       const found = view.engine.renderer.index + ':' + pageDoc(view).getSelection().toString()
-      leaf.detach()
-      await wait(300)
+      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
 
       // The link in the note, clicked in reading view, while PDFs open in Obsidian's viewer.
       const noteLeaf = (${createFixtureTab})(app.workspace)
@@ -360,8 +374,8 @@ describe.skipIf(!available)('highlights, links and search', () => {
       const a = await until(() => noteLeaf.view.containerEl.querySelector('.markdown-reading-view a.internal-link[data-href*="cfi="]'), 8000)
       if (!a) return { error: 'no link in the note: ' + note + ' / ' + noteLeaf.view.getViewType() + ' ' + noteLeaf.view.getMode?.() + ' ' + [...noteLeaf.view.containerEl.querySelectorAll('a')].map((x) => x.getAttribute('data-href')).join(',') }
       a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
-      const reader = await until(() => app.workspace.getLeavesOfType('abele-book')[0]?.view, 5000)
-      await until(() => reader.model.status === 'ready', 10000)
+      const reader = await need('the link to open the PDF', () => app.workspace.getLeavesOfType('abele-book')[0]?.view, 5000)
+      await rest(reader, { label: 'The PDF the link opened' })
       await until(() => pageDoc(reader)?.getSelection()?.toString(), 6000)
       const arrived = pageDoc(reader)?.getSelection()?.toString()
       const out = { selection, boxes, note, search, found, openedIn: reader.getViewType(), page: reader.engine.renderer.index, arrived }

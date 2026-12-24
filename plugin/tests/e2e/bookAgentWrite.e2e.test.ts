@@ -11,6 +11,8 @@ import { randomUUID } from 'node:crypto'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { READER_REST } from './helpers/readerRest'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
 
@@ -23,11 +25,13 @@ const NOTE = `${DIR}/rich highlights.md`
 const PDF_NOTE = `${DIR}/plain highlights.md`
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 10000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(100) }
-    return null
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const tools = Object.fromEntries(window.__abeleTest.createBookTools().map((t) => [t.name, t]))
   const call = async (name, params = {}) => {
@@ -48,8 +52,7 @@ const PRELUDE = `
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await rest(view)
     return { leaf, view }
   }
   /** Selects words in a page by hand, as a person's drag would. */
@@ -116,25 +119,29 @@ describe.skipIf(!available)('the agent marking books', () => {
       `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) if(leaf.view.file?.path.startsWith(${JSON.stringify(DIR + '/')})){await leaf.setViewState({type:'empty'});leaf.detach()}
         const saved = window.__abeleBookWriteE2E
-        if (saved) {
-          const scope = window.__abeleTest.ScopeResolver.getInstance()
-          scope.clear()
-          for (const e of saved.entries) {
-            if (e.type === 'file') scope.addFile(e.path)
-            else if (e.type === 'folder') scope.addFolder(e.path)
-            else if (e.type === 'pattern') scope.addPattern(e.path ?? e.pattern)
-            else if (e.type === 'group') scope.addGroup(e.path)
+        try {
+          if (saved) {
+            const scope = window.__abeleTest.ScopeResolver.getInstance()
+            scope.clear()
+            for (const e of saved.entries) {
+              if (e.type === 'file') scope.addFile(e.path)
+              else if (e.type === 'folder') scope.addFolder(e.path)
+              else if (e.type === 'pattern') scope.addPattern(e.path ?? e.pattern)
+              else if (e.type === 'group') scope.addGroup(e.path)
+            }
+            scope.setFullVaultAccess(saved.full)
           }
-          scope.setFullVaultAccess(saved.full)
-        }
-        if(saved?.layout)await app.workspace.changeLayout(saved.layout)
-        delete window.__abeleBookWriteE2E
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
-        await new Promise((r) => setTimeout(r, 1500))
-        for (const [path,text] of Object.entries(saved?.state ?? {})) {
-          if(text!==null)await app.vault.adapter.write(path,text)
-          else if(await app.vault.adapter.exists(path))await app.vault.adapter.remove(path)
+          if(saved?.layout)await app.workspace.changeLayout(saved.layout)
+        } finally {
+          delete window.__abeleBookWriteE2E
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
+          // Longer than the reader waits before it writes a bookmark: nothing of ours comes after.
+          await new Promise((r) => setTimeout(r, 1500))
+          for (const [path,text] of Object.entries(saved?.state ?? {})) {
+            if(text!==null)await app.vault.adapter.write(path,text)
+            else if(await app.vault.adapter.exists(path))await app.vault.adapter.remove(path)
+          }
         }
         return 'ok'
       })()`,
@@ -198,10 +205,11 @@ describe.skipIf(!available)('the agent marking books', () => {
       const made = await call('book_highlight', { book: link, text: 'Chapter 3, part two', color: 'green', note: 'Where the second half starts.' })
       const note = await read(${JSON.stringify(NOTE)})
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
-      await until(() => view.model.highlights.length === 1, 5000)
+      await need('the highlight in the open book', () => view.model.highlights.length === 1, 5000)
+      const part = () => view.engine.renderer.getContents().find((c) => c.doc?.getElementById('c3-s2'))
       await view.engine.goTo(view.model.highlights[0].cfi)
-      await wait(800)
-      const content = view.engine.renderer.getContents().find((c) => c.doc.getElementById('c3-s2'))
+      await rest(view, { until: part, label: 'The chapter of the highlight' })
+      const content = part()
       const heading = content?.doc.getElementById('c3-s2')
       const t = heading?.firstChild
       if (t) select(content.doc, t, 0, t, t.nodeValue.length)
@@ -250,9 +258,9 @@ describe.skipIf(!available)('the agent marking books', () => {
       const { leaf, view } = await open(${JSON.stringify(PDF)})
       await view.engine.goTo(1)
       const pageDocs = () => view.engine.renderer.getContents().map((c) => c.doc).filter(Boolean)
-      const doc = await until(() => pageDocs().find((d) => d.querySelector('#canvas img') && d.querySelector('.textLayer')?.textContent.includes('Page 2')), 10000)
-      const boxes = await until(() => doc?.querySelectorAll('.abele-marks__box').length, 5000)
-      const layer = doc?.querySelector('.textLayer')
+      const doc = await need('page 2 drawn with its text', () => pageDocs().find((d) => d.querySelector('#canvas img') && d.querySelector('.textLayer')?.textContent.includes('Page 2')), 10000)
+      const boxes = await until(() => doc.querySelectorAll('.abele-marks__box').length, 5000)
+      const layer = doc.querySelector('.textLayer')
       const a = layer && textNode(doc, layer, 'for the text layer.')
       const b = layer && textNode(doc, layer, 'The quick brown')
       if (a && b) select(doc, a, a.nodeValue.indexOf('for the'), b, b.nodeValue.indexOf('The quick brown') + 'The quick brown'.length)

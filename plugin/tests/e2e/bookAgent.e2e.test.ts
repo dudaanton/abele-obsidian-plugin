@@ -8,6 +8,8 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { READER_REST } from './helpers/readerRest'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
 
@@ -17,11 +19,13 @@ const BOOK = `${DIR}/rich.epub`
 const PDF = `${DIR}/plain.pdf`
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 10000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
-    return null
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const tools = Object.fromEntries(window.__abeleTest.createBookTools().map((t) => [t.name, t]))
   /** A tool's answer as text, or what it refused with. */
@@ -37,8 +41,7 @@ const PRELUDE = `
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await rest(view)
     return { leaf, view }
   }
 `
@@ -88,25 +91,28 @@ describe.skipIf(!available)('the agent and books', () => {
       `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         const saved = window.__abeleBookAgentE2E
-        if (saved) {
-          const scope = window.__abeleTest.ScopeResolver.getInstance()
-          scope.clear()
-          for (const e of saved.entries) {
-            if (e.type === 'file') scope.addFile(e.path)
-            else if (e.type === 'folder') scope.addFolder(e.path)
-            else if (e.type === 'pattern') scope.addPattern(e.path ?? e.pattern)
-            else if (e.type === 'group') scope.addGroup(e.path)
+        try {
+          if (saved) {
+            const scope = window.__abeleTest.ScopeResolver.getInstance()
+            scope.clear()
+            for (const e of saved.entries) {
+              if (e.type === 'file') scope.addFile(e.path)
+              else if (e.type === 'folder') scope.addFolder(e.path)
+              else if (e.type === 'pattern') scope.addPattern(e.path ?? e.pattern)
+              else if (e.type === 'group') scope.addGroup(e.path)
+            }
+            scope.setFullVaultAccess(saved.full)
+            const config = window.__abeleTest.AbeleConfig.getInstance()
+            if (config.ai) config.ai.enabled = saved.ai
+            // The chat opened the right sidebar; it goes back the way the run found it.
+            if (saved.rightCollapsed) app.workspace.rightSplit.collapse()
           }
-          scope.setFullVaultAccess(saved.full)
-          const config = window.__abeleTest.AbeleConfig.getInstance()
-          if (config.ai) config.ai.enabled = saved.ai
-          // The chat opened the right sidebar; it goes back the way the run found it.
-          if (saved.rightCollapsed) app.workspace.rightSplit.collapse()
+          window.__abeleTest.composer()?.set('')
+        } finally {
+          delete window.__abeleBookAgentE2E
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
         }
-        delete window.__abeleBookAgentE2E
-        window.__abeleTest.composer()?.set('')
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
         return 'ok'
       })()`,
       44_000
@@ -119,12 +125,12 @@ describe.skipIf(!available)('the agent and books', () => {
       const none = await call('book_views')
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await wait(500)
+      await rest(view, { index: 0 })
       const doc = view.engine.renderer.getContents()[0].doc
       const text = doc.getElementById('with-note').firstChild
       const range = doc.createRange(); range.setStart(text, 2); range.setEnd(text, 7)
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need('the selected word', () => view.model.selection?.text === 'claim', 3000)
       const views = await call('book_views')
       leaf.detach()
       return { none, views }
@@ -180,15 +186,17 @@ describe.skipIf(!available)('the agent and books', () => {
       selected?: string
       chapter?: string
     }>(`
+      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       const search = await call('book_search', { book: ${JSON.stringify(BOOK)}, query: 'part two' })
       // The second find: the heading of chapter two's second half.
       const link = /\\[\\[[^\\]]+\\]\\]/.exec(search.split('\\n').find((l) => l.startsWith('2.')) ?? '')?.[0]
       const answer = await call('book_open', { link })
-      await wait(1500)
+      // The book goes there, lays the page out and selects the words; short of it, what it did show.
+      const words = () => view.engine.renderer.getContents()[0]?.doc?.getSelection()?.toString()
+      await until(() => words() === 'part two' && view.model.chapter === 'Chapter 2, part two')
       const tabs = app.workspace.getLeavesOfType('abele-book').length
-      const doc = view.engine.renderer.getContents()[0].doc
-      const out = { answer, tabs, selected: doc.getSelection().toString(), chapter: view.model.chapter }
+      const out = { answer, tabs, selected: words(), chapter: view.model.chapter }
       leaf.detach()
       return out
     `)
@@ -218,15 +226,19 @@ describe.skipIf(!available)('the agent and books', () => {
   it('reaches only the books in the chat’s scope', () => {
     const r = run<{ error?: string; denied?: string; views?: string }>(`
       const scope = window.__abeleTest.ScopeResolver.getInstance()
+      for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
       const { leaf } = await open(${JSON.stringify(BOOK)})
-      scope.clear()
-      scope.addFolder('Somewhere else')
-      const denied = await call('book_read', { book: ${JSON.stringify(BOOK)}, part: 1 })
-      const views = await call('book_views')
-      scope.clear()
-      scope.addFolder(${JSON.stringify(DIR)})
-      leaf.detach()
-      return { denied, views }
+      try {
+        scope.clear()
+        scope.addFolder('Somewhere else')
+        const denied = await call('book_read', { book: ${JSON.stringify(BOOK)}, part: 1 })
+        const views = await call('book_views')
+        return { denied, views }
+      } finally {
+        scope.clear()
+        scope.addFolder(${JSON.stringify(DIR)})
+        leaf.detach()
+      }
     `)
     expect(r.error).toBeUndefined()
     expect(r.denied).toBe('ERROR: Access denied: book is outside scope')
@@ -241,9 +253,9 @@ describe.skipIf(!available)('the agent and books', () => {
       config.version.value++
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(2)
-      await wait(500)
+      await rest(view, { index: 2 })
       await view.reading.ask()
-      const input = await until(() => {
+      const input = await need('the link in the composer', () => {
         const i = window.__abeleTest.composer()
         return i && i.get().includes('rich.epub') ? i : null
       }, 8000)
@@ -251,7 +263,7 @@ describe.skipIf(!available)('the agent and books', () => {
       const session = chat.activeSession?.value ?? chat.sessions?.value?.at?.(-1)
       const granted = session?.scopeResolver?.isInScope?.(${JSON.stringify(BOOK)})
       leaf.detach()
-      return { text: input?.get(), granted }
+      return { text: input.get(), granted }
     `)
     expect(r.error).toBeUndefined()
     expect(r.granted).toBe(true)

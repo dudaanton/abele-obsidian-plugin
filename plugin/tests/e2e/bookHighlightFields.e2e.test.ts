@@ -8,6 +8,8 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { READER_REST } from './helpers/readerRest'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildRichEpub } from '../fixtures/books/richBook'
 
 const available = isObsidianRunning() && hasTestApi()
@@ -30,18 +32,19 @@ const TEMPLATE_TEXT = [
 ].join('\n')
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 10000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
-    return null
+  ${WAIT_PRELUDE}
+  ${READER_REST}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const open = async (path) => {
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await rest(view)
     return { leaf, view }
   }
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -53,7 +56,7 @@ const PRELUDE = `
     range.setEnd(node, to)
     doc.getSelection().removeAllRanges()
     doc.getSelection().addRange(range)
-    return until(() => view.model.selection, 3000)
+    return need('the selection of ' + range, () => view.model.selection?.text === String(range), 3000)
   }
   const read = async (path) => {
     const f = app.vault.getAbstractFileByPath(path)
@@ -96,10 +99,13 @@ describe.skipIf(!available)('a template with the quote and the comment apart', (
       `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
-        if (window.__abeleFieldsSaved) { cfg.reader = window.__abeleFieldsSaved; await cfg.saveSettings() }
-        delete window.__abeleFieldsSaved
-        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-        if (dir) await app.vault.delete(dir, true)
+        try {
+          if (window.__abeleFieldsSaved) { cfg.reader = window.__abeleFieldsSaved; await cfg.saveSettings() }
+        } finally {
+          delete window.__abeleFieldsSaved
+          const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+          if (dir) await app.vault.delete(dir, true)
+        }
         return 'ok'
       })()`,
       44_000
@@ -118,13 +124,13 @@ describe.skipIf(!available)('a template with the quote and the comment apart', (
     }>(`
       let { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await wait(600)
+      await rest(view, { index: 0 })
       await select(view, 2, 7)
       await view.reading.highlight('green')
-      await until(() => view.model.highlights.length === 1, 5000)
+      await need('the first highlight', () => view.model.highlights.length === 1, 5000)
       await select(view, 13, 18)
       await view.reading.highlight('blue')
-      await until(() => view.model.highlights.length === 2, 5000)
+      await need('the second highlight', () => view.model.highlights.length === 2, 5000)
       const first = await read(${JSON.stringify(NOTE)})
 
       const green = view.model.highlights.find((h) => h.color === 'green')
@@ -138,7 +144,7 @@ describe.skipIf(!available)('a template with the quote and the comment apart', (
       ;({ leaf, view } = await open(${JSON.stringify(BOOK)}))
       firstLeaf.detach()
       await view.engine.goTo(0)
-      await until(() => rects(view) > 0, 5000)
+      await until(() => rects(view) > 0 && view.model.highlights.length === 2, 5000)
       const drawn = rects(view)
       const comment = view.model.highlights.find((h) => h.color === 'green')?.comment
       const texts = view.model.highlights.map((h) => h.text).sort()
