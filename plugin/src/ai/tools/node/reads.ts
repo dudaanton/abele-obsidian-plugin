@@ -301,7 +301,6 @@ export async function gitTool(
         const nextCursor = batch.cursor
         return call.page(
           JSON.stringify({ ...batch, cursor: null }, null, 2),
-          undefined,
           nextCursor ? () => historyPage(nextCursor) : undefined
         )
       }

@@ -139,19 +139,16 @@ export class NodeToolCall {
     const value = typeof result === 'string' ? result : JSON.stringify(result, null, 2)
     if (new TextEncoder().encode(value).length > 4 * 1024 * 1024)
       throw new Error('Result too large; narrow the read')
-    return this.page(value, this.childReadGuard)
+    return this.page(value)
   }
-  page(
-    text: string,
-    readGuard?: () => Promise<void>,
-    next?: () => Promise<AgentToolResult>
-  ): AgentToolResult {
+  /** What does not fit now is handed out later under the same checks as the first page. */
+  page(text: string, next?: () => Promise<AgentToolResult>): AgentToolResult {
     return this.pages.page({
       host: this.host,
       session: this.session,
       tool: this.name,
       guard: this.guard,
-      readGuard,
+      readGuard: this.childReadGuard,
       text,
       next,
       expires: Date.now() + 600000,

@@ -435,6 +435,48 @@ describe('Obsidian chat node tools', () => {
     })
     await expect(f.call('node_read', { path: 'sample.txt' })).rejects.toThrow(/revoked/)
   })
+  it('withholds the rest of a long history page once inherited read access is revoked', async () => {
+    const f = setupGit()
+    f.session.overrides.value.nodeScope = [
+      {
+        kind: 'target',
+        node_id: 'sample-node',
+        project_id: project.project_id,
+        target: { kind: 'worktree', worktree_id: 'other-tree' },
+        access: 'read',
+      },
+    ]
+    f.ledger.approve(f.session, { 'sample-node': 'sample-pin:0' })
+    let revoked = false
+    Object.assign(f.host, {
+      childReadGuard: async () => async () => {
+        if (revoked) throw new Error('Child read grant revoked')
+      },
+    })
+    Object.assign(f.repository, {
+      history: vi.fn(async () =>
+        RepositoryHistoryPageSchema.parse({
+          entries: Array.from({ length: 50 }, () => ({
+            commit: '1'.repeat(40),
+            parents: [],
+            author: 'Example author',
+            email: 'sample@example.invalid',
+            authored_at: '2026-01-01T00:00:00Z',
+            subject: 'Sample change',
+            message: 'Sample change '.repeat(100),
+          })),
+          cursor: null,
+          incomplete: false,
+          omissions: [],
+        })
+      ),
+    })
+    const first = await f.call('node_git_log')
+    const { cursor } = first.details as { cursor: string }
+    expect(cursor).toBeTruthy()
+    revoked = true
+    await expect(f.call('node_git_log', { cursor })).rejects.toThrow(/revoked/)
+  })
   it('removes only a clean managed developer worktree after approval with exact preconditions', async () => {
     const f = setupGit()
     const remove = vi.fn(async () => ({ state: 'deleted', worktree_id: 'sample-tree' }))
