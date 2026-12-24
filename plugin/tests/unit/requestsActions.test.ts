@@ -94,3 +94,24 @@ it('offers a missing base in an existing environment without losing its other va
   ])
   expect(model.blocked(node.files.get('Samples/Read sample.http')!)).toBeUndefined()
 })
+
+it('makes a new request while the files of its project cannot be listed', async () => {
+  const node = fakeNode()
+  host.model = new RequestsModel(
+    node.rpc,
+    'project-1',
+    ports({
+      files: {
+        list: async () => {
+          throw new Error('Request file discovery did not finish within 5 seconds.')
+        },
+        read: async () => ({ text: '', contentId: '' }),
+        write: async () => {},
+        watch: async () => () => {},
+      },
+    })
+  )
+  prompt.mockResolvedValueOnce('Read sample')
+  await newRequest(context)
+  expect(node.files.has('Samples/Read sample.http')).toBe(true)
+})

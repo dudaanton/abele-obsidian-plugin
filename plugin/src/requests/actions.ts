@@ -276,7 +276,7 @@ export async function newRequest(context: RequestsContext) {
     submitText: 'Create',
   })
   if (!name) return
-  await model.load()
+  await model.loadSaved()
   if (!model.state.env?.vars.some((v) => v.key === 'base' && !v.off && (v.secret || v.value))) {
     const binding = DebuggerService.instance.active.value
     const sameProject =

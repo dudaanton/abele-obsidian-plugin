@@ -22,7 +22,7 @@ export async function importInto(
   imported: Imported,
   collection?: string
 ): Promise<ImportOutcome> {
-  if (!model.state.collections.length && !model.state.environments.length) await model.load()
+  if (!model.state.collections.length && !model.state.environments.length) await model.loadSaved()
   const taken = new Set(model.state.collections.flatMap((c) => c.requests.map((r) => r.id)))
   const made: string[] = []
   const into = new Map<string, number>()
@@ -40,7 +40,7 @@ export async function importInto(
     }
   } finally {
     // A partial import is visible too; do not reread every saved request after each write.
-    await model.load()
+    await model.loadSaved()
   }
   let added: string[] = []
   const warnings = [...(imported.warnings ?? [])]

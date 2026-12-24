@@ -425,7 +425,7 @@ export class RequestTab extends ItemView {
     const ready =
       model.state.environments.length || model.state.collections.length
         ? Promise.resolve()
-        : model.load()
+        : model.loadSaved()
     this.reading = ready
       .then(() => model.open(s.id))
       .then(() => this.header())

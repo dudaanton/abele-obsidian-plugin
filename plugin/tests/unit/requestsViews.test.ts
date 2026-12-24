@@ -167,3 +167,48 @@ it.each(['sample-private-value', 'sample-private-value${abele_key:sample-key}'])
     expect(node.sent[0].secrets).toContain('sample-private-value')
   }
 )
+
+/** A project whose request files cannot be found in time, its saved requests at hand. */
+function withoutFiles(node = fakeNode()) {
+  const model = new RequestsModel(
+    node.rpc,
+    'project-1',
+    ports({
+      files: {
+        list: async () => {
+          throw new Error('Request file discovery did not finish within 5 seconds.')
+        },
+        read: async () => ({ text: '', contentId: '' }),
+        write: async () => {},
+        watch: async () => () => {},
+      },
+    })
+  )
+  host.model = model
+  return { node, model }
+}
+
+it('opens a saved request while the files of its project cannot be listed', async () => {
+  const { model } = withoutFiles()
+  const id = 'Samples/Create sample.http'
+  const tab = new RequestTab({} as WorkspaceLeaf)
+  await tab.setState({ registrationId: 'node-1', projectId: 'project-1', id }, {} as never)
+  await flushPromises()
+  expect(model.entry(id).doc?.name).toBe('Create sample')
+  expect(model.entry(id).error).toBeUndefined()
+  // The list still says that the files are missing from it.
+  expect(model.state.error).toContain('5 seconds')
+  await expect(model.load()).rejects.toThrow('5 seconds')
+})
+
+it('finishes an import while the files of its project cannot be listed', async () => {
+  const { importInto } = await import('@/requests/importInto')
+  const { node, model } = withoutFiles()
+  const { importRequests } = await import('@/requests/importers')
+  const outcome = await importInto(
+    model,
+    importRequests('@port = 4000\n### Ping\nGET https://example.test/ping')
+  )
+  expect(outcome).toMatchObject({ made: ['Imported/Ping.http'], vars: ['port'] })
+  expect(node.envs.get('local')!.vars).toContainEqual({ key: 'port', value: '4000' })
+})

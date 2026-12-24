@@ -92,6 +92,8 @@ export class RequestsModel {
   private stopListPolling?: () => void
   private readonly wait: (ms: number) => Promise<void>
   private readonly held: HeldSecrets
+  /** Whether the last load got the saved requests and their environment, whatever came after. */
+  private listed = false
   /** The environment being read; the one shown stays whole until its values are in. */
   private switching?: { name: string | undefined; work: Promise<void> }
 
@@ -166,8 +168,19 @@ export class RequestsModel {
 
   // ── The list and the environment ──
 
+  /** Enough to open, make or import a saved request: files of the project that cannot be listed
+   * are said over the list, and are no reason to stop. */
+  async loadSaved() {
+    try {
+      await this.load()
+    } catch (e) {
+      if (!this.listed) throw e
+    }
+  }
+
   async load() {
     this.state.loading = true
+    this.listed = false
     try {
       // Saved collections do not depend on walking project request files. Restore them and
       // their environment first, even while the file index is slow after reconnecting.
@@ -188,6 +201,7 @@ export class RequestsModel {
             ? remembered
             : this.state.environments[0]
       if (pick !== chosen || (!this.state.env && !this.switching)) await this.readEnvironment(pick)
+      this.listed = true
       await this.refreshFiles()
       // File environments are known only after that inventory. Keep a person's selection
       // made while it ran; otherwise restore the remembered file environment as well.
