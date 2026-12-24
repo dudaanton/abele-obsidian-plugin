@@ -120,6 +120,22 @@ describe('creating a comment', () => {
     expect(metadata?.agentId).toBe(AbeleConfig.getInstance().ai.commentAgentId)
   })
 
+  it('takes the marker back, and nothing else, when the conversation cannot be written', async () => {
+    vi.spyOn(app.vault, 'create').mockImplementation(async () => {
+      // Typed into the note while the write was failing.
+      await app.vault.process(noteFile(), (text) => `${text}Typed meanwhile.\n`)
+      throw new Error('sample disk is full')
+    })
+    const service = CommentService.getInstance()
+
+    await expect(service.create(noteFile(), SELECTION_END, 'The selected passage')).rejects.toThrow(
+      'sample disk is full'
+    )
+
+    expect(await noteText()).toBe(`${NOTE}Typed meanwhile.\n`)
+    expect(service.sessions.size).toBe(0)
+  })
+
   it('leaves a live session behind, on the comment agent, with the note in scope', async () => {
     const service = CommentService.getInstance()
 

@@ -465,7 +465,15 @@ export class CommentService implements CommentInfoSource {
 
     await app.vault.process(note, (text) => insertMarker(text, pos, id, from).text)
 
-    const session = await this.startComment(id, { note: note.path, quote })
+    let session: ChatSession
+    try {
+      session = await this.startComment(id, { note: note.path, quote })
+    } catch (error) {
+      // A marker with no conversation behind it would stay in the note for good.
+      if (!(app.vault.getAbstractFileByPath(this.commentPath(id)) instanceof TFile))
+        await app.vault.process(note, (text) => removeMarkerId(text, id))
+      throw error
+    }
     dispatchCommentsChanged(note.path)
     return session
   }
