@@ -80,7 +80,9 @@ vi.mock('@/ai/client/OpenAIClient', () => ({
   },
 }))
 
-const file = { path: 'AI/Chats/sample.abchat', basename: 'sample' } as TFile
+const sampleFile = (path: string, basename: string) =>
+  ({ path, basename, stat: { mtime: 1, ctime: 1, size: 1 } }) as TFile
+const file = sampleFile('AI/Chats/sample.abchat', 'sample')
 let metadata: ChatMetadata | null = null
 let storedMessages: ChatSession['messages']['value'] = []
 
@@ -344,8 +346,8 @@ describe('reply-only script interceptors', () => {
       const oldMessage = session.messages.value[0]
       // Force reset's outgoing save to write, rather than taking the log's noop path.
       session.chatTitle.value = 'Changed sample title'
-      const loadedFile = { path: 'AI/Chats/loaded.abchat', basename: 'loaded' } as TFile
-      const freshFile = { path: 'AI/Chats/fresh.abchat', basename: 'fresh' } as TFile
+      const loadedFile = sampleFile('AI/Chats/loaded.abchat', 'loaded')
+      const freshFile = sampleFile('AI/Chats/fresh.abchat', 'fresh')
       vi.mocked(ChatStorage.getInstance().loadChat).mockResolvedValue({
         metadata: null,
         messages: [],
