@@ -152,6 +152,8 @@ export class EditCopies {
       }[]
     >()
     let retainedBytes = 0
+    /** Archive plus this batch per destination, summed once and then kept up to date. */
+    const totals = new Map<Destination, number>()
     const histories = new Map<Destination, Promise<EditCopy[]>>()
     for (const path of new Set(paths)) {
       if (path === '.abele-sync' || path.startsWith('.abele-sync/')) continue
@@ -199,12 +201,15 @@ export class EditCopies {
       if (retainedBytes + identity.size > LIMIT)
         throw new Error('Local edit capture budget reached; placement held')
       for (const destination of needed) {
-        let size = identity.size
-        for (const copy of await histories.get(destination))
-          size += copy.source?.size ?? copy.bytes.length
-        for (const copy of batches.get(destination) ?? [])
-          size += copy.source?.size ?? copy.bytes.length
-        if (size > LIMIT) throw new Error('Local edit capture budget reached; placement held')
+        let total = totals.get(destination)
+        if (total === undefined) {
+          total = 0
+          for (const copy of await histories.get(destination))
+            total += copy.source?.size ?? copy.bytes.length
+          totals.set(destination, total)
+        }
+        if (total + identity.size > LIMIT)
+          throw new Error('Local edit capture budget reached; placement held')
       }
       let source: { id: string; size: number } | undefined
       let bytes: Uint8Array
@@ -255,6 +260,7 @@ export class EditCopies {
         let batch = batches.get(destination)
         if (!batch) batches.set(destination, (batch = []))
         batch.push({ path, sha, mtime: before.mtime, bytes, ...(source ? { source } : {}) })
+        totals.set(destination, totals.get(destination) + (source?.size ?? bytes.length))
       }
       if (destinations.some((destination) => batches.get(destination)?.at(-1)?.path === path)) {
         retainedBytes += source?.size ?? bytes.length

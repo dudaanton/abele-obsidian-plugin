@@ -281,3 +281,54 @@ it('discards the duplicate private copy when two captures keep the same edit', a
   expect(kept).toHaveLength(1)
   expect(await stages()).toEqual([kept[0].source!.id])
 })
+
+it('sums the kept archive once per capture, however many files it adds', async () => {
+  const kept = 30
+  const measure = async (files: number) => {
+    const { fs, copies } = await stagedVault(
+      Object.fromEntries(Array.from({ length: files }, (_, at) => [`edit-${at}.bin`, 'edit ' + at]))
+    )
+    let reads = 0
+    vi.spyOn(copies, 'list').mockImplementation(async () =>
+      Array.from({ length: kept }, (_, at) => ({
+        id: 'kept-' + at,
+        path: `older-${at}.bin`,
+        sha: 'a'.repeat(64),
+        mtime: 1,
+        bytes: [],
+        get source() {
+          reads++
+          return { id: 'kept-stage-' + at, size: 1 }
+        },
+        base: null,
+      }))
+    )
+    await copies.capture(
+      fs,
+      Array.from({ length: files }, (_, at) => `edit-${at}.bin`)
+    )
+    return reads
+  }
+  const one = await measure(1)
+  expect(one).toBeGreaterThanOrEqual(kept)
+  expect(await measure(12)).toBe(one)
+})
+
+it('counts the edits already taken in the same capture against the archive limit', async () => {
+  const { fs, copies, stages } = await stagedVault({ 'a.bin': 'sixsix', 'b.bin': 'sixsiy' })
+  vi.spyOn(copies, 'list').mockResolvedValue([
+    {
+      id: 'kept',
+      path: 'older.bin',
+      sha: 'a'.repeat(64),
+      mtime: 1,
+      bytes: [],
+      source: { id: 'kept-stage', size: ARCHIVE_LIMIT - 10 },
+      base: null,
+    },
+  ])
+  const begin = vi.spyOn(fs, 'beginAtomicWrite')
+  await expect(copies.capture(fs, ['a.bin', 'b.bin'])).rejects.toThrow('budget reached')
+  expect(begin).toHaveBeenCalledTimes(1)
+  expect(await stages()).toEqual([])
+})
