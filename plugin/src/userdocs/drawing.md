@@ -68,7 +68,8 @@ The drawing's file menu also offers **Migrate to Abele canvas**.
 anything that could not carry over. The original drawing stays untouched; a name already in use
 gets a numeric suffix. Links and embeds in referring notes and canvas file cards are updated to
 the new canvas, with aliases, sizes and headings retained. Markdown images become native canvas
-embeds so they still show a picture. The report counts rewritten references and lists any update
+embeds so they still show a picture. Other Excalidraw drawings that show this one are left as
+they are. The report counts rewritten references and lists any update
 errors. Drawings already migrated are skipped.
 
 Compressed or plain JSON drawings in notes and `.excalidraw` JSON files are supported.

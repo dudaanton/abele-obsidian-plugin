@@ -626,6 +626,18 @@ describe('migrating drawings', () => {
     expect((await migrateOne(vault, 'Sample.excalidraw')).status).toBe('failed')
     expect([...vault.binary]).toEqual([['Sample secondpi.png', raced]])
   })
+  it('shows the canvas of a drawing inside the drawing when that one was migrated before', async () => {
+    const vault = memoryVault({
+      'Other sketch.excalidraw.md': noteText(sceneJson([])),
+      'Sketch.excalidraw.md': noteText(sceneJson(sampleElements())),
+    })
+    const files = () =>
+      JSON.parse(vault.files['Sketch.canvas']).nodes.map((n: { file?: string }) => n.file)
+    await migrateOne(vault, 'Other sketch.excalidraw.md')
+    await migrateOne(vault, 'Sketch.excalidraw.md')
+    expect(files()).toContain('Other sketch.canvas')
+    expect(files()).not.toContain('Other sketch.excalidraw.md')
+  })
   it('names the canvas after the drawing, beside it', () => {
     expect(baseName('Sketches/Plan.excalidraw.md')).toEqual({ dir: 'Sketches/', base: 'Plan' })
     expect(baseName('Plan.excalidraw')).toEqual({ dir: '', base: 'Plan' })

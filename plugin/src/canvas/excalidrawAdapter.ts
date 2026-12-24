@@ -89,6 +89,8 @@ export class ObsidianExcalidrawVault implements ExcalidrawVault {
       if (path === source) continue
       const file = this.app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile) || !['md', 'canvas'].includes(file.extension)) continue
+      // Another original showing this one: Excalidraw cannot show a canvas, and originals stay.
+      if (isExcalidrawFile(this.app, file)) continue
       let count = 0
       try {
         await this.writeApp.vault.process(file, (current) => {

@@ -77,6 +77,7 @@ describe('migration reference adapter', () => {
           'Reader.md': { 'Sample.excalidraw.md': 1 },
           'Sample.excalidraw.md': { 'Sample.excalidraw.md': 1 },
         },
+        getFileCache: (): null => null,
         getFirstLinkpathDest: (link: string) => (link === 'Sample.excalidraw' ? files[0] : null),
       },
     } as unknown as App
@@ -92,5 +93,44 @@ describe('migration reference adapter', () => {
     expect(text['Sample.excalidraw.md']).toBe('[[Sample.excalidraw]]')
     expect(process.mock.calls.some(([file]) => file.path === 'Other.md')).toBe(false)
     expect(text['Board.canvas']).toContain('"file":"Sample.canvas"')
+  })
+  it('leaves every other original drawing as it was written', async () => {
+    const drawing =
+      '---\nexcalidraw-plugin: parsed\n---\n## Embedded Files\nid: [[Inner.excalidraw]]'
+    const text: Record<string, string> = {
+      'Inner.excalidraw.md': 'inner',
+      'Outer.excalidraw.md': drawing,
+      'Outer by property.md': drawing,
+      'Reader.md': '![[Inner.excalidraw]]',
+    }
+    const files = Object.keys(text).map((path) =>
+      Object.assign(new TFile(), { path, extension: 'md' })
+    )
+    const app = {
+      vault: {
+        getFiles: () => files,
+        getAbstractFileByPath: (path: string) => files.find((f) => f.path === path),
+        process: async (file: TFile, transform: (current: string) => string) =>
+          (text[file.path] = transform(text[file.path])),
+      },
+      metadataCache: {
+        resolvedLinks: Object.fromEntries(
+          Object.keys(text).map((path) => [path, { 'Inner.excalidraw.md': 1 }])
+        ),
+        getFileCache: (file: TFile) =>
+          file.path === 'Outer by property.md'
+            ? { frontmatter: { 'excalidraw-plugin': 'parsed' } }
+            : null,
+        getFirstLinkpathDest: () => files[0],
+      },
+    } as unknown as App
+    const report = await new ObsidianExcalidrawVault(app).rewriteReferences(
+      'Inner.excalidraw.md',
+      'Inner.canvas'
+    )
+    expect(text['Outer.excalidraw.md']).toBe(drawing)
+    expect(text['Outer by property.md']).toBe(drawing)
+    expect(text['Reader.md']).toBe('![[Inner.canvas]]')
+    expect(report.files).toEqual([{ path: 'Reader.md', count: 1 }])
   })
 })

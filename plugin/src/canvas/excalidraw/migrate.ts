@@ -108,7 +108,11 @@ export async function migrateOne(
     reserved.add(target)
     const result = convertExcalidraw(scene, {
       source,
-      resolve: (link) => vault.resolve(link, source),
+      resolve: (link) => {
+        const path = vault.resolve(link, source)
+        // A drawing inside this one that has its canvas already is shown as that canvas.
+        return path && path !== source ? (known.get(path) ?? path) : path
+      },
       picturePath: (fileId, ext) => {
         // The id is the drawing's own text: only letters and digits of it reach a name.
         const tag = fileId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'picture'
