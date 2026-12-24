@@ -243,3 +243,36 @@ it('does not run live blocks in presenter previews', async () => {
   expect(script).not.toHaveBeenCalled()
   expect(host.querySelector('iframe')).toBeNull()
 })
+
+it('lets a script slower than its refresh finish instead of starting it over', async () => {
+  vi.useFakeTimers()
+  try {
+    const host = document.createElement('div')
+    document.body.append(host)
+    let runs = 0
+    const aborted: boolean[] = []
+    const script = async (_block: ScriptBlock, target: HTMLElement, signal: AbortSignal) => {
+      const run = ++runs
+      await new Promise((resolve) => setTimeout(resolve, 2500))
+      aborted.push(signal.aborted)
+      if (!signal.aborted) target.textContent = `Result ${run}`
+      return () => {}
+    }
+    const viewer = new DeckViewer(host, { render: async () => () => {}, script }, media)
+    viewers.push(viewer)
+    const load = viewer.setDeck(
+      parseDeck('```slide-script\nscript: Sample report\nrefresh: 1s\n```\n---\n# Other')
+    )
+    await vi.advanceTimersByTimeAsync(2500)
+    await load
+    expect(host.textContent).toContain('Result 1')
+    // The next run starts a second later and takes two and a half.
+    await vi.advanceTimersByTimeAsync(3600)
+    expect(host.textContent).toContain('Result 2')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(host.textContent).toContain('Result 3')
+    expect(aborted).toEqual([false, false, false])
+  } finally {
+    vi.useRealTimers()
+  }
+})

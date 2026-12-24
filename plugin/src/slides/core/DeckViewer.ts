@@ -634,10 +634,14 @@ export class DeckViewer {
       await run()
       if (!current()) return
       once = true
+      let running = false
       if (typeof block.refresh === 'number')
         timer =
           target.ownerDocument.defaultView?.setInterval(() => {
-            void run()
+            // A run slower than its interval is let finish: started over each time, it never would.
+            if (running) return
+            running = true
+            void run().finally(() => (running = false))
           }, block.refresh) ?? null
     }
     return { start, stop }
