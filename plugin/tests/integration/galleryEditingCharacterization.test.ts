@@ -237,6 +237,22 @@ describe('Gallery editing against the current editor buffer', () => {
   })
 })
 
+describe('what a gallery write reports back', () => {
+  it('says whether the note was changed', () => {
+    const env = setup()
+    expect(env.gallery.addImage('Media/three.png')).toBe(true)
+    expect(setup().gallery.addImages(['Media/three.png'])).toBe(true)
+    expect(setup().gallery.removeBlock()).toBe(true)
+
+    const stale = setup(undefined, undefined, () => null)
+    expect(stale.gallery.addImage('Media/three.png')).toBe(false)
+    expect(stale.gallery.addImages(['Media/three.png'])).toBe(false)
+    expect(stale.gallery.removeBlock()).toBe(false)
+    stale.workspace.getLeavesOfType.mockReturnValue([])
+    expect(stale.gallery.removeBlock()).toBe(false)
+  })
+})
+
 describe('captions that carry the marks of a link', () => {
   it('stay inside the gallery when they hold brackets', () => {
     const env = setup()

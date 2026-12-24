@@ -754,7 +754,11 @@ async function handleDeleteMenu(event: string) {
     )
       return
 
-    props.gallery.removeBlock()
+    // The note may have changed while the question was open: the pictures stay with the gallery.
+    if (!props.gallery.removeBlock()) {
+      new Notice(t('streamB.galleryNotRemoved'))
+      return
+    }
 
     for (const file of localFiles) {
       await app.fileManager.trashFile(file)

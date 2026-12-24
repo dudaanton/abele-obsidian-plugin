@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Šis fails ir tukšs.',
   'streamB.emptyFileSize': 'Tukšs',
   'streamB.nodeImageUnavailable': 'Neizdevās nolasīt {path} no mezgla',
+  'streamB.galleryNotAdded':
+    'Nav pievienots galerijai: piezīme ir mainījusies, un galerija tajā netika atrasta. Glabātuvē: {paths}',
+  'streamB.galleryNotRemoved':
+    'Nekas netika noņemts: piezīme ir mainījusies, un galerija tajā netika atrasta. Mēģiniet vēlreiz no galerijas.',
   'streamB.picturesLeftAsTheyWere':
     'Atstāts bez izmaiņām: {count}. GIF, SVG un attēli, ko šeit nevar pārrakstīt, netiek samazināti.',
   'streamB.pictureFormatKept':

@@ -6,6 +6,7 @@ import { createImportedBinary } from '@/media/importImageFile'
 import { ensureAttachmentFolder } from '@/media/attachmentFolder'
 import { pickImageFile } from '@/helpers/suggesters/ImagePicker'
 import { isMediaPath } from '@/helpers/galleryUtils'
+import { t } from '@/i18n'
 
 export function useGalleryImports(
   props: { gallery: Gallery },
@@ -14,11 +15,18 @@ export function useGalleryImports(
   const draggingFiles = ref(false)
   let dragDepth = 0
 
+  /** Whether the note took them; when it did not, says where the files are. */
+  function addToNote(paths: string[]): boolean {
+    if (props.gallery.addImages(paths)) return true
+    new Notice(t('streamB.galleryNotAdded', { paths: paths.join(', ') }))
+    return false
+  }
+
   async function addFromVault() {
     const { app } = GlobalStore.getInstance()
     const file = await pickImageFile(app)
     if (file) {
-      props.gallery.addImage(file.path)
+      addToNote([file.path])
     }
   }
 
@@ -64,8 +72,8 @@ export function useGalleryImports(
       }
 
       if (paths.length > 0) {
-        props.gallery.addImages(paths)
-        new Notice(`Added ${paths.length} image${paths.length > 1 ? 's' : ''} from clipboard`)
+        if (addToNote(paths))
+          new Notice(`Added ${paths.length} image${paths.length > 1 ? 's' : ''} from clipboard`)
       } else {
         new Notice('No images found in clipboard')
       }
@@ -152,7 +160,7 @@ export function useGalleryImports(
       paths.push(created.path)
     }
 
-    props.gallery.addImages(paths)
+    if (!addToNote(paths)) return
     const noun = paths.length === 1 ? 'file' : 'files'
     const skippedText = skipped > 0 ? `; skipped ${skipped} unsupported` : ''
     new Notice(`Added ${paths.length} ${noun} to gallery${skippedText}`)

@@ -5593,6 +5593,12 @@
   "streamB.picturesLeftAsTheyWere": {
     "englishHash": "e51a8a961eef53c134b07ffeaca6b9dde824343b82c8228b0be8801a13f0c7cd"
   },
+  "streamB.galleryNotRemoved": {
+    "englishHash": "6ee47c46f727ff939cafcbce11e89a072f376a12a791ebdb222dfb4fc084497e"
+  },
+  "streamB.galleryNotAdded": {
+    "englishHash": "d3547f86196ab70a5fd11d99b9666e6a51372efd26bbe8f5834ad97b25f6e034"
+  },
   "streamB.nodeImageUnavailable": {
     "englishHash": "b80601db2c5ef152fc211d562a6263505541258092952a30746e2a87f36ac5d3"
   },

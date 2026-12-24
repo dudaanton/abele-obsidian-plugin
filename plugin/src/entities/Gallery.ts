@@ -126,31 +126,35 @@ export class Gallery {
     return lineNums
   }
 
-  addImage(imagePath: string) {
+  /** Whether the note took it: false when this gallery is no longer in an open note. */
+  addImage(imagePath: string): boolean {
     const editor = getEditorForFile(this.filePath)
-    if (!editor) return
+    if (!editor) return false
 
     const lines = editor.getValue().split('\n')
     const block = this.findBlockInText(lines)
-    if (!block) return
+    if (!block) return false
 
     const insertLine = block.lastImageLine
     const insertCh = lines[insertLine].length
     editor.replaceRange('\n' + `![[${imagePath}]]`, { line: insertLine, ch: insertCh })
+    return true
   }
 
-  addImages(paths: string[]) {
+  /** Whether the note took them, as for `addImage`. */
+  addImages(paths: string[]): boolean {
     const editor = getEditorForFile(this.filePath)
-    if (!editor) return
+    if (!editor) return false
 
     const lines = editor.getValue().split('\n')
     const block = this.findBlockInText(lines)
-    if (!block) return
+    if (!block) return false
 
     const insertLine = block.lastImageLine
     const insertCh = lines[insertLine].length
     const newLines = paths.map((p) => `![[${p}]]`).join('\n')
     editor.replaceRange('\n' + newLines, { line: insertLine, ch: insertCh })
+    return true
   }
 
   removeImage(index: number) {
@@ -273,14 +277,14 @@ export class Gallery {
     }
   }
 
-  /** Remove the entire block — header and all image links */
-  removeBlock() {
+  /** Remove the entire block — header and all image links. False when it was not found. */
+  removeBlock(): boolean {
     const editor = getEditorForFile(this.filePath)
-    if (!editor) return
+    if (!editor) return false
 
     const lines = editor.getValue().split('\n')
     const block = this.findBlockInText(lines)
-    if (!block) return
+    if (!block) return false
 
     const toLine =
       block.lastImageLine + 1 < lines.length ? block.lastImageLine + 1 : block.lastImageLine
@@ -290,6 +294,7 @@ export class Gallery {
     const fromLine = atEnd && block.headerLine > 0 ? block.headerLine - 1 : block.headerLine
     const fromCh = atEnd && block.headerLine > 0 ? lines[fromLine].length : 0
     editor.replaceRange('', { line: fromLine, ch: fromCh }, { line: toLine, ch: toCh })
+    return true
   }
 
   cleanup() {

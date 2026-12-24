@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Este archivo está vacío.',
   'streamB.emptyFileSize': 'Vacío',
   'streamB.nodeImageUnavailable': 'No se pudo leer {path} del nodo',
+  'streamB.galleryNotAdded':
+    'No se ha añadido a la galería: la nota ha cambiado y no se ha encontrado la galería en ella. En la bóveda: {paths}',
+  'streamB.galleryNotRemoved':
+    'No se ha eliminado nada: la nota ha cambiado y no se ha encontrado la galería en ella. Inténtalo de nuevo desde la galería.',
   'streamB.picturesLeftAsTheyWere':
     'Sin cambios: {count}. Los GIF, SVG y las imágenes que no se pueden reescribir aquí no se reducen.',
   'streamB.pictureFormatKept':

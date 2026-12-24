@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Diese Datei ist leer.',
   'streamB.emptyFileSize': 'Leer',
   'streamB.nodeImageUnavailable': '{path} konnte nicht vom Knoten gelesen werden',
+  'streamB.galleryNotAdded':
+    'Nicht zur Galerie hinzugefügt: Die Notiz hat sich geändert und die Galerie wurde darin nicht gefunden. Im Vault: {paths}',
+  'streamB.galleryNotRemoved':
+    'Nichts wurde entfernt: Die Notiz hat sich geändert und die Galerie wurde darin nicht gefunden. Bitte in der Galerie erneut versuchen.',
   'streamB.picturesLeftAsTheyWere':
     'Unverändert: {count}. GIF, SVG und Bilder, die hier nicht neu geschrieben werden können, werden nicht verkleinert.',
   'streamB.pictureFormatKept':

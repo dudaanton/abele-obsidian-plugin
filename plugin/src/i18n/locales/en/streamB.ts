@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'This file is empty.',
   'streamB.emptyFileSize': 'Empty',
   'streamB.nodeImageUnavailable': '{path} could not be read from the node',
+  'streamB.galleryNotAdded':
+    'Not added to the gallery: the note changed and the gallery was not found in it. In the vault: {paths}',
+  'streamB.galleryNotRemoved':
+    'Nothing was removed: the note changed and the gallery was not found in it. Try again from the gallery.',
   'streamB.picturesLeftAsTheyWere':
     'Left as they were: {count}. GIF, SVG and pictures that cannot be rewritten here are not reduced.',
   'streamB.pictureFormatKept':

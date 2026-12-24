@@ -7,6 +7,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Файл пуст.',
   'streamB.emptyFileSize': 'Пусто',
   'streamB.nodeImageUnavailable': 'Не удалось прочитать {path} с ноды',
+  'streamB.galleryNotAdded':
+    'Не добавлено в галерею: заметка изменилась, и галерея в ней не нашлась. В хранилище: {paths}',
+  'streamB.galleryNotRemoved':
+    'Ничего не удалено: заметка изменилась, и галерея в ней не нашлась. Повторите из самой галереи.',
   'streamB.picturesLeftAsTheyWere':
     'Оставлено без изменений: {count}. GIF, SVG и картинки, которые здесь нельзя перезаписать, не уменьшаются.',
   'streamB.pictureFormatKept':

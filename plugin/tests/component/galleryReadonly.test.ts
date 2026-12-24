@@ -57,7 +57,7 @@ describe('a read-only gallery', () => {
 describe('dropping files from the system onto an editable gallery', () => {
   it('copies pictures and videos into the note attachment folder and adds them to the gallery', async () => {
     const item = gallery(false)
-    const addImages = vi.spyOn(item, 'addImages').mockImplementation(() => {})
+    const addImages = vi.spyOn(item, 'addImages').mockReturnValue(true)
     const { app } = GlobalStore.getInstance()
     ;(app.vault as unknown as { getConfig: () => string }).getConfig = () => './Media'
 
@@ -94,7 +94,7 @@ describe('a gallery using the same-folder attachment setting', () => {
     const { app } = GlobalStore.getInstance()
     ;(app.vault as unknown as { getConfig: () => string }).getConfig = () => './'
     const createFolder = vi.spyOn(app.vault, 'createFolder').mockRejectedValue(new Error('Folder already exists.'))
-    const addImages = vi.spyOn(item, 'addImages').mockImplementation(() => {})
+    const addImages = vi.spyOn(item, 'addImages').mockReturnValue(true)
     const photo = new File(['sample'], 'sample-photo.jpg', { type: 'image/jpeg' })
     Object.defineProperty(photo, 'arrayBuffer', { value: async () => new TextEncoder().encode('sample').buffer })
     const w = mount(GalleryView, { props: { gallery: item } })

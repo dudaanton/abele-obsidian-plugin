@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { Notice } from 'obsidian'
 import { useGalleryImports } from '@/composables/useGalleryImports'
 import type { Gallery } from '@/entities/Gallery'
+import { useVault } from '../helpers/testEnv'
 
 describe('gallery drop ownership', () => {
   it('leaves readonly galleries out of system-file drag handling', async () => {
@@ -17,5 +19,30 @@ describe('gallery drop ownership', () => {
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(event.stopPropagation).not.toHaveBeenCalled()
     expect(imports.draggingFiles.value).toBe(false)
+  })
+})
+
+describe('files imported into a gallery that is no longer there', () => {
+  it.each([
+    [true, 'Added 1 file to gallery'],
+    [false, 'sample.png'],
+  ])('tells the truth when the note took them: %s', async (written, words) => {
+    const app = useVault([{ path: 'sample.md', content: '' }])
+    Notice.shown.length = 0
+    const photo = new File(['sample'], 'sample.png', { type: 'image/png' })
+    Object.defineProperty(photo, 'arrayBuffer', {
+      value: async () => new TextEncoder().encode('sample').buffer,
+    })
+    const gallery = { filePath: 'sample.md', addImages: () => written } as unknown as Gallery
+    const imports = useGalleryImports({ gallery }, ref(null))
+    await imports.onDrop({
+      dataTransfer: { types: ['Files'], files: [photo] },
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as DragEvent)
+    expect(Notice.shown.at(-1)).toContain(words)
+    expect(Notice.shown.at(-1)?.startsWith('Added')).toBe(written)
+    // Saved either way: a picture handed over is never thrown away.
+    expect(app.vault.getFiles().some((file) => file.path.endsWith('sample.png'))).toBe(true)
   })
 })
