@@ -61,6 +61,8 @@ interface DiscussionFiles {
   hasCopy(file: TFile): Promise<boolean>
   /** Metadata for the inventory only, from whatever already holds it. Never proof of identity. */
   metadata(file: TFile): Promise<ChatMetadata | null | undefined>
+  /** `prepareDiscussion` as everyone else calls it, so a lookup takes the same door. */
+  prepare(file: TFile): Promise<PreparedDiscussion>
   noteRename(file: TFile, oldPath: string): void
   forgetAppend(file: TFile): void
   largeRecovery(file: TFile): Promise<boolean>
@@ -614,7 +616,7 @@ export class ChatDiscussions {
       )
         continue
       try {
-        await this.prepareDiscussion(entry.file)
+        await this.files.prepare(entry.file)
       } catch {
         /* Conflicted/ambiguous revisions grant no ownership; unchanged conflicts need no repeated normalization. */
       }
@@ -637,7 +639,7 @@ export class ChatDiscussions {
     try {
       if (onPrepared && (pageOpenChat(file) || (await this.files.largeRecovery(file))))
         await confirmWholeChat()
-      const prepared = await this.prepareDiscussion(file)
+      const prepared = await this.files.prepare(file)
       if (prepared.identity !== id) return null
       onPrepared?.(prepared)
       return file

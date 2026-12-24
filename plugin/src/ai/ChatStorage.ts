@@ -440,6 +440,7 @@ export class ChatStorage {
       (this.deferInventory(file)
         ? (await this.preview(file))?.metadata
         : await parseChatMetadataCooperatively(await this.readNavigationFile(file))),
+    prepare: (file) => this.prepareDiscussion(file),
     noteRename: (file, oldPath) => this.noteDiscussionRename(file, oldPath),
     forgetAppend: (file) => this.appendCheckpoints.delete(toRaw(file)),
     largeRecovery: (file) => this.largeRecovery(file),
