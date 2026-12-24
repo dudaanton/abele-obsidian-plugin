@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import GeneralSettings from '@/components/settings/ai/GeneralSettings.vue'
 import Input from '@/components/obsidian/Input.vue'
 import Icon from '@/components/obsidian/Icon.vue'
@@ -28,6 +28,7 @@ import {
   acceptDestinations,
   initializeDestinations,
   keyDestinations,
+  editAsAgent,
   keyFor,
 } from '@/secrets/destinations'
 import { collectEntries } from '@/transfer/entries'
@@ -321,14 +322,59 @@ describe('the speech server key', () => {
     )
   })
 
-  it('does not follow an address changed elsewhere until its key is typed here', async () => {
+  it('follows an address changed on another device', async () => {
     await arrive({ speechModelId: 'sample-model' })
     openForm()
     await typeAddress(address)
     await typeKey('sample-speech-value')
     await arrive({ speechEndpoint: 'https://other.example.com/v1' })
 
-    expect(() => transcriptionOptions()).toThrow(/Confirm https:\/\/other\.example\.com/)
+    await dictate()
+    expect(sent[0]).toMatchObject({
+      url: 'https://other.example.com/v1/audio/transcriptions',
+      headers: { Authorization: 'Bearer sample-speech-value' },
+    })
+    expect(screen!.text()).not.toContain('A key is waiting')
+  })
+
+  const written = async (speechEndpoint: string) => {
+    const config = AbeleConfig.getInstance()
+    editAsAgent(config, () => {
+      config.ai = { ...config.ai, voice: { ...voiceSettings(), speechEndpoint } }
+    })
+    config.version.value++
+    await nextTick()
+  }
+
+  it('does not follow an address an agent wrote until the row allows it', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await typeKey('sample-speech-value')
+    await written('https://other.example.com/v1')
+    // Saving something else on the same screen is no approval.
+    await row('Model id').find('input').setValue('other-model')
+    expect(() => transcriptionOptions()).toThrow(/https:\/\/other\.example\.com/)
+
+    expect(row('A key is waiting').text()).toContain('https://other.example.com')
+    await row('A key is waiting').find('button').trigger('click')
+    await flushPromises()
+    expect(screen!.text()).not.toContain('A key is waiting')
+    await dictate()
+    expect(sent[0].headers?.Authorization).toBe('Bearer sample-speech-value')
+    // The screen's own copy of the settings does not bring the note back.
+    await row('Model id').find('input').setValue('third-model')
+    expect(transcriptionOptions().apiKey).toBe('sample-speech-value')
+  })
+
+  it('does not follow an address an agent wrote until its key is typed here', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await typeKey('sample-speech-value')
+    await written('https://other.example.com/v1')
+
+    expect(() => transcriptionOptions()).toThrow(/https:\/\/other\.example\.com/)
     expect(sent).toEqual([])
 
     await typeKey('sample-other-value')

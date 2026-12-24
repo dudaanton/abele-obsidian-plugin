@@ -54,7 +54,10 @@ export class DestinationPolicy {
   forget({ keyId, origin }: Destination): void {
     const accepted = this.accepted() ?? {}
     if (Object.hasOwn(accepted, keyId)) {
-      accepted[keyId] = accepted[keyId].filter((entry) => entry !== origin)
+      const left = accepted[keyId].filter((entry) => entry !== origin)
+      // An empty list means a permission taken away before refusals had a list of their own.
+      if (left.length || !accepted[keyId].length) accepted[keyId] = left
+      else delete accepted[keyId]
     }
     this.storage.save(accepted)
   }

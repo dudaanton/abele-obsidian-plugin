@@ -1,3 +1,4 @@
+import type { UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
 import type { FileWake } from '@/automations/FileTriggers'
 import type { SessionMark, SessionPlanEntry } from '@/node/sessionLive'
 import type { NodeAccessRefusal } from './tools/node/accessRefusal'
@@ -66,6 +67,8 @@ export interface AiProvider {
   /** Optional identifying User-Agent; empty preserves the transport default. */
   clientName?: string
   apiKeyId: string // reference for Obsidian keychain
+  /** Keys not sent to this address until a person allows it: an agent or an import set it. */
+  unconfirmedAddresses?: UnconfirmedAddress[]
   models: AiModelConfig[]
 }
 
@@ -199,6 +202,8 @@ export interface ImageProvider {
   endpoint: string // empty = default for apiType
   clientName?: string
   apiKeyId: string // keychain reference
+  /** Keys not sent to this address until a person allows it: an agent or an import set it. */
+  unconfirmedAddresses?: UnconfirmedAddress[]
   models: ImageModelConfig2[]
 }
 
@@ -256,6 +261,8 @@ export interface VoiceSettings {
   endpoint: string
   apiKeyId: string
   language: string
+  /** Keys not sent to this address until a person allows it: an agent or an import set it. */
+  unconfirmedAddresses?: UnconfirmedAddress[]
 }
 
 export interface RetrySettings {

@@ -105,6 +105,7 @@
         @update:model-value="fireflyBaseUrlChanged"
       />
     </Setting>
+    <KeyAddressNotice :key-ids="[FIREFLY_TOKEN_KEY_ID]" :address="settings.fireflyBaseUrl" />
     <Setting
       :name="t('settings.FinanceSettings.firefly_iii_token.45c3acb2')"
       :desc="t('settings.FinanceSettings.personal_access_token_for_firefly.7deff96a')"
@@ -177,7 +178,13 @@ import dayjs from 'dayjs'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { exchangeRates, ratesStatus } from '@/finance/rates/exchangeRates'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { keyDestinations, acceptDestinations } from '@/secrets/destinations'
+import {
+  acceptDestinations,
+  allowTypedKey,
+  editAsPerson,
+  keyDestinations,
+} from '@/secrets/destinations'
+import KeyAddressNotice from './KeyAddressNotice.vue'
 
 // Both are settings that travel; the store follows them once they are saved.
 const fetchRatesToggled = () => {
@@ -295,7 +302,8 @@ const { shown: fireflyBaseUrl, set: fireflyBaseUrlChanged } = field(
   () => settings.fireflyBaseUrl,
   (value) => {
     typedAddress = value.trim().replace(/\/$/, '')
-    settings.fireflyBaseUrl = typedAddress
+    // The device's list waits for the typing to stop; the setting is the person's at once.
+    editAsPerson(settings, () => (settings.fireflyBaseUrl = typedAddress), { accept: false })
     uiTimers.clearTimeout(acceptTimer)
     acceptTimer = uiTimers.setTimeout(acceptTyped, 400)
   }
@@ -314,6 +322,14 @@ const saveToken = () => {
   setFireflyToken(tokenInput.value)
   tokenInput.value = ''
   tokenVersion.value++
+  let waited = false
+  settings.editSettings(() => {
+    waited = allowTypedKey(settings, FIREFLY_TOKEN_KEY_ID, settings.fireflyBaseUrl)
+  })
+  if (!waited) return
+  void settings
+    .saveSettings()
+    .catch((err) => console.error('[Abele] Failed to save finance settings', err))
 }
 
 const forgetToken = () => {

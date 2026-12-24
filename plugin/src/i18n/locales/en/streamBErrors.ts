@@ -1,4 +1,8 @@
 export const streamBErrors = {
+  'streamBError.keyAddressWaits':
+    'The key for {name} was not sent: an agent or an imported file set the address {origin}. The key waits until you allow this address.',
+  'streamBError.keyAddressRefused':
+    'The key for {name} was not sent: you removed its permission for {origin} on this device.',
   'streamBError.speechAddress': 'Enter a valid speech server URL.',
   'streamBError.speechModel': 'Enter a speech recognition model name.',
   'streamBError.speechTimeout': 'The speech server took too long to respond.',

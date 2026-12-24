@@ -9,6 +9,7 @@ import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
  * *answer* it instead, so the instruction is explicit and the temperature is nailed to zero.
  */
 import { headerValue, request as requestUrl, requestText } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 import { toBase64 } from '@/secrets/crypto'
 import { clientHeaders } from './client/clientName'
 
@@ -86,6 +87,7 @@ export async function transcribe(wav: Uint8Array, options: TranscribeOptions): P
   const response = await requestUrl({
     url: options.endpoint || DEFAULT_TRANSCRIPTION.endpoint,
     method: 'POST',
+    keyConsent: SERVICE_REQUEST,
     // The upload and the whole transcription, as for a speech server: minutes, not seconds.
     timeoutMs: 600_000,
     signal: options.signal,
@@ -168,6 +170,7 @@ async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Pr
   const response = await requestText({
     url,
     method: 'POST',
+    keyConsent: SERVICE_REQUEST,
     signal: options.signal,
     headers: {
       ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}),

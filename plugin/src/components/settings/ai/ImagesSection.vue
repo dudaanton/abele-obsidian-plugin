@@ -101,6 +101,13 @@
       />
     </ProviderSettings>
 
+    <KeyAddressNotice
+      v-for="provider in imageProviders"
+      :key="provider.id"
+      :key-ids="[provider.apiKeyId]"
+      :address="provider.endpoint || imgEndpointDefault(provider.apiType)"
+    />
+
     <Setting
       :name="
         imageProviders.length
@@ -148,6 +155,7 @@ import CardGrid from '../../obsidian/CardGrid.vue'
 import Icon from '../../obsidian/Icon.vue'
 import ImageModelEditModal from '../ImageModelEditModal.vue'
 import ProviderSettings from './ProviderSettings.vue'
+import KeyAddressNotice from '../KeyAddressNotice.vue'
 
 const IMAGE_API_TYPES = [
   { value: 'openai', display: 'OpenAI' },

@@ -138,7 +138,16 @@ export class CalendarService {
       this.credentials.set(id, { value, generation })
     }
     return sourceHash(
-      JSON.stringify([feed.source, feed.server, feed.username, feed.calendarUrl, id, generation])
+      JSON.stringify([
+        feed.source,
+        feed.server,
+        feed.username,
+        feed.calendarUrl,
+        id,
+        generation,
+        // An address allowed at last is read at once, here and on the other devices.
+        ...(feed.unconfirmedAddresses ? ['waiting'] : []),
+      ])
     )
   }
 

@@ -1,4 +1,64 @@
 {
+  "settings.keyAddress.waitTitle": {
+    "englishHash": "621672d6698b9a1cf1fa864418210a4a8801924e48cda804e8d7de722e8cbcbf",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.keyAddress.allow": {
+    "englishHash": "62b648116bcaf54f2220be9ed2c34702d81cdc3c7a28aec2275f0da2c333893c",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.keyAddress.allowAndContinue": {
+    "englishHash": "e1ac8f65f3aa8c94849875b2142d4c4dd591ae6d563545914649dea5e9081447",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.keyAddress.allowTooltip": {
+    "englishHash": "d058d7cc735b509af13facb8856c7a8d3b13f060b3a7e589b8937722c0146f8c",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.keyAddress.services": {
+    "englishHash": "dd48737e10ff8cec55bf298af29eb95a189f588e04f476dad9d942728ece279c",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.keyAddress.allowedBySettings": {
+    "englishHash": "2968a6a2089aa1bc83a16d963e73f3cc1b125fe792d8cff634dc0c123c5b6e74",
+    "context": "Service key waiting for its address",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
   "settings.voice.description": {
     "englishHash": "9c6771f085ad1cdb91a1d3524a0b15db93db1ae6d864cbf35979cd2674dd9484",
     "context": "Voice input settings",
@@ -11300,7 +11360,7 @@
     ]
   },
   "settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee": {
-    "englishHash": "b17514d0a4769ae3cb4ef5d5a6d246c5cdf03c87ebe7ae4ff5455dfb04190c7f",
+    "englishHash": "ff1055fa5954f886accbb65e97147ec166fa138ae57a08fa3d00ceee3abe4719",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",

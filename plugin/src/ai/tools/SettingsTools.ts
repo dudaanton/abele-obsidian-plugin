@@ -1,4 +1,5 @@
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { editAsAgent, waitingServices, type WaitingService } from '@/secrets/destinations'
 import type { AgentTool } from '../client'
 import type { AgentDefinition } from '../agents/types'
 import { interceptorPatch, isInterceptorKey } from '../interceptor/entries'
@@ -285,12 +286,16 @@ async function write(
     const line = `${path}: ${before} → ${stored}`
     return failure === null ? line : `${line} — sync could not start: ${failure}`
   }
-  let result: ItemResult
-  if (op === 'set') result = setValue(path, found, parseValue(raw))
-  else if (op === 'update') result = updateItem(path, found, parseValue(raw))
-  else if (op === 'add') result = addItem(path, root, found, parseValue(raw), index)
-  else if (op === 'remove') result = removeItem(path, found)
-  else result = moveItem(path, found, index)
+  const config = AbeleConfig.getInstance()
+  const waitedBefore = new Set(waitingServices(config).map(waitKey))
+  // A service address put in here is not the person's choice: its key waits for them.
+  const result = editAsAgent(config, (): ItemResult => {
+    if (op === 'set') return setValue(path, found, parseValue(raw))
+    if (op === 'update') return updateItem(path, found, parseValue(raw))
+    if (op === 'add') return addItem(path, root, found, parseValue(raw), index)
+    if (op === 'remove') return removeItem(path, found)
+    return moveItem(path, found, index)
+  })
 
   if (!result.changed) return result.text
 
@@ -298,13 +303,23 @@ async function write(
   // is matched with — and an item changed in place never passes through that. Assigning the
   // setting to itself does.
   if (!root.startsWith('ai.')) {
-    const config = AbeleConfig.getInstance() as unknown as Record<string, unknown>
-    const value = config[root]
-    config[root] = Array.isArray(value) ? [...value] : value
+    const fields = config as unknown as Record<string, unknown>
+    const value = fields[root]
+    fields[root] = Array.isArray(value) ? [...value] : value
   }
-  await AbeleConfig.getInstance().saveSettings()
-  return result.text
+  await config.saveSettings()
+  const waiting = waitingServices(config).filter((one) => !waitedBefore.has(waitKey(one)))
+  return [
+    result.text,
+    ...waiting.map(
+      ({ destination }) =>
+        `The key of ${destination.name} is not sent to ${destination.origin} until the person allows that address. Tell them: the button is beside the service in the settings.`
+    ),
+  ].join('\n')
 }
+
+const waitKey = ({ destination }: WaitingService): string =>
+  JSON.stringify([destination.keyId, destination.origin])
 
 /**
  * An agent saved before lists has no `interceptors` yet, so the path finds nothing; writing one is

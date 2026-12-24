@@ -16,6 +16,7 @@
  * stream held open for every answer, which `requestUrl` cannot hold.
  */
 import { requestText } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 import { parseSseData } from './sse'
 import type { McpCallResult, McpToolSnapshot } from './types'
 
@@ -69,7 +70,7 @@ export class McpError extends Error {
 
 /** Obsidian's `requestUrl`: no CORS, on every platform. It throws only when nothing answered. */
 export const obsidianRequest: McpRequest = ({ url, method, headers, body, timeoutMs, signal }) =>
-  requestText({ url, method, headers, body, timeoutMs, signal }, true)
+  requestText({ url, method, headers, body, timeoutMs, signal, keyConsent: SERVICE_REQUEST }, true)
 
 export interface McpClientOptions {
   url: string

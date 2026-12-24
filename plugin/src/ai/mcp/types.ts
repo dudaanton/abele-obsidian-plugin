@@ -1,3 +1,5 @@
+import type { UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
+
 /**
  * An MCP server the person connected, as the settings keep it.
  *
@@ -14,6 +16,8 @@ export interface McpServer {
   enabled: boolean
   /** Keychain id of a token sent as `Authorization: Bearer`. Empty for none. */
   keyId: string
+  /** Keys not sent to this address until a person allows it: an agent or an import set it. */
+  unconfirmedAddresses?: UnconfirmedAddress[]
   /**
    * Further headers, sent as written. Literal credentials are kept in the keychain and
    * replaced by `${abele_mcp_key:id}`. A value may also name a key as `${abele_key:name}`.

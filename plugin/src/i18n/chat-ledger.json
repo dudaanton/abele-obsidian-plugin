@@ -1,4 +1,10 @@
 {
+  "streamBError.keyAddressWaits": {
+    "englishHash": "9b5266874197030770b4760c0106a5c03892708f19b6da13abd5387f5a3661ec"
+  },
+  "streamBError.keyAddressRefused": {
+    "englishHash": "a945f6225e0a8dc05b99997556776a8c9953297b0270eee282bfa911692b2f6b"
+  },
   "streamBError.speechAddress": {
     "englishHash": "7fc17c6e2bf135e440af72eadda6b33d359a557d86a132d88559a2d5d16bdde7"
   },

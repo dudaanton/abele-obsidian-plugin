@@ -131,6 +131,13 @@
       />
     </ProviderSettings>
 
+    <KeyAddressNotice
+      v-for="provider in providers"
+      :key="provider.id"
+      :key-ids="[provider.apiKeyId]"
+      :address="provider.baseUrl"
+    />
+
     <Setting
       :name="
         providers.length
@@ -167,6 +174,7 @@ import EmptyState from '../../obsidian/EmptyState.vue'
 import Icon from '../../obsidian/Icon.vue'
 import ModelEditModal from '../ModelEditModal.vue'
 import ProviderSettings from './ProviderSettings.vue'
+import KeyAddressNotice from '../KeyAddressNotice.vue'
 
 const props = defineProps<{
   providers: AiProvider[]

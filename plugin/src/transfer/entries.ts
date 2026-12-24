@@ -344,6 +344,7 @@ export const SECTIONS: Section[] = [
       'fetchExchangeRates',
       'displayCurrency',
       'fireflyBaseUrl',
+      'fireflyUnconfirmedAddresses', // Travels with the address it is about.
       'accountsList',
     ],
     // The Firefly token is in the keychain; it rides along only when keys are sent. A plain

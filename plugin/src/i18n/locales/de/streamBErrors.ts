@@ -1,4 +1,8 @@
 export const streamBErrors = {
+  'streamBError.keyAddressWaits':
+    'Der Schlüssel für {name} wurde nicht gesendet: Ein Agent oder eine importierte Datei hat die Adresse {origin} eingetragen. Der Schlüssel wartet, bis Sie diese Adresse erlauben.',
+  'streamBError.keyAddressRefused':
+    'Der Schlüssel für {name} wurde nicht gesendet: Sie haben auf diesem Gerät die Erlaubnis für {origin} entfernt.',
   'streamBError.speechAddress': 'Gib eine gültige URL für die Spracherkennung ein.',
   'streamBError.speechModel': 'Gib den Namen eines Spracherkennungsmodells ein.',
   'streamBError.speechTimeout': 'Der Server hat zu lange für die Antwort gebraucht.',

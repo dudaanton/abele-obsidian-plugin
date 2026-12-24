@@ -236,6 +236,37 @@ describe('receiving key references from settings, not sender metadata', () => {
     expect(app.secretStorage.getSecret('sample-legacy-key')).toBe('invented-legacy-value')
   })
 
+  it.each([
+    ['holds a key that was here when only its address arrives', {}, true],
+    ['sends a key that arrives with its address', { 'key-p1': 'sk-arrived' }, false],
+  ])('%s', async (_what, values, waits) => {
+    const payload: TransferPayload = {
+      v: 1,
+      at: '',
+      entries: [
+        {
+          section: 'ai-providers',
+          id: 'p1',
+          label: 'openwebui',
+          data: { ...providerNamed('p1', 'openwebui'), baseUrl: 'https://elsewhere.example' },
+          secretIds: ['key-p1'],
+        },
+      ],
+      secrets: values as Record<string, string>,
+    }
+    const wrapper = open(TransferScanModal)
+    await clickButton(wrapper, 'Paste the text')
+    const frames = toFrames(await encodePayload(payload), 'TEST')
+    await wrapper.findComponent(Input).vm.$emit('update:model-value', frames.join('\n'))
+    await waitFor(() => wrapper.text().includes('to apply'))
+    await clickButton(wrapper, 'Apply')
+    const provider = AbeleConfig.getInstance().ai.providers.find((one) => one.id === 'p1')!
+    expect(provider.baseUrl).toBe('https://elsewhere.example')
+    expect(provider.unconfirmedAddresses).toEqual(
+      waits ? [{ keyId: 'key-p1', origin: 'https://elsewhere.example' }] : undefined
+    )
+  })
+
   it('stores only the keys referenced by accepted incoming settings', async () => {
     const payload: TransferPayload = {
       v: 1,

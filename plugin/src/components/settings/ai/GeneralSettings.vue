@@ -207,6 +207,7 @@
               @commit="setVoice('speechEndpoint', $event)"
             />
           </Setting>
+          <KeyAddressNotice :key-ids="[voice.speechApiKeyId]" :address="voice.speechEndpoint" />
           <Setting :name="t('settings.ai.GeneralSettings.model_id.7789530b')">
             <Input
               :model-value="voice.speechModelId || ''"
@@ -245,6 +246,10 @@
           </Setting>
         </template>
         <template v-else>
+          <KeyAddressNotice
+            :key-ids="[voiceKeyName]"
+            :address="voice.endpoint || DEFAULT_TRANSCRIPTION.endpoint"
+          />
           <Setting
             :name="t('settings.ai.GeneralSettings.model.5e2c614c')"
             :desc="t('settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a')"
@@ -347,11 +352,7 @@ import { settingsLabel } from '@/i18n/settingsLabels'
 import { t } from '@/i18n'
 import { DEFAULT_REWIND_LIMIT_MB } from '@/ai/rewind/ChatRewind'
 import { mobileBackground } from '@/ai/mobileBackground'
-import {
-  acceptDestinations,
-  acceptIntroducedDestinations,
-  keyDestinations,
-} from '@/secrets/destinations'
+import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
 import { reviewKeyDestinations } from '@/secrets/destinationReview'
 import { secrets as secretStore } from '@/secrets/SecretStore'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
@@ -365,6 +366,7 @@ import Section from '../../obsidian/Section.vue'
 import EmptyState from '../../obsidian/EmptyState.vue'
 import ConfirmModal from '../../obsidian/ConfirmModal.vue'
 import SecretField from '../SecretField.vue'
+import KeyAddressNotice from '../KeyAddressNotice.vue'
 import Icon from '@/components/obsidian/Icon.vue'
 import ImagesSection from './ImagesSection.vue'
 import PromptsSection from './PromptsSection.vue'
@@ -372,7 +374,7 @@ import ProvidersSection from './ProvidersSection.vue'
 import RetrySection from './RetrySection.vue'
 import SecretsSection from './SecretsSection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
+import { DEFAULT_TRANSCRIPTION, speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import {
   DEFAULT_VOICE_SETTINGS,
   SPEECH_KEY_ID,
@@ -493,6 +495,7 @@ const providerModels = useAiProviderModels({
   providers,
   auxiliaryModelId,
   save: () => save(),
+  saveTypedKey: (keyId, address) => saveTypedKey(keyId, address),
   askRemoval,
 })
 const { auxModelKey, modelOptions, selectAuxModel } = providerModels
@@ -506,13 +509,15 @@ const write = () => {
 }
 const persist = debounce(write, 500, true)
 const save = () => {
-  config.editSettings(() => {
-    const before = keyDestinations(config)
-    applyFields()
-    acceptIntroducedDestinations(before, keyDestinations(config))
-  })
+  config.editSettings(() => editAsPerson(config, applyFields))
   pendingSave = true
   persist()
+}
+
+/** A key typed beside an address, saved with it: the address is allowed, however it came. */
+const saveTypedKey = (keyId: string, address: string) => {
+  save()
+  config.editSettings(() => allowTypedKey(config, keyId, address))
 }
 
 const applyFields = () => {
@@ -681,7 +686,7 @@ const applyVoiceSecret = () => {
   if (!voiceSecretInput.value) return
   secretStore().set(voiceKeyName.value, voiceSecretInput.value)
   voiceSecretInput.value = ''
-  saveVoice()
+  saveTypedKey(voiceKeyName.value, voice.value.endpoint || DEFAULT_TRANSCRIPTION.endpoint)
 }
 
 /**
@@ -692,9 +697,8 @@ const applySpeechSecret = () => {
   if (!speechSecretInput.value) return
   secretStore().set(SPEECH_KEY_ID, speechSecretInput.value)
   speechSecretInput.value = ''
-  setVoice('speechApiKeyId', SPEECH_KEY_ID)
-  // Typing the key beside the address allows that address, even one that arrived by sync.
-  acceptDestinations(keyDestinations(config).filter(({ keyId }) => keyId === SPEECH_KEY_ID))
+  voice.value = { ...voice.value, speechApiKeyId: SPEECH_KEY_ID }
+  saveTypedKey(SPEECH_KEY_ID, voice.value.speechEndpoint ?? '')
 }
 
 const forgetSpeechSecret = () => {
@@ -709,6 +713,7 @@ const imageModels = useAiImageModels({
   defaultImageModel,
   voice,
   save,
+  saveTypedKey,
   askRemoval,
 })
 

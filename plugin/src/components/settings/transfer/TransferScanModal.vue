@@ -184,6 +184,7 @@ import Icon from '../../obsidian/Icon.vue'
 import Setting from '../../obsidian/Setting.vue'
 import Dropdown from '../../obsidian/Dropdown.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { beginImport } from '@/secrets/destinations'
 import { ScriptService } from '@/scripting/ScriptService'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { createReceiver, parseFrame } from '@/transfer/frames'
@@ -511,6 +512,7 @@ const finish = async () => {
   const chosen = acceptedEntries.value.filter((entry) => entry.section !== 'sync-connection')
   const config = AbeleConfig.getInstance()
   let incomingKeyIds: string[]
+  const imported = beginImport(config)
   try {
     const next = applyEntries(chosen, config.exportSettings(), mode.value)
     // Resolve once from the same normalized settings that will actually be committed.
@@ -533,6 +535,8 @@ const finish = async () => {
   }
 
   const keysRefused = storeReceivedKeys(chosen, payload.value.secrets, incomingKeyIds)
+  // A key that was here already does not follow an address the file brought until it is allowed.
+  imported.finish(incomingKeyIds, payload.value.secrets)
 
   await config.saveSettings()
 

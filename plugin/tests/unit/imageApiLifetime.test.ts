@@ -18,7 +18,10 @@ const state = vi.hoisted(() => ({
   request: vi.fn(),
 }))
 vi.mock('@/services/AbeleConfig', () => ({ AbeleConfig: { getInstance: () => state } }))
-vi.mock('@/secrets/destinations', () => ({ keyFor: () => 'fake-key' }))
+vi.mock('@/secrets/destinations', () => ({
+  keyFor: () => 'fake-key',
+  SERVICE_REQUEST: { origin: '', keyIds: [] },
+}))
 vi.mock('@/helpers/http', () => ({ request: state.request }))
 
 beforeEach(() => {

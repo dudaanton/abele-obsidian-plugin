@@ -64,6 +64,14 @@
         />
         <Checkbox :is-enabled="feed.enabled" @toggle="update(feed, { enabled: !feed.enabled })" />
       </Setting>
+      <template v-for="feed in settings.feeds" :key="feed.id">
+        <KeyAddressNotice
+          v-if="feed.source === 'caldav'"
+          :key-ids="[feed.keyId]"
+          :address="feed.server"
+          @allowed="calendars().refresh([feed.id])"
+        />
+      </template>
       <Setting
         :name="
           settings.feeds.length
@@ -277,9 +285,10 @@ import Checkbox from '../obsidian/Checkbox.vue'
 import Dropdown from '../obsidian/Dropdown.vue'
 import ConfirmModal from '../obsidian/ConfirmModal.vue'
 import SecretField from './SecretField.vue'
+import KeyAddressNotice from './KeyAddressNotice.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { secrets } from '@/secrets/SecretStore'
-import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destinations'
+import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
 import { KIT_COLORS, KIT_COLOR_NAMES, type KitColor } from '@/constants/colors'
 import {
   DEFAULT_REFRESH_MINUTES,
@@ -341,12 +350,13 @@ const sourceOptions = [
   { value: 'caldav', display: t('settings.CalendarsSettings.caldav_account.bb860701') },
 ]
 
-const save = async () => {
+const save = async (typed?: CalendarFeed) => {
   waiting.clear()
   waitingMinutes = null
-  const before = keyDestinations(config)
-  config.calendars = calendarSettingsFrom(JSON.parse(JSON.stringify(settings)))
-  acceptIntroducedDestinations(before, keyDestinations(config))
+  editAsPerson(config, () => {
+    config.calendars = calendarSettingsFrom(JSON.parse(JSON.stringify(settings)))
+  })
+  if (typed?.source === 'caldav') allowTypedKey(config, typed.keyId, typed.server)
   await config.saveSettings()
 }
 const saveLater = debounce((): void => void save(), 600, true)
@@ -418,7 +428,7 @@ const saveSecret = (feed: CalendarFeed) => {
   }
   typed[feed.id] = ''
   problem[feed.id] = ''
-  void save()
+  void save(feed)
 }
 
 const forgetSecret = (feed: CalendarFeed) => {

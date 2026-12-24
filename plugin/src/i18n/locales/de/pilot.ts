@@ -1,5 +1,11 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const de = {
+  'settings.keyAddress.waitTitle': 'Ein Schlüssel wartet',
+  'settings.keyAddress.allow': 'Diese Adresse erlauben',
+  'settings.keyAddress.allowAndContinue': 'Erlauben und fortfahren',
+  'settings.keyAddress.allowTooltip': '{name} darf den Schlüssel an {origin} senden',
+  'settings.keyAddress.services': 'Dienstadressen',
+  'settings.keyAddress.allowedBySettings': '{origin} – durch die Einstellungen erlaubt',
   'settings.voice.connection': 'Verbindungsart',
   'settings.voice.chat': 'Chatmodell',
   'settings.voice.speech': 'Sprachserver',
@@ -1846,7 +1852,7 @@ export const de = {
     'Spielen Sie stummen Ton ab, auch wenn Agenten inaktiv sind. Standardmäßig deaktiviert; verbraucht möglicherweise mehr Batterie.',
   'settings.ai.GeneralSettings.key_destinations.fe672569': 'Erlaubte Empfänger für Schlüssel',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Überprüfen Sie Adressen, die außerhalb dieses Geräts geändert wurden, bevor Sie Schlüssel dorthin senden.',
+    'Sehen Sie, wohin Schlüssel gesendet werden, und erlauben Sie gespeicherten Schlüsseln weitere Adressen.',
   'settings.ai.GeneralSettings.review.aff0766a': 'Prüfen',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Überprüfen und bestätigen Sie, wohin dieses Gerät Schlüssel sendet',

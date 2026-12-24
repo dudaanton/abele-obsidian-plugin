@@ -25,6 +25,13 @@
       </Card>
     </CardGrid>
 
+    <KeyAddressNotice
+      v-for="server in servers"
+      :key="server.id"
+      :key-ids="mcpSecretIds(server)"
+      :address="server.url"
+    />
+
     <EmptyState
       v-if="!servers.length"
       :text="t('settings.ai.McpSettings.no_mcp_servers_yet.cf5e91ef')"
@@ -83,6 +90,7 @@ import Icon from '../../obsidian/Icon.vue'
 import EmptyState from '../../obsidian/EmptyState.vue'
 import ConfirmModal from '../../obsidian/ConfirmModal.vue'
 import McpServerModal from './McpServerModal.vue'
+import KeyAddressNotice from '../KeyAddressNotice.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { McpService } from '@/ai/mcp/McpService'
@@ -91,7 +99,7 @@ import { migrateMcpPermissions } from '@/ai/mcp/permissions'
 import { createMcpServer, type McpServer } from '@/ai/mcp/types'
 import { secrets } from '@/secrets/SecretStore'
 import { mcpSecretIds, protectMcpHeaders } from '@/ai/mcp/headerSecrets'
-import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destinations'
+import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
 
 const config = AbeleConfig.getInstance()
 
@@ -113,10 +121,11 @@ function addServer(): void {
 }
 
 /** Written into the settings whole: this tab is the only one that owns the list. */
-function persist(): void {
-  const before = keyDestinations(config)
-  config.ai = { ...config.ai, mcpServers: JSON.parse(JSON.stringify(servers.value)) }
-  acceptIntroducedDestinations(before, keyDestinations(config))
+function persist(typed?: McpServer): void {
+  editAsPerson(config, () => {
+    config.ai = { ...config.ai, mcpServers: JSON.parse(JSON.stringify(servers.value)) }
+  })
+  if (typed) allowTypedKey(config, typed.keyId, typed.url)
   // A changed address or token must not be answered by a connection made with the old one.
   McpService.getInstance().reset()
   void config.saveSettings()
@@ -138,7 +147,7 @@ function save(server: McpServer, token?: string | null): void {
 
   if (at === -1) servers.value = [...servers.value, next]
   else servers.value = servers.value.map((s, i) => (i === at ? next : s))
-  persist()
+  persist(token ? next : undefined)
 }
 
 /** Resolve legacy aliases before a label changes; identity permissions stay untouched. */

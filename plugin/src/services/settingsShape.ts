@@ -1,3 +1,4 @@
+import type { UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
 import type { SelectProperty } from '@/properties/select'
 import type { Background } from '@/maps/core/model'
 import type { MapStyleChoice } from '@/helpers/mapStyles'
@@ -55,6 +56,8 @@ export interface AbeleSettings {
   /** The currency a sum of several currencies is shown in. */
   displayCurrency?: string
   fireflyBaseUrl?: string // Firefly III instance base URL for migration
+  /** The Firefly address an agent or an import set, which the token waits for a person to allow. */
+  fireflyUnconfirmedAddresses?: UnconfirmedAddress[]
   /**
    * Legacy: the Firefly III token as it was once saved, in the clear. Moved into the keychain
    * at the next save and dropped from the file (`src/secrets/legacy.ts`); read the token with

@@ -127,7 +127,7 @@
 </template>
 
 <script setup lang="ts">
-import { fireflyToken, setFireflyToken } from '@/secrets/legacy'
+import { FIREFLY_TOKEN_KEY_ID, fireflyToken, setFireflyToken } from '@/secrets/legacy'
 import ObsidianModal from './obsidian/Modal.vue'
 import ObsidianButton from './obsidian/Button.vue'
 import Setting from './obsidian/Setting.vue'
@@ -140,7 +140,7 @@ import RunReport from './obsidian/RunReport.vue'
 import ShortList from './obsidian/ShortList.vue'
 import { computed, ref } from 'vue'
 import { request as requestUrl } from '@/helpers/http'
-import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destinations'
+import { allowTypedKey, editAsPerson } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import {
   migrateFromFirefly,
@@ -206,10 +206,12 @@ const startMigration = async () => {
   verificationResults.value = []
 
   // Save settings for future use
-  const before = keyDestinations(config)
-  config.fireflyBaseUrl = baseUrl.value.trim().replace(/\/$/, '')
-  setFireflyToken(token.value)
-  acceptIntroducedDestinations(before, keyDestinations(config))
+  editAsPerson(config, () => {
+    config.fireflyBaseUrl = baseUrl.value.trim().replace(/\/$/, '')
+    setFireflyToken(token.value)
+  })
+  // Both are in this dialog and the person started the run with them.
+  allowTypedKey(config, FIREFLY_TOKEN_KEY_ID, config.fireflyBaseUrl)
   await config.saveSettings()
 
   const migrationConfig: MigrationConfig = {

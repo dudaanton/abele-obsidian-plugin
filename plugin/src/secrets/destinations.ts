@@ -1,55 +1,53 @@
 import type { AbeleSettings } from '@/services/AbeleConfig'
 import type { RequestUrlParam } from 'obsidian'
+import { UiError, uiMessage, type UiMessage } from '@/i18n/streamBErrors'
 import { basicCredentials } from './basicAuth'
 import { canAllowHttp, checkKeyTransport } from './keyTransport'
-import { IMAGE_API_DEFAULTS } from '@/ai/types'
-import { DEFAULT_TRANSCRIPTION } from '@/ai/transcription'
 import { secrets } from './SecretStore'
-import { FIREFLY_TOKEN_KEY_ID } from './legacy'
 import { httpOrigin, type Destination } from './DestinationPolicy'
-import { destinationPolicy as policy } from './destinationStorage'
-import { mcpSecretIds } from '@/ai/mcp/headerSecrets'
+import { destinationPolicy as policy, refusedDestinations } from './destinationStorage'
+import {
+  clearUnconfirmed,
+  noteEditByAgent,
+  noteEditByPerson,
+  noteImport,
+  serviceDestinations,
+  snapshotServiceAddresses,
+  unconfirmedDestinations,
+} from './serviceAddresses'
 export type { Destination } from './DestinationPolicy'
 export interface RequestKeyConsent {
   origin: string
   keyIds: readonly string[]
 }
 
+/**
+ * Says that a request is the plugin's own service sending its own key. Compared by identity, so
+ * nothing an agent or a script puts into a request can pass for it.
+ */
+export const SERVICE_REQUEST: RequestKeyConsent = Object.freeze({ origin: '', keyIds: [] })
+
+export const samePair = (a: Destination, b: { keyId: string; origin: string }): boolean =>
+  a.keyId === b.keyId && a.origin === b.origin
+
 /** The configured recipient of every service key, excluding GitHub's separate transport. */
 export function keyDestinations(settings: AbeleSettings): Destination[] {
-  const result: Destination[] = []
-  const add = (keyId: string | undefined, name: string, address: string | undefined) => {
-    const origin = address ? httpOrigin(address) : null
-    if (keyId && origin) result.push({ keyId, name, origin })
-  }
-  const ai = settings.ai
-  for (const p of ai?.providers ?? []) add(p.apiKeyId, p.name || 'AI provider', p.baseUrl)
-  for (const p of ai?.imageProviders ?? [])
-    add(p.apiKeyId, p.name || 'Image provider', p.endpoint || IMAGE_API_DEFAULTS[p.apiType])
-  add(
-    ai?.voice?.apiKeyId || DEFAULT_TRANSCRIPTION.apiKeyId,
-    'Voice input',
-    ai?.voice?.endpoint || DEFAULT_TRANSCRIPTION.endpoint
+  const named = (settings.ai?.secrets ?? []).flatMap((secret) =>
+    (secret.allowedOrigins ?? []).flatMap((address) => {
+      const origin = httpOrigin(address)
+      return secret.keyId && origin
+        ? [{ keyId: secret.keyId, name: secret.name || 'Saved key', origin }]
+        : []
+    })
   )
-  add(ai?.voice?.speechApiKeyId, 'Speech-to-text server', ai?.voice?.speechEndpoint)
-  add(ai?.braveSearchApiKey, 'Brave Search', 'https://api.search.brave.com')
-  add(FIREFLY_TOKEN_KEY_ID, 'Firefly III', settings.fireflyBaseUrl)
-  for (const secret of ai?.secrets ?? []) {
-    for (const origin of secret.allowedOrigins ?? [])
-      add(secret.keyId, secret.name || 'Saved key', origin)
-  }
-  for (const server of ai?.mcpServers ?? [])
-    for (const id of mcpSecretIds(server)) add(id, server.name || 'MCP server', server.url)
-  for (const feed of settings.calendars?.feeds ?? []) {
-    if (feed.source === 'caldav') add(feed.keyId, feed.name || 'Calendar', feed.server)
-  }
-  return result
+  return [...serviceDestinations(settings), ...named]
 }
 export function initializeDestinations(settings: AbeleSettings): void {
   policy().initialize(keyDestinations(settings))
 }
 export function acceptDestinations(destinations: Destination[]): void {
   policy().accept(destinations)
+  refusedDestinations().remove(destinations)
 }
 export function destinationAccepted(destination: Destination): boolean {
   return policy().pending([destination]).length === 0
@@ -57,11 +55,108 @@ export function destinationAccepted(destination: Destination): boolean {
 export function forgetDestination(destination: Destination): void {
   policy().forget(destination)
 }
+/** A person took this permission away: unlike an address never asked about, it stays closed. */
+export function refuseDestination(destination: Destination): void {
+  policy().forget(destination)
+  refusedDestinations().add(destination)
+}
+
+/** Why a service key does not go to its address; null when the settings are enough. */
+function serviceWait(
+  destination: Destination,
+  settings: AbeleSettings
+): 'unconfirmed' | 'refused' | null {
+  if (unconfirmedDestinations(settings).some((one) => samePair(one, destination)))
+    return 'unconfirmed'
+  return refusedDestinations().has(destination) ? 'refused' : null
+}
+
+const waitMessage = ({ name, origin }: Destination, wait: 'unconfirmed' | 'refused'): UiMessage =>
+  wait === 'refused'
+    ? uiMessage('streamBError.keyAddressRefused', { name, origin })
+    : uiMessage('streamBError.keyAddressWaits', { name, origin })
+
+/** A service's key was not sent, and one button allows exactly this address. */
+export class KeyAddressWaits extends UiError {
+  constructor(
+    readonly destination: Destination,
+    wait: 'unconfirmed' | 'refused'
+  ) {
+    super(waitMessage(destination, wait))
+  }
+}
+
+export interface WaitingService {
+  destination: Destination
+  message: UiMessage
+}
+
+/** Every service whose key waits for a person on this device. */
+export function waitingServices(settings: AbeleSettings): WaitingService[] {
+  const seen = new Set<string>()
+  return serviceDestinations(settings).flatMap((destination) => {
+    const wait = serviceWait(destination, settings)
+    const pair = JSON.stringify([destination.keyId, destination.origin])
+    if (!wait || seen.has(pair)) return []
+    seen.add(pair)
+    return [{ destination, message: waitMessage(destination, wait) }]
+  })
+}
+
+/** The wait an error text is about: a model error reaches the chat as its English text only. */
+export function waitingServiceFor(
+  error: string,
+  settings: AbeleSettings
+): WaitingService | undefined {
+  return waitingServices(settings).find(({ message }) => new UiError(message).message === error)
+}
+
+/** Services whose key goes to the address in the settings, for the review to show. */
+export function allowedServices(settings: AbeleSettings): Destination[] {
+  return serviceDestinations(settings).filter((destination) => {
+    if (serviceWait(destination, settings)) return false
+    try {
+      checkKeyTransport(destination.origin)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
+/** A person allows this one key at this one address. The caller saves the settings. */
+export function allowServiceAddress(settings: AbeleSettings, destination: Destination): void {
+  clearUnconfirmed(settings, destination)
+  acceptDestinations([destination])
+}
+
+/** A key typed beside an address allows that address, however it came. True when it had waited. */
+export function allowTypedKey(
+  settings: AbeleSettings,
+  keyId: string | undefined,
+  address: string | undefined
+): boolean {
+  const origin = address ? httpOrigin(address) : null
+  const destination =
+    origin && serviceDestinations(settings).find((one) => samePair(one, { keyId, origin }))
+  if (!destination) return false
+  const waited = !!serviceWait(destination, settings)
+  allowServiceAddress(settings, destination)
+  return waited
+}
+
 export function pendingDestinations(settings: AbeleSettings): Destination[] {
+  const services = serviceDestinations(settings)
   const destinations = keyDestinations(settings)
-  const pending = policy().pending(destinations)
+  const named = destinations.slice(services.length)
+  const waiting = [
+    ...services.filter((one) => serviceWait(one, settings)),
+    ...policy()
+      .pending(named)
+      .filter((one) => !services.some((service) => samePair(service, one))),
+  ]
   return destinations.filter((d) => {
-    if (pending.includes(d)) return true
+    if (waiting.some((one) => samePair(one, d))) return true
     try {
       checkKeyTransport(d.origin)
       return false
@@ -70,10 +165,38 @@ export function pendingDestinations(settings: AbeleSettings): Destination[] {
     }
   })
 }
-export function acceptIntroducedDestinations(before: Destination[], after: Destination[]): void {
+function acceptIntroduced(before: Destination[], after: Destination[]): void {
   const previous = new Set(before.map((d) => JSON.stringify([d.keyId, d.origin])))
   acceptDestinations(after.filter((d) => !previous.has(JSON.stringify([d.keyId, d.origin]))))
 }
+
+/**
+ * An edit made on a settings screen. An address it introduces is the person's own choice; one
+ * that already waits and is still there keeps waiting. The device's list is told too, for
+ * requests an agent or a script makes with the same key.
+ */
+export function editAsPerson(
+  settings: AbeleSettings,
+  apply: () => void,
+  options: { accept?: boolean } = {}
+): void {
+  const before = keyDestinations(settings)
+  const snapshot = snapshotServiceAddresses(settings)
+  apply()
+  noteEditByPerson(settings, snapshot)
+  if (options.accept !== false) acceptIntroduced(before, keyDestinations(settings))
+}
+
+/** An edit made by an agent's tool: a service address it introduces waits for the person. */
+export function editAsAgent<T>(settings: AbeleSettings, apply: () => T): T {
+  const snapshot = snapshotServiceAddresses(settings)
+  try {
+    return apply()
+  } finally {
+    noteEditByAgent(settings, snapshot)
+  }
+}
+
 export function checkKeyDestination(
   keyId: string,
   url: string,
@@ -83,6 +206,39 @@ export function checkKeyDestination(
   checkKeyTransport(url)
   const approvedOnce = consent?.origin === httpOrigin(url) && consent.keyIds.includes(keyId)
   policy().check(keyId, url, keyDestinations(settings), approvedOnce)
+}
+/**
+ * Taking in a settings file. Begun before anything of it is written, finished once its settings
+ * and keys are in and before they are saved.
+ */
+export function beginImport(settings: AbeleSettings) {
+  const snapshot = snapshotServiceAddresses(settings)
+  const store = secrets()
+  return {
+    /** Called with the file's settings applied and its keys stored. */
+    finish(broughtIds: string[], brought: Record<string, string>): void {
+      noteImport(settings, snapshot, (keyId) => {
+        const arrived =
+          broughtIds.includes(keyId) && !!brought[keyId] && store.get(keyId) === brought[keyId]
+        // A key with no value here may have one on a device these settings travel to.
+        return !arrived && (!!store.get(keyId) || snapshot.keyIds.has(keyId))
+      })
+    },
+  }
+}
+
+/** The plugin's own service sending its own key: the settings say where, and that is enough. */
+function checkServiceKey(keyId: string, url: string, settings: AbeleSettings): void {
+  const origin = httpOrigin(url)
+  const destination = serviceDestinations(settings).find((one) => samePair(one, { keyId, origin }))
+  if (!destination) {
+    checkKeyDestination(keyId, url, settings)
+    return
+  }
+  checkKeyTransport(url)
+  if (keyId.startsWith('abele-store-key')) throw new Error('The secret store key cannot be sent')
+  const wait = serviceWait(destination, settings)
+  if (wait) throw new KeyAddressWaits(destination, wait)
 }
 /** Also protects service clients passed a cached or manually assembled credential header. */
 function requestKeyIds(settings: AbeleSettings): Set<string> {
@@ -136,6 +292,9 @@ export function checkRequestDestinations(
     .map(([, value]) => value)
   if (credentialHeaders.length) checkKeyTransport(request.url)
   const recognised = new Set<string>()
+  const service = consent === SERVICE_REQUEST
+  /** One value kept under two names: a service may send it when either name allows the address. */
+  const checked = new Map<string, unknown>()
   for (const keyId of requestKeyIds(settings)) {
     const value = secrets().get(keyId)
     if (!value) continue
@@ -145,7 +304,16 @@ export function checkRequestDestinations(
       basics.some(({ header }) => header === value) ||
       matchedBasic.length
     ) {
-      checkKeyDestination(keyId, request.url, settings, consent)
+      if (service) {
+        if (checked.get(value) !== null) {
+          try {
+            checkServiceKey(keyId, request.url, settings)
+            checked.set(value, null)
+          } catch (error) {
+            if (!(checked.get(value) instanceof KeyAddressWaits)) checked.set(value, error)
+          }
+        }
+      } else checkKeyDestination(keyId, request.url, settings, consent)
       carried.push(value)
       for (const { header, credentials } of matchedBasic) {
         recognised.add(header)
@@ -161,6 +329,7 @@ export function checkRequestDestinations(
       }
     }
   }
+  for (const error of checked.values()) if (error) throw error
   if (canAllowHttp(request.url) && credentialHeaders.some((header) => !recognised.has(header)))
     throw new Error(
       'Choose or explicitly save this key and address in Review key destinations, then retry'
@@ -182,8 +351,6 @@ export function providerKey(
 export function keyFor(keyId: string, url: string, settings: AbeleSettings): string {
   const value = keyId ? secrets().get(keyId) : ''
   if (!value) return ''
-  // Also serves callers initialized before the plugin's startup adapter in embedded clients.
-  initializeDestinations(settings)
-  checkKeyDestination(keyId, url, settings)
+  checkServiceKey(keyId, url, settings)
   return value
 }

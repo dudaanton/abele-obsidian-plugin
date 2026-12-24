@@ -1,5 +1,5 @@
 import { t } from '@/i18n'
-import { keyFor } from '@/secrets/destinations'
+import { keyFor, SERVICE_REQUEST } from '@/secrets/destinations'
 import { clientHeaders } from '../client/clientName'
 import { request as requestUrl } from '@/helpers/http'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -136,6 +136,7 @@ async function callOpenAi(
     const { body, contentType } = buildMultipart(fields, images)
 
     response = await requestUrl({
+      keyConsent: SERVICE_REQUEST,
       url: endpoint,
       maxBytes: IMAGE_RESPONSE_BYTES,
       timeoutMs: imageTimeoutMs(),
@@ -160,6 +161,7 @@ async function callOpenAi(
     }
 
     response = await requestUrl({
+      keyConsent: SERVICE_REQUEST,
       url: endpoint,
       maxBytes: IMAGE_RESPONSE_BYTES,
       timeoutMs: imageTimeoutMs(),
@@ -212,6 +214,7 @@ async function callOpenRouter(
   content.push({ type: 'text', text: req.prompt })
 
   const response = await requestUrl({
+    keyConsent: SERVICE_REQUEST,
     url: endpoint,
     maxBytes: IMAGE_RESPONSE_BYTES,
     timeoutMs: imageTimeoutMs(),

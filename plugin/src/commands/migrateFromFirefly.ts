@@ -6,6 +6,7 @@ import { cleanFileName } from '@/helpers/pathsHelpers'
 import { renderTemplate } from '@/helpers/notesUtils'
 import { Notice, TFile } from 'obsidian'
 import { request as requestUrl } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 import { dump } from 'js-yaml'
 import dayjs from 'dayjs'
 
@@ -123,6 +124,7 @@ async function fetchAllPages<T>(
 
     const response = await requestUrl({
       url,
+      keyConsent: SERVICE_REQUEST,
       throw: false,
       headers: {
         Authorization: `Bearer ${token}`,

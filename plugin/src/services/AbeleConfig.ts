@@ -15,6 +15,7 @@ import type AbelePlugin from '@/main'
 import type { QuickButtonSettings } from '@/quickButton/settings'
 import type { ReaderSettings } from '@/reader/settings'
 import { moveLegacySecrets } from '@/secrets/legacy'
+import type { UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { SyncSettings } from '@/sync/settings'
 import { ref } from 'vue'
@@ -70,6 +71,7 @@ export class AbeleConfig {
   public fetchExchangeRates: boolean
   public displayCurrency: string
   public fireflyBaseUrl: string
+  public fireflyUnconfirmedAddresses?: UnconfirmedAddress[]
   public fireflyToken: string
   public accountsList: AccountsListSettings
   public timeEntryPathTemplate: string

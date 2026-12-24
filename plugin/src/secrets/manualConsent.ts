@@ -3,12 +3,16 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import type { AiSecret } from '@/ai/types'
 import { secrets } from './SecretStore'
 import { secretCatalog } from './catalog'
-import { httpOrigin } from './DestinationPolicy'
+import { httpOrigin, type Destination } from './DestinationPolicy'
 import {
   acceptDestinations,
+  allowServiceAddress,
   destinationAccepted,
   forgetDestination,
   initializeDestinations,
+  refuseDestination,
+  samePair,
+  waitingServices,
 } from './destinations'
 import {
   allowedHttpOrigins,
@@ -45,6 +49,17 @@ export interface KeyRecipientConsent {
   address: string
   keyId?: string
   newKey?: { name: string; value: string }
+}
+
+/**
+ * The button beside a service whose key waits: allows exactly this key at exactly this address.
+ * The settings are saved, so the other devices stop waiting as well.
+ */
+export async function allowWaitingService(destination: Destination): Promise<void> {
+  const config = AbeleConfig.getInstance()
+  requireReadableSettings(config)
+  config.editSettings(() => allowServiceAddress(config, destination))
+  await config.saveSettings()
 }
 
 /** Metadata only: values never leave the protected store to populate the picker. */
@@ -226,7 +241,7 @@ export function removeKeyRecipient(
       await config.saveSettings()
       signal?.throwIfAborted()
       requireReadableSettings(config)
-      forgetDestination(destination)
+      refuseDestination(destination)
     } catch {
       config.ai = {
         ...config.ai,
@@ -321,6 +336,9 @@ async function persistConsent(request: KeyRecipientConsent, signal?: AbortSignal
       allowingHttp = true
       allowHttpOrigin(origin)
     }
+    // The same key may also wait at this address as a service's own: this is the same decision.
+    if (waitingServices(config).some((one) => samePair(one.destination, destination)))
+      await allowWaitingService(destination)
   } catch (error) {
     // Revoke only grants this transaction introduced. No await separates the two local writes.
     // One failing storage rollback must not prevent the other revocation or catalog cleanup.

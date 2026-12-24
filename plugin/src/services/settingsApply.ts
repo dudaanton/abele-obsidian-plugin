@@ -32,6 +32,7 @@ import { quickButtonSettingsFrom } from '@/quickButton/settings'
 import { readerSettingsFrom } from '@/reader/settings'
 import { selectionMenuScriptsFrom } from '@/scripting/selectionMenuScripts'
 import { notePlainSecrets } from '@/secrets/legacy'
+import { unconfirmedAddressesFrom } from '@/secrets/unconfirmedAddress'
 import { migrateSyncSettings } from '@/sync/settings'
 import { settingsSnapshot } from './settingsEdits'
 
@@ -205,6 +206,9 @@ export function applySettingsTo(
       ? settings.displayCurrency.trim().toUpperCase()
       : '') || DEFAULT_SETTINGS.displayCurrency
   config.fireflyBaseUrl = settings?.fireflyBaseUrl ?? DEFAULT_SETTINGS.fireflyBaseUrl
+  config.fireflyUnconfirmedAddresses = unconfirmedAddressesFrom(
+    settings?.fireflyUnconfirmedAddresses
+  )
   config.fireflyToken = settings?.fireflyToken ?? DEFAULT_SETTINGS.fireflyToken ?? ''
   notePlainSecrets(config)
   config.accountsList = normalizeAccountsList(settings?.accountsList)
@@ -311,6 +315,9 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
     fetchExchangeRates: config.fetchExchangeRates,
     displayCurrency: config.displayCurrency,
     fireflyBaseUrl: config.fireflyBaseUrl,
+    ...(config.fireflyUnconfirmedAddresses?.length
+      ? { fireflyUnconfirmedAddresses: config.fireflyUnconfirmedAddresses }
+      : {}),
     ...(config.fireflyToken ? { fireflyToken: config.fireflyToken } : {}),
     accountsList: { ...config.accountsList, types: [...config.accountsList.types] },
     timeEntryPathTemplate: config.timeEntryPathTemplate,

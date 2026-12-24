@@ -15,12 +15,14 @@ interface ProviderModelsOptions {
   providers: Ref<AiProvider[]>
   auxiliaryModelId: Ref<string>
   save: () => void
+  /** Saves, and allows the address the key was typed beside. */
+  saveTypedKey: (keyId: string, address: string) => void
   askRemoval: AskSettingsRemoval
 }
 
 /** Provider/model edits keep the general tab's existing save and confirmation boundary. */
 export function useAiProviderModels(options: ProviderModelsOptions) {
-  const { config, providers, auxiliaryModelId, save, askRemoval } = options
+  const { config, providers, auxiliaryModelId, save, saveTypedKey, askRemoval } = options
   const DEFAULT_CONTEXT_WINDOW = 128000
   const DEFAULT_MAX_TOKENS = 4096
   const client = new OpenAIClient()
@@ -116,7 +118,7 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
     }
     secretStore().set(provider.apiKeyId, value)
     secretInputs[provider.id] = ''
-    save()
+    saveTypedKey(provider.apiKeyId, provider.baseUrl)
   }
 
   const fetchModels = async (pIdx: number) => {

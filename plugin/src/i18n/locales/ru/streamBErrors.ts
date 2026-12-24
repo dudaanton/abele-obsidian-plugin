@@ -1,4 +1,8 @@
 export const streamBErrors = {
+  'streamBError.keyAddressWaits':
+    'Ключ для «{name}» не отправлен: адрес {origin} указал агент или импортированный файл. Ключ ждёт, пока вы не разрешите этот адрес.',
+  'streamBError.keyAddressRefused':
+    'Ключ для «{name}» не отправлен: на этом устройстве вы отозвали для него разрешение на {origin}.',
   'streamBError.speechAddress': 'Укажите корректный адрес сервера распознавания речи.',
   'streamBError.speechModel': 'Укажите название модели распознавания речи.',
   'streamBError.speechTimeout': 'Сервер распознавания речи слишком долго не отвечал.',

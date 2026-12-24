@@ -1,4 +1,10 @@
 export const en = {
+  'settings.keyAddress.waitTitle': 'A key is waiting',
+  'settings.keyAddress.allow': 'Allow this address',
+  'settings.keyAddress.allowAndContinue': 'Allow and continue',
+  'settings.keyAddress.allowTooltip': 'Let {name} send its key to {origin}',
+  'settings.keyAddress.services': 'Service addresses',
+  'settings.keyAddress.allowedBySettings': '{origin} — allowed by the settings',
   'settings.voice.connection': 'Connection kind',
   'settings.voice.chat': 'Chat model',
   'settings.voice.speech': 'Speech-to-text server',
@@ -1777,7 +1783,7 @@ export const en = {
     'Play silent audio even when agents are idle. Off by default; may use more battery.',
   'settings.ai.GeneralSettings.key_destinations.fe672569': 'Key destinations',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Review addresses changed outside this device before sending keys there.',
+    'See where keys are sent, and allow saved keys to go to more addresses.',
   'settings.ai.GeneralSettings.review.aff0766a': 'Review',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Review and confirm where this device sends keys',

@@ -7,6 +7,7 @@ import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
 import { allowedHttpOrigins } from '@/secrets/keyTransport'
 import { initializeDestinations } from '@/secrets/destinations'
+import { allowKeyRecipient } from '@/secrets/manualConsent'
 import { secrets, setSecrets } from '@/secrets/SecretStore'
 
 vi.mock('obsidian', async (original) => {
@@ -167,5 +168,67 @@ describe('manual recipient form in an empty review', () => {
     } finally {
       modal.close()
     }
+  })
+})
+
+describe('services in the review', () => {
+  const provider = (waits: boolean) => {
+    config().ai = {
+      ...DEFAULT_AI_SETTINGS,
+      secrets: [],
+      providers: [
+        {
+          id: 'p1',
+          name: 'Sample provider',
+          baseUrl: 'https://model.example/v1',
+          apiKeyId: 'sample-provider-key',
+          models: [],
+          ...(waits && {
+            unconfirmedAddresses: [
+              { keyId: 'sample-provider-key', origin: 'https://model.example' },
+            ],
+          }),
+        },
+      ],
+    }
+    secrets().set('sample-provider-key', 'sample-value')
+  }
+  const row = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('.setting-item')].find(
+      (one) => one.querySelector('.setting-item-name')?.textContent === 'Sample provider'
+    )!
+
+  it('shows an address from the settings as allowed, with nothing to press', () => {
+    provider(false)
+    const modal = reviewKeyDestinations()
+    try {
+      expect(row(modal.bodyEl).textContent).toContain(
+        'https://model.example — allowed by the settings'
+      )
+      expect(row(modal.bodyEl).querySelector('button')).toBeNull()
+    } finally {
+      modal.close()
+    }
+  })
+
+  it('allows one that waits, in the settings themselves', async () => {
+    provider(true)
+    const modal = reviewKeyDestinations()
+    try {
+      row(modal.bodyEl).querySelector('button')!.click()
+      await vi.waitFor(() =>
+        expect(row(modal.bodyEl).textContent).toContain('allowed by the settings')
+      )
+      expect(config().ai.providers[0].unconfirmedAddresses).toBeUndefined()
+      expect(config().saveSettings).toHaveBeenCalled()
+    } finally {
+      modal.close()
+    }
+  })
+
+  it('takes the same key and address allowed in the form as the same decision', async () => {
+    provider(true)
+    await allowKeyRecipient({ keyId: 'sample-provider-key', address: 'https://model.example' })
+    expect(config().ai.providers[0].unconfirmedAddresses).toBeUndefined()
   })
 })

@@ -15,11 +15,14 @@ interface ImageModelsOptions {
   defaultImageModel: Ref<string>
   voice: Ref<VoiceSettings>
   save: () => void
+  /** Saves, and allows the address the key was typed beside. */
+  saveTypedKey: (keyId: string, address: string) => void
   askRemoval: AskSettingsRemoval
 }
 
 export function useAiImageModels(options: ImageModelsOptions) {
-  const { config, imageProviders, defaultImageModel, voice, save, askRemoval } = options
+  const { config, imageProviders, defaultImageModel, voice, save, saveTypedKey, askRemoval } =
+    options
   /** A key as it is being typed, by provider; empty again once it is stored. */
   const imgSecretInputs = reactive<Record<string, string>>({})
   /**
@@ -102,7 +105,7 @@ export function useAiImageModels(options: ImageModelsOptions) {
     provider.apiKeyId = keyId
     secretStore().set(keyId, val)
     imgSecretInputs[provider.id] = ''
-    save()
+    saveTypedKey(keyId, provider.endpoint || imgEndpointDefault(provider.apiType))
   }
 
   const editingImageModel = ref<{

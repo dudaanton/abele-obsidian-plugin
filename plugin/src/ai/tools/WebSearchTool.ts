@@ -1,4 +1,4 @@
-import { keyFor } from '@/secrets/destinations'
+import { keyFor, SERVICE_REQUEST } from '@/secrets/destinations'
 import type { AgentTool } from '../client'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { request as requestUrl } from '@/helpers/http'
@@ -32,6 +32,7 @@ export function createWebSearchTool(): AgentTool {
       // the desktop, which always decompress, were fine (2026-09-05).
       const response = await requestUrl({
         url,
+        keyConsent: SERVICE_REQUEST,
         headers: {
           Accept: 'application/json',
           'X-Subscription-Token': apiKey,

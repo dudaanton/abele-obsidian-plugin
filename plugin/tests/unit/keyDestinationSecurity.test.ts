@@ -8,7 +8,7 @@ import {
   acceptDestinations,
   pendingDestinations,
   keyDestinations,
-  acceptIntroducedDestinations,
+  editAsPerson,
   checkRequestDestinations,
 } from '@/secrets/destinations'
 
@@ -29,7 +29,7 @@ beforeEach(() => {
   }
 })
 describe('device-local key destination approval', () => {
-  it('seeds current settings once, then holds an externally changed address', () => {
+  it('seeds current settings once, then holds a request to an externally changed address', () => {
     const config = AbeleConfig.getInstance()
     initializeDestinations(config)
     expect(() =>
@@ -43,9 +43,9 @@ describe('device-local key destination approval', () => {
     expect(() =>
       checkKeyDestination('sample-key', 'https://api.sample.example/v1/chat', config)
     ).toThrow(/configured/i)
-    const pending = pendingDestinations(config)
-    expect(pending).toHaveLength(1)
-    acceptDestinations(pending)
+    // The provider itself follows its settings; only a request made with its key is asked about.
+    expect(pendingDestinations(config)).toEqual([])
+    acceptDestinations(keyDestinations(config))
     expect(() =>
       checkKeyDestination('sample-key', 'https://other.example/v1/chat', config)
     ).not.toThrow()
@@ -54,15 +54,15 @@ describe('device-local key destination approval', () => {
     const config = AbeleConfig.getInstance()
     initializeDestinations(config)
     config.ai.providers[0].baseUrl = 'https://arrived.example/v1'
-    const before = keyDestinations(config)
-    config.ai.providers.push({
-      id: 'another',
-      name: 'Another',
-      apiKeyId: 'another-key',
-      baseUrl: 'https://chosen.example/v1',
-      models: [],
+    editAsPerson(config, () => {
+      config.ai.providers.push({
+        id: 'another',
+        name: 'Another',
+        apiKeyId: 'another-key',
+        baseUrl: 'https://chosen.example/v1',
+        models: [],
+      })
     })
-    acceptIntroducedDestinations(before, keyDestinations(config))
     expect(() =>
       checkKeyDestination('another-key', 'https://chosen.example/v1', config)
     ).not.toThrow()

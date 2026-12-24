@@ -1,5 +1,11 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const lv = {
+  'settings.keyAddress.waitTitle': 'Atslēga gaida atļauju',
+  'settings.keyAddress.allow': 'Atļaut šo adresi',
+  'settings.keyAddress.allowAndContinue': 'Atļaut un turpināt',
+  'settings.keyAddress.allowTooltip': 'Ļaut {name} sūtīt atslēgu uz {origin}',
+  'settings.keyAddress.services': 'Pakalpojumu adreses',
+  'settings.keyAddress.allowedBySettings': '{origin} — atļauta iestatījumos',
   'settings.voice.connection': 'Savienojuma veids',
   'settings.voice.chat': 'Čata modelis',
   'settings.voice.speech': 'Runas serveris',
@@ -1803,7 +1809,7 @@ export const lv = {
     'Atskaņojiet klusu audio pat tad, ja aģenti ir dīkstāvē. Pēc noklusējuma izslēgts; var izmantot vairāk akumulatora.',
   'settings.ai.GeneralSettings.key_destinations.fe672569': 'Atļautie atslēgu saņēmēji',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Pirms atslēgas nosūtīšanas pārskatiet ārpus šīs ierīces mainītās adreses.',
+    'Skatiet, kur tiek sūtītas atslēgas, un atļaujiet saglabātajām atslēgām citas adreses.',
   'settings.ai.GeneralSettings.review.aff0766a': 'Pārbaudīt',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Pārskatiet un apstipriniet, kur šī ierīce sūta atslēgas',

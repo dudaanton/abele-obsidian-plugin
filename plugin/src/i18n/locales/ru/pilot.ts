@@ -1,5 +1,11 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const ru = {
+  'settings.keyAddress.waitTitle': 'Ключ ждёт разрешения',
+  'settings.keyAddress.allow': 'Разрешить этот адрес',
+  'settings.keyAddress.allowAndContinue': 'Разрешить и продолжить',
+  'settings.keyAddress.allowTooltip': 'Разрешить «{name}» отправлять ключ на {origin}',
+  'settings.keyAddress.services': 'Адреса сервисов',
+  'settings.keyAddress.allowedBySettings': '{origin} — разрешён настройками',
   'settings.voice.connection': 'Тип подключения',
   'settings.voice.chat': 'Модель чата',
   'settings.voice.speech': 'Сервер распознавания',
@@ -1827,7 +1833,7 @@ export const ru = {
     'Воспроизводить аудио без звука, даже когда агенты не работают. По умолчанию выключено. Может ускорить разрядку аккумулятора.',
   'settings.ai.GeneralSettings.key_destinations.fe672569': 'Куда разрешено отправлять ключи',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Если адреса изменились на другом устройстве, проверьте их перед отправкой ключей.',
+    'Посмотрите, куда отправляются ключи, и разрешите сохранённым ключам другие адреса.',
   'settings.ai.GeneralSettings.review.aff0766a': 'Проверить',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Проверить и подтвердить адреса для отправки ключей с этого устройства',

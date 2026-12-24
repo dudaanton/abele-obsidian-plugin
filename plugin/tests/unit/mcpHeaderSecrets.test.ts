@@ -13,6 +13,7 @@ import { moveLegacySecrets } from '@/secrets/legacy'
 import { secrets, setSecrets } from '@/secrets/SecretStore'
 import {
   initializeDestinations,
+  SERVICE_REQUEST,
   keyDestinations,
   checkRequestDestinations,
   acceptDestinations,
@@ -259,7 +260,7 @@ describe('MCP credential headers', () => {
     expect(server().headers.Authorization).toBe('Bearer ${abele_key:Sample key}')
   })
 
-  it('refuses to send a transferred reference until its recipient is confirmed locally', () => {
+  it('sends a reference that came from another device, and no request but its own', () => {
     moveLegacySecrets(config())
     const payload = buildPayload(entries(), (id) => secrets().get(id))
     useVault([])
@@ -269,9 +270,13 @@ describe('MCP credential headers', () => {
     config().ai.mcpServers = [payload.entries[0].data as McpServer]
     storeReceivedKeys(payload.entries, payload.secrets, arrivingSecretIds(payload.entries))
     expect(moveLegacySecrets(config())).toBe(false)
-    expect(() => new McpService().headersFor(server())).toThrow(/Confirm/)
+    const headers = new McpService().headersFor(server())
+    expect(headers).toEqual(sample().headers)
+    const own = { url: server().url, headers }
+    expect(() => checkRequestDestinations(own, config(), SERVICE_REQUEST)).not.toThrow()
+    expect(() => checkRequestDestinations(own, config())).toThrow(/Confirm/)
     acceptDestinations(keyDestinations(config()))
-    expect(new McpService().headersFor(server())).toEqual(sample().headers)
+    expect(() => checkRequestDestinations(own, config())).not.toThrow()
   })
 
   it('recognizes a complete saved Basic header for an explicitly allowed home-network server', () => {
@@ -280,6 +285,8 @@ describe('MCP credential headers', () => {
     moveLegacySecrets(config())
     allowHttpOrigin(server().url)
     const headers = new McpService().headersFor(server())
-    expect(() => checkRequestDestinations({ url: server().url, headers }, config())).not.toThrow()
+    expect(() =>
+      checkRequestDestinations({ url: server().url, headers }, config(), SERVICE_REQUEST)
+    ).not.toThrow()
   })
 })

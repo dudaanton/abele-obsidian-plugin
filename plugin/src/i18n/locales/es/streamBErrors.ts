@@ -1,4 +1,8 @@
 export const streamBErrors = {
+  'streamBError.keyAddressWaits':
+    'La clave de {name} no se envió: un agente o un archivo importado estableció la dirección {origin}. La clave espera hasta que permita esta dirección.',
+  'streamBError.keyAddressRefused':
+    'La clave de {name} no se envió: usted quitó su permiso para {origin} en este dispositivo.',
   'streamBError.speechAddress': 'Introduce una URL válida para el servidor de voz.',
   'streamBError.speechModel': 'Introduce el nombre de un modelo de voz.',
   'streamBError.speechTimeout': 'El servidor de voz tardó demasiado en responder.',

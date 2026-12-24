@@ -4,6 +4,7 @@
  * the same requests to a server they start themselves.
  */
 import { requestText, headerValue } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 
 export interface HttpRequest {
   url: string
@@ -20,7 +21,8 @@ export interface HttpResponse {
 
 export type Requester = (request: HttpRequest) => Promise<HttpResponse>
 
-export const obsidianRequester: Requester = (request) => requestText(request)
+export const obsidianRequester: Requester = (request) =>
+  requestText({ ...request, keyConsent: SERVICE_REQUEST })
 
 /** A header whatever case the server wrote it in. */
 export function header(response: HttpResponse, name: string): string {

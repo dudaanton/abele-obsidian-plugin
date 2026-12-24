@@ -1,5 +1,6 @@
 import type { DesktopNet } from '@/helpers/netTransport'
 import { checkRequest } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 import type { SessionNet } from '@/sync/desktopNet'
 
 /** A renderer-owned stream over Electron networking, with explicit credential-safe redirects. */
@@ -32,7 +33,7 @@ async function desktopModelFetch(
   const credentials =
     /^(authorization|proxy-authorization|cookie|x-api-key|api-key|x-auth-token|x-subscription-token)$/i
   const carried = [
-    ...checkRequest({ url, headers }),
+    ...checkRequest({ url, headers }, SERVICE_REQUEST),
     ...Object.entries(headers).flatMap(([name, value]) => {
       const bare = value.replace(/^(Bearer|Basic)\s+/i, '')
       return credentials.test(name) && bare.trim() ? [value, bare] : []
@@ -76,7 +77,7 @@ async function desktopModelFetch(
       headers: nextHeaders,
       body: toGet ? undefined : current.body,
     }
-    checkRequest({ url: current.url, headers: current.headers })
+    checkRequest({ url: current.url, headers: current.headers }, SERVICE_REQUEST)
   }
 }
 

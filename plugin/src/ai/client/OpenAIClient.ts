@@ -1,5 +1,6 @@
 import { ResponsesStreamAdapter, type ResponsesEvent } from './responses'
 import { request as requestUrl, withDeadline, readTextLimited, checkRequest } from '@/helpers/http'
+import { SERVICE_REQUEST } from '@/secrets/destinations'
 import { requestTimeoutSeconds } from '@/ai/requestTimeout'
 import { mobileBackground } from '@/ai/mobileBackground'
 import { prepareImageForApi } from '@/ai/imagePrep'
@@ -136,6 +137,7 @@ export class OpenAIClient {
     // error message below, which reports the provider's own body.
     const response = await requestUrl({
       url,
+      keyConsent: SERVICE_REQUEST,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         ...clientHeaders(clientName),
@@ -203,7 +205,7 @@ export class OpenAIClient {
         Authorization: `Bearer ${model.apiKey}`,
         ...clientHeaders(model.clientName),
       }
-      checkRequest({ url: this.getUrl(model), headers })
+      checkRequest({ url: this.getUrl(model), headers }, SERVICE_REQUEST)
       // Both transports stream the answer and accept Stop's abort signal.
       const response = await withDeadline(
         modelFetch(

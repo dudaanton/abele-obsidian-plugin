@@ -1,5 +1,11 @@
 import type { TranslationCatalog } from '../../catalogs'
 export const es = {
+  'settings.keyAddress.waitTitle': 'Una clave está en espera',
+  'settings.keyAddress.allow': 'Permitir esta dirección',
+  'settings.keyAddress.allowAndContinue': 'Permitir y continuar',
+  'settings.keyAddress.allowTooltip': 'Permitir que {name} envíe su clave a {origin}',
+  'settings.keyAddress.services': 'Direcciones de servicios',
+  'settings.keyAddress.allowedBySettings': '{origin} — permitida por los ajustes',
   'settings.voice.connection': 'Tipo de conexión',
   'settings.voice.chat': 'Modelo de chat',
   'settings.voice.speech': 'Servidor de voz',
@@ -1845,7 +1851,7 @@ export const es = {
     'Reproduzca audio silencioso incluso cuando los agentes estén inactivos. Desactivado de forma predeterminada; puede usar más batería.',
   'settings.ai.GeneralSettings.key_destinations.fe672569': 'Destinos permitidos para las claves',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Revise las direcciones cambiadas fuera de este dispositivo antes de enviar claves allí.',
+    'Consulte adónde se envían las claves y permita más direcciones para las claves guardadas.',
   'settings.ai.GeneralSettings.review.aff0766a': 'Revisar',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Revisa y confirma dónde envía las claves este dispositivo',

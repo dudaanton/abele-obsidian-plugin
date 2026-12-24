@@ -8,6 +8,7 @@
 import { nanoid } from 'nanoid'
 import { isKitColor, type KitColor } from '@/constants/colors'
 import { keychainId } from '@/secrets/keychainId'
+import { unconfirmedAddressesFrom, type UnconfirmedAddress } from '@/secrets/unconfirmedAddress'
 
 export { calendarLinks, normalizeCalendarUrl } from './links'
 
@@ -30,6 +31,8 @@ export interface CalendarFeed {
   username: string
   /** CalDAV: the one calendar of the account to show; empty shows every calendar it has. */
   calendarUrl: string
+  /** Keys not sent to this address until a person allows it: an agent or an import set it. */
+  unconfirmedAddresses?: UnconfirmedAddress[]
 }
 
 export interface CalendarSettings {
@@ -85,6 +88,7 @@ function feedFrom(raw: unknown): CalendarFeed | null {
   const r = raw as Record<string, unknown>
   const id = str(r.id).trim()
   if (!id) return null
+  const unconfirmedAddresses = unconfirmedAddressesFrom(r.unconfirmedAddresses)
   return {
     id,
     name: str(r.name),
@@ -95,6 +99,7 @@ function feedFrom(raw: unknown): CalendarFeed | null {
     server: str(r.server).trim(),
     username: str(r.username).trim(),
     calendarUrl: str(r.calendarUrl).trim(),
+    ...(unconfirmedAddresses ? { unconfirmedAddresses } : {}),
   }
 }
 

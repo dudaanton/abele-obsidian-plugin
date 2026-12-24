@@ -18,6 +18,8 @@ vi.mock('@/services/AbeleConfig', () => ({
 }))
 vi.mock('@/secrets/destinations', () => ({
   pendingDestinations: () => [],
+  waitingServices: () => [],
+  allowedServices: () => [],
   destinationAccepted: () => true,
   acceptDestinations: () => {},
   forgetDestination: () => {},

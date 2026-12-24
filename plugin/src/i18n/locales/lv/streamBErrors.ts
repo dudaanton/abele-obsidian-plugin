@@ -1,4 +1,8 @@
 export const streamBErrors = {
+  'streamBError.keyAddressWaits':
+    '{name} atslēga netika nosūtīta: adresi {origin} norādīja aģents vai importēts fails. Atslēga gaida, līdz atļausiet šo adresi.',
+  'streamBError.keyAddressRefused':
+    '{name} atslēga netika nosūtīta: šajā ierīcē jūs noņēmāt tās atļauju adresei {origin}.',
   'streamBError.speechAddress': 'Ievadiet derīgu runas servera URL.',
   'streamBError.speechModel': 'Ievadiet runas atpazīšanas modeļa nosaukumu.',
   'streamBError.speechTimeout': 'Runas serveris pārāk ilgi neatbildēja.',

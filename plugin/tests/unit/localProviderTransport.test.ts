@@ -11,7 +11,10 @@ import { useVault } from '../helpers/testEnv'
 beforeEach(() => {
   useVault([])
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, providers: [] }
-  setRequestGuard((request) => checkRequestDestinations(request, AbeleConfig.getInstance()))
+  // As the plugin installs it: the client says the request is the provider's own.
+  setRequestGuard((request, consent) =>
+    checkRequestDestinations(request, AbeleConfig.getInstance(), consent)
+  )
 })
 afterEach(() => {
   setRequestGuard(undefined)

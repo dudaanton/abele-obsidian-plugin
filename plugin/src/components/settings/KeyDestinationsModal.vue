@@ -107,6 +107,15 @@
       </Setting>
     </Section>
 
+    <Section v-if="services.length" :title="t('settings.keyAddress.services')">
+      <Setting
+        v-for="service in services"
+        :key="service.keyId + ' ' + service.origin + ' ' + service.name"
+        :name="service.name"
+        :desc="t('settings.keyAddress.allowedBySettings', { origin: service.origin })"
+      />
+    </Section>
+
     <Section
       v-if="httpOrigins.length"
       :title="t('settings.KeyDestinationsModal.http_transport_on_this_device.caafbfd3')"
@@ -154,17 +163,21 @@ import Button from '@/components/obsidian/Button.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import {
   allowKeyRecipient,
+  allowWaitingService,
   keyConsentError,
   recipientKeys,
   recipientOrigin,
   removeKeyRecipient,
 } from '@/secrets/manualConsent'
 import { httpOrigin, type Destination } from '@/secrets/DestinationPolicy'
+import { secrets } from '@/secrets/SecretStore'
 import {
   acceptDestinations,
+  allowedServices,
   destinationAccepted,
   forgetDestination,
   pendingDestinations,
+  waitingServices,
 } from '@/secrets/destinations'
 import {
   allowedHttpOrigins,
@@ -285,6 +298,18 @@ const pairs = computed<PairRow[]>(() => {
     })
 })
 
+/** A service whose key no person has let go to its address yet, or took back from it. */
+const waits = ({ keyId, origin }: Destination): boolean =>
+  waitingServices(config()).some(
+    ({ destination }) => destination.keyId === keyId && destination.origin === origin
+  )
+
+/** Services with a key here, whose address in the settings is enough. */
+const services = computed<Destination[]>(() => {
+  void revision.value
+  return allowedServices(config()).filter(({ keyId }) => !!secrets().get(keyId))
+})
+
 interface PendingRow {
   destination: Destination
   desc: string
@@ -297,6 +322,7 @@ const pending = computed<PendingRow[]>(() => {
   return pendingDestinations(config())
     .filter(
       (destination) =>
+        waits(destination) ||
         !shown.some(
           (pair) => pair.keyId === destination.keyId && pair.origin === destination.origin
         )
@@ -424,6 +450,22 @@ function removePair(pair: PairRow): void {
 /** Confirms a service destination; a failure undoes each half it had written, on its own. */
 function confirmPending({ destination, unencrypted }: PendingRow): void {
   if (busy.value) return
+  if (waits(destination)) {
+    // The wait is written in the settings: allowing it is a save, which other devices receive.
+    run(
+      async () => {
+        await allowWaitingService(destination)
+        if (unencrypted) allowHttpOrigin(destination.origin)
+      },
+      () => {
+        status.value = t('settings.KeyDestinationsModal.confirmed_value_value.b96426a6', {
+          value0: String(destination.name),
+          value1: String(destination.origin),
+        })
+      }
+    )
+    return
+  }
   const accepted = destinationAccepted(destination)
   const hadHttp = allowedHttpOrigins().includes(destination.origin)
   try {

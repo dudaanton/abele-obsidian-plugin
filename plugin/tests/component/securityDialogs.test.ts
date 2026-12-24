@@ -22,6 +22,8 @@ vi.mock('@/services/AbeleConfig', () => ({
 }))
 vi.mock('@/secrets/destinations', () => ({
   pendingDestinations: () => state.pending,
+  waitingServices: () => [],
+  allowedServices: () => [],
   destinationAccepted: () => true,
   acceptDestinations: (destinations: typeof state.pending) => {
     state.accept(destinations)

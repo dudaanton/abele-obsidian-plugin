@@ -3,7 +3,11 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { secrets } from '@/secrets/SecretStore'
 
 export type DestinationFixtureKind = 'review' | 'new' | 'request' | 'layout'
-const LOCAL_KEYS = ['abele-key-destinations-v1', 'abele-key-http-origins-v1']
+const LOCAL_KEYS = [
+  'abele-key-destinations-v1',
+  'abele-key-http-origins-v1',
+  'abele-key-refused-v1',
+]
 const FAKE_SLOTS = [
   'sample-secure-key',
   'sample-home-key',
@@ -44,6 +48,10 @@ export function destinationFixture(
                   apiKeyId: 'sample-secure-key',
                   baseUrl: 'https://api.sample.example/v1',
                   models: [],
+                  // An address no person chose: the row with its own button.
+                  unconfirmedAddresses: [
+                    { keyId: 'sample-secure-key', origin: 'https://api.sample.example' },
+                  ],
                 },
                 {
                   id: 'sample-home',
@@ -84,6 +92,7 @@ export function destinationFixture(
       config.calendars = { ...before.calendars, feeds: [] }
       app.saveLocalStorage(LOCAL_KEYS[0], { 'layout-voice-key': ['https://voice.sample.example'] })
       app.saveLocalStorage(LOCAL_KEYS[1], layout ? ['http://192.168.54.14:8125'] : [])
+      app.saveLocalStorage(LOCAL_KEYS[2], null)
       await show()
     } finally {
       config.ai = before.ai
