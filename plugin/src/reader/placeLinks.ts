@@ -9,6 +9,7 @@ import { Platform, TFile, type App, type PaneType, type Plugin } from 'obsidian'
 import { noteLinkAt, paneForClick } from '@/lineLinks/register'
 import { parsePlaceSubpath } from './bookLinks'
 import { followIntoOpenBook } from './bookTabReuse'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 const NOTE_SURFACES = '.workspace-leaf-content, .hover-popover, .markdown-rendered'
 const OPENING_EVENT: 'click' | 'mousedown' = Platform.isAndroidApp ? 'mousedown' : 'click'
@@ -73,6 +74,5 @@ export function registerPlaceLinks(plugin: Plugin, viewType: string): void {
     plugin.registerDomEvent(doc, OPENING_EVENT, onClick, { capture: true })
     plugin.registerDomEvent(doc, 'auxclick', onClick, { capture: true })
   }
-  listen(document)
-  plugin.registerEvent(app.workspace.on('window-open', (_win, win) => listen(win.document)))
+  inEveryWindow(plugin, listen)
 }

@@ -7,6 +7,7 @@ import { bindCheckboxMenu } from './gestures'
 import { checkboxOnLine, changeCheckbox } from './markdown'
 import { installCheckboxIcons } from './presentation'
 import { CHECKBOX_STATES, nextCheckboxState, type CheckboxMarker } from './states'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 interface Target {
   marker: CheckboxMarker
@@ -126,10 +127,7 @@ export function registerCheckboxes(plugin: Plugin): void {
     plugin.register(installCheckboxIcons(doc))
     plugin.register(bindCheckboxMenu(doc, open))
   }
-  attach(document)
-  plugin.registerEvent(
-    plugin.app.workspace.on('window-open', (_window, win) => attach(win.document))
-  )
+  inEveryWindow(plugin, attach)
   plugin.addCommand({
     id: 'cycle-checkbox-state',
     name: t('commands.cycle-checkbox-state'),

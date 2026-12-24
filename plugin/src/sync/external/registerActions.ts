@@ -12,6 +12,7 @@ import type { OffloadPreview } from './fileActions'
 import { externalLinkPath, recordExternalOpening } from './fileAccess'
 import { openExternalFile } from './opening'
 import { SyncActionNotice } from '../actionNotice'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 export const actionTitles = {
   evict: 'Keep only on the server',
@@ -112,8 +113,7 @@ export function registerExternalFileActions(plugin: Plugin): void {
   }
   const listen = (doc: Document) =>
     plugin.registerDomEvent(doc, 'click', followLink, { capture: true })
-  listen(document)
-  plugin.registerEvent(app.workspace.on('window-open', (_window, win) => listen(win.document)))
+  inEveryWindow(plugin, listen)
   const pathsOf = (files: readonly TAbstractFile[]) => {
     const paths = new Set<string>()
     for (const file of files) {

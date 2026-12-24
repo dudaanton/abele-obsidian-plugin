@@ -3,6 +3,7 @@ import { editorLivePreviewField, type Plugin } from 'obsidian'
 import { COLUMN_INTERACTIVE, columnPath, renderedColumns } from './target'
 import { proseAnchor, proseBlocks, proseText } from './prose'
 import { columnFlight } from './flight'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 interface Entry {
   view: EditorView
@@ -205,8 +206,5 @@ export function registerColumnEntry(plugin: Plugin): void {
       true
     )
   }
-  attach(document)
-  plugin.registerEvent(
-    plugin.app.workspace.on('window-open', (_window, win) => attach(win.document))
-  )
+  inEveryWindow(plugin, attach)
 }

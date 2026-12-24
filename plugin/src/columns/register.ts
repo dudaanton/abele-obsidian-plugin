@@ -29,6 +29,7 @@ import { registerColumnWidgets } from './widget'
 import type { ColumnSource } from './source'
 import { columnFlight } from './flight'
 import { registerColumnFlight } from './flightEditor'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 interface Target {
   text: string
@@ -308,10 +309,7 @@ export function registerColumns(plugin: Plugin): void {
       },
       true
     )
-  attach(document)
-  plugin.registerEvent(
-    plugin.app.workspace.on('window-open', (_window, win) => attach(win.document))
-  )
+  inEveryWindow(plugin, attach)
   const insert = (editor: Editor, kind: ColumnTemplate) => {
     const before = editor.getValue(),
       from = editor.posToOffset(editor.getCursor('from')),

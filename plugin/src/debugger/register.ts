@@ -17,6 +17,7 @@ import { registerDebugValues } from './DebugValueTab'
 import { registerTraceTabs } from './trace/TraceTabs'
 import { revealSidebarView } from '@/views/revealSidebarView'
 import { registerDebuggerSelection } from './selection'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 export const DEBUG_VIEW_TYPE = 'abele-debug-view'
 export class DebugView extends ItemView {
   private vue?: KitMount
@@ -83,12 +84,7 @@ export function registerDebugger(plugin: Plugin) {
       .catch((e) => binding.fail(e))
   }
   // Workspace popouts use their own document. The registration helper owns both lifetimes.
-  plugin.registerDomEvent(document, 'keydown', keyboard)
-  plugin.registerEvent(
-    plugin.app.workspace.on('window-open', (_win, window) => {
-      plugin.registerDomEvent(window.document, 'keydown', keyboard)
-    })
-  )
+  inEveryWindow(plugin, (doc) => plugin.registerDomEvent(doc, 'keydown', keyboard))
   plugin.register(() => DebuggerService.instance.destroy())
 }
 class SessionPicker extends SuggestModal<DebuggerSnapshot> {

@@ -23,6 +23,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { openNoteAtLines, resolveLineLink } from './open'
 import { internalLinkInLine, lineSubpath, type LineRange } from './parse'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 /** Where a click is taken as a click on a note's link: notes, and the previews that hover over them. */
 const NOTE_SURFACES = '.workspace-leaf-content, .hover-popover, .markdown-rendered'
@@ -200,8 +201,7 @@ export function registerLineLinks(plugin: Plugin): void {
     plugin.registerDomEvent(doc, 'auxclick', onClick, { capture: true })
     plugin.registerDomEvent(doc, 'mouseover', onHover, { capture: true })
   }
-  listen(document)
-  plugin.registerEvent(app.workspace.on('window-open', (_win, win) => listen(win.document)))
+  inEveryWindow(plugin, listen)
 
   plugin.registerEvent(
     app.workspace.on('editor-menu', (menu, editor, view) => {

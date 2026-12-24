@@ -28,6 +28,7 @@ import {
 import { revealSidebarView } from '@/views/revealSidebarView'
 import { chooseNodeRepository, openNodeRepositoryTarget } from '@/node/openRepository'
 import { parseNodeRepositoryLink } from '@/repository/nodeLinks'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 /**
  * Where a click is taken as a click on a note's link. The settings window and dialogs are left
@@ -117,11 +118,8 @@ export function registerGithub(plugin: Plugin): void {
 
   // Capture phase, so this runs before Obsidian's own handler on the link and can stop it.
   const onClick = linkClickHandler(app)
-  plugin.registerDomEvent(document, OPENING_EVENT, onClick, { capture: true })
-  plugin.registerEvent(
-    app.workspace.on('window-open', (_win, win) => {
-      plugin.registerDomEvent(win.document, OPENING_EVENT, onClick, { capture: true })
-    })
+  inEveryWindow(plugin, (doc) =>
+    plugin.registerDomEvent(doc, OPENING_EVENT, onClick, { capture: true })
   )
 
   plugin.registerEvent(

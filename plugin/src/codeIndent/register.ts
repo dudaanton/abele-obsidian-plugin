@@ -11,6 +11,7 @@ import { MarkdownPreviewRenderer, type Plugin, type Events } from 'obsidian'
 import { guideDepths, indentStep } from './indentGuides'
 import { clearReadingGuides, copyReadingGuides, drawReadingGuides } from './readingGuides'
 import { nativeCodeLines } from './nativeLines'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 interface GuideSettings {
   enabled: boolean
@@ -430,8 +431,7 @@ export function registerCodeIndentGuides(plugin: Plugin): void {
     record('observe-window')
     refresh(true)
   }
-  listen(document)
-  plugin.registerEvent(plugin.app.workspace.on('window-open', (_win, win) => listen(win.document)))
+  inEveryWindow(plugin, listen)
   plugin.registerEvent(
     plugin.app.workspace.on('window-close', (_win, win) => {
       observers.get(win.document)?.disconnect()

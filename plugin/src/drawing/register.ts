@@ -14,6 +14,7 @@ import {
   PictureEmbedMenus,
   type PictureTab,
 } from './pictureEntries'
+import { inEveryWindow } from '@/helpers/windowDocuments'
 
 export function registerDrawing(plugin: Plugin): void {
   const { app } = plugin
@@ -61,8 +62,7 @@ export function registerDrawing(plugin: Plugin): void {
     plugin.registerDomEvent(doc, 'touchend', embeds.onTouchEnd, { capture: true, passive: false })
     plugin.registerDomEvent(doc, 'touchcancel', embeds.onTouchEnd, { capture: true })
   }
-  listen(document)
-  plugin.registerEvent(app.workspace.on('window-open', (_win, win) => listen(win.document)))
+  inEveryWindow(plugin, listen)
 
   plugin.registerEvent(
     app.workspace.on('file-menu', (menu, file, source) => {
