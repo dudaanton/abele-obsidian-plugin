@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { RequestsModel } from '@/requests/RequestsModel'
-import { fakeNode, ports } from '../helpers/requestsFakeNode'
+import { doc, fakeNode, ports } from '../helpers/requestsFakeNode'
 
 it('restores a late answer and its summary when the history list is still empty', async () => {
   const node = fakeNode()
@@ -269,4 +269,22 @@ it('restores saved request answers from node history after a new model is create
   } finally {
     restored.destroy()
   }
+})
+
+it('shows the answer of a send whose script values could not be saved, and says so', async () => {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  node.files.set(id, doc({ scripts: { after: 'Keep values' } }))
+  const run = vi.fn(async () => ({ vars: { cursor: 'next' } }))
+  const model = new RequestsModel(node.rpc, 'sample-project', ports({ scripts: { run } }))
+  await model.load()
+  vi.spyOn(node.rpc, 'saveEnvironment').mockRejectedValue(new Error('disconnected'))
+  await expect(model.send(id, { interactive: true })).rejects.toThrow(
+    'Sent and answered, but the values from its script were not kept: disconnected'
+  )
+  expect(node.sent).toHaveLength(1)
+  expect(model.entry(id).outcome).toMatchObject({ kind: 'answered', response: { status: 201 } })
+  expect(model.entry(id).history).toHaveLength(1)
+  expect(model.state.sending).toEqual([])
+  model.destroy()
 })
