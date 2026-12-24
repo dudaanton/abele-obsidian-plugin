@@ -17,7 +17,9 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { READER_REST } from './helpers/readerRest'
 import { targets } from './helpers/target'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildJustifiedEpub } from '../fixtures/books/justifiedBook'
 
 targets('desktop', 'phone')
@@ -69,20 +71,21 @@ describe.skipIf(!available)('a highlight is drawn over its own words', () => {
   it('draws a highlight whose place leads elsewhere on its words, and one that agrees on its place', async () => {
     const out = await evalLong(
       `(async () => {
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        const until = async (fn, ms = 15000) => { const d = Date.now() + ms; while (Date.now() < d) { try { const v = await fn(); if (v) return v } catch {} await wait(50) } return null }
+        ${WAIT_PRELUDE}
+        ${READER_REST}
         try {
           const open = async () => {
             let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
             await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
             for (const other of app.workspace.getLeavesOfType('abele-book')) if (other !== leaf) other.detach()
-            const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
-            return { leaf, view }
+            await rest(leaf.view, { label: 'The book opened' })
+            return { leaf, view: leaf.view }
           }
           let { leaf, view } = await open()
           const engine = view.engine
           await engine.goTo(0)
-          const doc0 = await until(() => engine.renderer.getContents().find((c) => c.index === 0)?.doc)
+          await rest(view, { index: 0 })
+          const doc0 = engine.renderer.getContents().find((c) => c.index === 0).doc
           /** The last words of a paragraph, as a range. */
           const tail = (doc, id, words) => {
             const p = doc.getElementById(id)
@@ -107,7 +110,8 @@ describe.skipIf(!available)('a highlight is drawn over its own words', () => {
           if (old) await app.vault.modify(old, note)
           else await app.vault.create(${JSON.stringify(NOTE)}, note)
           ;({ leaf, view } = await open())
-          await until(() => view.model.highlights.length === 3, 10000)
+          if (!(await until(() => view.model.highlights.length === 3, 10000)))
+            throw Error('The three highlights of the note did not load: ' + view.model.highlights.length)
           const marks = []
           for (const [name, h, want, other] of [
             ['moved', moved, 'p1-0-4', 'p1-0-0'],
@@ -115,7 +119,9 @@ describe.skipIf(!available)('a highlight is drawn over its own words', () => {
             ['lost', lost, 'p1-0-1', null],
           ]) {
             await view.engine.goTo(h.place)
-            await wait(900)
+            await rest(view, { index: 0, label: name + ': the page with its highlights drawn', until: () =>
+              [...(view.engine.renderer.getContents().find((c) => c.index === 0)?.overlayer?.element.children ?? [])]
+                .filter((g) => g.querySelector('rect')).length >= 3 })
             const c = view.engine.renderer.getContents().find((c) => c.index === 0)
             const frame = c.doc.defaultView.frameElement.getBoundingClientRect()
             const svg = c.overlayer.element.getBoundingClientRect()
