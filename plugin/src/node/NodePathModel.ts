@@ -1,13 +1,13 @@
-import { uiFields, uiField, uiErrorMessage, uiMessage, UiError } from '@/i18n/streamBErrors'
+import { uiField, uiErrorMessage, uiMessage, UiError } from '@/i18n/streamBErrors'
 
 import { computed, ref, shallowRef, markRaw } from 'vue'
 import { ChannelError } from '@abele/channel-protocol'
 import { formatTimestamp } from '@/helpers/displayFormat'
 import { NodePathSnapshotSchema, emptySnapshotChange } from './nodePathSnapshot'
 import { NodePathTree } from './NodePathTree'
+import { NodePathDocuments } from './NodePathDocuments'
 import { NodePathPanel } from './NodePathPanel'
 import { panelReplacementTarget } from './nodeTargetIdentity'
-import type { RepositoryRevision } from '@abele/node-protocol'
 import type {
   CopySummary,
   FolderSummary,
@@ -101,11 +101,10 @@ export class NodePathModel {
         this.error.value === 'repository_unavailable'
       )
   )
-  private retained = new Map<string, { document: PathDocument; bytes: number }>()
-  private retainedBytes = 0
   /** The trees, changes and revisions read of each target, and the order they are read in. */
   private readonly tree: NodePathTree
   private readonly panel: NodePathPanel
+  private readonly documents: NodePathDocuments
   private disposed = false
   private catalogueGeneration = 0
   private selectionGeneration = 0
@@ -152,6 +151,13 @@ export class NodePathModel {
         return this.reloadTarget(target, false)
       },
       report: (error) => this.report(error),
+    })
+    this.documents = new NodePathDocuments({
+      port,
+      online: this.online,
+      tree: this.tree,
+      disposed: () => this.disposed,
+      reviewed: (target, path, changeId) => this.reviewed(target, path, changeId),
     })
     this.panelHistory = this.panel.history
     this.panelPulls = this.panel.pulls
@@ -745,96 +751,19 @@ export class NodePathModel {
     return JSON.stringify([target.nodeId, target.kind, target.id, path])
   }
   hasRetained(target: PathTarget, path: string, stage?: PathFileStage): boolean {
-    return this.retained.has(JSON.stringify([pathTargetKey(target), path, stage, undefined]))
+    return this.documents.has(target, path, stage)
   }
-  async openFile(
-    target: PathTarget,
-    path: string,
-    stage?: PathFileStage,
-    revision?: RepositoryRevision,
-    publish: (document: PathDocument) => boolean = () => true,
-    fresh = false
-  ): Promise<PathDocument> {
-    target = Object.freeze({ ...target })
-    const cacheKey = JSON.stringify([pathTargetKey(target), path, stage, revision])
-    if (!this.online.value) {
-      const retained = this.retained.get(cacheKey)
-      if (!retained) throw new UiError(uiMessage('streamBError.d6473017d0'))
-      return uiFields(
-        {
-          ...retained.document,
-          note: 'Offline · retained version. Reconnect to capture current bytes.',
-        },
-        { note: uiMessage('streamBError.cf3ad06448') },
-        retained.document
-      )
-    }
-    const key = pathTargetKey(target)
-    let known = revision || fresh ? undefined : this.tree.knownRead(target)
-    let epoch = this.tree.revisionEpoch(target)
-    let file: PathDocument
-    try {
-      file = await this.port.file({ ...target }, path, stage, revision, known)
-    } catch (error) {
-      if (!known || !(error instanceof ChannelError) || error.code !== 'stale_revision') throw error
-      // An error from A must not delete B if a refresh won the race while A was in flight.
-      if (epoch === this.tree.revisionEpoch(target)) this.tree.invalidateRevision(target)
-      known = this.tree.knownRead(target)
-      epoch = this.tree.revisionEpoch(target)
-      file = await this.port.file({ ...target }, path, stage, revision, known)
-    }
-    if (this.disposed) return file
-    if (
-      pathTargetKey(file.target) !== key ||
-      file.target.projectId !== target.projectId ||
-      file.target.registrationId !== target.registrationId
-    )
-      throw new UiError(uiMessage('streamBError.4566a5a6f4'))
-    if (!publish(file)) return file
-    // An accepted display still owns its retained bytes even if target metadata advanced.
-    // Only promotion into the shared working-revision cache is fenced by that epoch.
-    if (
-      !revision &&
-      file.revision?.kind === 'working' &&
-      epoch === this.tree.revisionEpoch(target)
-    ) {
-      const changes =
-        known && JSON.stringify(known.revision) === JSON.stringify(file.revision)
-          ? known.changes
-          : undefined
-      this.tree.rememberRevision(target, {
-        revision: file.revision,
-        ...(changes ? { changes } : {}),
-      })
-    }
-    const bytes =
-      (file.image?.bytes.byteLength ?? 0) +
-      new TextEncoder().encode(file.text + (file.change?.before ?? '') + (file.change?.after ?? ''))
-        .length
-    const previous = this.retained.get(cacheKey)
-    if (previous) {
-      this.retainedBytes -= previous.bytes
-      this.retained.delete(cacheKey)
-    }
-    if (bytes <= 4 * 1024 * 1024) {
-      this.retained.set(cacheKey, { document: file, bytes })
-      this.retainedBytes += bytes
-    }
-    while (this.retainedBytes > 4 * 1024 * 1024) {
-      const key = this.retained.keys().next().value!
-      this.retainedBytes -= this.retained.get(key)!.bytes
-      this.retained.delete(key)
-    }
-    // Frozen commits are not evidence that the current working change has been reviewed.
-    if (!revision && file.change?.changeId) {
-      this.seen.set(this.seenKey(target, path), file.change.changeId)
-      const key = pathTargetKey(target),
-        inspection = this.inspections.value[key]
-      if (inspection)
-        this.inspections.value = { ...this.inspections.value, [key]: this.mark(target, inspection) }
-      this.decorate()
-    }
-    return file
+  openFile(...read: Parameters<NodePathDocuments['open']>): Promise<PathDocument> {
+    return this.documents.open(...read)
+  }
+  /** Remembers the change as opened, so its row and its copy's count stop asking for it. */
+  private reviewed(target: PathTarget, path: string, changeId: string): void {
+    this.seen.set(this.seenKey(target, path), changeId)
+    const key = pathTargetKey(target),
+      inspection = this.inspections.value[key]
+    if (inspection)
+      this.inspections.value = { ...this.inspections.value, [key]: this.mark(target, inspection) }
+    this.decorate()
   }
   private decorate(): void {
     this.folders.value = this.folders.value.map((folder) => ({
@@ -906,7 +835,6 @@ export class NodePathModel {
       void watched.stop.then((stop) => stop()).catch(() => {})
     this.targetWatches.clear()
     this.panel.destroy()
-    this.retained.clear()
-    this.retainedBytes = 0
+    this.documents.clear()
   }
 }
