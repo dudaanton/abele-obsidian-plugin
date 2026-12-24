@@ -311,6 +311,8 @@ export interface Refused extends Turns {
   /** The unsaved line some seconds after it came, and what the card says. */
   stayed: boolean
   reason: string
+  /** What the disk said, under the unfolded line. */
+  diskReason?: string
   /** Runs of the tool while nothing could be saved. */
   ranUnsaved: number
   copied: Row[]
@@ -334,6 +336,10 @@ export const saveCopyScript = (one: SavingFixture): string =>
     await wait(3000)
     const stayed = !!line() && !!session.unsaved.value
     const reason = card().querySelector('[role="alert"]').textContent.trim()
+    line().querySelector('.abele-state-line__fold').click()
+    await need('the reason under the line', () => line()?.querySelector('.abele-state-line__value')?.textContent.trim())
+    const diskReason = line().querySelector('.abele-state-line__value').textContent.trim()
+    line().querySelector('.abele-state-line__fold').click()
     const ranUnsaved = ran
     const before = rows(session.allMessages.value)
     const save = labelled(line(), copyLabel)
@@ -348,7 +354,7 @@ export const saveCopyScript = (one: SavingFixture): string =>
     await pressAllow()
     await turnGoesOn(1)
     const result = await report()
-    return JSON.stringify({ ...result, stayed, reason, ranUnsaved, copied, untouched: fs.readFileSync(full(chatPath), 'utf8') === original })`
+    return JSON.stringify({ ...result, stayed, reason, diskReason, ranUnsaved, copied, untouched: fs.readFileSync(full(chatPath), 'utf8') === original })`
   )
 
 export interface Looks extends Refused {

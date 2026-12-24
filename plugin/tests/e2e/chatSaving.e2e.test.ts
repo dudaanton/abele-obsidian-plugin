@@ -174,6 +174,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
         const before = await read<Refused>(saveCopyScript(one))
         refusedRight(before)
         expect(before.reason).toContain('Nothing was run')
+        expect(before.diskReason).toContain('EACCES')
         expect(words(before.copied)).toEqual(
           expect.arrayContaining([...savedQuestions(), 'before the refusal', 'run the script'])
         )
