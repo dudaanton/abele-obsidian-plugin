@@ -1,5 +1,7 @@
 import { uiTimers } from '@/helpers/viewDocument'
 import { canEditNodeFile } from '@/node/fileEditContext'
+import { coalescedRead } from '@/node/coalescedRead'
+import { mayMoveWorktreeLock } from '@/node/worktreeLock'
 import { ANALYSIS_HEADER, type AnalysisHeader } from '@/node/analysisHeader'
 import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
@@ -474,12 +476,13 @@ export class NodePathMainView extends ItemView {
         )
       )
       // The owner may open or close the worktree to saves elsewhere; the lock follows.
+      const lock = coalescedRead(async () => {
+        if (editing.active.value) editing.unlock(await allowed())
+      })
       this.stops.push(
-        connection.client.onEvent(() => {
-          if (editing.active.value)
-            void allowed()
-              .then((enabled) => editing.unlock(enabled))
-              .catch(() => {})
+        lock.stop,
+        connection.client.onEvent((event) => {
+          if (editing.active.value && mayMoveWorktreeLock(event, state.target)) lock.request()
         })
       )
       this.stops.push(

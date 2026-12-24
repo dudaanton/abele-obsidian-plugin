@@ -70,6 +70,8 @@ const fixture = vi.hoisted(() => ({
   openFile: vi.fn(async () => {}),
   installation: 'sample-installation' as string | undefined,
   root: undefined as any,
+  events: new Set<(event: unknown) => void>(),
+  editingStatus: vi.fn(async () => ({ enabled: true })),
 }))
 vi.mock('@/node/nodePathNavigation', async (original) => ({
   ...(await original<typeof import('@/node/nodePathNavigation')>()),
@@ -109,7 +111,11 @@ vi.mock('@/node/NodeService', () => ({
         connect: fixture.connect,
         state: { value: 'connected' },
         client: {
-          onEvent: () => () => {},
+          onEvent: (listen: (event: unknown) => void) => {
+            fixture.events.add(listen)
+            return () => fixture.events.delete(listen)
+          },
+          repository: { editingStatus: fixture.editingStatus },
           store: {
             transaction: async (read: (state: unknown) => unknown) =>
               read({ installation_id: fixture.installation }),
@@ -613,4 +619,45 @@ it('routes the host current-file search command to the active file tools', async
   await (view as any).showSearch()
   expect(file.mode.value).toBe('file')
   expect(click).toHaveBeenCalledOnce()
+})
+
+it('rereads the save lock of an open editor only for events that can move it', async () => {
+  fixture.connect.mockResolvedValue(undefined)
+  fixture.ready.mockResolvedValue(undefined)
+  fixture.model = {
+    online: shallowRef(true),
+    hasRetained: () => false,
+    openFile: vi.fn(async () => ({
+      target,
+      path: 'sample.ts',
+      text: 'sample',
+      contentId: 'sample-content',
+      revision: { kind: 'commit', commit: 'a'.repeat(40) },
+    })),
+  }
+  fixture.events.clear()
+  const view = new NodePathMainView({} as WorkspaceLeaf, 'abele-node-file')
+  views.push(view)
+  view.app = { workspace: { requestSaveLayout() {} } } as any
+  await view.setState({ kind: 'file', target, path: 'sample.ts' }, {})
+  await vi.waitFor(() => expect((view as any).file?.document.value).toBeDefined())
+  const editing = (view as any).editing
+  const unlock = vi.spyOn(editing, 'unlock').mockImplementation(() => {})
+  editing.editor.value = { draftDirty: shallowRef(false) }
+  editing.active.value = true
+  const emit = (event: unknown) => fixture.events.forEach((listen) => listen(event))
+  fixture.editingStatus.mockClear()
+  fixture.editingStatus.mockResolvedValue({ enabled: false })
+  for (let i = 0; i < 100; i++)
+    emit({ stream_id: 'sample-session', type: 'session.update', data: {} })
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(fixture.editingStatus).not.toHaveBeenCalled()
+  for (let i = 0; i < 5; i++)
+    emit({
+      stream_id: 'catalog',
+      type: 'repository.invalidated',
+      data: { worktree_id: target.id },
+    })
+  await vi.waitFor(() => expect(unlock).toHaveBeenCalledWith(false))
+  expect(fixture.editingStatus).toHaveBeenCalledOnce()
 })
