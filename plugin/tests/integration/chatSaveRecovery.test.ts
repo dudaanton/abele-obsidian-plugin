@@ -1386,3 +1386,36 @@ it('keeps joined comments when closing during a refused recovery write', async (
   await session.addMessageComment(local)
   expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
 })
+
+it('replays confirmed scope rename chains over a late peer revision', async () => {
+  const start = conversation(2)
+  const old = { type: 'file' as const, path: 'Sample old.md' }
+  const removed = { type: 'file' as const, path: 'Sample removed.md' }
+  const { session, file } = await open(
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { scope: [old, removed] } },
+    })
+  )
+  session.followScopeRename(old.path, 'Sample middle.md')
+  await session.save()
+  expect(parseChat(await app.vault.read(file)).metadata?.overrides?.scope?.[0].path).toBe(
+    'Sample middle.md'
+  )
+  session.followScopeRename('Sample middle.md', 'Sample new.md')
+  await replaced(
+    file,
+    serializeChat({
+      ...start,
+      metadata: {
+        ...start.metadata,
+        overrides: { scope: [old] },
+        comments: [{ id: 'sample-late-peer', message: 'a1' }],
+      },
+    })
+  )
+  await session.save()
+  expect(parseChat(await app.vault.read(file)).metadata?.overrides?.scope).toEqual([
+    { ...old, path: 'Sample new.md' },
+  ])
+})

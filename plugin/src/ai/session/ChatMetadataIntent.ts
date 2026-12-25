@@ -34,7 +34,8 @@ export function canPublishIntentFields(
 export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
-  private scopeRenames: { from: string; to: string }[] = []
+  /** Delayed revisions can still name an old path after the rename has been saved. */
+  private readonly scopeRenames: { from: string; to: string }[] = []
   private title?: { manual: boolean; previous?: string }
   branch?: symbol
   summary?: symbol
@@ -107,7 +108,6 @@ export class ChatMetadataIntent {
   capture(): () => void {
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
-    const renames = new Set(this.scopeRenames)
     const title = this.title
     const branch = this.branch
     const summary = this.summary
@@ -115,7 +115,6 @@ export class ChatMetadataIntent {
       if (this.title === title) this.title = undefined
       if (this.branch === branch) this.branch = undefined
       if (this.summary === summary) this.summary = undefined
-      this.scopeRenames = this.scopeRenames.filter((rename) => !renames.has(rename))
       for (const [id, edit] of pending) {
         if (this.comments.get(id) === edit) this.comments.delete(id)
       }
@@ -128,7 +127,7 @@ export class ChatMetadataIntent {
   clear(): void {
     this.comments.clear()
     this.overrideKeys.clear()
-    this.scopeRenames = []
+    this.scopeRenames.length = 0
     this.title = undefined
     this.branch = undefined
     this.summary = undefined
