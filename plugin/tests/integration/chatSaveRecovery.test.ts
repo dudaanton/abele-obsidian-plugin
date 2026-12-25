@@ -381,6 +381,11 @@ it('moves to a file beside it when the chat file keeps refusing to be written', 
     if (target.path === PATH) throw new Error('Sample read-only file')
     await append(target, data)
   })
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementation(async (target, update) => {
+    if (target.path === PATH) throw new Error('Sample read-only file')
+    return process(target, update)
+  })
   await session.sendMessage('first')
   await session.save()
   await keepsEverything(session, [
@@ -867,6 +872,11 @@ it('goes on in another file when the separate one was changed beyond joining', a
     if (target.path === PATH) throw new Error('Sample read-only file')
     await append(target, data)
   })
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementation(async (target, update) => {
+    if (target.path === PATH) throw new Error('Sample read-only file')
+    return process(target, update)
+  })
   asks = [[{ type: 'toolCall', id: 'call-1', name: 'script_sample', arguments: {} }]]
   await session.sendMessage('first')
   await session.save()
@@ -1285,4 +1295,26 @@ it('does not move the file when a peer made its title manual', async () => {
   await session.save()
   expect(file.path).toBe(PATH)
   expect(parseChat(await app.vault.read(file)).metadata?.manualTitle).toBe(true)
+})
+
+it('allows a generated title over the stored first-turn fallback after a peer edit', async () => {
+  const session = newSession()
+  await session.sendMessage('Sample fallback question')
+  await session.flush()
+  const file = session.currentChatFile.value!
+  const start = parseChat(await app.vault.read(file))
+  const peer = { id: 'sample-fallback-peer', message: start.messages[1].id }
+  await app.vault.modify(
+    file,
+    serializeChat({ ...start, metadata: { ...start.metadata!, comments: [peer] } })
+  )
+  vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockRejectedValueOnce(
+    new Error('Sample initial append refusal')
+  )
+  await session.applyAutomaticTitle('Sample generated first title')
+  await session.save()
+  const saved = parseChat(await app.vault.read(session.currentChatFile.value!)).metadata
+  expect(saved?.title).toBe('Sample generated first title')
+  expect(saved?.comments).toEqual([peer])
+  expect(file.path).toBe('Samples/Sample generated first title.abchat')
 })

@@ -51,6 +51,7 @@ export interface SummarizerHost {
   applyCompactSummary(summary: string, retained?: Message[]): void
   backgroundSignal(): AbortSignal
   applyAutomaticTitle?(title: string, previous: string): Promise<void>
+  readonly automaticTitleBase?: string
   save(): Promise<void>
   /** Asks for a write soon, riding along with whatever the chat writes next. */
   markDirty(): void
@@ -117,7 +118,7 @@ export class ChatSummarizer {
    */
   async generateTitle(): Promise<void> {
     if (this.host.manualTitle?.value) return
-    const previous = this.host.chatTitle.value
+    const previous = this.host.automaticTitleBase ?? this.host.chatTitle.value
     this.host.isGeneratingTitle.value = true
     try {
       const title = await generateChatTitle(

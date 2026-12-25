@@ -376,7 +376,9 @@ The session applies its pending edits to these values. It adds or removes commen
 or clears overrides by key. A local send or explicit branch switch chooses the branch. Recovering
 the session's active message after a rollback republishes that turn on its branch. A manual
 rename supplies the title. An automatic title needs an untitled chat or the title in effect when
-generation began, and respects a manual title. A newly generated summary supplies the summary.
+generation began, and respects a manual title. This comparison includes a previously saved
+fallback title. The file moves to a generated name after the save confirms the title. A newly
+generated summary supplies the summary.
 The save clears only edits that it confirmed, and the session adopts the saved values when safe
 for its current turn. Queue entries and attention settlement evidence still merge from both sides.
 

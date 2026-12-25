@@ -1213,7 +1213,7 @@ export class ChatPersistence {
     if (!signal?.aborted) await this.host.saveForRelease()
   }
 
-  async applyAutomaticTitle(title: string, previous = this.chatTitle.value): Promise<void> {
+  async applyAutomaticTitle(title: string, previous: string): Promise<void> {
     while (this.writing) await this.writing.catch(() => {})
     if (!this.manualTitle.value) await this.moveChatTitle(title, false, previous)
   }
