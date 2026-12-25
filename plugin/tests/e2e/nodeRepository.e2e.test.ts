@@ -219,27 +219,44 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const expand=async path=>{await useUi(()=>row(path),target=>{if(target.getAttribute('aria-expanded')==='false')target.click()});await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
       const operate=async(path,label,value,preview=false)=>{
         const previousItems=new Set(document.querySelectorAll('.menu-item'));
+        const previousModals=new Set(document.querySelectorAll('.modal.abele-modal'));
+        const opened=()=>[...document.querySelectorAll('.modal.abele-modal')].find(modal=>!previousModals.has(modal));
         // Resolve and dispatch in the same turn; a refresh may replace rows between polls.
         await until(()=>{const target=row(path);if(!target?.isConnected)return false;target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));return true});
         const action=()=>[...document.querySelectorAll('.menu-item')].find(item=>!previousItems.has(item)&&item.querySelector('.menu-item-title')?.textContent.trim()===label);
         let selected,menuConnectedAtClick=false;
         // Do not retain a menu item across an await: Obsidian may replace it before the click.
         await until(()=>{const item=action();if(!item?.isConnected||item.classList.contains('is-disabled'))return false;selected=item;menuConnectedAtClick=item.isConnected;item.click();return true});
-        let stage='menu dismissal';
+        let stage='menu dismissal', modal, initialValue, submittedValue;
         try {
           await until(()=>!selected.isConnected);
           stage='pre-dialog action';
-          await until(()=>document.querySelector('.modal.abele-modal'));
+          modal=await until(opened);
+          stage='prompt input';
+          if(value!==undefined)await useUi(()=>modal.querySelector('input'),input=>{
+            initialValue=input.value;
+            input.value=value;
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            submittedValue=input.value;
+          });
+          // Delete opens its confirmation directly; move/rename first ask for the new name.
+          if(preview&&label==='Delete…')return modal;
+          stage='submit';
+          const submit=label.startsWith('New ')?'Create':label.replace(/…$/, '');
+          await clickUi(()=>[...modal.querySelectorAll('button')].find(button=>button.textContent.trim()===submit));
+          stage='submitted dialog dismissal';
+          await until(()=>!modal.isConnected);
+          if(preview){
+            stage='directory confirmation';
+            return await until(()=>{
+              const confirmation=opened();
+              return confirmation&&!confirmation.querySelector('input')&&confirmation.querySelector('[aria-expanded]')&&confirmation;
+            });
+          }
+          return {initialValue,submittedValue};
         } catch(error) {
-          throw Error(String(error)+'; '+JSON.stringify({path,label,stage,menuConnectedAtClick,menuConnectedAfterDismissal:selected.isConnected,currentRowConnected:row(path)?.isConnected,currentRowSelected:row(path)?.getAttribute('aria-current'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
+          throw Error(String(error)+'; '+JSON.stringify({path,label,stage,initialValue,submittedValue,dialog:modal?.textContent.slice(0,500),menuConnectedAtClick,menuConnectedAfterDismissal:selected.isConnected,currentRowConnected:row(path)?.isConnected,currentRowSelected:row(path)?.getAttribute('aria-current'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
         }
-        if(value!==undefined)await useUi(()=>document.querySelector('.modal.abele-modal input'),input=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))});
-        // Delete opens its confirmation directly; move/rename first ask for the new name.
-        if(preview&&label==='Delete…')return;
-        const submit=label.startsWith('New ')?'Create':label.replace(/…$/, '');
-        await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()===submit));
-        if(preview)await until(()=>!document.querySelector('.modal.abele-modal input')&&document.querySelector('.modal.abele-modal [aria-expanded]'));
-        else await until(()=>!document.querySelector('.modal.abele-modal'));
       };
       await operate('README.md','New folder…','sample-created');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created'));
@@ -252,38 +269,59 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await operate('README.md','New file…','sample-created/new-file.ts');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created/new-file.ts'));
       await until(()=>row('sample-created/new-file.ts'));
-      // The tree watch can publish the new row before Create finishes opening its editor.
+      // The tree row and tab state can appear before the new editor finishes loading.
       await until(()=>app.workspace.getLeavesOfType('abele-node-file').some(leaf=>{
         const state=leaf.getViewState().state;
-        return state?.target?.registrationId===window.__sampleRepositoryNode&&state.path==='sample-created/new-file.ts'&&state.edit;
+        return state?.target?.registrationId===window.__sampleRepositoryNode&&state.path==='sample-created/new-file.ts'&&state.edit&&
+          leaf.view.containerEl.querySelector('.cm-content')?.contentEditable==='true';
       }));
-      await operate('sample-created/new-file.ts','Rename…','renamed.ts');
       const exists=path=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/'+path);
+      const pathClient=nodes.connection(window.__sampleRepositoryNode).client.nodePath;
+      const originalMove=Object.getOwnPropertyDescriptor(pathClient,'fileMove');
+      const move=pathClient.fileMove;
+      let form, request;
+      pathClient.fileMove=async function(params,operation){
+        request={from:params.from,to:params.to,state:'sent'};
+        try {
+          const result=await move.call(this,params,operation);
+          request.state=result.state;
+          return result;
+        } catch(error) {
+          request.state='refused';
+          request.error=String(error);
+          throw error;
+        }
+      };
       const renameState=()=>({
         oldExists:exists('sample-created/new-file.ts'),
         newExists:exists('sample-created/renamed.ts'),
+        form,
+        request:request??'no file move requested',
         sidebar:!!panel(),
         folderExpanded:row('sample-created')?.getAttribute('aria-expanded'),
         rows:[...panel()?.querySelectorAll('[data-path]')??[]].map(el=>el.getAttribute('data-path')).slice(0,40),
         notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),
       });
       try {
+        form=await operate('sample-created/new-file.ts','Rename…','renamed.ts');
         await until(()=>exists('sample-created/renamed.ts')&&!exists('sample-created/new-file.ts'));
         await until(()=>row('sample-created/renamed.ts')&&!row('sample-created/new-file.ts'));
       } catch(error) {
         throw Error(String(error)+'; rename state '+JSON.stringify(renameState()));
+      } finally {
+        if(originalMove)Object.defineProperty(pathClient,'fileMove',originalMove);
+        else delete pathClient.fileMove;
       }
       const advertised=nodes.connection(window.__sampleRepositoryNode).client.channel?.channel?.welcome?.methods??[];
       if(advertised.includes('repository.v1.file.directory')){
         const folderAction=async(path,label,destination)=>{
-          await operate(path,label,destination,true);
-          await clickUi(()=>document.querySelector('.modal.abele-modal [aria-expanded="false"]'));
-          await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('renamed.ts'));
-          // Capturing yields; resolve the live preview again before submitting.
+          const confirmation=await operate(path,label,destination,true);
+          await clickUi(()=>confirmation.querySelector('[aria-expanded="false"]'));
+          await until(()=>confirmation.textContent.includes('renamed.ts'));
           require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/folder-'+label.replace(/…$/,'').toLowerCase()+'.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-          await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('renamed.ts'));
-          await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()===label.replace(/…$/,'')));
-          await until(()=>!document.querySelector('.modal.abele-modal'));
+          await until(()=>confirmation.isConnected&&confirmation.textContent.includes('renamed.ts'));
+          await clickUi(()=>[...confirmation.querySelectorAll('button')].find(button=>button.textContent.trim()===label.replace(/…$/,'')));
+          await until(()=>!confirmation.isConnected);
         };
         await folderAction('sample-created','Rename…','sample-renamed');
         await until(()=>row('sample-renamed')&&!row('sample-created'));

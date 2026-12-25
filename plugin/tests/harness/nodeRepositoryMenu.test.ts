@@ -100,14 +100,23 @@ it.each([
   [true, false],
   [false, false],
   [true, true],
+  [true, true, true],
 ] as const)(
-  'uses connected rows and actions when the menu is replaced (row ready: %s, preview: %s)',
-  async (rowReady, preview) => {
+  'uses the current row, menu and dialog (row ready: %s, preview: %s, previous sheet: %s)',
+  async (rowReady, preview, previousSheet?: boolean) => {
     const source = readFileSync('tests/e2e/nodeRepository.e2e.test.ts', 'utf8')
     const operate = source.match(/const operate=async[\s\S]*?\n {6}};/)?.[0]
     expect(operate).toBeTruthy()
     const host = document.createElement('div')
     document.body.append(host)
+    if (previousSheet) {
+      const previous = host.appendChild(document.createElement('div'))
+      previous.className = 'modal abele-modal'
+      previous.appendChild(document.createElement('input'))
+      const staleSubmit = previous.appendChild(document.createElement('button'))
+      staleSubmit.textContent = 'Move'
+      staleSubmit.onclick = () => previous.remove()
+    }
     const row = document.createElement('div')
     if (rowReady) host.append(row)
     else queueMicrotask(() => host.append(row))
@@ -190,7 +199,9 @@ it.each([
       expect(actions).toBe(1)
       expect(detachedDispatches).toBe(0)
       if (preview) {
-        expect(host.querySelector<HTMLElement>('.modal')?.dataset.preview).toBe('true')
+        expect(host.querySelector<HTMLElement>('.modal[data-preview]')?.dataset.preview).toBe(
+          'true'
+        )
         expect(promptSubmits).toBe(1)
         expect(confirmationSubmits).toBe(0)
       } else expect(host.querySelector('.modal')).toBeNull()
