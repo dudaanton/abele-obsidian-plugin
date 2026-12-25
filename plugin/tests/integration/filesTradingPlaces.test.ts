@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import {
-  type CommitOp,
   type EngineClient,
   MemoryFileSystem,
   MemoryStateStore,
@@ -8,7 +7,7 @@ import {
   sha256,
   SyncEngine,
 } from '@abele/sync-sdk/core'
-import { VaultSettingsSchema } from '@abele/sync-sdk/protocol'
+import { type CommitOp, VaultSettingsSchema } from '@abele/sync-sdk/protocol'
 
 const encode = (text: string) => new TextEncoder().encode(text)
 const contents = { A: 'first', B: 'other' }
