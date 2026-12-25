@@ -375,3 +375,33 @@ describe('a deletion whose answer was lost before a restart', () => {
     }
   })
 })
+
+it('holds folder deletions on both overlapping connections alongside an offloaded attachment', async () => {
+  const folder = 'Sample/bulk'
+  const attachment = folder + '/sample.bin'
+  const notes = Array.from({ length: 60 }, (_, index) => folder + '/note-' + index + '.md')
+  const fixture = await offloadConnections(
+    [...notes, attachment].map((path) => ({ path, content: 'sample content' }))
+  )
+  try {
+    const primary = await fixture.add('primary', '/')
+    const scoped = await fixture.add('scoped', 'Sample', primary.server)
+    await fixture.host.evict(scoped.id, attachment)
+    expect(await fixture.app.vault.adapter.exists(attachment)).toBe(false)
+    const node = fixture.app.vault.getAbstractFileByPath(folder)!
+    await fixture.app.vault.adapter.rmdir(folder, true)
+    fixture.app.emit('vault', 'delete', node)
+
+    for (const { id } of [primary, scoped]) {
+      await fixture.ui.sync(id)
+      const held = await fixture.ui.runtimes.get(id)!.heldDeletes!()
+      expect(held.map((item) => item.path)).toEqual(expect.arrayContaining(notes))
+    }
+    expect(primary.server.commits.filter((op) => op.op?.startsWith('delete'))).toHaveLength(0)
+    expect([...primary.server.items.values()].map((item) => item.path).sort()).toEqual(
+      [...notes, attachment].sort()
+    )
+  } finally {
+    await fixture.close()
+  }
+}, 30000)

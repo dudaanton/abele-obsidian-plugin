@@ -303,6 +303,51 @@ export function syncPlacementPlugin() {
         )
       } else if (file.endsWith('/cycle.js')) {
         code = `import { heldDirectoryPaths } from './v2Directories.js';\n` + code
+        // The burst SDK classifies children of a removed directory as leaving.
+        // Keep that evidence for directory settlement, but only an owner's
+        // explicit confirmation can exempt a file from the deletion guard.
+        code = replaceOnce(code, "import { sentWithFolder } from './v2Directories.js';\n", '')
+        code = replaceOnce(
+          code,
+          `        /** The deletes the guard does not judge: the confirmed ones, and those of a deleted folder. */
+        const passing = new Set(confirmed);
+`,
+          ''
+        )
+        code = replaceOnce(
+          code,
+          'this.gate.tallySent(ops, passing, tx)',
+          'this.gate.tallySent(ops, confirmed, tx)'
+        )
+        code = replaceOnce(
+          code,
+          `        // The files of a deleted folder in it are as exempt as when it was first sent.
+        const exempt = await work.set(chain(passing, await sentWithFolder(state, comparisonCursor)));
+        const replayed = await resumeJournal(client, fs, state, {
+            ...common,
+            onCommitted: (ops, tx) => this.gate.tallySent(ops, exempt, tx),
+        });`,
+          '        const replayed = await resumeJournal(client, fs, state, { ...common, onCommitted: tally });'
+        )
+        code = replaceOnce(
+          code,
+          `        if (leaving) {
+            // One the person has been asked about already stays held until they answer.
+            const held = await work.set(await work.map(await this.holds.list(), (one) => one.fileId));
+            for (const id of leaving) {
+                await work.step();
+                if (!held.has(id))
+                    passing.add(id);
+            }
+        }
+`,
+          ''
+        )
+        code = replaceOnce(
+          code,
+          'this.staging.settleDeletes(found.ops), passing,',
+          'this.staging.settleDeletes(found.ops), confirmed,'
+        )
         code = replaceOnce(
           code,
           'await recoverPendingPullWrites(fs, state, await work.collect(pendingFiles), client, {\n            log,',
