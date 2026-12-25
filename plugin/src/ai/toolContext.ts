@@ -15,6 +15,7 @@ export interface ToolContext {
   /** A person approved this particular call. */
   approved?: boolean
   listenerRevision?: string
+  listenerPath?: string
   /**
    * The version of the file the read guard accepted for this call, null when it found no such
    * file. Set only for a call the guard judges; the tool compares it with the text it writes over.

@@ -669,6 +669,15 @@ it('passes the displayed binding when approving a download with remembered conse
 
 it('explains device startup in listener setup', async () => {
   const file = await app.vault.create('sample.js', 'return true')
+  const { ScriptService } = await import('@/scripting/ScriptService')
+  vi.spyOn(ScriptService.getInstance(), 'getEnabledToolScripts').mockReturnValue([
+    {
+      path: file.path,
+      hash: 'sample-revision',
+      source: 'return true',
+      meta: { name: 'Sample' },
+    } as ReturnType<InstanceType<typeof ScriptService>['getEnabledToolScripts']>[number],
+  ])
   const openFile = vi.fn()
   Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
   const wrapper = approval('manage_background_tasks', {
@@ -683,6 +692,32 @@ it('explains device startup in listener setup', async () => {
   expect(wrapper.text()).toContain('sample-a')
   expect(wrapper.text()).toContain('starts with Obsidian on this device')
   wrapper.unmount()
+})
+
+it('opens the reviewed file when the listener call uses a tool name', async () => {
+  const file = await app.vault.create('Scripts/sample.js', 'return true')
+  const openFile = vi.fn()
+  Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: {
+      listenerReview: ref({ call: 'sample-call', changed: true, path: file.path }),
+      getToolMode: () => 'ask',
+      permissionMode: ref('confirm-all'),
+    },
+  } as never)
+  const wrapper = approval('manage_background_tasks', {
+    action: 'start_listener',
+    script: 'script_sample',
+  })
+  try {
+    await wrapper.setProps({
+      message: { ...wrapper.props('message'), toolCallId: 'sample-call' },
+    })
+    await wrapper.get('.internal-link').trigger('click')
+    expect(openFile).toHaveBeenCalledWith(file)
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 it('shows a changed listener revision before a second approval', () => {

@@ -404,6 +404,7 @@ export class ChatToolset {
           skillCeiling: this.host.skillCeiling,
           interactive: this.host.kind !== 'run',
           listenerRevision: callerCtx?.listenerRevision,
+          listenerPath: callerCtx?.listenerPath,
           downloadKeyConsent: callerCtx?.downloadKeyConsent,
           approved:
             callerCtx?.approved === true ||

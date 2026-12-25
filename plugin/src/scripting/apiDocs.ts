@@ -265,7 +265,8 @@ cursor and boolean more. For \`ack\` send the completed cursor and return true, 
 just return without a value if the service has no acknowledgement. Let failures
 throw. Only the first interactive poll can ask to allow a saved key's address.
 See Scripts for the full example. Start via \`manage_background_tasks\` with
-\`action: "start_listener"\`, a script path and non-secret JSON params.
+\`action: "start_listener"\`, the script tool name (\`script_<slug>\` as listed among your tools)
+or the script's own name, and non-secret JSON params.
 
 ### Zip
 

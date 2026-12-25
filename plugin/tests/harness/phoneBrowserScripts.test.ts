@@ -309,6 +309,10 @@ it('finds listener controls in the drawer and suspends both app and drawer docum
   const card = panel.appendChild(drawer.createElement('div'))
   card.className = 'abele-tool-approval'
   card.appendChild(drawer.createElement('button')).textContent = 'Allow'
+  const scriptPath = 'Scripts/sample-inbox.js'
+  const preview = card.appendChild(drawer.createElement('a'))
+  preview.className = 'internal-link'
+  preview.setAttribute('href', scriptPath)
   const modal = drawer.body.appendChild(drawer.createElement('div'))
   modal.className = 'abele-file-trigger-modal'
   const row = modal.appendChild(drawer.createElement('div'))
@@ -328,6 +332,7 @@ it('finds listener controls in the drawer and suspends both app and drawer docum
     'session',
     'chats',
     'until',
+    'path',
     `return (async()=>{
     const fixture={}
     for (const k of ['a']) {${probe};return {fixture,button:allow()}}
@@ -337,7 +342,8 @@ it('finds listener controls in the drawer and suspends both app and drawer docum
     { workspace },
     session,
     { revealSidebar: async () => {} },
-    until
+    until,
+    scriptPath
   )
   expect(button).toBe(panel.querySelector('button'))
   expect(fixture.card()).toBe(panel.firstChild)

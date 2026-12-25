@@ -570,6 +570,8 @@ For a short-line `text/plain` stream, configure the server to send `X-Content-Ty
 ## Standing listeners
 
 A listener runs one approved script revision for one saved chat on this device.
+To start one, call `manage_background_tasks` with `action: "start_listener"` and set
+`script` to the tool name (`script_<slug>` as listed among your tools) or the script's own name.
 The script gets a fresh `listener` object on each call. Its `params` are the non-secret
 JSON object supplied at setup. `uuid` identifies this listener, `device` describes the
 device and `cursor` is absent before the first page. Use `listener.fetch` or `ctx.fetch`

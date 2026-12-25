@@ -10,7 +10,7 @@ import { Notice, TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
 import type { MapBlock } from '@/helpers/mapConfig'
 import type { LocalAttention } from '@/agents/attention'
-import { listenerRefusal } from '@/automations/listenerPermission'
+import { listenerRefusal, resolveListenerScript } from '@/automations/listenerPermission'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { t } from '@/i18n'
@@ -90,6 +90,7 @@ export function finishedCallFields(
 /** The call at the head of the pending queue that the reader has just let through by hand. */
 export interface ApprovedCall {
   listenerRevision?: string
+  listenerPath?: string
   /** Approval belongs to this immutable request, never a later queue head. */
   id: string
   args: Record<string, unknown>
@@ -336,11 +337,16 @@ export class ChatApprovals {
           }
           if (decided.kind === 'ask') {
             if (tc.name === 'manage_background_tasks' && tc.arguments.action === 'start_listener') {
-              const path = typeof tc.arguments.script === 'string' ? tc.arguments.script : ''
+              const selection = resolveListenerScript(this.host.chat, tc.arguments.script)
+              if (!selection.script) {
+                this.ensurePendingToolCallMessage(tc)
+                this.recordRefusal(tc, selection.error)
+                continue
+              }
               this.listenerReview.value = {
                 call: tc.id,
-                path,
-                revision: ScriptService.getInstance().get(path)?.hash,
+                path: selection.script.path,
+                revision: selection.script.hash,
                 changed: false,
               }
             }
@@ -413,7 +419,8 @@ export class ChatApprovals {
             controller.signal,
             !!head,
             head?.downloadKeyConsent,
-            head?.listenerRevision
+            head?.listenerRevision,
+            head?.listenerPath
           )
         } finally {
           this.toolAbortController = null
@@ -528,7 +535,8 @@ export class ChatApprovals {
     signal?: AbortSignal,
     approved = false,
     downloadKeyConsent?: ToolContext['downloadKeyConsent'],
-    listenerRevision?: string
+    listenerRevision?: string,
+    listenerPath?: string
   ): Promise<void> {
     if (!this.samePendingCall(tc)) {
       this.showRemainingPending()
@@ -598,6 +606,7 @@ export class ChatApprovals {
           interactive: this.host.kind !== 'run',
           approved,
           listenerRevision,
+          listenerPath,
           downloadKeyConsent,
         }),
         signal
@@ -672,9 +681,10 @@ export class ChatApprovals {
     const tc = copyPendingCall(queued)
     const args = copyToolArgs(modifiedArgs ?? tc.arguments)
     let listenerRevision: string | undefined
+    let listenerPath: string | undefined
+    let listenerError: string | undefined
     if (tc.name === 'manage_background_tasks' && args.action === 'start_listener') {
       const review = this.listenerReview.value
-      const path = typeof args.script === 'string' ? args.script : ''
       const scripts = ScriptService.getInstance()
       await scripts.refreshForReview()
       if (
@@ -685,15 +695,23 @@ export class ChatApprovals {
         !this.samePendingCall(tc)
       )
         return
-      listenerRevision = scripts.get(path)?.hash
-      if (review?.call !== tc.id || review.path !== path || review.revision !== listenerRevision) {
-        this.listenerReview.value = { call: tc.id, path, revision: listenerRevision, changed: true }
-        return
+      const selection = resolveListenerScript(this.host.chat, args.script)
+      if (selection.script) {
+        const { path, hash } = selection.script
+        if (review?.call !== tc.id || review.path !== path || review.revision !== hash) {
+          this.listenerReview.value = { call: tc.id, path, revision: hash, changed: true }
+          return
+        }
+        listenerRevision = hash
+        listenerPath = path
+      } else {
+        listenerError = selection.error
       }
       this.listenerReview.value = undefined
     }
 
-    const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
+    const identityRefusal =
+      listenerError ?? pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
     if (identityRefusal) {
       this.ensurePendingToolCallMessage(tc)
       this.recordRefusal(tc, identityRefusal)
@@ -712,7 +730,9 @@ export class ChatApprovals {
     const listenerMarker = this.host.pendingListenerMarker()
     try {
       await this.host.processAllPendingToolCalls(
-        identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent, listenerRevision }
+        identityRefusal
+          ? undefined
+          : { id: tc.id, args, downloadKeyConsent, listenerRevision, listenerPath }
       )
       this.host.markDirty()
       if (listenerMarker) await this.host.completeListenerTurn(listenerMarker)

@@ -673,9 +673,11 @@ it('requires a new listener approval when the script changed while waiting', asy
   const { ScriptService } = await import('@/scripting/ScriptService')
   vi.spyOn(ScriptService, 'getInstance').mockReturnValue({
     refreshForReview: async () => {},
-    get: () => ({ hash: 'new' }),
+    getEnabledToolScripts: () => [
+      { path: 'sample.js', hash: 'new', source: 'return true', meta: { name: 'Sample' } },
+    ],
   } as unknown as ReturnType<typeof ScriptService.getInstance>)
-  const args = { action: 'start_listener', script: 'sample.js' }
+  const args = { action: 'start_listener', script: 'script_sample' }
   session.pendingToolCalls.value = [
     { type: 'toolCall', id: 'sample', name: 'manage_background_tasks', arguments: args },
   ]
@@ -696,7 +698,9 @@ it('requires a new listener approval when the script changed while waiting', asy
   expect(session.listenerReview.value).toMatchObject({ revision: 'new', changed: true })
   expect(session.pendingToolCalls.value).toHaveLength(1)
   await session.approveToolCall()
-  expect(process).toHaveBeenCalledWith(expect.objectContaining({ listenerRevision: 'new' }))
+  expect(process).toHaveBeenCalledWith(
+    expect.objectContaining({ listenerPath: 'sample.js', listenerRevision: 'new' })
+  )
   await session.saveForRelease()
 })
 

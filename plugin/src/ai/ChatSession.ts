@@ -2874,7 +2874,8 @@ export class ChatSession
     signal?: AbortSignal,
     approved = false,
     downloadKeyConsent?: ToolContext['downloadKeyConsent'],
-    listenerRevision?: string
+    listenerRevision?: string,
+    listenerPath?: string
   ): Promise<void> {
     return this.approvals.executeCurrentPendingTool(
       tc,
@@ -2882,7 +2883,8 @@ export class ChatSession
       signal,
       approved,
       downloadKeyConsent,
-      listenerRevision
+      listenerRevision,
+      listenerPath
     )
   }
   approveToolCall(

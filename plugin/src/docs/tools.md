@@ -1703,8 +1703,9 @@ Native node delegation and its permissions remain separate.
 
 After the owner adds a saved key, use `script_api_docs` and `create_script` to prepare
 a listener (see Scripts). In a human-started chat call `manage_background_tasks` with
-`{"action":"start_listener","script":"Scripts/sample.js","params":{"key":"sample-inbox-a"}}`.
-Use the actual script path. Parameters are a JSON object up to 4096 bytes and appear
+`{"action":"start_listener","script":"script_sample","params":{"key":"sample-inbox-a"}}`.
+Use the tool name (`script_<slug>` as listed among your tools) or the script's own name.
+Parameters are a JSON object up to 4096 bytes and appear
 in chat history. Name a saved key here and keep its value in settings. Each chat can
 have one listener. The same script can serve several chats with different parameters.
 Starting requires approval in the owning chat. That approval is enough for a script whose

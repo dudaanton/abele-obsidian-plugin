@@ -58,14 +58,16 @@ it('starts only for the approving chat and keeps two copies of one script indepe
       },
     }) as unknown as ToolContext
   const tool = createBackgroundTaskTool()
-  const start = (chat: string, approved = true) =>
-    tool.execute(
-      'call',
-      { action: 'start_listener', script: 'sample.js', params: { key: chat } },
-      undefined,
-      { ...context(chat), approved, listenerRevision: 'approved' }
-    )
+  const start = (chat: string, approved = true, script = 'sample.js') =>
+    tool.execute('call', { action: 'start_listener', script, params: { key: chat } }, undefined, {
+      ...context(chat),
+      approved,
+      listenerRevision: 'approved',
+    })
   try {
+    expect(tool.description).toMatch(/script_<slug>.*own name/)
+    expect(JSON.stringify(tool.parameters)).toMatch(/script_<slug>.*script name/)
+    expect(JSON.stringify(tool.parameters)).not.toMatch(/path/i)
     await expect(
       tool.execute('changed', { action: 'start_listener', script: 'sample.js' }, undefined, {
         ...context('c'),
@@ -73,7 +75,28 @@ it('starts only for the approving chat and keeps two copies of one script indepe
       } as ToolContext)
     ).rejects.toThrow('changed')
     await expect(start('a', false)).rejects.toThrow('approval')
-    await Promise.all([start('a'), start('b')])
+    await expect(
+      tool.execute('moved', { action: 'start_listener', script: 'script_sample' }, undefined, {
+        ...context('c'),
+        listenerPath: 'previous.js',
+        listenerRevision: 'approved',
+      })
+    ).rejects.toThrow('changed')
+    await expect(start('missing', true, 'Missing')).rejects.toThrow(
+      /Unknown.*script_sample.*Sample/
+    )
+    const enabled = vi.spyOn(service, 'getEnabledToolScripts')
+    const [sample] = service.getEnabledToolScripts()
+    enabled.mockReturnValueOnce([
+      sample,
+      { ...sample, path: 'example.js', meta: { name: 'SAMPLE' } },
+    ])
+    await expect(start('ambiguous', true, 'script_sample')).rejects.toThrow(
+      /Ambiguous.*script_sample.*Sample.*script_sample.*SAMPLE/
+    )
+    enabled.mockReturnValueOnce([sample, { ...sample, path: 'example.js' }])
+    await expect(start('ambiguous', true, 'Sample')).rejects.toThrow(/Ambiguous/)
+    await Promise.all([start('a', true, 'Sample'), start('b', true, 'script_sample')])
     expect(hasRunningListener('a')).toBe(true)
     const trust = vi.spyOn(await import('@/scripting/ScriptTrust'), 'noteLocalScriptWrite')
     vi.spyOn(

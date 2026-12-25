@@ -682,8 +682,8 @@ export class ChatTurn {
           if (this.host.kind === 'run') {
             return { block: true, reason: this.host.refusalReason(toolName, args) }
           }
-          const switchedOff = listenerRefusal(this.host.chat, toolName, args)
-          if (switchedOff) return { block: true, reason: switchedOff }
+          const listenerError = listenerRefusal(this.host.chat, toolName, args)
+          if (listenerError) return { block: true, reason: listenerError }
           const decided = await this.host.policyFor(
             _id,
             toolName,

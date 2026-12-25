@@ -79,11 +79,13 @@
       <div class="abele-tool-approval__path">
         {{ t('chat.listenerScript') }} ·
         <a
+          v-if="listenerPath"
           class="internal-link"
-          :href="promptString(params.script)"
+          :href="listenerPath"
           @click.stop.prevent="openListenerScript"
-          >{{ params.script }}</a
+          >{{ listenerPath }}</a
         >
+        <span v-else>{{ params.script }}</span>
       </div>
       <div v-if="listenerChanged" class="abele-tool-approval__note">
         {{ t('chat.listenerChanged') }}
@@ -404,6 +406,7 @@
 
 <script setup lang="ts">
 import { ScriptService } from '@/scripting/ScriptService'
+import { resolveListenerScript } from '@/automations/listenerPermission'
 import {
   describeManagerApproval,
   promptString,
@@ -472,12 +475,21 @@ const obsidianCall = computed(
 const session = computed(() =>
   props.nodePrompt ? undefined : ChatService.getInstance().activeSession.value
 )
-const listenerChanged = computed(() => {
+const listenerReview = computed(() => {
   const review = session.value?.listenerReview?.value
-  if (!review || review.changed) return !!review
+  return review?.call === props.message.toolCallId ? review : undefined
+})
+const listenerSelection = computed(() => {
   const scripts = ScriptService.getInstance()
   void scripts.scriptList.value
-  return scripts.get(review.path)?.hash !== review.revision
+  return resolveListenerScript(session.value ?? undefined, params.value.script).script
+})
+const listenerPath = computed(() => listenerReview.value?.path ?? listenerSelection.value?.path)
+const listenerChanged = computed(() => {
+  const review = listenerReview.value
+  if (!review || review.changed) return !!review
+  const selected = listenerSelection.value
+  return selected?.path !== review.path || selected?.hash !== review.revision
 })
 const isEditing = ref(false)
 const originalOpen = ref(false)
@@ -648,7 +660,8 @@ const listenerStart = computed(
 )
 async function openListenerScript() {
   const { app } = GlobalStore.getInstance()
-  const path = promptString(params.value.script)
+  const path = listenerPath.value
+  if (!path) return
   const file = app.vault.getAbstractFileByPath(path)
   if (file instanceof TFile) await workspaceTab(app.workspace).openFile(file)
   else new Notice(t('streamC.19d98bc58c1adb89', { v1: path }))

@@ -154,7 +154,7 @@ return op==='ack'?true:reply.data`
       await session.addUserNote('Sample inbox '+k)
       await session.saveForRelease()
       backup.paths.push(session.currentChatFile.value.path);save()
-      const args={action:'start_listener',script:path,params:{key:'sample-inbox-'+k}}
+      const args={action:'start_listener',script:'script_sample-inbox',params:{key:'sample-inbox-'+k}}
       plans[k]={step:0,args}
       await chats.revealSidebar({focus:false})
       const panel=await until('visible chat sidebar '+k,()=>app.workspace.getLeavesOfType('abele-ai-sidebar-view')
@@ -164,6 +164,8 @@ return op==='ack'?true:reply.data`
       const allow=()=>[...panel.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow'&&!b.disabled)
       await until('pending listener tool call '+k,()=>session.pendingToolCalls.value[0]?.name==='manage_background_tasks')
       await until('listener Allow button '+k,allow)
+      const preview=panel.querySelector('.abele-tool-approval .internal-link')
+      if(preview?.getAttribute('href')!==path)throw Error('Listener preview must open the selected script')
       const approve=async()=>{
         const button=allow()
         button.click()

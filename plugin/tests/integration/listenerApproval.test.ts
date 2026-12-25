@@ -100,7 +100,7 @@ beforeEach(() => {
     path: SCRIPT,
     hash: 'approved',
     source: 'sample',
-    meta: { name: 'Sample inbox' },
+    meta: { name: 'Sample inbox', params: [] },
   }
   vi.spyOn(ScriptService, 'getInstance').mockReturnValue({
     get: (path: string) => (path === SCRIPT ? script : undefined),
@@ -117,6 +117,57 @@ afterEach(() => {
   ChatService.getInstance().destroy()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('starts the script from the offered tool name after approving its resolved revision', async () => {
+  AbeleConfig.getInstance().ai.scriptsEnabled = true
+  const session = await openChat('Named listener', { [TOOL]: 'auto' })
+  expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
+  session.inheritToolSections(['scripts'])
+  const internals = session as unknown as { summarizer: Record<string, () => Promise<void>> }
+  for (const name of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
+    vi.spyOn(internals.summarizer, name).mockResolvedValue(undefined)
+  execute.mockResolvedValue(JSON.stringify({ cursor: 'first', items: [], more: false }))
+  const name = 'manage_background_tasks'
+  let turn = 0
+  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+    const messages = [...opts.messages]
+    if (turn++) {
+      messages.push({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Started' }],
+        stopReason: 'stop',
+        timestamp: 2,
+      } as Message)
+      return { messages }
+    }
+    const script = opts.tools.find((tool) => tool.name === TOOL)
+    expect(script).toBeDefined()
+    expect(opts.tools.find((tool) => tool.name === name)?.description).toContain('script_<slug>')
+    const call: ToolCallContent = {
+      type: 'toolCall',
+      id: 'named-listener',
+      name,
+      arguments: { action: 'start_listener', script: script?.name },
+    }
+    expect(await opts.beforeToolCall?.(name, call.id, call.arguments)).toEqual({ pause: true })
+    return { messages, pausedAt: [call] }
+  })
+  await session.sendMessage('Start the listener')
+  expect(session.listenerReview.value).toMatchObject({
+    call: 'named-listener',
+    path: SCRIPT,
+    revision: 'approved',
+  })
+  expect(execute).not.toHaveBeenCalled()
+  await session.approveToolCall()
+  await vi.waitFor(() =>
+    expect(execute).toHaveBeenCalledWith(SCRIPT, expect.anything(), expect.anything())
+  )
+  const [task] = await vaultBackgroundCommands().commands(session.delegationParentId)
+  expect(task.listener).toMatchObject({ script: SCRIPT, revision: 'approved' })
+  expect(session.scopeResolver.isInScope(SCRIPT)).toBe(false)
+  await session.saveForRelease()
 })
 
 it('answers for a chat that never had a task, without showing the tasks of another', async () => {
@@ -197,7 +248,7 @@ it.each(['first', 'behind another call'])(
       type: 'toolCall',
       id: 'sample',
       name: 'manage_background_tasks',
-      arguments: { action: 'start_listener', script: SCRIPT },
+      arguments: { action: 'start_listener', script: TOOL },
     }
     let reason: string | undefined
     let turn = 0
@@ -230,7 +281,8 @@ it.each(['first', 'behind another call'])(
     await session.sendMessage('Start it')
     expect(session.pendingToolCalls.value).toEqual([])
     expect(session.listenerReview.value).toBeFalsy()
-    for (const word of ['Sample inbox', SCRIPT, 'Tools', 'Scripts']) expect(reason).toContain(word)
+    for (const word of ['Sample inbox', TOOL, 'Tools', 'Scripts']) expect(reason).toContain(word)
+    expect(reason).not.toContain(SCRIPT)
     // The same words when it was switched off while the card was already open.
     await expect(run(session, { action: 'start_listener', script: SCRIPT })).rejects.toThrow(reason)
     expect(execute).not.toHaveBeenCalled()
