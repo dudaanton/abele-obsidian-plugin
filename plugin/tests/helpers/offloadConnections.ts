@@ -477,7 +477,6 @@ export async function offloadConnections(
   const hostFactory = new IDBFactory()
   const openStorage = async () =>
     committing ? HostSyncStorage.open(hostFactory, 'sample-vault', app) : null
-  let registry = TokenConnectionRegistry.open(app)
   const keys = new Map<string, string>()
   const servers = new Map<string, SampleServer>()
   const metadata = new MemoryStateStore()
@@ -581,6 +580,7 @@ export async function offloadConnections(
   }
   observeTransactions(hostFactory)
   let storage = await openStorage()
+  let registry = TokenConnectionRegistry.open(app)
   let unanswered: string | null = null
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     // An answer nobody retries: a killed app would otherwise wait between its attempts.

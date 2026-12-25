@@ -21,8 +21,9 @@ const stubs = (s: Setup) =>
     .sort()
 
 it('keeps database interruption hooks local to each open vault fixture', async () => {
-  const first = await offloadConnections([], { everyStep: true })
+  const first = await offloadConnections(files, { committing: true, everyStep: true })
   try {
+    await first.add('first', 'Media')
     const second = await offloadConnections([], { everyStep: true })
     try {
       const firstState = await IndexedDbStateStore.open(first.factory, 'sample-first')
