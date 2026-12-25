@@ -125,7 +125,10 @@ export interface SendingHost {
     ChatWakes,
     'isDelegationWakeCurrent' | 'resumeDelegationWake' | 'fileWakeBlocked' | 'fileTriggerChain'
   >
-  readonly persistence: Pick<ChatPersistence, 'writing'>
+  readonly persistence: Pick<
+    ChatPersistence,
+    'writing' | 'checkQueueOnDisk' | 'noteQueueCancellation'
+  >
   readonly turn: Pick<
     ChatTurn,
     'autoRetryInProgress' | 'retryStoppedByMessage' | 'agentLoop' | 'turnStartedAt'

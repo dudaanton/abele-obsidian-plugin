@@ -138,7 +138,10 @@ export interface PersistenceHost {
   readonly error: Ref<string | null>
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
   readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
-  readonly sending: Pick<ChatSending, 'partQueue' | 'noteWritten'>
+  readonly sending: Pick<
+    ChatSending,
+    'partQueue' | 'noteWritten' | 'queued' | 'noteSentElsewhere' | 'queueToSave'
+  >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
     ChatReplyEdits,
