@@ -624,6 +624,15 @@ export async function offloadConnections(
   let dies: ((document: ExternalDocument) => 'before' | 'after' | null) | 'dead' | null = null
   let rewrite: ((document: string) => string) | null = null
   const stopObserving = observeStores(factory, (store) => {
+    const setMeta = store.setMeta.bind(store)
+    store.setMeta = async (key, value) => {
+      alive()
+      await setMeta(key, value)
+      if (everyStep && killAt && key.startsWith('pull-write:') && value !== null) {
+        step('saving pull intent ' + value)
+        alive()
+      }
+    }
     const commit = store.commitExternalPhase.bind(store)
     store.commitExternalPhase = async (batch) => {
       alive()
@@ -724,6 +733,15 @@ export async function offloadConnections(
       ui = open()
       host = makeHost()
       host.start()
+    },
+    withLedger: async <T>(id: string, work: (store: IndexedDbStateStore) => Promise<T>) => {
+      const record = registry.records().find((one) => one.id === id)!
+      const store = await openTokenLedger(factory, registry, record, () => {})
+      try {
+        return await work(store)
+      } finally {
+        store.close()
+      }
     },
     document: async (id: string) => {
       const record = registry.records().find((one) => one.id === id)!

@@ -524,6 +524,23 @@ async function expectEditRestoredToTrackedPath(result: Awaited<ReturnType<typeof
   expect(result.app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
 }
 
+async function expectEditedReplacementHeld(result: Awaited<ReturnType<typeof scenario>>) {
+  // The staged publication replaced the moved inode. Its later edit has no
+  // authority to move back as if it were the original source object.
+  expect(result.error).toMatchObject({ reason: 'recovery-required' })
+  expect(await result.state.byFileId('sample-file')).toMatchObject({
+    path: result.original.path,
+    versionId: result.original.version_id,
+  })
+  await expectSamePendingAuthority(result.state, result.intentBeforeRecovery)
+  expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.change.path])
+  expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
+    await sha256(result.local)
+  )
+  expect(result.client.openVersion).not.toHaveBeenCalled()
+  expect(result.wholeRead).not.toHaveBeenCalled()
+}
+
 const matrix = (
   ['before-stage', 'partial', 'complete', 'moved', 'published', 'ledger'] as const
 ).flatMap((window) =>
@@ -561,7 +578,7 @@ it.each(
   async ({ operation, bounded, edited, entryPoint }) => {
     const result = await scenario(operation, 'published', edited, entryPoint, true, bounded)
     if (operation === 'move' && bounded && edited && entryPoint === 'recover') {
-      await expectEditRestoredToTrackedPath(result)
+      await expectEditedReplacementHeld(result)
       return
     }
     expect(result.error).toBeNull()
@@ -598,7 +615,8 @@ it.each(matrix)(
       entryPoint === 'recover' &&
       (window === 'moved' || window === 'published')
     ) {
-      await expectEditRestoredToTrackedPath(result)
+      if (window === 'moved') await expectEditRestoredToTrackedPath(result)
+      else await expectEditedReplacementHeld(result)
     } else if (held) {
       expect((await result.state.byFileId('sample-file'))?.versionId).not.toBe('incoming')
       if (edited)
