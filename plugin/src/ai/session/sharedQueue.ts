@@ -87,7 +87,7 @@ export class SharedQueue {
   }
 
   /** Taken back, or on its way into the conversation: no tab shows or sends it any more. */
-  settle(tab: QueueHolder, ids: Iterable<string>): void {
+  settle(tab: QueueHolder, ids: Iterable<string>, cancelled = false): void {
     const gone = new Set(ids)
     if (!gone.size) return
     for (const id of gone) {
@@ -99,7 +99,7 @@ export class SharedQueue {
     for (const one of new Set([tab, ...this.tabs])) {
       if (!one.queued.some((q) => gone.has(q.id))) continue
       one.queued = one.queued.filter((q) => !gone.has(q.id))
-      if (one !== tab && !others.has(one)) one.queueChanged()
+      if (one !== tab && (cancelled || !others.has(one))) one.queueChanged()
     }
   }
 

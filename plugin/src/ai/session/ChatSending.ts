@@ -879,7 +879,9 @@ export class ChatSending implements QueueHolder {
   }
 
   removeQueuedMessage(id: string): void {
-    this.shared.settle(this, [id])
+    const message = this.queued.find((queued) => queued.id === id)
+    if (message) this.host.persistence.noteQueueCancellation(message)
+    this.shared.settle(this, [id], true)
     this.host.markDirty()
   }
 

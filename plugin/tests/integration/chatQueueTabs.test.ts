@@ -191,6 +191,25 @@ it('goes from every tab when it is taken back in one of them', async () => {
   expect(turns).toEqual([])
 })
 
+it('keeps a cancellation in another tab across an app restart', async () => {
+  const typed = await open()
+  const other = await open()
+  await typeWhileBusy(typed, 'waits')
+  expect((await onDisk()).metadata?.queuedMessages).toHaveLength(1)
+
+  typed.isStreaming.value = true
+  other.removeQueuedMessage(other.queuedMessages.value[0].id)
+  await other.flush()
+  const content = await app.vault.read(file())
+  typed.isStreaming.value = false
+  typed.destroy()
+  other.destroy()
+
+  ChatStorage.destroy()
+  app = useVault([{ path: PATH, content }])
+  expect(waiting(await open())).toEqual([])
+})
+
 it('is left alone by stopping another tab, and handed back only by its own', async () => {
   const typed = await open()
   const other = await open()

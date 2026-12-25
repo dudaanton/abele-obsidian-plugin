@@ -1154,6 +1154,16 @@ export class ChatLogWriter {
     return this.metaLine ? parseChatMetadata(this.metaLine) : null
   }
 
+  /** A queue entry may have been published by a peer after this tab last read the file. */
+  noteQueueCancellation(message: NonNullable<ChatMetadata['queuedMessages']>[number]): void {
+    const metadata = this.committedMetadata()
+    if (metadata && !metadata.queuedMessages?.some(({ id }) => id === message.id))
+      this.metaLine = metaLine({
+        ...metadata,
+        queuedMessages: [...(metadata.queuedMessages ?? []), message],
+      })
+  }
+
   /** Whether a file lost something this session wrote to it or read from it. */
   lostFrom(parsed: ParsedChat): boolean {
     if (this.records === 0 || parsed.version !== 2) return false

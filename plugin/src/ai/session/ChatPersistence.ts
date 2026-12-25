@@ -351,6 +351,10 @@ export class ChatPersistence {
     return !writing || !!this.transcript.displayPages?.phone || pageOpenChat(file)
   }
 
+  noteQueueCancellation(message: QueuedMessage): void {
+    this.log.noteQueueCancellation(message)
+  }
+
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
   async flush(): Promise<void> {
     // A run has no file of its own; its coordinator owns one and does its own coalescing.
