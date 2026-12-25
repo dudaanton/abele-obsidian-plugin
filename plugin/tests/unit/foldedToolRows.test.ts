@@ -28,7 +28,7 @@ it('shows the purpose of a command and retains the command for its tooltip', () 
         description: 'Check the parser',
       })
     )
-  ).toMatchObject({ text: 'Check the parser', tooltip: 'npm' })
+  ).toMatchObject({ text: 'Check the parser', tooltip: 'npm test' })
 })
 
 it('uses the query instead of a file filter', () => {
@@ -53,7 +53,8 @@ it('counts added lines when a new file is written', () => {
     ...call('1', 'Write', { file_path: 'sample.txt' }),
     toolDiff: { old: '', new: 'first\nsecond\n' },
   }
-  expect(toolChangeText(created)).toBe('New file · +2 −0')
+  expect(toolChangeText(created)).toBe('+2 −0')
+  expect(toolChangeText({ ...created, toolName: 'create' })).toBe('New file · +2 −0')
 })
 
 it('links only an explicit safe HTTP address and displays a known page title', () => {
@@ -78,7 +79,7 @@ it('conceals recognizable credentials in the command tooltip', () => {
       command: 'sample --token example',
     })
   )
-  expect(tooltip).toBe('sample')
+  expect(tooltip).toBe('sample --token <hidden>')
 })
 
 it('indexes the same read range shown by the preview', () => {
@@ -166,3 +167,30 @@ it('conceals an entire structured flag value', () => {
     foldedToolLine(call('1', 'Bash', { argv: ['sample', '--token=two words'] })).text
   ).not.toContain('words')
 })
+
+it.each(['git status', 'npm test -- file', 'rg "some words" src', 'git status | head'])(
+  'shows the complete command %s',
+  (command) => expect(foldedToolLine(call('1', 'Bash', { command })).text).toBe(command)
+)
+
+it('shows the main argument for scripts and the full argv for node commands without a purpose', () => {
+  expect(foldedToolLine(call('1', 'script_sample_report', { input: 'Sample report' })).text).toBe(
+    'Sample report'
+  )
+  expect(
+    foldedToolLine(call('2', 'node_command_run', { argv: ['npm', 'test', '--', 'file'] })).text
+  ).toBe('npm test -- file')
+})
+
+it.each(['X-Auth-Token', 'API-Key', 'X-Subscription-Token'])(
+  'redacts %s in descriptions and refusal reasons',
+  (header) => {
+    const text = `Check endpoint with ${header}: sample-secret`
+    const entry = call('1', 'Bash', { command: 'git status', description: text })
+    expect(foldedToolLine(entry).text).toContain('<hidden>')
+    expect(foldedToolLine(entry).text).not.toContain('sample-secret')
+    expect(
+      foldedToolLine({ ...entry, toolStatus: 'rejected', toolResult: text }).reason
+    ).not.toContain('sample-secret')
+  }
+)

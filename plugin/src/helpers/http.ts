@@ -1,6 +1,7 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian'
 import { desktopTransport, getDesktopNet, type RequestTransport } from './netTransport'
 import type { RequestKeyConsent } from '@/secrets/destinations'
+import { isRequestCredentialHeader } from '@/secrets/credentialHeaders'
 import {
   NativeJsonBytesUnavailable,
   singleHopRequest,
@@ -105,8 +106,6 @@ export function setRequestTransport(transport: RequestTransport | undefined): vo
   transportOverride = transport
 }
 const redirects = new Set([301, 302, 303, 307, 308])
-const credentialHeader =
-  /^(authorization|proxy-authorization|cookie|x-api-key|api-key|x-auth-token|x-subscription-token)$/i
 export function headerValue(
   headers: Record<string, string> | undefined,
   name: string
@@ -163,7 +162,8 @@ export async function request(options: NetworkRequest): Promise<RequestUrlRespon
       : DEFAULT_TIMEOUT_MS
   const values = [...(options.secretValues ?? []), ...carried]
   for (const [name, value] of Object.entries(options.headers ?? {}))
-    if (credentialHeader.test(name)) values.push(value, value.replace(/^(Bearer|Basic)\s+/i, ''))
+    if (isRequestCredentialHeader(name))
+      values.push(value, value.replace(/^(Bearer|Basic)\s+/i, ''))
   try {
     const cancelled = new Promise<never>((_, reject) => {
       controller.signal.addEventListener('abort', () => reject(new Error('Request aborted')), {
@@ -230,7 +230,8 @@ async function sendRequest(
   }
   const values = [...secretValues]
   for (const [name, value] of Object.entries(params.headers ?? {})) {
-    if (credentialHeader.test(name)) values.push(value, value.replace(/^(Bearer|Basic)\s+/i, ''))
+    if (isRequestCredentialHeader(name))
+      values.push(value, value.replace(/^(Bearer|Basic)\s+/i, ''))
   }
   const containsKey = (text: string) => {
     let decoded = text
@@ -278,7 +279,7 @@ async function sendRequest(
         if (/^content-(type|length)$/i.test(name)) delete headers[name]
     if (changed) {
       for (const [name, value] of Object.entries(headers))
-        if (credentialHeader.test(name) || containsKey(value)) delete headers[name]
+        if (isRequestCredentialHeader(name) || containsKey(value)) delete headers[name]
       if (containsKey(next.href)) throw new Error('A redirect cannot carry a key in its address')
       const bodyText = typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''
       if (containsKey(bodyText)) throw new Error('A redirect cannot carry a key in its body')

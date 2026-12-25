@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import ChatToolRun from '@/components/ChatToolRun.vue'
+import Diff from '@/components/Diff.vue'
 import ChatToolFiles from '@/components/chat/ChatToolFiles.vue'
 import NodeMessageTree from '@/components/NodeMessageTree.vue'
 import AiChatMessage from '@/components/AiChatMessage.vue'
@@ -61,6 +62,40 @@ it('marks exactly the failure text counted by Find in an opened call', () => {
       .flatMap((part) => textRanges(part.element, 'failed'))
     expect(matches).toHaveLength(1)
     expect(marks).toHaveLength(matches.length)
+  } finally {
+    view.unmount()
+  }
+})
+
+it.each(['unified', 'split'] as const)('excludes %s diff gutters and signs from Find', (layout) => {
+  const toolDiff = { old: '', new: 'alpha\nbeta 2' }
+  const view = mount(Diff, {
+    props: { textLeft: toolDiff.old, textRight: toolDiff.new, layout },
+  })
+  try {
+    for (const query of ['2', '+']) {
+      expect(textRanges(view.element, query)).toHaveLength(
+        findInMessages([call({ toolDiff })], query).length
+      )
+    }
+  } finally {
+    view.unmount()
+  }
+})
+
+it('redacts credential headers in the mounted purpose and failure reason', () => {
+  const message = call({
+    toolName: 'Bash',
+    toolStatus: 'rejected',
+    toolParams: { command: 'git status', description: 'Check X-Auth-Token: sample-purpose-secret' },
+    toolResult: 'Check X-Subscription-Token: sample-result-secret',
+  })
+  const view = mount(ChatToolRun, { props: { id: message.id, calls: [message], open: false } })
+  try {
+    expect(view.text()).toContain('X-Auth-Token: <hidden>')
+    expect(view.text()).toContain('X-Subscription-Token: <hidden>')
+    expect(view.text()).not.toContain('sample-purpose-secret')
+    expect(view.text()).not.toContain('sample-result-secret')
   } finally {
     view.unmount()
   }

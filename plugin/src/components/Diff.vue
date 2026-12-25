@@ -71,7 +71,8 @@
           @keydown.enter.prevent="unfold(index)"
           @keydown.space.prevent="unfold(index)"
         >
-          <span class="abele-diff__gutter"><Icon icon="unfold-vertical" size="xs" /></span
+          <span data-find-exclude class="abele-diff__gutter"
+            ><Icon icon="unfold-vertical" size="xs" /></span
           ><span class="abele-diff__fold-label">{{ foldLabel(row.lines.length) }}</span>
         </div>
         <div
@@ -81,10 +82,10 @@
           :data-line-a="row.lineA"
           :data-line-b="row.lineB"
         >
-          <span class="abele-diff__gutter" aria-hidden="true"
+          <span data-find-exclude class="abele-diff__gutter" aria-hidden="true"
             ><span class="abele-diff__number">{{ row.lineA }}</span
             ><span class="abele-diff__number">{{ row.lineB }}</span></span
-          ><span class="abele-diff__sign">{{ sign(row) }}</span
+          ><span data-find-exclude class="abele-diff__sign">{{ sign(row) }}</span
           ><span class="abele-diff__text"
             ><span
               v-for="(piece, p) in painted(row)"
@@ -112,7 +113,8 @@
           @keydown.enter.prevent="unfoldPair(index)"
           @keydown.space.prevent="unfoldPair(index)"
         >
-          <span class="abele-diff__gutter"><Icon icon="unfold-vertical" size="xs" /></span
+          <span data-find-exclude class="abele-diff__gutter"
+            ><Icon icon="unfold-vertical" size="xs" /></span
           ><span class="abele-diff__fold-label">{{ foldLabel(pair.lines?.length ?? 0) }}</span>
         </div>
         <template v-else>
@@ -128,11 +130,11 @@
             ]"
           >
             <template v-if="pair[side]">
-              <span class="abele-diff__gutter" aria-hidden="true"
+              <span data-find-exclude class="abele-diff__gutter" aria-hidden="true"
                 ><span class="abele-diff__number">{{
                   side === 'left' ? pair[side]!.lineA : pair[side]!.lineB
                 }}</span></span
-              ><span class="abele-diff__sign">{{ sign(pair[side]!) }}</span
+              ><span data-find-exclude class="abele-diff__sign">{{ sign(pair[side]!) }}</span
               ><span class="abele-diff__text"
                 ><span
                   v-for="(piece, p) in painted(pair[side]!)"

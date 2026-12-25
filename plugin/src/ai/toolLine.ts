@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { extractResultPath, toolFilePaths } from './toolFiles'
 import { saidWords } from '@/i18n/saidWords'
 import { diffLineCounts } from '@/components/diffModel'
+import { isRequestCredentialHeader } from '@/secrets/credentialHeaders'
 export { extractResultPath } from './toolFiles'
 
 /**
@@ -105,15 +106,26 @@ const firstLine = (text: string) => terminalText(text).trim().split(/\r?\n/, 1)[
 
 // Match only sensitive names, so an ordinary option cannot consume the next flag.
 const sensitiveArgument = new RegExp(
-  `((?<![\\w-])(?=[\\w-]*(?:${PRIVATE_FIELD.source}))(?:(?:--[\\w-]+)(?:=|\\s+)|[\\w-]+=))(?:"(?:\\\\.|[^"\\\\])*(?:"|$)|'[^']*(?:'|$)|(?!-)[^\\s"';&|]+)`,
+  `((?<![\\w-])(?=[\\w-]*(?:${PRIVATE_FIELD.source}))(?:(?:--[\\w-]+)(?:=|\\s+)|[\\w-]+=))(?:"(?:\\\\.|[^"\\\\])*(?:"|$)|'[^']*(?:'|$)|[^\\s"';&|]+)`,
   'gi'
 )
 
 function hideInlineSecrets(text: string): string {
+  const headers = [...text.matchAll(/\b([\w-]+)\s*:/g)]
+    .map((match) => match[1])
+    .filter(isRequestCredentialHeader)
+  if (headers.length) {
+    const header = new RegExp(
+      `\\b(${headers.join('|')})\\s*:\\s*(?:"(?:\\\\.|[^"\\\\])*(?:"|$)|'[^']*(?:'|$)|(?:\\\\.|[^\\\\'"\\r\\n])+)`,
+      'gi'
+    )
+    text = text.replace(header, '$1: <hidden>')
+  }
   return text
     .replace(
-      /\b(authorization|proxy-authorization|x-api-key|cookie)\s*:\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^'"]+)/gi,
-      '$1: <hidden>'
+      /(["'])(--[\w-]+|[\w-]+)=(?:\\.|(?!\1)[^\\])*(?:\1|$)/g,
+      (argument, quote: string, key: string) =>
+        PRIVATE_FIELD.test(key) ? `${quote}${key}=<hidden>${quote}` : argument
     )
     .replace(/\b(https?:\/\/)[^\s/@]+@/gi, '$1')
     .replace(sensitiveArgument, '$1<hidden>')
@@ -151,13 +163,33 @@ export function toolFailureReason(result = ''): string {
   return structuredFailureLabel(result) ?? shortText(saidWords(result.slice(0, 512)))
 }
 
-function commandWord(params: Record<string, unknown>): string {
-  const value =
-    params.command ?? params.cmd ?? (Array.isArray(params.argv) ? params.argv[0] : undefined)
-  if (typeof value !== 'string') return ''
-  // Only expose a bare executable. Positional arguments and shell fragments can carry secrets.
-  return /^[A-Za-z0-9_./-]+(?=\s|$)/.exec(value.trimStart())?.[0] ?? ''
+function previewCommand(params: Record<string, unknown>): string {
+  const command = params.command ?? params.cmd
+  if (typeof command === 'string') {
+    return oneLineCommand(hideInlineSecrets(terminalText(command.slice(0, 8192))))
+  }
+  if (Array.isArray(params.argv) && params.argv.every((arg) => typeof arg === 'string')) {
+    let hideNext = false
+    const argv = params.argv.map((arg: string) => {
+      if (hideNext) {
+        hideNext = false
+        return '<hidden>'
+      }
+      const option = /^(--[\w-]+|[\w-]+)(=|$)/.exec(arg)
+      hideNext = !!option && arg.startsWith('--') && !option[2] && PRIVATE_FIELD.test(option[1])
+      const header = /^([\w-]+):/.exec(arg)
+      if (header && isRequestCredentialHeader(header[1])) return `${header[1]}: <hidden>`
+      return option?.[2] && PRIVATE_FIELD.test(option[1])
+        ? `${option[1]}=<hidden>`
+        : hideInlineSecrets(arg)
+    })
+    return oneLineCommand(commandText({ argv }) ?? '')
+  }
+  return ''
 }
+
+const oneLineCommand = (command: string) =>
+  truncate(command.replace(/\s*\r?\n\s*/g, ' ').trim(), 200)
 
 export function foldedToolLine(message: ChatMessage) {
   const name = message.toolName ?? ''
@@ -176,10 +208,18 @@ export function foldedToolLine(message: ChatMessage) {
     Array.isArray(p.argv) ||
     /^(script_|manage_background_tasks$)|command|bash|shell|exec|(^|_)run(_|$)/i.test(name)
   ) {
-    const command = commandWord(p)
+    const command = previewCommand(p)
     text = firstText(p.description, p.purpose, p._purpose, p.justification, p.reason)
     if (text) tooltip = command
-    else text = command || firstText(p.script, p.task_id, p.name, p.action)
+    else
+      text =
+        command ||
+        firstText(p.script, p.task_id, p.name, p.action) ||
+        Object.entries(p)
+          .filter(([key]) => !PRIVATE_FIELD.test(key) && !key.startsWith('_'))
+          .map(([, value]) => shortText(value))
+          .find(Boolean) ||
+        ''
   } else if (message.toolWebPage) {
     const address = webAddress(message.toolWebPage.url)
     url = address?.href
@@ -289,7 +329,8 @@ export function toolChangeText(edit: ChatMessage): string {
     changeCounts.set(diff, count)
   }
   const change = `+${count.added} −${count.removed}`
-  return diff.old === '' ? t('chat.toolNewFile', { change }) : change
+  const created = diff.old === '' && ['create', 'apply_template'].includes(edit.toolName ?? '')
+  return created ? t('chat.toolNewFile', { change }) : change
 }
 
 /** Preview words that are also shown beside the original tool line when the run is opened. */
