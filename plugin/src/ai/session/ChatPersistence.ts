@@ -41,6 +41,7 @@ import type { ChatTurn } from './ChatTurn'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 import type { ChatSending } from './ChatSending'
+import { ChatMetadataIntent } from './ChatMetadataIntent'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -182,6 +183,7 @@ export interface PersistenceHost {
  * the file queues behind.
  */
 export class ChatPersistence {
+  readonly metadataIntent = new ChatMetadataIntent()
   readonly chatTitle = ref('')
   readonly manualTitle = ref(false)
   /** What the chat's file already holds, so a save writes only the difference. */
@@ -748,6 +750,7 @@ export class ChatPersistence {
 
   /** A new conversation starts here: what was refused of the one before says nothing about it. */
   startAnew(): void {
+    this.metadataIntent.clear()
     this.clearSaveRetry()
     this.saveRetries = 0
     this.persistFailed = false
@@ -893,6 +896,7 @@ export class ChatPersistence {
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
+    this.host.chat.messageComments.value = this.metadataIntent.applyComments(theirs.comments)
     this.log = next
     this.line = ChatStorage.getInstance().lineRead(disk)
     const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
@@ -1343,6 +1347,7 @@ export class ChatPersistence {
     )
       await this.host.ensureCompleteHistory()
     const phone = this.transcript.displayPages?.phone
+    let confirmMetadata = this.metadataIntent.capture()
     let snapshot = this.host.snapshot()
     let plan =
       this.transcript.displayPages && !phone
@@ -1352,6 +1357,7 @@ export class ChatPersistence {
 
     if (this.transcript.displayPages && (!phone || phone.prepare)) {
       await this.host.ensureModelHistory(false)
+      confirmMetadata = this.metadataIntent.capture()
       snapshot = this.host.snapshot()
       plan = await this.log.planCooperatively(snapshot)
       if (plan.kind === 'noop') return
@@ -1377,6 +1383,7 @@ export class ChatPersistence {
       })
     }
     if (!file) return
+    confirmMetadata()
 
     this.host.commentIdentity = snapshot.metadata.commentId
     this.host.applyAttentionTruth(snapshot.metadata, false)

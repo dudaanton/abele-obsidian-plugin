@@ -652,6 +652,7 @@ export class ChatSession
 
   /** Files a comment on one of this chat's answers and writes the chat, so the file has it. */
   async addMessageComment(comment: MessageComment): Promise<void> {
+    this.persistence.metadataIntent.setComment(comment.id, comment)
     this.messageComments.value = [...this.messageComments.value, comment]
     await this.save()
   }
@@ -660,6 +661,7 @@ export class ChatSession
   async removeMessageComment(id: string): Promise<boolean> {
     const kept = this.messageComments.value.filter((comment) => comment.id !== id)
     if (kept.length === this.messageComments.value.length) return false
+    this.persistence.metadataIntent.setComment(id)
     this.messageComments.value = kept
     await this.save()
     return true

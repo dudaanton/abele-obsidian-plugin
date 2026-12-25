@@ -1048,3 +1048,20 @@ it('does not read a long chat whole for every save of another tab', async () => 
   await vi.waitFor(async () => expect(await app.vault.read(file)).toContain('said 4'), 8_000)
   expect(looks.mock.calls.length).toBeGreaterThan(firstReads)
 }, 30_000)
+
+it('keeps peer comment additions and deletions when a stale tab adds a comment', async () => {
+  const start = conversation(2)
+  const removed = { id: 'sample-removed', message: 'a1' }
+  const peer = { id: 'sample-peer', message: 'a1' }
+  const local = { id: 'sample-local', message: 'a2' }
+  const { session, file } = await open(
+    serializeChat({ ...start, metadata: { ...start.metadata, comments: [removed] } })
+  )
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, comments: [peer] } })
+  )
+  await session.addMessageComment(local)
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
+})

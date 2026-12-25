@@ -366,6 +366,10 @@ the chat because an older peer revision can still refer to it. Cancellation remo
 queue entry even when the owner is offline. The optional `settled: true` flag
 confirms removal from the queue. The optional `delivered: true` flag records an observed sent
 bubble so an older revision cannot put that entry back in the queue.
+
+When a chat session joins a replacement file after a failed save, it takes the replacement's
+message comments and applies its own pending additions and removals by comment ID.
+
 When a failed append is retried against the chat file, the save still merges queue entries and
 settlement evidence from both sides. Other chat metadata follows the ordinary chat save rules.
 
