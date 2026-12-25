@@ -427,6 +427,12 @@ export class ChatLogWriter {
   }
 
   /** A queue entry may have been published by a peer after this tab last read the file. */
+  noteQueuedEntriesMissing(): void {
+    const metadata = this.committedMetadata()
+    if (metadata?.queuedMessages)
+      this.metaLine = metaLine({ ...metadata, queuedMessages: undefined })
+  }
+
   noteQueueWithdrawalsMissing(): void {
     const metadata = this.committedMetadata()
     if (metadata?.withdrawnQueue)

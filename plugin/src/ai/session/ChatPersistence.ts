@@ -151,6 +151,7 @@ export interface PersistenceHost {
     | 'settleQueueFromDisk'
     | 'receiveQueueMetadata'
     | 'withdrawals'
+    | 'deviceId'
   >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
@@ -402,11 +403,22 @@ export class ChatPersistence {
     this.host.sending.settleQueueFromDisk(sent)
     this.host.sending.receiveQueueMetadata(metadata)
     if (metadata?.type === 'abele-chat') {
+      if (this.lacksOwnedQueue(metadata)) this.log.noteQueuedEntriesMissing()
       const known = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
       if (this.host.sending.withdrawals.value.some(({ id }) => !known.has(id)))
         this.log.noteQueueWithdrawalsMissing()
     }
     return true
+  }
+
+  /** An older file can omit an entry that still waits on its owner. Reassert on save. */
+  private lacksOwnedQueue(metadata: ChatMetadata): boolean {
+    const listed = new Set(
+      Array.isArray(metadata.queuedMessages) ? metadata.queuedMessages.map((q) => q?.id) : []
+    )
+    return this.host.sending.queued.some(
+      (q) => q.ownerDeviceId && q.ownerDeviceId === this.host.sending.deviceId && !listed.has(q.id)
+    )
   }
 
   /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
@@ -794,6 +806,7 @@ export class ChatPersistence {
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const adds =
       this.setupChanged(before) ||
+      this.lacksOwnedQueue(theirs) ||
       JSON.stringify(this.host.sending.withdrawals.value) !==
         JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
       joined.internalMessages.length > disk.internalMessages.length ||
