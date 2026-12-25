@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { modalMotion } from '../e2e/helpers/modalMotion'
 import { recipientLayoutProbe } from '../helpers/keyDestinationLayoutProbe'
+import { securityDialogScript } from '../helpers/securityDialogProbe'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -22,6 +23,88 @@ function movingSheet() {
   })
   return modal
 }
+
+it('measures security footer movement after the sheet settles', async () => {
+  const modal = movingSheet()
+  modal.classList.add('abele-modal')
+  modal.dataset.abeleFixture = 'sample-security'
+  modal.remove()
+  const body = modal.appendChild(document.createElement('div'))
+  body.className = 'abele-modal__body'
+  Object.assign(body, {
+    createEl: (tag: string, options: { text: string }) =>
+      body.appendChild(Object.assign(document.createElement(tag), { textContent: options.text })),
+  })
+  Object.defineProperty(body, 'scrollHeight', { value: 1000 })
+  const footer = modal.appendChild(document.createElement('div'))
+  footer.className = 'abele-modal__footer'
+  footer.getBoundingClientRect = () => {
+    expect(modal.style.transform).toBe('')
+    return new DOMRect(0, 100, 100, 30)
+  }
+  footer.appendChild(document.createElement('button')).getBoundingClientRect = () =>
+    new DOMRect(0, 100, 60, 30)
+  let complete!: () => void
+  const completion = new Promise<void>((resolve) => {
+    complete = resolve
+  })
+  const close = modal.appendChild(document.createElement('button'))
+  close.className = 'modal-close-button'
+  close.onclick = () => {
+    modal.remove()
+    complete()
+  }
+  const host = {
+    __abeleTest: {
+      AbeleConfig: { getInstance: () => ({}) },
+      openDialog: () => {
+        document.body.append(modal)
+        return completion
+      },
+    },
+    __e2eHost: {
+      shot: vi.fn(async () => {
+        expect(modal.style.transform).toBe('')
+        return 'sample.png'
+      }),
+    },
+  }
+  const run = new Function(
+    'window',
+    'app',
+    'return ' + securityDialogScript('sample-security', 'sample.png')
+  )
+  await expect(run(host, { loadLocalStorage: () => undefined })).resolves.toMatchObject({
+    footerMoved: 0,
+    scrolled: true,
+  })
+})
+
+it('captures the saved-key request after its footer renders and the sheet settles', async () => {
+  const source = readFileSync('tests/e2e/keyDestinationLayout.e2e.test.ts', 'utf8')
+  const start = source.indexOf('    const request = modal = await openRecipient')
+  const end = source.indexOf('  } catch', start)
+  const modal = movingSheet()
+  modal.dataset.abeleFixture = 'saved-key-request'
+  const footer = modal.appendChild(document.createElement('div'))
+  footer.className = 'abele-modal__footer'
+  queueMicrotask(() => {
+    footer.appendChild(document.createElement('button')).textContent = 'Sample action'
+  })
+  const shot = vi.fn(() => expect(modal.style.transform).toBe(''))
+  const report = {}
+  const run = new Function(
+    'report',
+    'shot',
+    recipientLayoutProbe +
+      'return (async () => {let modal, priorRequest, openingError;' +
+      source.slice(start, end) +
+      '})()'
+  )
+  await run(report, shot)
+  expect(report).toMatchObject({ savedPinnedActions: ['Sample action'] })
+  expect(shot).toHaveBeenCalledWith('saved-request')
+})
 
 it('allocates a different bounded chat path when a previous run left its fixture', () => {
   const source = readFileSync('tests/e2e/chatEarlierMessages.e2e.test.ts', 'utf8')

@@ -13,7 +13,6 @@ export interface DialogReport {
 }
 
 export const securityDialogScript = (name: string, shot: string) => `(async () => {
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   ${recipientLayoutProbe}
   const config = window.__abeleTest.AbeleConfig.getInstance()
   const originalAi = config.ai
@@ -28,6 +27,7 @@ export const securityDialogScript = (name: string, shot: string) => `(async () =
   try {
     modal = await openRecipient(name, prior, () => openingError)
     await waitForUi(() => modal.querySelector('.abele-modal__footer button')?.getBoundingClientRect().width, 'Security dialog body did not render', dialogState)
+    await modalReady(modal)
     const body = modal.querySelector('.abele-modal__body'), footer = modal.querySelector('.abele-modal__footer')
     if (!body || !footer) throw Error('security dialog is missing the shared body or footer')
     let saved
@@ -42,10 +42,10 @@ export const securityDialogScript = (name: string, shot: string) => `(async () =
       actions: [...row.querySelectorAll('button')].map(button => button.textContent.trim()),
     }))
     for (let i = 0; i < 30; i++) body.createEl('p', { text: 'Sample explanation of a saved-key destination.' })
-    await wait(100)
+    await modalReady(modal)
     const before = footer.getBoundingClientRect().top
     body.scrollTop = body.scrollHeight
-    await wait(100)
+    await modalReady(modal)
     const outside = [...footer.querySelectorAll('button')].filter(button => {
       const r = button.getBoundingClientRect()
       return r.width <= 0 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight

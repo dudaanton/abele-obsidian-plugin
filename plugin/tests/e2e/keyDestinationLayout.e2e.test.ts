@@ -66,6 +66,8 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
     completion = window.__abeleTest.openDialog('saved-key-request')
     completion?.catch(error => { openingError = error })
     const request = modal = await openRecipient('saved-key-request', priorRequest, () => openingError)
+    await waitForUi(() => request.querySelector('.abele-modal__footer button'), 'Saved-key request footer did not render', dialogState)
+    await modalReady(request)
     report.savedPinnedActions = [...request.querySelectorAll('.abele-modal__footer button')].map(button => button.textContent.trim())
     report.savedBodyActions = [...request.querySelectorAll('.abele-modal__body button')].map(button => button.textContent.trim())
     await shot('saved-request')
