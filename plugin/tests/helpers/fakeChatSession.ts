@@ -76,7 +76,7 @@ export function fakeChatSession({
     answerCheck: ref<{ id: string; by: string } | null>(null),
     /** Set by `CommentService` for the length of a move; nothing here moves on its own. */
     moving: ref(false),
-    scopeResolver: { summary: ref('No files'), addFile: () => {} },
+    scopeResolver: { summary: ref('No files'), addFile: () => {}, isInScope: () => false },
     interceptor: {
       streaming: off,
       streamingContent: ref(''),
@@ -117,7 +117,6 @@ export function fakeChatSession({
     retryInterceptor: nothing,
     sendInterceptorMessage: nothing,
     confirmDraft: nothing,
-    offeredSkills: () => [],
     injectSkill: nothing,
     approveToolCall: nothing,
     rejectToolCall: nothing,

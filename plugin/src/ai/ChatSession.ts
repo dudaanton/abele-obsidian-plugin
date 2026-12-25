@@ -101,7 +101,7 @@ import {
 } from './types'
 import type { CommentState } from '@/editor/CommentPlugin'
 import { isScriptPath } from '@/scripting/scriptPath'
-import { loadSkillContent, offeredSkills } from './tools/SkillTool'
+import { composerSkills, loadSkillContent, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
 import { ScopeResolver } from './ScopeResolver'
 import { renamedScope, trackOpenScope } from './scopeEntries'
@@ -1392,7 +1392,7 @@ export class ChatSession
     if (refused()) return
 
     const generation = this.generation
-    const content = await loadSkillContent(skillName, this.offeredSkills())
+    const content = await loadSkillContent(skillName, composerSkills(this.scopeResolver))
     if (!content || this.destroyed || generation !== this.generation) return
     if (this.displayPages?.phone) await this.ensureModelHistory()
     if (this.destroyed || generation !== this.generation || refused()) return

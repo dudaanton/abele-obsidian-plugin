@@ -441,7 +441,7 @@
         :is-busy="isBusy"
         :attachment-owner="attachmentOwner"
         :conversation-draft="session?.draft.value"
-        :get-skills="() => session?.offeredSkills() ?? []"
+        :skill-scope="session?.scopeResolver"
         :draft-home="draftHome"
         :send-clearing="
           session?.phoneHistoryPaged &&

@@ -32,6 +32,19 @@ export function discoverSkills(): SkillInfo[] {
   return results.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+function skillsFolder(): string {
+  return (AbeleConfig.getInstance().ai?.skillsFolder ?? '').trim().replace(/^\/+|\/+$/g, '')
+}
+
+export function composerSkills(scope?: ScopeResolver): SkillInfo[] {
+  const folder = skillsFolder()
+  const priority = (skill: SkillInfo) => {
+    if (folder && skill.path.startsWith(`${folder}/`)) return 0
+    return scope?.isInScope(skill.path) ? 1 : 2
+  }
+  return discoverSkills().sort((a, b) => a.name.localeCompare(b.name) || priority(a) - priority(b))
+}
+
 export function offeredSkills(
   agent: AgentDefinition | null,
   scope?: ScopeResolver,
@@ -45,7 +58,7 @@ function resolveSkills(
   scope?: ScopeResolver,
   ceiling?: ReadonlySet<string>
 ) {
-  const folder = (AbeleConfig.getInstance().ai?.skillsFolder ?? '').trim().replace(/^\/+|\/+$/g, '')
+  const folder = skillsFolder()
   const discovered = discoverSkills()
   const candidates = agent
     ? AgentRegistry.getInstance().visibleSkills(agent, discovered)

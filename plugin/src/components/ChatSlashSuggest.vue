@@ -6,7 +6,7 @@
     <div class="suggestion">
       <div
         v-for="(item, i) in items"
-        :key="item.kind + item.name"
+        :key="item.path ?? item.kind + item.name"
         class="suggestion-item mod-complex"
         :class="{ 'is-selected': i === selected }"
         role="option"
@@ -38,13 +38,15 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { TFile } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
-import type { SkillInfo } from '@/ai/tools/SkillTool'
+import { composerSkills } from '@/ai/tools/SkillTool'
+import type { ScopeResolver } from '@/ai/ScopeResolver'
 
 export interface SlashItem {
   /** `agent`: a command of the agent a node session runs, sent to it as the message. */
   kind: 'command' | 'skill' | 'prompt' | 'agent'
   name: string
   title: string
+  path?: string
   description: string
   /** A prompt's note. */
   file?: TFile
@@ -53,7 +55,7 @@ export interface SlashItem {
 const props = defineProps<{
   /** What follows the «/», while the message is only that word. */
   query: string
-  getSkills?: () => SkillInfo[]
+  skillScope?: ScopeResolver
   /** Node sessions accept text only: no vault skills or prompts there. */
   textOnly?: boolean
   /** What the place the chat works in offers instead: a node session's commands and skills. */
@@ -94,11 +96,18 @@ const all = computed<SlashItem[]>(() => {
   if (props.extra) return props.extra
   if (props.textOnly) return COMMANDS
   const { app } = GlobalStore.getInstance()
-  const skills = (props.getSkills?.() ?? []).map<SlashItem>((skill) => ({
+  const notes = composerSkills(props.skillScope)
+  const counts = new Map<string, number>()
+  for (const note of notes) counts.set(note.name, (counts.get(note.name) ?? 0) + 1)
+  const skills = notes.map<SlashItem>((skill) => ({
     kind: 'skill',
     name: skill.name,
     title: `/${skill.name}`,
-    description: skill.description,
+    path: skill.path,
+    description:
+      (counts.get(skill.name) ?? 0) > 1
+        ? [skill.path, skill.description].filter(Boolean).join(' · ')
+        : skill.description,
   }))
   const prompts: SlashItem[] = []
   for (const file of app.vault.getMarkdownFiles()) {

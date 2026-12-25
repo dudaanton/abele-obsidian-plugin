@@ -2,6 +2,7 @@ import { nextTick, type Ref } from 'vue'
 import { Notice, TFile } from 'obsidian'
 import type { ChatSession } from '@/ai/ChatSession'
 import { fileMentions } from '@/ai/fileMentions'
+import { composerSkills } from '@/ai/tools/SkillTool'
 import { agentReplyText, composerText } from '@/ai/replyLinks'
 import type { ChatReplyTo } from '@/ai/types'
 import { t } from '@/i18n'
@@ -165,7 +166,9 @@ export function useChatSending(options: ChatSendingOptions) {
 
     const owner = session.value
     if (!owner || awaitingAdmission.has(owner)) return
-    const skill = owner.offeredSkills().find((candidate) => candidate.name === skillName)
+    const skill = composerSkills(owner.scopeResolver).find(
+      (candidate) => candidate.name === skillName
+    )
     if (!skill) {
       new Notice(t('streamB.unknownCommand.bdfb15', { v0: String(skillName) }))
       return

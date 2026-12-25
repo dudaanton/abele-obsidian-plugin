@@ -18,7 +18,7 @@
       :query="slashQuery"
       :text-only="textOnly"
       :extra="slashExtra"
-      :get-skills="getSkills"
+      :skill-scope="skillScope"
       @choose="onSlash"
     />
     <!-- One frame, as Obsidian's own field: what goes with the message on top, the words, and
@@ -226,7 +226,8 @@ import ChatSlashSuggest, { type SlashItem } from './ChatSlashSuggest.vue'
 import VoiceRecorder from './VoiceRecorder.vue'
 import ChatPicture from './ChatPicture.vue'
 import { isImagePath } from '@/ai/tools/ReadImageTool'
-import type { SkillInfo } from '@/ai/tools/SkillTool'
+import type { ScopeResolver } from '@/ai/ScopeResolver'
+import { discoverSkills } from '@/ai/tools/SkillTool'
 import { useChatInputAttachments } from '@/composables/useChatInputAttachments'
 import { useChatInputEditor } from '@/composables/useChatInputEditor'
 import { getAttachmentIcon, fileName as attachmentName, ALLOWED_ACCEPT } from '@/ai/attachments'
@@ -250,7 +251,7 @@ const props = defineProps<{
   textOnly?: boolean
   /** A node session's own commands and skills, offered after «/» instead of the chat's. */
   slashExtra?: SlashItem[]
-  getSkills?: () => SkillInfo[]
+  skillScope?: ScopeResolver
   /** Captured conversation lifetime, not merely the tab that displays it. */
   attachmentOwner?: ConversationOwner
   /** A session-owned object: neither mounting nor replacing an editor changes its lifetime. */
@@ -410,10 +411,7 @@ const send = () => {
     const name = msg.split(/\s+/, 1)[0]
     const cmd = name.toLowerCase()
     // A leading slash also appears in paths and prose. Consume only an actual command/skill.
-    if (
-      COMMANDS.includes(cmd) ||
-      props.getSkills?.().some((skill) => skill.name === name.slice(1))
-    ) {
+    if (COMMANDS.includes(cmd) || discoverSkills().some((skill) => skill.name === name.slice(1))) {
       // A skill can be refused while the agent works: its words go once the chat takes them.
       if (!COMMANDS.includes(cmd)) {
         const owner = draft.value

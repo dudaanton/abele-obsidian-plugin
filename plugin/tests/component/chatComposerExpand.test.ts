@@ -1,3 +1,4 @@
+import * as skills from '@/ai/tools/SkillTool'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 /**
  * The chat's composer is Obsidian's note editor, and it opens out over the whole chat for
@@ -246,12 +247,10 @@ describe('the chat around an opened composer', () => {
   })
 
   it('keeps a skill the working chat refuses, and does not switch the model for it', async () => {
+    useVault([{ path: 'Sample.md', frontmatter: { type: 'abele-skill', name: 'sample' } }])
     const switchModel = vi.spyOn(ChatService.getInstance(), 'switchModel')
     const injectSkill = vi.fn(async () => {})
-    Object.assign(session, {
-      injectSkill,
-      offeredSkills: () => [{ path: 'Sample.md', name: 'sample', description: '' }],
-    })
+    Object.assign(session, { injectSkill })
     const wrapper = mount(AiChat, { attachTo: document.body })
     mounted.push(wrapper)
     await nextTick()
@@ -266,10 +265,8 @@ describe('the chat around an opened composer', () => {
   it.each(['owner', 'composer'] as const)(
     'keeps a skill command until the session accepts it (%s)',
     async (sendClearing) => {
-      const wrapper = composer({
-        sendClearing,
-        getSkills: () => [{ path: 'Sample.md', name: 'sample', description: '' }],
-      })
+      vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
+      const wrapper = composer({ sendClearing })
       editor().type('/sample Important input')
       editor().press('Shift-Enter')
       expect(wrapper.emitted('command')?.[0][0]).toBe('/sample Important input')

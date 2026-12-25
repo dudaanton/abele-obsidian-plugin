@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ChatSlashSuggest from '@/components/ChatSlashSuggest.vue'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -45,6 +47,18 @@ beforeEach(() => {
 })
 
 describe('skill provenance', () => {
+  it('loads a skill explicitly chosen by the person while agent skills are off', async () => {
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'none' })
+    const chat = session()
+    const accepted = vi.fn()
+    expect(chat.needsApproval('skill', { name: 'Remote' })).toBe(true)
+    const list = mount(ChatSlashSuggest, { props: { query: '', skillScope: chat.scopeResolver } })
+    expect(list.text()).toContain('/Remote')
+    list.unmount()
+    await chat.injectSkill('Remote', undefined, accepted)
+    expect(accepted).toHaveBeenCalledOnce()
+  })
+
   it('loads a selected skill outside scope with no configured folder', async () => {
     AbeleConfig.getInstance().ai.skillsFolder = ''
     AgentRegistry.getInstance().update(agentId, { skillsMode: 'selected', skills: ['Remote'] })
