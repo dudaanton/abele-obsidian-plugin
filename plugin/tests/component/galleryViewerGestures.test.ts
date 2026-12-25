@@ -5,6 +5,7 @@ import GalleryViewer from '@/components/GalleryViewer.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { openImageInk } from '@/drawing/files'
+import type { ViewerImage } from '@/helpers/viewerImage'
 import { ShellModal } from '@/modal/ShellModal'
 
 vi.mock('@/drawing/files', () => ({ openImageInk: vi.fn() }))
@@ -20,11 +21,11 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
-async function open(isActive?: () => boolean) {
+async function open(isActive?: () => boolean, entries: ViewerImage[] = images) {
   ;(GlobalStore.getInstance() as any)._app = buildFakeVault([])
   wrapper = mount(GalleryViewer, {
     attachTo: isActive ? document.body : undefined,
-    props: { images, startIndex: 0, galleryFilePath: '', isActive },
+    props: { images: entries, startIndex: 0, galleryFilePath: '', isActive },
     global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
   })
   await flushPromises()
@@ -164,4 +165,28 @@ it('swipes at fit, but never navigates on a cancelled gesture', async () => {
   fire('pointerup', 100)
   await flushPromises()
   expect(viewer.find('img').attributes('alt')).toBe('Sample 1')
+})
+
+it.each(['local', 'remote'] as const)(
+  'fits %s video controls within the viewer frame',
+  async (type) => {
+    const path = type === 'local' ? 'sample.mp4' : 'https://media.example/original#video'
+    const viewer = await open(undefined, [{ type, path, url: path, alt: 'Sample video' }])
+    expect(viewer.get('video').classes()).toContain('abele-gallery-viewer__video')
+    expect(viewer.get('video').attributes()).toHaveProperty('controls')
+  }
+)
+
+it('copies the original address including the media and playback fragments', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  try {
+    const url = 'https://media.example/sample.mp4#t=1'
+    const path = 'https://media.example/sample.mp4#image&t=1'
+    const viewer = await open(undefined, [{ type: 'remote', path, url, alt: 'Sample picture' }])
+    await viewer.get('[aria-label="Copy its address"]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(path)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

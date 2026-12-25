@@ -262,3 +262,16 @@ img.abele-gallery__image {
 .abele-gallery .abele-gallery__edit-description {
   width: 100%;
 }
+
+.abele-gallery__masonry .abele-gallery__item--ambiguous,
+.abele-gallery__grid--column .abele-gallery__item--ambiguous {
+  aspect-ratio: 1;
+}
+
+.abele-gallery .abele-gallery__item--ambiguous .abele-gallery__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}

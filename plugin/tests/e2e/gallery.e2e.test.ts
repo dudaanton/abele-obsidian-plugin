@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { proveGalleryVideo } from './helpers/galleryVideo'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The gallery in the running app: a block of `::abele-gallery::` and image embeds under it,
@@ -271,64 +271,13 @@ describe.skipIf(!available)('the gallery', () => {
     }
   })
 
-  it.each([
-    ['marked', '#video&t=1', 'preview', false],
-    ['unmarked', '', 'source', true],
-  ] as const)(
-    'plays a %s extensionless video',
-    (name, fragment, mode, imageFirst) => {
-      const clip = readFileSync(
-        new URL('../fixtures/video/sample-clip.mp4', import.meta.url)
-      ).toString('base64')
-      const result = evalAsync<{ loaded: boolean; requests: string[]; shot: string }>(
-        `(async () => {
-      ${PRELUDE}
-      const clip = Buffer.from(${JSON.stringify(clip)}, 'base64')
-      const requests = []
-      const server = require('node:http').createServer((req, res) => {
-        requests.push(req.headers['sec-fetch-dest'] || '')
-        res.writeHead(200, {
-          'Content-Type': 'video/mp4',
-          'Content-Length': clip.length,
-          'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*',
-        })
-        res.end(clip)
-      })
-      const path = ${JSON.stringify(notePath('remote-' + name))}
-      try {
-        await new Promise((resolve, reject) => {
-          server.once('error', reject)
-          server.listen(0, '127.0.0.1', resolve)
-        })
-        const address = 'http://127.0.0.1:' + server.address().port + '/original' + ${JSON.stringify(fragment)}
-        const text = ['# Sample', '', '::abele-gallery::', '![Sample](' + address + ')'].join('\\n')
-        await app.vault.create(path, text)
-        const mode = ${JSON.stringify(mode)}
-        const leaf = await openNote(path, mode)
-        if (mode === 'source') leaf.view.editor.setCursor({ line: 0, ch: 0 })
-        const root = rootOf(leaf, mode)
-        const loaded = await until(() => {
-          const video = root.querySelector('.abele-gallery video')
-          return video?.videoWidth > 0
-        })
-        return { loaded: !!loaded, requests, shot: await shoot(${JSON.stringify('video-' + name)}) }
-      } finally {
-        server.closeAllConnections()
-        await new Promise((resolve) => server.close(resolve))
-      }
-    })()`,
-        90_000
-      )
-      expect(result.loaded, JSON.stringify(result)).toBe(true)
-      if (imageFirst) {
-        expect(result.requests).toContain('image')
-        expect(result.requests.indexOf('image')).toBeLessThan(result.requests.indexOf('video'))
-      }
-      expect(result.requests).toContain('video')
-    },
-    100_000
-  )
+  it('plays a marked extensionless video from its playback fragment', async () => {
+    await proveGalleryVideo(true, 'preview')
+  }, 100_000)
+
+  it('plays an unmarked extensionless video after its image fails', async () => {
+    await proveGalleryVideo(false, 'source')
+  }, 100_000)
 
   describe('on a phone', () => {
     let size: [number, number] = [0, 0]

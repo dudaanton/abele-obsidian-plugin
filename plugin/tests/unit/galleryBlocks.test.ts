@@ -5,7 +5,12 @@
  * as the same galleries in both: same header, same pictures, same end of the block.
  */
 import { describe, it, expect } from 'vitest'
-import { buildImageLine, findGalleryBlocks, parseImageLine } from '@/helpers/galleryUtils'
+import {
+  buildImageLine,
+  findGalleryBlocks,
+  parseImageLine,
+  remoteGalleryFileName,
+} from '@/helpers/galleryUtils'
 
 describe('findGalleryBlocks', () => {
   it('takes the header and the embeds under it, blank lines included', () => {
@@ -78,4 +83,13 @@ it.each([
   const entry = parseImageLine(`![Caption](${path})`)!
   expect(entry.mediaType).toBe(kind)
   expect(buildImageLine({ ...entry, description: 'Edited' })).toBe(`![Edited](${path})`)
+})
+
+it.each([
+  ['original#.mp4', 'application/octet-stream', 'original.mp4'],
+  ['sample.png#.webm', 'video/mp4', 'sample.webm'],
+  ['original#video', 'video/mp4', 'original.mp4'],
+  ['original#video', 'application/octet-stream', 'original'],
+])('saves remote video %s using the selected extension', (suffix, mime, name) => {
+  expect(remoteGalleryFileName(`https://media.example/${suffix}`, mime)).toBe(name)
 })

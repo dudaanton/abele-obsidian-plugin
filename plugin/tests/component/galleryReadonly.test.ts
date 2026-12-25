@@ -169,6 +169,7 @@ describe('remote gallery media', () => {
       const item = gallery(true, layout, `![Sample](${path})`)
       const wrapper = mount(GalleryView, { props: { gallery: item } })
       expect(wrapper.find('video').exists()).toBe(false)
+      expect(wrapper.get('[data-gallery-index="0"]').classes()).toContain('abele-gallery__item--ambiguous')
       await wrapper.get('img').trigger('error')
       expect(wrapper.get('video').attributes('src')).toBe(path)
       await wrapper.get('video').trigger('loadedmetadata')
@@ -180,16 +181,20 @@ describe('remote gallery media', () => {
     }
   )
 
-  it('remembers a failed fallback for subsequent renders', async () => {
+  it('keeps pending and failed attempts in the gallery that tried them', async () => {
     const item = gallery(true, 'grid', '![Missing](https://media.example/missing/original)')
     const wrapper = mount(GalleryView, { props: { gallery: item } })
     await wrapper.get('img').trigger('error')
+    const other = mount(GalleryView, { props: { gallery: item } })
+    expect(other.find('img').exists()).toBe(true)
     await wrapper.get('video').trigger('error')
+    expect(other.find('img').exists()).toBe(true)
+    other.unmount()
     expect(wrapper.find('.abele-gallery__image-error').exists()).toBe(true)
     wrapper.unmount()
     const redraw = mount(GalleryView, { props: { gallery: item } })
-    expect(redraw.find('.abele-gallery__image-error').exists()).toBe(true)
-    expect(redraw.find('video, img').exists()).toBe(false)
+    expect(redraw.find('img').exists()).toBe(true)
+    expect(redraw.find('video').exists()).toBe(false)
     redraw.unmount()
   })
 })

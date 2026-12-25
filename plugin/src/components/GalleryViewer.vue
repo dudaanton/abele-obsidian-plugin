@@ -5,7 +5,10 @@
       <div class="abele-gallery-viewer__info">{{ facts }}</div>
 
       <!-- The picture's frame, with the strips that turn it along its sides. -->
-      <div class="abele-gallery-viewer__stage">
+      <div
+        class="abele-gallery-viewer__stage"
+        :class="{ 'abele-gallery-viewer__stage--video': media?.kind === 'video' }"
+      >
         <template v-if="images.length > 1">
           <ObsidianIcon
             icon="chevron-left"
@@ -39,13 +42,15 @@
           @click.self="close"
         >
           <video
-            v-if="displayUrl && !failed && !loading && media?.kind === 'video'"
+            v-if="displayUrl && !failed && !loading && !media?.broken && media?.kind === 'video'"
             :key="'video:' + currentImage.path"
             :src="displayUrl"
-            class="abele-gallery-viewer__image"
+            class="abele-gallery-viewer__video"
             controls
+            playsinline
             preload="metadata"
             @pointerdown.stop
+            @dblclick.stop
             @click.stop
             @loadedmetadata="onMediaResult('video', true)"
             @error="onMediaResult('video', false)"
@@ -107,7 +112,7 @@
           @click="drawOnImage()"
         />
         <ObsidianIcon
-          v-if="isLocal && !snapshot"
+          v-if="isLocal && !snapshot && media?.kind !== 'video'"
           icon="rotate-cw"
           :tooltip="t('screens.viewer.turn')"
           @click="rotateImage"
@@ -159,7 +164,13 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
-import { galleryMedia, reportGalleryMedia, type MediaType } from '@/helpers/galleryUtils'
+import {
+  galleryMedia,
+  remoteGalleryFileName,
+  reportGalleryMedia,
+  type GalleryMediaAttempt,
+  type MediaType,
+} from '@/helpers/galleryUtils'
 import { ShellModal } from '@/modal/ShellModal'
 
 import type { ViewerImage } from '@/helpers/viewerImage'
@@ -263,8 +274,15 @@ async function drawOnImage(crop = false) {
 }
 
 const { url: sourceUrl, loading, failed } = useViewerImageSource(currentImage)
+const mediaAttempt = ref<GalleryMediaAttempt>()
+watch(
+  [currentIndex, () => currentImage.value.path],
+  () => (mediaAttempt.value = undefined)
+)
 const media = computed(() =>
-  currentImage.value.type === 'remote' ? galleryMedia(currentImage.value.path) : null
+  currentImage.value.type === 'node'
+    ? null
+    : galleryMedia(currentImage.value.path, mediaAttempt.value)
 )
 const displayUrl = computed(
   () =>
@@ -272,8 +290,15 @@ const displayUrl = computed(
     (media.value && sourceUrl.value === currentImage.value.path ? media.value.src : sourceUrl.value)
 )
 function onMediaResult(kind: MediaType, loaded: boolean) {
-  if (media.value?.ambiguous) reportGalleryMedia(currentImage.value.path, kind, loaded)
-  else if (!loaded) failed.value = true
+  const path = currentImage.value.path
+  if (currentImage.value.type === 'remote' && media.value?.ambiguous) {
+    const attempt = reportGalleryMedia(path, mediaAttempt.value, kind, loaded)
+    if (attempt !== undefined || mediaAttempt.value !== undefined) {
+      mediaAttempt.value = attempt
+      return
+    }
+  }
+  if (!loaded) failed.value = true
 }
 
 const frame = ref<HTMLElement | null>(null)
@@ -369,9 +394,7 @@ function convertToPng(src: string): Promise<Blob> {
 }
 
 function copyPath() {
-  const image = currentImage.value
-  const text = image.type === 'remote' ? image.url : image.path
-  navigator.clipboard.writeText(text)
+  navigator.clipboard.writeText(currentImage.value.path)
   new Notice(t('screens.viewer.pathCopied'))
 }
 
@@ -539,6 +562,7 @@ async function reduceSize() {
 async function downloadImage() {
   const image = currentImage.value
   if (image.type !== 'remote') return
+  const attempt = mediaAttempt.value
 
   try {
     const { app } = GlobalStore.getInstance()
@@ -550,38 +574,13 @@ async function downloadImage() {
     }
     const buffer = response.arrayBuffer
 
-    let fileName: string
-    try {
-      fileName = new URL(image.path).pathname.split('/').pop() || `image-${Date.now()}.png`
-    } catch {
-      fileName = `image-${Date.now()}.png`
-    }
-
     const contentType = response.headers['content-type'] || ''
-    const videoExtensions: Record<string, string> = {
-      'video/mp4': 'mp4',
-      'video/webm': 'webm',
-      'video/quicktime': 'mov',
-      'video/x-matroska': 'mkv',
-      'video/x-msvideo': 'avi',
-      'video/ogg': 'ogv',
-    }
-    const ext = videoExtensions[contentType.split(';')[0].trim().toLowerCase()]
-    if (galleryMedia(image.path).kind === 'video' && ext) {
-      if (!fileName.toLowerCase().endsWith('.' + ext)) fileName += '.' + ext
-    } else if (!fileName.includes('.')) {
-      const ext = contentType.includes('png')
-        ? 'png'
-        : contentType.includes('webp')
-          ? 'webp'
-          : 'jpg'
-      fileName += '.' + ext
-    }
+    const fileName = remoteGalleryFileName(image.path, contentType, attempt)
 
     const file = await createImportedBinary(
       app,
       fileName,
-      new Blob([buffer], { type: response.headers['content-type'] || '' })
+      new Blob([buffer], { type: contentType })
     )
     new Notice(t('screens.viewer.downloaded', { path: file.path }))
   } catch (e) {
@@ -781,6 +780,16 @@ useViewWindow(frame, (_, { document: doc }) => {
   max-height: none;
   transform-origin: 0 0;
   transition: none;
+}
+.abele-gallery-viewer__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.abele-gallery-viewer .abele-gallery-viewer__stage--video .abele-gallery-viewer__nav {
+  bottom: 3em;
 }
 .abele-gallery-viewer__caption {
   color: var(--text-normal);

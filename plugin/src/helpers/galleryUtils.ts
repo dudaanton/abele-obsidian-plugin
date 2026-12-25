@@ -85,29 +85,31 @@ function getExtFromPath(path: string): string {
   return path.split('.').pop()?.toLowerCase() || ''
 }
 
-function mediaMark(part: string): MediaType | undefined {
-  const token = part.toLowerCase()
-  if (token === 'image') return 'image'
-  if (token === 'video' || (token.startsWith('.') && VIDEO_EXTENSIONS.includes(token.slice(1))))
-    return 'video'
-}
+const confirmedVideos = shallowReactive(new Set<string>())
+export type GalleryMediaAttempt = 'trying-video' | 'broken' | undefined
 
-const remoteOutcomes = shallowReactive(new Map<string, 'trying-video' | 'video' | 'broken'>())
-
-export function galleryMedia(path: string) {
+export function galleryMedia(path: string, attempt?: GalleryMediaAttempt) {
   let ext = getExtFromPath(path)
   let src = path
   let remote = false
-  let mark: MediaType | undefined
+  let mark: string | undefined
   try {
     const url = new URL(path)
     ext = getExtFromPath(url.pathname)
     remote = url.protocol === 'http:' || url.protocol === 'https:'
     if (remote) {
       const parts = url.hash.slice(1).split('&')
-      mark = parts.map(mediaMark).find(Boolean)
+      const isMark = (part: string) => {
+        const token = part.toLowerCase()
+        return (
+          token === 'image' ||
+          token === 'video' ||
+          (token.startsWith('.') && VIDEO_EXTENSIONS.includes(token.slice(1)))
+        )
+      }
+      mark = parts.find(isMark)?.toLowerCase()
       if (mark) {
-        const fragment = parts.filter((part) => !mediaMark(part)).join('&')
+        const fragment = parts.filter((part) => !isMark(part)).join('&')
         src = path.slice(0, path.indexOf('#')) + (fragment ? '#' + fragment : '')
       }
     }
@@ -116,19 +118,60 @@ export function galleryMedia(path: string) {
   }
   const known = MEDIA_EXTENSIONS.includes(ext)
   const ambiguous = remote && !mark && !known
-  const outcome = ambiguous ? remoteOutcomes.get(path) : undefined
-  const video = outcome === 'trying-video' || outcome === 'video' || VIDEO_EXTENSIONS.includes(ext)
-  const kind: MediaType = mark ?? (video ? 'video' : 'image')
-  return { kind, known: known || !!mark, ambiguous, broken: outcome === 'broken', src }
+  const video =
+    attempt === 'trying-video' ||
+    (ambiguous && confirmedVideos.has(path)) ||
+    VIDEO_EXTENSIONS.includes(ext)
+  const kind: MediaType = mark ? (mark === 'image' ? 'image' : 'video') : video ? 'video' : 'image'
+  return {
+    kind,
+    known: known || !!mark,
+    ambiguous,
+    broken: attempt === 'broken',
+    src,
+    markedExtension: mark?.startsWith('.') ? mark.slice(1) : undefined,
+  }
 }
 
-/** Only an actual image error can start the video attempt. */
-export function reportGalleryMedia(path: string, kind: MediaType, loaded: boolean): void {
-  if (!galleryMedia(path).ambiguous) return
-  const outcome = remoteOutcomes.get(path)
-  if (kind === 'image' && !loaded && !outcome) remoteOutcomes.set(path, 'trying-video')
-  if (kind === 'video' && outcome === 'trying-video')
-    remoteOutcomes.set(path, loaded ? 'video' : 'broken')
+/** Only an actual image error starts an attempt. Only decoded video metadata is shared. */
+export function reportGalleryMedia(
+  path: string,
+  attempt: GalleryMediaAttempt,
+  kind: MediaType,
+  loaded: boolean
+): GalleryMediaAttempt {
+  const media = galleryMedia(path, attempt)
+  if (!media.ambiguous) return attempt
+  if (kind === 'image' && !loaded && !attempt && media.kind === 'image') return 'trying-video'
+  if (kind === 'video' && attempt === 'trying-video') {
+    if (!loaded) return 'broken'
+    confirmedVideos.add(path)
+    return undefined
+  }
+  return attempt
+}
+
+const videoExtensions: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'video/x-matroska': 'mkv',
+  'video/x-msvideo': 'avi',
+  'video/ogg': 'ogv',
+}
+
+export function remoteGalleryFileName(
+  path: string,
+  contentType: string,
+  attempt?: GalleryMediaAttempt
+): string {
+  const media = galleryMedia(path, attempt)
+  const name = new URL(path).pathname.split('/').pop() || `media-${Date.now()}`
+  const mime = contentType.split(';')[0].trim().toLowerCase()
+  const extension = media.markedExtension ?? videoExtensions[mime]
+  if (extension) return name.replace(/\.[^.]+$/, '') + '.' + extension
+  if (media.kind === 'video' || mime.startsWith('video/') || name.includes('.')) return name
+  return name + (mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg')
 }
 
 export function getMediaType(path: string): MediaType {

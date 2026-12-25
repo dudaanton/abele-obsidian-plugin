@@ -120,14 +120,16 @@
         v-for="(image, index) in resolvedImages"
         :key="index"
         class="abele-gallery__item"
+        :class="{ 'abele-gallery__item--ambiguous': image.ambiguous }"
         :data-gallery-index="index"
       >
         <video
-          v-if="image.url && image.mediaType === 'video'"
+          v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
           :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
+          playsinline
           muted
           preload="metadata"
           @loadedmetadata="onRemoteMedia(image, 'video', true)"
@@ -173,15 +175,17 @@
           v-for="(image, index) in resolvedImages"
           :key="index"
           class="abele-gallery__slider-item"
+          :class="{ 'abele-gallery__item--ambiguous': image.ambiguous }"
           :data-gallery-index="index"
           :style="{ height: gallery.height + 'px' }"
         >
           <video
-            v-if="image.url && image.mediaType === 'video'"
+            v-if="image.url && !image.broken && image.mediaType === 'video'"
             :key="'video:' + image.path"
             :src="image.thumbnailUrl"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
+            playsinline
             muted
             preload="metadata"
             @loadedmetadata="onRemoteMedia(image, 'video', true)"
@@ -236,14 +240,16 @@
         v-for="(image, index) in resolvedImages"
         :key="index"
         class="abele-gallery__item"
+        :class="{ 'abele-gallery__item--ambiguous': image.ambiguous }"
         :data-gallery-index="index"
       >
         <video
-          v-if="image.url && image.mediaType === 'video'"
+          v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
           :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
+          playsinline
           muted
           preload="metadata"
           @loadedmetadata="onRemoteMedia(image, 'video', true)"
@@ -324,7 +330,13 @@ import { chooseCover } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
 import { t } from '@/i18n'
-import { galleryMedia, isMediaPath, reportGalleryMedia } from '@/helpers/galleryUtils'
+import {
+  galleryMedia,
+  isMediaPath,
+  reportGalleryMedia,
+  type GalleryImageEntry,
+  type GalleryMediaAttempt,
+} from '@/helpers/galleryUtils'
 import {
   galleryThumbnail,
   galleryThumbnailKey,
@@ -342,6 +354,7 @@ const galleryEl = ref<HTMLElement | null>(null)
 const imageVersion = ref(0)
 const thumbnailUrls = ref<Record<string, string | null>>({})
 const originalFallbacks = ref<Record<string, boolean>>({})
+const mediaAttempts = ref(new WeakMap<GalleryImageEntry, GalleryMediaAttempt>())
 const brokenPreviews = ref<Record<string, boolean>>({})
 const imageStages = ref<Record<number, string>>({})
 const downloadErrors = ref<Record<string, string>>({})
@@ -354,11 +367,14 @@ const visibleSince = new Map<number, number>()
 const rescuedByTimer = new Set<number>()
 let disposed = false
 function onRemoteMedia(
-  image: { type: string; path: string },
+  image: { entry: GalleryImageEntry; type: string; path: string },
   kind: 'image' | 'video',
   loaded: boolean
 ) {
-  if (image.type === 'remote') reportGalleryMedia(image.path, kind, loaded)
+  if (image.type !== 'remote') return
+  const attempt = reportGalleryMedia(image.path, mediaAttempts.value.get(image.entry), kind, loaded)
+  if (attempt) mediaAttempts.value.set(image.entry, attempt)
+  else mediaAttempts.value.delete(image.entry)
 }
 
 function onPreviewError(index: number) {
@@ -545,7 +561,8 @@ const resolvedImages = computed(() => {
   const { app } = GlobalStore.getInstance()
   return props.gallery.images.map((image, index) => {
     const file = props.gallery.resolveImageFile(image)
-    const media = image.type === 'remote' ? galleryMedia(image.path) : null
+    const media =
+      image.type === 'remote' ? galleryMedia(image.path, mediaAttempts.value.get(image)) : null
     const url = media ? media.src : file ? vaultUrl(app, file) : null
     const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
     const thumbnail = key ? thumbnailUrls.value[key] : undefined
@@ -557,6 +574,7 @@ const resolvedImages = computed(() => {
       else thumbnailUrl = thumbnail ?? url
     }
     return {
+      entry: image,
       url,
       key,
       thumbnailUrl,
@@ -566,6 +584,7 @@ const resolvedImages = computed(() => {
       path: image.path,
       mediaType: media?.kind ?? image.mediaType ?? 'image',
       broken: media?.broken ?? false,
+      ambiguous: media?.ambiguous ?? false,
     }
   })
 })

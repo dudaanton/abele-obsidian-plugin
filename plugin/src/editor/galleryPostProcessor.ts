@@ -113,18 +113,21 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
           image.className = 'abele-gallery__image'
           image.alt = entry.alt
           image.loading = 'eager'
-          if (media?.ambiguous && !media.broken) {
+          if (media?.ambiguous) {
             image.addEventListener(
               'error',
               () => {
-                reportGalleryMedia(entry.path, 'image', false)
-                if (galleryMedia(entry.path).kind !== 'video') return
+                const attempt = reportGalleryMedia(entry.path, undefined, 'image', false)
+                if (!attempt) {
+                  image.replaceWith(videoLink())
+                  return
+                }
                 const video = doc.createEl('video')
                 video.preload = 'metadata'
                 video.addEventListener(
                   'loadedmetadata',
                   () => {
-                    reportGalleryMedia(entry.path, 'video', true)
+                    reportGalleryMedia(entry.path, attempt, 'video', true)
                     video.replaceWith(videoLink())
                   },
                   { once: true }
@@ -132,7 +135,6 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
                 video.addEventListener(
                   'error',
                   () => {
-                    reportGalleryMedia(entry.path, 'video', false)
                     video.replaceWith(image)
                   },
                   { once: true }
@@ -143,7 +145,7 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
               { once: true }
             )
           }
-          if (!media?.broken) image.src = address
+          image.src = address
         }
         if (entry.description) {
           figure.appendChild(paragraph.ownerDocument.win.createEl('figcaption')).textContent =

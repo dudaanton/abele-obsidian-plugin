@@ -4,6 +4,7 @@ import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
+import { proveGalleryVideo } from './helpers/galleryVideo'
 import { shotDir } from './helpers/shots'
 
 targets('desktop', 'phone')
@@ -91,4 +92,16 @@ describe.skipIf(!available)('gallery print rendering on a phone', () => {
     if (onPhone()) await probe()
     else await withEmulatedPhone(probe)
   }, 180_000)
+})
+
+describe.skipIf(!available)('remote gallery video on a phone', () => {
+  it.each([true, false])(
+    'plays an extensionless video with an explicit mark: %s',
+    async (marked) => {
+      const probe = () => proveGalleryVideo(marked, 'preview')
+      if (onPhone()) await probe()
+      else await withEmulatedPhone(probe)
+    },
+    120_000
+  )
 })
