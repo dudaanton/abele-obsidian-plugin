@@ -107,24 +107,45 @@ describe('Abele maps alongside native Maps', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }))
         await until(() => props.places.length === 3 && props.skipped.length === 1, 'cleared native search')
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
-        const backgroundSignature = () => JSON.stringify(map.getStyle()?.layers.filter(layer => !layer.id.startsWith('abele-place-')))
-        await until(() => map.getLayer('background') && map.isStyleLoaded(), 'loaded initial background')
-        const originalTheme = [document.body.classList.contains('theme-dark'), document.body.classList.contains('theme-light')]
+        const body = root.ownerDocument.body
+        const theme = () => ['theme-dark', 'theme-light'].map(name => body.classList.contains(name))
+        const originalTheme = theme()
         const originalStyle = props.styleUrl
+        const backgroundSignature = () => JSON.stringify(map.getStyle()?.layers.filter(layer => !layer.id.startsWith('abele-place-')))
+        const hasCluster = () => map.getLayer('abele-place-clusters') && map.queryRenderedFeatures({ layers: ['abele-place-clusters'] }).some(feature => feature.properties.point_count === 2)
+        const applyTheme = async (classes, styleMatches, backgroundMatches, label) => {
+          let loaded = false
+          const onLoad = () => { loaded = true }
+          map.on('style.load', onLoad)
+          try {
+            body.classList.toggle('theme-dark', classes[0])
+            body.classList.toggle('theme-light', classes[1])
+            app.workspace.trigger('css-change')
+            await until(() => loaded && styleMatches() && map.getLayer('background') && backgroundMatches() && hasCluster(),
+              () => label + ': ' + JSON.stringify({
+                theme: theme(), style: props.styleUrl, loaded,
+                backgroundMatches: backgroundMatches(), cluster: Boolean(hasCluster()),
+                visibility: root.ownerDocument.visibilityState, focused: root.ownerDocument.hasFocus(),
+              }))
+          } finally {
+            map.off('style.load', onLoad)
+          }
+        }
+        // The map can render places on its retained background before its requested style loads.
+        // Capture the baseline after a fresh load for this theme, with the listener already installed.
+        await applyTheme(originalTheme, () => props.styleUrl === originalStyle, () => true, 'initial theme')
         const originalBackground = backgroundSignature()
         try {
           const targetDark = !originalTheme[0]
-          document.body.classList.toggle('theme-dark', targetDark)
-          document.body.classList.toggle('theme-light', !targetDark)
-          app.workspace.trigger('css-change')
-          await until(() => props.styleUrl.endsWith(targetDark ? '/dark' : '/bright') && backgroundSignature() !== originalBackground && map.getLayer('abele-place-clusters') && map.queryRenderedFeatures({ layers: ['abele-place-clusters'] }).some(feature => feature.properties.point_count === 2), 'switched background and restored cluster')
+          await applyTheme([targetDark, !targetDark],
+            () => props.styleUrl.endsWith(targetDark ? '/dark' : '/bright'),
+            () => backgroundSignature() !== originalBackground, 'switched theme')
           await picture(${JSON.stringify(mobile ? 'phone-dark' : 'desktop-dark')})
         } finally {
-          document.body.classList.toggle('theme-dark', originalTheme[0])
-          document.body.classList.toggle('theme-light', originalTheme[1])
-          app.workspace.trigger('css-change')
+          await applyTheme(originalTheme, () => props.styleUrl === originalStyle,
+            () => backgroundSignature() === originalBackground, 'restored theme')
         }
-        await until(() => props.styleUrl === originalStyle && backgroundSignature() === originalBackground && map.getLayer('abele-place-clusters') && map.queryRenderedFeatures({ layers: ['abele-place-clusters'] }).some(feature => feature.properties.point_count === 2), 'restored theme')
+        if (JSON.stringify(theme()) !== JSON.stringify(originalTheme)) throw Error('Theme classes were not restored')
         await picture(${JSON.stringify(mobile ? 'phone-populated-long' : 'desktop-populated-long')})
         root.querySelector('.abele-map-base__skipped').click()
         await picture(${JSON.stringify(mobile ? 'phone-skipped' : 'desktop-skipped')})
