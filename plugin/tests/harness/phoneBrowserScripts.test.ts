@@ -1,3 +1,4 @@
+import { menuTitles, waitForBrowser } from '../e2e/helpers/browserReadiness'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
@@ -70,6 +71,7 @@ const files = [
   'pdfExport',
   'galleryPdfPhone',
   'canvasEmbedPhone',
+  'canvasRecovery',
   'scriptReviewSwitch',
 ]
 
@@ -111,6 +113,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
+    menuTitles,
+    waitForBrowser,
     dateRelativeScript,
     createFixtureTab,
     removeStaleLogTimerFixture,
@@ -175,6 +179,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     kind: 'blob',
     size: [390, 844],
     mobile: true,
+    native: false,
+    visible: false,
     pick: { owner: 'sample-owner' },
     profile: 'sample',
     dir: 'Sample probe',
@@ -216,7 +222,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         ts.isTaggedTemplateExpression(node.parent) && node.parent.tag.getText(tree) === 'String.raw'
       const text = node.getText(tree)
       const canvasRunBody =
-        file === 'canvasEmbedPhone' &&
+        ['canvasEmbedPhone', 'canvasRecovery'].includes(file) &&
         ts.isCallExpression(node.parent) &&
         node.parent.expression.getText(tree) === 'run'
       // Page-local programs, rather than URL/copy templates or host diagnostics.
@@ -225,7 +231,9 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         /^(?:`\(async|`\(\(\) =>)/.test(text) ||
         text.includes('const probe=window.__abeleSelectionProbe')
       ) {
-        const script = emit((raw ? 'String.raw' : '') + text) as string
+        const body = emit((raw ? 'String.raw' : '') + text) as string
+        const script =
+          canvasRunBody && file === 'canvasRecovery' ? String(scope.PRELUDE) + body : body
         expect(
           () => new Function(`return (async () => {${script}})()`),
           `${file}:${tree.getLineAndCharacterOfPosition(node.pos).line + 1}`

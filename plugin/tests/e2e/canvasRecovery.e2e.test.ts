@@ -120,11 +120,11 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       'Recover failed canvas change'
     )
     const menu = run<{ titles: string[]; visible: boolean }>(`
-      const read = () => (${menuTitles})(window.__e2eHost?.surfaces)
+      const readMenu = () => (${menuTitles})(window.__e2eHost?.surfaces)
       const titles = await (${waitForBrowser})(() => {
-        const observed = read()
+        const observed = readMenu()
         return observed.includes('Discard failed change') && observed
-      }, 'Canvas recovery menu did not open', () => JSON.stringify(read()))
+      }, 'Canvas recovery menu did not open', () => JSON.stringify(readMenu()))
       return { titles, visible: ${native || visible} }
     `)
     expect(menu.visible).toBe(true)
