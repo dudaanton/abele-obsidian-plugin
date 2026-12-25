@@ -1003,6 +1003,9 @@ export class ChatLogWriter {
   private clean = true
   /** Messages of writes that failed and may still have landed: ours, not somebody else's. */
   private attempted = new Set<string>()
+  /** What this session has put there itself: ids, and private records from this one on. */
+  private ownMessages = new Set<string>()
+  private ownFrom = 0
   /** Private records have no id: only reading the file tells whether a failed write left some. */
   private attemptedPrivate = false
 
@@ -1064,6 +1067,7 @@ export class ChatLogWriter {
     )
     this.internalLines = lines
     this.internalCount = messages.length
+    this.ownFrom = lines.length
   }
 
   /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */
@@ -1118,6 +1122,8 @@ export class ChatLogWriter {
     this.committedMessages = committedMessages
     this.internalCount = parsed.internalMessages.length
     this.internalLines = internalLines
+    this.ownMessages = new Set()
+    this.ownFrom = internalLines.length
     this.records = parsed.records
     this.compactionSource = source
     // Superseded screenshots can dominate the file even when the obsolete record count
@@ -1175,6 +1181,52 @@ export class ChatLogWriter {
         this.pageChanged(theirs) &&
         (parsed.records < this.records ||
           withoutResult(theirs, this.committedMessages.get(theirs.id) as ChatMessage))
+    )
+  }
+
+  /**
+   * The same of a file too long to be held whole, from its rows one by one, null for one nobody
+   * reads here. `own` when only a part of the chat was ever loaded: it answers for what this
+   * session has written, not for the rest.
+   */
+  async lacksOursIn(rows: AsyncIterable<string | null>, own: boolean): Promise<boolean> {
+    if (this.records === 0) return false
+    const missing = new Set(own ? this.ownMessages : this.committedMessages.keys())
+    const missingRows = new Set(own ? this.internalLines.slice(this.ownFrom) : this.internalLines)
+    if (!missing.size && !missingRows.size) return false
+    const ours = new Set(missing)
+    const changed = new Set<string>()
+    const unanswered = new Set<string>()
+    let records = 0
+    for await (const text of rows) {
+      records++
+      if (!text?.trim()) continue
+      let found: Record<string, unknown>[]
+      try {
+        found = [JSON.parse(text)]
+      } catch {
+        found = salvageGlued(text)
+      }
+      for (const { k, ...rest } of found) {
+        if (k === 'int' && missingRows.size)
+          missingRows.delete(evidenceNow(rest as unknown as Message, new Map()))
+        if (k !== 'msg' || !ours.has(rest.id as string)) continue
+        const theirs = rest as unknown as ChatMessage
+        const { id } = theirs
+        missing.delete(id)
+        // A later record of a message stands for the earlier ones.
+        changed.delete(id)
+        unanswered.delete(id)
+        if (!this.pageChanged(theirs)) continue
+        changed.add(id)
+        if (withoutResult(theirs, this.committedMessages.get(id) as ChatMessage)) unanswered.add(id)
+      }
+    }
+    return (
+      missing.size > 0 ||
+      missingRows.size > 0 ||
+      unanswered.size > 0 ||
+      (records < this.records && changed.size > 0)
     )
   }
 
@@ -1347,6 +1399,8 @@ export class ChatLogWriter {
     this.committedMessages = new Map()
     this.internalCount = 0
     this.internalLines = []
+    this.ownMessages = new Set()
+    this.ownFrom = 0
     this.records = 0
     this.compactOnNextWrite = false
     this.reorderOnNextWrite = false
@@ -1556,6 +1610,7 @@ export class ChatLogWriter {
     for (const [id, line] of delta.messageLines) this.messageLines.set(id, line)
     for (const [id, message] of delta.committedMessages) this.committedMessages.set(id, message)
     for (const line of delta.internalLines) this.internalLines.push(line)
+    for (const id of delta.ownMessages) this.ownMessages.add(id)
     this.internalCount += delta.internalCount
     this.metaLine = delta.metaLine
     this.records = delta.records
@@ -1584,6 +1639,7 @@ export class ChatLogWriter {
         const message = JSON.parse(line) as { id: string }
         target.messageLines.set(message.id, line.length < 1024 ? JSON.stringify(message) : '')
         target.committedMessages.set(message.id, message)
+        target.ownMessages.add(message.id)
       } else if (line.startsWith('{"k":"int"')) {
         target.internalLines.push(yield* lineEvidence(JSON.stringify(JSON.parse(line))))
         target.internalCount++

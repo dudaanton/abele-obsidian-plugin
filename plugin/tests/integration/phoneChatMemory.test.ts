@@ -2224,3 +2224,57 @@ it('saves an archived listener approval completion after compaction without expa
     vi.unstubAllGlobals()
   }
 }, 30000)
+
+it.each([
+  ['lacks', 'paged'],
+  ['has', 'paged'],
+  ['lacks', 'loaded'],
+  ['has', 'loaded'],
+])(
+  'looks for its messages in a larger file from another device that %s them (%s)',
+  async (kind, how) => {
+    const sample = fixture()
+    const { app, file } = sample
+    const paged = how === 'paged'
+    const context =
+      '{"k":"int","role":"user","content":"Sample","timestamp":1,"chatMessageId":"one"}\n'
+    const long = paged ? padding : padding.split('\n').slice(0, 5).join('\n') + '\n'
+    const before = header + long + row + context
+    if (!paged) await app.vault.modify(file, before)
+    const disk = ranges(sample, before)
+    const session = new ChatSession(ChatService.getInstance())
+    try {
+      await session.load(file)
+      expect(!!session.displayPages?.phone).toBe(paged)
+      session['appendChatMessage']({ role: 'user', id: 'mine', timestamp: 2, content: 'Mine' })
+      await session.save()
+      expect(session.unsaved.value).toBeNull()
+      const mine = '{"k":"msg","role":"user","id":"mine","parentId":"one","content":"Mine"}\n'
+      const theirs = JSON.stringify({
+        k: 'msg',
+        role: 'user',
+        id: 'theirs',
+        parentId: 'one',
+        content: 'Theirs '.repeat(2_000),
+        timestamp: 3,
+      })
+      const saved = disk.bytes().toString().split('\n')
+      const kept = saved.findLast((line) => line.includes('"id":"mine"')) ?? mine
+      const reads = vi.spyOn(app.vault, 'read')
+      disk.refresh(before + theirs + '\n' + (kind === 'has' ? kept + '\n' : ''))
+      disk.notify()
+      await new Promise((resolve) => setTimeout(resolve, 2_100))
+      await vi.waitFor(() => expect(session.persistence.writing).toBeNull(), 5_000)
+      expect(reads.mock.calls.filter(([one]) => one.path === file.path)).toHaveLength(0)
+      expect(disk.peak()).toBeLessThanOrEqual(256 * 1024)
+      if (kind === 'has') return expect(session.unsaved.value).toBeNull()
+      // Nothing more is said or closed here: the message is in a file beside it already.
+      const others = app.vault.getFiles().filter(({ path }) => path !== file.path)
+      const texts = await Promise.all(others.map((one) => app.vault.read(one)))
+      expect(texts.join()).toContain('"id":"mine"')
+    } finally {
+      session.destroy()
+    }
+  },
+  20_000
+)

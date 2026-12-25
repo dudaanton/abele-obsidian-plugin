@@ -616,6 +616,17 @@ export async function phoneChatPages(
   return pages
 }
 
+/** Every row of a chat file, one after another: however long it is, no more than one is held. */
+export async function* phoneChatRows(vault: Vault, path: string) {
+  const source = await previewReader(vault).openRead(path)
+  try {
+    for await (const { text } of lines(source)) yield text
+    await source.assertUnchanged()
+  } finally {
+    await source.close()
+  }
+}
+
 export async function phoneChatReferences(vault: Vault, path: string) {
   let metadata: ChatMetadata | null = null
   const source = await previewReader(vault).openRead(path)

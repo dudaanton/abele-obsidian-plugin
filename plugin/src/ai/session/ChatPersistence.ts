@@ -17,7 +17,7 @@ import {
 } from '../ChatLog'
 import type { Message, ToolCallContent } from '../client'
 import type { LocalAttention } from '@/agents/attention'
-import type { PhoneHistory } from '../phoneChatPages'
+import { phoneChatRows, type PhoneHistory } from '../phoneChatPages'
 import { renameDelegationIdentity } from '../delegationIdentity'
 import type { OpenChatPages } from '../chatPages'
 import type { ChatMetadata, QueuedMessage } from '../types'
@@ -196,8 +196,6 @@ export class ChatPersistence {
   private readonly fallbackTitleTime = Date.now()
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
-  /** Whether it has written it at all. */
-  private wroteFile = false
   /** Its size then, or when it was opened: the one thing a phone can ask of a long file. */
   private knownSize = 0
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -288,14 +286,8 @@ export class ChatPersistence {
     this.clearFileCheck()
     if (!(file instanceof TFile) || this.host.destroyed || this.ownRevision === revisionOf(file))
       return false
-    // A phone does not read a long file again. A log only grows, so a shorter one is an older one,
-    // and one made anew is not known to have anything of this one. Of a chat shown as pages only
-    // what was said here is worth keeping: it is not the whole conversation.
-    if (displayPages?.phone || deferChat(file)) {
-      const { size } = file.stat
-      const other = size < this.knownSize || (toRaw(held) !== file && size !== this.knownSize)
-      return other && (!displayPages?.phone || this.wroteFile)
-    }
+    if (displayPages?.phone || deferChat(file))
+      return this.longFileLostOurs(file, toRaw(held) !== file)
     try {
       return await this.log.lacksOurs(
         await parseChatCooperatively(await this.host.readChatFile(file))
@@ -304,6 +296,32 @@ export class ChatPersistence {
       console.warn('[Abele] Could not look at a chat file changed elsewhere', error)
       return true
     }
+  }
+
+  /**
+   * A phone never holds a long file whole: its rows go by one at a time. Of a chat shown as pages
+   * only what was said here is worth keeping: it is not the whole conversation.
+   */
+  private async longFileLostOurs(file: TFile, madeAnew: boolean): Promise<boolean> {
+    const { vault } = GlobalStore.getInstance().app
+    const storage = ChatStorage.getInstance()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const revision = await storage.writtenRevision(file)
+      try {
+        return await this.log.lacksOursIn(
+          phoneChatRows(vault, file.path),
+          !!this.transcript.displayPages?.phone
+        )
+      } catch (error) {
+        console.warn('[Abele] Could not look through a long chat file changed elsewhere', error)
+        // One still being written by somebody else is read again; any other stays unreadable.
+        if (revision === (await storage.writtenRevision(file))) break
+      }
+    }
+    // Not every phone can read a file in parts. A log only grows, so a shorter one is an older
+    // one, and one made anew is not known to have anything of this one.
+    const { size } = file.stat
+    return size < this.knownSize || (madeAnew && size !== this.knownSize)
   }
 
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
@@ -424,7 +442,7 @@ export class ChatPersistence {
       return
     }
     const current = toRaw(vault.getAbstractFileByPath(file.path))
-    let refused = this.persistFailed || met
+    let refused = this.persistFailed || met || (lost && deferChat(file))
     if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
     else if (current instanceof TFile) {
       try {
@@ -512,7 +530,6 @@ export class ChatPersistence {
     this.attemptedSnapshot = null
     this.fileLacksOurs = false
     this.ownRevision = ''
-    this.wroteFile = false
     this.clearFileCheck()
   }
 
@@ -1157,7 +1174,6 @@ export class ChatPersistence {
             const size = Number(revision.split(':')[1] ?? 0)
             this.knownSize = ChatStorage.getInstance().writtenSize(file) ?? size
             this.ownRevision = size === this.knownSize ? revision : ''
-            this.wroteFile = true
           })
       }
       return file
