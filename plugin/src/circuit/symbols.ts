@@ -205,3 +205,15 @@ export function fixedSymbol(
     marks: shape.marks.map(([x, y, mark]) => [y, sign * x, mark]),
   }
 }
+
+export function symbolLabelOffset(symbol: Drawing & { anchors: Anchor[] }): number {
+  const edges = symbol.lines.flatMap(([x1, y1, x2, y2]) => [
+    { x: x1, y: y1 },
+    { x: x2, y: y2 },
+  ])
+  const body = edges.filter(({ x, y }) => !symbol.anchors.some((pin) => pin.x === x && pin.y === y))
+  return (
+    52 +
+    Math.max(0, ...body.map(({ x }) => x), ...symbol.circles.map(([x, , radius]) => x + radius))
+  )
+}

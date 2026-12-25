@@ -116,7 +116,7 @@ export function refinePlacement(
       if (!parts[id].symbol || !parts[topId].symbol || parts[id].symbol.anchors.length !== 2)
         continue
       const x = parts[id].x + terminals[upper].x - terminals[lower].x
-      const y = parts[topId].y + parts[topId].height + 48
+      const y = parts[topId].y + parts[topId].height + 36
       if (
         parts.some(
           (part) =>

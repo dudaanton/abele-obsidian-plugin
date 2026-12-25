@@ -1,3 +1,4 @@
+import { symbolLabelOffset } from './symbols'
 import { parseCircuit } from './parser'
 import { placeCircuit, textWidth } from './placement'
 import { routeCircuit } from './routing'
@@ -48,12 +49,19 @@ export function renderCircuit(source: string, options: Options) {
   const background =
     'var(--pele-surface, ' + (options.theme === 'dark' ? '#262626' : '#fafafa') + ')'
   const links: { id: string; href: string; internal: true }[] = []
-  const text = (x: number, y: number, value: string, anchor = 'start', size = 14) => {
+  const text = (
+    x: number,
+    y: number,
+    value: string,
+    anchor = 'start',
+    size = 14,
+    weight?: number
+  ) => {
     const fit =
       value.length > 16
         ? ` textLength="${Math.floor((textWidth(value) * size) / 14)}" lengthAdjust="spacingAndGlyphs"`
         : ''
-    return `<text xml:space="preserve" x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${foreground}" stroke="none"${fit}>${escape(value)}</text>`
+    return `<text xml:space="preserve" x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${foreground}" stroke="none"${weight ? ` font-weight="${weight}"` : ''}${fit}>${escape(value)}</text>`
   }
   const drawing: string[] = []
   for (const [id, part] of placement.parts.entries()) {
@@ -63,16 +71,17 @@ export function renderCircuit(source: string, options: Options) {
     if (symbol) {
       const left = x + 44
       const top = y + 44
+      const labelX = x + symbolLabelOffset(symbol)
       for (const [x1, y1, x2, y2] of symbol.lines)
         content.push(line(left + x1, top + y1, left + x2, top + y2))
       for (const [cx, cy, radius] of symbol.circles)
         content.push(circle(left + cx, top + cy, radius, 'none'))
       for (const [tx, ty, mark] of symbol.marks)
         content.push(text(left + tx, top + ty, mark, 'middle', 12))
-      content.push(text(x + 96, y + 20, component.ref))
-      content.push(text(x + 96, y + 36, component.value))
+      content.push(text(labelX, y + 20, component.ref))
+      content.push(text(labelX, y + 36, component.value))
       for (const [row, number] of (part.terminalNumbers ?? []).entries()) {
-        content.push(text(x + 96, y + 80 + row * 16, number, 'start', 12))
+        content.push(text(labelX, y + 80 + row * 16, number, 'start', 12))
       }
     } else {
       content.push(
@@ -115,18 +124,35 @@ export function renderCircuit(source: string, options: Options) {
       drawing.push('<a>' + group + '</a>')
     } else drawing.push(group)
   }
+  const tracks = new Map<
+    string,
+    { horizontal: boolean; axis: number; intervals: [number, number][] }
+  >()
   for (const [id, wire] of route.wires.entries()) {
-    const gaps = route.crossingGaps.get(id)
-    if (!gaps) {
-      drawing.push(line(wire.a.x, wire.a.y, wire.b.x, wire.b.y))
-      continue
-    }
-    let from = Math.min(wire.a.y, wire.b.y)
-    for (const gap of gaps.sort((a, b) => a - b)) {
-      if (gap - 4 > from) drawing.push(line(wire.a.x, from, wire.a.x, gap - 4))
+    const horizontal = wire.a.y === wire.b.y
+    const axis = horizontal ? wire.a.y : wire.a.x
+    const low = horizontal ? Math.min(wire.a.x, wire.b.x) : Math.min(wire.a.y, wire.b.y)
+    const high = horizontal ? Math.max(wire.a.x, wire.b.x) : Math.max(wire.a.y, wire.b.y)
+    const key = [wire.net, horizontal, axis].join(',')
+    const track = tracks.get(key) ?? { horizontal, axis, intervals: [] }
+    tracks.set(key, track)
+    let from = low
+    for (const gap of (route.crossingGaps.get(id) ?? []).sort((a, b) => a - b)) {
+      if (gap - 4 > from) track.intervals.push([from, gap - 4])
       from = Math.max(from, gap + 4)
     }
-    drawing.push(line(wire.a.x, from, wire.a.x, Math.max(wire.a.y, wire.b.y)))
+    if (high > from) track.intervals.push([from, high])
+  }
+  for (const { horizontal, axis, intervals } of tracks.values()) {
+    const merged: [number, number][] = []
+    for (const interval of intervals.sort((a, b) => a[0] - b[0])) {
+      const previous = merged.at(-1)
+      if (previous && interval[0] <= previous[1]) previous[1] = Math.max(previous[1], interval[1])
+      else merged.push(interval)
+    }
+    for (const [start, end] of merged) {
+      drawing.push(horizontal ? line(start, axis, end, axis) : line(axis, start, axis, end))
+    }
   }
   for (const dot of route.junctions) drawing.push(circle(dot.x, dot.y, 3, foreground))
   for (const label of route.labels) {
@@ -173,7 +199,7 @@ export function renderCircuit(source: string, options: Options) {
     ...route.wires.flatMap(({ a, b }) => [a.y - 24, b.y - 24])
   )
   const maxX = Math.max(
-    48 + textWidth(model.title ?? ''),
+    48 + (textWidth(model.title ?? '') * 18) / 14,
     ...boxes.map(({ x, width }) => x + width + 24),
     ...route.wires.flatMap(({ a, b }) => [a.x + 24, b.x + 24])
   )
@@ -183,7 +209,7 @@ export function renderCircuit(source: string, options: Options) {
   )
   const titleY = model.title ? minY - 12 : minY
   const viewTop = model.title ? minY - 36 : minY
-  if (model.title) drawing.push(text(minX + 24, titleY, model.title))
+  if (model.title) drawing.push(text(minX + 24, titleY, model.title, 'start', 18, 600))
   const viewWidth = maxX - minX
   const viewHeight = maxY - viewTop
   const scale = Number.isFinite(options.fontSize)

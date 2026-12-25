@@ -1,6 +1,6 @@
 import { refinePlacement } from './refinePlacement'
 import { rankSignalGraph } from './graph'
-import { fixedSymbol, type Anchor } from './symbols'
+import { fixedSymbol, symbolLabelOffset, type Anchor } from './symbols'
 import type { Circuit, Side } from './types'
 
 const sides = ['left', 'right', 'top', 'bottom'] as const
@@ -166,7 +166,7 @@ export function placeCircuit(model: Circuit): Placement {
   }
   const busy = model.nets.length >= 24
   const laneGap = Math.max(
-    busRanks.size ? 144 : 80,
+    busRanks.size ? 144 : 48,
     busRanks.size
       ? 64 + 2 * Math.max(0, ...labelWidths)
       : 48 +
@@ -206,14 +206,13 @@ export function placeCircuit(model: Circuit): Placement {
         const { name, number } = model.pins[id]
         return number === undefined ? [] : wrapCaption(name + ' ' + number)
       })
-      const width =
-        96 +
-        Math.max(
-          labelWidth,
-          textWidth(part.value) + 32,
-          ...terminalNumbers.map((text) => textWidth(text) + 16)
-        )
-      const height = Math.max(112, 80 + 16 * terminalNumbers.length)
+      const width = Math.max(
+        96,
+        symbolLabelOffset(symbol) +
+          8 +
+          Math.max(textWidth(part.ref), textWidth(part.value), ...terminalNumbers.map(textWidth))
+      )
+      const height = Math.max(88, 80 + 16 * terminalNumbers.length)
       for (const [index, id] of part.pins.entries()) {
         const anchor = symbol.anchors[index]
         terminals[id] = { ...anchor, x: anchor.x + 44, y: anchor.y + 44 }
@@ -244,7 +243,7 @@ export function placeCircuit(model: Circuit): Placement {
       room('left') + room('right') + 32,
       slot * Math.max(bySide.top.length, bySide.bottom.length) + 24
     )
-    const pinTop = 64 + 16 * Math.max(0, caption.length - 1)
+    const pinTop = 64 + 16 * Math.max(0, caption.length - 1) + (caption.length > 1 ? 12 : 0)
     const height = pinTop + 24 + pitch * Math.max(bySide.left.length, bySide.right.length)
     for (const side of sides) {
       bySide[side].sort((a, b) => {

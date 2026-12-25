@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import examples from '../fixtures/circuitExamples.json'
 import { renderCircuit } from '../../src/circuit'
@@ -13,10 +13,10 @@ it.each(Object.entries(examples))(
   }
 )
 
-it("keeps the approved I²C schematic", () => {
-  const result = renderCircuit(examples.a, { idPrefix: "fixture", theme: "light" })
-  if (!result.ok) throw new Error("Expected a drawing")
-  expect(createHash("sha256").update(result.svg).digest("hex")).toBe(
-    '3113075d0ed9d1b3513b4910f8a961071dbc559a69641d8b09ac82e8f9e8095d'
+it('keeps the approved I²C schematic', () => {
+  const result = renderCircuit(examples.a, { idPrefix: 'fixture', theme: 'light' })
+  if (!result.ok) throw new Error('Expected a drawing')
+  expect(createHash('sha256').update(result.svg).digest('hex')).toBe(
+    '018dd8a5d453036637918a250bc01ee21ac655eaf1c735e83f54fbf02c6fd649'
   )
 })
