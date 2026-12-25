@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import examples from '../fixtures/circuitExamples.json'
+import { evalAsync } from './helpers/githubLive'
+import { hasTestApi, isObsidianRunning, phoneEntry, reloadApp } from './helpers/obsidianCli'
+import { shotDir } from './helpers/shots'
+import { onPhone, targets } from './helpers/target'
+
+targets('desktop', 'phone')
+
+const shots = shotDir('abele-circuit')
+const runId = randomUUID().slice(0, 8)
+const available = isObsidianRunning() && hasTestApi()
+
+function capture(example: string, source: string, layout: string) {
+  const language = ['a', 'c', 'e'].includes(example) ? 'pele' : 'mermaid'
+  const markdown = '```' + language + '\n' + source + '\n```\n'
+  const prefix = 'Sample-circuit-' + runId + '-' + example
+  return evalAsync<string[]>(
+    `(async () => {
+    const markdown = ${JSON.stringify(markdown)}
+    const prefix = ${JSON.stringify(prefix)}
+    const directory = ${JSON.stringify(shots)}
+    const layout = ${JSON.stringify(layout)}
+    const api = window.__abeleTest
+    const config = api.AbeleConfig.getInstance()
+    const chats = api.ChatService.getInstance()
+    const previousTab = chats.activeTabId.value
+    const previousViewer = config.mermaidViewer
+    const previousLight = document.body.classList.contains('theme-light')
+    const previousDark = document.body.classList.contains('theme-dark')
+    const files = [], pictures = []
+    let leaf, tab
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const until = async find => {
+      for (let attempt = 0; attempt < 160; attempt++) {
+        const element = find()
+        if (element?.getBoundingClientRect().width) return element
+        await wait(100)
+      }
+      throw Error('Circuit drawing did not appear')
+    }
+    const take = async (container, name) => {
+      const element = await until(() => container()?.querySelector('.abele-mermaid__canvas svg[role="img"]'))
+      element.scrollIntoView({ block: 'center' })
+      await wait(250)
+      const path = directory + '/' + prefix + '-' + layout + '-' + name + '.png'
+      if (window.__e2eHost) await window.__e2eHost.shot(path)
+      else {
+        const image = await require('@electron/remote').getCurrentWebContents().capturePage()
+        require('fs').writeFileSync(path, image.toPNG())
+      }
+      pictures.push(path)
+    }
+    try {
+      config.mermaidViewer = true
+      const note = await app.vault.create(prefix + '.md', markdown)
+      files.push(note)
+      leaf = app.workspace.getLeaf(true)
+      await leaf.openFile(note)
+      const view = mode => leaf.setViewState({ type: 'markdown', state: { file: note.path, mode, source: false }, active: true })
+      await view('preview')
+      for (const theme of ['light', 'dark']) {
+        document.body.classList.toggle('theme-light', theme === 'light')
+        document.body.classList.toggle('theme-dark', theme === 'dark')
+        await leaf.view.previewMode.rerender(true)
+        await take(() => leaf.view.containerEl, 'reading-' + theme)
+      }
+
+      await view('source')
+      await take(() => leaf.view.containerEl, 'editor')
+
+      const meta = { v: 2, k: 'meta', type: 'abele-chat', title: 'Sample circuit chat',
+        created: '2034-01-01', agentId: '', providerId: '', modelId: '', activeLeafId: 'sample-answer' }
+      const rows = [
+        meta,
+        { k: 'msg', id: 'sample-question', role: 'user', content: 'Show a sample schematic.', timestamp: 1 },
+        { k: 'msg', id: 'sample-answer', parentId: 'sample-question', role: 'assistant', content: markdown, timestamp: 2 },
+      ]
+      const chat = await app.vault.create(prefix + '.abchat', rows.map(row => JSON.stringify(row)).join('\\n') + '\\n')
+      files.push(chat)
+      tab = chats.createTab()
+      const session = chats.getSession(tab)
+      await session.load(chat)
+      session.save = async () => {}
+      await chats.revealSidebar({ focus: false })
+      await take(() => document.querySelector('[data-message-id="sample-answer"]'), 'chat')
+      return pictures
+    } finally {
+      if (tab) await chats.deleteChat(tab)
+      if (previousTab) chats.switchTab(previousTab)
+      leaf?.detach()
+      for (const file of files.reverse()) {
+        if (app.vault.getAbstractFileByPath(file.path)) await app.vault.delete(file)
+      }
+      config.mermaidViewer = previousViewer
+      document.body.classList.toggle('theme-light', previousLight)
+      document.body.classList.toggle('theme-dark', previousDark)
+    }
+  })()`,
+    120_000
+  )
+}
+
+describe.skipIf(!available)('circuit diagrams in the note and chat', () => {
+  it.each(Object.entries(examples))(
+    'captures schematic %s in each layout',
+    async (name, source) => {
+      if (onPhone()) {
+        expect(await capture(name, source, 'phone')).toHaveLength(4)
+        return
+      }
+      expect(await capture(name, source, 'desktop')).toHaveLength(4)
+      try {
+        await reloadApp(phoneEntry(390, 844))
+        expect(await capture(name, source, 'phone-layout')).toHaveLength(4)
+      } finally {
+        await reloadApp('app.emulateMobile(false)')
+      }
+    },
+    300_000
+  )
+})
