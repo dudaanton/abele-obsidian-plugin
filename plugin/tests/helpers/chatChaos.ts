@@ -1213,6 +1213,55 @@ export class ChatChaos {
     return actionWrites
   }
 
+  async metadataStory(seed: number): Promise<void> {
+    const rng = random(seed)
+    const local = this.tabs[0].session
+    local.reasoningEffort.value = 'low'
+    await local.save()
+    const peer = (await this.open(FIRST, 'P'))!.session
+    const titleAtRequest = local.chatTitle.value
+    const title = `Sample peer title ${seed}`
+    await peer.applyAutomaticTitle(title)
+    const path = peer.currentChatFile.value!.path
+    const branch = rng.pick(['A-a1', 'A-u2'])
+    await peer.ensureCompleteHistory()
+    if (!peer.switchBranch(branch, false)) throw new Broken('peer could not choose a branch')
+    peer.permissionMode.value = 'allow-all'
+    const summary = `Sample peer summary ${seed}`
+    peer.setGeneratedSummary(summary)
+    const peerComment = { id: `sample-peer-${seed}`, message: 'A-a1' }
+    const localComment = { id: `sample-local-${seed}`, message: 'A-a2' }
+    await peer.addMessageComment(peerComment)
+    local.clearOverride('reasoningEffort')
+    await local.addMessageComment(localComment)
+    await local.applyAutomaticTitle(`Sample delayed title ${seed}`, titleAtRequest)
+    await local.save()
+    const saved = parseChat(this.text(local.currentChatFile.value?.path ?? path)).metadata
+    if (
+      saved?.title !== title ||
+      saved.activeLeafId !== branch ||
+      saved.overrides?.permissionMode !== 'allow-all' ||
+      saved.overrides.reasoningEffort !== undefined ||
+      saved.summary !== summary ||
+      saved.comments
+        ?.map(({ id }) => id)
+        .sort()
+        .join() !== [peerComment.id, localComment.id].sort().join()
+    )
+      throw new Broken(`metadata diverged at seed ${seed}: ${JSON.stringify(saved)}`)
+
+    if (rng.chance(0.5)) {
+      await this.type(this.tabs[0], 'continued after recovery')
+      await this.settle()
+      await local.flush()
+      const current = parseChat(this.text(local.currentChatFile.value!.path))
+      const leaf = current.messages.find(({ id }) => id === current.metadata?.activeLeafId)
+      const question = current.messages.find(({ id }) => id === leaf?.parentId)
+      if (leaf?.role !== 'assistant' || question?.parentId !== branch)
+        throw new Broken(`the recovered reply did not advance the selected branch at seed ${seed}`)
+    }
+  }
+
   /** Drive the real recipient with revisions from simulated peer installations. */
   async queueOwnershipStory(seed: number): Promise<void> {
     const rng = random(seed)

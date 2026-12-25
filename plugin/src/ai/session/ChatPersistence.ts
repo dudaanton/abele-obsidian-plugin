@@ -1209,6 +1209,11 @@ export class ChatPersistence {
     if (this.transcript.displayPages?.phone) await this.host.ensureModelHistory(manual)
     // Another save may have begun while that was loading: two at once write the same rows twice.
     while (this.writing) await this.writing.catch(() => {})
+    if (
+      !manual &&
+      (this.manualTitle.value || (this.chatTitle.value && this.chatTitle.value !== previous))
+    )
+      return
     // Hold off append checkpoints while Obsidian moves the file.
     this.writing = this.applyChatTitle(title, manual, previous)
     try {

@@ -246,6 +246,24 @@ describe('a chat and its file, through anything', () => {
   )
 })
 
+describe('metadata edited in two sessions', () => {
+  it.each(ranges)(
+    'preserves independent edits (seeds %i to %i)',
+    async (first, last) => {
+      for (let seed = first; seed <= last; seed++) {
+        const harness = new ChatChaos({ steps: [], padding: seed % 2 ? 80_000 : 0 })
+        try {
+          await harness.start()
+          await harness.metadataStory(seed)
+        } finally {
+          await harness.end()
+        }
+      }
+    },
+    600_000
+  )
+})
+
 describe('device-owned waiting messages', () => {
   it.each(Array.from({ length: 30 }, (_, index) => index + 1))(
     'preserves queue evidence through reordered peer revisions (%i)',
