@@ -1906,6 +1906,18 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
 `
         )
       } else if (file.endsWith('/pullRecovery.js')) {
+        // Recovery can move an edited publication back before the local scan.
+        // Coordinate both names just as for ordinary pull placement.
+        code = replaceOnce(
+          code,
+          "if (!(await fs.conditionalFile?.({\n                            path: intent.target,",
+          "if (!(await coordinatePlacement(fs, [intent.target, intent.from], () => fs.conditionalFile?.({\n                            path: intent.target,"
+        )
+        code = replaceOnce(
+          code,
+          "effect: { kind: 'move', to: intent.from },\n                        })))",
+          "effect: { kind: 'move', to: intent.from },\n                        }), false)))"
+        )
         code = replaceOnce(
           code,
           'filter: { excluded: () => false },',

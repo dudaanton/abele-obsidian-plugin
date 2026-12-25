@@ -1,8 +1,8 @@
 {
-  "version": "0.3.18-burst.1",
-  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-burst.1.tgz",
-  "sha256": "50391a14b601a007fecca16ec813e783754db511ccfb0face213b15a79368c21",
-  "integrity": "sha512-BDBITAXBBUMDmJla1yeiKrpxgtNxY8ZrHSNgIpRS3TxNfynOXeBQa2RaHa3u524fITWS97fZkjW05hxyIh+kVg==",
+  "version": "0.3.18-burst.2",
+  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-burst.2.tgz",
+  "sha256": "f4d02d3ba8129b2c52786c7d91eea29850931a18150709cfa251d0ef37c8ce80",
+  "integrity": "sha512-ioVj3Tu3RvIlu8Qbqj+ZNUNDwTlOPXfwXrOfH7qeFHiAP1uWTljGHx36pNmz8llG9nwlR4jwpXries6A7LBiTA==",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE": "2ccdc235d62bbdb9eb9269c050eff29c98be231d55d4770d0c95acc1e451a650",
@@ -110,7 +110,7 @@
     "dist/internal/core/pullPlace.d.ts": "169dc93c0e4e6dace405065136b93c49c71221347f43dda5d9aeb545416e22d4",
     "dist/internal/core/pullPlace.js": "a62bb785df0ea3ecb171be3447a24bdcad73c8d9a97a11d356054b6b77cbb512",
     "dist/internal/core/pullRecovery.d.ts": "6ecb7269dc13ca1e9469f2b66343bdc57cc0aeba1eaf48bec00888410bff245e",
-    "dist/internal/core/pullRecovery.js": "1ce74f0b75a5c9d529253ce30defabe6fe5cee10e57814f6128e347043b4cc2a",
+    "dist/internal/core/pullRecovery.js": "04a89d91c6820db6a10288c312dc5ac30eee731ee3954aa17fb8bcb3b9add3b8",
     "dist/internal/core/pullRun.d.ts": "660d0cc584d6ff776fc2348c5f32ee410618421c65ff62dd640eeb09eb9e1172",
     "dist/internal/core/pullRun.js": "322caff6204ca3f0afcf8c29e33b0dd69b95d60fc18755948fa4fa571d705bd0",
     "dist/internal/core/pullStages.d.ts": "bfca160046e049c8290d47689f5077b91370da373b1d21e0a03d6255a50851d7",
@@ -150,7 +150,7 @@
     "dist/internal/core/scanWork.d.ts": "d7cef69da9c31f8f8609b2f8fbbb0d4f57e0ec16acd6345e6f3eeac9f30b90c8",
     "dist/internal/core/scanWork.js": "32e5b05bac8ac0c3812793b3384a694e9f76b1acc9f78035504d66babbeb5b77",
     "dist/internal/core/scanner.d.ts": "8da610d22a2ab221408b56719bb895bd5a9ed1ac8b7f59201bd8f0c6b68cbf9a",
-    "dist/internal/core/scanner.js": "f80d2a7b120cf33a50d0ceeed20f489cbfd716b7ef1a05f937a3c9d62c2d5818",
+    "dist/internal/core/scanner.js": "6c38f85506c97b9fa5afaf0eb6c0aed4ab8459b4092870d46fd27f225a2c6e0f",
     "dist/internal/core/scope.d.ts": "1225cfd90bc5188a7f4a5191bee2ac16d53e7c54c14ad63cfa3beb58efcb3f7a",
     "dist/internal/core/scope.js": "b0a6d18910af91d3149cadedcb9114789df8a0db3d91a0af5f9ef05109a6b1da",
     "dist/internal/core/selective.d.ts": "10942089c81b94beeaa4b21243b6f4d27b057a2d0e8c1ed477fcd929bc1efc39",
@@ -296,6 +296,6 @@
     "dist/projection-cache.js": "1d00ff7785894c344c2170bdc85b1aa5c65c670c52849714dfa9673d5bb0ddef",
     "dist/replica.d.ts": "c43a90e77625bb8c031b1ec6899b3ee49a06882e5fcc45c7d0ab4cedeb7ebd4c",
     "dist/replica.js": "05d09a2a907348f6533afd06f76201e11338525679d3d6ed68313019fcb75ab3",
-    "package.json": "534a99d8f80e4b91ef0ef8890422556fe5d2b73fc3884442045e146eb1f80749"
+    "package.json": "e917d846cc2e7534d2df35f11f717f1051a520f8ff8913c29d3e8c670433c846"
   }
 }

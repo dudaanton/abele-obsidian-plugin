@@ -202,7 +202,7 @@
      for (const [path, record] of recreated) {
          const checkpoint = work.step();
          if (checkpoint)
-@@ -810,7 +842,7 @@
+@@ -814,7 +846,7 @@
          dirty.add(path);
      }
      const movedTo = await work.set(moves.values());
@@ -211,7 +211,7 @@
          const checkpoint = work.step();
          if (checkpoint)
              await checkpoint;
-@@ -835,5 +867,6 @@
+@@ -839,5 +871,6 @@
          collisions,
          unsyncable,
          unproven,
