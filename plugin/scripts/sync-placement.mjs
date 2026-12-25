@@ -1207,7 +1207,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          `const fingerprint = whole
+          `readNow = whole || !fs.fingerprint;
+                const fingerprint = whole
                     ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
                     : typeof opts.revalidate === 'number' && revalidate.has(wirePath)
                         ? await sweepFingerprintFile(fs, info.path, info.size, hash, opts.signal)
@@ -1216,11 +1217,12 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             const proof = whole || opts.verifyPaths?.has(wirePath);
             const cached = !proof && !recreatedPaths.has(wirePath) && !revalidate.has(wirePath)
               ? await fs[Symbol.for('abele.sync.cached-scan-hash-v1')]?.(info.path) : null;
-            const fingerprint = await offloadedContent(fs, info.path, entry) ??
+            const offloaded = await offloadedContent(fs, info.path, entry);
+            const fingerprint = offloaded ??
               (proof ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
               : revalidate.has(wirePath) ? await sweepFingerprintFile(fs, info.path, info.size, hash, opts.signal)
               : cached ?? await fingerprintFile(fs, info.path, hash, opts.signal));
-            readNow = proof || (!cached && !fs.fingerprint);
+            readNow = !offloaded && (proof || (!cached && !fs.fingerprint));
             if (!opts.readOnly) await recordPaired(fs, state, info.path, info, fingerprint.sha, beforeIdentity);`
         )
       } else if (file.endsWith('/localPaths.js')) {

@@ -10,6 +10,33 @@ import { analyze } from 'eslint-scope'
 const root = resolve('node_modules/@abele/sync-sdk')
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const paths: string[] = []
+it('does not count an offloaded digest as a fresh disk read', async () => {
+  const { id, input } = sample(version, 'scanner.js')
+  const code = syncPlacementPlugin().transform(input, id)!.code
+  const fingerprint = code.slice(
+    code.indexOf('const beforeIdentity = await fs.fileIdentity?.(info.path);'),
+    code.indexOf('            if (!opts.readOnly) await recordPaired')
+  )
+  const read = new Function(
+    'offloadedContent',
+    'freshFingerprintFile',
+    `return async (fs, entry, whole) => {
+      const info = { path: 'sample.bin' }, opts = {}, wirePath = info.path;
+      const revalidate = new Set(), recreatedPaths = new Set();
+      let readNow = false;
+      ${fingerprint}
+      return { fingerprint, readNow };
+    }`
+  )(
+    async (_fs: unknown, _path: string, entry: unknown) => entry,
+    async () => ({ sha: 'local' })
+  )
+  await expect(read({}, { sha: 'remote' }, true)).resolves.toEqual({
+    fingerprint: { sha: 'remote' },
+    readNow: false,
+  })
+})
+
 it('keeps actual inspection failures fatal while directory review remains pending', async () => {
   const source = sample(version, 'reconciliation.js')
   const code = syncPlacementPlugin().transform(source.input, source.id)!.code
