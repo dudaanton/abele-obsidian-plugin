@@ -355,8 +355,9 @@ Unsent messages waiting behind an active turn are stored in the chat metadata as
 folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
 and cancellation update the chat's queue. Reopening restores the queue. Automatic sending requires a matching installation-local
 record of the chat's path, entry ID, and payload digest. A vault rename or move carries
-that record to the new path. Copies require an explicit send. This bounded record is saved before the queue
-entry is written and removed on delivery or withdrawal. Entries without matching evidence,
+that record to the new path. Replacing the chat file at the same path preserves matching records.
+Copies require an explicit send. This bounded record is saved before the queue entry is written
+and removed on delivery or withdrawal. Entries without matching evidence,
 including legacy entries without an owner and entries restored without local storage, can
 be cancelled or sent explicitly with **Send from here**. Cancelling a queued
 message removes only its reference, not the referenced vault file.

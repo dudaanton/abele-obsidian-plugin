@@ -74,7 +74,7 @@ export function forgetQueueEntries(
 }
 
 /** Only a vault rename or the initial publication carries a record to another path. */
-export function moveQueueEntries(app: App, from: string, to?: string): void {
+export function moveQueueEntries(app: App, from: string, to: string): void {
   if (from === to) return
   try {
     const entries = read(app)
@@ -83,7 +83,7 @@ export function moveQueueEntries(app: App, from: string, to?: string): void {
       const [scope, id] = JSON.parse(key) as [string, string]
       if (scope !== from) continue
       entries.delete(key)
-      if (to !== undefined) entries.set(entryKey(to, id), digest)
+      entries.set(entryKey(to, id), digest)
       changed = true
     }
     if (changed) app.saveLocalStorage(key, [...entries])

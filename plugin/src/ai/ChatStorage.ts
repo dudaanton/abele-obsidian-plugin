@@ -715,14 +715,12 @@ export class ChatStorage {
       vault.on('modify', (file) => changed(file, true)),
       vault.on('delete', changed),
       vault.on('delete', (file) => {
-        if (file instanceof TFile && file.extension === 'abchat') {
-          moveQueueEntries(GlobalStore.getInstance().app, `file:${file.path}`)
+        if (file instanceof TFile && file.extension === 'abchat')
           void this.pageDisk
             ?.removePrefix?.(`${this.pageKey(file)}/`)
             .catch((error) =>
               console.debug('[Abele] Could not remove deleted chat display pages', error)
             )
-        }
       }),
       vault.on('rename', (file, oldPath) => {
         if (this.discussionVault !== vault) return

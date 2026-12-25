@@ -1049,3 +1049,18 @@ it('retires the original queue record when this session delivers through recover
   await reopened.drainQueue()
   expect(turns).toEqual([['Sample pending for recovery']])
 })
+
+it('sends an owned entry after sync replaces the file at the same path', async () => {
+  const producer = await open()
+  await typeWhileBusy(producer, 'Sample pending through replacement')
+  const original = file()
+  const content = await app.vault.read(original)
+  producer.destroy()
+  await app.vault.delete(original)
+  app.emit('vault', 'delete', original)
+  await app.vault.create(PATH, content)
+
+  const reopened = await open()
+  await reopened.drainQueue()
+  expect(turns).toEqual([['Sample pending through replacement']])
+})
