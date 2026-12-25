@@ -246,7 +246,7 @@ const cases = [false, true].flatMap((native) =>
   (['recovery', 'publish', 'rename', 'remove'] as const).flatMap((path) => {
     // Keep every continuation cut and the five-second case budget. The bounded
     // native pipeline has more promise continuations; distribute its matrix.
-    const shards = native && path === 'recovery' ? 64 : native && path === 'publish' ? 8 : 1
+    const shards = native && path === 'recovery' ? 128 : native && path === 'publish' ? 8 : 1
     return Array.from({ length: shards }, (_, shard) => ({ native, path, shard, shards }))
   })
 )
