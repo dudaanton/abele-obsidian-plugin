@@ -12,7 +12,8 @@ export class IndexedDbConnection {
   constructor(
     public db: IDBDatabase,
     private readonly connect: () => Promise<IDBDatabase>,
-    private readonly identities: DatabaseIdentity[]
+    private readonly identities: DatabaseIdentity[],
+    private readonly retryInterruptedIdentityReads = false
   ) {}
   get permitsEffects(): boolean {
     return !this.closed && !this.needsReopen && this.failure === null
@@ -85,7 +86,7 @@ export class IndexedDbConnection {
         this.assertRecovery()
         return
       }
-      await verifyReopenedIdentity(fresh, this.identities)
+      await verifyReopenedIdentity(fresh, this.identities, this.retryInterruptedIdentityReads)
       // Strict actual database reads: no bootstrap, legacy upgrade or overlay acceptance.
       if (this.closed) {
         fresh.close()

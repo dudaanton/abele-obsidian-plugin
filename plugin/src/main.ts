@@ -573,10 +573,18 @@ export default class AbelePlugin extends Plugin {
           this.registerEvent(
             this.app.workspace.on('file-open', (file) => {
               const offloads = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
-              if (file && !offloads.isOffloaded(offloads.originalPath(file.path)))
-                void Promise.resolve(this.tokenEngines?.hydrate(file.path))
-                  .then(() => ui.opened(file.path))
-                  .catch(() => new Notice(t('screens.startup.privateFile')))
+              if (!file || this.unloaded) return
+              const { path } = file
+              if (offloads.isOffloaded(offloads.originalPath(path))) return
+              const hydration = path.endsWith('.abele-ref')
+                ? this.tokenEngines?.hydrate(path)
+                : undefined
+              void Promise.resolve(hydration)
+                .then(async () => {
+                  if (!this.unloaded && (await ui.opened(path)) && !this.unloaded)
+                    new Notice(t('screens.startup.privateFile'))
+                })
+                .catch((error) => console.debug('[Abele Sync] File open failed', error))
             })
           )
         } catch (error) {

@@ -15,6 +15,7 @@ export async function openDeviceReviews(
   const store = await IndexedDbStateStore.open(factory, 'abele-sync-reviews-' + deviceVaultId, {
     identity: { key: 'device-review-identity-v1', value: deviceVaultId },
     effectGuard: assertHeld,
+    retryInterruptedIdentityReads: true,
   })
   try {
     const key = 'device-review-identity-v1'

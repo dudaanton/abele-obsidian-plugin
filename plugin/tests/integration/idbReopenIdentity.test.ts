@@ -68,6 +68,49 @@ it.each([1, 3])(
   }
 )
 
+it('retries an interrupted review identity request on the next read', async () => {
+  const factory = new IDBFactory()
+  const store = await IndexedDbStateStore.open(factory, 'sample-reviews')
+  const db = (store as unknown as { db: IDBDatabase }).db
+  const identity = await initializeDatabaseIdentity(db)
+  const lost = new DOMException('Connection to Indexed Database server lost', 'UnknownError')
+  let failures = 3
+  const connection = new IndexedDbConnection(
+    db,
+    async () => {
+      const fresh = await new Promise<IDBDatabase>((resolve) => {
+        const request = factory.open('sample-reviews')
+        request.onsuccess = () => resolve(request.result)
+      })
+      if (failures-- > 0) {
+        const transaction = fresh.transaction.bind(fresh)
+        vi.spyOn(fresh, 'transaction').mockImplementationOnce((...args) => {
+          const tx = transaction(...args)
+          const objectStore = tx.objectStore('meta')
+          vi.spyOn(tx, 'objectStore').mockReturnValue(objectStore)
+          vi.spyOn(objectStore, 'get').mockImplementation(() => {
+            throw lost
+          })
+          return tx
+        })
+      }
+      return fresh
+    },
+    [identity],
+    true
+  )
+  const read = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue('saved review')
+  try {
+    await expect(connection.once('read reviews', read)).rejects.toThrow()
+    expect(connection.permitsEffects).toBe(false)
+    expect(read).toHaveBeenCalledTimes(1)
+    await expect(connection.once('read reviews', read)).resolves.toBe('saved review')
+  } finally {
+    connection.close()
+    store.close()
+  }
+})
+
 describe('strict identity before WebKit reconnect retry', () => {
   it.each(['read', 'write'])(
     'refuses recreated empty storage before retrying a %s or any side effect',

@@ -3724,10 +3724,10 @@ export class TokenEngineRuntime
     )
   }
   async opened(path: string): Promise<{ source: ReviewSource; noteId: string }[]> {
+    if (!path.endsWith('.md') || this.token.scope.kind !== 'group' || !this.covers(path)) return []
     this.assertHeld()
-    if (this.token.scope.kind !== 'group' || !this.covers(path)) return []
     const entry = await this.options.state.get(path)
-    if (!entry || !path.endsWith('.md')) return []
+    if (!entry) return []
     const note = await this.options.localFiles?.note(path)
     if (!note) return []
     const source = this.source()

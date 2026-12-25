@@ -935,7 +935,23 @@ it('asks only through the note-open port and persists denial for exactly that fi
   await ui.refreshReviews() // Receipt/background indexing has no question or permission.
   expect(ui.questions.value).toEqual([])
   expect(await reviews.attachments.mayUpload(source, target)).toBe(false)
-  await ui.opened('Groups/sample.md')
+  const error = new Error('Sample review storage unavailable')
+  const pending = vi.spyOn(reviews.attachments, 'pending').mockRejectedValue(error)
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  try {
+    await expect(ui.opened('Ordinary.md')).resolves.toBe(false)
+    expect(pending).not.toHaveBeenCalled()
+    expect(debug).not.toHaveBeenCalled()
+    await expect(ui.opened('Groups/sample.md')).resolves.toBe(true)
+    expect(debug).toHaveBeenCalledWith(expect.any(String), error)
+    expect(ui.activity.value[source.id].events).toBeDefined()
+    await expect(ui.opened('Groups/sample.md')).resolves.toBe(false)
+    expect(await reviews.attachments.mayUpload(source, target)).toBe(false)
+  } finally {
+    pending.mockRestore()
+    debug.mockRestore()
+  }
+  await expect(ui.opened('Groups/sample.md')).resolves.toBe(false)
   expect(ui.questions.value).toHaveLength(1)
   await ui.decide(ui.questions.value[0], false)
   await ui.opened('Groups/sample.md')

@@ -317,7 +317,10 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
           ? [{ key: own(options.identity.key), value: options.identity.value }]
           : []),
       ]
-      store = new IndexedDbStateStore(new IndexedDbConnection(db, connect, checks), identity.value)
+      store = new IndexedDbStateStore(
+        new IndexedDbConnection(db, connect, checks, options.retryInterruptedIdentityReads),
+        identity.value
+      )
       if (options.effectGuard) store.guardEffects(options.effectGuard)
       return store
     } catch (error) {

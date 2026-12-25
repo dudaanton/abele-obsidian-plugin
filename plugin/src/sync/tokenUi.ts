@@ -2244,15 +2244,55 @@ export class TokenUi {
     if (allow) await runtime.publishAttachment?.(question.fileId)
     await this.refreshReviews()
   }
-  async opened(path: string): Promise<void> {
-    await Promise.allSettled(
-      [...this.runtimes.values()].map(async (runtime) => {
-        for (const note of await runtime.opened(path)) {
-          await this.reviews?.attachments.noteOpened(note.source, note.noteId, runtime)
+  private notifiedQuestions = new Set<string>()
+  async opened(path: string): Promise<boolean> {
+    const connections = [...this.runtimes]
+    const report = (error: unknown, affected: typeof connections) => {
+      if (error instanceof SyncCancelled) return
+      console.debug('[Abele Sync] Could not refresh file reviews', error)
+      for (const [id, runtime] of affected) {
+        if (this.runtimes.get(id) === runtime) this.recordEvent(id, connectionError(error))
+      }
+    }
+    const found = await Promise.all(
+      connections.map(async ([id, runtime]) => {
+        const found: AttachmentQuestion[] = []
+        try {
+          for (const note of await runtime.opened(path)) {
+            const opened = await this.reviews?.attachments.noteOpened(
+              note.source,
+              note.noteId,
+              runtime
+            )
+            if (opened) found.push(...opened)
+          }
+        } catch (error) {
+          report(error, [[id, runtime]])
         }
+        return found
       })
     )
-    await this.refreshReviews()
+    const questions = found.flat()
+    if (!questions.length) return false
+    try {
+      await this.refreshReviews()
+      return false
+    } catch (error) {
+      const sources = new Set(questions.map((question) => question.source.id))
+      report(
+        error,
+        connections.filter(([id]) => sources.has(id))
+      )
+      if (error instanceof SyncCancelled) return false
+      let notify = false
+      for (const { id } of questions) {
+        if (this.notifiedQuestions.has(id) || this.questions.value.some((shown) => shown.id === id))
+          continue
+        this.notifiedQuestions.add(id)
+        notify = true
+      }
+      return notify
+    }
   }
 }
 

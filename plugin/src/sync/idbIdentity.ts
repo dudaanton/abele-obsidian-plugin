@@ -1,5 +1,5 @@
 import { EngineError } from '@abele/sync-sdk/core'
-import { completion, wait } from './idbRequests'
+import { completion, lostTransaction, wait } from './idbRequests'
 
 const META = 'meta'
 const DATABASE_IDENTITY = 'database-identity-v1'
@@ -12,6 +12,7 @@ export interface StateOpenOptions {
   identity?: DatabaseIdentity
   /** Checked before database creation/initialization and all later durable mutations. */
   effectGuard?: () => void
+  retryInterruptedIdentityReads?: boolean
 }
 export class StateRecoveryRequired extends EngineError {
   constructor(cause?: unknown) {
@@ -60,7 +61,8 @@ export async function initializeDatabaseIdentity(
 /** Bypass overlays and once()/reopen(): only the actual fresh database can prove identity. */
 export async function verifyReopenedIdentity(
   db: IDBDatabase,
-  checks: DatabaseIdentity[]
+  checks: DatabaseIdentity[],
+  retryInterruptedIdentityReads = false
 ): Promise<void> {
   const tx = db.transaction([META], 'readonly')
   // Submit the entire readonly batch while the transaction is active. A host
@@ -75,9 +77,9 @@ export async function verifyReopenedIdentity(
     if (checks.some((check, index) => rows[index]?.value !== check.value))
       throw new StateRecoveryRequired()
   } catch (cause) {
-    // Failure to start a transaction above can be retried after reconnecting.
-    // Once its identity read was submitted, a second loss leaves the reopened
-    // database unverified; never hide that failure behind another attempt.
+    // Reviews can retry interrupted requests without acting on unverified storage.
+    // Engine ledgers keep their strict stop after an in-flight identity read fails.
+    if (retryInterruptedIdentityReads && lostTransaction(cause)) throw cause
     throw cause instanceof StateRecoveryRequired ? cause : new StateRecoveryRequired(cause)
   }
 }
