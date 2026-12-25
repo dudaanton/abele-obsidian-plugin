@@ -180,11 +180,15 @@ export class TokenSyncLive {
   client(server = this.server): V2EngineClient {
     return new V2EngineClient(server.rootToken, { fetch: fixtureFetch })
   }
+  connectWithinPhoneBudget(budgetMs: number): Promise<string> {
+    return this.connect(this.primary, this.server.rootToken, undefined, budgetMs, budgetMs)
+  }
   async connect(
     device = this.primary,
     token = this.server.rootToken,
     qrImage?: string,
-    timeoutMs?: number
+    timeoutMs?: number,
+    firstSyncBudgetMs?: number
   ): Promise<string> {
     const decoded = decodeAccessToken(token)
     const item =
@@ -213,7 +217,7 @@ export class TokenSyncLive {
     try {
       let id: string
       try {
-        id = await device.connect(token, qrImage, timeoutMs)
+        id = await device.connect(token, qrImage, timeoutMs, firstSyncBudgetMs)
       } finally {
         // Even a failed activation can have saved a native connection. Own it for teardown.
         const owned = this.ids.get(device)!
@@ -221,7 +225,8 @@ export class TokenSyncLive {
           if (!before.has(row.id) && !owned.includes(row.id)) owned.push(row.id)
         device.captureTokenOwnership()
       }
-      await device.syncNow(id)
+      // The timed phone gate already has a receipt for the initial successful sync.
+      if (firstSyncBudgetMs === undefined) await device.syncNow(id)
       settled = true
       return id
     } finally {

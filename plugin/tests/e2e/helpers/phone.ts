@@ -250,6 +250,12 @@ function waitForReplacement(
   return undefined
 }
 
+export class PhoneEvalTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`the phone gave no answer in ${timeoutMs} ms`)
+  }
+}
+
 function rawPhoneEval(code: string, timeoutMs: number, graceMs = 15000): string {
   let out: string
   try {
@@ -261,8 +267,7 @@ function rawPhoneEval(code: string, timeoutMs: number, graceMs = 15000): string 
     const err = error as { status?: number; stdout?: string; stderr?: string; signal?: string }
     // Exit 3 is a throw in the page, reported on stdout; anything else is the transport.
     if (err.status === 3 && err.stdout) out = err.stdout.trim()
-    else if (err.signal === 'SIGKILL')
-      throw new Error(`the phone gave no answer in ${timeoutMs} ms`)
+    else if (err.signal === 'SIGKILL') throw new PhoneEvalTimeoutError(timeoutMs)
     else throw new Error(`the phone driver failed: ${(err.stderr || err.stdout || '').trim()}`)
   }
   let r: { type?: string; value?: unknown; thrown?: string }

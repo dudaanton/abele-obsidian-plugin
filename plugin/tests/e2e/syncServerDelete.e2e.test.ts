@@ -65,7 +65,8 @@ async function shot(
     }
     await checkNativeSheet('before layout checks')
   }
-  a.run(
+  await a.observe(
+    'visible server deletion screen',
     `await poll(()=>![...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.notice')].some(one=>textOf(one).includes('Connection saved'))),15000,'connection setup notice to disappear');await poll(()=>inWindows(${JSON.stringify(selector)})?.checkVisibility());await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return true`
   )
   if (onPhone()) {
@@ -135,17 +136,20 @@ async function openConfirmation(
   expect(a.rows().some((row) => row.id === id)).toBe(true)
 }
 
-function expectConfirmation(
+async function expectConfirmation(
   a: SyncDriver,
   name: string,
   host: string,
   files: number,
   bytes: number
-): void {
-  const observed = a.run<{ title: string; facts: Record<string, string>; note: string }>(`
+): Promise<void> {
+  const observed = await a.observe<{ title: string; facts: Record<string, string>; note: string }>(
+    'server deletion confirmation facts',
+    `
     const box=${dialog};const list=box.querySelector(${JSON.stringify(factsSelector)});
     return {title:textOf(box.querySelector('.modal-title')),facts:Object.fromEntries([...list.querySelectorAll('dt')].map(one=>[textOf(one),textOf(one.nextElementSibling)])),note:textOf(box.querySelector('.abele-server-delete__note'))}
-  `)
+  `
+  )
   expect(observed.title).toBe('Delete ' + name + ' from the server?')
   expect(observed.facts.Server).toBe(host)
   expect(observed.facts.Files).toBe(String(files))
@@ -207,7 +211,7 @@ it('shows whole-vault facts and explicitly deletes only after confirmation, keep
   await preserveCleanupError(
     async () => {
       await openConfirmation(a, id, 'vault')
-      expectConfirmation(
+      await expectConfirmation(
         a,
         'the whole vault',
         new URL(s.server.url).host,
@@ -261,7 +265,7 @@ it.each([
     await preserveCleanupError(
       async () => {
         await openConfirmation(a, id, state, issuedLabel)
-        expectConfirmation(
+        await expectConfirmation(
           a,
           '“' + name + '”',
           new URL(s.server.url).host,

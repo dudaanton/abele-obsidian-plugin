@@ -64,7 +64,7 @@ liveCase(
           })
         }
       })
-    const id = await phase('connect', () => s.connect())
+    const id = await s.connectWithinPhoneBudget(phoneGateBudgets.connect)
     const desktopRoot = createDesktopGateRoot()
     const own: GateFile[] = [],
       remote: GateFile[] = []

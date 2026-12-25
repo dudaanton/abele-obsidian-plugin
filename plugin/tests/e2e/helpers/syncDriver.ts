@@ -1,7 +1,6 @@
 import { modalDismiss } from './modalDismiss'
 import { isRendererReload } from './rendererError'
 import type { VaultCli } from './obsidianCli'
-import { waitFor } from './syncVault'
 import { captureSyncFailure, captureSyncProgress, SYNC_SNAPSHOT } from './syncDiagnostics'
 import {
   STARTUP_WAIT,
@@ -11,6 +10,7 @@ import {
   startupWaitLimit,
 } from './startupWait'
 import { onPhone } from './target'
+import { PhoneEvalTimeoutError } from './phone'
 import { TOKEN_HOST_READY } from './tokenHostReady'
 import { SHARE_SET_PICKER } from './shareSetPicker'
 import { syncModalClosed } from './syncModal'
@@ -121,13 +121,29 @@ export class SyncDriver {
       return observeAfterReload()
     }
   }
-  private async readOnlyLong<T>(what: string, body: string): Promise<T> {
-    const deadline = Date.now() + this.timeoutMs
+  async observe<T>(what: string, body: string): Promise<T> {
+    const deadline = Date.now() + Math.min(this.timeoutMs, INLINE_ACTION_MS)
+    return this.readOnlyLong(what, body, deadline)
+  }
+  private async readOnlyLong<T>(
+    what: string,
+    body: string,
+    deadline = Date.now() + this.timeoutMs
+  ): Promise<T> {
     for (;;) {
       try {
-        return await this.long<T>(what, body, false, Math.max(1, deadline - Date.now()))
+        return await this.long<T>(
+          what,
+          body,
+          false,
+          Math.max(1, deadline - Date.now()),
+          false,
+          false,
+          deadline
+        )
       } catch (error) {
-        if (!isRendererReload(error) || Date.now() >= deadline) throw error
+        const unanswered = error instanceof Error && error.cause instanceof PhoneEvalTimeoutError
+        if ((!isRendererReload(error) && !unanswered) || Date.now() >= deadline) throw error
       }
     }
   }
@@ -165,7 +181,8 @@ export class SyncDriver {
     confidential = false,
     timeoutMs = this.timeoutMs,
     cleanup = false,
-    startupProgress = false
+    startupProgress = false,
+    observationDeadline = Infinity
   ): Promise<T> {
     if (!cleanup) this.assertActive()
     const key = '__abeleSyncJob' + Math.random().toString(36).slice(2)
@@ -175,6 +192,7 @@ export class SyncDriver {
     let nextEvidence = Date.now() + 30000
     const started = Date.now()
     let waiting = 'operation'
+    let pickerState = ''
     console.debug('[sync action]', what, { timeoutMs })
     this.phaseMemory(what, 'before')
     try {
@@ -182,14 +200,29 @@ export class SyncDriver {
       // actions finish well within it and cost one round trip. A longer one is polled as before.
       answer = evaluate(
         `(async()=>{window.__abelePhoneLifecycle?.mark(${JSON.stringify(confidential ? 'sync-action' : what)});window[${JSON.stringify(key)}]=null;const job=(async()=>{const jobKey=${JSON.stringify(key)};window.__abeleSyncActionTimeoutMs=${timeoutMs};window.__abeleSyncWaiting='starting action';${ASYNC_SYNC_PRELUDE}\n${body}})().then(value=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:true,value:value===undefined?null:value}),error=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:false,error:String(error?.message||error),waiting:window.__abeleSyncWaiting}));await Promise.race([job,new Promise(resolve=>setTimeout(resolve,${FIRST_ANSWER_MS}))]);const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];return result||null})()`,
-        FIRST_ANSWER_MS + 15_000
+        Math.min(FIRST_ANSWER_MS + 15_000, observationDeadline - started)
       )
-      const check = () => {
+      const observationLimit = startupProgress
+        ? startupWaitLimit(timeoutMs, this.startupProgressOnly)
+        : timeoutMs
+      const deadline = Math.min(Date.now() + observationLimit, observationDeadline)
+      const readReceipt = <T>(script: string): T | undefined => {
         if (!cleanup) this.assertActive()
-        const state = evaluate(
-          `(()=>{const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];${SYNC_SNAPSHOT}return {result:result||null,snapshot:syncSnapshot()}})()`
-        ) as {
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) return undefined
+        try {
+          return evaluate<T>(script, Math.min(45_000, remaining))
+        } catch (error) {
+          if (!(error instanceof PhoneEvalTimeoutError)) throw error
+          return undefined
+        }
+      }
+      let progress = ''
+      const check = () => {
+        // Keep the receipt until teardown so a lost observation can read it again.
+        const state = readReceipt<{
           result: typeof answer
+          waiting?: string
           snapshot: {
             connections: {
               id: string
@@ -201,57 +234,68 @@ export class SyncDriver {
               lastError?: string
             }[]
           }
-        }
-        answer = state.result
-        return {
-          ready: answer !== null,
-          progress: JSON.stringify(
-            state.snapshot.connections.map((one) => [
-              one.id,
-              one.startup?.stage,
-              one.startup?.completed,
-              one.startup?.total,
-              one.startupTimings?.length,
-              one.inspection?.completed,
-              one.inspection?.total,
-              one.transfer?.stage,
-              one.transfer?.completed,
-              one.transfer?.total,
-              one.transfer?.bytes,
-              startupExchangeProgress(one.engine?.exchange),
-            ])
-          ),
-        }
-      }
-      if (answer !== null) {
-        /* answered within the first call */
-      } else if (startupProgress)
-        await waitForStartup(
-          check,
-          this.startupStallMs,
-          undefined,
-          undefined,
-          startupWaitLimit(timeoutMs, this.startupProgressOnly)
+        }>(
+          `(()=>{${SYNC_SNAPSHOT}return {result:window[${JSON.stringify(key)}]||null,waiting:window.__abeleSyncWaiting,snapshot:syncSnapshot()}})()`
         )
-      else
-        await waitFor(
-          what,
-          () => {
-            if (!cleanup) this.assertActive()
-            answer = evaluate(
-              `(()=>{const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];return result||null})()`
-            )
-            if (answer === null && timeoutMs > 90000 && Date.now() >= nextEvidence) {
-              nextEvidence = Date.now() + 30000
-              try {
-                captureSyncProgress(cli, what)
-              } catch {
-                console.debug('[sync progress] diagnostic capture unavailable')
-              }
-            }
-            return answer !== null
-          },
-          timeoutMs
+        if (!state) return { ready: false, progress }
+        answer = state.result
+        waiting = state.waiting ?? waiting
+        progress = JSON.stringify(
+          state.snapshot.connections.map((one) => [
+            one.id,
+            one.startup?.stage,
+            one.startup?.completed,
+            one.startup?.total,
+            one.startupTimings?.length,
+            one.inspection?.completed,
+            one.inspection?.total,
+            one.transfer?.stage,
+            one.transfer?.completed,
+            one.transfer?.total,
+            one.transfer?.bytes,
+            startupExchangeProgress(one.engine?.exchange),
+          ])
+        )
+        return { ready: answer !== null, progress }
+      }
+      if (answer === null && startupProgress)
+        await waitForStartup(check, this.startupStallMs, undefined, undefined, observationLimit)
+      while (answer === null && Date.now() < deadline) {
+        const state = readReceipt<{
+          result: typeof answer
+          waiting?: string
+          picker?: { searching: boolean; queryLength: number; results: number }
+        }>(
+          `(()=>{const picker=document.querySelector('.abele-share-picker');
+          return {result:window[${JSON.stringify(key)}]||null,waiting:window.__abeleSyncWaiting,
+            picker:picker?{searching:picker.dataset.searching==='true',queryLength:picker.querySelector('input')?.value.length??0,
+            results:picker.querySelectorAll('.abele-share-picker__results .suggestion-item').length}:undefined}})()`
+        )
+        if (state) {
+          answer = state.result
+          waiting = state.waiting ?? waiting
+          pickerState = state.picker
+            ? '; last observed picker: ' + JSON.stringify(state.picker)
+            : ''
+        }
+        if (answer !== null) break
+        const now = Date.now()
+        if (now >= deadline) break
+        if (timeoutMs > 90000 && now >= nextEvidence) {
+          nextEvidence = now + 30000
+          try {
+            captureSyncProgress(cli, what)
+          } catch {
+            console.debug('[sync progress] diagnostic capture unavailable')
+          }
+        }
+        const remaining = deadline - Date.now()
+        if (remaining > 0)
+          await new Promise((resolve) => setTimeout(resolve, Math.min(500, remaining)))
+      }
+      if (answer === null)
+        throw new Error(
+          `timed out after ${timeoutMs}ms waiting for ${what}; last observed wait: ${waiting}${pickerState}`
         )
       if (!cleanup) this.assertActive()
       const result = answer as unknown as {
@@ -275,7 +319,9 @@ export class SyncDriver {
         this.failure(
           what,
           confidential
-            ? new Error(startupFailure ?? what + ' failed while waiting for ' + waiting)
+            ? new Error(
+                startupFailure ?? what + ' failed while waiting for ' + waiting + pickerState
+              )
             : error
         ),
         startupFailure ? { startupFailure } : {}
@@ -290,12 +336,24 @@ export class SyncDriver {
       'return svc.rows.value.map(({id,status,paused,address})=>({id,status,paused,address,error:svc.connectionActivity(id)?.error}))'
     )
   }
-  async connect(token: string, qrImage?: string, timeoutMs = this.timeoutMs): Promise<string> {
-    return this.long<string>(
+  async connect(
+    token: string,
+    qrImage?: string,
+    timeoutMs = this.timeoutMs,
+    firstSyncBudgetMs?: number
+  ): Promise<string> {
+    const observationStarted = Date.now()
+    if (firstSyncBudgetMs !== undefined)
+      console.info('[phone gate phase]', {
+        phase: 'connect',
+        budgetMs: firstSyncBudgetMs,
+        state: 'started',
+      })
+    const observed = await this.long<string | { id: string; elapsedMs: number }>(
       'connect by token',
       // A previous cycle may have failed while a watcher retry is already running.
       // Only terminal states fail the wait; success still requires a completed sync.
-      `const connectRuntimes = ${connectionRuntimes.toString()}; const connectExchangeProgress = ${startupExchangeProgress.toString()}; const before=new Set(svc.rows.value.map(one=>one.id)); const root=await openSyncTab(); await press(root,'Connect…'); await poll(()=>modal('Connect to a server')); const box=modal('Connect to a server'); ${qrImage ? `const picture=await (await fetch(${JSON.stringify(qrImage)})).blob();const files=new DataTransfer();files.items.add(new File([picture],'access.png',{type:'image/png'}));const input=box.querySelector('input[type=file]');input.files=files.files;input.dispatchEvent(new input.ownerDocument.defaultView.Event('change',{bubbles:true}));await poll(()=>box.querySelector('input[placeholder="Paste your token"]').value===${JSON.stringify(token)})` : `typeInto(box.querySelector('input[placeholder="Paste your token"]'),${JSON.stringify(token)})`}; await press(box,'Connect'); await poll(()=>!modal('Connect to a server')); const added=svc.rows.value.find(one=>!before.has(one.id)); if(!added) throw new Error('No connection added'); await waitForStartup(()=>{const current=app.plugins.plugins.abele.tokenEngines, ui=current.ui, row=ui.rows.value.find(one=>one.id===added.id), activity=ui.connectionActivity(added.id)||{}, phase=activity.startup, runtimes=connectRuntimes(current,added.id), engines=runtimes.map(one=>one?.engine.status), engine=engines.find(one=>one?.lastError||one?.state==="error"||one?.state==="paused")??engines[0];const ready=row?.status==='idle'&&engines.length>0&&engines.every(one=>one?.state==='idle'&&!!one.lastSyncAt&&!one.lastError)&&(!phase||phase.outcome==='complete');return {ready,progress:JSON.stringify([row?.status,engine?.state,!!engine?.lastSyncAt,phase?.stage,phase?.completed,phase?.total,phase?.outcome,activity.startupTimings?.length,activity.inspection?.completed,activity.inspection?.total,activity.transfer?.stage,activity.transfer?.completed,activity.transfer?.total,activity.transfer?.bytes,runtimes.map(one=>connectExchangeProgress({scanProgress:one?.trace?.scanProgress,firstSync:{stages:Object.values(one?.trace?.stages||{})}})),engines.map(one=>[one?.state,!!one?.lastSyncAt,one?.lastError])]),error:ready?undefined:(["error","needs-token","scope_updating","scope_unavailable","paused"].includes(row?.status)||engine?.state==="error"||engine?.state==="paused")?(activity.error||engine?.lastError||"Connection entered "+(row?.status??engine?.state??"an unavailable state")+" before its first successful sync"):undefined}},${this.startupStallMs},undefined,undefined,${startupWaitLimit(timeoutMs, this.startupProgressOnly)}); await closeSettings(); return added.id`,
+      `${firstSyncBudgetMs === undefined ? '' : 'const connectStarted=performance.now();'}const connectRuntimes = ${connectionRuntimes.toString()}; const connectExchangeProgress = ${startupExchangeProgress.toString()}; const before=new Set(svc.rows.value.map(one=>one.id)); const root=await openSyncTab(); await press(root,'Connect…'); await poll(()=>modal('Connect to a server')); const box=modal('Connect to a server'); ${qrImage ? `const picture=await (await fetch(${JSON.stringify(qrImage)})).blob();const files=new DataTransfer();files.items.add(new File([picture],'access.png',{type:'image/png'}));const input=box.querySelector('input[type=file]');input.files=files.files;input.dispatchEvent(new input.ownerDocument.defaultView.Event('change',{bubbles:true}));await poll(()=>box.querySelector('input[placeholder="Paste your token"]').value===${JSON.stringify(token)})` : `typeInto(box.querySelector('input[placeholder="Paste your token"]'),${JSON.stringify(token)})`}; await press(box,'Connect'); await poll(()=>!modal('Connect to a server')); const added=svc.rows.value.find(one=>!before.has(one.id)); if(!added) throw new Error('No connection added'); await waitForStartup(()=>{const current=app.plugins.plugins.abele.tokenEngines, ui=current.ui, row=ui.rows.value.find(one=>one.id===added.id), activity=ui.connectionActivity(added.id)||{}, phase=activity.startup, runtimes=connectRuntimes(current,added.id), engines=runtimes.map(one=>one?.engine.status), engine=engines.find(one=>one?.lastError||one?.state==="error"||one?.state==="paused")??engines[0];const ready=row?.status==='idle'&&engines.length>0&&engines.every(one=>one?.state==='idle'&&!!one.lastSyncAt&&!one.lastError)&&(!phase||phase.outcome==='complete');return {ready,progress:JSON.stringify([row?.status,engine?.state,!!engine?.lastSyncAt,phase?.stage,phase?.completed,phase?.total,phase?.outcome,activity.startupTimings?.length,activity.inspection?.completed,activity.inspection?.total,activity.transfer?.stage,activity.transfer?.completed,activity.transfer?.total,activity.transfer?.bytes,runtimes.map(one=>connectExchangeProgress({scanProgress:one?.trace?.scanProgress,firstSync:{stages:Object.values(one?.trace?.stages||{})}})),engines.map(one=>[one?.state,!!one?.lastSyncAt,one?.lastError])]),error:ready?undefined:(["error","needs-token","scope_updating","scope_unavailable","paused"].includes(row?.status)||engine?.state==="error"||engine?.state==="paused")?(activity.error||engine?.lastError||"Connection entered "+(row?.status??engine?.state??"an unavailable state")+" before its first successful sync"):undefined}},${this.startupStallMs},undefined,undefined,${startupWaitLimit(timeoutMs, this.startupProgressOnly)}); ${firstSyncBudgetMs === undefined ? 'await closeSettings(); return added.id' : 'const elapsedMs=performance.now()-connectStarted; await closeSettings(); return {id:added.id,elapsedMs}'}`,
       true,
       timeoutMs,
       false,
@@ -324,6 +382,19 @@ export class SyncDriver {
           (diagnostic ? '; observed ' + diagnostic : '')
       )
     })
+    if (firstSyncBudgetMs === undefined && typeof observed === 'string') return observed
+    if (typeof observed === 'string' || firstSyncBudgetMs === undefined)
+      throw new Error('Invalid connection settlement receipt')
+    const expired = !Number.isFinite(observed.elapsedMs) || observed.elapsedMs >= firstSyncBudgetMs
+    console.info('[phone gate phase]', {
+      phase: 'connect',
+      budgetMs: firstSyncBudgetMs,
+      phoneElapsedMs: observed.elapsedMs,
+      observedAfterMs: Date.now() - observationStarted,
+      expired,
+    })
+    if (expired) throw new Error(`connect exceeded ${firstSyncBudgetMs} ms`)
+    return observed.id
   }
   /** Syncs the connections (or one) and waits until they settle, in one action in the page. */
   async syncNow(id?: string): Promise<SyncStatus[]> {

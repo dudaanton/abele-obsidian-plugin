@@ -481,7 +481,11 @@ describe('waiting for a real sync state snapshot', () => {
     let finished = false
     const cli = {
       evalAwait: vi.fn((code: string) =>
-        code.includes('return true})()') ? true : finished ? { ok: true, value: 'done' } : null
+        code.includes('return true})()')
+          ? true
+          : code.includes('slowOperation')
+            ? null
+            : { result: finished ? { ok: true, value: 'done' } : null }
       ),
     }
     const capture = vi.spyOn(diagnostics, 'captureSyncProgress').mockImplementation(() => {})

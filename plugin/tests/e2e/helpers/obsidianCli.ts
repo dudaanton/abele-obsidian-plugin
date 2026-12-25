@@ -31,6 +31,7 @@ import { expect } from 'vitest'
 import { getCurrentTest } from '@vitest/runner'
 import {
   phoneEval,
+  PhoneEvalTimeoutError,
   installPhoneHost,
   assertPhoneTransport,
   driverAsync,
@@ -412,7 +413,8 @@ export function vaultCli(name: string): VaultCli {
     evalAwaitPrivate: <T>(expression: string, timeoutMs?: number): T => {
       try {
         return cli.evalAwait<T>(expression, timeoutMs)
-      } catch {
+      } catch (error) {
+        if (error instanceof PhoneEvalTimeoutError) throw error
         throw new Error('Sensitive Obsidian setup evaluation failed; diagnostic payload suppressed')
       }
     },
