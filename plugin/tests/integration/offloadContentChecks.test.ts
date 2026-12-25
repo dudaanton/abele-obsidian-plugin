@@ -1,7 +1,9 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { requestReconciliation } from '../../node_modules/@abele/sync-sdk/dist/internal/core/reconciliation.js'
 import { offloadConnections } from '../helpers/offloadConnections'
 import { openTokenLedger } from '@/sync/tokenLedger'
+import { pathCoordinatorOf } from '@/sync/pathCoordinator'
+import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 
 const path = 'Media/one.bin'
 const files = ['one', 'two', 'three'].map((name) => ({
@@ -16,7 +18,11 @@ afterEach(async () => {
 
 /** A folder's own connection offloaded a file of it; the other one holds everything. */
 async function offloaded(desktop: boolean) {
-  const s = (opened = await offloadConnections(files, { desktop }))
+  const s = (opened = await offloadConnections(files, {
+    desktop,
+    everyStep: true,
+    startupTimeout: 20000,
+  }))
   const all = await s.add('first', '/')
   const folder = await s.add('media', 'Media', all.server)
   await s.host.evict(folder.id, path)
@@ -33,6 +39,128 @@ async function offloaded(desktop: boolean) {
 
 for (const desktop of [false, true]) {
   const on = desktop ? 'a computer' : 'a phone'
+
+  it.each(['exact original', 'edited stub', 'different original'])(
+    `settles a publication with %s on ${on}`,
+    async (story) => {
+      const { s, server, fetched } = await offloaded(desktop)
+      const { vault } = s.app
+      const original = story === 'different original' ? 'local edit' : 'first bytes of one'
+      const stub = path + '.abele-ref'
+      if (story === 'edited stub') await vault.adapter.write(stub, 'local stub edit')
+      const previous = await vault.adapter.read(stub)
+      await vault.adapter.write(path, original)
+      await tokenOffloadsOf(vault, pathCoordinatorOf(vault)).published(path)
+      expect(await vault.adapter.read(path)).toBe(original)
+      if (story === 'exact original') expect(await vault.adapter.exists(stub)).toBe(false)
+      else expect(await vault.adapter.read(stub)).toBe(previous)
+      expect(server.downloads.length).toBe(fetched)
+    },
+    45000
+  )
+
+  it(`adopts an original delivered before restart on ${on}`, async () => {
+    const { s, folder, server, fetched } = await offloaded(desktop)
+    const { adapter } = s.app.vault
+    await s.restart(async () => void (await adapter.write(path, 'first bytes of one')))
+    await s.running(folder.id)
+    expect(await adapter.exists(path + '.abele-ref')).toBe(false)
+    expect(await adapter.read(path)).toBe('first bytes of one')
+    expect(server.downloads.length).toBe(fetched)
+  }, 30000)
+
+  it.each(['download-intent', 'cleanup-pending', 'retirement', 'hydrated'])(
+    `recovers adoption after %s on ${on}`,
+    async (cut) => {
+      const { s, folder, server, fetched } = await offloaded(desktop)
+      const { adapter } = s.app.vault
+      await s.restart(async () => {
+        await adapter.write(path, 'first bytes of one')
+        s.killAt((step) =>
+          cut === 'retirement'
+            ? step.startsWith(`rename ${path}.abele-ref to `)
+            : step === 'recording hydration ' + cut
+        )
+      })
+      await vi.waitFor(() => expect(s.killed).not.toBeNull(), 20000)
+      await s.restart()
+      await s.running(folder.id)
+      expect(await adapter.exists(path + '.abele-ref')).toBe(false)
+      expect(await adapter.read(path)).toBe('first bytes of one')
+      expect(server.downloads.length).toBe(fetched)
+      const saved = await s.document(folder.id)
+      expect(
+        saved.operations.filter((op) => op.kind === 'hydration').map((op) => op.phase)
+      ).toEqual(['hydrated'])
+    },
+    60000
+  )
+
+  it(`prepares the shared original while its owner's content request hangs on ${on}`, async () => {
+    const { s, all, folder, server } = await offloaded(desktop)
+    const ownerKey = [...server.access.keys()][1]
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let ownerReads = 0
+    server.intercept = (route, init) => {
+      if (
+        !route.endsWith('/content') ||
+        new Headers(init?.headers).get('authorization') !== 'Bearer ' + ownerKey
+      )
+        return null
+      ownerReads++
+      const original = 'first bytes of one'
+      return blocked.then(
+        () =>
+          new Response(original, {
+            status: 206,
+            headers: {
+              'content-range': `bytes 0-${original.length - 1}/${original.length}`,
+              'content-length': String(original.length),
+            },
+          })
+      )
+    }
+    const { vault } = s.app
+    const manager = tokenOffloadsOf(vault, pathCoordinatorOf(vault))
+    const ledger = s.registry.records().find((record) => record.id === all.id)!.ledgerId
+    const controller = new AbortController()
+    const prepare = manager.prepare(
+      [path],
+      controller.signal,
+      undefined,
+      undefined,
+      undefined,
+      ledger
+    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        prepare,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('Shared original still waiting for its owner')),
+            15000
+          )
+        }),
+      ])
+      expect(await vault.adapter.read(path)).toBe('first bytes of one')
+      expect(await vault.adapter.exists(path + '.abele-ref')).toBe(false)
+      expect(ownerReads).toBe(1)
+    } finally {
+      clearTimeout(timer)
+      controller.abort()
+      release()
+      await prepare.catch(() => {})
+    }
+    expect(await vault.adapter.read(path)).toBe('first bytes of one')
+    const saved = await s.document(folder.id)
+    expect(saved.operations.filter((op) => op.kind === 'hydration').map((op) => op.phase)).toEqual([
+      'hydrated',
+    ])
+  }, 60000)
 
   it(`leaves an offloaded file away when another connection checks everything on ${on}`, async () => {
     const { s, all, folder, server, checkAll, fetched } = await offloaded(desktop)

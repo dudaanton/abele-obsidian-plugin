@@ -1185,6 +1185,11 @@ export class TokenEngines {
         onEngineWrite: (path) => {
           own.noteWrite(path)
           runtime?.written(path)
+          void tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
+            .published(path)
+            .catch((error: unknown) =>
+              console.debug('[abele-sync] a published original is held for recovery', error)
+            )
         },
       })
       physicalLedger.observeCommittedEntries((entries) => ordinary.acknowledgeWrites(entries))

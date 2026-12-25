@@ -51,6 +51,11 @@ export type EvictOptions = {
 export type HydrateOptions = {
   /** An identical file already at its place counts as the download. */
   acceptPresent?: boolean
+  adoptPresent?: boolean
+  supplier?: {
+    authorize(signal?: AbortSignal): Promise<void>
+    open(signal?: AbortSignal): Promise<ChunkSource>
+  }
   operationId: string
   expectedVersionId: string
   signal?: AbortSignal
@@ -601,7 +606,11 @@ export class AttachmentStore {
     if (!opts.operationId || !opts.expectedVersionId) return this.result('ineligible')
     const head = await this.head(id)
     if (!head || head.versionId !== opts.expectedVersionId) return this.result('version-changed')
-    if (this.options.openVersion && (await this.snapshot(id))?.representation !== 'hydrated') {
+    if (
+      !opts.adoptPresent &&
+      this.options.openVersion &&
+      (await this.snapshot(id))?.representation !== 'hydrated'
+    ) {
       try {
         await this.options.host.requireTransfer(head.size)
       } catch (error) {
@@ -743,16 +752,29 @@ export class AttachmentStore {
         if (
           present &&
           !(
-            opts.acceptPresent &&
+            (opts.acceptPresent || opts.adoptPresent) &&
             (await this.options.host.matches({ path: head.path, sha: head.sha, size: head.size }))
           )
         ) {
           present = false
           return this.result('collision')
         }
+        if (opts.adoptPresent && !present) return this.result('local-changed')
         if (opts.signal?.aborted) return this.result('busy')
         try {
-          if (this.options.authorizeHydration)
+          if (opts.adoptPresent) {
+            const current = await this.head(id)
+            if (
+              !current ||
+              current.versionId !== head.versionId ||
+              current.path !== head.path ||
+              current.wirePath !== head.wirePath ||
+              current.sha !== head.sha ||
+              current.size !== head.size
+            )
+              return this.result('version-changed')
+          } else if (opts.supplier) await opts.supplier.authorize(opts.signal)
+          else if (this.options.authorizeHydration)
             await this.options.authorizeHydration({ ...head, path: head.wirePath })
           else if (!(await this.verified(id, { ...head, path: head.wirePath })))
             return this.result('version-changed')
@@ -774,6 +796,13 @@ export class AttachmentStore {
         const retained = sidecar
           ? { ...sidecar, path: quarantine, role: 'retained' as const }
           : null
+        if (
+          opts.adoptPresent &&
+          (!sidecar ||
+            !(await this.options.host.matches(sidecar)) ||
+            (await this.options.host.exists(quarantine)))
+        )
+          return this.result('collision')
         const artifact = {
           operationId: opts.operationId,
           path: staging,
@@ -802,7 +831,7 @@ export class AttachmentStore {
           desiredRepresentation: 'hydrated',
           desiredAvailability: 'active',
           projectionDigest: file.projectionSha,
-          ownedArtifacts: [artifact],
+          ownedArtifacts: opts.adoptPresent && retained ? [retained] : [artifact],
           unresolvedOutcome: null,
           cleanupReason: null,
         }
@@ -846,7 +875,8 @@ export class AttachmentStore {
           return this.result('busy')
         }
         try {
-          if (this.options.openVersion)
+          if (opts.supplier) source = await opts.supplier.open(opts.signal)
+          else if (this.options.openVersion)
             source = await this.options.openVersion(id, head.versionId, head, opts.signal)
           else bytes = await this.options.download(id, head.versionId, head.sha, opts.signal)
         } catch (error) {
@@ -891,6 +921,20 @@ export class AttachmentStore {
         if (opts.signal?.aborted) {
           await abandonStaging()
           return this.result('recovery-required')
+        }
+        if (opts.supplier) {
+          const current = await this.head(id)
+          if (
+            !current ||
+            current.versionId !== head.versionId ||
+            current.path !== head.path ||
+            current.wirePath !== head.wirePath ||
+            current.sha !== head.sha ||
+            current.size !== head.size
+          ) {
+            await abandonStaging()
+            return this.result('version-changed')
+          }
         }
         let installed
         try {
@@ -1273,9 +1317,11 @@ export class AttachmentStore {
       head.sha === op.expected.sha &&
       head.size === op.expected.size
     const incoming = op.ownedArtifacts.find((artifact) => artifact.role === 'incoming')
+    const adopting = !evicting && !incoming
     const stub = evicting ? op.targetPath : file.projectionPath
     const stubSha = evicting ? op.projectionDigest : file.projectionSha
     let installed = await host.exists(original)
+    if (adopting && (!unchanged || !installed || !(await host.matches(head)))) return 'held'
     if (
       !installed &&
       incoming &&
@@ -1387,6 +1433,11 @@ export class AttachmentStore {
       work.allow(null)
       if (result.status !== 'retired') return 'held'
     }
+    if (
+      adopting &&
+      (!retired || !(await host.exists(retired.path)) || !(await host.matches(retired)))
+    )
+      return 'held'
     const kept: ExternalOperation['ownedArtifacts'] = []
     for (const artifact of [retired, evicting ? undefined : incoming])
       if (artifact && (await host.exists(artifact.path))) kept.push(artifact)
@@ -1504,6 +1555,25 @@ export class AttachmentStore {
         done = (await this.placeStub(file)) && done
     }
     return (await this.retireOldStubs(id)) && done
+  }
+  async adoptOriginal(id: string): Promise<boolean> {
+    const file = await this.snapshot(id)
+    if (
+      file?.representation !== 'remote-only' ||
+      file.availability !== 'active' ||
+      file.pendingOperationId ||
+      !file.projectionPath ||
+      !file.projectionSha
+    )
+      return false
+    const head = await this.head(id)
+    if (!head || !(await this.options.host.exists(head.path))) return false
+    const result = await this.hydrate(id, {
+      operationId: crypto.randomUUID(),
+      expectedVersionId: head.versionId,
+      adoptPresent: true,
+    })
+    return result.status === 'complete'
   }
   private async finishDeletion(file: ExternalRecord): Promise<boolean> {
     const entry = await this.head(file.fileId)

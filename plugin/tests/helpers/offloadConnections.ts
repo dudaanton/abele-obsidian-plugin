@@ -54,7 +54,8 @@ export class SampleServer {
   readonly downloads: string[] = []
   readonly commits: Op[] = []
   /** Answer a route differently for one test. */
-  intercept: ((route: string, init?: RequestInit) => Response | null) | null = null
+  intercept: ((route: string, init?: RequestInit) => Response | Promise<Response> | null) | null =
+    null
   /** Which part of the same space each access key opens. */
   readonly access = new Map<string, Scope>()
   /** Keys that stopped working, and what the server answers to each. */
@@ -436,7 +437,7 @@ export class SampleServer {
  * `desktop`: the disk is one with hard links and file identities, as on a computer. */
 export async function offloadConnections(
   files: { path: string; content: string }[],
-  { committing = false, everyStep = false, desktop = false } = {}
+  { committing = false, everyStep = false, desktop = false, startupTimeout = 5000 } = {}
 ) {
   const app = buildFakeVault(files, { movesFolders: true })
   if (desktop) withDesktopFs(app, { root: `/vault-${crypto.randomUUID()}/` })
@@ -607,7 +608,7 @@ export async function offloadConnections(
         throw new Error(
           'Not running: ' + JSON.stringify(ui.activity.value[id]?.error ?? 'starting')
         )
-    }, 5000)
+    }, startupTimeout)
   return {
     app,
     get registry() {

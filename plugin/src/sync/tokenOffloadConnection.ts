@@ -182,6 +182,11 @@ export async function tokenOffloadConnection(input: {
     )
   }
   const unbind = manager.register(ledgerId, {
+    space: input.binding,
+    published: async (id, path) => {
+      const entry = await state.byFileId(id)
+      if (entry && caseKey(toLocal(entry.path)) === caseKey(path)) await adoptPublishedOriginal(id)
+    },
     describe,
     ledger: input.placement?.localState(state) ?? state,
     available: () => input.available?.() ?? true,
@@ -300,7 +305,14 @@ export async function tokenOffloadConnection(input: {
   const settleChange = async (id: string): Promise<void> => {
     untidy.add(id)
     try {
-      if (await (await openStore()).settleChange(id)) untidy.delete(id)
+      if (await (await openStore()).settleChange(id)) {
+        untidy.delete(id)
+        // The peer might have published before this connection learned the new path.
+        // The hydration lease must start after the current engine operation releases its queue.
+        void adoptPublishedOriginal(id).catch((error: unknown) =>
+          console.debug('[abele-sync] a published original is held for recovery', error)
+        )
+      }
     } catch (error) {
       fence.assertReady()
       console.debug('[abele-sync] an offloaded file is settled later', id, error)
@@ -337,19 +349,24 @@ export async function tokenOffloadConnection(input: {
     }
   }
   /** Returns where the file is now, which after a rename elsewhere is not where it was asked for. */
-  const hydrate = async (path: string, signal?: AbortSignal): Promise<string> => {
+  const hydrate = async (
+    path: string,
+    signal?: AbortSignal,
+    requester?: string
+  ): Promise<string> => {
     fence.assertReady()
     const record = await offloaded(toServer(path))
     const moved = record && (await state.byFileId(record.fileId))
     const entry = moved ?? (await head(path))
-    await download(path, entry, signal)
+    await download(path, entry, signal, !!requester, requester)
     return toLocal(entry.path)
   }
   const download = async (
     path: string,
     entry: StateEntry,
     signal?: AbortSignal,
-    acceptPresent = false
+    acceptPresent = false,
+    requester?: string
   ) => {
     const api = await store()
     if ((await api.get(entry.fileId))?.pendingOperationId) {
@@ -385,6 +402,14 @@ export async function tokenOffloadConnection(input: {
           expectedVersionId: entry.versionId,
           signal: controller.signal,
           acceptPresent,
+          ...(requester && {
+            supplier: {
+              authorize: (signal?: AbortSignal) =>
+                manager.authorize({ ...entry, path: current }, { owner: ledgerId, signal }),
+              open: (signal?: AbortSignal) =>
+                manager.openVersion(ledgerId, { ...entry, path: current }, signal, requester),
+            },
+          }),
         })
       )
       // Another download, or another connection's sync, may have been faster: it is back all the same.
@@ -624,6 +649,11 @@ export async function tokenOffloadConnection(input: {
     await bringing
   }
   manager.hydrator(ledgerId, hydrate)
+  async function adoptPublishedOriginal(id: string) {
+    if (!(await (await store()).adoptOriginal(id))) return
+    const entry = await state.byFileId(id)
+    if (entry) await input.hydratedIdentity(toLocal(entry.path))
+  }
   await refresh()
   return {
     takeOver,
@@ -715,6 +745,23 @@ export async function tokenOffloadConnection(input: {
         // Without the server, for example. The next exchange does it.
         console.debug('[abele-sync] offloaded files are settled later', error)
       })
+      for (const file of (await external.snapshot()).files) {
+        if (
+          file.representation !== 'remote-only' ||
+          file.availability !== 'active' ||
+          file.pendingOperationId ||
+          !file.projectionPath ||
+          !file.projectionSha
+        )
+          continue
+        try {
+          const head = await state.byFileId(file.fileId)
+          if (head && (await host.exists(head.path))) await adoptPublishedOriginal(file.fileId)
+        } catch (error) {
+          fence.assertReady()
+          console.debug('[abele-sync] a published original is held for recovery', error)
+        }
+      }
       await publishHeld()
     },
     client: representation.engineClient.bind(representation),

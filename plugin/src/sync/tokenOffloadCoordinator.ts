@@ -1,4 +1,4 @@
-import { MOBILE_LARGE_SOURCE } from './mobileLargeFileGate'
+import { isLargeMobileFile, MOBILE_LARGE_SOURCE } from './mobileLargeFileGate'
 import { INSTALL_BATCH, type InstallItem } from './nativeInstallBatch'
 import { sha256 } from './external/hash'
 import {
@@ -23,11 +23,40 @@ export type TransferProgress = { done: number; total: number }
 export type OffloadChange = 'progress' | 'changed'
 /** A reader follows a transfer well enough at this pace; every chunk would be a redraw. */
 const PROGRESS_INTERVAL_MS = 250
+const PROVIDER_WAIT_MS = 5000
+
+async function providerWait<T>(
+  work: (signal: AbortSignal) => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  signal?.throwIfAborted()
+  const attempt = new AbortController()
+  const cancel = () => attempt.abort(signal?.reason)
+  let reject!: (reason: unknown) => void
+  const interrupted = new Promise<never>((_, fail) => {
+    reject = fail
+  })
+  const aborted = () => reject(attempt.signal.reason)
+  attempt.signal.addEventListener('abort', aborted, { once: true })
+  signal?.addEventListener('abort', cancel, { once: true })
+  const timer = window.setTimeout(
+    () => attempt.abort(new Error('File content source did not respond')),
+    PROVIDER_WAIT_MS
+  )
+  try {
+    return await Promise.race([work(attempt.signal), interrupted])
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+    attempt.signal.removeEventListener('abort', aborted)
+  }
+}
 
 /** Brings a file back and says where it is, unless that is the path it was asked for. */
-type Hydrate = (path: string, signal?: AbortSignal) => Promise<string | void>
+type Hydrate = (path: string, signal?: AbortSignal, requester?: string) => Promise<string | void>
 
 type Provider = {
+  space?: { endpoint: string; vaultId: string }
   ledger: StateStore
   assertOwned(): void
   includes(path: string): boolean
@@ -36,6 +65,7 @@ type Provider = {
   download(head: StateEntry): Promise<Uint8Array>
   openVersion?(head: StateEntry, signal?: AbortSignal): Promise<ChunkSource>
   describe?(path: string): Promise<ExternalDescription | null>
+  published?(fileId: string, path: string): Promise<void>
 }
 /** A shared view of journalled intentional absence. Sources remain independently authorized;
  * content is never selected by digest alone and network work never owns a placement lease. */
@@ -47,6 +77,7 @@ export class TokenOffloadCoordinator {
   >()
   /** What a connection has news of its own about, so that no other ledger speaks for it there. */
   private known = new Map<string, Set<string>>()
+  private readonly publicationTargets = new Map<string, Map<string, string>>()
   private hydration = new Map<string, Hydrate>()
   private inflight = new Map<string, Promise<string | void>>()
   private listeners = new Set<(change: OffloadChange) => void>()
@@ -160,6 +191,7 @@ export class TokenOffloadCoordinator {
       throw new Error('External file access must be drained before clearing state')
     this.absent.clear()
     this.known.clear()
+    this.publicationTargets.clear()
     this.descriptions.clear()
     this.transfers.clear()
     this.announced.clear()
@@ -193,7 +225,26 @@ export class TokenOffloadCoordinator {
     const differing = [...new Set([...before.keys(), ...after.keys()])].filter(
       (key) => before.get(key) !== after.get(key)
     )
+    for (const key of before.keys()) {
+      const targets = this.publicationTargets.get(key)
+      targets?.delete(id)
+      if (!targets?.size) this.publicationTargets.delete(key)
+    }
+    for (const file of files) {
+      if (!file.fileId) continue
+      const key = caseKey(file.path)
+      const targets = this.publicationTargets.get(key) ?? new Map<string, string>()
+      targets.set(id, file.fileId)
+      this.publicationTargets.set(key, targets)
+    }
     if (first || differing.length) this.changed(first ? undefined : differing)
+  }
+  async published(path: string): Promise<void> {
+    const targets = this.publicationTargets.get(caseKey(path))
+    if (!targets) return
+    await Promise.all(
+      [...targets].map(([id, fileId]) => this.providers.get(id)?.published?.(fileId, path))
+    )
   }
   hydrator(id: string, work: Hydrate): void {
     this.hydration.set(id, work)
@@ -251,39 +302,110 @@ export class TokenOffloadCoordinator {
   async openVersion(
     preferred: string,
     head: StateEntry,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    requester?: string,
+    tried: ReadonlySet<string> = new Set()
   ): Promise<ChunkSource> {
+    const space = this.providers.get(preferred)?.space
+    // A large mobile source retains its transfer slot until its reader closes.
+    const firstChoice = requester && isLargeMobileFile(head.size) ? requester : preferred
     const candidates = [...this.providers].sort(
       ([a, first], [b, second]) =>
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true) ||
-        Number(b === preferred) - Number(a === preferred)
+        Number(b === firstChoice) - Number(a === firstChoice) ||
+        Number(b === requester) - Number(a === requester)
     )
+    const attempted = new Set(tried)
     for (const [id, provider] of candidates) {
+      if (attempted.has(id)) continue
+      attempted.add(id)
       try {
         signal?.throwIfAborted()
         provider.assertOwned()
+        if (
+          requester &&
+          (provider.available?.() === false ||
+            !space ||
+            provider.space?.endpoint !== space.endpoint ||
+            provider.space?.vaultId !== space.vaultId)
+        )
+          continue
         if (!this.reaches(id, provider, head.path) || !provider.openVersion) continue
         const own = await provider.ledger.get(head.path)
-        if (!own || own.sha !== head.sha || own.size !== head.size) continue
-        await provider.verify(own)
+        if (
+          !own ||
+          own.sha !== head.sha ||
+          own.size !== head.size ||
+          (requester && own.fileId !== head.fileId)
+        )
+          continue
+        if (requester) await providerWait(() => provider.verify(own), signal)
+        else await provider.verify(own)
         provider.assertOwned()
-        const source = await provider.openVersion(own, signal)
+        const open = provider.openVersion.bind(provider)
+        const source = requester
+          ? await providerWait(async (attempt) => {
+              const opened = await open(own, signal)
+              if (attempt.aborted) {
+                await opened.close()
+                attempt.throwIfAborted()
+              }
+              return opened
+            }, signal)
+          : await open(own, signal)
         try {
           provider.assertOwned()
           let done = 0
+          let substitute: ChunkSource | undefined
           return Object.assign(
             {
               size: source.size,
               signal: source.signal,
               ...(source.stamp ? { stamp: source.stamp } : {}),
               read: async (offset: number, length: number, cancellation?: AbortSignal) => {
-                const bytes = await source.read(offset, length, cancellation)
+                if (substitute) return substitute.read(offset, length, cancellation)
+                let bytes: Uint8Array
+                try {
+                  bytes = requester
+                    ? await providerWait(
+                        (attempt) => source.read(offset, length, attempt),
+                        cancellation ?? signal
+                      )
+                    : await source.read(offset, length, cancellation)
+                } catch (error) {
+                  if (!requester) throw error
+                  cancellation?.throwIfAborted()
+                  signal?.throwIfAborted()
+                  // Closing a stalled provider can itself wait for its outstanding response.
+                  // Its read has been cancelled and has no access to the staging file.
+                  void source.close().catch(() => {})
+                  substitute = await this.openVersion(preferred, head, signal, requester, attempted)
+                  return substitute.read(offset, length, cancellation)
+                }
                 done = Math.max(done, offset + bytes.length)
                 this.progress(head.path, { done, total: head.size })
                 return bytes
               },
-              assertUnchanged: () => source.assertUnchanged(),
-              close: () => source.close(),
+              assertUnchanged: async () => {
+                if (substitute) return substitute.assertUnchanged()
+                await source.assertUnchanged()
+                if (!requester) return
+                signal?.throwIfAborted()
+                provider.assertOwned()
+                if (
+                  this.providers.get(id) !== provider ||
+                  provider.available?.() === false ||
+                  !this.reaches(id, provider, head.path)
+                )
+                  throw new Error('File content source is no longer available')
+                await providerWait(() => provider.verify(own), signal)
+                provider.assertOwned()
+              },
+              close: async () => {
+                if (substitute) return substitute.close()
+                if (requester) await providerWait(() => source.close()).catch(() => {})
+                else await source.close()
+              },
             },
             { [MOBILE_LARGE_SOURCE]: Reflect.get(source, MOBILE_LARGE_SOURCE) }
           )
@@ -297,26 +419,42 @@ export class TokenOffloadCoordinator {
     }
     throw new Error('File content is unavailable through the current connections')
   }
-  async authorize(head: { path: string; sha: string; size: number }): Promise<void> {
+  async authorize(
+    head: { path: string; sha: string; size: number; fileId?: string },
+    transfer?: { owner: string; signal?: AbortSignal }
+  ): Promise<void> {
+    const space = transfer && this.providers.get(transfer.owner)?.space
     const candidates = [...this.providers].sort(
       ([, first], [, second]) =>
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true)
     )
     for (const [id, provider] of candidates) {
       try {
+        transfer?.signal?.throwIfAborted()
         provider.assertOwned()
+        if (
+          transfer &&
+          (!space ||
+            provider.available?.() === false ||
+            provider.space?.endpoint !== space.endpoint ||
+            provider.space?.vaultId !== space.vaultId)
+        )
+          continue
         const own = await provider.ledger.get(head.path)
         if (
           !this.reaches(id, provider, head.path) ||
           !own ||
           own.sha !== head.sha ||
-          own.size !== head.size
+          own.size !== head.size ||
+          (transfer && own.fileId !== head.fileId)
         )
           continue
-        await provider.verify(own)
+        if (transfer) await providerWait(() => provider.verify(own), transfer.signal)
+        else await provider.verify(own)
         provider.assertOwned()
         return
       } catch {
+        transfer?.signal?.throwIfAborted()
         /* Other authorized sources are independent. */
       }
     }
@@ -403,7 +541,12 @@ export class TokenOffloadCoordinator {
               const hydrate = this.hydration.get(id)
               if (!hydrate)
                 throw new Error('File content is unavailable until its connection recovers')
-              running = signal ? hydrate(file.path, signal) : hydrate(file.path)
+              const canSwitch = owner && owner !== id && this.providers.get(id)?.space
+              running = canSwitch
+                ? hydrate(file.path, signal, owner)
+                : signal
+                  ? hydrate(file.path, signal)
+                  : hydrate(file.path)
               this.inflight.set(key, running)
               void running
                 .finally(() => {
