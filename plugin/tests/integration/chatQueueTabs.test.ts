@@ -222,6 +222,34 @@ it('restores a saved queue when a replacement keeps the same conversation', asyn
   expect((await onDisk()).metadata?.queuedMessages).toMatchObject([{ content: 'waits' }])
 })
 
+it.each(['own turn', 'running turn'])(
+  'does not send a waiting message sent elsewhere (%s)',
+  async (mode) => {
+    const typed = await open()
+    await typeWhileBusy(typed, 'waits')
+    const saved = await onDisk()
+    const [queued] = saved.metadata!.queuedMessages!
+    await app.vault.modify(
+      file(),
+      serializeChat({
+        metadata: { ...saved.metadata!, queuedMessages: undefined },
+        messages: [
+          ...saved.messages,
+          { id: queued.id, parentId: 'a1', role: 'user', content: queued.content, timestamp: 3 },
+        ],
+        internalMessages: saved.internalMessages,
+      })
+    )
+    file().stat.mtime++
+    app.emit('vault', 'modify', file())
+    if (mode === 'own turn') await typed.drainQueue()
+    else expect(await typed.takeQueued()).toEqual([])
+    expect(turns).toEqual([])
+    expect(waiting(typed)).toEqual([])
+    expect((await onDisk()).messages.filter((message) => message.id === queued.id)).toHaveLength(1)
+  }
+)
+
 it('is left alone by stopping another tab, and handed back only by its own', async () => {
   const typed = await open()
   const other = await open()

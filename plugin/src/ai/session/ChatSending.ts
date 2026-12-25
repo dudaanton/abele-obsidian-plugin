@@ -226,6 +226,12 @@ export class ChatSending implements QueueHolder {
     if (this.shared.written(messages) && !this.host.destroyed) this.host.markDirty()
   }
 
+  noteSentElsewhere(ids: Set<string>): void {
+    if (!ids.size) return
+    this.shared.settle(this, ids)
+    this.host.markDirty()
+  }
+
   /** What this tab may send of the queue: not what was typed in another tab that is open. */
   private sendableQueue(): QueuedMessage[] {
     return this.currentQueuedMessages().filter((q) => this.shared.sends(this, q))
@@ -366,8 +372,10 @@ export class ChatSending implements QueueHolder {
       return
     }
 
-    // From here to its bubble nothing is awaited, so no tab sees it twice or not at all.
     if (queuedId) {
+      const check = this.host.persistence.checkQueueOnDisk()
+      if (check && (!(await check) || this.host.generation !== conversation || this.host.isBusy))
+        return
       if (!this.takeOut(queuedId)) return
       this.startingQueued = null
     }
@@ -832,6 +840,8 @@ export class ChatSending implements QueueHolder {
         )
         prepared.push({ q, bubble, message })
       }
+      const check = this.host.persistence.checkQueueOnDisk()
+      if (check && !(await abortable(check, signal))) return []
       signal.throwIfAborted()
       if (this.host.destroyed || generation !== this.host.generation) return []
       const current = new Set(this.currentQueuedMessages().map((q) => q.id))

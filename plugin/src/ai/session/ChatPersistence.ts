@@ -28,6 +28,7 @@ import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { pageOpenChat } from '../chatReadPolicy'
+import { readableId } from '../chatAppendEvidence'
 import { CommentService } from '../CommentService'
 import type { ChatApprovals } from './ChatApprovals'
 import type { ChatAttentionState } from './ChatAttentionState'
@@ -197,6 +198,7 @@ export class ChatPersistence {
   private readonly fallbackTitleTime = Date.now()
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
+  private queueRevision?: { file: TFile; revision: string }
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
   private line: object | undefined
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -243,7 +245,11 @@ export class ChatPersistence {
    * waiting for the next thing said here.
    */
   watchFile(read?: ParsedChat): void {
-    if (read) this.line = ChatStorage.getInstance().lineRead(read)
+    if (read) {
+      this.line = ChatStorage.getInstance().lineRead(read)
+      const file = toRaw(this.host.currentChatFile.value)
+      if (file) this.queueRevision = { file, revision: revisionOf(file) }
+    }
     if (this.stopWatching || this.host.destroyed || this.host.kind === 'run') return
     const { vault } = GlobalStore.getInstance().app
     const changed = (file: TAbstractFile, gone = false) => {
@@ -294,6 +300,58 @@ export class ChatPersistence {
   unwatchFile(): void {
     this.stopWatching?.()
     this.stopWatching = null
+  }
+
+  /** A queued send needs to know whether a replacement already contains its bubble. */
+  checkQueueOnDisk(): Promise<boolean> | undefined {
+    const queued = this.host.sending.queued
+    const held = toRaw(this.host.currentChatFile.value)
+    if (!queued.length || !held) return
+    const { vault } = GlobalStore.getInstance().app
+    const file = toRaw(vault.getAbstractFileByPath(held.path))
+    if (
+      !(file instanceof TFile) ||
+      (file === this.queueRevision?.file &&
+        revisionOf(file) === this.queueRevision.revision &&
+        !this.changedElsewhere)
+    )
+      return
+    const pending = new Set(queued.filter((q) => !q.delegationWake).map((q) => q.id))
+    if (pending.size) return this.checkQueueRevision(file, held, pending)
+  }
+
+  private async checkQueueRevision(
+    file: TFile,
+    held: TFile,
+    pending: Set<string>
+  ): Promise<boolean> {
+    const revision = revisionOf(file)
+    const { vault } = GlobalStore.getInstance().app
+    const sent = new Set<string>()
+    try {
+      if (this.transcript.displayPages?.phone || pageOpenChat(file)) {
+        for await (const row of phoneChatRows(vault, file.path)) {
+          const id = row && readableId(row)
+          if (id && pending.has(id)) sent.add(id)
+        }
+      } else {
+        const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
+        for (const { id } of parsed.messages) if (pending.has(id)) sent.add(id)
+      }
+    } catch (error) {
+      console.warn('[Abele] Could not check waiting messages against the chat file', error)
+      return false
+    }
+    if (
+      this.host.destroyed ||
+      toRaw(this.host.currentChatFile.value) !== held ||
+      toRaw(vault.getAbstractFileByPath(file.path)) !== file ||
+      revisionOf(file) !== revision
+    )
+      return false
+    this.queueRevision = { file, revision }
+    this.host.sending.noteSentElsewhere(sent)
+    return true
   }
 
   /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
@@ -468,6 +526,8 @@ export class ChatPersistence {
       this.conflict.revision === revisionOf(present)
     // An unload does not wait: with nothing to look at, the write starts at once.
     if (this.changedElsewhere) {
+      const checkQueue = this.checkQueueOnDisk()
+      if (checkQueue) await checkQueue
       if (await this.fileLostOurs(changed)) this.fileLacksOurs = true
       if (this.host.destroyed) return this.writeClosing()
     }
@@ -590,6 +650,7 @@ export class ChatPersistence {
     this.fileLacksOurs = false
     this.owesFile = false
     this.ownRevision = ''
+    this.queueRevision = undefined
     this.line = undefined
     this.clearFileCheck()
   }
@@ -1241,6 +1302,11 @@ export class ChatPersistence {
         await log.commitCooperatively(snapshot, plan)
         this.host.sending.noteWritten(snapshot.messages)
         if (this.log === log) {
+          if (
+            !target ||
+            (this.queueRevision?.file === toRaw(target) && this.queueRevision?.revision === before)
+          )
+            this.queueRevision = { file: toRaw(file), revision: written }
           this.noteOwnWrite(written, line)
         }
       }
