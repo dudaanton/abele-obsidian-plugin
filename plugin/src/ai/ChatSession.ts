@@ -2264,6 +2264,7 @@ export class ChatSession
       }
     }
     this.branchSelectionRevision++
+    this.persistence.metadataIntent.noteBranch()
     this.activeLeafId = messageId
     this.transcript.pendingBranchCut = cut
     this.results.settle()
@@ -2360,6 +2361,7 @@ export class ChatSession
     }
     const leaf = followContinuation ? findDeepestLeaf(this.allChatMessages, messageId) : target
     this.branchSelectionRevision++
+    this.persistence.metadataIntent.noteBranch()
     this.activeLeafId = leaf.id
     this.transcript.pendingBranchCut = undefined
     this.results.settle()

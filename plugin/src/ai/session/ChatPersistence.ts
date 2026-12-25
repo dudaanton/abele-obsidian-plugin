@@ -187,6 +187,7 @@ export class ChatPersistence {
   readonly metadataIntent = new ChatMetadataIntent()
   private joinedContent?: string
   private recoverOverrides = false
+  private recoverBranch = false
   readonly chatTitle = ref('')
   readonly manualTitle = ref(false)
   /** What the chat's file already holds, so a save writes only the difference. */
@@ -766,6 +767,7 @@ export class ChatPersistence {
   startAnew(): void {
     this.metadataIntent.clear()
     this.recoverOverrides = false
+    this.recoverBranch = false
     this.clearSaveRetry()
     this.saveRetries = 0
     this.persistFailed = false
@@ -922,6 +924,8 @@ export class ChatPersistence {
     this.line = ChatStorage.getInstance().lineRead(disk)
     const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
     this.transcript.allChatMessages = letters.messages
+    this.recoverBranch = true
+    this.adoptBranchWhenIdle(theirs)
     this.transcript.allInternalMessages = letters.history
     this.transcript.displayPages = null
     this.transcript.archivedMessageCount.value = 0
@@ -1430,7 +1434,26 @@ export class ChatPersistence {
         this.recoverOverrides = false
       }
     }
+    const branch = this.recoverBranch && this.log.committedMetadata()
+    if (branch) {
+      if (!this.metadataIntent.branch) {
+        snapshot.metadata.activeLeafId = branch.activeLeafId
+        snapshot.metadata.pendingBranchCut = branch.pendingBranchCut
+      }
+      this.adoptBranchWhenIdle(branch)
+    }
     return snapshot
+  }
+
+  private adoptBranchWhenIdle(saved: ChatMetadata): void {
+    if (this.host.isMidTurn) return
+    this.recoverBranch = false
+    if (this.metadataIntent.branch) return
+    const leaf = saved.activeLeafId
+    if (!leaf || !this.transcript.allChatMessages.some(({ id }) => id === leaf)) return
+    this.transcript.activeLeafId = leaf
+    this.transcript.pendingBranchCut = saved.pendingBranchCut === leaf ? leaf : undefined
+    this.transcript.updateVisibleMessages()
   }
 
   /** One planned write to the chat's own file, and the writer told how it went. */

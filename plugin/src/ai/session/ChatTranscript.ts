@@ -32,7 +32,7 @@ export interface TranscriptHost {
   readonly committedAttention: LocalAttention
   /** Counts every local change; a reader that saw another value has a stale picture. */
   localRevision: number
-  readonly persistence: Pick<ChatPersistence, 'writing'>
+  readonly persistence: Pick<ChatPersistence, 'writing' | 'metadataIntent'>
   readonly attentionState: Pick<ChatAttentionState, 'committedAttention'>
 }
 
@@ -314,6 +314,7 @@ export class ChatTranscript {
     }
     this.allChatMessages.push(msg)
     this.activeLeafId = msg.id
+    if (msg.role !== 'system') this.host.persistence.metadataIntent.noteBranch()
   }
 
   rememberInternal(...messages: Message[]): void {

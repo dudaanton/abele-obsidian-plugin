@@ -6,6 +6,11 @@ export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
   private title?: { manual: boolean; previous?: string }
+  branch?: symbol
+
+  noteBranch(): void {
+    this.branch = Symbol()
+  }
 
   noteTitle(manual: boolean, previous?: string): void {
     this.title = { manual, previous }
@@ -52,8 +57,10 @@ export class ChatMetadataIntent {
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
     const title = this.title
+    const branch = this.branch
     return () => {
       if (this.title === title) this.title = undefined
+      if (this.branch === branch) this.branch = undefined
       for (const [id, edit] of pending) {
         if (this.comments.get(id) === edit) this.comments.delete(id)
       }
@@ -67,5 +74,6 @@ export class ChatMetadataIntent {
     this.comments.clear()
     this.overrideKeys.clear()
     this.title = undefined
+    this.branch = undefined
   }
 }

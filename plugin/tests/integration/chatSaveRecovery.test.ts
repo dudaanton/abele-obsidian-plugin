@@ -1131,3 +1131,16 @@ it('keeps a peer manual title when recovering an automatic title save', async ()
     manualTitle: true,
   })
 })
+
+it('adopts the peer branch when this tab saves an unrelated comment', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, activeLeafId: 'a1' } })
+  )
+  await session.addMessageComment({ id: 'sample-branch-comment', message: 'a1' })
+  expect(session.activeLeafId).toBe('a1')
+  expect(parseChat(await app.vault.read(replacement)).metadata?.activeLeafId).toBe('a1')
+})
