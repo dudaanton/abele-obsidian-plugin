@@ -191,43 +191,47 @@ export function killedDeletions(
   { committing = false } = {}
 ) {
   const turn = Number(process.env.ABELE_KILL_TURN ?? 0)
-  it(`can be killed after every durable step (${setup}, ${ending}, turn ${turn})`, async () => {
-    let steps = 0
-    for (;;) {
-      steps++
-      // Every action meets a file offloaded through either connection.
-      const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside', committing)
-      const { s, server, target } = one
-      const action = actions[(steps + turn) % actions.length]
-      try {
-        endings[ending](one)
-        s.killAfter(steps)
-        const failure = await s.ui.deleteFromServer(target).then(
-          () => null,
-          (error: unknown) => error
-        )
-        const { killed } = s
-        s.killAfter(Infinity)
+  // The odd and the even steps are cases of their own, so that a slow machine finishes each in time.
+  it.each([1, 2])(
+    `can be killed after every durable step (${setup}, ${ending}, turn ${turn}, every second from %i)`,
+    async (first) => {
+      let steps = first
+      for (; ; steps += 2) {
+        // Every action meets a file offloaded through either connection.
+        const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside', committing)
+        const { s, server, target } = one
+        const action = actions[(steps + turn) % actions.length]
         try {
-          if (killed === null) expect(!failure).toBe(ending === 'confirmed')
-          else {
-            await s.restart()
-            s.ui.runtimeStopLimitMs = 3000
+          endings[ending](one)
+          s.killAfter(steps)
+          const failure = await s.ui.deleteFromServer(target).then(
+            () => null,
+            (error: unknown) => error
+          )
+          const { killed } = s
+          s.killAfter(Infinity)
+          try {
+            if (killed === null) expect(!failure).toBe(ending === 'confirmed')
+            else {
+              await s.restart()
+              s.ui.runtimeStopLimitMs = 3000
+            }
+            server.intercept = null
+            s.loseAnswer('')
+            s.ui.deletionArrivalLimitMs = 0
+            await check(one, action)
+          } catch (error) {
+            throw new Error(`Killed at step ${steps}, after ${killed}, then ${action}`, {
+              cause: error,
+            })
           }
-          server.intercept = null
-          s.loseAnswer('')
-          s.ui.deletionArrivalLimitMs = 0
-          await check(one, action)
-        } catch (error) {
-          throw new Error(`Killed at step ${steps}, after ${killed}, then ${action}`, {
-            cause: error,
-          })
+          if (killed === null) break
+        } finally {
+          await s.close()
         }
-        if (killed === null) break
-      } finally {
-        await s.close()
       }
-    }
-    expect(steps).toBeGreaterThan(5)
-  }, 180000)
+      expect(steps).toBeGreaterThan(5)
+    },
+    180000
+  )
 }
