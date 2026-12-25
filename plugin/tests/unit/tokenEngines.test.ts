@@ -34,6 +34,7 @@ import { backgroundActivity } from '@/sync/backgroundActivity'
 import { LocalFolderPlacement } from '@/sync/localFolderPlacement'
 import { deferred } from '../helpers/deferred'
 import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
+import { serverDeleteFailure } from '@/components/sync/serverDelete'
 
 it('resumes an initially paused runtime when Resume arrives during edit-history startup', async () => {
   const f = inspectionFixture()
@@ -2006,6 +2007,65 @@ function inspectionFixture(
     secrets,
   }
 }
+
+it('retries server deletion after an overdue stop and unfinished local installation', async () => {
+  const f = inspectionFixture()
+  const target = 'Notes/slow.txt'
+  let deleted = false
+  const remove = vi.fn(() => {
+    deleted = true
+    return Response.json({ cursor: 1, files: 1, revoked_tokens: ['token'] })
+  })
+  const transport = f.transport.getMockImplementation()!
+  f.transport.mockImplementation(async (input, init) => {
+    if (new URL(String(input)).pathname === '/v2/connection/delete') return remove()
+    if (deleted) return Response.json({ error: { code: 'scope_deleted' } }, { status: 401 })
+    return transport(input, init)
+  })
+  const stop = f.ui.stopRuntime
+  const enteredStop = deferred()
+  const releaseStop = deferred()
+  f.release()
+  try {
+    await f.ui.connect(f.encoded)
+    const id = f.registry.records()[0].id
+    await f.ui.sync(id)
+    f.ui.stopRuntime = async (...args) => {
+      await stop(...args)
+      enteredStop.resolve()
+      await releaseStop.promise
+    }
+    const limit = f.ui.runtimeStopLimitMs
+    f.ui.runtimeStopLimitMs = 100
+    const overdue = await f.ui.deleteFromServer(id).catch((error: unknown) => error)
+    expect(serverDeleteFailure('sync.example', overdue)).toContain('Sync is still stopping')
+    expect(remove).not.toHaveBeenCalled()
+    await enteredStop.promise
+    f.ui.runtimeStopLimitMs = limit
+    f.ui.stopRuntime = stop
+    releaseStop.resolve()
+    const journal = new WriteJournal(f.app, undefined, id)
+    const entry = { target, temp: 'Notes/.sample-refusal.tmp' }
+    await journal.persist(() => journal.add(entry))
+    const refusal = await f.ui.deleteFromServer(id).catch((error: unknown) => error)
+    expect(serverDeleteFailure('sync.example', refusal)).toContain(
+      'installation or retained-byte recovery is unfinished'
+    )
+    expect(remove).not.toHaveBeenCalled()
+    expect(await f.app.vault.adapter.read(target)).toBe('ordinary note')
+    expect(await journal.currentEntries()).toContainEqual({ ...entry, owner: id })
+
+    await journal.persist(() => journal.drop(entry))
+    await f.ui.deleteFromServer(id)
+    expect(remove).toHaveBeenCalledOnce()
+    expect(f.registry.records().some((record) => record.id === id)).toBe(false)
+    expect(await f.app.vault.adapter.read(target)).toBe('ordinary note')
+  } finally {
+    releaseStop.resolve()
+    f.ui.stopRuntime = stop
+    await f.host.close()
+  }
+})
 
 it('restarts a relocated group with server-named members in its durable ledger', async () => {
   const f = inspectionFixture(false, 'Notes/group.md', 'group')

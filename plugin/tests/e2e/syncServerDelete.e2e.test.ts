@@ -423,7 +423,7 @@ for (const layout of onPhone() ? ['phone'] : ['desktop', 'emulated-phone'])
         const original=svc.stopRuntime,limit=svc.runtimeStopLimitMs;
         window.__deletionStop={original,limit,id:${JSON.stringify(id)},temp:${JSON.stringify(s.root + '/.sample-refusal.tmp')}};
         svc.runtimeStopLimitMs=100;
-        svc.stopRuntime=async id=>{await original(id);await new Promise(resolve=>{window.__deletionStop.release=resolve})};
+        svc.stopRuntime=async (...args)=>{await original.apply(svc,args);await new Promise(resolve=>{window.__deletionStop.release=resolve})};
         await press(${dialog},'Delete from the server');
         await poll(()=>textOf((${dialog})?.querySelector('[role="alert"]')).includes('Sync is still stopping'));
         return true
@@ -433,9 +433,12 @@ for (const layout of onPhone() ? ['phone'] : ['desktop', 'emulated-phone'])
           expect(a.read(path)).toBe('Retained while stopping')
           await shot(a, 'still-stopping-' + layout, factsSelector)
           a.run(`
-        svc.runtimeStopLimitMs=window.__deletionStop.limit;
-        window.__deletionStop.release();
         const held=window.__deletionStop;
+        svc.runtimeStopLimitMs=held.limit;
+        // Only the original drain is overdue. A local refusal can restart sync,
+        // so the final retry has to be able to stop the new runtime normally.
+        svc.stopRuntime=held.original;
+        held.release();
         const owner=svc.itemSets.store.get(held.id)?.items.find(one=>one.recordId)?.recordId||held.id;
         held.journal=new window.__abeleTest.WriteJournal(app,undefined,owner);
         held.entry={target:${JSON.stringify(path)},temp:held.temp};
