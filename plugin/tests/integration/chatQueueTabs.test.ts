@@ -369,3 +369,155 @@ it('is still listed as waiting by a save that does not have its bubble yet', asy
   answer()
   await draining
 })
+
+it('resolves an arriving bubble before accepting Send from here', async () => {
+  const original = {
+    id: 'sample-remote-wait',
+    ownerDeviceId: 'sample-peer',
+    content: 'Sample sent elsewhere',
+  }
+  const initial = await onDisk()
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, queuedMessages: [original] },
+    })
+  )
+  const session = await open()
+  const target = file()
+  const sent = serializeChat({
+    ...initial,
+    metadata: { ...initial.metadata!, activeLeafId: original.id },
+    messages: [
+      ...initial.messages,
+      { id: original.id, role: 'user', content: original.content, timestamp: 3 },
+    ],
+  })
+  await app.vault.modify(target, sent)
+  target.stat = { ...target.stat, size: sent.length, mtime: target.stat.mtime + 1 }
+  let release!: () => void
+  const pause = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const read = session.readChatFile.bind(session)
+  vi.spyOn(session, 'readChatFile').mockImplementationOnce(async (file) => {
+    await pause
+    return read(file)
+  })
+  app.emit('vault', 'modify', target)
+  const action = session.sendQueuedFromHere(original.id)
+  release()
+  await action
+  expect(waiting(session)).toEqual([])
+  expect(turns).toEqual([])
+})
+
+it('holds a replacement after a failed save until the pair is committed', async () => {
+  const initial = await onDisk()
+  const original = {
+    id: 'sample-remote-pending',
+    ownerDeviceId: 'sample-peer',
+    content: 'Sample takeover',
+  }
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, queuedMessages: [original] },
+    })
+  )
+  const session = await open()
+  const failure = vi
+    .spyOn(ChatStorage.getInstance(), 'saveChat')
+    .mockRejectedValue(new Error('Sample disk failure'))
+  await session.sendQueuedFromHere(original.id)
+  await session.drainQueue()
+  expect(turns).toEqual([])
+  expect(session.queuedMessages.value.some((q) => q.replacesQueueId === original.id)).toBe(true)
+  expect((await onDisk()).metadata?.withdrawnQueue).toBeUndefined()
+  failure.mockRestore()
+  await session.save()
+  await vi.waitFor(() => expect(turns).toEqual([[original.content]]))
+})
+
+it('keeps an owned message queued when the current file cannot be checked', async () => {
+  const session = await open()
+  await typeWhileBusy(session, 'Sample kept during read failure')
+  const target = file()
+  target.stat = { ...target.stat, mtime: target.stat.mtime + 1 }
+  const failure = vi
+    .spyOn(session, 'readChatFile')
+    .mockRejectedValue(new Error('Sample read failure'))
+  await session.drainQueue()
+  expect(waiting(session)).toEqual(['Sample kept during read failure'])
+  expect(turns).toEqual([])
+  failure.mockRestore()
+  await session.drainQueue()
+  expect(turns).toEqual([['Sample kept during read failure']])
+})
+
+it('settles a replacement when the locked save finds the original bubble', async () => {
+  const initial = await onDisk()
+  const original = {
+    id: 'sample-remote-race',
+    ownerDeviceId: 'sample-peer',
+    content: 'Sample delivered during save',
+  }
+  const target = file()
+  await app.vault.modify(
+    target,
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, queuedMessages: [original] },
+    })
+  )
+  const session = await open()
+  const storage = ChatStorage.getInstance()
+  const save = storage.saveChat.bind(storage)
+  vi.spyOn(storage, 'saveChat').mockImplementationOnce(async (...args) => {
+    const changed = serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, activeLeafId: original.id },
+      messages: [
+        ...initial.messages,
+        { id: original.id, role: 'user', content: original.content, timestamp: 3 },
+      ],
+    })
+    await app.vault.modify(target, changed)
+    target.stat = { ...target.stat, size: changed.length, mtime: target.stat.mtime + 1 }
+    return save(...args)
+  })
+  await session.sendQueuedFromHere(original.id)
+  expect(waiting(session)).toEqual([])
+  expect(turns).toEqual([])
+})
+
+it('waits to restore the committed pair after an older file replaces it', async () => {
+  const initial = await onDisk()
+  const original = {
+    id: 'sample-remote-replaced',
+    ownerDeviceId: 'sample-peer',
+    content: 'Sample older revision',
+  }
+  const target = file()
+  const older = serializeChat({
+    ...initial,
+    metadata: { ...initial.metadata!, queuedMessages: [original] },
+  })
+  await app.vault.modify(target, older)
+  const session = await open()
+  session.isStreaming.value = true
+  await session.sendQueuedFromHere(original.id)
+  expect((await onDisk()).metadata?.withdrawnQueue).toHaveLength(1)
+
+  await app.vault.modify(target, older)
+  target.stat = { ...target.stat, size: older.length, mtime: target.stat.mtime + 1 }
+  app.emit('vault', 'modify', target)
+  await session.persistence.checkQueueOnDisk()
+  session.isStreaming.value = false
+  await session.drainQueue()
+  expect(turns).toEqual([])
+  await session.save()
+  await vi.waitFor(() => expect(turns).toEqual([[original.content]]))
+})

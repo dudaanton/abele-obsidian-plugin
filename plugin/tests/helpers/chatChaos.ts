@@ -168,6 +168,7 @@ interface Fault {
   cut: number
   /** Only a new file is hit. */
   creating?: boolean
+  then?: Fault
 }
 
 /** Another version of a chat put in place while this app is in the middle of a write of it. */
@@ -350,7 +351,7 @@ export class ChatChaos {
   private takeFault(creating = false): Fault | null {
     const { fault } = this
     if (!fault || (fault.creating && !creating) || fault.skip-- > 0) return null
-    if (--fault.times <= 0) this.fault = null
+    if (--fault.times <= 0) this.fault = fault.then ?? null
     return fault
   }
 
@@ -740,8 +741,12 @@ export class ChatChaos {
     await this.open(FIRST, 'A')
   }
 
-  static async independentQueueStory(seed: number): Promise<void> {
+  static async independentQueueStory(seed: number, sampleCrash = false): Promise<void> {
     const writes = await this.independentQueueRun(seed)
+    if (sampleCrash && writes) {
+      await this.independentQueueRun(seed, (seed - 1) % writes)
+      return
+    }
     for (let write = 0; write < writes; write++) await this.independentQueueRun(seed, write)
   }
 
@@ -757,16 +762,24 @@ export class ChatChaos {
     const results = new Map<string, { owner: string; text: string }>()
     const deliveredWithdrawal = new Set<string>()
     const dispatched = new Map<string, string>()
+    const replacements = new Map<string, string>()
+    const stopped = new Set<string>()
     const trace: string[] = []
     let actionWrites = 0
     let killedAtSelectedWrite = false
     const mode = (['before', 'middle', 'after'] as const)[Math.floor(seed / 2) % 3]
     const cut = rng.next()
-    const checkpoint = async (device: ChatChaos, act: () => void) => {
+    const checkpoint = async (device: ChatChaos, act: () => void, fail = false) => {
       const before = device.writes
       const interrupt = killWrite !== undefined && !killedAtSelectedWrite
-      if (interrupt)
-        device.fault = { mode, skip: killWrite - actionWrites, times: 1, cut, kill: true }
+      if (interrupt) {
+        const skip = killWrite - actionWrites
+        const fatal = { mode, skip, times: 1, cut, kill: true }
+        device.fault =
+          fail && skip > 0
+            ? { mode: 'before', skip: 0, times: 1, cut, then: { ...fatal, skip: skip - 1 } }
+            : fatal
+      } else if (fail) device.fault = { mode: 'before', skip: 0, times: 1, cut }
       act()
       await device.settle()
       const killed = interrupt && !device.fault
@@ -778,7 +791,8 @@ export class ChatChaos {
     let dispatchFailure: string | undefined
     const note = (step: string) => {
       trace.push(step)
-      if (process.env.ABELE_CHAT_CHAOS_LOG) process.stderr.write(`seed ${seed}: ${step}\n`)
+      if (process.env.ABELE_CHAT_CHAOS_LOG)
+        process.stderr.write(`seed ${seed}, write ${killWrite ?? 'baseline'}: ${step}\n`)
     }
     const app = Object.getOwnPropertyDescriptor(GlobalStore.prototype, 'app')!.get!
     vi.spyOn(GlobalStore.prototype, 'app', 'get').mockImplementation(function (this: GlobalStore) {
@@ -833,7 +847,15 @@ export class ChatChaos {
         for (const id of withdrawals) {
           if (results.get(id)?.owner === owner && !dispatched.has(id)) deliveredWithdrawal.add(id)
         }
+        // Run the pending checkpoints without advancing other installations' timers.
+        for (const tab of target.tabs) target.act(tab, () => tab.session.flush())
+        await target.settle()
       })
+      for (const device of devices) await inDevice(device, () => device.settle())
+    }
+    const parked = () => {
+      for (const device of devices)
+        for (const tab of device.tabs) tab.session.isStreaming.value = true
     }
     const check = () => {
       if (dispatchFailure) throw new Broken(dispatchFailure)
@@ -841,26 +863,44 @@ export class ChatChaos {
       for (const device of devices)
         inDevice(device, () => {
           for (const { session } of device.tabs) {
+            for (const { id } of session.queueWithdrawals)
+              if (results.get(id)?.owner === session.queueDeviceId && !dispatched.has(id))
+                deliveredWithdrawal.add(id)
             for (const q of session.queuedMessages.value) {
               const original = results.get(q.id)
               if (original && (original.text !== q.content || original.owner !== q.ownerDeviceId))
                 throw new Broken('queue ownership or text changed')
               if (deliveredWithdrawal.has(q.id) && q.ownerDeviceId === session.queueDeviceId)
                 throw new Broken('withdrawn entry still waits on its owner')
-              held.add(q.id)
+              if (q.ownerDeviceId === session.queueDeviceId) held.add(q.id)
             }
             for (const { id } of session.allChatMessages) held.add(id)
           }
-          for (const { id } of parseChat(device.text(FIRST)).metadata?.queuedMessages ?? [])
-            held.add(id)
+          for (const q of parseChat(device.text(FIRST)).metadata?.queuedMessages ?? [])
+            if (q.ownerDeviceId === device.tabs[0].session.queueDeviceId) held.add(q.id)
         })
-      for (const id of results.keys())
-        if (!held.has(id) && !dispatched.has(id) && !deliveredWithdrawal.has(id))
-          throw new Broken('a saved queue message disappeared')
+      for (const [id, entry] of results)
+        if (
+          !held.has(id) &&
+          !dispatched.has(id) &&
+          !deliveredWithdrawal.has(id) &&
+          !stopped.has(id)
+        )
+          throw new Broken(
+            `a saved queue message disappeared: ${entry.text}, ${replacements.has(id) ? 'replacement' : 'original'} of device ${devices.findIndex((device) => inDevice(device, () => device.tabs[0].session.queueDeviceId) === entry.owner)}`
+          )
     }
     try {
       note('boot')
       await inDevice(main, () => main.start())
+      const timer = window.setTimeout.bind(window)
+      vi.spyOn(window, 'setTimeout').mockImplementation((handler, delay, ...args) =>
+        timer(
+          typeof handler === 'function' ? AsyncLocalStorage.bind(handler) : handler,
+          delay,
+          ...args
+        )
+      )
       note('boot peers')
       for (const device of devices.slice(1))
         await inDevice(device, async () => {
@@ -873,16 +913,20 @@ export class ChatChaos {
       model.asked = (_system, messages) => {
         const device = deviceScope.getStore()!
         const current = device.tabs[0].session.queueDeviceId
-        // Context snapshots carry the same bubble id as the user row they follow.
-        const row = messages.findLast(({ role }) => role === 'user')
-        const id = row?.chatMessageId
-        const original = id && results.get(id)
-        if (!row || !id || !original) return
-        if (dispatched.has(id)) dispatchFailure = 'a queue entry was sent twice'
-        if (original.owner !== current || deliveredWithdrawal.has(id))
-          dispatchFailure = 'a foreign or withdrawn queue entry was sent'
-        if (textIn(row) !== original.text) dispatchFailure = 'dispatched text changed'
-        dispatched.set(id, current)
+        const latestAnswer = messages.findLastIndex(({ role }) => role === 'assistant')
+        for (const row of messages.slice(latestAnswer + 1)) {
+          const id = row.chatMessageId
+          if (row.role !== 'user' || !id) continue
+          const original = results.get(id)
+          if (!original) continue
+          const logical = replacements.get(id) ?? id
+          if ([...dispatched.keys()].some((sent) => (replacements.get(sent) ?? sent) === logical))
+            dispatchFailure = 'a logical message was sent twice'
+          if (original.owner !== current || deliveredWithdrawal.has(id) || stopped.has(id))
+            dispatchFailure = 'a foreign or withdrawn queue entry was sent'
+          if (textIn(row) !== original.text) dispatchFailure = 'dispatched text changed'
+          dispatched.set(id, current)
+        }
       }
       for (const device of devices)
         await inDevice(device, async () => {
@@ -914,6 +958,7 @@ export class ChatChaos {
         await deliver(target, revisions[index].at(-1)!)
         check()
       }
+      parked()
       const owner = rng.pick(
         devices.filter(
           (_, index) =>
@@ -931,18 +976,27 @@ export class ChatChaos {
         const sendHere = seed % 4 >= 2
         note(sendHere ? 'send from peer' : 'withdraw on peer')
         session.isStreaming.value = true
-        await checkpoint(peer, () => {
-          if (sendHere) peer.act(tab, () => session.sendQueuedFromHere(cancelled.id))
-          else session.removeQueuedMessage(cancelled.id)
-        })
+        await checkpoint(
+          peer,
+          () => {
+            if (sendHere) peer.act(tab, () => session.sendQueuedFromHere(cancelled.id))
+            else session.removeQueuedMessage(cancelled.id)
+          },
+          seed % 9 === 0 && sendHere
+        )
+        parked()
+        for (const tab of peer.tabs) peer.act(tab, () => tab.session.flush())
+        await peer.settle()
         const disk = parseChat(peer.text(FIRST))
         if (sendHere && disk.metadata?.withdrawnQueue?.some(({ id }) => id === cancelled.id)) {
           const copy = disk.metadata.queuedMessages?.find(
-            ({ id, content }) => id !== cancelled.id && content === cancelled.content
+            ({ replacesQueueId, content }) =>
+              replacesQueueId === cancelled.id && content === cancelled.content
           )
           if (!copy || copy.ownerDeviceId !== peer.tabs[0].session.queueDeviceId)
             throw new Broken('takeover committed without the replacement message')
           results.set(copy.id, { owner: copy.ownerDeviceId, text: copy.content })
+          replacements.set(copy.id, cancelled.id)
         }
         remember(peer)
       })
@@ -967,9 +1021,75 @@ export class ChatChaos {
         await deliver(target, rng.pick(revisions[devices.indexOf(source)]), rng.chance(0.25))
         check()
       }
+      const circulated = new Set<Uint8Array>()
+      const complete = (bytes: Uint8Array) => {
+        const parsed = parseChat(decoder.decode(bytes))
+        return !!parsed.metadata && !parsed.damaged && !parsed.torn
+      }
+      for (let round = 0; round < 8; round++) {
+        // Deliver complete revisions after the earlier torn deliveries. Retain the
+        // latest complete revision in flight if a local write was interrupted.
+        const batch = devices.flatMap((device, index) => {
+          const current = device.disk.get(FIRST)!.bytes
+          const bytes = complete(current) ? current : revisions[index].findLast(complete)
+          return bytes && !circulated.has(bytes) ? [bytes] : []
+        })
+        if (!batch.length) break
+        for (const bytes of batch) {
+          circulated.add(bytes)
+          for (const target of devices) {
+            if (target.disk.get(FIRST)?.bytes !== bytes) await deliver(target, bytes)
+            check()
+          }
+        }
+        if (round === 7) throw new Broken('writers did not quiesce after exchanging their changes')
+      }
       for (const device of devices)
         await inDevice(device, async () => {
+          if (seed % 7 === 0) {
+            note('idle replacement and close')
+            for (const tab of device.tabs) {
+              tab.path = tab.session.currentChatFile.value?.path
+              tab.session.destroy()
+            }
+            await device.settle()
+            await device.restart('closed without editing')
+            check()
+          } else if (seed % 7 === 1) {
+            note('stop and save')
+            for (const { session } of device.tabs) {
+              for (const { id } of session.takeQueuedMessages()) stopped.add(id)
+              session.abort()
+              await session.flush()
+            }
+            remember(device)
+            check()
+          }
           note(`drain on ${devices.indexOf(device)}`)
+          if (seed % 7 === 2 || seed % 7 === 3) {
+            const read = device.app.vault.read.bind(device.app.vault)
+            const fault = vi.spyOn(device.app.vault, 'read').mockImplementation(async (target) => {
+              if (seed % 7 === 2) throw new Error('Sample read failure')
+              const body = await read(target)
+              const entry = device.disk.get(FIRST)!
+              device.put(FIRST, entry.bytes, false)
+              target.stat.mtime = device.disk.get(FIRST)!.mtime
+              return body
+            })
+            const sentBefore = dispatched.size
+            try {
+              await device.outside(FIRST, device.disk.get(FIRST)!.bytes)
+              for (const tab of device.tabs) {
+                tab.session.isStreaming.value = false
+                device.act(tab, () => tab.session.drainQueue())
+              }
+              await device.settle()
+              if (dispatched.size !== sentBefore)
+                throw new Broken('dispatched despite an inconclusive read')
+            } finally {
+              fault.mockRestore()
+            }
+          }
           for (const tab of device.tabs) tab.session.isStreaming.value = false
           for (const tab of device.tabs) {
             if (await checkpoint(device, () => device.act(tab, () => tab.session.drainQueue())))
@@ -979,6 +1099,10 @@ export class ChatChaos {
           if (device.broken) throw new Broken(device.broken)
           check()
         })
+      if (killWrite === undefined)
+        for (const id of results.keys())
+          if (!dispatched.has(id) && !deliveredWithdrawal.has(id) && !stopped.has(id))
+            throw new Broken('a message remained unsettled after draining')
     } catch (error) {
       throw new Broken(
         `seed ${seed}, write ${killWrite ?? 'baseline'}, ${trace.join('; ')}: ${String(error)}`
@@ -1227,8 +1351,11 @@ export class ChatChaos {
     const idle = (this.run.padding ?? 0) > 1_000_000 ? 60 : 12
     let quiet = 0
     let seen = this.writes
+    const startingWrites = seen
     while (quiet < idle && !this.killed) {
       await macrotask()
+      if (this.run.deviceTabs && this.writes - startingWrites > 64)
+        throw new Broken('device kept writing without a new delivery or action')
       const working = this.tabs.some(
         (tab) => tab.running.size > 0 || tab.session.persistence.writing !== null
       )

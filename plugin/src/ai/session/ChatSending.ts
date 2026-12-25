@@ -130,7 +130,7 @@ export interface SendingHost {
   >
   readonly persistence: Pick<
     ChatPersistence,
-    'writing' | 'checkQueueOnDisk' | 'noteQueueCancellation'
+    'writing' | 'checkQueueOnDisk' | 'noteQueueCancellation' | 'transferOnDisk'
   >
   readonly turn: Pick<
     ChatTurn,
@@ -245,6 +245,11 @@ export class ChatSending implements QueueHolder {
   }
 
   settleQueueFromDisk(ids: Set<string>): void {
+    for (const q of this.queued) if (q.replacesQueueId && ids.has(q.replacesQueueId)) ids.add(q.id)
+    this.settleQueuedEntries(ids)
+  }
+
+  settleQueuedEntries(ids: Set<string>): void {
     if (!ids.size) return
     const displayed = this.queued.some(({ id }) => ids.has(id))
     this.shared.settle(this, ids)
@@ -289,11 +294,39 @@ export class ChatSending implements QueueHolder {
     }
   }
 
+  private waitingForQueueCheck = false
+
+  resumeQueueAfterCheck(): void {
+    if (!this.waitingForQueueCheck) return
+    this.waitingForQueueCheck = false
+    if (!this.startingQueued)
+      void this.drainQueue().catch((error) =>
+        console.error('[Abele] Queued message not sent', error)
+      )
+  }
+
+  noteQueueCommit(metadata: ChatMetadata): void {
+    if (!this.host.destroyed && this.file && this.shared.confirmTransfers(metadata, this.file))
+      void this.drainQueue().catch((error) =>
+        console.error('[Abele] Queued message not sent', error)
+      )
+  }
+
   async sendQueuedFromHere(id: string): Promise<void> {
-    const message = this.queued.find((q) => q.id === id)
-    if (!message || this.isLocal(message) || !this.withdraw(message)) return
     const generation = this.host.generation
-    this.shared.add(this, { ...message, id: nanoid(), ownerDeviceId: this.deviceId })
+    if (!(await this.host.persistence.checkQueueOnDisk())) return
+    if (this.host.destroyed || generation !== this.host.generation) return
+    const message = this.queued.find((q) => q.id === id)
+    const file = this.file
+    if (!file || !message || this.isLocal(message) || !this.withdraw(message)) return
+    const replacement = {
+      ...message,
+      id: nanoid(),
+      ownerDeviceId: this.deviceId,
+      replacesQueueId: id,
+    }
+    this.shared.holdTransfer(replacement.id, id, file)
+    this.shared.add(this, replacement)
     this.stoppedQueuePreparation = false
     await this.host.save()
     if (generation === this.host.generation) await this.drainQueue()
@@ -318,7 +351,7 @@ export class ChatSending implements QueueHolder {
   private takeOut(id: string): boolean {
     const message = this.queued.find((q) => q.id === id)
     if (!message || !this.isLocal(message)) return false
-    if (this.has(id)) {
+    if (this.has(id) || (message.replacesQueueId && this.has(message.replacesQueueId))) {
       this.shared.settle(this, [id])
       this.host.markDirty()
       return false
@@ -448,8 +481,12 @@ export class ChatSending implements QueueHolder {
     }
 
     if (queuedId) {
-      const check = this.host.persistence.checkQueueOnDisk()
-      if (check !== undefined) await check
+      const check = await this.host.persistence.checkQueueOnDisk()
+      const queued = this.queued.find((q) => q.id === queuedId)
+      if (queued?.ownerDeviceId && (!check || !this.host.persistence.transferOnDisk(queued))) {
+        this.waitingForQueueCheck = true
+        return
+      }
       if (this.host.generation !== conversation || this.host.isBusy) return
       if (!this.takeOut(queuedId)) return
       this.startingQueued = null
@@ -693,7 +730,7 @@ export class ChatSending implements QueueHolder {
    * takes the queue with it. What was typed in another open tab of the chat is that tab's to send.
    */
   async drainQueue(): Promise<void> {
-    if (this.stoppedQueuePreparation) return
+    if (this.host.destroyed || this.stoppedQueuePreparation) return
     if (this.host.isBusy) return
     if (this.host.pendingToolCalls.value.length) return
 
@@ -915,8 +952,10 @@ export class ChatSending implements QueueHolder {
         )
         prepared.push({ q, bubble, message })
       }
-      const check = this.host.persistence.checkQueueOnDisk()
-      if (check !== undefined) await abortable(check, signal)
+      const verified = await abortable(
+        Promise.resolve(this.host.persistence.checkQueueOnDisk()),
+        signal
+      )
       signal.throwIfAborted()
       if (this.host.destroyed || generation !== this.host.generation) return []
       const current = new Set(this.currentQueuedMessages().map((q) => q.id))
@@ -924,7 +963,13 @@ export class ChatSending implements QueueHolder {
       // No awaits between publishing the batch and returning it to the loop.
       this.host.turnPolicy.clear()
       let humanMessage = false
+      const consumed = new Set<string>()
       for (const { q, bubble, message } of prepared) {
+        if (q.ownerDeviceId && (!verified || !this.host.persistence.transferOnDisk(q))) {
+          this.waitingForQueueCheck = true
+          continue
+        }
+        consumed.add(q.id)
         if (
           !current.has(q.id) ||
           (q.delegationWake && !this.host.wakes.isDelegationWakeCurrent(q.delegationWake))
@@ -939,7 +984,6 @@ export class ChatSending implements QueueHolder {
         }
         messages.push(message)
       }
-      const consumed = new Set(taken.map((q) => q.id))
       this.queuedMessages.value = this.queuedMessages.value.filter((q) => !consumed.has(q.id))
       if (messages.length) this.host.automaticTurn = !humanMessage
       return messages
@@ -954,7 +998,8 @@ export class ChatSending implements QueueHolder {
 
   /** Drop what is waiting and hand it back, for whoever stopped the agent to keep. */
   takeQueuedMessages(): QueuedMessage[] {
-    const queued = this.queued.filter((q) => this.isLocal(q) && this.shared.sends(this, q))
+    const queued = this.queued.filter((q) => this.isLocal(q) && this.shared.heldBy(this, q))
+    for (const q of queued) if (q.ownerDeviceId && !q.delegationWake) this.withdraw(q)
     this.shared.settle(
       this,
       queued.map((q) => q.id)

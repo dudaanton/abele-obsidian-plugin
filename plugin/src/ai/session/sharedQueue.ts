@@ -37,6 +37,7 @@ export class SharedQueue {
   private readonly owners = new Map<string, QueueHolder>()
   /** Sent or taken back since the app started: a file may still list them. */
   private readonly settled = new Set<string>()
+  private readonly transfers = new Map<string, { original: string; file: TFile }>()
   private readonly unwritten = new Map<string, Unwritten>()
 
   private others(tab: QueueHolder): QueueHolder[] {
@@ -91,8 +92,29 @@ export class SharedQueue {
     for (const other of this.others(tab)) this.show(other, [message])
   }
 
+  holdTransfer(id: string, original: string, file: TFile): void {
+    this.transfers.set(id, { original, file })
+  }
+
+  confirmTransfers(metadata: ChatMetadata, file: TFile): boolean {
+    if (!this.transfers.size) return false
+    const withdrawn = new Set(metadata.withdrawnQueue?.map(({ id }) => id))
+    let released = false
+    for (const { id } of metadata.queuedMessages ?? []) {
+      const transfer = this.transfers.get(id)
+      if (transfer?.file.path === file.path && withdrawn.has(transfer.original))
+        released = this.transfers.delete(id) || released
+    }
+    return released
+  }
+
   /** Whether this tab may send it: it was typed here, or in a tab that is closed. */
   sends(tab: QueueHolder, message: QueuedMessage): boolean {
+    if (message.delegationWake) return true
+    return !this.transfers.has(message.id) && this.heldBy(tab, message)
+  }
+
+  heldBy(tab: QueueHolder, message: QueuedMessage): boolean {
     if (message.delegationWake) return true
     const owner = this.owners.get(message.id)
     return owner === undefined || owner === tab
@@ -109,6 +131,7 @@ export class SharedQueue {
     for (const id of gone) {
       this.settled.add(id)
       this.owners.delete(id)
+      this.transfers.delete(id)
     }
     // Whatever file they are open from: a chat kept in a separate file has its queue in both.
     const others = new Set(this.others(tab))

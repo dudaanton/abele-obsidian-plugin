@@ -49,6 +49,8 @@ export interface DelegationWakeFence {
 /** A message queued while the agent was working, waiting for the next iteration. */
 export interface QueuedMessage {
   ownerDeviceId?: string
+  /** The waiting entry withdrawn by Send from here. */
+  replacesQueueId?: string
   id: string
   content: string
   attachments?: string[]

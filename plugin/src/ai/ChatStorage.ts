@@ -1,3 +1,5 @@
+import { deviceInstallation } from '@/services/deviceInstallation'
+import { mergeQueueForWrite } from './queueWithdrawals'
 import {
   confirmWholeChat,
   phoneChatReferences,
@@ -884,7 +886,34 @@ export class ChatStorage {
             : Reflect.get(target, key)
         },
       })
-      return phone.append(plan.data, () => receiver.append(file, plan.data))
+      const disk = phone.queueMetadata
+      if (
+        disk &&
+        (disk.queuedMessages ||
+          disk.withdrawnQueue ||
+          snapshot.metadata.queuedMessages ||
+          snapshot.metadata.withdrawnQueue)
+      ) {
+        const ids = new Set(snapshot.messages.map(({ id }) => id))
+        const queue = mergeQueueForWrite(
+          snapshot.metadata,
+          disk,
+          deviceInstallation(app),
+          (id) => ids.has(id) || !!phone.hasSavedBubble?.(id)
+        )
+        const planned = await appendedChatMetadata(plan.data, disk)
+        if (
+          JSON.stringify(planned.queuedMessages) !== JSON.stringify(queue.queuedMessages) ||
+          JSON.stringify(planned.withdrawnQueue) !== JSON.stringify(queue.withdrawnQueue)
+        ) {
+          plan.data += serializeMetadata({ ...planned, ...queue }, planned)
+          plan.records++
+        }
+        snapshot.metadata = { ...snapshot.metadata, ...queue }
+      }
+      const result = await phone.append(plan.data, () => receiver.append(file, plan.data))
+      phone.queueMetadata = snapshot.metadata
+      return result
     })
     // The stamp is of the bytes that were compared; the vault may round its time another way.
     const [mtime, bytes] = (await this.diskRevision(file)).split(':').map(Number)
@@ -1157,8 +1186,28 @@ export class ChatStorage {
         disk.metadata?.attention ?? {}
       )
       const settled = settledAttention(attention)
+      let localIds: Set<string> | undefined
+      let diskIds: Set<string> | undefined
+      const sentHere = (id: string) =>
+        (localIds ??= new Set(snapshot.messages.map((message) => message.id))).has(id)
+      const sentOnDisk = (id: string) =>
+        (diskIds ??= new Set(disk.messages.map((message) => message.id))).has(id)
+      const carriesQueue =
+        metadata.queuedMessages ||
+        metadata.withdrawnQueue ||
+        disk.metadata?.queuedMessages ||
+        disk.metadata?.withdrawnQueue
+      const queue = carriesQueue
+        ? mergeQueueForWrite(
+            metadata,
+            disk.metadata,
+            deviceInstallation(app),
+            (id) => sentHere(id) || sentOnDisk(id)
+          )
+        : undefined
       const next = {
         ...metadata,
+        ...queue,
         // The session's placement is read from the folder catalog, which follows the file; keep
         // the file's own value only when the session has none.
         treeFolderId:
@@ -1183,6 +1232,16 @@ export class ChatStorage {
           }
         } else plan.content = serializeChat({ ...snapshot, metadata: next })
         snapshot.metadata = metadata = next
+      }
+      if (queue && disk.metadata && plan.kind === 'append') {
+        const planned = await appendedChatMetadata(plan.data, disk.metadata)
+        if (
+          JSON.stringify(planned.queuedMessages) !== JSON.stringify(queue.queuedMessages) ||
+          JSON.stringify(planned.withdrawnQueue) !== JSON.stringify(queue.withdrawnQueue)
+        ) {
+          plan.data += serializeMetadata({ ...planned, ...queue }, planned)
+          plan.records++
+        }
       }
       if (missing && plan.kind === 'append') {
         const data = missing(plan.data)
@@ -1335,8 +1394,22 @@ export class ChatStorage {
         const theirs = recordedContent.slice(0, -plan.data.length)
         const found = await parseChatCooperatively(theirs)
         const glued = found.torn && !plan.data.startsWith('\n')
+        const foundIds = new Set(found.messages.map(({ id }) => id))
+        const corrected =
+          queue || found.metadata?.queuedMessages || found.metadata?.withdrawnQueue
+            ? mergeQueueForWrite(
+                metadata,
+                found.metadata,
+                deviceInstallation(app),
+                (id) => sentHere(id) || foundIds.has(id)
+              )
+            : undefined
+        const lostQueue =
+          corrected &&
+          (JSON.stringify(corrected.queuedMessages) !== JSON.stringify(metadata.queuedMessages) ||
+            JSON.stringify(corrected.withdrawnQueue) !== JSON.stringify(metadata.withdrawnQueue))
         // Records are only added to a log: what is not one was cut short in its first line.
-        if (glued || (wouldLose && (found.version !== 2 || wouldLose(found)))) {
+        if (glued || lostQueue || (wouldLose && (found.version !== 2 || wouldLose(found)))) {
           await rewriteSettled(app, existingFile)
           await rewriteChat(app, existingFile, theirs, undefined, recordedContent)
           throw new UiError(uiMessage('streamBError.0550ea75bd'))

@@ -2561,6 +2561,7 @@ export class ChatSession
     this.effects.stop()
     this.untrackScope()
     this.scopeResolver.destroy()
+    if (this.kind !== 'run') this.persistence.finishClosing()
   }
 
   // The rest answers for the parts above under the names the chat has always had: its callers and

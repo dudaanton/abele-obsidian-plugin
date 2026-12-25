@@ -15,3 +15,34 @@ export function mergeQueueWithdrawals(...lists: ChatMetadata['withdrawnQueue'][]
     .slice(0, 200)
     .map(([id, at]) => ({ id, at }))
 }
+
+/** Merge only device-owned entries from disk. Legacy entries keep their existing local semantics. */
+export function mergeQueueForWrite(
+  local: ChatMetadata,
+  disk: ChatMetadata | null,
+  deviceId: string,
+  hasBubble: (id: string) => boolean
+): Pick<ChatMetadata, 'queuedMessages' | 'withdrawnQueue'> {
+  const withdrawnQueue = mergeQueueWithdrawals(local.withdrawnQueue, disk?.withdrawnQueue)
+  const withdrawn = new Set(withdrawnQueue.map(({ id }) => id))
+  const diskQueue = Array.isArray(disk?.queuedMessages) ? disk.queuedMessages : []
+  const listed = new Set(diskQueue.map((q) => q?.id))
+  const merged = new Map<string, NonNullable<ChatMetadata['queuedMessages']>[number]>()
+  for (const q of [
+    ...diskQueue.filter((q) => q?.ownerDeviceId && typeof q.id === 'string'),
+    ...(local.queuedMessages ?? []),
+  ]) {
+    if (
+      q.ownerDeviceId &&
+      (hasBubble(q.id) ||
+        (q.replacesQueueId && hasBubble(q.replacesQueueId)) ||
+        (withdrawn.has(q.id) && (q.ownerDeviceId === deviceId || !listed.has(q.id))))
+    )
+      continue
+    if (!merged.has(q.id)) merged.set(q.id, q)
+  }
+  return {
+    queuedMessages: merged.size ? [...merged.values()] : undefined,
+    withdrawnQueue: withdrawnQueue.length ? withdrawnQueue : undefined,
+  }
+}

@@ -38,6 +38,8 @@ export interface PhoneHistory {
   prepare?(matches: (message: ChatMessage) => boolean): Promise<OpenChatPages>
   cached?: boolean
   readonly writable: boolean
+  queueMetadata?: ChatMetadata
+  hasSavedBubble?(id: string): boolean
   append(data: string, write: () => Promise<void>): Promise<ChunkSource['stamp']>
   check(): void
 }
@@ -508,6 +510,8 @@ export async function phoneChatPages(
     if (uncertain || !current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
   }
   const phone: PhoneHistory = {
+    queueMetadata: metadata,
+    hasSavedBubble: (id) => positions.has(id),
     get writable() {
       return writable
     },

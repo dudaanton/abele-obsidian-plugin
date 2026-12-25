@@ -149,9 +149,12 @@ export interface PersistenceHost {
     | 'noteWritten'
     | 'queued'
     | 'settleQueueFromDisk'
+    | 'settleQueuedEntries'
     | 'receiveQueueMetadata'
     | 'withdrawals'
     | 'deviceId'
+    | 'noteQueueCommit'
+    | 'resumeQueueAfterCheck'
   >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
@@ -213,7 +216,8 @@ export class ChatPersistence {
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
   private queueRevision?: { file: TFile; revision: string }
-  private queueCheck?: Promise<void>
+  private queueCheck?: Promise<boolean>
+  private verifiedQueueMetadata?: ChatMetadata
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
   private line: object | undefined
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -263,7 +267,10 @@ export class ChatPersistence {
     if (read) {
       this.line = ChatStorage.getInstance().lineRead(read)
       const file = toRaw(this.host.currentChatFile.value)
-      if (file) this.queueRevision = { file, revision: revisionOf(file) }
+      if (file && !read.damaged && !read.torn) {
+        this.queueRevision = { file, revision: revisionOf(file) }
+        this.verifiedQueueMetadata = read.metadata ?? undefined
+      }
     }
     if (this.stopWatching || this.host.destroyed || this.host.kind === 'run') return
     const { vault } = GlobalStore.getInstance().app
@@ -321,17 +328,15 @@ export class ChatPersistence {
   }
 
   /** A queued send needs to know whether a replacement already contains its bubble. */
-  checkQueueOnDisk(): Promise<void> | undefined {
+  checkQueueOnDisk(): Promise<boolean> | boolean {
     if (this.queueCheck) return this.queueCheck
     const held = toRaw(this.host.currentChatFile.value)
-    if (!held) return
+    if (!held) return true
     const { vault } = GlobalStore.getInstance().app
     const file = toRaw(vault.getAbstractFileByPath(held.path))
-    if (
-      !(file instanceof TFile) ||
-      (file === this.queueRevision?.file && revisionOf(file) === this.queueRevision.revision)
-    )
-      return
+    if (!(file instanceof TFile)) return false
+    if (file === this.queueRevision?.file && revisionOf(file) === this.queueRevision.revision)
+      return true
     const check = this.checkQueueRevisions(file, held).finally(() => {
       if (this.queueCheck === check) this.queueCheck = undefined
     })
@@ -339,20 +344,21 @@ export class ChatPersistence {
     return check
   }
 
-  private async checkQueueRevisions(file: TFile, held: TFile): Promise<void> {
+  private async checkQueueRevisions(file: TFile, held: TFile): Promise<boolean> {
     const { vault } = GlobalStore.getInstance().app
     let current = file
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (await this.checkQueueRevision(current, held)) return
+      if (await this.checkQueueRevision(current, held)) return true
       const next = toRaw(vault.getAbstractFileByPath(held.path))
       if (
         !(next instanceof TFile) ||
         this.host.destroyed ||
         toRaw(this.host.currentChatFile.value) !== held
       )
-        return
+        return false
       current = next
     }
+    return false
   }
 
   private async checkQueueRevision(file: TFile, held: TFile): Promise<boolean> {
@@ -361,7 +367,9 @@ export class ChatPersistence {
     const sent = new Set<string>()
     let metadata: ChatMetadata | null = null
     const waiting = new Set(
-      this.host.sending.queued.filter((q) => !q.delegationWake).map((q) => q.id)
+      this.host.sending.queued
+        .filter((q) => !q.delegationWake)
+        .flatMap((q) => (q.replacesQueueId ? [q.id, q.replacesQueueId] : [q.id]))
     )
     try {
       if (this.transcript.displayPages?.phone || deferChat(file)) {
@@ -374,7 +382,10 @@ export class ChatPersistence {
               metadata
             )
             pending = new Set(waiting)
-            for (const q of metadata.queuedMessages ?? []) if (q.ownerDeviceId) pending.add(q.id)
+            for (const q of metadata.queuedMessages ?? []) {
+              if (q.ownerDeviceId) pending.add(q.id)
+              if (q.replacesQueueId) pending.add(q.replacesQueueId)
+            }
             for (const id of sent) if (!pending.has(id)) sent.delete(id)
           }
           if (!pending.size) continue
@@ -384,13 +395,16 @@ export class ChatPersistence {
       } else {
         const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
         metadata = parsed.damaged || parsed.torn ? null : parsed.metadata
-        for (const q of metadata?.queuedMessages ?? []) if (q.ownerDeviceId) waiting.add(q.id)
+        for (const q of metadata?.queuedMessages ?? []) {
+          if (q.ownerDeviceId) waiting.add(q.id)
+          if (q.replacesQueueId) waiting.add(q.replacesQueueId)
+        }
         for (const { id } of parsed.messages) if (waiting.has(id)) sent.add(id)
       }
     } catch (error) {
       // Without range access, skip the check instead of reading the whole phone log.
       console.warn('[Abele] Could not check waiting messages against the chat file', error)
-      return toRaw(vault.getAbstractFileByPath(file.path)) === file && revisionOf(file) === revision
+      return false
     }
     if (
       this.host.destroyed ||
@@ -399,16 +413,36 @@ export class ChatPersistence {
       revisionOf(file) !== revision
     )
       return false
+    if (metadata?.type !== 'abele-chat') return false
     this.queueRevision = { file, revision }
+    this.verifiedQueueMetadata = metadata
+    for (const q of metadata.queuedMessages ?? [])
+      if (q.replacesQueueId && sent.has(q.replacesQueueId)) sent.add(q.id)
     this.host.sending.settleQueueFromDisk(sent)
     this.host.sending.receiveQueueMetadata(metadata)
-    if (metadata?.type === 'abele-chat') {
-      if (this.lacksOwnedQueue(metadata)) this.log.noteQueuedEntriesMissing()
-      const known = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
-      if (this.host.sending.withdrawals.value.some(({ id }) => !known.has(id)))
-        this.log.noteQueueWithdrawalsMissing()
-    }
+    this.host.sending.noteQueueCommit(metadata)
+    const missingEntries = this.lacksOwnedQueue(metadata)
+    if (missingEntries) this.log.noteQueuedEntriesMissing()
+    const known = new Map(
+      mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id, at }) => [id, at])
+    )
+    const missingWithdrawals = mergeQueueWithdrawals(this.host.sending.withdrawals.value).some(
+      ({ id, at }) => (known.get(id) ?? 0) < at
+    )
+    if (missingWithdrawals) this.log.noteQueueWithdrawalsMissing()
+    if (missingEntries || missingWithdrawals) this.host.markDirty()
+    this.host.sending.resumeQueueAfterCheck()
     return true
+  }
+
+  transferOnDisk(message: QueuedMessage): boolean {
+    const { replacesQueueId } = message
+    if (!replacesQueueId) return true
+    const metadata = this.verifiedQueueMetadata
+    return (
+      !!metadata?.queuedMessages?.some(({ id }) => id === message.id) &&
+      !!metadata.withdrawnQueue?.some(({ id }) => id === replacesQueueId)
+    )
   }
 
   /** An older file can omit an entry that still waits on its owner. Reassert on save. */
@@ -700,15 +734,33 @@ export class ChatPersistence {
     this.ownRevision = ''
     this.queueRevision = undefined
     this.queueCheck = undefined
+    this.verifiedQueueMetadata = undefined
     this.line = undefined
     this.clearFileCheck()
   }
 
   /** Called before the session is emptied: what is still to be written is kept for that write. */
   keepForClosing(): void {
+    const file = toRaw(this.host.currentChatFile.value)
+    const owned = this.host.sending.queued.some(
+      (q) => q.ownerDeviceId && q.ownerDeviceId === this.host.sending.deviceId
+    )
+    const kept = this.host.sending.withdrawals.value.length > 0
+    if (
+      file &&
+      (owned || kept) &&
+      (file !== this.queueRevision?.file || revisionOf(file) !== this.queueRevision.revision)
+    ) {
+      // The watcher may still be reading the replacement as this tab closes.
+      if (owned) this.log.noteQueuedEntriesMissing()
+      if (kept) this.log.noteQueueWithdrawalsMissing()
+      this.dirty = true
+    }
     if (
       (this.dirty || this.writing || this.unsaved.value) &&
-      this.transcript.allChatMessages.length
+      (this.transcript.allChatMessages.length ||
+        this.host.sending.queued.length ||
+        this.host.sending.withdrawals.value.length)
     )
       this.closing = {
         snapshot: this.host.snapshot(),
@@ -716,6 +768,12 @@ export class ChatPersistence {
         file: this.host.currentChatFile.value,
         phone: this.transcript.displayPages?.phone,
       }
+  }
+
+  finishClosing(): void {
+    const metadata = this.closing?.snapshot.metadata
+    if (metadata?.queuedMessages?.some((q) => q.ownerDeviceId) || metadata?.withdrawnQueue?.length)
+      void this.flush()
   }
 
   /** Everything held in memory; an ordinary snapshot of a paged chat carries only its changes. */
@@ -1325,6 +1383,7 @@ export class ChatPersistence {
       .filter((id) => !this.host.attentionState.ownStarts.has(id))
     // Before the write, whose arrival is noticed before it returns.
     for (const id of starting) this.host.attentionState.ownStarts.add(id)
+    const offeredQueue = snapshot.metadata.queuedMessages
     let answered = false
     try {
       const file = await ChatStorage.getInstance().saveChat(
@@ -1354,9 +1413,25 @@ export class ChatPersistence {
           if (
             !target ||
             (this.queueRevision?.file === toRaw(target) && this.queueRevision?.revision === before)
-          )
+          ) {
             this.queueRevision = { file: toRaw(file), revision: written }
+            this.verifiedQueueMetadata = snapshot.metadata
+          }
           this.noteOwnWrite(written, line)
+          if (!this.host.destroyed && written && target?.path === file.path) {
+            const committed = new Set(snapshot.metadata.queuedMessages?.map(({ id }) => id))
+            // The locked merge only drops a device-owned entry with positive evidence.
+            this.host.sending.settleQueuedEntries(
+              new Set(
+                offeredQueue
+                  ?.filter((q) => q.ownerDeviceId && !committed.has(q.id))
+                  .map(({ id }) => id)
+              )
+            )
+            this.host.sending.receiveQueueMetadata(snapshot.metadata)
+            this.host.sending.noteQueueCommit(snapshot.metadata)
+            this.host.sending.resumeQueueAfterCheck()
+          }
         }
       }
       return file

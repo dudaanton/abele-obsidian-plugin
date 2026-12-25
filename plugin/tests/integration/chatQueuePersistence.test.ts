@@ -99,3 +99,65 @@ it('writes a saved local entry back on the next save after an older file arrives
   await session.save()
   expect(parseChat(await app.vault.read(file)).metadata?.queuedMessages).toEqual(queued)
 })
+
+it('checkpoints an idle queue after replacement without another edit', async () => {
+  const session = await queue()
+  session.isStreaming.value = false
+  const file = fileOf(session)
+  const saved = parseChat(await app.vault.read(file))
+  const older = serializeChat({
+    ...saved,
+    metadata: { ...saved.metadata!, queuedMessages: undefined },
+  })
+  await app.vault.modify(file, older)
+  file.stat = { ...file.stat, size: older.length, mtime: file.stat.mtime + 1 }
+  app.emit('vault', 'modify', file)
+  await session.persistence.checkQueueOnDisk()
+  session.destroy()
+  await vi.waitFor(async () =>
+    expect(parseChat(await app.vault.read(file)).metadata?.queuedMessages).toEqual(
+      saved.metadata?.queuedMessages
+    )
+  )
+  const restored = createSession()
+  await restored.load(file)
+  expect(restored.queuedMessages.value).toEqual(saved.metadata?.queuedMessages)
+})
+
+it('merges a queued entry present on disk before writing a local queue change', async () => {
+  const session = await queue()
+  const file = fileOf(session)
+  const saved = parseChat(await app.vault.read(file))
+  const remote = {
+    id: 'sample-remote-entry',
+    ownerDeviceId: 'sample-other-device',
+    content: 'Sample remote text',
+  }
+  const changed = serializeChat({
+    ...saved,
+    metadata: {
+      ...saved.metadata!,
+      queuedMessages: [...saved.metadata!.queuedMessages!, remote],
+      withdrawnQueue: [{ id: 'sample-remote-withdrawal', at: Date.now() }],
+    },
+  })
+  await app.vault.modify(file, changed)
+  file.stat = { ...file.stat, size: changed.length, mtime: file.stat.mtime + 1 }
+  await session.sendMessage('Sample local addition')
+  const metadata = parseChat(await app.vault.read(file)).metadata
+  expect(metadata?.queuedMessages).toContainEqual(remote)
+  expect(metadata?.queuedMessages?.map(({ content }) => content)).toContain('Sample local addition')
+  expect(metadata?.withdrawnQueue).toContainEqual(
+    expect.objectContaining({ id: 'sample-remote-withdrawal' })
+  )
+})
+
+it('persists a withdrawal when Stop returns a queued entry to the composer', async () => {
+  const session = await queue()
+  const [entry] = session.takeQueuedMessages()
+  session.abort()
+  await session.flush()
+  const metadata = parseChat(await app.vault.read(fileOf(session))).metadata
+  expect(metadata?.queuedMessages ?? []).toEqual([])
+  expect(metadata?.withdrawnQueue).toContainEqual(expect.objectContaining({ id: entry.id }))
+})

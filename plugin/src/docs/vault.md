@@ -357,7 +357,8 @@ and cancellation update the chat's queue. Reopening restores the queue without s
 request; the user can return a message to the composer and send it again. Cancelling a queued
 message removes only its reference, not the referenced vault file.
 
-Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. Chat metadata also
+Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. An entry created by
+**Send from here** records the original entry in `replacesQueueId`. Chat metadata also
 keeps `withdrawnQueue`, a list of up to 200 recent `{ id, at }` records (Unix milliseconds,
 retained for 30 days), merged by ID to preserve explicit queue withdrawals.
 

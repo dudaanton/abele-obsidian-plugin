@@ -268,7 +268,7 @@ describe('independent queue devices', () => {
       const failures: string[] = []
       for (let seed = first; seed <= last; seed++) {
         try {
-          await ChatChaos.independentQueueStory(seed)
+          await ChatChaos.independentQueueStory(seed, setting('CHAT_QUEUE_SAMPLE_CRASH', 0) === 1)
         } catch (error) {
           failures.push(String(error))
         }
