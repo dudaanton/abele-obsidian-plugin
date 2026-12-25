@@ -132,7 +132,6 @@
           :by="segment.switch.by"
         />
         <NodeMessageTree
-          :active="index === segments.length - 1 && (working || presenter.isStreaming.value)"
           :messages="segment.messages"
           :target="segment.target"
           :children="presenter.projection.value.children || {}"

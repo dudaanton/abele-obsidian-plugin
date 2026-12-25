@@ -1,30 +1,29 @@
 <template>
   <TreeItem
     v-for="(row, index) in headers"
-    :key="index === 0 ? id : row?.call.id"
+    :key="index === 0 ? id : row?.id"
     class="abele-chat-run-row"
     :class="[
-      `abele-chat-run_${row ? callState(row.call) : state}`,
+      `abele-chat-run_${row ? callState(row) : state}`,
       {
         'abele-chat-run': index === 0,
         'abele-chat-run_preview': row,
         'abele-chat-run_rename': kind === 'renameChat',
       },
     ]"
-    :icon="row ? KIND_ICON[toolKind(row.call.toolName)] : icon"
-    :text="row ? callLabel(row.call) : summary"
+    :icon="row ? KIND_ICON[toolKind(row.toolName)] : icon"
+    :text="row ? callLabel(row) : summary"
     collapsible
     :collapsed="!open"
     :data-message-id="index === 0 ? id : undefined"
-    :data-run-ids="index === 0 ? calls.map((c) => c.id).join(' ') : undefined"
+    :data-run-ids="index === 0 ? runIds : undefined"
     @click="emit('update:open', !open)"
   >
     <template #end>
       <ChatToolPreview
         v-if="row"
         class="abele-chat-run__inline-file"
-        :message="row.call"
-        :edits="row.edits"
+        :message="row"
         :resource-opener="resourceOpener"
       />
       <span class="abele-chat-run__codes">
@@ -82,7 +81,6 @@ import {
 const props = defineProps<{
   id: string
   calls: ChatMessage[]
-  active?: boolean
   open: boolean
   resourceOpener?: (path: string) => void
   /** Ways the chat went from a call inside the run, when it branched there. */
@@ -94,9 +92,17 @@ const emit = defineEmits<{
   (e: 'update:open', open: boolean): void
   (e: 'node-access', refusal: NodeAccessRefusalData): void
 }>()
+// Node transcript projections rebuild arrays while retaining unchanged call objects.
+const stableCalls = computed<readonly ChatMessage[]>((previous) => {
+  const calls = props.calls
+  return previous?.length === calls.length && calls.every((call, index) => call === previous[index])
+    ? previous
+    : calls.slice()
+})
+const runIds = computed(() => stableCalls.value.map((call) => call.id).join(' '))
 /** The last node call in the run refused for want of access. */
 const refused = computed(
-  () => [...props.calls].reverse().find((c) => c.nodeAccessRefusal)?.nodeAccessRefusal
+  () => stableCalls.value.findLast((c) => c.nodeAccessRefusal)?.nodeAccessRefusal
 )
 
 const STATE_LABEL: Record<RunState, string> = {
@@ -106,18 +112,18 @@ const STATE_LABEL: Record<RunState, string> = {
   done: '',
 }
 
-const state = computed(() => runState(props.calls))
-const kind = computed(() => runKind(props.calls))
+const state = computed(() => runState(stableCalls.value))
+const kind = computed(() => runKind(stableCalls.value))
 const icon = computed(() =>
   state.value === 'running' && kind.value !== 'renameChat' ? 'loader' : KIND_ICON[kind.value]
 )
-const summary = computed(() => runSummary(props.calls))
+const summary = computed(() => runSummary(stableCalls.value))
 const headers = computed(() => {
   if (props.open) return [null]
-  const rows = foldedCalls(props.calls, props.active)
-  return props.calls.length >= 4 ? [null, ...rows] : rows
+  const rows = foldedCalls(stableCalls.value)
+  return stableCalls.value.length >= 4 ? [null, ...rows] : rows
 })
-const rowState = (row: { call: ChatMessage } | null) => (row ? callState(row.call) : state.value)
+const rowState = (row: ChatMessage | null) => (row ? callState(row) : state.value)
 const forkLabel = computed(() =>
   t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
 )

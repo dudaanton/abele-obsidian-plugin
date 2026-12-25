@@ -1,8 +1,6 @@
 import { t } from '@/i18n'
-import { saidWords } from '@/i18n/saidWords'
-import { readableToolName, structuredAccessRefusal, truncate } from './toolLine'
+import { readableToolName, structuredFailureLabel, toolFailureReason } from './toolLine'
 import type { ChatMessage } from './types'
-import { toolFilePaths } from './toolFiles'
 /** What a tool does, in the words and glyph a run of the agent's work is told by. */
 export type ToolKind =
   | 'start'
@@ -136,61 +134,15 @@ export function runState(calls: readonly ChatMessage[]): RunState {
   return 'done'
 }
 
-/** Keep the newest lines, reserving room for an earlier call still in progress. */
-export function foldedCalls(
-  calls: readonly ChatMessage[],
-  active = false
-): { call: ChatMessage; edits: ChatMessage[] }[] {
-  const keepSeparate =
-    active ||
-    calls.some((call) => {
-      const state = callState(call)
-      return state === 'running' || state === 'waiting'
-    })
-  const rows: { call: ChatMessage; edits: ChatMessage[] }[] = []
-  for (const call of calls) {
-    const previous = rows.at(-1)
-    if (!keepSeparate && previous && sameEdit(previous.call, call)) {
-      previous.edits.push(call)
-    } else rows.push({ call, edits: [call] })
-  }
-  const recent = rows.slice(-3)
-  const earlierActive = activeBefore(rows, rows.length - 3)
-  return earlierActive ? [earlierActive, ...recent.slice(1)] : recent
-}
-
-function activeBefore<T extends { call: ChatMessage }>(
-  rows: readonly T[],
-  end: number
-): T | undefined {
-  for (let index = end - 1; index >= 0; index--) {
-    const row = rows[index]
-    const { call } = row
+/** Keep three calls visible, including an earlier call still in progress. */
+export function foldedCalls(calls: readonly ChatMessage[]): ChatMessage[] {
+  const recent = calls.slice(-3)
+  for (let index = calls.length - 4; index >= 0; index--) {
+    const call = calls[index]
     const state = callState(call)
-    if (state === 'running' || state === 'waiting') return row
+    if (state === 'running' || state === 'waiting') return [call, ...recent.slice(1)]
   }
-}
-
-function sameEdit(a: ChatMessage, b: ChatMessage): boolean {
-  if (!a.toolDiff || !b.toolDiff || a.toolName !== b.toolName || toolKind(b.toolName) !== 'write')
-    return false
-  if (callState(a) !== 'done' || callState(b) !== 'done') return false
-  if (a.toolDevice !== b.toolDevice || targetKey(a) !== targetKey(b)) return false
-  const [first, ...others] = toolFilePaths(a)
-  const next = toolFilePaths(b)
-  return !!first && !others.length && next.length === 1 && first === next[0]
-}
-
-function targetKey(call: ChatMessage) {
-  const scope = call.toolNodeTarget
-  if (!scope) return undefined
-  const target = scope.target
-  return JSON.stringify([
-    scope.node_id,
-    scope.project_id,
-    target.kind,
-    target.kind === 'workspace' ? target.workspace_id : target.worktree_id,
-  ])
+  return recent
 }
 
 /** The kind most of the run is, for its glyph; the latest call's when they tie. */
@@ -254,20 +206,19 @@ export function runSummary(calls: readonly ChatMessage[]): string {
         const denied =
           call.toolExecution === 'not-run' ||
           (call.toolExecution === undefined && call.toolResult === 'User rejected this action')
-        if (!denied && structuredAccessRefusal(call.toolResult ?? '')) {
-          const label = t('streamB.failed.5d28a9')
+        const label = structuredFailureLabel(call.toolResult ?? '')
+        if (label) {
+          const failed = t('streamB.failed.5d28a9')
           parts.push(
-            `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${readableToolName(call.toolName)}`
+            `${failed.charAt(0).toUpperCase()}${failed.slice(1)}: ${readableToolName(call.toolName)}` +
+              (label === failed ? '' : ` · ${label}`)
           )
           continue
         }
         parts.push(
           t(denied ? 'streamB.actionDenied' : 'streamB.actionFailed', {
             action: readableToolName(call.toolName),
-            reason: truncate(
-              saidWords((call.toolResult ?? '').slice(0, 512)).split(/\r?\n/, 1)[0],
-              160
-            ),
+            reason: toolFailureReason(call.toolResult),
           })
         )
       }

@@ -1,7 +1,7 @@
 import { textRanges } from '@/ai/chatFindDom'
 import { expect, it } from 'vitest'
 import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
-import { foldedCalls } from '@/ai/toolRuns'
+import { foldedCalls, runSummary } from '@/ai/toolRuns'
 import { findInMessages } from '@/ai/chatFind'
 import type { ChatMessage } from '@/ai/types'
 
@@ -28,7 +28,7 @@ it('shows the purpose of a command and retains the command for its tooltip', () 
         description: 'Check the parser',
       })
     )
-  ).toMatchObject({ text: 'Check the parser', tooltip: 'npm test' })
+  ).toMatchObject({ text: 'Check the parser', tooltip: 'npm' })
 })
 
 it('uses the query instead of a file filter', () => {
@@ -45,19 +45,7 @@ it('uses the query instead of a file filter', () => {
 it('keeps an active call visible in a long run', () => {
   const calls = Array.from({ length: 5 }, (_, i) => call(String(i), 'Read'))
   calls[0].toolResult = undefined
-  expect(foldedCalls(calls).map(({ call }) => call.id)).toEqual(['0', '3', '4'])
-})
-
-it('sums only consecutive edits to the same file', () => {
-  const first = {
-    ...call('1', 'Edit', { file_path: 'sample.ts' }),
-    toolDiff: { old: 'a', new: 'b' },
-  }
-  const second = { ...first, id: '2', toolDiff: { old: 'b', new: 'c' } }
-  const third = { ...first, id: '3', toolParams: { file_path: 'other.ts' } }
-  const rows = foldedCalls([first, second, third])
-  expect(rows.map(({ call }) => call.id)).toEqual(['1', '3'])
-  expect(toolChangeText(rows[0].edits)).toBe('+2 −2')
+  expect(foldedCalls(calls).map((call) => call.id)).toEqual(['0', '3', '4'])
 })
 
 it('counts added lines when a new file is written', () => {
@@ -65,7 +53,7 @@ it('counts added lines when a new file is written', () => {
     ...call('1', 'Write', { file_path: 'sample.txt' }),
     toolDiff: { old: '', new: 'first\nsecond\n' },
   }
-  expect(toolChangeText([created])).toBe('New file · +2 −0')
+  expect(toolChangeText(created)).toBe('New file · +2 −0')
 })
 
 it('links only an explicit safe HTTP address and displays a known page title', () => {
@@ -90,7 +78,7 @@ it('conceals recognizable credentials in the command tooltip', () => {
       command: 'sample --token example',
     })
   )
-  expect(tooltip).toBe('sample --token <hidden>')
+  expect(tooltip).toBe('sample')
 })
 
 it('indexes the same read range shown by the preview', () => {
@@ -133,27 +121,7 @@ it('omits structured refusal evidence and denied changes', () => {
     toolDiff: { old: '', new: 'sample' },
   }
   expect(foldedToolLine(denied).reason).not.toContain('sample-request')
-  expect(toolChangeText([denied])).toBe('')
-})
-
-it('keeps edits separate during a turn and across node targets', () => {
-  const first: ChatMessage = {
-    ...call('1', 'node_edit', { path: 'sample.txt' }),
-    toolDiff: { old: 'old', new: 'new' },
-    toolNodeTarget: {
-      node_id: 'sample-node',
-      project_id: 'sample-project',
-      target: { kind: 'workspace', workspace_id: 'first' },
-    },
-  }
-  const second = { ...first, id: '2' }
-  expect(foldedCalls([first, second], true)).toHaveLength(2)
-  expect(foldedCalls([first, second])).toHaveLength(1)
-  second.toolNodeTarget = {
-    ...first.toolNodeTarget!,
-    target: { kind: 'workspace', workspace_id: 'second' },
-  }
-  expect(foldedCalls([first, second])).toHaveLength(2)
+  expect(toolChangeText(denied)).toBe('')
 })
 
 it('neither counts nor marks change-count decorations', () => {
@@ -173,4 +141,28 @@ it('neither counts nor marks change-count decorations', () => {
       '+2 −0'
     )
   ).toEqual([])
+})
+
+it('hides long structured refusals and links the created note', () => {
+  const rejected = {
+    ...call('1', 'Write'),
+    toolStatus: 'rejected' as const,
+    toolResult: JSON.stringify({
+      code: 'unauthorized',
+      request_id: 'sample-request',
+      extra: 'x'.repeat(3000),
+    }),
+  }
+  expect(foldedToolLine(rejected).reason).toBe('failed')
+  expect(runSummary([rejected])).toBe('Failed: Write')
+  const applied = {
+    ...call('2', 'apply_template', { path: 'template.md' }),
+    toolResult: 'Created: sample.md',
+  }
+  expect(foldedToolLine(applied).paths).toEqual(['sample.md'])
+})
+it('conceals an entire structured flag value', () => {
+  expect(
+    foldedToolLine(call('1', 'Bash', { argv: ['sample', '--token=two words'] })).text
+  ).not.toContain('words')
 })

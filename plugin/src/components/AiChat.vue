@@ -210,7 +210,6 @@
             v-if="block.kind === 'run'"
             :id="block.id"
             :calls="block.calls"
-            :active="block === blocks.at(-1) && !!session?.branchSwitchBlocked"
             :open="runOpen(block)"
             :forks="runForks(block)"
             :node-access-given="refusalGiven"

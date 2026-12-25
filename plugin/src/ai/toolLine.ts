@@ -135,18 +135,28 @@ function smallResult(result?: string): Record<string, unknown> {
   }
 }
 
-export function structuredAccessRefusal(result: string) {
-  if (result.length > 2048) return false
-  try {
-    const value: unknown = JSON.parse(result)
-    if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string')
-      return ['unauthorized', 'forbidden', 'permission_denied', 'access_denied'].includes(
-        value.code
-      )
-  } catch {
-    // Ordinary text results already carry their explanation.
-  }
-  return false
+export function structuredFailureLabel(result: string): string | undefined {
+  if (!/^[{["]/.test(result.trimStart())) return
+  const code = smallResult(result.trimStart()).code
+  if (
+    typeof code === 'string' &&
+    ['unauthorized', 'forbidden', 'permission_denied', 'access_denied'].includes(code)
+  )
+    return t('screens.serverDelete.forbidden')
+  if (code === 'outcome_unknown') return t('streamC.165b25262bb6405a')
+  return t('streamB.failed.5d28a9')
+}
+
+export function toolFailureReason(result = ''): string {
+  return structuredFailureLabel(result) ?? shortText(saidWords(result.slice(0, 512)))
+}
+
+function commandWord(params: Record<string, unknown>): string {
+  const value =
+    params.command ?? params.cmd ?? (Array.isArray(params.argv) ? params.argv[0] : undefined)
+  if (typeof value !== 'string') return ''
+  // Only expose a bare executable. Positional arguments and shell fragments can carry secrets.
+  return /^[A-Za-z0-9_./-]+(?=\s|$)/.exec(value.trimStart())?.[0] ?? ''
 }
 
 export function foldedToolLine(message: ChatMessage) {
@@ -161,23 +171,22 @@ export function foldedToolLine(message: ChatMessage) {
   if (name === 'eval_js') {
     text = firstText(p.purpose, p.description)
   } else if (
+    typeof p.command === 'string' ||
+    typeof p.cmd === 'string' ||
+    Array.isArray(p.argv) ||
     /^(script_|manage_background_tasks$)|command|bash|shell|exec|(^|_)run(_|$)/i.test(name)
   ) {
-    const command = firstText(commandText(p), p.cmd)
+    const command = commandWord(p)
     text = firstText(p.description, p.purpose, p._purpose, p.justification, p.reason)
     if (text) tooltip = command
-    else
-      text =
-        command ||
-        firstText(p.script, p.task_id, p.name, p.input, p.path, p.action) ||
-        firstText(
-          ...Object.entries(p).flatMap(([key, value]) => (PRIVATE_FIELD.test(key) ? [] : [value]))
-        )
+    else text = command || firstText(p.script, p.task_id, p.name, p.action)
   } else if (message.toolWebPage) {
     const address = webAddress(message.toolWebPage.url)
     url = address?.href
-    text = firstText(message.toolWebPage.title) || (address ? address.host + address.pathname : '')
+    text = firstText(message.toolWebPage.title) || address?.host || ''
     if (address && message.toolWebPage.title) detail = address.host
+  } else if (typeof p.url === 'string') {
+    text = firstText(p.purpose, p.description) || webAddress(p.url)?.host || ''
   } else if (/search|grep|find|glob|query/i.test(name)) {
     text = firstText(p.query, p.pattern, p.search, p.text)
     const criteria = p.criteria ?? p.conditions
@@ -208,6 +217,10 @@ export function foldedToolLine(message: ChatMessage) {
         toolParams: p,
         toolPath: message.toolPath,
         toolPaths: message.toolPaths,
+        toolResult:
+          name === 'apply_template' && message.toolStatus === 'approved'
+            ? message.toolResult
+            : undefined,
       })
     if (/^(node_)?(mv|cp)$/.test(name) && typeof p.from === 'string') {
       paths = [p.from, ...paths]
@@ -246,13 +259,7 @@ export function foldedToolLine(message: ChatMessage) {
   }
   const reason =
     message.toolStatus === 'rejected' || message.subAgentRun?.status === 'error'
-      ? structuredAccessRefusal(message.toolResult ?? '')
-        ? t('streamB.failed.5d28a9')
-        : firstText(
-            result().message,
-            result().error,
-            saidWords((message.toolResult ?? '').slice(0, 512))
-          )
+      ? toolFailureReason(message.toolResult)
       : message.toolStatus === 'pending'
         ? t('streamB.waitingForYourApproval.af7a94')
         : ''
@@ -264,35 +271,25 @@ const changeCounts = new WeakMap<
   { added: number; removed: number }
 >()
 
-export function toolChangeText(edits: readonly ChatMessage[]): string {
-  let added = 0
-  let removed = 0
-  let remaining = 65_536
-  if (!edits.length || edits.length > 256) return ''
-  for (const edit of edits) {
-    const diff = edit.toolDiff
-    if (
-      !diff ||
-      edit.toolStatus !== 'approved' ||
-      edit.toolResult === undefined ||
-      edit.toolExecution
-    )
-      return ''
-    let count = changeCounts.get(diff)
-    if (!count) {
-      const size = diff.old.length + diff.new.length
-      if (size > 32_768 || size > remaining) return ''
-      remaining -= size
-      count = diff.old
-        ? diffLineCounts(diff.old, diff.new)
-        : { added: diff.new ? diff.new.replace(/\n$/, '').split('\n').length : 0, removed: 0 }
-      changeCounts.set(diff, count)
-    }
-    added += count.added
-    removed += count.removed
+export function toolChangeText(edit: ChatMessage): string {
+  const diff = edit.toolDiff
+  if (
+    !diff ||
+    edit.toolStatus !== 'approved' ||
+    edit.toolResult === undefined ||
+    edit.toolExecution
+  )
+    return ''
+  let count = changeCounts.get(diff)
+  if (!count) {
+    if (diff.old.length + diff.new.length > 32_768) return ''
+    count = diff.old
+      ? diffLineCounts(diff.old, diff.new)
+      : { added: diff.new ? diff.new.replace(/\n$/, '').split('\n').length : 0, removed: 0 }
+    changeCounts.set(diff, count)
   }
-  const change = `+${added} −${removed}`
-  return edits[0].toolDiff?.old === '' ? t('chat.toolNewFile', { change }) : change
+  const change = `+${count.added} −${count.removed}`
+  return diff.old === '' ? t('chat.toolNewFile', { change }) : change
 }
 
 /** Preview words that are also shown beside the original tool line when the run is opened. */

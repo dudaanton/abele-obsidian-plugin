@@ -40,11 +40,10 @@ import ChatToolFiles from './ChatToolFiles.vue'
 
 const props = defineProps<{
   message: ChatMessage
-  edits?: ChatMessage[]
   resourceOpener?: (path: string) => void
 }>()
 const line = computed(() => foldedToolLine(props.message))
-const change = computed(() => toolChangeText(props.edits ?? [props.message]))
+const change = computed(() => toolChangeText(props.message))
 const folder = computed(() =>
   line.value.paths.length === 1 ? (line.value.paths[0].match(/^(.*)[/\\]/)?.[1] ?? '') : ''
 )

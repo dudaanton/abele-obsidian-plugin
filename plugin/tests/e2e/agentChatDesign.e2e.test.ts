@@ -136,9 +136,10 @@ const probe = (screen: string) => `(async () => {
     await shot('thought', '[data-message-id="sample-answer"] .abele-chat-thinking.is-collapsed')
 
     const previousCalls = Array.from({ length: 4 }, (_, index) =>
-      call('previous-' + index, 'web_search', {
+      call('previous-' + index, 'write', {
         parentId: index ? 'previous-' + (index - 1) : q.id,
-        toolParams: { query: 'Sample query ' + index },
+        toolParams: { path: 'Sample/garden-plan.md' },
+        toolDiff: { old: 'Sample plan', new: 'Revised plan' },
       })
     )
     const runningCall = call('sample-read', 'read', {
@@ -159,6 +160,10 @@ const probe = (screen: string) => `(async () => {
     await until(() => root()?.textContent.includes('Sample replacement query'))
     if (Math.abs(before - rowHeight()) > 1) throw Error('Folded run changed height when a call arrived')
     if (!root().querySelector('.abele-chat-run_running .abele-tool-preview')) throw Error('Active tool row disappeared')
+    set([q, ...previousCalls, { ...runningCall, toolResult: 'Sample complete' }, followup,
+      { id: 'sample-reply', role: 'assistant', parentId: followup.id, content: 'Sample reply', timestamp: time + 4000 }])
+    await until(() => root()?.textContent.includes('Sample reply'))
+    if (Math.abs(before - rowHeight()) > 1) throw Error('Folded run changed height when the turn ended')
     root().querySelector('.abele-chat-run > .tree-item-self').click()
     await shot('tool-runs', '.abele-chat-run__calls')
 
@@ -170,7 +175,7 @@ const probe = (screen: string) => `(async () => {
       ['rm', { path: 'Sample/outdated.md' }, { toolStatus: 'rejected', toolResult: 'Sample file is outside the editable folder.' }],
       ['node_command_run', { argv: ['npm', 'test'], justification: 'Check the sample parser' }],
       ['script_sample_report', { _purpose: 'Summarize sample measurements' }],
-      ['web_fetch', { url: 'https://example.com/garden/guide' }],
+      ['fetch', { url: 'https://example.com/garden/guide' }, { toolWebPage: { url: 'https://example.com/garden/guide', title: 'Sample guide' } }],
       ['custom_lookup', { name: 'Sample catalogue' }],
     ]
     set([q, ...folded.flatMap(([tool, params, extra], index) => {

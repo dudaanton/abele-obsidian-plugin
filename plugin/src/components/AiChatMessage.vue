@@ -125,13 +125,18 @@
             no-hover
             class="abele-chat-msg__tool-spinner"
           />
-          <span v-if="message.toolStatus === 'rejected'" class="abele-chat-msg__tool-err-badge">{{
-            message.toolExecution === 'interrupted'
-              ? t('streamB.interrupted.d512d9')
-              : message.toolExecution === 'not-run'
-                ? t('streamB.notRun.b4a984')
-                : t('streamB.failed.5d28a9')
-          }}</span>
+          <span
+            v-if="message.toolStatus === 'rejected'"
+            data-find-exclude
+            class="abele-chat-msg__tool-err-badge"
+            >{{
+              message.toolExecution === 'interrupted'
+                ? t('streamB.interrupted.d512d9')
+                : message.toolExecution === 'not-run'
+                  ? t('streamB.notRun.b4a984')
+                  : t('streamB.failed.5d28a9')
+            }}</span
+          >
           <ChatBranchSwitch
             v-if="branches"
             class="abele-chat-msg__branches abele-chat-msg__tool-branches"

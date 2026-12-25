@@ -16,9 +16,55 @@ import { NodeService } from '@/node/NodeService'
 import { openNodeChatResource } from '@/node/nodeChatPlace'
 import { openVaultFile } from '@/ai/openChat'
 import { toolSummary } from '@/ai/toolLine'
+import * as toolRuns from '@/ai/toolRuns'
+import { findInMessages } from '@/ai/chatFind'
+import { textRanges } from '@/ai/chatFindDom'
 
 vi.mock('@/node/nodeChatPlace', () => ({ openNodeChatResource: vi.fn() }))
 vi.mock('@/ai/openChat', () => ({ openVaultFile: vi.fn() }))
+
+it('reuses folded rows when a node projection streams an unrelated reply', async () => {
+  useVault([])
+  const calls = Array.from({ length: 4 }, (_, index) =>
+    call({ id: String(index), toolName: 'write', toolParams: { path: 'Sample/report.md' } })
+  )
+  const reply: ChatMessage = { id: 'reply', role: 'assistant', content: '', timestamp: 2 }
+  const compute = vi.spyOn(toolRuns, 'foldedCalls')
+  const view = mount(NodeMessageTree, {
+    props: { messages: [...calls], children: {}, openResource: vi.fn() },
+  })
+  try {
+    expect(view.findAll('.abele-chat-run-row')).toHaveLength(4)
+    const before = compute.mock.calls.length
+    expect(before).toBeGreaterThan(0)
+    await view.setProps({ messages: [...calls, { ...reply, content: 'Sample' }] })
+    await view.setProps({ messages: [...calls, { ...reply, content: 'Sample reply' }] })
+    expect(view.findAll('.abele-chat-run-row')).toHaveLength(4)
+    expect(compute.mock.calls).toHaveLength(before)
+  } finally {
+    view.unmount()
+    compute.mockRestore()
+  }
+})
+
+it('marks exactly the failure text counted by Find in an opened call', () => {
+  useVault([])
+  const message = call({
+    toolStatus: 'rejected',
+    toolResult: '{"code":"sample_unknown","request_id":"sample-request"}',
+  })
+  const view = mount(AiChatMessage, { props: { message } })
+  try {
+    const matches = findInMessages([message], 'failed')
+    const marks = view
+      .findAll('[data-find-part]')
+      .flatMap((part) => textRanges(part.element, 'failed'))
+    expect(matches).toHaveLength(1)
+    expect(marks).toHaveLength(matches.length)
+  } finally {
+    view.unmount()
+  }
+})
 
 it('keeps refusal evidence and unapplied changes out of a folded write row', () => {
   const denied = call({
@@ -29,7 +75,7 @@ it('keeps refusal evidence and unapplied changes out of a folded write row', () 
   })
   const view = mount(ChatToolRun, { props: { id: denied.id, calls: [denied], open: false } })
   try {
-    expect(view.text()).toContain('failed')
+    expect(view.text()).toContain('This connection does not allow that action.')
     expect(view.text()).not.toContain('sample-request')
     expect(view.text()).not.toContain('+1')
   } finally {
