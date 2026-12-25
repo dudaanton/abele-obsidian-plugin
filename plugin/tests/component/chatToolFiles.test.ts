@@ -42,10 +42,8 @@ it('keeps provider paths visible across single calls and a folded multi-file run
       view.findAll('.abele-chat-tool-files [role="link"]').map((link) => link.attributes('title'))
     ).toEqual([
       ...Array.from({ length: 4 }, (_, i) => `Sample/single-${i}.md`),
-      'Sample/read.md',
       'Sample/written.md',
       'src/second.ts',
-      'Sample/created.md',
       'Sample/missing.md',
     ])
     for (const row of view.findAll('.abele-chat-run > .tree-item-self')) await row.trigger('click')
@@ -57,7 +55,7 @@ it('keeps provider paths visible across single calls and a folded multi-file run
   }
 })
 
-it('deduplicates folded writes by path while retaining the call count', async () => {
+it('shows the latest three folded writes while retaining the call count', async () => {
   useVault([])
   const paths = ['Sample/alpha.md', 'Sample/beta.md', 'Other/alpha.md']
   const calls = [...paths, ...paths].map((path, i) =>
@@ -70,7 +68,7 @@ it('deduplicates folded writes by path while retaining the call count', async ()
   try {
     const row = wrapper.get('.tree-item-self')
     expect(row.get('.abele-tree-item__text').text()).toContain('6')
-    const links = row.findAll('[role="link"]')
+    const links = wrapper.findAll('[role="link"]')
     expect(links.map((link) => link.text())).toEqual(['alpha', 'beta', 'alpha'])
     expect(links.map((link) => link.attributes('title'))).toEqual(paths)
     await links[2].trigger('click')

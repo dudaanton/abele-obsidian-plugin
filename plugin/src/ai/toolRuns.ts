@@ -2,7 +2,9 @@ import { t } from '@/i18n'
 import { saidWords } from '@/i18n/saidWords'
 import { readableToolName, truncate } from './toolLine'
 import type { ChatMessage } from './types'
+import { toolFilePaths } from './toolFiles'
 function structuredAccessRefusal(result: string) {
+  if (result.length > 2048) return false
   try {
     const value: unknown = JSON.parse(result)
     if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string')
@@ -32,10 +34,11 @@ const KINDS: [RegExp, ToolKind][] = [
   // A node tool that starts another session or a worker; its name may carry its server's prefix.
   [/(^|__)start_(session|worker)$/, 'start'],
   [/(^|__)rename_chat$/, 'renameChat'],
+  [/^(script_|eval_js$|manage_background_tasks$)|command|bash|shell|exec/i, 'run'],
   [/move|rename|^mv(_|$)/i, 'move'],
   [/delete|remove|trash|^rm(_|$)/i, 'delete'],
   [/search|grep|find|glob|query|list|^ls$/i, 'search'],
-  [/write|edit|create|append|save|apply|patch|move|rename|^mv(_|$)/i, 'write'],
+  [/write|edit|create|append|save|apply|patch|replace|move|rename|^mv(_|$)/i, 'write'],
   [/read|fetch|open|view|get|calculate/i, 'read'],
   [/command|bash|shell|exec|run/i, 'run'],
   [/ask|question/i, 'ask'],
@@ -126,10 +129,62 @@ export function callState(call: ChatMessage): RunState {
   return 'done'
 }
 
+export function callLabel(call: ChatMessage): string {
+  if (
+    call.toolExecution === 'interrupted' ||
+    call.toolExecution === 'not-run' ||
+    call.toolName === 'list_chats'
+  )
+    return runSummary([call])
+  const kind = toolKind(call.toolName)
+  const state = callState(call)
+  if (state === 'failed' || kind === 'other' || /^script_/i.test(call.toolName ?? ''))
+    return readableToolName(call.toolName)
+  if (/(^|_)(list|ls)(_|$)/i.test(call.toolName ?? '')) return readableToolName(call.toolName)
+  return t(KIND_WORDS[kind][state === 'running' ? 1 : state === 'waiting' ? 2 : 0])
+}
+
 export function runState(calls: readonly ChatMessage[]): RunState {
   const states = calls.map(callState)
   for (const s of ['failed', 'waiting', 'running'] as const) if (states.includes(s)) return s
   return 'done'
+}
+
+/** Keep the newest lines, reserving room for an earlier call still in progress. */
+export function foldedCalls(
+  calls: readonly ChatMessage[]
+): { call: ChatMessage; edits: ChatMessage[] }[] {
+  const rows: { call: ChatMessage; edits: ChatMessage[] }[] = []
+  for (const call of calls) {
+    const previous = rows.at(-1)
+    if (previous && sameEdit(previous.call, call)) {
+      previous.edits.push(call)
+    } else rows.push({ call, edits: [call] })
+  }
+  const recent = rows.slice(-3)
+  const active = activeBefore(rows, rows.length - 3)
+  return active ? [active, ...recent.slice(1)] : recent
+}
+
+function activeBefore<T extends { call: ChatMessage }>(
+  rows: readonly T[],
+  end: number
+): T | undefined {
+  for (let index = end - 1; index >= 0; index--) {
+    const row = rows[index]
+    const { call } = row
+    const state = callState(call)
+    if (state === 'running' || state === 'waiting') return row
+  }
+}
+
+function sameEdit(a: ChatMessage, b: ChatMessage): boolean {
+  if (!a.toolDiff || !b.toolDiff || a.toolName !== b.toolName || toolKind(b.toolName) !== 'write')
+    return false
+  if (callState(a) !== 'done' || callState(b) !== 'done') return false
+  const [first, ...others] = toolFilePaths(a)
+  const next = toolFilePaths(b)
+  return !!first && !others.length && next.length === 1 && first === next[0]
 }
 
 /** The kind most of the run is, for its glyph; the latest call's when they tie. */
@@ -154,7 +209,8 @@ export function runSummary(calls: readonly ChatMessage[]): string {
     calls.length === 1 &&
     calls[0].toolName === 'list_chats' &&
     calls[0].toolStatus === 'approved' &&
-    calls[0].toolResult !== undefined
+    calls[0].toolResult !== undefined &&
+    calls[0].toolResult.length <= 2048
   ) {
     try {
       const chats: unknown = JSON.parse(calls[0].toolResult)
@@ -202,7 +258,10 @@ export function runSummary(calls: readonly ChatMessage[]): string {
         parts.push(
           t(denied ? 'streamB.actionDenied' : 'streamB.actionFailed', {
             action: readableToolName(call.toolName),
-            reason: truncate(saidWords(call.toolResult ?? ''), 160),
+            reason: truncate(
+              saidWords((call.toolResult ?? '').slice(0, 512)).split(/\r?\n/, 1)[0],
+              160
+            ),
           })
         )
       }

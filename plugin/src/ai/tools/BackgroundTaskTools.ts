@@ -44,6 +44,10 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         },
         params: { type: 'object', description: 'Non-secret listener parameters, up to 4096 bytes' },
         task_id: { type: 'string' },
+        purpose: {
+          type: 'string',
+          description: 'Explain in one short sentence why you are starting or managing this task.',
+        },
         after: { type: 'integer' },
         offset: { type: 'integer' },
         background: {

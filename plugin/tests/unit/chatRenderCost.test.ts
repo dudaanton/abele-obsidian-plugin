@@ -117,7 +117,7 @@ describe('collapsed rendering cost', () => {
     calls.value[1].toolParams = { path: 'Sample/b.md' }
     expect(cost.value(0, 2)).toBe(3)
   })
-  it('charges folded read bookkeeping while sharing their header and file preview', () => {
+  it('charges folded read bookkeeping and budgets the summary and three recent rows', () => {
     const calls = Array.from({ length: 120 }, (_, i) => ({
       id: `sample-${i}`,
       role: 'tool-call',
@@ -129,7 +129,7 @@ describe('collapsed rendering cost', () => {
     })) as ChatMessage[]
     const cost = chatRenderCost(calls, () => false)
     expect(cost(0, 120)).toBe(6)
-    expect(cost(30, 100)).toBe(3.5)
+    expect(cost(30, 100)).toBe(4)
     expect(cost(30, 30)).toBe(0)
     expect(chatRenderCost(calls, () => true)(0, 120)).toBe(121)
     const uniqueFiles = calls.map((call, i) => ({

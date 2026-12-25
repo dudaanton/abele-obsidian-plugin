@@ -151,6 +151,9 @@
             @click.stop="branchFromHere"
           />
         </span>
+        <div v-if="previewText" class="abele-chat-msg__tool-output" data-find-part="tool-preview">
+          {{ previewText }}
+        </div>
         <div v-if="$slots['tool-note']" class="abele-chat-msg__tool-output">
           <slot name="tool-note" />
         </div>
@@ -444,7 +447,7 @@
 
 <script setup lang="ts">
 import NodeErrorText from '@/components/NodeErrorText.vue'
-import { readableToolName } from '@/ai/toolLine'
+import { readableToolName, toolPreviewText } from '@/ai/toolLine'
 import { t } from '@/i18n'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { flashMessagePassage, flashExactSelection, messageRenderedText } from '@/ai/messageComments'
@@ -815,6 +818,12 @@ const sendInterceptorReply = () => {
 const branchFromHere = () => {
   emit('create-branch', props.message.id)
 }
+
+const previewText = computed(() =>
+  props.message.role === 'tool-call' && !ownLine(props.message)
+    ? toolPreviewText(props.message)
+    : ''
+)
 
 const expanded = ref(props.detailsInitiallyOpen ?? false)
 watch(expanded, (open) => emit('details-expanded', props.message.id, open), { flush: 'sync' })

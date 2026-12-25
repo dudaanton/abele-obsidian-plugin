@@ -205,6 +205,8 @@ export const chat = {
   'chat.letterInterrupted':
     'Запрос прерван перезагрузкой. Проверьте работу в целевом чате, прежде чем спрашивать снова.',
   'chat.letterRefused': 'Не отправлено',
+  'chat.toolMatches': 'Совпадений: {count}',
+  'chat.toolNewFile': 'Новый файл · {change}',
   'chat.chatsListed': 'Список чатов · {count}',
   'chat.find': 'Найти в этом чате',
   'chat.previousMatch': 'Предыдущее совпадение (Shift+Enter)',

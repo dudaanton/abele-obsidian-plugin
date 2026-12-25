@@ -204,6 +204,8 @@ export const chat = {
   'chat.letterInterrupted':
     'Pieprasījumu pārtrauca pārlāde. Pirms jautāt vēlreiz, atveriet mērķa sarunu un pārbaudiet paveikto.',
   'chat.letterRefused': 'Nav nosūtīts',
+  'chat.toolMatches': 'Atbilstības: {count}',
+  'chat.toolNewFile': 'Jauns fails · {change}',
   'chat.chatsListed': 'Sarunu saraksts · {count}',
   'chat.find': 'Meklēt šajā sarunā',
   'chat.previousMatch': 'Iepriekšējā atbilstība (Shift+Enter)',

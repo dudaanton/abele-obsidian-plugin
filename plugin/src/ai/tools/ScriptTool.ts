@@ -17,6 +17,8 @@ import { backgroundPolicy } from './backgroundPolicy'
 import { formOwner, waitingForms } from '@/scripting/WaitingForms'
 import { ANSWER_FORM_TOOL } from '../scriptAnswers'
 
+const PURPOSE_FIELD = '_purpose'
+
 export function createScriptTools(): AgentTool[] {
   const service = ScriptService.getInstance()
   const scripts = service.getEnabledToolScripts()
@@ -33,6 +35,8 @@ export function createScriptTools(): AgentTool[] {
       const bytes = await vaultDisk(app.vault).readBinary(script.path)
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       const revision = await sha256(source)
+      const inputs = { ...params }
+      if (!script.meta.params.some((p) => p.name === PURPOSE_FIELD)) delete inputs[PURPOSE_FIELD]
       const requestedBackground =
         params._background !== undefined &&
         !script.meta.params.some((p) => p.name === '_background')
@@ -49,7 +53,7 @@ export function createScriptTools(): AgentTool[] {
         const session = ctx?.session
         if (!ctx || !session || session.isAutomaticTurn)
           throw new Error('Background scripts require a human-started saved chat turn')
-        const { _background, ...inputs } = params
+        const { _background, ...scriptInputs } = inputs
         const policy = backgroundPolicy.parse(_background)
         const anchor = session.branchLeafId ?? undefined
         const chat = await session.ensureDelegationParentId()
@@ -76,7 +80,7 @@ export function createScriptTools(): AgentTool[] {
           }
           const toolContext = { scope: ctx.scope, app, agentId: ctx.agentId, interactive: false }
           attachBackgroundScript(chat, task, (ownedSignal, log, stop) =>
-            service.execute(script.path, inputs, {
+            service.execute(script.path, scriptInputs, {
               signal: ownedSignal,
               toolContext,
               background: { id: task, revision, log, stop },
@@ -89,7 +93,7 @@ export function createScriptTools(): AgentTool[] {
           ],
         }
       }
-      const outcome = await service.executeForAgent(script.path, params, signal, ctx)
+      const outcome = await service.executeForAgent(script.path, inputs, signal, ctx)
       return { content: [{ type: 'text', text: describe(outcome) }] }
     },
   }))
@@ -258,6 +262,12 @@ function buildJsonSchema(params: ScriptParam[]): Record<string, unknown> {
         contains: { type: 'string', maxLength: 256 },
       },
     },
+  }
+  if (!params.some((p) => p.name === PURPOSE_FIELD)) {
+    properties[PURPOSE_FIELD] = {
+      type: 'string',
+      description: 'Explain in one short sentence why you are running this script.',
+    }
   }
   const required: string[] = []
 

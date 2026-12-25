@@ -1,48 +1,47 @@
 <template>
-  <!-- The agent's calls in a row, told in one line: what kind of work, in words, how many calls,
-       and a dot when something in it waits for you, was refused or failed. The row opens the calls
-       one by one, each with what it was given and what came back. -->
   <TreeItem
-    class="abele-chat-run"
+    v-for="(row, index) in headers"
+    :key="index === 0 ? id : row?.call.id"
+    class="abele-chat-run-row"
     :class="[
-      `abele-chat-run_${state}`,
-      { 'abele-chat-run_inline-file': fileCalls.length && !open },
-      { 'abele-chat-run_rename': kind === 'renameChat' },
+      `abele-chat-run_${row ? callState(row.call) : state}`,
+      {
+        'abele-chat-run': index === 0,
+        'abele-chat-run_preview': row,
+        'abele-chat-run_rename': kind === 'renameChat',
+      },
     ]"
-    :icon="icon"
-    :text="summary"
+    :icon="row ? KIND_ICON[toolKind(row.call.toolName)] : icon"
+    :text="row ? callLabel(row.call) : summary"
     collapsible
     :collapsed="!open"
-    :data-message-id="id"
-    :data-run-ids="calls.map((c) => c.id).join(' ')"
+    :data-message-id="index === 0 ? id : undefined"
+    :data-run-ids="index === 0 ? calls.map((c) => c.id).join(' ') : undefined"
     @click="emit('update:open', !open)"
   >
     <template #end>
-      <span v-if="!open && fileCalls.length" class="abele-chat-run__inline-file">
-        <ChatToolFiles
-          v-for="entry in fileCalls"
-          :key="entry.call.id"
-          :message="entry.call"
-          :paths="entry.paths"
-          compact
-          :resource-opener="resourceOpener"
-        />
-      </span>
+      <ChatToolPreview
+        v-if="row"
+        class="abele-chat-run__inline-file"
+        :message="row.call"
+        :edits="row.edits"
+        :resource-opener="resourceOpener"
+      />
       <span class="abele-chat-run__codes">
         <!-- The chat went more than one way from a call inside: opened, the switch is on it. -->
-        <span v-if="forks" ref="fork" class="abele-chat-run__fork"
+        <span v-if="forks && index === 0" :title="forkLabel" class="abele-chat-run__fork"
           ><Icon icon="git-branch" size="xs" :interactive="false" />{{ forks }}</span
         >
         <span
-          ref="dot"
           class="abele-chat-run__dot"
-          :class="state !== 'done' && `abele-chat-run__dot_${state}`"
-          :role="state !== 'done' ? 'img' : undefined"
-          :aria-label="state !== 'done' ? STATE_LABEL[state] : undefined"
+          :class="rowState(row) !== 'done' && `abele-chat-run__dot_${rowState(row)}`"
+          :title="STATE_LABEL[rowState(row)] || undefined"
+          :role="rowState(row) !== 'done' ? 'img' : undefined"
+          :aria-label="STATE_LABEL[rowState(row)] || undefined"
         />
       </span>
     </template>
-    <div class="abele-chat-run__calls">
+    <div v-if="open" class="abele-chat-run__calls">
       <slot />
     </div>
   </TreeItem>
@@ -61,16 +60,24 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, ref, watchEffect } from 'vue'
-import { setTooltip } from 'obsidian'
+import { computed } from 'vue'
 import TreeItem from './obsidian/TreeItem.vue'
-import ChatToolFiles from './chat/ChatToolFiles.vue'
+import ChatToolPreview from './chat/ChatToolPreview.vue'
 import Icon from './obsidian/Icon.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as NodeAccessRefusalData } from '@/ai/tools/node/accessRefusal'
 import type { ChatMessage } from '@/ai/types'
-import { KIND_ICON, runKind, runState, runSummary, type RunState } from '@/ai/toolRuns'
-import { toolFilePaths } from '@/ai/toolFiles'
+import {
+  callLabel,
+  callState,
+  foldedCalls,
+  KIND_ICON,
+  runKind,
+  runState,
+  runSummary,
+  toolKind,
+  type RunState,
+} from '@/ai/toolRuns'
 
 const props = defineProps<{
   id: string
@@ -104,28 +111,14 @@ const icon = computed(() =>
   state.value === 'running' && kind.value !== 'renameChat' ? 'loader' : KIND_ICON[kind.value]
 )
 const summary = computed(() => runSummary(props.calls))
-const fileCalls = computed(() => {
-  const seen = new Set<string>()
-  return props.calls.flatMap((call) => {
-    const paths = toolFilePaths(call).filter((path) => {
-      if (seen.has(path)) return false
-      seen.add(path)
-      return true
-    })
-    return paths.length ? [{ call, paths }] : []
-  })
+const headers = computed(() => {
+  if (props.open) return [null]
+  const rows = foldedCalls(props.calls)
+  return props.calls.length >= 4 ? [null, ...rows] : rows
 })
-
-const dot = ref<HTMLElement>()
-watchEffect(() => dot.value && setTooltip(dot.value, STATE_LABEL[state.value]))
-const fork = ref<HTMLElement>()
-watchEffect(
-  () =>
-    fork.value &&
-    setTooltip(
-      fork.value,
-      t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
-    )
+const rowState = (row: { call: ChatMessage } | null) => (row ? callState(row.call) : state.value)
+const forkLabel = computed(() =>
+  t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
 )
 </script>
 
@@ -133,73 +126,45 @@ watchEffect(
 // A run sits in the chat as a quiet line, level with the messages' text. The line is as wide
 // as its words unless file links need the row's room; their codes stay at the row's end.
 // The counts are in the words already («Searched 3 · Read»).
-.abele-chat-run > .tree-item-self {
+.abele-chat-run-row > .tree-item-self {
   width: fit-content;
   max-width: 100%;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 
+  .abele-tree-item__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .tree-item-flair-outer {
     margin-inline-start: var(--size-4-2);
   }
 }
-.abele-chat-run_running:not(.abele-chat-run_rename) > .tree-item-self .abele-tree-item__glyph svg {
+.abele-chat-run_running:not(.abele-chat-run_rename, .abele-chat-run_preview)
+  > .tree-item-self
+  .abele-tree-item__glyph
+  svg {
   animation: abele-chat-run-spin 1.2s linear infinite;
 }
-.abele-chat-run_inline-file > .tree-item-self {
+.abele-chat-run_preview > .tree-item-self {
   width: 100%;
-  flex-wrap: wrap;
-  row-gap: var(--size-2-1);
 
   .tree-item-inner {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    max-width: 45%;
   }
+
   .tree-item-flair-outer,
   .abele-tree-item__end {
     min-width: 0;
     flex: 1 1 auto;
   }
-  .abele-tree-item__text {
-    white-space: nowrap;
-  }
+
   .abele-chat-run__codes {
     flex-shrink: 0;
     margin-inline-start: auto;
-  }
-  .tree-item-flair-outer {
-    max-width: 100%;
-    height: auto;
-    min-height: 1lh;
-  }
-  .abele-tree-item__end {
-    align-items: flex-start;
-  }
-}
-.abele-chat-run__inline-file {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--size-2-1) var(--size-4-2);
-  min-width: 0;
-}
-.abele-chat-run_failed > .tree-item-self {
-  .tree-item-inner {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .abele-tree-item__text {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-.abele-chat-run_failed.abele-chat-run_inline-file > .tree-item-self {
-  align-items: flex-start;
-
-  .tree-item-inner {
-    flex: 1 1 0;
-  }
-  .tree-item-flair-outer {
-    flex-basis: 100%;
-    margin-inline-start: calc(2 * (var(--icon-xs) + var(--size-4-1)));
   }
 }
 @keyframes abele-chat-run-spin {
@@ -208,7 +173,7 @@ watchEffect(
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .abele-chat-run_running:not(.abele-chat-run_rename)
+  .abele-chat-run_running:not(.abele-chat-run_rename, .abele-chat-run_preview)
     > .tree-item-self
     .abele-tree-item__glyph
     svg {

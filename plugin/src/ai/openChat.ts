@@ -1,7 +1,7 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
-import { Notice, TFile, type PaneType } from 'obsidian'
+import { Notice, TFile, TFolder, type PaneType } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from './ChatService'
 import { CommentService } from './CommentService'
@@ -227,15 +227,24 @@ export async function openChat(
 }
 
 /** A file named in a chat — an attachment, a tool's target: a chat to the sidebar, the rest to the editor. */
-export async function openVaultFile(path: string): Promise<void> {
+export async function openVaultFile(path: string, pane: PaneType | false = false): Promise<void> {
   const { app } = GlobalStore.getInstance()
   const file = app.vault.getAbstractFileByPath(path)
+  if (file instanceof TFolder) {
+    const leaf = app.workspace.getLeavesOfType('file-explorer')[0]
+    if (leaf) {
+      await app.workspace.revealLeaf(leaf)
+      const explorer = leaf.view as unknown as { revealInFolder?: (folder: TFolder) => void }
+      explorer.revealInFolder?.(file)
+    }
+    return
+  }
   if (!(file instanceof TFile)) return
   if (isChatLog(file.path)) {
     await openChat(file)
     return
   }
-  await app.workspace.getLeaf(false).openFile(file)
+  await app.workspace.getLeaf(pane).openFile(file)
 }
 
 /**

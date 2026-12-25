@@ -50,7 +50,12 @@ export function chatRenderCost(
                   !block.calls.some(
                     (call) => toolImage(call) || call.nodeTurnId || call.nodeAccessRefusal
                   )
-                return { header: compact ? 1 + paths.size : 1, weight: compact ? 0 : 1 }
+                // Budget up to three call rows and the summary without computing their contents.
+                const foldedRows = Math.min(4, block.calls.length)
+                return {
+                  header: compact ? Math.max(foldedRows, 1 + paths.size) : 1,
+                  weight: compact ? 0 : 1,
+                }
               }),
       }
     })

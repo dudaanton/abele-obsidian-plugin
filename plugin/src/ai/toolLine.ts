@@ -1,6 +1,8 @@
 import type { ChatMessage } from './types'
 import { t } from '@/i18n'
 import { extractResultPath, toolFilePaths } from './toolFiles'
+import { saidWords } from '@/i18n/saidWords'
+import { diffLines } from '@/components/diffModel'
 export { extractResultPath } from './toolFiles'
 
 /**
@@ -97,6 +99,186 @@ function paramsSummary(message: Pick<ChatMessage, 'toolName' | 'toolParams' | 't
 /** The parameters as the details under a tool call print them. */
 export const toolParamsText = (params: Record<string, unknown>): string =>
   JSON.stringify(params, null, 2)
+
+const firstLine = (text: string) => terminalText(text).trim().split(/\r?\n/, 1)[0]
+const PRIVATE_FIELD = /secret|token|key|header|auth|pass|signature|credential/i
+
+function hideInlineSecrets(text: string): string {
+  return text
+    .replace(/\b(authorization|proxy-authorization|x-api-key)\s*:\s*[^'"]+/gi, '$1: <hidden>')
+    .replace(/\b(https?:\/\/)[^\s/@]+@/gi, '$1')
+    .replace(/([?&])([\w-]+)=([^\s&#'"]*)/g, (pair, separator: string, key: string) =>
+      PRIVATE_FIELD.test(key) ? `${separator}${key}=<hidden>` : pair
+    )
+    .replace(
+      /(--[\w-]+)([= ]+)("[^"]*"|'[^']*'|[^\s]+)/g,
+      (argument, flag: string, separator: string) =>
+        PRIVATE_FIELD.test(flag) ? `${flag}${separator}<hidden>` : argument
+    )
+}
+const shortText = (value: unknown): string =>
+  typeof value === 'string' ? truncate(hideInlineSecrets(firstLine(value.slice(0, 8192))), 200) : ''
+const firstText = (...values: unknown[]): string => values.map(shortText).find(Boolean) ?? ''
+
+function smallResult(result?: string): Record<string, unknown> {
+  if (!result || result.length > 2048 || !result.startsWith('{')) return {}
+  try {
+    return JSON.parse(result) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+function webAddress(value: unknown): URL | undefined {
+  if (typeof value !== 'string' || value.length > 8192 || !/^https?:\/\//i.test(value)) return
+  try {
+    const url = new URL(value)
+    if (url.username || url.password) return
+    // Keep sensitive URLs in the call details. A redacted destination must not be followed.
+    if (/[<>{}*]|%3c|%7b/i.test(value)) return
+    if ([...url.searchParams.keys()].some((key) => PRIVATE_FIELD.test(key))) return
+    return url
+  } catch {
+    return
+  }
+}
+
+export function foldedToolLine(message: ChatMessage) {
+  const name = message.toolName ?? ''
+  const p = message.toolParams ?? {}
+  const result = () => smallResult(message.toolResult)
+  let text = ''
+  let tooltip = ''
+  let detail = ''
+  let url: string | undefined
+  let chatId: string | undefined
+  let paths: string[] = []
+  if (name === 'eval_js') {
+    text = firstText(p.purpose, p.description)
+  } else if (
+    /^(script_|manage_background_tasks$)|command|bash|shell|exec|(^|_)run(_|$)/i.test(name)
+  ) {
+    const command = firstText(commandText(p), p.cmd)
+    text = firstText(p.description, p.purpose, p._purpose, p.justification, p.reason)
+    if (text) tooltip = command
+    else
+      text =
+        command ||
+        firstText(p.script, p.task_id, p.name, p.input, p.path, p.action) ||
+        firstText(
+          ...Object.entries(p).flatMap(([key, value]) => (PRIVATE_FIELD.test(key) ? [] : [value]))
+        )
+  } else if (/fetch|open_(page|url)|webfetch/i.test(name) && p.url) {
+    const address = webAddress(p.url)
+    url = address?.href
+    text = firstText(result().title, p.title) || (address ? address.host + address.pathname : '')
+  } else if (/search|grep|find|glob|query/i.test(name)) {
+    text = firstText(p.query, p.pattern, p.search, p.text)
+    const criteria = p.criteria ?? p.conditions
+    if (!text && Array.isArray(criteria)) {
+      text = truncate(
+        criteria
+          .slice(0, 8)
+          .map((criterion) => firstText(criterion?.value, criterion?.property))
+          .filter(Boolean)
+          .join(' · '),
+        200
+      )
+    }
+    detail = firstText(p.path, p.folder, p.directory, p.glob)
+    const metadata = result()
+    const resultHead = message.toolResult?.slice(0, 80) ?? ''
+    const countLabel = /^(?:\d+ of )?(\d+) files:/.exec(resultHead)?.[1]
+    const count =
+      metadata.total ??
+      metadata.matchCount ??
+      metadata.count ??
+      (countLabel ? Number(countLabel) : resultHead === 'No files found.' ? 0 : undefined)
+    if (typeof count === 'number') detail = t('chat.toolMatches', { count })
+  } else {
+    paths = toolFilePaths({
+      toolName: message.toolName,
+      toolParams: p,
+      toolPath: message.toolPath,
+      toolPaths: message.toolPaths,
+    })
+    if (/^(node_)?(mv|cp)$/.test(name) && typeof p.from === 'string') {
+      paths = [p.from, ...paths]
+    } else if (!paths.length && /(^|_)(list|ls)(_|$)/i.test(name)) {
+      if (typeof p.path === 'string' && p.path) paths = [p.path]
+    }
+    if (paths.length) {
+      const start = p.start_line ?? p.offset
+      const end =
+        p.end_line ??
+        (typeof start === 'number' && typeof p.limit === 'number' ? start + p.limit - 1 : undefined)
+      if (/read/i.test(name) && typeof start === 'number') {
+        detail = typeof end === 'number' ? `${start}–${end}` : String(start)
+      }
+    } else {
+      text =
+        firstText(
+          p.title,
+          p.name,
+          p.skill,
+          p.template,
+          p.template_name,
+          p.agent,
+          p.agent_name,
+          p.memory,
+          p.chat_id
+        ) ||
+        shortText(toolSummary({ ...message, toolResult: undefined })) ||
+        Object.entries(p)
+          .flatMap(([key, value]) =>
+            PRIVATE_FIELD.test(key) || key === 'url' ? [] : [shortText(value)]
+          )
+          .find(Boolean) ||
+        ''
+      if (/(^|_)chat($|_)/i.test(name) && typeof p.chat_id === 'string') chatId = p.chat_id
+    }
+  }
+  const reason =
+    message.toolStatus === 'rejected' || message.subAgentRun?.status === 'error'
+      ? firstText(
+          result().message,
+          result().error,
+          saidWords((message.toolResult ?? '').slice(0, 512))
+        )
+      : message.toolStatus === 'pending'
+        ? t('streamB.waitingForYourApproval.af7a94')
+        : ''
+  return { text, tooltip, detail, paths, url, chatId, reason }
+}
+
+export function toolChangeText(edits: readonly ChatMessage[]): string {
+  let added = 0
+  let removed = 0
+  let known = false
+  for (const { toolDiff } of edits) {
+    if (!toolDiff) continue
+    if (toolDiff.old.length + toolDiff.new.length > 32_768) return ''
+    known = true
+    if (!toolDiff.old) {
+      if (toolDiff.new) added += toolDiff.new.replace(/\n$/, '').split('\n').length
+      continue
+    }
+    for (const line of diffLines(toolDiff.old, toolDiff.new)) {
+      if (line.kind === 'added') added++
+      if (line.kind === 'removed') removed++
+    }
+  }
+  if (!known) return ''
+  const change = `+${added} −${removed}`
+  return edits[0]?.toolDiff?.old === '' ? t('chat.toolNewFile', { change }) : change
+}
+
+/** Preview words that are also shown beside the original tool line when the run is opened. */
+export function toolPreviewText(message: ChatMessage): string {
+  const { text, detail, reason } = foldedToolLine(message)
+  const original = toolSummary(message)
+  return [text === original ? '' : text, detail, reason].filter(Boolean).join(' · ')
+}
 
 /** The result as the details under a tool call print it. */
 export function toolResultText(result: string): string {

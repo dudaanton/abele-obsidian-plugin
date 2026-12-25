@@ -41,7 +41,8 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         {id:'single-call-'+i,role:'tool-call',timestamp:10+i*2,content:'',toolName:(node?['Read','Write','node_write','Read']:['read','write','create','read'])[i],toolParams:{path},toolStatus:'approved',toolResult:'Sample result'},
         {id:'single-answer-'+i,role:'assistant',timestamp:11+i*2,content:'Sample operation complete.'}
       ])
-      messages.unshift(...singles);paths.unshift(...singlePaths);expandedPaths.unshift(...singlePaths)
+      const recentPaths=messages.slice(-3).flatMap(m=>m.toolPaths||[m.toolPath||m.toolParams.path]).filter(Boolean)
+      messages.unshift(...singles);paths.splice(0,paths.length,...singlePaths,...recentPaths);expandedPaths.unshift(...singlePaths)
       if(node)messages.push({id:'sample-code-citation',role:'assistant',timestamp:30,content:'See [src/sample.ts:3-7](src/sample.ts:3-7), \`src/other.ts:9\`, and [the web revision](https://example.test/code).',toolName:undefined})
       const opened=[]
       const presenter={id:'sample-file-links-node',reference:{kind:'node-session',nodeId:'sample-node',registrationId:'sample-registration',sessionId:'sample-session',title:'Sample file calls'},label:{value:'Sample file calls'},provider:{value:'claude'},state:{value:'idle'},isStreaming:{value:false},connection:{state:{value:'connected'},error:{value:''}},error:{value:''},draft:{value:{text:'',attachments:[]}},queued:{value:[]},rejected:{value:[]},messages:{value:messages},projection:{value:{activeRuns:[],queuedInputs:[],children:{},artifacts:[],unknown:[],prompts:[]}},send:async()=>{},answer:async()=>{},cancelInput:async()=>{},interrupt:async()=>{},openResource:path=>opened.push(path),destroy:()=>{}}

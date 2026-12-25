@@ -62,7 +62,7 @@ import type { QueueState } from '@/node/presentation'
 import type { Prompt } from '@abele/node-client'
 import type { NodeHistoryAction } from '@/node/NodeChatHistory'
 import { computed, reactive } from 'vue'
-import { callState, chatBlocks, type ChatBlock } from '@/ai/toolRuns'
+import { chatBlocks, type ChatBlock } from '@/ai/toolRuns'
 import ChatToolRun from './ChatToolRun.vue'
 import NodeMessage from './NodeMessage.vue'
 import NodeCodexNetworkRefusal from './NodeCodexNetworkRefusal.vue'
@@ -102,11 +102,10 @@ const emit = defineEmits<{
   (e: 'history-action', messageId: string, action: NodeHistoryAction): void
 }>()
 const blocks = computed(() => chatBlocks(props.messages))
-/** A run the reader opened or closed stays so; otherwise it is open while it works or waits. */
+/** A run the reader opened or closed stays so; otherwise an approval opens it. */
 const chosen = reactive(new Map<string, boolean>())
 const isOpen = (block: Extract<ChatBlock, { kind: 'run' }>) =>
-  chosen.get(block.id) ??
-  block.calls.some((c) => callState(c) === 'running' || c.toolStatus === 'pending')
+  chosen.get(block.id) ?? block.calls.some((c) => c.toolStatus === 'pending')
 const messageProps = (message: ChatMessage) => ({
   message,
   target: props.target,

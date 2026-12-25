@@ -619,7 +619,7 @@ import AiChatHistory from './AiChatHistory.vue'
 import ChatOutlineDialog from './chatOutline/ChatOutlineDialog.vue'
 import { navigationTitle } from '@/ai/chatNavigation'
 import { branchSwitches, newBranchAfter } from '@/ai/chatBranches'
-import { callState, chatBlocks, type ChatBlock } from '@/ai/toolRuns'
+import { chatBlocks, type ChatBlock } from '@/ai/toolRuns'
 import { chatRenderCost } from '@/ai/chatRenderCost'
 import { toolImage } from '@/ai/chatArtifacts'
 import ChatToolRun from './ChatToolRun.vue'
@@ -867,7 +867,7 @@ const runOpen = (partial: Extract<ChatBlock, { kind: 'run' }>): boolean => {
       () =>
         runChoice.get(block.id) ??
         (runsShowing.has(block.id) ||
-          block.calls.some((c) => callState(c) === 'running' || c.toolStatus === 'pending') ||
+          block.calls.some((c) => c.toolStatus === 'pending') ||
           (!!currentFindId.value && block.messages.some((m) => m.id === currentFindId.value)))
     )
     runStates.set(block, state)

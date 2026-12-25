@@ -135,10 +135,60 @@ const probe = (screen: string) => `(async () => {
     if (thinkingRow().querySelector('.tree-item-inner')?.textContent.trim() !== 'Thought') throw Error('A written thought is not labelled as one')
     await shot('thought', '[data-message-id="sample-answer"] .abele-chat-thinking.is-collapsed')
 
-    set([q, call('sample-search', 'web_search'), call('sample-read', 'read', { parentId: 'sample-search', toolResult: undefined, toolParams: { path: 'Sample/garden-plan.md' } })])
+    const previousCalls = Array.from({ length: 4 }, (_, index) =>
+      call('previous-' + index, 'web_search', {
+        parentId: index ? 'previous-' + (index - 1) : q.id,
+        toolParams: { query: 'Sample query ' + index },
+      })
+    )
+    const runningCall = call('sample-read', 'read', {
+      parentId: 'previous-3', toolResult: undefined, toolParams: { path: 'Sample/garden-plan.md' },
+    })
+    set([q, ...previousCalls, runningCall])
     session.isExecutingTool.value = true
     session.queuedMessages.value = [{ id: 'sample-queued', content: 'Also include a short version.', timestamp: time + 3000 }]
+    await shot('folded-running', '.abele-chat-run_running .abele-tool-preview')
+    const rowHeight = () => [...root().querySelectorAll('.abele-chat-run-row')].reduce(
+      (height, row) => height + row.getBoundingClientRect().height, 0
+    )
+    const before = rowHeight()
+    const followup = call('sample-followup', 'web_search', {
+      parentId: runningCall.id, toolParams: { query: 'Sample replacement query' },
+    })
+    set([q, ...previousCalls, runningCall, followup])
+    await until(() => root()?.textContent.includes('Sample replacement query'))
+    if (Math.abs(before - rowHeight()) > 1) throw Error('Folded run changed height when a call arrived')
+    if (!root().querySelector('.abele-chat-run_running .abele-tool-preview')) throw Error('Active tool row disappeared')
+    root().querySelector('.abele-chat-run > .tree-item-self').click()
     await shot('tool-runs', '.abele-chat-run__calls')
+
+    const folded = [
+      ['web_search', { query: 'A long sample query about shade and watering '.repeat(8) }],
+      ['read', { path: 'Sample/' + 'nested-folder/'.repeat(10) + 'guide.md', start_line: 12, end_line: 24 }],
+      ['write', { path: 'Sample/outline.md' }, { toolDiff: { old: '', new: 'Sample outline' } }],
+      ['mv', { from: 'Sample/old.md', to: 'Sample/new.md' }],
+      ['rm', { path: 'Sample/outdated.md' }, { toolStatus: 'rejected', toolResult: 'Sample file is outside the editable folder.' }],
+      ['node_command_run', { argv: ['npm', 'test'], justification: 'Check the sample parser' }],
+      ['script_sample_report', { _purpose: 'Summarize sample measurements' }],
+      ['web_fetch', { url: 'https://example.com/garden/guide' }],
+      ['custom_lookup', { name: 'Sample catalogue' }],
+    ]
+    set([q, ...folded.flatMap(([tool, params, extra], index) => {
+      const id = 'folded-call-' + index
+      return [
+        call(id, tool, { parentId: index ? 'folded-call-' + (index - 1) + '-answer' : q.id, toolParams: params, ...extra }),
+        { id: id + '-answer', parentId: id, role: 'assistant', timestamp: time + 3000, content: 'Sample result' },
+      ]
+    })])
+    await until(() => root()?.querySelectorAll('.abele-tool-preview').length === folded.length)
+    const showFolded = async (index, label) => {
+      const selector = '[data-message-id="folded-call-' + index + '"]'
+      root().querySelector(selector).scrollIntoView({ block: 'center' })
+      await shot(label, selector + ' .abele-tool-preview')
+    }
+    await showFolded(0, 'folded-long-query-and-path')
+    await showFolded(4, 'folded-failure')
+    await showFolded(7, 'folded-content')
 
     set([q, call('sample-command', 'run_command', { toolStatus: 'pending', toolResult: undefined, toolCallId: 'sample-command-call', toolParams: { command: 'printf "sample check"' } })])
     session.pendingToolCalls.value = [{ id: 'sample-command-call', type: 'toolCall', name: 'run_command', arguments: { command: 'printf "sample check"' } }]
@@ -243,7 +293,11 @@ describe('the real agent chat design', () => {
           'empty',
           'thinking',
           'thought',
+          'folded-running',
           'tool-runs',
+          'folded-long-query-and-path',
+          'folded-failure',
+          'folded-content',
           'approval',
           'question',
           'error',
@@ -251,7 +305,7 @@ describe('the real agent chat design', () => {
           'model',
           'access',
         ])
-        expect(report.shots).toHaveLength(10)
+        expect(report.shots).toHaveLength(14)
         expect(report.overflow).toEqual([])
         expect(report.glyphs.length).toBeGreaterThan(0)
         expect(report.glyphs.filter((glyph) => glyph.squashed)).toEqual([])

@@ -761,6 +761,12 @@
   "chat.letterRefused": {
     "englishHash": "7288052d76e9a693c425e73773e78e6d3de196dcd77c82cfdbb3552f5f60fab5"
   },
+  "chat.toolMatches": {
+    "englishHash": "f4be0b6ebfd2390fcaa512567bb0cf4188b2323839676d24fcf877c6dfd30456"
+  },
+  "chat.toolNewFile": {
+    "englishHash": "d30378f2ad6119f67b261303a9165f9ef916797ecc453e6c5c9b64d8c6bf7861"
+  },
   "chat.chatsListed": {
     "englishHash": "0807dad1f57e13ff7b10916d26c5b5f9e7400a4da2a7980a5990dca482bec3fa"
   },

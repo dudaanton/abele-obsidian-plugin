@@ -203,6 +203,8 @@ export const chat = {
   'chat.letterInterrupted':
     'The request was interrupted by a reload. Open the target chat to check its work before asking again.',
   'chat.letterRefused': 'Not sent',
+  'chat.toolMatches': 'Matches: {count}',
+  'chat.toolNewFile': 'New file · {change}',
   'chat.chatsListed': 'Listed chats · {count}',
   'chat.find': 'Find in this chat',
   'chat.previousMatch': 'Previous match (Shift+Enter)',

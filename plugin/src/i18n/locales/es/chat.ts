@@ -208,6 +208,8 @@ export const chat = {
   'chat.letterInterrupted':
     'La recarga interrumpió la solicitud. Comprueba el trabajo en el chat de destino antes de preguntar de nuevo.',
   'chat.letterRefused': 'No enviado',
+  'chat.toolMatches': 'Coincidencias: {count}',
+  'chat.toolNewFile': 'Archivo nuevo · {change}',
   'chat.chatsListed': 'Chats listados · {count}',
   'chat.find': 'Buscar en este chat',
   'chat.previousMatch': 'Coincidencia anterior (Shift+Enter)',

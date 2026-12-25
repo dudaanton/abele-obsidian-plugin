@@ -13,6 +13,10 @@ export function createEvalJsTool(): AgentTool {
       type: 'object',
       properties: {
         code: { type: 'string', description: 'JavaScript code to execute' },
+        purpose: {
+          type: 'string',
+          description: 'Explain in one short sentence why you are running this code.',
+        },
       },
       required: ['code'],
     },

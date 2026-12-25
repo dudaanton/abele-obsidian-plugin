@@ -1,5 +1,12 @@
 import type { ChatMessage } from './types'
-import { readableToolName, toolParamsText, toolResultText, toolSummary } from './toolLine'
+import {
+  readableToolName,
+  toolParamsText,
+  toolPreviewText,
+  toolResultText,
+  toolSummary,
+} from './toolLine'
+import { ownLine } from './toolRuns'
 
 /**
  * Finding words in a chat: which parts of which messages hold them, counted from what the
@@ -19,6 +26,7 @@ export type FindPart =
   | 'content'
   | 'thinking'
   | 'tool'
+  | 'tool-preview'
   | 'params'
   | 'result'
   | 'newfile'
@@ -99,6 +107,7 @@ export function searchableParts(message: ChatMessage): Array<{ part: FindPart; t
         'tool',
         [readableToolName(message.toolName), toolSummary(message)].filter(Boolean).join(' ')
       )
+      if (!ownLine(message)) add('tool-preview', toolPreviewText(message))
       if (message.toolDiff && !message.toolDiff.old) add('newfile', message.toolDiff.new)
       if (message.toolParams) add('params', toolParamsText(message.toolParams))
       if (message.toolResult) add('result', toolResultText(message.toolResult))

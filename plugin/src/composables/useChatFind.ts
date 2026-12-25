@@ -87,7 +87,9 @@ export function useChatFind(host: ChatFindHost) {
   /** The part elements of one message on the page. */
   const partsOf = (messageId: string, part: FindPart): HTMLElement[] => {
     const box = host.container()
-    const el = box?.querySelector(`[data-message-id="${escapeAttr(messageId)}"]`)
+    const el = Array.from(
+      box?.querySelectorAll(`[data-message-id="${escapeAttr(messageId)}"]`) ?? []
+    ).at(-1)
     return el ? Array.from(el.querySelectorAll<HTMLElement>(`[data-find-part="${part}"]`)) : []
   }
 

@@ -12,7 +12,8 @@
       tabindex="0"
       :aria-disabled="unavailable || undefined"
       :title="path"
-      @click.stop="open(path)"
+      @click.stop="open(path, $event)"
+      @auxclick.middle.stop.prevent="open(path, $event)"
       @keydown.enter.stop="open(path)"
       >{{ compact ? path.split(/[/\\]/).pop()?.replace(/\.md$/i, '') : path }}</span
     >
@@ -23,7 +24,7 @@ import { computed } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import { toolFilePaths } from '@/ai/toolFiles'
 import { openVaultFile } from '@/ai/openChat'
-import { Notice } from 'obsidian'
+import { Keymap, Notice } from 'obsidian'
 import { t } from '@/i18n'
 const props = defineProps<{
   message: ChatMessage
@@ -39,7 +40,7 @@ const unavailable = computed(
     !props.message.toolNodeTarget &&
     props.message.toolName?.startsWith('node_')
 )
-function open(path: string) {
+function open(path: string, event?: MouseEvent) {
   if (props.resourceOpener) props.resourceOpener(path)
   else if (unavailable.value) new Notice(t('streamB.nodeUnavailable.14c28f'))
   else if (props.message.toolNodeTarget) {
@@ -47,6 +48,9 @@ function open(path: string) {
     void import('@/node/openToolFile')
       .then(({ openNodeToolFile }) => openNodeToolFile(path, target))
       .catch(() => new Notice(t('streamB.nodeUnavailable.14c28f')))
+  } else if (event && (event.button === 1 || event.metaKey || event.ctrlKey)) {
+    const pane = Keymap.isModEvent(event)
+    void openVaultFile(path, event.button === 1 || pane === true ? 'tab' : pane)
   } else void openVaultFile(path)
 }
 </script>

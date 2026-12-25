@@ -209,6 +209,8 @@ export const chat = {
   'chat.letterInterrupted':
     'Die Anfrage wurde durch Neuladen unterbrochen. Öffnen Sie den Zielchat und prüfen Sie seine Arbeit, bevor Sie erneut fragen.',
   'chat.letterRefused': 'Nicht gesendet',
+  'chat.toolMatches': 'Treffer: {count}',
+  'chat.toolNewFile': 'Neue Datei · {change}',
   'chat.chatsListed': 'Chats aufgelistet · {count}',
   'chat.find': 'In diesem Chat suchen',
   'chat.previousMatch': 'Vorheriger Treffer (Shift+Enter)',
