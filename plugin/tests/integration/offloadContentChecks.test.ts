@@ -17,11 +17,11 @@ afterEach(async () => {
 })
 
 /** A folder's own connection offloaded a file of it; the other one holds everything. */
-async function offloaded(desktop: boolean) {
+async function offloaded(desktop: boolean, startupTimeout = 20000) {
   const s = (opened = await offloadConnections(files, {
     desktop,
     everyStep: true,
-    startupTimeout: 20000,
+    startupTimeout,
   }))
   const all = await s.add('first', '/')
   const folder = await s.add('media', 'Media', all.server)
@@ -39,6 +39,39 @@ async function offloaded(desktop: boolean) {
 
 for (const desktop of [false, true]) {
   const on = desktop ? 'a computer' : 'a phone'
+
+  it.each(['original first', 'update first', 'projection-intent', 'complete'])(
+    `adopts after a server update with %s on ${on}`,
+    async (order) => {
+      const { s, folder, server, fetched } = await offloaded(desktop, 90000)
+      const { vault } = s.app
+      const original = 'new server bytes'
+      const publish = async () => {
+        await vault.adapter.write(path, original)
+        await tokenOffloadsOf(vault, pathCoordinatorOf(vault)).published(path)
+      }
+      await server.edit(path, original)
+      if (order !== 'update first') await publish()
+      const restarting = order === 'projection-intent' || order === 'complete'
+      if (restarting) s.killAt((step) => step === 'recording projection-update ' + order)
+      await s.ui.sync(folder.id).catch((error: unknown) => {
+        if (!s.killed) throw error
+      })
+      if (order === 'update first') await publish()
+      if (restarting) {
+        await vi.waitFor(() => expect(s.killed).not.toBeNull(), 20000)
+        await s.restart()
+        await s.running(folder.id)
+      }
+      await vi.waitFor(
+        async () => expect(await vault.adapter.exists(path + '.abele-ref')).toBe(false),
+        20000
+      )
+      expect(await vault.adapter.read(path)).toBe(original)
+      expect(server.downloads.length).toBe(fetched)
+    },
+    240000
+  )
 
   it.each(['exact original', 'edited stub', 'different original'])(
     `settles a publication with %s on ${on}`,

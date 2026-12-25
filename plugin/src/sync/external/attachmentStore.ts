@@ -652,10 +652,48 @@ export class AttachmentStore {
         let doc = await this.document(),
           file = doc.files.find((item) => item.fileId === id)
         const completed = doc.operations.find((op) => op.operationId === file?.pendingOperationId)
+        if (opts.adoptPresent && file?.pendingOperationId) {
+          const current = await this.head(id)
+          const expected = completed?.expected
+          const host = this.options.host
+          if (
+            file.availability !== 'active' ||
+            !completed ||
+            !current ||
+            !PROJECTION.includes(completed.kind) ||
+            completed.connectionGeneration !== doc.binding.generation ||
+            expected?.fileId !== id ||
+            expected.versionId !== current.versionId ||
+            expected.versionId !== head.versionId ||
+            expected.path !== current.wirePath ||
+            expected.sha !== current.sha ||
+            expected.size !== current.size ||
+            current.path !== head.path ||
+            !file.projectionPath ||
+            file.projectionPath !== stub ||
+            !file.projectionSha ||
+            !(await host.exists(current.path)) ||
+            !(await host.matches(current)) ||
+            !(await host.exists(file.projectionPath)) ||
+            (await sha256(await host.read(file.projectionPath))) !== file.projectionSha ||
+            (completed.targetPath &&
+              caseKey(completed.targetPath) !== caseKey(file.projectionPath) &&
+              (await host.exists(completed.targetPath))) ||
+            (await host.exists(quarantine))
+          )
+            return this.result('collision')
+          // Finish the obsolete projection work without replacing the visible stub.
+          // Its private artifacts still go through normal recovery before adoption.
+          if ((await this.settleProjection(file, completed, true)) !== 'settled')
+            return this.result('recovery-required')
+          doc = await this.document()
+          file = doc.files.find((item) => item.fileId === id)
+        }
         // Explicit hydration can supersede a same-path metadata refresh that never
         // installed anything. Preserve the old sidecar for hydration's journalled
         // retirement; staging/unknown outcomes and moves must still require recovery.
         if (
+          !opts.adoptPresent &&
           file?.representation === 'remote-only' &&
           file.blockingReason === 'cleanup-pending' &&
           completed?.kind === 'projection-update' &&
@@ -699,6 +737,7 @@ export class AttachmentStore {
         // Settle acknowledged projection work from this or an earlier runtime before
         // applying the pending-operation guard. Unknown/held outcomes remain fenced.
         if (
+          !opts.adoptPresent &&
           file &&
           file.representation === 'remote-only' &&
           !file.blockingReason &&
@@ -1470,7 +1509,11 @@ export class AttachmentStore {
   }
   /** Refreshing a stub is cosmetic. The file stays on the server with its accepted head, and
    * every later download verifies that head again. */
-  private async settleProjection(file: ExternalRecord, op: ExternalOperation): Promise<Settlement> {
+  private async settleProjection(
+    file: ExternalRecord,
+    op: ExternalOperation,
+    adoptingOriginal = false
+  ): Promise<Settlement> {
     // A server deletion or lost access is an answer, not interrupted work.
     if (!PROJECTION.includes(op.kind)) return 'settled'
     if (
@@ -1488,7 +1531,7 @@ export class AttachmentStore {
     const host = this.options.host
     // An original that appeared beside the stub holds the file for as long as it is there. The
     // place the file was moved away from is not its own any more, whatever is there now.
-    if (op.expected && (await host.exists(op.expected.path))) return 'held'
+    if (!adoptingOriginal && op.expected && (await host.exists(op.expected.path))) return 'held'
     // Earlier versions named this copy where the connection may not write, so it never existed.
     const staged = (path: string) =>
       host.exists(path).catch((error: unknown) => {
@@ -1561,7 +1604,6 @@ export class AttachmentStore {
     if (
       file?.representation !== 'remote-only' ||
       file.availability !== 'active' ||
-      file.pendingOperationId ||
       !file.projectionPath ||
       !file.projectionSha
     )

@@ -305,14 +305,12 @@ export async function tokenOffloadConnection(input: {
   const settleChange = async (id: string): Promise<void> => {
     untidy.add(id)
     try {
-      if (await (await openStore()).settleChange(id)) {
-        untidy.delete(id)
-        // The peer might have published before this connection learned the new path.
-        // The hydration lease must start after the current engine operation releases its queue.
-        void adoptPublishedOriginal(id).catch((error: unknown) =>
-          console.debug('[abele-sync] a published original is held for recovery', error)
-        )
-      }
+      if (await (await openStore()).settleChange(id)) untidy.delete(id)
+      // The peer may have published before this update was processed, leaving pending
+      // projection work. Adoption takes its own lease after this queue releases.
+      void adoptPublishedOriginal(id).catch((error: unknown) =>
+        console.debug('[abele-sync] a published original is held for recovery', error)
+      )
     } catch (error) {
       fence.assertReady()
       console.debug('[abele-sync] an offloaded file is settled later', id, error)
@@ -749,7 +747,6 @@ export async function tokenOffloadConnection(input: {
         if (
           file.representation !== 'remote-only' ||
           file.availability !== 'active' ||
-          file.pendingOperationId ||
           !file.projectionPath ||
           !file.projectionSha
         )
