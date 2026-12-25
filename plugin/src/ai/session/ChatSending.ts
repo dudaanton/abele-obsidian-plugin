@@ -195,22 +195,34 @@ export class ChatSending implements QueueHolder {
     }
   }
 
-  private creationPath?: { generation: number; path: string }
+  private creationPath?: { generation: number; path?: string }
+
+  private get queueCreation(): { generation: number; path?: string } {
+    const generation = this.host.generation
+    if (this.creationPath?.generation !== generation) this.creationPath = { generation }
+    return this.creationPath
+  }
+
+  private queueProvenanceScope(): () => string {
+    const file = this.file
+    const creation = this.queueCreation
+    const pending = `session:${this.sessionId}:${creation.generation}`
+    return () => {
+      const path = file?.path ?? creation.path
+      return path === undefined ? pending : `file:${path}`
+    }
+  }
 
   private get queueScope(): string {
-    const generation = this.host.generation
-    const path =
-      this.file?.path ??
-      (this.creationPath?.generation === generation ? this.creationPath.path : undefined)
-    return path === undefined ? `session:${this.sessionId}:${generation}` : `file:${path}`
+    return this.queueProvenanceScope()()
   }
 
   bindNewQueue(): (path: string) => void {
-    const generation = this.host.generation
+    const creation = this.queueCreation
     const scope = this.queueScope
     return (path) => {
       moveQueueEntries(GlobalStore.getInstance().app, scope, `file:${path}`)
-      if (this.host.generation === generation) this.creationPath = { generation, path }
+      creation.path = path
     }
   }
 
@@ -310,14 +322,18 @@ export class ChatSending implements QueueHolder {
 
   /** A file has these messages now, so it need not say any longer that they wait. */
   noteWritten(messages: ChatMessage[], writtenFile: TFile | null = this.file): void {
-    if (this.shared.written(this, messages)) {
-      forgetQueueEntries(
-        GlobalStore.getInstance().app,
-        writtenFile ? `file:${writtenFile.path}` : this.queueScope,
-        messages.map(({ id }) => id)
-      )
-      if (!this.host.destroyed) this.host.markDirty()
+    const written = this.shared.written(this, messages, writtenFile)
+    if (!written.length) return
+    const byScope = new Map<string, string[]>()
+    for (const { message, provenanceScope } of written) {
+      const scope = provenanceScope()
+      const ids = byScope.get(scope) ?? []
+      ids.push(message.id)
+      byScope.set(scope, ids)
     }
+    for (const [scope, ids] of byScope)
+      forgetQueueEntries(GlobalStore.getInstance().app, scope, ids)
+    if (!this.host.destroyed) this.host.markDirty()
   }
 
   settleQueueFromDisk(ids: Set<string>, metadata?: ChatMetadata): void {
@@ -471,7 +487,7 @@ export class ChatSending implements QueueHolder {
       return false
     }
     if (!this.isLocal(message)) return false
-    this.shared.sent(this, message)
+    this.shared.sent(this, message, this.queueProvenanceScope())
     return true
   }
 

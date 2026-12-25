@@ -23,6 +23,7 @@ interface Unwritten {
   /** The tab it was sent from, until that one is closed. */
   sender: QueueHolder | null
   file: TFile | null
+  provenanceScope: () => string
 }
 
 /**
@@ -232,9 +233,9 @@ export class SharedQueue {
   }
 
   /** Its bubble is about to be shown in this tab, and is only in memory until the next save. */
-  sent(tab: QueueHolder, message: QueuedMessage): void {
+  sent(tab: QueueHolder, message: QueuedMessage, provenanceScope: () => string): void {
     this.settle(tab, [message.id], false, true)
-    this.unwritten.add({ message, sender: tab, file: tab.file })
+    this.unwritten.add({ message, sender: tab, file: tab.file, provenanceScope })
   }
 
   /**
@@ -254,21 +255,22 @@ export class SharedQueue {
     return sent.length ? [...sent, ...tab.queued] : tab.queued
   }
 
-  /** These messages are in a file. Returns whether any had been listed as waiting until now. */
-  written(tab: QueueHolder, messages: { id: string }[]): boolean {
-    if (!this.unwritten.size) return false
+  /** Retire only deliveries made by a tab of the conversation that was written. */
+  written(tab: QueueHolder, messages: { id: string }[], file: TFile | null): Unwritten[] {
+    const written: Unwritten[] = []
+    if (!this.unwritten.size) return written
     const ids = new Set(messages.map(({ id }) => id))
-    const file = toRaw(tab.file)
-    let any = false
     for (const entry of this.unwritten) {
-      const source = toRaw(entry.sender?.file ?? entry.file)
+      const source = entry.sender?.file ?? entry.file
       if (
         ids.has(entry.message.id) &&
         (entry.sender === tab || (file && source?.path === file.path))
-      )
-        any = this.unwritten.delete(entry) || any
+      ) {
+        this.unwritten.delete(entry)
+        written.push(entry)
+      }
     }
-    return any
+    return written
   }
 
   /**

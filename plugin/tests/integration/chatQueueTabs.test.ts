@@ -1028,3 +1028,24 @@ it('binds a queue created before the chat gets its first file', async () => {
   await reopened.drainQueue()
   expect(turns).toEqual([['Sample first file queue']])
 })
+
+it('retires the original queue record when this session delivers through recovery', async () => {
+  const session = await open()
+  await typeWhileBusy(session, 'Sample pending for recovery')
+  const original = file()
+  const queued = (await onDisk()).metadata!.queuedMessages![0]
+  const run = AgentLoop.prototype.run
+  vi.spyOn(AgentLoop.prototype, 'run').mockImplementationOnce(async function (options) {
+    const result = await run.call(this, options)
+    await session.persistence['saveBeside'](session.snapshot(), original)
+    return result
+  })
+  await session.drainQueue()
+  expect(session.currentChatFile.value?.path).not.toBe(original.path)
+  expect((await onDisk()).metadata?.queuedMessages).toContainEqual(queued)
+  expect(session.sending.isLocal(queued)).toBe(false)
+  const reopened = await open()
+  expect(reopened.sending.isLocal(queued)).toBe(false)
+  await reopened.drainQueue()
+  expect(turns).toEqual([['Sample pending for recovery']])
+})
