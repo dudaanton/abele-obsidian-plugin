@@ -4,7 +4,7 @@ import { fixedSymbol, symbolLabelOffset, type Anchor } from './symbols'
 import type { Circuit, Side } from './types'
 
 const sides = ['left', 'right', 'top', 'bottom'] as const
-const pitch = 24
+export const pinPitch = 24
 
 export function grid(value: number): number {
   return Math.ceil(value / 4) * 4
@@ -243,7 +243,7 @@ export function placeCircuit(model: Circuit): Placement {
       Math.max(0, ...bySide[side].map((id) => textWidth(label(id))))
     const columns = [...bySide.top, ...bySide.bottom]
     const slot = Math.max(
-      pitch,
+      pinPitch,
       ...columns.map((id) => Math.max(textWidth(label(id)), netLabelWidth(id)) + 12)
     )
     const width = Math.max(
@@ -253,7 +253,7 @@ export function placeCircuit(model: Circuit): Placement {
       slot * Math.max(bySide.top.length, bySide.bottom.length) + 24
     )
     const pinTop = 64 + 16 * Math.max(0, caption.length - 1) + (caption.length > 1 ? 12 : 0)
-    const height = pinTop + 24 + pitch * Math.max(bySide.left.length, bySide.right.length)
+    const height = pinTop + 24 + pinPitch * Math.max(bySide.left.length, bySide.right.length)
     for (const side of sides) {
       bySide[side].sort((a, b) => {
         const left = model.pins[a]
@@ -270,7 +270,7 @@ export function placeCircuit(model: Circuit): Placement {
           name: model.pins[id].name,
           side,
           x: vertical ? 12 + grid(slot / 2) + index * slot : side === 'left' ? 0 : width,
-          y: vertical ? (side === 'top' ? 0 : height) : pinTop + index * pitch,
+          y: vertical ? (side === 'top' ? 0 : height) : pinTop + index * pinPitch,
         }
       }
     }

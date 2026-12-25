@@ -131,3 +131,59 @@ it('puts high-side emitter and source pins above the part', () => {
     expect(terminals.find((pin) => pin.name === low)?.side).toBe('bottom')
   }
 })
+
+it('routes the filter shunt straight down from its junction', () => {
+  const { model } = parseCircuit(examples.d)
+  if (!model) throw new Error('Invalid circuit fixture')
+  const placement = placeCircuit(model)
+  const route = routeCircuit(model, placement)
+  const net = model.nets.findIndex(({ name }) => name === 'FILTERED')
+  const pin = model.nets[net].pins.find(
+    (id) => model.components[model.pins[id].component].kind === 'C'
+  )
+  const anchor = placement.terminals[pin]
+  const dot = route.junctions.find((junction) => junction.net === net)
+  expect(dot?.x).toBe(anchor.x)
+  expect(
+    route.wires
+      .filter((wire) => wire.net === net && wire.a.x === wire.b.x)
+      .every((wire) => wire.a.x === anchor.x)
+  ).toBe(true)
+})
+
+it('routes parallel supply branches on one straight collector run', () => {
+  const { model } = parseCircuit(`circuit
+Q1: NPN switch
+L1: L Coil
+D1: D Flyback
+J1: connector Control
+net DRIVE: J1.OUT Q1.B
+net 12V: J1.VCC L1.1 D1.K
+net COIL: Q1.C L1.2 D1.A
+net GND: Q1.E J1.GND`)
+  if (!model) throw new Error('Invalid circuit fixture')
+  const placement = placeCircuit(model)
+  const route = routeCircuit(model, placement)
+  expect(route.diagnostics).toEqual([])
+  const net = model.nets.findIndex(({ name }) => name === 'COIL')
+  const terminal = placement.terminals[model.nets[net].pins[0]]
+  const crossbars = route.wires.filter(({ a, b, net: id }) => id === net && a.y === b.y)
+  expect(crossbars.length).toBeGreaterThan(0)
+  expect(crossbars.every(({ a }) => a.y === terminal.y)).toBe(true)
+})
+
+it('snaps small cross-axis offsets in unobstructed vertical chains', () => {
+  for (const name of ['Port', 'Sample controller', 'Input output connector']) {
+    const { model } = parseCircuit(`circuit
+direction TB
+J1: connector ${name}
+R1: R 22k
+net IN: J1.1 R1.1
+net GND: J1.2 R1.2`)
+    if (!model) throw new Error('Invalid circuit fixture')
+    const placement = placeCircuit(model)
+    const route = routeCircuit(model, placement)
+    expect(route.diagnostics).toEqual([])
+    expect(route.wires.filter(({ net }) => net === 0).every(({ a, b }) => a.x === b.x)).toBe(true)
+  }
+})

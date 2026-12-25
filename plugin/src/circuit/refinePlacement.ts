@@ -1,4 +1,4 @@
-import { grid, type Placement } from './placement'
+import { grid, pinPitch, type Placement } from './placement'
 import type { Circuit } from './types'
 
 export function refinePlacement(
@@ -71,7 +71,10 @@ export function refinePlacement(
         b = terminals[right]
       if (a.x >= b.x || a.y !== b.y) continue
       const id = model.pins[tap].component
-      const x = grid((a.x + b.x) / 2) - (terminals[tap].x - parts[id].x)
+      const leftPart = parts[model.pins[left].component]
+      const rightPart = parts[model.pins[right].component]
+      const x =
+        grid((leftPart.x + leftPart.width + rightPart.x) / 2) - (terminals[tap].x - parts[id].x)
       const y =
         Math.max(
           ...[left, right].map((pin) => {
@@ -182,6 +185,71 @@ export function refinePlacement(
           move(id, x, neighbor.y)
       }
       parallel.set(key, id)
+    }
+    for (const net of model.nets) {
+      if (net.role !== 'signal' || net.pins.length < 3) continue
+      const collector = net.pins.find(
+        (pin) =>
+          terminals[pin].side === 'top' &&
+          ['NPN', 'PNP', 'NMOS', 'PMOS'].includes(model.components[model.pins[pin].component].kind)
+      )
+      if (collector === undefined) continue
+      const origin = terminals[collector]
+      const branches = net.pins.filter((pin) => pin !== collector)
+      const targets = branches.map((pin) => {
+        const id = model.pins[pin].component
+        const part = parts[id]
+        const power = model.components[id].pins.some(
+          (remote) =>
+            terminals[remote].side === 'top' && model.nets[model.pins[remote].net]?.role === 'power'
+        )
+        if (terminals[pin].side !== 'bottom' || !power || part.x <= origin.x) return undefined
+        return { id, part, y: origin.y - part.height - 16 }
+      })
+      if (
+        targets.some(
+          (target) =>
+            !target ||
+            parts.some(
+              (other) =>
+                other !== target.part &&
+                target.part.x < other.x + other.width &&
+                other.x < target.part.x + target.part.width &&
+                target.y < other.y + other.height &&
+                other.y < target.y + target.part.height
+            )
+        )
+      )
+        continue
+      for (const { id, part, y } of targets) move(id, part.x, y)
+      origin.side = 'right'
+    }
+  }
+
+  if (!horizontal) {
+    for (const net of model.nets) {
+      if (net.role !== 'signal' || net.pins.length !== 2) continue
+      const upper = net.pins.find((pin) => terminals[pin].side === 'bottom')
+      const lower = net.pins.find((pin) => terminals[pin].side === 'top')
+      if (upper === undefined || lower === undefined) continue
+      const a = terminals[upper],
+        b = terminals[lower]
+      if (b.y <= a.y || Math.abs(a.x - b.x) >= pinPitch) continue
+      const id = model.pins[lower].component
+      const part = parts[id]
+      const x = part.x + a.x - b.x
+      if (
+        parts.some(
+          (other) =>
+            other !== part &&
+            x < other.x + other.width &&
+            other.x < x + part.width &&
+            part.y < other.y + other.height &&
+            other.y < part.y + part.height
+        )
+      )
+        continue
+      move(id, x, part.y)
     }
   }
 

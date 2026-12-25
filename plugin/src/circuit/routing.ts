@@ -10,7 +10,7 @@ import {
 import { verifyWires } from './verify'
 import { candidates, dedicatedLane, searchChannels } from './search'
 import type { Point } from './symbols'
-import { textWidth, type Placement, type Rect } from './placement'
+import { pinPitch, textWidth, type Placement, type Rect } from './placement'
 import type { Circuit, Diagnostic } from './types'
 
 export type { Wire } from './geometry'
@@ -239,6 +239,13 @@ function routeWithLabels(
   }
 
   function terminalOrder(pins: number[]): number[] {
+    if (
+      pins.length > 2 &&
+      pins.some((pin) => terminals[pin].side === 'bottom') &&
+      pins.every((pin) => escapes[pin].y === escapes[pins[0]].y)
+    ) {
+      return [...pins].sort((a, b) => escapes[a].x - escapes[b].x)
+    }
     if (pins.length === 3) {
       const pair = pins.flatMap((a) =>
         pins
@@ -315,6 +322,7 @@ function routeWithLabels(
           Math.abs(origin.y - b.y)
       )
       let found: Wire[] | undefined
+      let shortRoute: Wire[] | undefined
       for (const target of targets.slice(0, 12)) {
         const accepts = (route: Wire[]) =>
           route.every((wire, i) => {
@@ -391,13 +399,32 @@ function routeWithLabels(
           }
         }
         for (const route of candidates(origin, target, tracks, net, outer)) {
-          if (checks >= 20000) return
+          if (checks >= 20000) break
           if (route.length && accepts(route)) {
+            const axis = (i: number) =>
+              i < 0
+                ? horizontal(stubs[pin])
+                : i >= route.length
+                  ? index === 1
+                    ? horizontal(stubs[pins[0]])
+                    : undefined
+                  : horizontal(route[i])
+            if (
+              route.some(
+                (wire, i) =>
+                  horizontal(wire) !== axis(i - 1) &&
+                  axis(i - 1) === axis(i + 1) &&
+                  Math.abs(wire.a.x - wire.b.x) + Math.abs(wire.a.y - wire.b.y) < pinPitch
+              )
+            ) {
+              shortRoute ??= route
+              continue
+            }
             found = route
             break
           }
         }
-        if (!found) {
+        if (!found && !shortRoute) {
           found = searchChannels(
             origin,
             target,
@@ -408,8 +435,9 @@ function routeWithLabels(
           )
         }
         if (found) break
-        if (checks > 20000) return
+        if (checks >= 20000) break
       }
+      found ??= shortRoute
       if (!found) return
       tree.push(...found)
     }
