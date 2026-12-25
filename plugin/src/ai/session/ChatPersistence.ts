@@ -27,6 +27,7 @@ import type { ResultStore } from '../resultStore'
 import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
+import { pageOpenChat } from '../chatReadPolicy'
 import { CommentService } from '../CommentService'
 import type { ChatApprovals } from './ChatApprovals'
 import type { ChatAttentionState } from './ChatAttentionState'
@@ -296,7 +297,7 @@ export class ChatPersistence {
   }
 
   /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
-  private async fileLostOurs(): Promise<boolean> {
+  private async fileLostOurs(writing: boolean): Promise<boolean> {
     const held = this.host.currentChatFile.value
     const file = held && toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(held.path))
     this.clearFileCheck()
@@ -310,7 +311,7 @@ export class ChatPersistence {
     // Another tab has only added to what this one knows.
     if (this.line && this.line === storage.lineOf(file)) return false
     if (this.transcript.displayPages?.phone || deferChat(file))
-      return this.longFileLostOurs(file)
+      return this.longFileLostOurs(file, writing)
     const revision = revisionOf(file)
     try {
       const lost = await this.log.lacksOurs(
@@ -328,7 +329,7 @@ export class ChatPersistence {
    * A phone never holds a long file whole: its rows go by one at a time. Of a chat shown as pages
    * only what was said here is worth keeping: it is not the whole conversation.
    */
-  private async longFileLostOurs(file: TFile): Promise<boolean> {
+  private async longFileLostOurs(file: TFile, writing: boolean): Promise<boolean> {
     const { vault } = GlobalStore.getInstance().app
     const storage = ChatStorage.getInstance()
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -345,8 +346,9 @@ export class ChatPersistence {
       }
     }
     // The writer had committed rows to look for. Keep them separately when their presence
-    // cannot be confirmed using the bounded reader.
-    return true
+    // cannot be confirmed using the bounded reader. An ordinary write below the paging
+    // limit can instead check its base under the write lock without a range reader.
+    return !writing || !!this.transcript.displayPages?.phone || pageOpenChat(file)
   }
 
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
@@ -441,7 +443,7 @@ export class ChatPersistence {
       this.conflict.revision === revisionOf(present)
     // An unload does not wait: with nothing to look at, the write starts at once.
     if (this.changedElsewhere) {
-      if (await this.fileLostOurs()) this.fileLacksOurs = true
+      if (await this.fileLostOurs(changed)) this.fileLacksOurs = true
       if (this.host.destroyed) return this.writeClosing()
     }
     const lost = this.fileLacksOurs
