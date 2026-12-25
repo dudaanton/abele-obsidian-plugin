@@ -89,64 +89,96 @@ it.each([
 )
 
 it.each([
-  [true, 'confirm'],
-  [false, 'confirm'],
-  [true, 'restore'],
-  [false, 'restore'],
+  [true, false, 0, false],
+  [false, false, 0, false],
+  [true, true, 0, false],
+  [false, true, 0, false],
+  [true, false, 9, false],
+  [true, false, 9, true],
 ] as const)(
-  'reviews a deletion after an acknowledged move (desktop=%s, decision=%s)',
-  async (desktop, decision) => {
+  'finishes a move with both names absent (desktop=%s, second cut=%s, other deletes=%s, uninterrupted control=%s)',
+  async (desktop, secondCut, otherDeletes, control) => {
     const original = 'Notes/start.md'
     const target = 'Notes/moved.md'
-    const fixture = await offloadConnections([{ path: original, content: 'Tracked text' }], {
-      everyStep: true,
-      desktop,
-    })
+    const others = otherDeletes
+      ? Array.from({ length: 39 }, (_, i) => ({
+          path: `Notes/other-${i}.md`,
+          content: `Other text ${i}`,
+        }))
+      : []
+    const fixture = await offloadConnections(
+      [{ path: original, content: 'Tracked text' }, ...others],
+      { everyStep: true, desktop }
+    )
     try {
       const { id, server } = await fixture.add('sample', '/')
       server.rename(original, target)
       const before = server.commits.length
-      fixture.killAt(
-        (step) =>
-          step.startsWith('saving pull intent ') &&
-          JSON.parse(step.slice('saving pull intent '.length)).moveCompleted === true
-      )
-      await fixture.ui.sync(id).catch(() => {})
-      expect(fixture.killed).toMatch(/^saving pull intent /)
+      if (!control) {
+        fixture.killAt(
+          (step) =>
+            step.startsWith('saving pull intent ') &&
+            JSON.parse(step.slice('saving pull intent '.length)).moveCompleted === true
+        )
+        await fixture.ui.sync(id).catch(() => {})
+        expect(fixture.killed).toMatch(/^saving pull intent /)
+      }
       await fixture.restart(async () => {
-        expect(await fixture.app.vault.adapter.exists(original)).toBe(false)
-        expect(await fixture.app.vault.adapter.read(target)).toBe('Tracked text')
-        await fixture.app.vault.adapter.remove(target)
+        if (!control) {
+          expect(await fixture.app.vault.adapter.exists(original)).toBe(false)
+          expect(await fixture.app.vault.adapter.read(target)).toBe('Tracked text')
+          await fixture.app.vault.adapter.remove(target)
+        }
+        for (const { path } of others.slice(0, otherDeletes))
+          await fixture.app.vault.adapter.remove(path)
+        if (secondCut) {
+          fixture.killAt((step) =>
+            desktop
+              ? step.startsWith('link ') && step.endsWith('/' + target)
+              : step.startsWith('rename ') && step.endsWith(' to ' + target)
+          )
+        }
       })
+      if (secondCut) {
+        await vi.waitFor(
+          () => expect(fixture.killed).toMatch(desktop ? /^link / : /^rename /),
+          5000
+        )
+        await fixture.restart()
+      }
       await fixture.running(id)
       await fixture.ui.sync(id)
       await fixture.ui.sync(id)
-      expect(server.commits.slice(before)).toEqual([])
-      const runtime = fixture.ui.runtimes.get(id)!
-      const held = (await runtime.heldDeletes?.())!
-      expect(held).toHaveLength(1)
-      expect(held[0].path).toBe(original)
-      await runtime.decideDeletes?.(
-        decision,
-        held.map((row) => row.fileId)
-      )
-      await fixture.ui.sync(id)
       const deletes = server.commits.slice(before).filter((op) => op.op === 'delete')
-      expect(deletes).toHaveLength(decision === 'confirm' ? 1 : 0)
-      expect(server.contents()).toEqual(decision === 'confirm' ? {} : { [target]: 'Tracked text' })
-      expect(fixture.app.vault.getFiles().map((file) => file.path)).toEqual(
-        decision === 'confirm' ? [] : [target]
+      expect(deletes).toEqual([])
+      expect(server.contents()).toEqual({
+        [target]: 'Tracked text',
+        ...Object.fromEntries(others.map(({ path, content }) => [path, content])),
+      })
+      expect(await fixture.app.vault.adapter.read(target)).toBe('Tracked text')
+      expect(await fixture.app.vault.adapter.exists(original)).toBe(false)
+      const held = await fixture.ui.runtimes.get(id)!.heldDeletes?.()
+      expect(held?.map(({ path }) => path).sort()).toEqual(
+        others
+          .slice(0, otherDeletes)
+          .map(({ path }) => path)
+          .sort()
       )
-      expect(await runtime.heldDeletes?.()).toEqual([])
       await fixture.withLedger(id, async (store) => {
         expect(await store.metadataKeys('pull-write:')).toEqual([])
         expect(await store.metadataKeys('pull-held:')).toEqual([])
       })
+      if (!otherDeletes) {
+        await fixture.app.vault.adapter.remove(target)
+        await fixture.ui.sync(id)
+        expect(server.commits.slice(before).filter((op) => op.op === 'delete')).toHaveLength(1)
+        expect(server.contents()).toEqual({})
+      }
     } finally {
       await fixture.close()
     }
   },
-  30000
+  60000
 )
 
 it.each([true, false])(

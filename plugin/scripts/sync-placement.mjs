@@ -1954,28 +1954,23 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
       } else if (file.endsWith('/pullRecovery.js')) {
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
-        code = `import { readHeldDeletes, HELD_DELETES_KEY } from './deletes.js';\n` + code
+        // Both absent names leave the received move unfinished. Let placement
+        // resume it instead of retiring the intent before the deletion scan.
         code = replaceOnce(
           code,
-          `(await fs.stat(intent.target)) === null) {
-                await placer.pending.retireDecision(change);`,
-          `(await fs.stat(intent.target)) === null) {
-                await coordinatePlacement(fs, [intent.from, intent.target], () =>
-                    state.transaction(async tx => {
-                        const pending = new PendingPullWrites(tx, fs);
-                        if (await tx.getMeta(\`pull-write:\${fileId}\`) !== raw ||
-                            await pending.matching(change, await tx.byFileId(fileId)) === null ||
-                            await fs.stat(intent.from) !== null || await fs.stat(intent.target) !== null)
-                            throw new ExternalStateError('recovery-required');
-                        const held = await readHeldDeletes(tx);
-                        if (!held.some(row => row.fileId === fileId))
-                            await tx.setMeta(HELD_DELETES_KEY, JSON.stringify([...held, {
-                                fileId, path: intent.base.wirePath,
-                                moveReview: { base: intent.base.versionId, version: intent.versionId, target: intent.target }
-                            }]));
-                        await pending.prepareRetirement(change);
-                    }), false);
-                await placer.pending.retireDecision(change);`
+          `            if (intent.moveCompleted &&
+                intent.from !== null &&
+                intent.base !== null &&
+                (await placer.pending.matching(change, entry)) !== null &&
+                (await fs.stat(intent.from)) === null &&
+                (await fs.stat(intent.target)) === null) {
+                await placer.pending.retireDecision(change);
+                for (const name of [...protectedPaths, \`pull-write:\${fileId}\`])
+                    await opts.retries?.succeeded(name, 'recovery');
+                continue;
+            }
+`,
+          ''
         )
         code = replaceOnce(
           code,
@@ -2153,23 +2148,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             await new PendingPullWrites(state).matching(change, entry) !== null)
             await placer.place(change, change.sha, entry, new Map(), new Map());`
         )
-      } else if (file.endsWith('/deletes.js')) {
-        code = replaceOnce(
-          code,
-          'const raw = JSON.stringify(decision);',
-          `const moveReviews = decision.kind === 'confirm'
-            ? (await this.list()).filter(row => row.moveReview && decision.fileIds.includes(row.fileId))
-            : [];
-        const raw = JSON.stringify({ ...decision, moveReviews });`
-        )
-        code = replaceOnce(
-          code,
-          'JSON.stringify(held));',
-          `JSON.stringify(held.map(row => {
-                const prior = before.find(old => old.fileId === row.fileId && old.path === row.path);
-                return prior?.moveReview ? { ...row, moveReview: prior.moveReview } : row;
-            })));`
-        )
       } else if (file.endsWith('/pushSources.js')) {
         // Scan source indexing is lazy and cooperative in the SDK.
         code = replaceOnce(
@@ -2261,9 +2239,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           code,
           '        const sending = await this.sendable(ops, false);',
           `        const candidates = publication.phase === 'prepared' ? await this.sendable(ops, false) : ops;
-        const decision = JSON.parse(await this.state.getMeta('delete-decision') ?? 'null');
-        const moveReviews = new Map((decision?.kind === 'confirm' ? decision.moveReviews ?? [] : [])
-            .filter(row => decision.fileIds.includes(row.fileId)).map(row => [row.fileId, row.moveReview]));
         const sending = [];
         for (const op of candidates) {
           if (publication.phase === 'prepared' && op.op === 'delete') {
@@ -2274,12 +2249,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             if (!absent) {
               this.opts.log?.('push: holding deletion whose path is no longer confirmed missing');
               if (entry) this.report.kept.push(entry.wirePath);
-              continue;
-            }
-            const review = moveReviews.get(op.file_id);
-            if (review?.base === op.base_version_id) {
-              if (await this.fs.stat(review.target) !== null) continue;
-              sending.push({ ...op, base_version_id: review.version });
               continue;
             }
           }
