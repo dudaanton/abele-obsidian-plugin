@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
+import { setImmediate } from 'node:timers/promises'
+import { deferred } from '../helpers/deferred'
 import type { NodeClient } from '@abele/node-client'
 import { validateParams } from '@abele/node-protocol'
 import { useVault } from '../helpers/testEnv'
@@ -195,17 +197,18 @@ it('reads every retained history page and records unknown after a lost physical 
   }
 })
 it('keeps sibling sub-runs owned until they settle when another branch loses its claim reply', async () => {
-  let release!: () => void
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const f = fixture(false, gate)
+  const gate = deferred()
+  const started = deferred()
+  const lostReply = deferred()
+  const f = fixture(false, gate.promise)
+  f.starts.mockImplementation(() => started.resolve())
   f.run.batch_size = 2
   f.run.branches.push({ branch_id: 'sample-second-branch', state: 'queued', item: 'Second task' })
   const original = f.request.getMockImplementation()!
   f.request.mockImplementation(async (method, params) => {
     if (method.endsWith('.claim') && params.branch_id === 'sample-branch') {
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      await started.promise
+      lostReply.resolve()
       throw new Error('Sample lost claim reply')
     }
     return original(method, params)
@@ -218,11 +221,13 @@ it('keeps sibling sub-runs owned until they settle when another branch loses its
       settled = true
     })
   try {
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await Promise.race([lostReply.promise, task])
+    await setImmediate()
     expect(f.starts).toHaveBeenCalledOnce()
     expect(settled).toBe(false)
   } finally {
-    release()
+    started.resolve()
+    gate.resolve()
     await task
     f.store.close()
   }
