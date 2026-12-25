@@ -1,4 +1,3 @@
-import * as skills from '@/ai/tools/SkillTool'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 /**
  * The chat's composer is Obsidian's note editor, and it opens out over the whole chat for
@@ -247,10 +246,12 @@ describe('the chat around an opened composer', () => {
   })
 
   it('keeps a skill the working chat refuses, and does not switch the model for it', async () => {
-    vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
     const switchModel = vi.spyOn(ChatService.getInstance(), 'switchModel')
     const injectSkill = vi.fn(async () => {})
-    Object.assign(session, { injectSkill })
+    Object.assign(session, {
+      injectSkill,
+      offeredSkills: () => [{ path: 'Sample.md', name: 'sample', description: '' }],
+    })
     const wrapper = mount(AiChat, { attachTo: document.body })
     mounted.push(wrapper)
     await nextTick()
@@ -262,17 +263,22 @@ describe('the chat around an opened composer', () => {
     expect(switchModel).not.toHaveBeenCalled()
   })
 
-  it.each(['owner', 'composer'] as const)('keeps a skill command until the session accepts it (%s)', async (sendClearing) => {
-    vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
-    const wrapper = composer({ sendClearing })
-    editor().type('/sample Important input')
-    editor().press('Shift-Enter')
-    expect(wrapper.emitted('command')?.[0][0]).toBe('/sample Important input')
-    expect(editor().value).toBe('/sample Important input')
-    const accept = wrapper.emitted('command')![0][1] as () => void
-    accept()
-    expect(editor().value).toBe('')
-  })
+  it.each(['owner', 'composer'] as const)(
+    'keeps a skill command until the session accepts it (%s)',
+    async (sendClearing) => {
+      const wrapper = composer({
+        sendClearing,
+        getSkills: () => [{ path: 'Sample.md', name: 'sample', description: '' }],
+      })
+      editor().type('/sample Important input')
+      editor().press('Shift-Enter')
+      expect(wrapper.emitted('command')?.[0][0]).toBe('/sample Important input')
+      expect(editor().value).toBe('/sample Important input')
+      const accept = wrapper.emitted('command')![0][1] as () => void
+      accept()
+      expect(editor().value).toBe('')
+    }
+  )
 
   it('keeps a phone draft until the paged session accepts it', async () => {
     let accept: () => void

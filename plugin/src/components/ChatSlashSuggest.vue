@@ -38,7 +38,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { TFile } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { discoverSkills } from '@/ai/tools/SkillTool'
+import type { SkillInfo } from '@/ai/tools/SkillTool'
 
 export interface SlashItem {
   /** `agent`: a command of the agent a node session runs, sent to it as the message. */
@@ -53,6 +53,7 @@ export interface SlashItem {
 const props = defineProps<{
   /** What follows the «/», while the message is only that word. */
   query: string
+  getSkills?: () => SkillInfo[]
   /** Node sessions accept text only: no vault skills or prompts there. */
   textOnly?: boolean
   /** What the place the chat works in offers instead: a node session's commands and skills. */
@@ -93,7 +94,7 @@ const all = computed<SlashItem[]>(() => {
   if (props.extra) return props.extra
   if (props.textOnly) return COMMANDS
   const { app } = GlobalStore.getInstance()
-  const skills = discoverSkills().map<SlashItem>((skill) => ({
+  const skills = (props.getSkills?.() ?? []).map<SlashItem>((skill) => ({
     kind: 'skill',
     name: skill.name,
     title: `/${skill.name}`,

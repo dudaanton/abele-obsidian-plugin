@@ -29,6 +29,10 @@ beforeEach(() => {
     skill('Project/Local.md', 'Local'),
     skill('Clips/Remote.md', 'Remote'),
     skill('Skills-extra/Other.md', 'Other'),
+    {
+      ...skill('Skills/Disabled.md', 'Disabled'),
+      frontmatter: { ...skill('Skills/Disabled.md', 'Disabled').frontmatter, enabled: false },
+    },
   ])
   AgentRegistry.destroy()
   AbeleConfig.getInstance().ai = {
@@ -41,6 +45,62 @@ beforeEach(() => {
 })
 
 describe('skill provenance', () => {
+  it('loads a selected skill outside scope with no configured folder', async () => {
+    AbeleConfig.getInstance().ai.skillsFolder = ''
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'selected', skills: ['Remote'] })
+    const chat = session()
+    expect(tool(chat).description).toContain('Remote procedure')
+    expect(chat.needsApproval('skill', { name: 'Remote' })).toBe(false)
+    const result = await tool(chat).execute('sample', { name: 'Remote' })
+    expect(result.content[0].text).toBe('Instructions for Remote')
+    expect(chat.scopeResolver.isInScope('Clips/Remote.md')).toBe(false)
+  })
+
+  it('offers every enabled skill in all mode without a folder', () => {
+    AbeleConfig.getInstance().ai.skillsFolder = ''
+    expect(tool(session()).description).not.toContain('Disabled procedure')
+    expect(tool(session()).description).toContain('Remote procedure')
+  })
+
+  it('prefers a folder namesake over a scoped namesake', async () => {
+    useVault([
+      { ...skill('Project/Local.md', 'Common'), content: 'Scoped instructions' },
+      skill('Skills/Common.md', 'Common'),
+    ])
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'selected', skills: ['Common'] })
+    const result = await tool(session()).execute('sample', { name: 'Common' })
+    expect(result.content[0].text).toBe('Instructions for Common')
+  })
+
+  it('keeps a delegated run inside the parent skill ceiling even after approval', async () => {
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'selected', skills: ['Remote'] })
+    const chat = session()
+    chat.skillCeiling = new Set(['Common'])
+    expect(chat.offeredSkillNames().size).toBe(0)
+    await expect(
+      tool(chat).execute('sample', { name: 'Remote' }, undefined, {
+        scope: chat.scopeResolver,
+        interactive: true,
+        approved: true,
+        skillCeiling: chat.skillCeiling,
+      })
+    ).rejects.toThrow(/ceiling/)
+  })
+
+  it('distinguishes an empty selection from an empty vault', () => {
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'none' })
+    expect(tool(session()).description).toContain('for this agent')
+    useVault([])
+    expect(tool(session()).description).toContain('in the vault')
+  })
+
+  it('requires approval for a selected name with multiple foreign notes', () => {
+    useVault([skill('Clips/First.md', 'Remote'), skill('Other/Second.md', 'Remote')])
+    AgentRegistry.getInstance().update(agentId, { skillsMode: 'selected', skills: ['Remote'] })
+    const chat = session()
+    expect(tool(chat).description).not.toContain('Remote procedure')
+    expect(chat.needsApproval('skill', { name: 'Remote' })).toBe(true)
+  })
   it('offers only folder and scope skills, with an exact folder boundary', () => {
     const description = tool(session()).description
     expect(description).toContain('Common procedure')

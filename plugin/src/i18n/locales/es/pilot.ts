@@ -1790,7 +1790,7 @@ export const es = {
     'Por sección: el agente ve una entrada por sección, con su finalidad, y abre la sección cuando la necesita. Todas a la vez: todas las herramientas activadas se ofrecen desde el principio.',
   'settings.ai.AgentEditorModal.skills.66d0f523': 'Habilidades',
   'settings.ai.AgentEditorModal.which_skills_this_agent_can.a35316d3':
-    'Qué habilidades puede cargar este agente cuando las necesite.',
+    'El modo «Solo las seleccionadas» da acceso a las habilidades por nombre en toda la bóveda. Si hay varias con el mismo nombre y ninguna está en la carpeta de habilidades ni en el ámbito del chat, se requiere aprobación.',
 
   'settings.ai.AgentEditorModal.delegation_depth.29ea0156': 'Profundidad de delegación',
   'settings.ai.AgentEditorModal.how_far_this_agent_may.3ae4d41e':

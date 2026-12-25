@@ -3,7 +3,6 @@ import { Notice, TFile } from 'obsidian'
 import type { ChatSession } from '@/ai/ChatSession'
 import { fileMentions } from '@/ai/fileMentions'
 import { agentReplyText, composerText } from '@/ai/replyLinks'
-import { discoverSkills } from '@/ai/tools/SkillTool'
 import type { ChatReplyTo } from '@/ai/types'
 import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -150,12 +149,9 @@ export function useChatSending(options: ChatSendingOptions) {
     }
   }
 
-  const getSkillModelKey = (skillName: string): string | undefined => {
+  const getSkillModelKey = (path: string): string | undefined => {
     const { app } = GlobalStore.getInstance()
-    const skills = discoverSkills()
-    const skill = skills.find((s) => s.name === skillName)
-    if (!skill) return undefined
-    const file = app.vault.getAbstractFileByPath(skill.path)
+    const file = app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) return undefined
     const cache = app.metadataCache.getFileCache(file)
     return cache?.frontmatter?.['ai-model'] as string | undefined
@@ -167,17 +163,17 @@ export function useChatSending(options: ChatSendingOptions) {
     const skillName = spaceIdx >= 0 ? rest.slice(0, spaceIdx).trim() : rest.trim()
     const args = spaceIdx >= 0 ? rest.slice(spaceIdx + 1).trim() : ''
 
-    const skills = discoverSkills()
-    if (!skills.some((s) => s.name === skillName)) {
+    const owner = session.value
+    if (!owner || awaitingAdmission.has(owner)) return
+    const skill = owner.offeredSkills().find((candidate) => candidate.name === skillName)
+    if (!skill) {
       new Notice(t('streamB.unknownCommand.bdfb15', { v0: String(skillName) }))
       return
     }
 
-    const owner = session.value
-    if (!owner || awaitingAdmission.has(owner)) return
     const apply = () => {
       if (session.value !== owner) return
-      applyAiModelProperty(getSkillModelKey(skillName))
+      applyAiModelProperty(getSkillModelKey(skill.path))
       scrollOnUserSend()
     }
     awaitingAdmission.add(owner)

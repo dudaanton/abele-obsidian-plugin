@@ -220,9 +220,11 @@ text. Only the person can confirm through the Review notice; agents cannot appro
 With the review of scripts switched off (`ai.reviewScripts`) templates run without confirmation.
 See `templates` for the content-bound, device-local confirmation rules.
 
-`skill` offers only notes in `ai.skillsFolder` or the caller's scope, narrowed by the agent's
-selection. Loading another asks before that call. A foreign note with the same skill name
-cannot stand in for an offered skill; the loader resolves from the offered candidates first.
+`skill` offers enabled notes according to the agent’s skill settings. Only selected grants access by
+name throughout the vault without widening scope. All skills offers the skills folder and chat
+scope, or the whole vault when the skills folder is unset. Skill names resolve to a folder match
+first, then a scope match. A selected name with several matches outside both locations requires
+approval for that call.
 
 ## Scripts
 

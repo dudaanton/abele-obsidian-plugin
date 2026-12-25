@@ -117,6 +117,7 @@ export function fakeChatSession({
     retryInterceptor: nothing,
     sendInterceptorMessage: nothing,
     confirmDraft: nothing,
+    offeredSkills: () => [],
     injectSkill: nothing,
     approveToolCall: nothing,
     rejectToolCall: nothing,

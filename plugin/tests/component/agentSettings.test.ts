@@ -353,6 +353,20 @@ describe('the agents list', () => {
 })
 
 describe('the agent editor', () => {
+  it('shows the paths of notes sharing a selected skill name', async () => {
+    useVault([
+      { path: 'Sample/First.md', frontmatter: { type: 'abele-skill', name: 'review' } },
+      { path: 'Example/Second.md', frontmatter: { type: 'abele-skill', name: 'review' } },
+    ])
+    const { main } = seedAgents()
+    AgentRegistry.getInstance().update(main.id, { skillsMode: 'selected', skills: ['review'] })
+    const view = mountEditor(main.id)
+    await view.findAll('.abele-tabs__tab').find((tab) => tab.text() === 'Skills')!.trigger('click')
+    expect(view.text()).toContain('Sample/First.md')
+    expect(view.text()).toContain('Example/Second.md')
+    view.unmount()
+  })
+
   it('stores Off/Ask/On by connection ID without changing tool permissions or sharing a duplicate map', async () => {
     const { main } = seedAgents()
     const config = AbeleConfig.getInstance()

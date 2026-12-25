@@ -790,8 +790,10 @@ depth, and deleting a chat deletes the whole tree hung on it.
 Notes with `type: abele-skill` or `type: abele-prompt`. A skill teaches an agent how to do
 something and is loaded on demand with the `skill` tool; a prompt is a reusable piece of text
 for the person to insert into a chat. Both are ordinary notes and can be edited as such.
-Skills are offered from the configured `ai.skillsFolder` or the calling chat's scope; loading
-another asks first. The folder choice is saved with AI general settings and travels on transfer.
+Only selected offers enabled skills by name across the vault. All skills offers enabled skills
+in the configured skills folder and chat scope, or throughout the vault if the folder is unset.
+Notes with `enabled: false` are ignored. The folder choice is saved with AI general settings
+and travels on transfer.
 
 ## Message cards
 

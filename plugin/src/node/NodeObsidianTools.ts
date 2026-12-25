@@ -124,6 +124,13 @@ export class NodeObsidianTools {
     this.cleanup.push(AbeleConfig.getInstance().onSaved(invalidate))
     const skillsChanged = app.metadataCache.on?.('changed', invalidate)
     if (skillsChanged) this.cleanup.push(() => app.metadataCache.offref(skillsChanged))
+    const vaultChanges = [
+      app.vault.on?.('delete', invalidate),
+      app.vault.on?.('rename', invalidate),
+    ]
+    for (const ref of vaultChanges) {
+      if (ref) this.cleanup.push(() => app.vault.offref(ref))
+    }
     this.cleanup.push(
       client.onEvent?.((event) => {
         if (event.stream_id === 'catalog' && event.type === 'obsidian.tools.questionnaire')

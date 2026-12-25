@@ -89,6 +89,7 @@ beforeEach(() => {
   AgentRegistry.destroy()
   AbeleConfig.getInstance().ai = {
     ...DEFAULT_AI_SETTINGS,
+    skillsFolder: 'Skills',
     providers: [provider],
     agents: [],
     defaultAgentId: '',

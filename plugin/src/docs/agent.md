@@ -169,11 +169,13 @@ different expertise within the same access. Do not delegate what is one tool cal
 
 ## Skills
 
-Skills are notes with `type: abele-skill` describing how to do something. Offered skills come
-from `ai.skillsFolder` or this chat's scope, narrowed by the agent's all/none/selected choice.
-Other skill notes do not inject descriptions into the tool list. Loading one not offered asks
-for approval of that call, even under allow-all; unattended runs cannot approve it. Load a
-skill with the `skill` tool when the task matches; do not paste its text into a prompt by hand.
+Skills are notes with `type: abele-skill` describing how to do something. Only selected grants
+access by name across the vault. All skills offers enabled skills in the configured skills folder and chat
+scope, or throughout the vault when no folder is configured. No skills offers an empty list.
+With duplicate names, the folder wins, then chat scope. A selected name with multiple matches
+outside both locations requires approval for that call. Loading any skill outside the offered
+list asks for approval even under allow-all. Unattended runs cannot approve it. Load matching
+skills with the `skill` tool. Loading a skill does not widen chat scope.
 
 ## Image attachments
 

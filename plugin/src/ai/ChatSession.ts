@@ -990,12 +990,12 @@ export class ChatSession
     this.applyScope(entries, fullVaultAccess)
   }
 
+  offeredSkills() {
+    return offeredSkills(this.agent.value, this.scopeResolver, this.skillCeiling)
+  }
+
   offeredSkillNames(): ReadonlySet<string> {
-    return new Set(
-      offeredSkills(this.agent.value, this.scopeResolver)
-        .filter((skill) => !this.skillCeiling || this.skillCeiling.has(skill.name))
-        .map((skill) => skill.name)
-    )
+    return new Set(this.offeredSkills().map((skill) => skill.name))
   }
 
   /** Per-connection rights are runtime-bound too, not just the GitHub tool switches. */
@@ -1392,7 +1392,7 @@ export class ChatSession
     if (refused()) return
 
     const generation = this.generation
-    const content = await loadSkillContent(skillName)
+    const content = await loadSkillContent(skillName, this.offeredSkills())
     if (!content || this.destroyed || generation !== this.generation) return
     if (this.displayPages?.phone) await this.ensureModelHistory()
     if (this.destroyed || generation !== this.generation || refused()) return

@@ -32,13 +32,43 @@ export function discoverSkills(): SkillInfo[] {
   return results.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Instructions are offered only from the chosen folder or the caller's scope. */
-export function offeredSkills(agent: AgentDefinition | null, scope?: ScopeResolver): SkillInfo[] {
+export function offeredSkills(
+  agent: AgentDefinition | null,
+  scope?: ScopeResolver,
+  ceiling?: ReadonlySet<string>
+): SkillInfo[] {
+  return resolveSkills(agent, scope, ceiling).skills
+}
+
+function resolveSkills(
+  agent: AgentDefinition | null,
+  scope?: ScopeResolver,
+  ceiling?: ReadonlySet<string>
+) {
   const folder = (AbeleConfig.getInstance().ai?.skillsFolder ?? '').trim().replace(/^\/+|\/+$/g, '')
-  const reachable = discoverSkills().filter(
-    (skill) => (folder && skill.path.startsWith(`${folder}/`)) || scope?.isInScope(skill.path)
-  )
-  return agent ? AgentRegistry.getInstance().visibleSkills(agent, reachable) : reachable
+  const discovered = discoverSkills()
+  const candidates = agent
+    ? AgentRegistry.getInstance().visibleSkills(agent, discovered)
+    : discovered
+  const byName = new Map<string, SkillInfo[]>()
+  for (const skill of candidates) {
+    const matches = byName.get(skill.name)
+    if (matches) matches.push(skill)
+    else byName.set(skill.name, [skill])
+  }
+  const skills: SkillInfo[] = []
+  for (const [name, matches] of byName) {
+    if (ceiling && !ceiling.has(name)) continue
+    const inFolder = folder
+      ? matches.find((skill) => skill.path.startsWith(`${folder}/`))
+      : undefined
+    const inScope = matches.find((skill) => scope?.isInScope(skill.path))
+    const canUseFallback = agent?.skillsMode === 'selected' ? matches.length === 1 : !folder
+    const fallback = canUseFallback ? matches[0] : undefined
+    const chosen = inFolder ?? inScope ?? fallback
+    if (chosen) skills.push(chosen)
+  }
+  return { skills, vaultHasSkills: discovered.length > 0 }
 }
 
 export function skillNeedsApproval(
@@ -49,8 +79,7 @@ export function skillNeedsApproval(
 ): boolean {
   return (
     typeof name === 'string' &&
-    (!offeredSkills(agent, scope).some((skill) => skill.name === name) ||
-      (!!ceiling && !ceiling.has(name)))
+    !offeredSkills(agent, scope, ceiling).some((skill) => skill.name === name)
   )
 }
 
@@ -69,9 +98,20 @@ export async function loadSkillContent(
   return content.replace(/^---[\s\S]*?---\n?/, '').trim() || null
 }
 
-function buildDescription(skills: SkillInfo[]): string {
+function buildDescription(
+  skills: SkillInfo[],
+  vaultHasSkills: boolean,
+  agent?: AgentDefinition | null
+): string {
   if (skills.length === 0) {
-    return 'Load a skill by name to get detailed instructions for a specific task. No skills are currently available.'
+    if (!vaultHasSkills) return 'No enabled skills are currently available in the vault.'
+    if (
+      agent?.skillsMode === 'none' ||
+      (agent?.skillsMode === 'selected' && !agent.skills.length)
+    ) {
+      return 'No skills are switched on for this agent.'
+    }
+    return 'No skills are currently available for this agent under its skill settings and scope.'
   }
 
   const list = skills
@@ -103,25 +143,20 @@ export function createSkillTool(
       if (!skillName) throw new Error('Missing required parameter: name')
 
       const agent = agentOf(ctx?.agentId)
-      if (
-        ctx &&
-        !ctx.approved &&
-        skillNeedsApproval(skillName, agent, ctx.scope, ctx.skillCeiling)
-      ) {
+      const ceiling = ctx?.skillCeiling ?? options.skillCeiling
+      if (ceiling && !ceiling.has(skillName)) {
+        throw new Error(`Skill "${skillName}" is outside this delegated run’s skill ceiling.`)
+      }
+      const offered = offeredSkills(agent, ctx?.scope ?? options.scope, ceiling)
+      const isOffered = offered.some((skill) => skill.name === skillName)
+      if (ctx && !ctx.approved && !isOffered) {
         throw new Error(
           `Skill "${skillName}" requires approval: it is not offered by this agent's skills folder, scope and selection.`
         )
       }
       // Resolve from the offered candidates first: a foreign namesake cannot impersonate
       // a skill whose name passed approval. Direct user/script choices can still load others.
-      const offered = offeredSkills(agent, ctx?.scope ?? options.scope)
-      const candidates = ctx
-        ? offered.some((skill) => skill.name === skillName)
-          ? offered
-          : ctx.approved
-            ? discoverSkills()
-            : []
-        : discoverSkills()
+      const candidates = isOffered ? offered : ctx?.approved || !ctx ? discoverSkills() : []
       const content = await loadSkillContent(skillName, candidates)
       if (content === null) {
         const available = offered.map((s) => s.name).join(', ')
@@ -131,13 +166,10 @@ export function createSkillTool(
       return { content: [{ type: 'text', text: content }] }
     },
   }
-  return describedLazily(tool, () =>
-    buildDescription(
-      GlobalStore.getInstance().app
-        ? offeredSkills(agentOf(), options.scope).filter(
-            (skill) => !options.skillCeiling || options.skillCeiling.has(skill.name)
-          )
-        : []
-    )
-  )
+  return describedLazily(tool, () => {
+    if (!GlobalStore.getInstance().app) return buildDescription([], false)
+    const agent = agentOf()
+    const { skills, vaultHasSkills } = resolveSkills(agent, options.scope, options.skillCeiling)
+    return buildDescription(skills, vaultHasSkills, agent)
+  })
 }

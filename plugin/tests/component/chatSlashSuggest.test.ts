@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ChatSlashSuggest from '@/components/ChatSlashSuggest.vue'
+import { offeredSkills } from '@/ai/tools/SkillTool'
 import { useVault } from '../helpers/testEnv'
 
 const vault = () =>
@@ -19,13 +20,15 @@ const vault = () =>
     },
   ])
 
+const getSkills = () => offeredSkills(null)
+
 const titles = (view: ReturnType<typeof mount>) =>
   view.findAll('.suggestion-title').map((title) => title.text())
 
 describe('the «/» list in the composer', () => {
   it('offers the commands first, then skills, then prompts', () => {
     vault()
-    const view = mount(ChatSlashSuggest, { props: { query: '' } })
+    const view = mount(ChatSlashSuggest, { props: { getSkills, query: '' } })
     expect(titles(view)).toEqual(['/compact', '/new', '/load', '/summarize', 'Review my plan'])
     // Each says what it is with a glyph at its end, in words only in the tooltip.
     expect(view.findAll('.suggestion-aux .abele-obsidian-icon')).toHaveLength(5)
@@ -33,19 +36,19 @@ describe('the «/» list in the composer', () => {
 
   it('narrows as the word after «/» is typed, by name and description', () => {
     vault()
-    const view = mount(ChatSlashSuggest, { props: { query: 'weak' } })
+    const view = mount(ChatSlashSuggest, { props: { getSkills, query: 'weak' } })
     expect(titles(view)).toEqual(['Review my plan'])
   })
 
   it('offers only the commands where a session takes text alone', () => {
     vault()
-    const view = mount(ChatSlashSuggest, { props: { query: '', textOnly: true } })
+    const view = mount(ChatSlashSuggest, { props: { getSkills, query: '', textOnly: true } })
     expect(titles(view)).toEqual(['/compact', '/new', '/load'])
   })
 
   it('moves with the arrows and hands the chosen one on with Enter', async () => {
     vault()
-    const view = mount(ChatSlashSuggest, { props: { query: '' } })
+    const view = mount(ChatSlashSuggest, { props: { getSkills, query: '' } })
     const key = (k: string) =>
       (view.vm as unknown as { key: (e: KeyboardEvent) => boolean }).key(
         new KeyboardEvent('keydown', { key: k })
@@ -64,7 +67,7 @@ describe('the «/» list in the composer', () => {
 
   it('draws nothing when nothing matches', () => {
     vault()
-    const view = mount(ChatSlashSuggest, { props: { query: 'zzz' } })
+    const view = mount(ChatSlashSuggest, { props: { getSkills, query: 'zzz' } })
     expect(view.find('.abele-chat-slash').exists()).toBe(false)
   })
 })

@@ -375,7 +375,7 @@
               v-for="skill in skills"
               :key="skill.path"
               :name="skill.name"
-              :desc="skill.description"
+              :desc="skillDetails(skill)"
             >
               <Checkbox
                 :is-enabled="agent.skills.includes(skill.name)"
@@ -441,7 +441,7 @@ import AgentMemoryEditor from './AgentMemoryEditor.vue'
 import { FileSuggest } from '@/helpers/suggesters/FileSuggester'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { discoverSkills } from '@/ai/tools/SkillTool'
+import { discoverSkills, type SkillInfo } from '@/ai/tools/SkillTool'
 import { toolDiscoveryMode, type AgentDefinition } from '@/ai/agents/types'
 import { interceptorScripts } from '@/ai/interceptor/runScript'
 import InterceptorList from './InterceptorList.vue'
@@ -539,6 +539,12 @@ const missingGithubConnections = computed(() =>
   )
 )
 const skills = computed(() => discoverSkills())
+function skillDetails(skill: SkillInfo): string {
+  const hasNamesakes = skills.value.some(
+    (other) => other.name === skill.name && other.path !== skill.path
+  )
+  return [skill.description, hasNamesakes ? skill.path : ''].filter(Boolean).join(' · ')
+}
 
 const sections = computed(() =>
   agent.value?.node ? SECTIONS.filter((item) => ['basic', 'access'].includes(item.id)) : SECTIONS
