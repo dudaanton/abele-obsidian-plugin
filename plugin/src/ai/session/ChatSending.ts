@@ -229,7 +229,7 @@ export class ChatSending implements QueueHolder {
     if (this.shared.written(messages) && !this.host.destroyed) this.host.markDirty()
   }
 
-  noteSentElsewhere(ids: Set<string>): void {
+  settleQueueFromDisk(ids: Set<string>): void {
     if (!ids.size) return
     this.shared.settle(this, ids)
     this.host.markDirty()

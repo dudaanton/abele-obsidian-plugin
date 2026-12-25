@@ -146,6 +146,24 @@ it('is not given to the turn another tab is in', async () => {
   expect(await typed.takeQueued()).toHaveLength(1)
 })
 
+it('does not rescan the transcript after its own verified queue writes', async () => {
+  const typed = await open()
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    await append(target, data)
+    target.stat.size += Buffer.byteLength(data)
+    target.stat.mtime++
+    app.emit('vault', 'modify', target)
+  })
+  const read = vi.spyOn(typed, 'readChatFile')
+  for (const message of ['one', 'two', 'three']) {
+    await typeWhileBusy(typed, message)
+    await typed.drainQueue()
+  }
+  expect(turns.flat()).toEqual(['one', 'two', 'three'])
+  expect(read).not.toHaveBeenCalled()
+})
+
 it('is sent by another tab once the one it was typed in is closed', async () => {
   const typed = await open()
   const other = await open()
@@ -210,7 +228,7 @@ it('keeps a cancellation in another tab across an app restart', async () => {
   expect(waiting(await open())).toEqual([])
 })
 
-it('restores a saved queue when a replacement keeps the same conversation', async () => {
+it.each(['idle flush', 'drain'])('keeps a remote cancellation after %s', async (action) => {
   const typed = await open()
   const before = await app.vault.read(file())
   await typeWhileBusy(typed, 'waits')
@@ -218,8 +236,31 @@ it('restores a saved queue when a replacement keeps the same conversation', asyn
   await app.vault.modify(file(), before)
   file().stat.mtime++
   app.emit('vault', 'modify', file())
-  await typed.flush()
-  expect((await onDisk()).metadata?.queuedMessages).toMatchObject([{ content: 'waits' }])
+  if (action === 'idle flush') await typed.flush()
+  else await typed.drainQueue()
+  expect((await onDisk()).metadata?.queuedMessages).toBeUndefined()
+  expect(turns).toEqual([])
+})
+
+it('preserves a remote queue when saving after a replacement', async () => {
+  const typed = await open()
+  await typeWhileBusy(typed, 'local')
+  const saved = await onDisk()
+  const remote = { id: 'remote-id', content: 'remote' }
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...saved,
+      metadata: { ...saved.metadata!, queuedMessages: [remote] },
+    })
+  )
+  file().stat.mtime++
+  app.emit('vault', 'modify', file())
+  await typeWhileBusy(typed, 'new local')
+  expect((await onDisk()).metadata?.queuedMessages?.map(({ content }) => content)).toEqual([
+    'remote',
+    'new local',
+  ])
 })
 
 it.each(['own turn', 'running turn'])(

@@ -1164,6 +1164,11 @@ export class ChatLogWriter {
       })
   }
 
+  adoptQueue(queuedMessages: ChatMetadata['queuedMessages']): void {
+    const metadata = this.committedMetadata()
+    if (metadata) this.metaLine = metaLine({ ...metadata, queuedMessages })
+  }
+
   /** Whether a file lost something this session wrote to it or read from it. */
   lostFrom(parsed: ParsedChat): boolean {
     if (this.records === 0 || parsed.version !== 2) return false
@@ -1178,16 +1183,10 @@ export class ChatLogWriter {
    * that is gone, or a message as it was before its later record. Rows are compared one by one:
    * as many of them can be there with somebody else's in place of one of ours.
    */
-  async lacksOurs(parsed: ParsedChat, queued: ReadonlySet<string> = new Set()): Promise<boolean> {
+  async lacksOurs(parsed: ParsedChat): Promise<boolean> {
     if (this.records === 0) return false
     if (parsed.version !== 2) return this.legacySnapshot === null
     if (this.lostFrom(parsed)) return true
-    if (queued.size) {
-      const missing = new Set(queued)
-      for (const { id } of parsed.metadata?.queuedMessages ?? []) missing.delete(id)
-      for (const { id } of parsed.messages) missing.delete(id)
-      if (missing.size) return true
-    }
     const lines = new Map<Message, string>()
     await recordEvidence(parsed.internalMessages, lines)
     const there = new Set(lines.values())
@@ -1205,17 +1204,11 @@ export class ChatLogWriter {
    * reads here. `own` when only a part of the chat was ever loaded: it answers for what this
    * session has written, not for the rest.
    */
-  async lacksOursIn(
-    rows: AsyncIterable<string | null>,
-    own: boolean,
-    queued: ReadonlySet<string> = new Set()
-  ): Promise<boolean> {
+  async lacksOursIn(rows: AsyncIterable<string | null>, own: boolean): Promise<boolean> {
     if (this.records === 0) return false
     const missing = new Set(own ? this.ownMessages : this.committedMessages.keys())
     const missingRows = new Set(own ? this.internalLines.slice(this.ownFrom) : this.internalLines)
-    if (!missing.size && !missingRows.size && !queued.size) return false
-    const missingQueue = new Set(queued)
-    let metadata: ChatMetadata | null = null
+    if (!missing.size && !missingRows.size) return false
     const ours = new Set(missing)
     const changed = new Set<string>()
     const unanswered = new Set<string>()
@@ -1229,11 +1222,7 @@ export class ChatLogWriter {
       } catch {
         found = salvageGlued(text)
       }
-      for (const record of found) {
-        const { k, ...rest } = record
-        if (queued.size && (k === 'meta' || k === 'meta-delta'))
-          metadata = applyMetadataRecord(record, metadata)
-        if (k === 'msg' && typeof rest.id === 'string') missingQueue.delete(rest.id)
+      for (const { k, ...rest } of found) {
         if (k === 'int' && missingRows.size)
           missingRows.delete(evidenceNow(rest as unknown as Message, new Map()))
         if (k !== 'msg' || !ours.has(rest.id as string)) continue
@@ -1248,9 +1237,7 @@ export class ChatLogWriter {
         if (withoutResult(theirs, this.committedMessages.get(id) as ChatMessage)) unanswered.add(id)
       }
     }
-    for (const { id } of metadata?.queuedMessages ?? []) missingQueue.delete(id)
     return (
-      missingQueue.size > 0 ||
       missing.size > 0 ||
       missingRows.size > 0 ||
       unanswered.size > 0 ||

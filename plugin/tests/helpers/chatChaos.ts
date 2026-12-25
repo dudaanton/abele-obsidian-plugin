@@ -1520,7 +1520,7 @@ export class ChatChaos {
       this.foreign = true
       if (path && known) await this.outside(path, rng.pick(known))
     },
-    /** The replacement predates the queue, with the same transcript. */
+    /** A replacement with the same transcript may remove a previously saved queue entry. */
     async olderQueue(this: ChatChaos, rng: Random, tab: Tab) {
       const path = tab.session.currentChatFile.value?.path
       if (!path || !this.disk.has(path)) return
@@ -1541,8 +1541,6 @@ export class ChatChaos {
           })
         )
       )
-      const typed = this.typed.get(gone.content)
-      if (typed) typed.kept = true
     },
     /** Another device sends a waiting message with the same public id. */
     async sentAway(this: ChatChaos, rng: Random, tab: Tab) {

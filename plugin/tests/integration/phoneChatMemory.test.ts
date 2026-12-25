@@ -2282,6 +2282,36 @@ it.each([
   20_000
 )
 
+it('checks a replaced queue in ranges below the phone paging limit', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  const original =
+    JSON.stringify({
+      v: 2,
+      k: 'meta',
+      type: 'abele-chat',
+      queuedMessages: [{ id: 'waiting', content: 'Waiting' }],
+    }) +
+    '\n' +
+    row +
+    padding.slice(0, padding.indexOf('\n') + 1).repeat(5)
+  await app.vault.modify(file, original)
+  const disk = ranges(sample, original)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    expect(session.phoneHistoryPaged).toBe(false)
+    const read = vi.spyOn(app.vault, 'read')
+    disk.refresh(header + row + padding.slice(0, padding.indexOf('\n') + 1).repeat(5))
+    disk.notify()
+    await session.flush()
+    expect(read).not.toHaveBeenCalled()
+    expect(session.queuedMessages.value).toEqual([])
+  } finally {
+    session.destroy()
+  }
+}, 20_000)
+
 it('keeps an append without reading a file that grew beyond the phone paging limit', async () => {
   const sample = fixture()
   const { app, file } = sample

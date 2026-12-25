@@ -28,6 +28,7 @@ import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { pageOpenChat } from '../chatReadPolicy'
+import { applyMetadataRecord } from '../chatMetadataRecord'
 import { readableId } from '../chatAppendEvidence'
 import { CommentService } from '../CommentService'
 import type { ChatApprovals } from './ChatApprovals'
@@ -140,7 +141,7 @@ export interface PersistenceHost {
   readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
   readonly sending: Pick<
     ChatSending,
-    'partQueue' | 'noteWritten' | 'queued' | 'noteSentElsewhere' | 'queueToSave'
+    'partQueue' | 'noteWritten' | 'queued' | 'settleQueueFromDisk' | 'restoreQueue'
   >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
@@ -313,18 +314,17 @@ export class ChatPersistence {
     if (this.queueCheck) return this.queueCheck
     const queued = this.host.sending.queued
     const held = toRaw(this.host.currentChatFile.value)
-    if (!queued.length || !held) return
+    if (!held || (!queued.length && !this.log.committedMetadata()?.queuedMessages?.length)) return
     const { vault } = GlobalStore.getInstance().app
     const file = toRaw(vault.getAbstractFileByPath(held.path))
     if (
       !(file instanceof TFile) ||
       (file === this.queueRevision?.file &&
         revisionOf(file) === this.queueRevision.revision &&
-        !this.changedElsewhere)
+        (!this.changedElsewhere || this.ownRevision === this.queueRevision.revision))
     )
       return
     const pending = new Set(queued.filter((q) => !q.delegationWake).map((q) => q.id))
-    if (!pending.size) return
     const check = this.checkQueueRevision(file, held, pending).finally(() => {
       if (this.queueCheck === check) this.queueCheck = undefined
     })
@@ -340,17 +340,22 @@ export class ChatPersistence {
     const revision = revisionOf(file)
     const { vault } = GlobalStore.getInstance().app
     const sent = new Set<string>()
+    let metadata: ChatMetadata | null = null
     try {
-      if (this.transcript.displayPages?.phone || pageOpenChat(file)) {
+      if (this.transcript.displayPages?.phone || deferChat(file)) {
         for await (const row of phoneChatRows(vault, file.path)) {
+          if (row?.startsWith('{"v":2,"k":"meta'))
+            metadata = applyMetadataRecord(JSON.parse(row), metadata)
           const id = row && readableId(row)
-          if (id && pending.has(id)) sent.add(id)
+          if (id) sent.add(id)
         }
       } else {
         const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
-        for (const { id } of parsed.messages) if (pending.has(id)) sent.add(id)
+        metadata = parsed.metadata
+        for (const { id } of parsed.messages) sent.add(id)
       }
     } catch (error) {
+      // Without range access, leave the queue pending rather than reading the whole phone log.
       console.warn('[Abele] Could not check waiting messages against the chat file', error)
       return false
     }
@@ -361,8 +366,20 @@ export class ChatPersistence {
       revisionOf(file) !== revision
     )
       return false
+    if (!metadata) return false
     this.queueRevision = { file, revision }
-    this.host.sending.noteSentElsewhere(sent)
+    // The disk decides previously published entries. Keep new local entries until they are saved.
+    const previous = new Set(this.log.committedMetadata()?.queuedMessages?.map(({ id }) => id))
+    const disk = metadata.queuedMessages ?? []
+    const waiting = new Set(disk.map(({ id }) => id))
+    const settled = new Set([...pending, ...waiting].filter((id) => sent.has(id)))
+    for (const id of previous) if (!waiting.has(id)) settled.add(id)
+    this.host.sending.settleQueueFromDisk(settled)
+    this.host.sending.restoreQueue([
+      ...disk,
+      ...this.host.sending.queued.filter(({ id }) => !previous.has(id) && !waiting.has(id)),
+    ])
+    this.log.adoptQueue(metadata.queuedMessages)
     return true
   }
 
@@ -378,16 +395,13 @@ export class ChatPersistence {
     )
       return false
     const storage = ChatStorage.getInstance()
-    const queued = this.committedWaitingIds()
-    // The append lineage retains transcript rows, but metadata may replace the queue.
-    if (!queued.size && this.line && this.line === storage.lineOf(file)) return false
+    if (this.line && this.line === storage.lineOf(file)) return false
     if (this.transcript.displayPages?.phone || deferChat(file))
-      return this.longFileLostOurs(file, writing, queued)
+      return this.longFileLostOurs(file, writing)
     const revision = revisionOf(file)
     try {
       const lost = await this.log.lacksOurs(
-        await parseChatCooperatively(await this.host.readChatFile(file)),
-        queued
+        await parseChatCooperatively(await this.host.readChatFile(file))
       )
       if (!lost && revision === revisionOf(file)) this.line = storage.lineOf(file)
       return lost
@@ -401,11 +415,7 @@ export class ChatPersistence {
    * A phone never holds a long file whole: its rows go by one at a time. Of a chat shown as pages
    * only what was said here is worth keeping: it is not the whole conversation.
    */
-  private async longFileLostOurs(
-    file: TFile,
-    writing: boolean,
-    queued: ReadonlySet<string>
-  ): Promise<boolean> {
+  private async longFileLostOurs(file: TFile, writing: boolean): Promise<boolean> {
     const { vault } = GlobalStore.getInstance().app
     const storage = ChatStorage.getInstance()
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -413,8 +423,7 @@ export class ChatPersistence {
       try {
         return await this.log.lacksOursIn(
           phoneChatRows(vault, file.path),
-          !!this.transcript.displayPages?.phone,
-          queued
+          !!this.transcript.displayPages?.phone
         )
       } catch (error) {
         console.warn('[Abele] Could not look through a long chat file changed elsewhere', error)
@@ -426,20 +435,7 @@ export class ChatPersistence {
     // cannot be confirmed using the bounded reader.
     // An ordinary write below the paging limit checks its base under the write lock.
     // This also covers hosts that can open the chat whole but lack a range reader.
-    return (
-      !writing || queued.size > 0 || !!this.transcript.displayPages?.phone || pageOpenChat(file)
-    )
-  }
-
-  private committedWaitingIds(): Set<string> {
-    const pending = new Set(this.host.sending.queueToSave().map(({ id }) => id))
-    if (!pending.size) return pending
-    return new Set(
-      this.log
-        .committedMetadata()
-        ?.queuedMessages?.map(({ id }) => id)
-        .filter((id) => pending.has(id))
-    )
+    return !writing || !!this.transcript.displayPages?.phone || pageOpenChat(file)
   }
 
   noteQueueCancellation(message: QueuedMessage): void {
@@ -539,7 +535,8 @@ export class ChatPersistence {
     // An unload does not wait: with nothing to look at, the write starts at once.
     if (this.changedElsewhere) {
       const checkQueue = this.checkQueueOnDisk()
-      if (checkQueue) await checkQueue
+      if (checkQueue !== undefined && !(await checkQueue) && changed && !this.host.destroyed)
+        throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (await this.fileLostOurs(changed)) this.fileLacksOurs = true
       if (this.host.destroyed) return this.writeClosing()
     }
@@ -771,11 +768,7 @@ export class ChatPersistence {
     const before = this.log.committedMetadata()
     const older = this.log.lostFrom(disk)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
-    const missingQueue = this.committedWaitingIds()
-    for (const { id } of theirs.queuedMessages ?? []) missingQueue.delete(id)
-    for (const { id } of disk.messages) missingQueue.delete(id)
     const adds =
-      missingQueue.size > 0 ||
       this.setupChanged(before) ||
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
