@@ -12,7 +12,9 @@ export function webAddress(value: unknown): URL | undefined {
     if (url.username || url.password) return
     // Keep sensitive URLs in the call details. A redacted destination must not be followed.
     if (/[<>{}*]|%3c|%7b/i.test(value)) return
-    if ([...url.searchParams.keys()].some((key) => PRIVATE_FIELD.test(key))) return
+    const fragment = new URLSearchParams(url.hash.slice(1))
+    if ([...url.searchParams.keys(), ...fragment.keys()].some((key) => PRIVATE_FIELD.test(key)))
+      return
     return url
   } catch {
     return

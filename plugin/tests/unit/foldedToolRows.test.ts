@@ -113,6 +113,7 @@ it.each([
   'sample -H "Authorization: Bearer two words"',
   'sample -H \'Authorization: "Bearer two words"\'',
   'sample "https://example.com/?token=two%20words"',
+  'sample "https://example.com/?%74oken=two%20words"',
 ])('scrubs quoted credentials in %s', (command) => {
   const { tooltip } = foldedToolLine(call('1', 'Bash', { command, description: 'Sample check' }))
   expect(tooltip).not.toMatch(/two(?: |%20)words/)
@@ -157,7 +158,9 @@ it('keeps edits separate during a turn and across node targets', () => {
 
 it('neither counts nor marks change-count decorations', () => {
   const root = document.createElement('div')
-  root.innerHTML = '<span data-find-exclude>+2 −0</span>'
+  const count = root.appendChild(document.createElement('span'))
+  count.dataset.findExclude = ''
+  count.textContent = '+2 −0'
   expect(textRanges(root, '+2 −0')).toEqual([])
   expect(
     findInMessages(

@@ -50,6 +50,8 @@ it('attaches a safe page destination and its title to the built-in result', asyn
   expect(toolWebPages.get(result)).toEqual({ url, title: 'Sample page' })
   const sensitive = await tool.execute('sample', { url: url + '?token=sample' })
   expect(toolWebPages.get(sensitive)).toBeUndefined()
+  const fragment = await tool.execute('sample', { url: url + '#token=sample' })
+  expect(toolWebPages.get(fragment)).toBeUndefined()
 })
 
 it('passes an explicitly bounded foreground deadline to the transport', async () => {

@@ -117,9 +117,10 @@ function hideInlineSecrets(text: string): string {
     )
     .replace(/\b(https?:\/\/)[^\s/@]+@/gi, '$1')
     .replace(sensitiveArgument, '$1<hidden>')
-    .replace(/([?&])([\w-]+)=([^\s&#'"]*)/g, (pair, separator: string, key: string) =>
-      PRIVATE_FIELD.test(key) ? `${separator}${key}=<hidden>` : pair
-    )
+    .replace(/([?&#])([\w%-]+)=([^\s&#'"]*)/g, (pair, separator: string, key: string) => {
+      const decoded = new URLSearchParams(`${key}=`).keys().next().value ?? key
+      return PRIVATE_FIELD.test(decoded) ? `${separator}${key}=<hidden>` : pair
+    })
 }
 const shortText = (value: unknown): string =>
   typeof value === 'string' ? truncate(hideInlineSecrets(firstLine(value.slice(0, 8192))), 200) : ''
