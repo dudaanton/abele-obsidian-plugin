@@ -59,7 +59,7 @@ describe.skipIf(!available)('pictures across a long conversation', () => {
             if(${onPhone()})await window.__e2eHost.shot(shot)
             else {const pixels=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(shot,pixels.toPNG())}
             await key('+');const zoomed=image.style.transform
-            await key('ArrowLeft');if(position()!=='1 / 3'||image.style.transform===zoomed)throw Error('Paging did not reset zoom')
+            await key('ArrowLeft');if(position()!=='1 / 3'||viewer.querySelector('img').style.transform===zoomed)throw Error('Paging did not reset zoom')
             await key('ArrowLeft');if(position()!=='3 / 3')throw Error('Previous did not wrap')
             await key('ArrowRight');if(position()!=='1 / 3')throw Error('Next did not wrap')
             const frame=viewer.querySelector('.abele-gallery-viewer__image-wrap')
