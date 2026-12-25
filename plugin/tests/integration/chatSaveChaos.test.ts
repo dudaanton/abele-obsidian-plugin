@@ -191,6 +191,18 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ steps })).toBeNull()
   })
 
+  it('counts a remote send once when its row is later included as history', async () => {
+    const steps: Run['steps'] = [
+      ['queue', 987264],
+      ['hold', 456549],
+      ['truncated', 711872],
+      ['killed', 882523],
+      ['sentAway', 21203],
+      ['send', 50255],
+    ]
+    expect(await attempt({ steps })).toBeNull()
+  })
+
   it.each(ranges)(
     'loses, doubles and reorders nothing (seeds %i to %i)',
     async (first, last) => {

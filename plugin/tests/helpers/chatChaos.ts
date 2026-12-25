@@ -1558,7 +1558,9 @@ export class ChatChaos {
       if (!parsed.metadata || !pending?.length) return
       const { id, content } = rng.pick(pending)
       const timestamp = Date.now()
-      this.typed.get(content)?.sent.add(-1)
+      // The next request can include this remote row as history. Count that same row once.
+      this.typed.get(content)?.sent.add(timestamp)
+      this.tick()
       this.foreign = true
       await this.outside(
         path,
