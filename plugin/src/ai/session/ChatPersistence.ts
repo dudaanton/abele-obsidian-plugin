@@ -903,7 +903,6 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
     if (joined.reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
-    const older = this.log.lostFrom(disk)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const adds =
       this.setupChanged(before) ||
@@ -928,10 +927,8 @@ export class ChatPersistence {
     this.transcript.archivedMessageCount.value = 0
     this.transcript.savedPrivateCount = disk.internalMessages.length
     this.host.currentChatFile.value = file
-    // A title given elsewhere stands unless this session has given another one since, or the file
-    // is an older version of itself and its title an older title.
-    if (!older && before && theirs.title && this.chatTitle.value === (before.title ?? '')) {
-      this.chatTitle.value = theirs.title
+    if (!this.metadataIntent.keepsLocalTitle(theirs)) {
+      this.chatTitle.value = theirs.title ?? ''
       this.manualTitle.value = theirs.manualTitle === true
     }
     if (
@@ -1208,17 +1205,17 @@ export class ChatPersistence {
     if (!signal?.aborted) await this.host.saveForRelease()
   }
 
-  async applyAutomaticTitle(title: string): Promise<void> {
+  async applyAutomaticTitle(title: string, previous = this.chatTitle.value): Promise<void> {
     while (this.writing) await this.writing.catch(() => {})
-    if (!this.manualTitle.value) await this.moveChatTitle(title, false)
+    if (!this.manualTitle.value) await this.moveChatTitle(title, false, previous)
   }
 
-  private async moveChatTitle(title: string, manual: boolean): Promise<void> {
+  private async moveChatTitle(title: string, manual: boolean, previous?: string): Promise<void> {
     if (this.transcript.displayPages?.phone) await this.host.ensureModelHistory(manual)
     // Another save may have begun while that was loading: two at once write the same rows twice.
     while (this.writing) await this.writing.catch(() => {})
     // Hold off append checkpoints while Obsidian moves the file.
-    this.writing = this.applyChatTitle(title, manual)
+    this.writing = this.applyChatTitle(title, manual, previous)
     try {
       await this.writing
     } finally {
@@ -1226,13 +1223,14 @@ export class ChatPersistence {
     }
   }
 
-  private async applyChatTitle(title: string, manual: boolean): Promise<void> {
+  private async applyChatTitle(title: string, manual: boolean, previous?: string): Promise<void> {
     const file = this.host.currentChatFile.value
     if (file) {
       const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.host.currentChatFile.value = renamed
     }
     if (manual) this.manualTitle.value = true
+    this.metadataIntent.noteTitle(manual, previous)
     this.chatTitle.value = title
     this.host.markDirty()
     this.host.chatService.saveTabs()

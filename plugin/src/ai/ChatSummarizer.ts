@@ -49,7 +49,7 @@ export interface SummarizerHost {
   /** Records the summary as a visible divider and as an internal marker in one step. */
   applyCompactSummary(summary: string, retained?: Message[]): void
   backgroundSignal(): AbortSignal
-  applyAutomaticTitle?(title: string): Promise<void>
+  applyAutomaticTitle?(title: string, previous: string): Promise<void>
   save(): Promise<void>
   /** Asks for a write soon, riding along with whatever the chat writes next. */
   markDirty(): void
@@ -116,6 +116,7 @@ export class ChatSummarizer {
    */
   async generateTitle(): Promise<void> {
     if (this.host.manualTitle?.value) return
+    const previous = this.host.chatTitle.value
     this.host.isGeneratingTitle.value = true
     try {
       const title = await generateChatTitle(
@@ -127,7 +128,7 @@ export class ChatSummarizer {
       if (this.host.manualTitle?.value || !title || title === this.host.chatTitle.value) return
 
       if (this.host.applyAutomaticTitle) {
-        await this.host.applyAutomaticTitle(title)
+        await this.host.applyAutomaticTitle(title, previous)
         return
       }
       this.host.chatTitle.value = title

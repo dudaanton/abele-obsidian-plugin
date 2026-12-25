@@ -1,10 +1,22 @@
-import type { MessageComment } from '../types'
+import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
 
 /** Unconfirmed edits, kept until the save that includes them succeeds. */
 export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
+  private title?: { manual: boolean; previous?: string }
+
+  noteTitle(manual: boolean, previous?: string): void {
+    this.title = { manual, previous }
+  }
+
+  keepsLocalTitle(saved: ChatMetadata): boolean {
+    if (this.title?.manual) return true
+    return (
+      !saved.manualTitle && (!saved.title || (!!this.title && saved.title === this.title.previous))
+    )
+  }
 
   noteOverrides(before: SessionOverrides, after: SessionOverrides): void {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)] as OverrideKey[])
@@ -39,7 +51,9 @@ export class ChatMetadataIntent {
   capture(): () => void {
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
+    const title = this.title
     return () => {
+      if (this.title === title) this.title = undefined
       for (const [id, edit] of pending) {
         if (this.comments.get(id) === edit) this.comments.delete(id)
       }
@@ -52,5 +66,6 @@ export class ChatMetadataIntent {
   clear(): void {
     this.comments.clear()
     this.overrideKeys.clear()
+    this.title = undefined
   }
 }

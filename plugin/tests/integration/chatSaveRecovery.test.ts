@@ -1111,3 +1111,23 @@ it('keeps a peer override when the local session clears a different key', async 
     modelId: 'sample-peer',
   })
 })
+
+it('keeps a peer manual title when recovering an automatic title save', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, title: 'Sample peer', manualTitle: true },
+    })
+  )
+  vi.spyOn(ChatStorage.getInstance(), 'renameChat').mockResolvedValue(null)
+  await session.applyAutomaticTitle('Sample generated')
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata).toMatchObject({
+    title: 'Sample peer',
+    manualTitle: true,
+  })
+})

@@ -2696,8 +2696,8 @@ export class ChatSession
   renameChat(title: string, signal?: AbortSignal): Promise<void> {
     return this.persistence.renameChat(title, signal)
   }
-  applyAutomaticTitle(title: string): Promise<void> {
-    return this.persistence.applyAutomaticTitle(title)
+  applyAutomaticTitle(title: string, previous?: string): Promise<void> {
+    return this.persistence.applyAutomaticTitle(title, previous)
   }
   save(): Promise<void> {
     return this.persistence.save()
