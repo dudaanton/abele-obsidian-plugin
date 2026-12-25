@@ -1,0 +1,91 @@
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -380,7 +380,7 @@
+         if (!receipt)
+             throw new ChannelError('outcome_unknown');
+         if (receipt.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return receipt.result;
+     }
+     async createSession(title, workspace_id, provider = 'fake', settings) {
+@@ -517,7 +517,7 @@
+     async fileMutationResult(operation_id) {
+         const receipt = await this.operationResult(operation_id);
+         if (receipt?.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return receipt ? responseSchema(FileMutationResultSchema).parse(receipt.result) : undefined;
+     }
+     async readFile(workspace_id, path) {
+@@ -564,7 +564,7 @@
+     async reviewResult(operation_id) {
+         const receipt = await this.operationResult(operation_id);
+         if (receipt?.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return receipt ? responseSchema(ReviewResultSchema).parse(receipt.result) : undefined;
+     }
+     /** Owner-only project browsing opt-in; never expose this mutation as a model tool. */
+@@ -650,7 +650,7 @@
+     async sendResult(operation_id) {
+         const receipt = await this.operationResult(operation_id);
+         if (receipt?.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return receipt ? responseSchema(TurnAdmissionResultSchema).parse(receipt.result) : undefined;
+     }
+     async prompts(session_id, after_id, state) {
+@@ -703,7 +703,7 @@
+         if (!receipt)
+             throw new ChannelError('outcome_unknown');
+         if (receipt.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return responseSchema(PromptSchema).parse(receipt.result);
+     }
+     async enqueue(method, params, retainedOperationId) {
+@@ -850,7 +850,7 @@
+     }
+     /** One entry and its receipt. Rejects when the outcome is unknown or could not be kept. */
+     async deliver(channel, entry) {
+-        let result, error, params = entry.params;
++        let result, error, details, params = entry.params;
+         try {
+             // Debugger intent cannot be blindly replayed, even if an old/custom
+             // client store contains an unsent entry. Reconcile receipts online.
+@@ -863,6 +863,7 @@
+             if (!(e instanceof ChannelError) ||
+                 ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code))
+                 throw e;
++            details = e.details;
+             error = /^(command|integration)\.context\.v1\./.test(entry.method)
+                 ? `${e.code}: ${e.message}`
+                 : e.code;
+@@ -877,7 +878,7 @@
+                 const request = { method: entry.method, params };
+                 s.operationRequests ??= {};
+                 s.operationRequests[entry.operation_id] = request;
+-                s.results[entry.operation_id] = { ...(error ? { error } : { result }), request };
++                s.results[entry.operation_id] = { ...(error ? { error, details } : { result }), request };
+             }
+             settleEntry(s, entry.operation_id, s.results[entry.operation_id], (e) => this.sending.has(e.operation_id));
+         });
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -48,6 +48,7 @@
+     results: Record<string, {
+         result?: unknown;
+         error?: string;
++        details?: Record<string, unknown>;
+         request?: {
+             method: string;
+             params: unknown;
+@@ -138,6 +139,7 @@
+     operationResult(operation: string): Promise<{
+         result?: unknown;
+         error?: string;
++        details?: Record<string, unknown>;
+         request?: {
+             method: string;
+             params: unknown;

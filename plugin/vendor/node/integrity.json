@@ -600,10 +600,10 @@
     "id": "@abele/node-client@0.0.0",
     "name": "@abele/node-client",
     "version": "0.0.0",
-    "size": 64107,
-    "unpackedSize": 349139,
-    "shasum": "a4ca070a4468248990c3a948338d0bab6998d64b",
-    "integrity": "sha512-NUMhUOUKHjRy/qtiwxq/4g1dctjMdHviKvMMZy6lnCKd2P5WBWrRRwifeizD1A9oZLGNdDoejmfio/ZVt9KPNg==",
+    "size": 64250,
+    "unpackedSize": 349437,
+    "shasum": "04d55377d22edf5bd8d532bd7dd756196b850025",
+    "integrity": "sha512-/lW4nq5e5HSNuL/Yynsraz78FbDIEK2pCl3ERORQAKNNXCOw8ehQQ/45cKT8E+W8WX5QOEUYOtSRS6X412/ZnA==",
     "filename": "abele-node-client-0.0.0.tgz",
     "files": [
       {
@@ -638,17 +638,17 @@
       },
       {
         "path": "dist/index.d.ts",
-        "size": 37334,
+        "size": 37420,
         "mode": 420
       },
       {
         "path": "dist/index.js",
-        "size": 43506,
+        "size": 43717,
         "mode": 420
       },
       {
         "path": "dist/index.js.map",
-        "size": 39761,
+        "size": 39762,
         "mode": 420
       },
       {

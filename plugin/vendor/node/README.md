@@ -10,6 +10,11 @@ All four packages are built from AbeleNode v0.4.90 at commit
 using the six source patches below, Zod 4.6.6 and TypeScript 5.9.3.
 The lockfile and `integrity.json` record the exact rebuilt bytes.
 
+After compiling the node client, apply `patches/durable-refusal-details.patch` from its package
+root. It carries forward the structured details of durable refusals, including the folder
+identity information required to recover a registration. Insert one empty mapping line in
+`dist/index.js.map` for the added `details = e.details;` line before packing.
+
 Local connections use `local-proof-v1`: the client verifies the server proof before
 sending the saved token. This requires a coordinated daemon/plugin upgrade; there
 is no auth-first fallback. Existing `local-token-v1` targets, tokens, node IDs,
