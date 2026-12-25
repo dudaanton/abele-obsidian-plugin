@@ -8,7 +8,7 @@ import { t } from '@/i18n'
 import { resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import { deviceInstallation } from '@/services/deviceInstallation'
-import { mergeQueueWithdrawals, queuePredecessors } from '../queueWithdrawals'
+import { queuePredecessors } from '../queueWithdrawals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { isHeicImport } from '@/media/imageImport'
 import type { TurnPolicy } from '../interceptor/turnPolicy'
@@ -293,17 +293,8 @@ export class ChatSending implements QueueHolder {
       this.withdrawals.value.filter((entry) => entry.delivered).map(({ id }) => id)
     )
     const entries = Array.isArray(metadata.queuedMessages) ? metadata.queuedMessages : []
-    const listed = new Set(entries.map((q) => q?.id))
-    const confirmed = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
-    const settled = new Set(
-      this.withdrawals.value.filter((entry) => entry.settled).map(({ id }) => id)
-    )
     const removed = this.queued.filter(
-      (q) =>
-        settled.has(q.id) ||
-        delivered.has(q.id) ||
-        queuePredecessors(q).some((id) => delivered.has(id)) ||
-        (withdrawn.has(q.id) && (this.isLocal(q) || (confirmed.has(q.id) && !listed.has(q.id))))
+      (q) => withdrawn.has(q.id) || queuePredecessors(q).some((id) => delivered.has(id))
     )
     if (removed.length) {
       this.shared.settle(
@@ -377,7 +368,7 @@ export class ChatSending implements QueueHolder {
 
   private withdraw(message: QueuedMessage): boolean {
     if (this.withdrawals.value.some(({ id }) => id === message.id)) return false
-    this.shared.mergeWithdrawals(this, [{ id: message.id, at: Date.now() }])
+    this.shared.settle(this, [message.id], true)
     this.host.markDirty()
     return true
   }

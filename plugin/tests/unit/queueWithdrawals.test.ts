@@ -34,7 +34,6 @@ it('settles a twice-transferred entry when the first delivery reaches the third 
     ],
   }
   expect(
-    mergeQueueForWrite(metadata, null, 'sample-device', (id) => id === 'sample-first', undefined)
-      .queuedMessages
+    mergeQueueForWrite(metadata, null, (id) => id === 'sample-first', undefined).queuedMessages
   ).toBeUndefined()
 })

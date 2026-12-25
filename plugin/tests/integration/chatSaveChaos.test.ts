@@ -302,7 +302,6 @@ it.each([601, 602, 603])('retains queue settlement across revisions (seed %i)', 
           })),
         ],
       },
-      'sample-peer',
       () => false,
       undefined
     )
@@ -318,14 +317,8 @@ it.each([601, 602, 603])('retains queue settlement across revisions (seed %i)', 
         }))
   const disk = { ...metadata, queuedMessages }
   const settled = new Set(queuedMessages.map(({ id }) => id))
-  const removed = mergeQueueForWrite(metadata, disk, 'sample-peer', () => false, settled)
-  const replay = mergeQueueForWrite(
-    { ...metadata, ...removed },
-    disk,
-    'sample-observer',
-    () => false,
-    undefined
-  )
+  const removed = mergeQueueForWrite(metadata, disk, () => false, settled)
+  const replay = mergeQueueForWrite({ ...metadata, ...removed }, disk, () => false, undefined)
   expect(replay.queuedMessages).toBeUndefined()
   expect(replay.withdrawnQueue).toHaveLength(queuedMessages.length)
 })

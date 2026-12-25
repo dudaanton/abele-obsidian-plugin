@@ -216,7 +216,7 @@ export class ChatPersistence {
   private readonly fallbackTitleTime = Date.now()
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
-  private queueRevision?: { file: TFile; revision: string }
+  private queueRevision?: { file: TFile; revision: string; modifications: number }
   private queueCheck?: Promise<boolean>
   private verifiedQueueMetadata?: ChatMetadata
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
@@ -273,7 +273,11 @@ export class ChatPersistence {
       this.queueRevision = undefined
       this.verifiedQueueMetadata = undefined
       if (file && revision === revisionOf(file) && !read.damaged && !read.torn) {
-        this.queueRevision = { file, revision }
+        this.queueRevision = {
+          file,
+          revision,
+          modifications: ChatStorage.getInstance().modificationCount(file),
+        }
         this.verifiedQueueMetadata = read.metadata ?? undefined
       }
     }
@@ -332,6 +336,14 @@ export class ChatPersistence {
     this.stopWatching = null
   }
 
+  private queueRevisionMatches(file: TFile): boolean {
+    return (
+      file === this.queueRevision?.file &&
+      revisionOf(file) === this.queueRevision.revision &&
+      ChatStorage.getInstance().modificationCount(file) === this.queueRevision.modifications
+    )
+  }
+
   /** A queued send needs to know whether a replacement already contains its bubble. */
   checkQueueOnDisk(): Promise<boolean> | boolean {
     if (this.queueCheck) return this.queueCheck
@@ -340,8 +352,7 @@ export class ChatPersistence {
     const { vault } = GlobalStore.getInstance().app
     const file = toRaw(vault.getAbstractFileByPath(held.path))
     if (!(file instanceof TFile)) return false
-    if (file === this.queueRevision?.file && revisionOf(file) === this.queueRevision.revision)
-      return true
+    if (this.queueRevisionMatches(file)) return true
     const check = this.checkQueueRevisions(file, held).finally(() => {
       if (this.queueCheck === check) this.queueCheck = undefined
     })
@@ -367,8 +378,10 @@ export class ChatPersistence {
   }
 
   private async checkQueueRevision(file: TFile, held: TFile): Promise<boolean> {
-    const receipt = await ChatStorage.getInstance().queueWriteEvidence(file)
+    const storage = ChatStorage.getInstance()
+    const receipt = await storage.queueWriteEvidence(file)
     const revision = revisionOf(file)
+    const modifications = storage.modificationCount(file)
     const { vault } = GlobalStore.getInstance().app
     const sent = new Set<string>()
     let metadata: ChatMetadata | null = null
@@ -378,7 +391,11 @@ export class ChatPersistence {
         .flatMap((q) => [q.id, ...queuePredecessors(q)])
     )
     try {
-      if (receipt?.revision === revision && receipt.path === file.path) {
+      if (
+        receipt?.revision === revision &&
+        receipt.path === file.path &&
+        receipt.modifications === modifications
+      ) {
         metadata = receipt.metadata
         for (const id of receipt.sent) if (waiting.has(id)) sent.add(id)
       } else if (this.transcript.displayPages?.phone || deferChat(file)) {
@@ -419,11 +436,12 @@ export class ChatPersistence {
       this.host.destroyed ||
       toRaw(this.host.currentChatFile.value) !== held ||
       toRaw(vault.getAbstractFileByPath(file.path)) !== file ||
-      revisionOf(file) !== revision
+      revisionOf(file) !== revision ||
+      storage.modificationCount(file) !== modifications
     )
       return false
     if (metadata?.type !== 'abele-chat') return false
-    this.queueRevision = { file, revision }
+    this.queueRevision = { file, revision, modifications }
     this.verifiedQueueMetadata = metadata
     this.host.sending.settleQueueFromDisk(sent, metadata)
     this.host.sending.receiveQueueMetadata(metadata)
@@ -756,11 +774,7 @@ export class ChatPersistence {
       (q) => q.ownerDeviceId && q.ownerDeviceId === this.host.sending.deviceId
     )
     const kept = this.host.sending.withdrawals.value.length > 0
-    if (
-      file &&
-      (owned || kept) &&
-      (file !== this.queueRevision?.file || revisionOf(file) !== this.queueRevision.revision)
-    ) {
+    if (file && (owned || kept) && !this.queueRevisionMatches(file)) {
       // The watcher may still be reading the replacement as this tab closes.
       if (owned) this.log.noteQueuedEntriesMissing()
       if (kept) this.log.noteQueueWithdrawalsMissing()
@@ -1388,6 +1402,7 @@ export class ChatPersistence {
   ): Promise<TFile | null> {
     const { log } = this
     const before = target && revisionOf(target)
+    const verifiedBefore = !!target && this.queueRevisionMatches(toRaw(target))
     const starting = this.host.pendingToolCalls.value
       .map(({ id }) => id)
       .filter((id) => snapshot.metadata.attention?.tools?.[id] === 'executing')
@@ -1420,15 +1435,13 @@ export class ChatPersistence {
       if (file) {
         // Before anything else is waited for: another tab may write the file next.
         const written = ChatStorage.getInstance().writtenRevision(file)
+        const modifications = storage.modificationCount(file)
         const line = ChatStorage.getInstance().lineOf(file)
         await log.commitCooperatively(snapshot, plan)
         this.host.sending.noteWritten(snapshot.messages)
         if (this.log === log) {
-          if (
-            !target ||
-            (this.queueRevision?.file === toRaw(target) && this.queueRevision?.revision === before)
-          ) {
-            this.queueRevision = { file: toRaw(file), revision: written }
+          if (!target || verifiedBefore) {
+            this.queueRevision = { file: toRaw(file), revision: written, modifications }
             this.verifiedQueueMetadata = snapshot.metadata
           }
           this.noteOwnWrite(written, line)

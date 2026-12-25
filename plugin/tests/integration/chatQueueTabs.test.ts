@@ -9,12 +9,13 @@ import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatLogWriter } from '@/ai/log/ChatLogWriter'
+import { applyMetadataRecord } from '@/ai/chatMetadataRecord'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { parseChat, serializeChat } from '@/ai/ChatLog'
-import { DEFAULT_AI_SETTINGS } from '@/ai/types'
+import { DEFAULT_AI_SETTINGS, type ChatMetadata } from '@/ai/types'
 import type { Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 
@@ -748,4 +749,95 @@ it('preserves a sibling edit in a small chat with an unknown record and withdraw
   await first.save()
   await second.save()
   expect((await onDisk()).messages.find(({ id }) => id === 'a1')?.content).toBe('Sample first edit')
+})
+
+it('rechecks a same-stamp withdrawal after the watcher is installed', async () => {
+  const producer = await open()
+  await typeWhileBusy(producer, 'Sample waiting message')
+  const saved = await onDisk()
+  const [entry] = saved.metadata!.queuedMessages!
+  producer.destroy()
+  const target = file()
+  const placeholder = 'x'.repeat(entry.id.length)
+  const raw = serializeChat({
+    ...saved,
+    metadata: {
+      ...saved.metadata!,
+      withdrawnQueue: [{ id: placeholder, at: Date.now() }],
+    },
+  })
+  await app.vault.modify(target, raw)
+  const restored = await open()
+  const stat = { ...target.stat }
+  await app.vault.modify(target, raw.replace(placeholder, entry.id))
+  target.stat = stat
+  app.emit('vault', 'modify', target)
+  await restored.drainQueue()
+  expect(turns).toEqual([])
+  expect(waiting(restored)).toEqual([])
+})
+
+it('keeps both queues and a peer withdrawal when an append is retried', async () => {
+  const session = await open()
+  await typeWhileBusy(session, 'Sample to cancel')
+  await typeWhileBusy(session, 'Sample local waiting')
+  const saved = await onDisk()
+  const [cancelled, local] = saved.metadata!.queuedMessages!
+  const peer = {
+    id: 'sample-peer-waiting',
+    ownerDeviceId: 'sample-peer',
+    content: 'Sample peer waiting',
+  }
+  const replacement = serializeChat({
+    ...saved,
+    metadata: {
+      ...saved.metadata!,
+      queuedMessages: [peer],
+      withdrawnQueue: [{ id: cancelled.id, at: Date.now() }],
+    },
+  })
+  const target = file()
+  const save = vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockImplementationOnce(async () => {
+    await app.vault.modify(target, replacement)
+    target.stat = { ...target.stat, size: replacement.length, mtime: target.stat.mtime + 1 }
+    throw new Error('Sample failed append')
+  })
+  session.chatTitle.value = 'Sample local title'
+  await session.save()
+  expect(save.mock.calls.length).toBeGreaterThan(1)
+  const { metadata } = await onDisk()
+  expect(metadata?.queuedMessages?.map(({ id }) => id).sort()).toEqual([local.id, peer.id].sort())
+  expect(metadata?.withdrawnQueue).toContainEqual(expect.objectContaining({ id: cancelled.id }))
+  expect(waiting(session)).not.toContain(cancelled.content)
+})
+
+it('removes a remote cancellation from the queue read by an older client', async () => {
+  const initial = await onDisk()
+  const entry = {
+    id: 'sample-remote',
+    ownerDeviceId: 'sample-other-device',
+    content: 'Sample cancelled message',
+  }
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, queuedMessages: [entry] },
+    })
+  )
+  const session = await open()
+  session.removeQueuedMessage(entry.id)
+  expect(waiting(session)).toEqual([])
+  await session.flush()
+  // Replay metadata snapshots and deltas, then restore only queuedMessages as 2.24 does.
+  const raw = await app.vault.read(file())
+  let legacy: ChatMetadata | null = null
+  for (const line of raw.trimEnd().split('\n')) {
+    const row = JSON.parse(line) as Record<string, unknown>
+    if (row.k === 'meta' || row.k === 'meta-delta') legacy = applyMetadataRecord(row, legacy)
+  }
+  expect(legacy?.queuedMessages ?? []).toEqual([])
+  expect((await onDisk()).metadata?.withdrawnQueue).toContainEqual(
+    expect.objectContaining({ id: entry.id })
+  )
 })

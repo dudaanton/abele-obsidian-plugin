@@ -362,9 +362,12 @@ Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. An e
 An explicit **Send from here** waits for no acknowledgment, so both sends can appear in the chat within one sync delay.
 Chat metadata also
 keeps `withdrawnQueue`, a list of `{ id, at }` records (Unix milliseconds), merged by ID. Evidence stays in
-the chat because an older peer revision can still refer to it. The optional `settled: true` flag
+the chat because an older peer revision can still refer to it. Cancellation removes the active
+queue entry even when the owner is offline. The optional `settled: true` flag
 confirms removal from the queue. The optional `delivered: true` flag records an observed sent
 bubble so an older revision cannot put that entry back in the queue.
+When a failed append is retried against the chat file, the save still merges queue entries and
+settlement evidence from both sides. Other chat metadata follows the ordinary chat save rules.
 
 Automatic node-result
 notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are

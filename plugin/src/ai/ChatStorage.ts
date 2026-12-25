@@ -1,4 +1,3 @@
-import { deviceInstallation } from '@/services/deviceInstallation'
 import { mergeQueueForWrite } from './queueWithdrawals'
 import {
   confirmWholeChat,
@@ -194,16 +193,24 @@ export class ChatStorage {
       revision: string
       metadata: ChatMetadata
       sent: Set<string>
+      awaitingModify: boolean
+      modifications: number
     }
   >()
   private readonly pendingQueueWrites = new WeakMap<TFile, Promise<void>>()
+
+  modificationCount(file: TFile): number {
+    return this.modificationCounts.get(toRaw(file)) ?? 0
+  }
 
   /** Queue evidence from a local publication, reusable only for its confirmed revision. */
   async queueWriteEvidence(file: TFile) {
     file = toRaw(file)
     await this.pendingQueueWrites.get(file)
     const receipt = this.queueWrites.get(file)
-    return receipt?.path === file.path && receipt.revision === this.pageRevision(file)
+    return receipt?.path === file.path &&
+      receipt.revision === this.pageRevision(file) &&
+      receipt.modifications === this.modificationCount(file)
       ? receipt
       : undefined
   }
@@ -248,7 +255,14 @@ export class ChatStorage {
     for (const { id } of snapshot.metadata.withdrawnQueue ?? []) relevant.add(id)
     const sent = new Set<string>()
     if (relevant.size) for (const { id } of snapshot.messages) if (relevant.has(id)) sent.add(id)
-    this.queueWrites.set(file, { path: file.path, revision, metadata: snapshot.metadata, sent })
+    this.queueWrites.set(file, {
+      path: file.path,
+      revision,
+      metadata: snapshot.metadata,
+      sent,
+      awaitingModify: revision !== this.pageRevision(file),
+      modifications: this.modificationCount(file),
+    })
   }
 
   /** The file as the last write of this app left it, or '' where that could not be made out. */
@@ -651,6 +665,17 @@ export class ChatStorage {
           checkpoint.awaitingModify = false
         } else this.appendCheckpoints.delete(file)
         this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
+        const receipt = this.queueWrites.get(file)
+        if (
+          modified &&
+          receipt?.awaitingModify &&
+          receipt.path === file.path &&
+          receipt.revision === this.pageRevision(file)
+        ) {
+          receipt.awaitingModify = false
+          receipt.modifications = this.modificationCount(file)
+        } else this.queueWrites.delete(file)
+
         this.invalidateDiscussion(file.path)
       }
     }
@@ -979,7 +1004,6 @@ export class ChatStorage {
         const queue = mergeQueueForWrite(
           snapshot.metadata,
           disk,
-          deviceInstallation(app),
           (id) => ids.has(id) || !!phone.hasSavedBubble?.(id),
           snapshot.settledQueueIds
         )
@@ -1284,7 +1308,6 @@ export class ChatStorage {
         ? mergeQueueForWrite(
             metadata,
             disk.metadata,
-            deviceInstallation(app),
             (id) => sentHere(id) || sentOnDisk(id),
             snapshot.settledQueueIds
           )
@@ -1484,7 +1507,6 @@ export class ChatStorage {
             ? mergeQueueForWrite(
                 metadata,
                 found.metadata,
-                deviceInstallation(app),
                 (id) => sentHere(id) || foundIds.has(id),
                 snapshot.settledQueueIds
               )

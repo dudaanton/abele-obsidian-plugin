@@ -27,12 +27,10 @@ export function mergeQueueWithdrawals(...lists: ChatMetadata['withdrawnQueue'][]
 export function mergeQueueForWrite(
   local: ChatMetadata,
   disk: ChatMetadata | null,
-  deviceId: string,
   hasBubble: (id: string) => boolean,
   settled: ReadonlySet<string> | undefined
 ): Pick<ChatMetadata, 'queuedMessages' | 'withdrawnQueue'> {
   const diskQueue = Array.isArray(disk?.queuedMessages) ? disk.queuedMessages : []
-  const listed = new Set(diskQueue.map((q) => q?.id))
   const localQueue = local.queuedMessages ?? []
   const localIds = new Set(localQueue.map(({ id }) => id))
   const entries = [...diskQueue.filter((q) => typeof q?.id === 'string'), ...localQueue]
@@ -62,9 +60,7 @@ export function mergeQueueForWrite(
     if (
       queuePredecessors(q).some((id) => sent.has(id) || hasBubble(id)) ||
       (settled?.has(q.id) && !localIds.has(q.id)) ||
-      (q.ownerDeviceId &&
-        withdrawn.has(q.id) &&
-        (q.ownerDeviceId === deviceId || !listed.has(q.id)))
+      withdrawn.has(q.id)
     ) {
       removed.push({ id: q.id, at: Date.now(), settled: true })
       continue
