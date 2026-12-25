@@ -69,3 +69,22 @@ it('scrolls the first recipient row after the native opening translation', async
   await actions(modal)
   expect(scroll).toHaveBeenCalledOnce()
 })
+
+it('measures key approval buttons after opening and still detects clipped buttons', async () => {
+  const source = readFileSync('tests/e2e/rememberKeyApproval.e2e.test.ts', 'utf8')
+  const opened = source.indexOf('          if (modal === first())')
+  const start = source.indexOf('\n', opened)
+  const check = source.slice(start, source.indexOf('          const text =', start))
+  const modal = movingSheet()
+  const button = modal.appendChild(document.createElement('button'))
+  button.textContent = 'Cancel'
+  button.getBoundingClientRect = () =>
+    new DOMRect(10, modal.style.transform ? window.innerHeight + 20 : 100, 24, 24)
+  const run = new Function(
+    'modal',
+    modalMotion + 'return (async () => {' + check + '; return outside})()'
+  )
+  await expect(run(modal)).resolves.toEqual([])
+  button.getBoundingClientRect = () => new DOMRect(10, window.innerHeight + 20, 24, 24)
+  await expect(run(modal)).resolves.toEqual(['Cancel'])
+})

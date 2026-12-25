@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { waitForBrowser } from './helpers/browserReadiness'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enterPhone, evalJson, evalRaw, reloadApp } from './helpers/obsidianCli'
@@ -175,9 +176,10 @@ it('fits the state menu and all icons at phone width after a hold', async () => 
         }
         const menu = await until(() => document.querySelector('.menu'));
         if (!menu) throw new Error('hold did not open the state menu');
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        ${modalMotion}
+        const bounds = await modalBounds(menu);
         const labels = Array.from(menu.querySelectorAll('.menu-item-title')).map(el => el.textContent);
-        const fits = !!await until(() => { const bounds = menu.getBoundingClientRect(); return bounds.width > 0 && bounds.height > 0 && bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight; });
+        const fits = bounds.width > 0 && bounds.height > 0 && bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight;
         const masks = new Set([1,3,4,5,6,7].map(i => getComputedStyle(inputs[i], '::after').maskImage)).size;
         ${onPhone() ? '' : `require('fs').writeFileSync(${JSON.stringify(shots + '/' + surface + '.png')}, (await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG());`}
         Array.from(menu.querySelectorAll('.menu-item')).find(el => el.textContent.includes('In progress')).click();

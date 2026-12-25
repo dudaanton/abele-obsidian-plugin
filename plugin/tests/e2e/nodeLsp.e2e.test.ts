@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { onPhone, targets } from './helpers/target'
@@ -62,7 +63,8 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           if (state === 'errors') await until(() => document.querySelector('.abele-lsp-error') && document.querySelector('[data-lsp-diagnostics]')?.getAttribute('aria-label') === 'Diagnostics: 2');
           await shot(state);
           const modal = document.querySelector('.modal.abele-modal');
-          const rect = modal.getBoundingClientRect();
+          ${modalMotion}
+          const rect = await modalBounds(modal);
           results.push({state, text: modal.textContent, fits: rect.left >= -1 && rect.right <= innerWidth + 1});
           const contentTop = () => document.querySelector('.abele-file-view__code').getBoundingClientRect().top;
           const top = contentTop();
@@ -271,7 +273,8 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           await shot('admission-' + admission + '-menu');
           if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
-          const rect = document.querySelector('.modal.abele-modal').getBoundingClientRect();
+          ${modalMotion}
+          const rect = await modalBounds(document.querySelector('.modal.abele-modal'));
           results.push({ state: admission, text: reason, fits: rect.left >= -1 && rect.right <= innerWidth + 1 });
           await close();
         }

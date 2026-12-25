@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Place cards and list mode use current Bases results without writing on read. */
@@ -138,8 +139,10 @@ it.each(onPhone() ? [true] : [false, true])(
           await until(() => !document.querySelector('.abele-gallery-viewer') && card(), 'returned to same card')
           if (!card().textContent.includes('Many')) throw Error('lost card')
         }
-        await shot('card-' + name.toLowerCase())
         const modal = card().closest('.modal')
+        ${modalMotion}
+        await modalReady(modal)
+        await shot('card-' + name.toLowerCase())
         if (modal.scrollWidth > modal.clientWidth + 1) throw Error('card overflow')
         const openAction = modal.querySelector('.abele-map-card__foot button')
         const actionBox = openAction?.getBoundingClientRect()

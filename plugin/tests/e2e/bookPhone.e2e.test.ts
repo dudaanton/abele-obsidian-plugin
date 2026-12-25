@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 /**
  * A book on a phone: `app.emulateMobile(true)` in a 390×844 window, a plain book, the author's
  * test book and one with contents and notes opened in turn. Each is asked whether the reader
@@ -366,8 +367,10 @@ describe.skipIf(!available)('a book on a phone', () => {
       await view.engine.history.forward()
       await until(() => view.model.chapter === 'Chapter 2')
       view.model.settingsOpen = true
-      await still(() => document.querySelector('.modal-container .modal'))
-      const dialog = document.querySelector('.modal-container .modal')?.getBoundingClientRect()
+      ${modalMotion}
+      const settings = await until(() => document.querySelector('.modal-container .modal'))
+      if (!settings) throw Error('Reader settings did not open')
+      const dialog = await modalBounds(settings)
       report.dialog = dialog ? { left: Math.round(dialog.left), right: Math.round(dialog.right), width: window.innerWidth } : null
       await shoot('rich-settings')
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

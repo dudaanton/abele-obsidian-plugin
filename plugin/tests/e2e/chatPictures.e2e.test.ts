@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -430,7 +431,8 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
         const thumb = await until(() => paneHost(sourcePane)?.querySelector('.abele-chat-input__attachments img'))
         thumb.click()
         const preview = await until(() => document.querySelector('.abele-gallery-viewer'))
-        await wait(300)
+        ${modalMotion}
+        await modalReady(preview.closest('.modal'))
         const header = preview.querySelector('.abele-gallery-viewer__info').getBoundingClientRect()
         const dismiss = (${modalDismiss})(preview.closest('.modal'))
         if (!dismiss || !dismiss.getClientRects().length) throw new Error('The picture modal has no visible dismiss action')

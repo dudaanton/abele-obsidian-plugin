@@ -1,3 +1,4 @@
+import { modalMotion } from '../e2e/helpers/modalMotion'
 import { menuTitles, waitForBrowser } from '../e2e/helpers/browserReadiness'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
@@ -113,6 +114,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
+    modalMotion,
     menuTitles,
     waitForBrowser,
     dateRelativeScript,

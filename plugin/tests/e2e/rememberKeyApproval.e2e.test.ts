@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { browserCompletion, dialogEvidence, waitForBrowser } from './helpers/browserReadiness'
 import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +46,7 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
         }
         const approve = api.networkSecurity.approveScriptKeyRequest
         const until = ${waitForBrowser}, evidence = ${dialogEvidence}, settle = ${browserCompletion}
+        ${modalMotion}
         const dismiss = ${modalDismiss}
         const existing = new Set(document.querySelectorAll('.modal.abele-modal'))
         const active = () => [...document.querySelectorAll('.modal.abele-modal')].find(modal => !existing.has(modal) && modal.querySelector('.abele-key-request__facts'))
@@ -70,6 +72,7 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
           const first = begin(request)
           const modal = await questionOrOutcome(first, 'Initial key question did not open')
           if (modal === first()) throw first().error ?? Error('Initial key question did not open: ' + evidence())
+          await modalReady(modal)
           const buttons = [...modal.querySelectorAll('button')]
           const outside = buttons.filter(button => {
             const r = button.getBoundingClientRect()

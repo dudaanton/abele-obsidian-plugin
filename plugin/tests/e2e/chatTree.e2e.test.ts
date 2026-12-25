@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
@@ -341,7 +342,9 @@ const probe = (label: string) => `(async () => {
     const folderAccess = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => item.textContent.includes('Access…')))
     await shot('folder-menu')
     folderAccess.click()
-    await until(() => document.querySelector('.abele-folder-access'))
+    const folderDialog = await until(() => document.querySelector('.abele-folder-access'))
+    ${modalMotion}
+    await modalReady(folderDialog.closest('.modal'))
     await until(() => ![...document.querySelectorAll('.notice')].some(notice => notice.textContent.includes('That message is no longer in this chat')))
     const nodeHeading = document.querySelector('.abele-folder-access .abele-node-scope-editor .abele-section__header').getBoundingClientRect()
     const folderBody = document.querySelector('.abele-folder-access .abele-modal__body').getBoundingClientRect()

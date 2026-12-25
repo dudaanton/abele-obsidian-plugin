@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { dialogReadiness, menuTitles } from './helpers/browserReadiness'
 import { expect, it } from 'vitest'
 import { evalLong, reloadPlugin, enterPhone, reloadApp } from './helpers/obsidianCli'
@@ -34,7 +35,8 @@ async function inspectDialog(name: string, picture = name) {
         if (openingError) throw openingError
         return surfaces.querySelector('.modal.abele-modal')
       }, 'Node dialog did not open', dialogState)
-      await wait(400);
+      ${modalMotion}
+      await modalReady(modal);
       const body = modal.querySelector('.abele-modal__body');
       const outside = [];
       for (const field of modal.querySelectorAll('input,textarea,select,button,code,[role="checkbox"]')) {

@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -93,9 +94,8 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
         for (let i = 0; i < 50 && !document.querySelector('.abele-agents'); i++) await wait(100)
         const root = document.querySelector('.abele-agents')
         if (!root) throw new Error('Agents dialog did not open')
-        await wait(300)
-        const modal = root.closest('.modal')
-        const box = modal.getBoundingClientRect()
+        ${modalMotion}
+        const box = await modalBounds(root.closest('.modal'))
         const empty = root.querySelectorAll('.abele-agents__empty')
         return { height: box.height, viewport: innerHeight, sections: root.querySelectorAll('section').length, empty: empty.length === 1 ? empty[0].textContent.trim() : empty.length, clipped: root.scrollWidth > root.clientWidth }
       } finally {
