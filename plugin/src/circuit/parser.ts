@@ -284,7 +284,8 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
       const destination = line.take('Write a quoted internal note destination.')
       if (ref.quoted || !reference.test(ref.value))
         problem(ref, 'reference', 'Use a component reference after link.')
-      if (!destination.quoted || /[:\\\u0000-\u001f]|^\/\//.test(destination.value.trim())) {
+      const hasControl = Array.from(destination.value).some((char) => char.charCodeAt(0) < 32)
+      if (!destination.quoted || hasControl || /[:\\]|^\/\//.test(destination.value.trim())) {
         problem(destination, 'link', 'Use a quoted internal note destination.')
       }
       statements.push({ kind: 'link', ref, destination })

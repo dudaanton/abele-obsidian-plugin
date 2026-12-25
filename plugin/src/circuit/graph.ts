@@ -40,7 +40,8 @@ export function rankSignalGraph(edges: ReadonlyArray<ReadonlySet<number>>): numb
   for (let component = groups - 1; component >= 0; component--) {
     for (const id of members[component]) {
       for (const to of edges[id]) {
-        if (group[to] !== component) ranks[group[to]] = Math.max(ranks[group[to]], ranks[component] + 1)
+        if (group[to] !== component)
+          ranks[group[to]] = Math.max(ranks[group[to]], ranks[component] + 1)
       }
     }
   }

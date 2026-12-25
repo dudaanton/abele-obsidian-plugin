@@ -1,4 +1,4 @@
-import { rankSignalGraph } from "./graph"
+import { rankSignalGraph } from './graph'
 import { fixedSymbol, type Anchor } from './symbols'
 import type { Circuit, Side } from './types'
 
@@ -18,6 +18,26 @@ export function textWidth(text: string): number {
   return grid(width * 1.15)
 }
 
+function wrapCaption(text: string): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(/(?<=[ \/-])/u)) {
+    if (line && textWidth(line + word) > 280) {
+      lines.push(line.trimEnd())
+      line = ''
+    }
+    for (const char of word) {
+      if (textWidth(line + char) > 280 && !/\p{Mark}/u.test(char)) {
+        lines.push(line.trimEnd())
+        line = ''
+      }
+      line += char
+    }
+  }
+  if (line) lines.push(line.trimEnd())
+  return lines
+}
+
 export interface Rect {
   x: number
   y: number
@@ -26,6 +46,7 @@ export interface Rect {
 }
 
 export interface PlacedPart extends Rect {
+  caption?: string[]
   symbol?: ReturnType<typeof fixedSymbol>
 }
 
@@ -55,21 +76,24 @@ function signalRanks(model: Circuit): number[] {
   const edges = model.components.map(() => new Set<number>())
   function preference(pinId: number): number {
     const pin = model.pins[pinId]
-    if (pin.side === "right" || pin.side === "bottom") return 3
-    if (pin.side === "left" || pin.side === "top") return -3
+    if (pin.side === 'right' || pin.side === 'bottom') return 3
+    if (pin.side === 'left' || pin.side === 'top') return -3
     if (/^(OUT|TX|Q)$/i.test(pin.name)) return 2
     if (/^(IN|RX)$/i.test(pin.name)) return -2
     const part = model.components[pin.component]
-    if (part.kind === "block" || part.kind === "connector") return 0
+    if (part.kind === 'block' || part.kind === 'connector') return 0
     return part.pins.some((id) => {
       const net = model.pins[id].net
-      return net !== undefined && model.nets[net].role !== "signal"
-    }) ? -4 : 0
+      return net !== undefined && model.nets[net].role !== 'signal'
+    })
+      ? -4
+      : 0
   }
   for (const [id, net] of model.nets.entries()) {
-    if (net.role !== "signal" || peers[id].length < 2) continue
-    const first = [...net.pins].sort((a, b) => preference(b) - preference(a) ||
-      model.pins[a].component - model.pins[b].component)[0]
+    if (net.role !== 'signal' || peers[id].length < 2) continue
+    const first = [...net.pins].sort(
+      (a, b) => preference(b) - preference(a) || model.pins[a].component - model.pins[b].component
+    )[0]
     const driver = model.pins[first].component
     for (const peer of peers[id]) {
       if (peer !== driver) edges[driver].add(peer)
@@ -115,10 +139,11 @@ export function placeCircuit(model: Circuit): Placement {
   const pullupIds = new Set(pullups)
   const terminals: Anchor[] = []
   const parts: PlacedPart[] = model.components.map((part, id) => {
-    const labelWidth = Math.max(textWidth(part.ref), textWidth(part.value)) + 32
+    const caption = wrapCaption(part.value)
+    const labelWidth = Math.max(textWidth(part.ref), ...caption.map(textWidth)) + 32
     if (part.kind !== 'block' && part.kind !== 'connector') {
       const symbol = fixedSymbol(part.kind, pullupIds.has(id) ? 'TB' : model.direction)
-      const width = 96 + labelWidth
+      const width = 96 + Math.max(labelWidth, textWidth(part.value) + 32)
       const height = 112
       for (const [index, id] of part.pins.entries()) {
         const anchor = symbol.anchors[index]
@@ -140,14 +165,18 @@ export function placeCircuit(model: Circuit): Placement {
     const room = (side: 'left' | 'right') =>
       Math.max(0, ...bySide[side].map((id) => textWidth(label(id))))
     const columns = [...bySide.top, ...bySide.bottom]
-    const slot = Math.max(pitch, ...columns.map((id) => Math.max(textWidth(label(id)), netLabelWidth(id)) + 12))
+    const slot = Math.max(
+      pitch,
+      ...columns.map((id) => Math.max(textWidth(label(id)), netLabelWidth(id)) + 12)
+    )
     const width = Math.max(
       96,
       labelWidth,
       room('left') + room('right') + 32,
       slot * Math.max(bySide.top.length, bySide.bottom.length) + 24
     )
-    const height = 88 + pitch * Math.max(bySide.left.length, bySide.right.length)
+    const pinTop = 64 + 16 * Math.max(0, caption.length - 1)
+    const height = pinTop + 24 + pitch * Math.max(bySide.left.length, bySide.right.length)
     for (const side of sides) {
       bySide[side].sort((a, b) => {
         const left = model.pins[a]
@@ -164,11 +193,11 @@ export function placeCircuit(model: Circuit): Placement {
           name: model.pins[id].name,
           side,
           x: vertical ? 12 + grid(slot / 2) + index * slot : side === 'left' ? 0 : width,
-          y: vertical ? (side === 'top' ? 0 : height) : 64 + index * pitch,
+          y: vertical ? (side === 'top' ? 0 : height) : pinTop + index * pitch,
         }
       }
     }
-    return { x: 0, y: 0, width, height }
+    return { x: 0, y: 0, width, height, caption }
   })
 
   let primary = 24
