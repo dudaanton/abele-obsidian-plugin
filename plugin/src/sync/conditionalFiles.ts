@@ -857,7 +857,10 @@ export class ConditionalFiles {
     h.changed([intent.path])
   }
   /** Whether these very bytes are already there, as when two connections receive one file. */
-  private async standsAt(path: string, incoming: FileVersion): Promise<boolean> {
+  private async standsAt(
+    path: string,
+    incoming: Pick<FileVersion, 'size' | 'sha'>
+  ): Promise<boolean> {
     const standing = await this.host.stat(path)
     if (standing?.type !== 'file' || standing.size !== incoming.size) return false
     const have = await this.host.fingerprint(path)

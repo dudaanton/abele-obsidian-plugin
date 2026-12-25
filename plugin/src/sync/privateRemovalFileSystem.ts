@@ -10,7 +10,6 @@ export function isPrivateRemovalMetadata(path: string, root = '.abele-sync'): bo
   return path.startsWith(directory) && retentionMetadataNames.has(path.slice(directory.length))
 }
 
-
 /** Operations whose first argument is the path they work on. */
 const pathMethods = new Set([
   'stat',

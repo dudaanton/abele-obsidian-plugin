@@ -182,7 +182,10 @@ export async function tokenOffloadConnection(input: {
     )
   }
   const unbind = manager.register(ledgerId, {
-    space: input.binding,
+    space:
+      input.binding.endpoint === undefined
+        ? undefined
+        : { endpoint: input.binding.endpoint, vaultId: input.binding.vaultId },
     published: async (id, path) => {
       const entry = await state.byFileId(id)
       if (entry && caseKey(toLocal(entry.path)) === caseKey(path)) await adoptPublishedOriginal(id)

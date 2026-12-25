@@ -1780,7 +1780,7 @@ export class AttachmentStore {
       const installed = await this.inside(request, ['stage', 'install'], async (effects) => {
         const staged = await effects.stage(artifact, bytes)
         return staged.status === 'staged' ? effects.install(artifact, target) : staged
-      }).catch((error: unknown) => {
+      }).catch((error: unknown): null => {
         this.owned()
         console.debug('[abele-sync] a stub is not placed yet', fileId, error)
         return null

@@ -36,6 +36,7 @@ export async function pluginRepresentation(options: {
   inspectionIncludes?(physicalPath: string): boolean
   inspectionRows?: readonly InspectionEntry[] | (() => Promise<readonly InspectionEntry[]>)
   verify: RepresentationOptions['verify']
+  settle?: RepresentationOptions['settle']
   scriptsFolder(): string
   excluded?: RepresentationOptions['excluded']
   reconciled?(path: string): void
@@ -69,6 +70,7 @@ export async function pluginRepresentation(options: {
     for (const path of retired) persisted.delete(path)
   }
   return ExternalRepresentation.open({
+    settle: options.settle,
     inspection: {
       entries: [],
       load: async () => {
