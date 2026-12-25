@@ -1531,6 +1531,8 @@ export class ConditionalFiles {
   /** What interrupted operations may have left. Their public files were settled by `recover`. */
   async leftovers(): Promise<Set<string>> {
     const ids = new Set<string>()
+    // A cold connection has no private journal until its first conditional operation.
+    if ((await this.host.stat(this.host.root)) === null) return ids
     for (const area of ['objects', 'completed', 'review']) {
       const root = this.host.root + '/' + area
       if ((await this.host.stat(root)) === null) continue
