@@ -277,7 +277,8 @@ it('advances past 32 hint-satisfied candidates while missing sources postpone mo
   })
   for (let n = 0; n < 40; n++) {
     const path = `new-${String(n).padStart(3, '0')}.md`
-    const data = n === 39 ? original : bytes(`new content ${n}`)
+    const data =
+      n === 39 ? original : n === 0 ? bytes('another sample') : bytes(`unrelated new content ${n}`)
     await raw.writeAtomic(path, data, 1000)
     if (n < 32)
       await state.setMeta(
@@ -311,9 +312,13 @@ it('advances past 32 hint-satisfied candidates while missing sources postpone mo
     }
   }
   expect(budget.pending).toBe(false)
-  expect(read.mock.calls.every(([path]) => Number(path.slice(4, 7)) >= 32)).toBe(true)
-  expect(read).toHaveBeenCalledTimes(8)
-  // With these 32 valid hints only the remaining eight files need budget or content I/O.
+  const readPaths = read.mock.calls.map(([path]) => path).sort()
+  expect(readPaths).toEqual([
+    'new-000.md',
+    ...Array.from({ length: 8 }, (_, n) => `new-0${32 + n}.md`),
+  ])
+  // Only the eight cold files use discovery budget. The one same-size hinted candidate
+  // is independently reread because its bytes can decide whether a tracked source moved.
   expect(cold.hashes.size).toBe(40)
   expect(cold.ops.filter((op) => op.op === 'move')).toHaveLength(1)
   expect(cold.ops.filter((op) => op.op === 'delete')).toHaveLength(1)

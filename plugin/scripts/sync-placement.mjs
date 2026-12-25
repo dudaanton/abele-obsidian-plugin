@@ -343,8 +343,8 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'const unresolved = this.retries.list().length > 0 ||',
-          'const unresolved = found.complete === false || inspection.found.complete === false || this.retries.list().length > 0 ||'
+          'const unresolved = (await work.collect(this.retries.list(), (row) => open(row.path))).length > 0 ||',
+          'const unresolved = found.complete === false || inspection.found.complete === false || (await work.collect(this.retries.list(), (row) => open(row.path))).length > 0 ||'
         )
         // Only directory review may unblock an explicit additive restore early.
         // Ordinary bounded discovery retains its hold and queued decision until
@@ -402,7 +402,7 @@ export function syncPlacementPlugin() {
         this.inspectedLocalRevision = localRevision;
         const entryRevision = await state[Symbol.for('abele.sync.local-scan-state-revision-v1')]?.();
         const directoryRevision = await state.getMeta?.('v2-directories');
-        const waiting = this.retries.list();
+        const retryRows = this.retries.list();
         const inspectionAge = this.ctx.now() - this.settledInspectionAt;
         const unchanged = localRevision !== undefined && entryRevision !== undefined &&
           Number.isFinite(inspectionAge) && inspectionAge >= 0 && inspectionAge < 300_000 &&
@@ -413,8 +413,8 @@ export function syncPlacementPlugin() {
             (!priorReconciliation || priorReconciliation.phase === 'complete') &&
             scope.recheck.size === 0 && earlyPull && !earlyPull.bootstrapped && earlyPull.held.length === 0 &&
             this.ctx.watch.noticed.size === 0 && this.ctx.watch.reported.size === 0 &&
-            waiting.every(row => !this.retries.ready(row.path) || sizeWait(row)) &&
-            [...this.kept].every(path => waiting.some(row => row.path === path))) {
+            retryRows.every(row => !this.retries.ready(row.path) || sizeWait(row)) &&
+            [...this.kept].every(path => retryRows.some(row => row.path === path))) {
           const empty = { ops: [], hashes: new Map(), infos: new Map(), diskPaths: new Map(), dirty: new Set(), skipped: [], collisions: [] };
           const sent = await push(client, fs, state, empty, common);
           this.ctx.set({ pending: this.kept.size, cursor: earlyPull.cursor });
@@ -481,24 +481,22 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'this.scanFilter = opts.client.reportSizeRefusals ? localFilter : this.filter;',
-          `const scanFilter = opts.client.reportSizeRefusals ? localFilter : this.filter;
-          this.scanFilter = {
-            excluded: (path, size) => scanFilter.excluded(path, size) ||
-              opts.fs[Symbol.for('abele.sync.upload-owner-v1')]?.(path) === false,
-          };`
+          '(opts.busy?.ignores(path) ?? false) || scoped.excluded(path, size)',
+          `(opts.busy?.ignores(path) ?? false) || scoped.excluded(path, size) ||
+              opts.fs[Symbol.for('abele.sync.upload-owner-v1')]?.(path) === false`
         )
         code = replaceOnce(
           code,
-          'async cycle() {',
-          `async cycle() {
+          'async cycle(again = false) {',
+          `async cycle(again = false) {
+          if (again) return this.cycleUnlocked(again);
           const pass = this.ctx.opts.fs[Symbol.for('abele.sync.inventory-pass-v1')];
           const state = this.ctx.opts.state;
           const metadataPass = state[Symbol.for('abele.sync.normalization-pass-v1')];
           const run = () => metadataPass ? metadataPass.call(state, () => this.cycleUnlocked()) : this.cycleUnlocked();
           return pass ? pass.call(this.ctx.opts.fs, run) : run();
         }
-        async cycleUnlocked() {
+        async cycleUnlocked(again = false) {
           this.inspectedLocalRevision = undefined;
           const priorSettledLocalRevision = this.settledLocalRevision;
           const priorSettledEntryRevision = this.settledEntryRevision;
@@ -1048,12 +1046,16 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          'if (active && found.skipped.length > 0)',
+          'const unread = active',
           `// A deliberate directory barrier is review-pending work, not failed I/O.
     // Its subtree remains excluded from scans and refused by every pull placement.
     const directoryHolds = active && found.skipped.length ? await heldDirectoryPaths(state) : new Set();
-    if (active && found.skipped.some(row => row.reason !== 'directory move evidence is ambiguous' ||
-        !directoryHolds.has(row.path)))`
+    const unread = active`
+        )
+        code = replaceOnce(
+          code,
+          "!copying.has(one.path.normalize('NFC')))",
+          "!copying.has(one.path.normalize('NFC')) && (one.reason !== 'directory move evidence is ambiguous' || !directoryHolds.has(one.path)))"
         )
         code = replaceOnce(
           code,
@@ -1125,13 +1127,14 @@ ${ordinary}\n    }\n    async retryFailure`
         // The private non-enumerable observation does not change the public scan image.
         code = replaceOnce(
           code,
-          `    return { ops, hashes, diskPaths, infos, verified, dirty, skipped, collisions,
-        complete: !unreadCandidate && skipped.length === 0 };`,
-          `    const result = { ops, hashes, diskPaths, infos, verified, dirty, skipped, collisions,
-        complete: !unreadCandidate && skipped.length === 0 };
+          `        complete: !unreadCandidate && skipped.length === 0,
+    };`,
+          `        complete: !unreadCandidate && skipped.length === 0,
+    };
     Object.defineProperty(result, Symbol.for('abele.sync.discovery-pending-v1'), { value: unreadCandidate });
     return result;`
         )
+        code = replaceOnce(code, '    return {\n        ops,', '    const result = {\n        ops,')
         code = replaceOnce(
           code,
           'export async function scan(fs, state, filter, opts = {}) {',
@@ -1144,28 +1147,31 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = replaceOnce(
           code,
           `if (!entry) {
+            digests.note(info.path, sha, readNow);
             fresh.push(wirePath);`,
           `if (!entry) {
             // Namespace discovery and collision checks have finished; immutable blobs
             // can travel now. Rename pairing and all commits still wait for the scan.
             if (!opts.readOnly)
                 await fs[Symbol.for('abele.sync.prepare-scan-upload-v1')]?.(info.path, { sha, size: info.size }, opts.signal);
+            digests.note(info.path, sha, readNow);
             fresh.push(wirePath);`
         )
         code = replaceOnce(
           code,
-          `const fingerprint = opts.revalidate === 'all'
+          `const fingerprint = whole
                     ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
                     : typeof opts.revalidate === 'number' && revalidate.has(wirePath)
                         ? await sweepFingerprintFile(fs, info.path, info.size, hash, opts.signal)
                         : await fingerprintFile(fs, info.path, hash, opts.signal);`,
           `const beforeIdentity = await fs.fileIdentity?.(info.path);
-            const proof = opts.revalidate === 'all' || opts.verifyPaths?.has(wirePath);
+            const proof = whole || opts.verifyPaths?.has(wirePath);
             const cached = !proof && !recreatedPaths.has(wirePath) && !revalidate.has(wirePath)
               ? await fs[Symbol.for('abele.sync.cached-scan-hash-v1')]?.(info.path) : null;
             const fingerprint = proof ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
               : revalidate.has(wirePath) ? await sweepFingerprintFile(fs, info.path, info.size, hash, opts.signal)
               : cached ?? await fingerprintFile(fs, info.path, hash, opts.signal);
+            readNow = proof || (!cached && !fs.fingerprint);
             if (!opts.readOnly) await recordPaired(fs, state, info.path, info, fingerprint.sha, beforeIdentity);`
         )
       } else if (file.endsWith('/localPaths.js')) {
@@ -1255,9 +1261,10 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          `            if ((await pullFingerprintFile(this.fs, path, entry, this.hash)).sha !== entry.sha)
+          `            const found = await proveAgain(() => pullFingerprintFile(this.fs, path, entry, this.hash));
+            if (found.sha !== entry.sha)
                 return true;`,
-          `            const fingerprint = await pullFingerprintFile(this.fs, path, entry, this.hash);
+          `            const fingerprint = await proveAgain(() => pullFingerprintFile(this.fs, path, entry, this.hash));
             if (fingerprint.sha !== entry.sha) {
                 this.opts.log?.('pull: local guard ' + JSON.stringify({
                   reason: 'content', path, base: entry, local: have, sha: fingerprint.sha
@@ -1502,8 +1509,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          'async localSource(sha, local, size, verifyKnown = true) {',
-          `async localSource(sha, local, size, verifyKnown = true) {
+          'async localSource(sha, local, size) {',
+          `async localSource(sha, local, size) {
           const replay = this.fs[Symbol.for('abele.sync.replay-stage-v1')];
           if (replay && !await replay.call(this.fs)) return null;
         `
@@ -2059,10 +2066,16 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = replaceOnce(
           code,
           `                }
+                // Answers nobody planned are still owed: the journal stays for a replay of them.
+                if (verdicts.stopped) {
+                    interrupted = true;
+                    return;
+                }
                 await this.opts.onCommitted?.(sending, tx);
                 await tx.setJournal(null);
             });`,
-          `                if (!interrupted && k === preparedRuns.length - 1) {
+          `                if (k === preparedRuns.length - 1 && verdicts.stopped) interrupted = true;
+                if (!interrupted && k === preparedRuns.length - 1) {
                   await this.opts.onCommitted?.(sending, tx);
                   await tx.setJournal(null);
                   await tx.setMeta(publicationKey, null);
@@ -2077,6 +2090,16 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           code,
           '    async scan() {',
           '    async scan(reviewOnly = false) {\n        this.deferredDeletion = false;'
+        )
+        code = replaceOnce(
+          code,
+          'await this.publish(leaving);',
+          'await this.publish(leaving, reviewOnly);'
+        )
+        code = replaceOnce(
+          code,
+          'async publish(leaving) {',
+          'async publish(leaving, reviewOnly = false) {'
         )
         // Recovery can corroborate a tree restored at its original path without
         // replaying or publishing directory operations while reconciliation waits.
@@ -2108,13 +2131,13 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          '...evidenceRows.values()];',
-          '...(reviewOnly ? previousEvidence : evidenceRows.values())];'
+          '...evidenceRows.values()]);',
+          '...(reviewOnly ? previousEvidence : evidenceRows.values())]);'
         )
         code = replaceOnce(
           code,
           '            const retained = doc.refused;',
-          `            if (reviewOnly && (!moved || wirePath(moved.path) !== old.path)) continue;
+          `            if (reviewOnly && (!moved || wirePath(moved.path) !== old.path)) return false;
             const retained = doc.refused;`
         )
         code = replaceOnce(

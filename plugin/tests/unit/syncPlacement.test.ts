@@ -22,7 +22,11 @@ it('keeps actual inspection failures fatal while directory review remains pendin
     'active',
     'heldDirectoryPaths',
     'state',
-    `return (async () => { ${guard} return found; })()`
+    `return (async () => {
+      const work = { collect: (rows, predicate) => rows.filter(predicate) };
+      const twins = new Set(), copying = new Set(), refusedName = () => null;
+      ${guard} return found;
+    })()`
   )
   const heldDirectoryPaths = async () => new Set(['Sample/blocked'])
   const pending = {
@@ -411,9 +415,10 @@ it('reports a stale nested installation before trying placement boundaries', () 
 })
 it.each([0, 2])('fails closed with the file, boundary and count %i', (count) => {
   const { id, input } = sample()
-  const damaged = input.replace('async cycle() {', 'async cycle() {'.repeat(count))
+  const boundary = 'async cycle(again = false) {'
+  const damaged = input.replace(boundary, boundary.repeat(count))
   expect(() => syncPlacementPlugin().transform(damaged, id)).toThrow(
-    `Unsupported sync placement boundary in ${id}: "async cycle() {"; found ${count}, expected 1`
+    `Unsupported sync placement boundary in ${id}: "${boundary}"; found ${count}, expected 1`
   )
 })
 it('rejects damaged marked output', () => {
