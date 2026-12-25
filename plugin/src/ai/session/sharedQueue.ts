@@ -1,6 +1,7 @@
+import { toRaw } from 'vue'
 import type { TFile } from 'obsidian'
 import type { ChatMetadata, QueuedMessage } from '../types'
-import { mergeQueueWithdrawals } from '../queueWithdrawals'
+import { collectQueueWithdrawals } from '../queueWithdrawals'
 
 /** One open tab of a chat, as the queue it shares with the other tabs of that chat sees it. */
 export interface QueueHolder {
@@ -34,11 +35,12 @@ interface Unwritten {
  */
 export class SharedQueue {
   private readonly tabs = new Set<QueueHolder>()
-  private readonly owners = new Map<string, QueueHolder>()
+  private readonly owners = new Map<string, Set<QueueHolder>>()
   /** Sent or taken back since the app started: a file may still list them. */
-  private readonly settled = new Set<string>()
+  private readonly settled = new WeakMap<object, Set<string>>()
+  private readonly recoveries = new WeakMap<TFile, Set<TFile>>()
   private readonly transfers = new Map<string, { original: string; file: TFile }>()
-  private readonly unwritten = new Map<string, Unwritten>()
+  private readonly unwritten = new Set<Unwritten>()
 
   private others(tab: QueueHolder): QueueHolder[] {
     const path = tab.file?.path
@@ -56,13 +58,17 @@ export class SharedQueue {
       tab.queued.map(({ id }) => id).filter((id) => [tab, ...others].some((one) => one.has(id)))
     )
     if (!others.length) return
+    this.mergeWithdrawals(
+      tab,
+      others.flatMap((other) => other.withdrawals.value)
+    )
     const all = [tab, ...others].flatMap((one) => one.queued.filter((q) => !q.delegationWake))
     for (const one of [tab, ...others]) this.show(one, all)
   }
 
   mergeWithdrawals(tab: QueueHolder, evidence: ChatMetadata['withdrawnQueue']): void {
     const tabs = [tab, ...this.others(tab)]
-    const merged = mergeQueueWithdrawals(
+    const merged = collectQueueWithdrawals(
       evidence,
       ...tabs.map((holder) => holder.withdrawals.value)
     )
@@ -80,15 +86,32 @@ export class SharedQueue {
     if (added.length) tab.queued = [...tab.queued, ...added]
   }
 
-  /** What a file lists that is still to be sent. */
-  waiting(listed: QueuedMessage[]): QueuedMessage[] {
-    return listed.filter((q) => !this.settled.has(q.id))
+  private fileKey(tab: QueueHolder): object {
+    return toRaw(tab.file) ?? tab
+  }
+
+  settledFor(tab: QueueHolder): Set<string> {
+    return new Set(this.settled.get(this.fileKey(tab)))
+  }
+
+  linkRecovery(file: TFile, recovery: TFile): void {
+    const group = this.recoveries.get(toRaw(file)) ?? new Set([toRaw(file)])
+    const recovered = toRaw(recovery)
+    group.add(recovered)
+    this.settled.set(recovered, new Set(this.settled.get(toRaw(file))))
+    for (const member of group) this.recoveries.set(member, group)
+  }
+
+  /** What this file lists that is still to be sent. */
+  waiting(tab: QueueHolder, listed: QueuedMessage[]): QueuedMessage[] {
+    const settled = this.settled.get(this.fileKey(tab))
+    return listed.filter((q) => !settled?.has(q.id))
   }
 
   add(tab: QueueHolder, message: QueuedMessage): void {
     tab.queued = [...tab.queued, message]
     if (message.delegationWake) return
-    this.owners.set(message.id, tab)
+    this.claim(tab, message)
     for (const other of this.others(tab)) this.show(other, [message])
   }
 
@@ -116,26 +139,55 @@ export class SharedQueue {
 
   heldBy(tab: QueueHolder, message: QueuedMessage): boolean {
     if (message.delegationWake) return true
-    const owner = this.owners.get(message.id)
-    return owner === undefined || owner === tab
+    const owners = this.owners.get(message.id)
+    return !owners || owners.has(tab) || ![...owners].some((owner) => this.sameQueue(owner, tab))
+  }
+
+  private sameQueue(first: QueueHolder, second: QueueHolder): boolean {
+    if (first === second) return true
+    const source = toRaw(first.file)
+    const target = toRaw(second.file)
+    return (
+      !!source &&
+      !!target &&
+      (source.path === target.path || !!this.recoveries.get(source)?.has(target))
+    )
   }
 
   claim(tab: QueueHolder, message: QueuedMessage): void {
-    if (!message.delegationWake) this.owners.set(message.id, tab)
+    if (message.delegationWake) return
+    const owners = this.owners.get(message.id) ?? new Set<QueueHolder>()
+    for (const owner of owners) if (this.sameQueue(owner, tab)) owners.delete(owner)
+    owners.add(tab)
+    this.owners.set(message.id, owners)
   }
 
   /** Taken back, or on its way into the conversation: no tab shows or sends it any more. */
   settle(tab: QueueHolder, ids: Iterable<string>, cancelled = false): void {
     const gone = new Set(ids)
     if (!gone.size) return
-    for (const id of gone) {
-      this.settled.add(id)
-      this.owners.delete(id)
-      this.transfers.delete(id)
-    }
-    // Whatever file they are open from: a chat kept in a separate file has its queue in both.
+    const file = toRaw(tab.file)
+    const group = file && this.recoveries.get(file)
     const others = new Set(this.others(tab))
-    for (const one of new Set([tab, ...this.tabs])) {
+    const affected = new Set([tab, ...others])
+    for (const one of this.tabs) if (one.file && group?.has(toRaw(one.file))) affected.add(one)
+    const keys = new Set([...affected].map((holder) => this.fileKey(holder)))
+    for (const member of group ?? []) keys.add(member)
+    for (const key of keys) {
+      const settled = this.settled.get(key) ?? new Set<string>()
+      for (const id of gone) settled.add(id)
+      this.settled.set(key, settled)
+    }
+    for (const id of gone) {
+      const owners = this.owners.get(id)
+      if (owners) {
+        for (const owner of owners) if (affected.has(owner)) owners.delete(owner)
+        if (!owners.size) this.owners.delete(id)
+      }
+      const transfer = this.transfers.get(id)
+      if (transfer && keys.has(toRaw(transfer.file))) this.transfers.delete(id)
+    }
+    for (const one of affected) {
       if (!one.queued.some((q) => gone.has(q.id))) continue
       one.queued = one.queued.filter((q) => !gone.has(q.id))
       if (one !== tab && (cancelled || !others.has(one))) one.queueChanged()
@@ -145,7 +197,7 @@ export class SharedQueue {
   /** Its bubble is about to be shown in this tab, and is only in memory until the next save. */
   sent(tab: QueueHolder, message: QueuedMessage): void {
     this.settle(tab, [message.id])
-    this.unwritten.set(message.id, { message, sender: tab, file: tab.file })
+    this.unwritten.add({ message, sender: tab, file: tab.file })
   }
 
   /**
@@ -166,10 +218,22 @@ export class SharedQueue {
   }
 
   /** These messages are in a file. Returns whether any had been listed as waiting until now. */
-  written(messages: { id: string }[]): boolean {
+  written(tab: QueueHolder, messages: { id: string }[]): boolean {
     if (!this.unwritten.size) return false
+    const ids = new Set(messages.map(({ id }) => id))
+    const file = toRaw(tab.file)
+    const group = file && this.recoveries.get(file)
     let any = false
-    for (const { id } of messages) if (this.unwritten.delete(id)) any = true
+    for (const entry of this.unwritten) {
+      const source = toRaw(entry.sender?.file ?? entry.file)
+      if (
+        ids.has(entry.message.id) &&
+        (entry.sender === tab ||
+          (file && source?.path === file.path) ||
+          (source && group?.has(source)))
+      )
+        any = this.unwritten.delete(entry) || any
+    }
     return any
   }
 
@@ -180,7 +244,7 @@ export class SharedQueue {
   part(tab: QueueHolder): void {
     const others = this.others(tab)
     if (!others.length) return
-    const mine = (q: QueuedMessage) => !!q.delegationWake || this.owners.get(q.id) === tab
+    const mine = (q: QueuedMessage) => !!q.delegationWake || this.owners.get(q.id)?.has(tab)
     tab.queued = tab.queued.filter(mine)
     tab.queueChanged()
     const gone = new Set(tab.queued.map((q) => q.id))
@@ -194,7 +258,10 @@ export class SharedQueue {
   /** The tab is closed, or begins another conversation: what it had waiting is anybody's. */
   leave(tab: QueueHolder): void {
     this.tabs.delete(tab)
-    for (const [id, owner] of this.owners) if (owner === tab) this.owners.delete(id)
+    for (const [id, owners] of this.owners) {
+      owners.delete(tab)
+      if (!owners.size) this.owners.delete(id)
+    }
     for (const entry of this.unwritten.values())
       if (entry.sender === tab) {
         entry.file = tab.file ?? entry.file

@@ -172,22 +172,30 @@ const script = `(async () => {
     const queuedMessages = ["cancel", "move"].map((id) => ({
       id: "sample-" + id, ownerDeviceId: "sample-remote-device", content: "Sample " + id,
     }))
-    await app.vault.append(file, JSON.stringify({
+    const queueFile = session.currentChatFile.value
+    if (!queueFile) throw new Error("The displayed chat has no file for the remote queue revision")
+    await app.vault.append(queueFile, JSON.stringify({
       v: 2, k: "meta-delta", delta: { set: { queuedMessages }, remove: [] },
     }) + "\\n")
-    await until(() => document.querySelectorAll(".abele-ai-chat__queued-send-here").length === 2, 3000)
+    const remoteRow = (text) => [...document.querySelectorAll(".abele-ai-chat__queued-item")]
+      .find(row => row.getClientRects().length && row.querySelector(".abele-ai-chat__queued-text")?.textContent.trim() === text)
+    if (!(await until(() => remoteRow("Sample cancel")?.querySelector(".abele-ai-chat__queued-remove") &&
+        remoteRow("Sample move")?.querySelector(".abele-ai-chat__queued-send-here"), 5000)))
+      throw new Error("The two remote queue rows did not appear")
     const win = require("@electron/remote").getCurrentWindow()
     const capture = async (name) => {
       require("fs").writeFileSync(${JSON.stringify(shotDir('chat-queued-send'))} + "/" + name + ".png",
         (await win.webContents.capturePage()).toPNG())
     }
     await capture("waiting-on-another-device")
-    const [cancel, move] = document.querySelectorAll(".abele-ai-chat__queued-item")
-    cancel.querySelector(".abele-ai-chat__queued-remove").click()
-    await until(() => session.queueWithdrawals.some(({ id }) => id === "sample-cancel"), 3000)
+    remoteRow("Sample cancel").querySelector(".abele-ai-chat__queued-remove").click()
+    if (!(await until(() => session.queueWithdrawals.some(({ id }) => id === "sample-cancel"), 3000)))
+      throw new Error("Cancel did not record a withdrawal")
     await capture("cancelling-on-another-device")
     const callsBefore = report.requests.length
-    move.querySelector(".abele-ai-chat__queued-send-here").click()
+    const send = remoteRow("Sample move")?.querySelector(".abele-ai-chat__queued-send-here")
+    if (!send) throw new Error("The remote send action disappeared after cancellation")
+    send.click()
     const delivered = await until(() => session.allMessages.value.some((m) =>
       m.role === "user" && m.content === "Sample move" && m.id !== "sample-move"), 5000)
     await until(() => !session.isStreaming.value, 5000)
@@ -236,7 +244,7 @@ describe.runIf(available)('a message typed while the agent answers', () => {
   })
 
   it('cancels a remote entry and sends a fresh copy from this device', () => {
-    expect(report.remoteActions).toBe(true)
+    expect(report.remoteActions, report.error).toBe(true)
   })
 
   it('got through without an error of its own', () => {

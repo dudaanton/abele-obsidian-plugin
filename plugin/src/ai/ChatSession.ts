@@ -1828,6 +1828,7 @@ export class ChatSession
     }
 
     return {
+      settledQueueIds: this.sending.settledQueueIds(),
       metadata,
       messages: this.displayPages?.phone
         ? (this.displayPages.phone.updatedWake

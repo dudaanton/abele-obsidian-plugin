@@ -923,7 +923,7 @@ export interface ChatMetadata {
   bindingRecovery?: ChatBindingRecovery[]
   /** Unsent messages; attachments are vault paths, just like ordinary chat bubbles. */
   queuedMessages?: QueuedMessage[]
-  withdrawnQueue?: { id: string; at: number }[]
+  withdrawnQueue?: { id: string; at: number; delivered?: true }[]
   /** Which agent the chat runs on. Absent in chats saved before agents existed. */
   agentId?: string
   /** Legacy: tool groups revealed before sections existed; read once as `openToolSections`. */

@@ -56,13 +56,14 @@ export function revealNativeMenuItem(menu: HTMLElement, item: HTMLElement): bool
     else if (row.top < box.top) parent.scrollTop -= box.top - row.top
   }
   const box = item.getBoundingClientRect()
+  const pixel = 1 / (win.devicePixelRatio || 1)
+  const clipped = (start: number, end: number, low: number, high: number) =>
+    low - start >= pixel || end - high >= pixel
   if (
     !box.width ||
     !box.height ||
-    box.left < 0 ||
-    box.right > win.innerWidth ||
-    box.top < 0 ||
-    box.bottom > win.innerHeight
+    clipped(box.left, box.right, 0, win.innerWidth) ||
+    clipped(box.top, box.bottom, 0, win.innerHeight)
   )
     return false
   for (
@@ -74,12 +75,12 @@ export function revealNativeMenuItem(menu: HTMLElement, item: HTMLElement): bool
       clip = parent.getBoundingClientRect()
     if (
       /^(auto|scroll|hidden|clip)$/.test(style.overflowY) &&
-      (box.top < clip.top || box.bottom > clip.bottom)
+      clipped(box.top, box.bottom, clip.top, clip.bottom)
     )
       return false
     if (
       /^(auto|scroll|hidden|clip)$/.test(style.overflowX) &&
-      (box.left < clip.left || box.right > clip.right)
+      clipped(box.left, box.right, clip.left, clip.right)
     )
       return false
   }

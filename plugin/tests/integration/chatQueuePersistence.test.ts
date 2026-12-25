@@ -161,3 +161,39 @@ it('persists a withdrawal when Stop returns a queued entry to the composer', asy
   expect(metadata?.queuedMessages ?? []).toEqual([])
   expect(metadata?.withdrawnQueue).toContainEqual(expect.objectContaining({ id: entry.id }))
 })
+
+it('keeps every entry taken back by Stop out of the committed queue', async () => {
+  const session = await queue()
+  for (let index = 1; index < 201; index++) {
+    session.queuedMessages.value.push({
+      id: `sample-stop-${index}`,
+      content: `Sample text ${index}`,
+      ownerDeviceId: session.queueDeviceId,
+    })
+  }
+  await session.save()
+  expect(session.takeQueuedMessages()).toHaveLength(201)
+  session.abort()
+  await session.flush()
+  expect(parseChat(await app.vault.read(fileOf(session))).metadata?.queuedMessages ?? []).toEqual(
+    []
+  )
+})
+
+it('does not apply a withdrawal from an opened conflict copy to the original chat', async () => {
+  const original = await queue()
+  const file = fileOf(original)
+  const saved = parseChat(await app.vault.read(file))
+  const [entry] = original.queuedMessages.value
+  const conflict = await app.vault.create(
+    'Sample conflict.abchat',
+    serializeChat({
+      ...saved,
+      metadata: { ...saved.metadata!, withdrawnQueue: [{ id: entry.id, at: Date.now() }] },
+    })
+  )
+  const other = createSession()
+  await other.load(conflict)
+  expect(other.queuedMessages.value).toEqual([])
+  expect(original.queuedMessages.value).toEqual([entry])
+})

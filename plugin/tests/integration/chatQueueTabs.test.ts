@@ -280,6 +280,11 @@ it('does not show or send a queue entry introduced only by a changed file', asyn
   expect(waiting(typed)).toEqual(['local'])
   await typed.drainQueue()
   expect(turns.flat()).toEqual(['local'])
+  await typed.save()
+  expect((await onDisk()).metadata?.queuedMessages).toContainEqual({
+    id: 'remote-id',
+    content: 'remote',
+  })
 })
 
 it.each(['own turn', 'running turn'])(
@@ -520,4 +525,38 @@ it('waits to restore the committed pair after an older file replaces it', async 
   expect(turns).toEqual([])
   await session.save()
   await vi.waitFor(() => expect(turns).toEqual([[original.content]]))
+})
+
+it('writes observed delivery evidence back over an old queue revision before reopening', async () => {
+  const session = await open()
+  await typeWhileBusy(session, 'Sample already delivered')
+  const saved = await onDisk()
+  const [entry] = saved.metadata!.queuedMessages!
+  const target = file()
+  const replace = async (raw: string) => {
+    await app.vault.modify(target, raw)
+    target.stat = { ...target.stat, size: raw.length, mtime: target.stat.mtime + 1 }
+    app.emit('vault', 'modify', target)
+    await session.persistence.checkQueueOnDisk()
+  }
+  await replace(
+    serializeChat({
+      ...saved,
+      metadata: { ...saved.metadata!, queuedMessages: undefined },
+      messages: [
+        ...saved.messages,
+        { id: entry.id, role: 'user', content: entry.content, timestamp: 3 },
+      ],
+    })
+  )
+  await replace(serializeChat({ ...saved, metadata: saved.metadata! }))
+  await session.save()
+  const latest = await onDisk()
+  expect(latest.metadata?.queuedMessages ?? []).toEqual([])
+  expect(latest.metadata?.withdrawnQueue).toContainEqual(expect.objectContaining({ id: entry.id }))
+  const raw = await app.vault.read(target)
+  session.destroy()
+  ChatStorage.destroy()
+  app = useVault([{ path: PATH, content: raw }])
+  expect(waiting(await open())).toEqual([])
 })

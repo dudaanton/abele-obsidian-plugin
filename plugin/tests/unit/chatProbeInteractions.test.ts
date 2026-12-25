@@ -200,3 +200,19 @@ it('dismisses a native dialog through Escape without assuming close-button marku
     document.body.removeEventListener('keydown', listener)
   }
 })
+
+it('accepts a fractional device pixel left by a snapped native scroll', () => {
+  const { menu, scroll, item } = nativeMenu()
+  vi.mocked(item.getBoundingClientRect).mockImplementation(
+    () => new DOMRect(0, 800.5 - Math.floor(scroll.scrollTop), 390, 44)
+  )
+  expect(revealNativeMenuItem(menu, item)).toBe(true)
+})
+
+it('accepts a subpixel window remainder when the row centre is reachable', () => {
+  const { menu, item } = nativeMenu('visible')
+  vi.mocked(item.getBoundingClientRect).mockReturnValue(
+    new DOMRect(0, 100, 390, window.innerHeight - 99.5)
+  )
+  expect(revealNativeMenuItem(menu, item)).toBe(true)
+})

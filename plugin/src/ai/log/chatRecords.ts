@@ -21,6 +21,7 @@ import { finishChatWork } from './cooperativeWork'
 export const CHAT_FORMAT_VERSION = 2
 
 export interface ChatSnapshot {
+  settledQueueIds?: ReadonlySet<string>
   metadata: ChatMetadata
   messages: ChatMessage[]
   internalMessages: Message[]

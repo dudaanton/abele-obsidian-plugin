@@ -187,6 +187,70 @@ export class ChatStorage {
 
   private readonly writtenRevisions = new WeakMap<TFile, string>()
 
+  private readonly queueWrites = new WeakMap<
+    TFile,
+    {
+      path: string
+      revision: string
+      metadata: ChatMetadata
+      sent: Set<string>
+    }
+  >()
+  private readonly pendingQueueWrites = new WeakMap<TFile, Promise<void>>()
+
+  /** Queue evidence from a local publication, reusable only for its confirmed revision. */
+  async queueWriteEvidence(file: TFile) {
+    file = toRaw(file)
+    await this.pendingQueueWrites.get(file)
+    const receipt = this.queueWrites.get(file)
+    return receipt?.path === file.path && receipt.revision === this.pageRevision(file)
+      ? receipt
+      : undefined
+  }
+
+  trackQueueWrite(
+    file: TFile | undefined,
+    snapshot: ChatSnapshot,
+    write: () => Promise<TFile | null>
+  ) {
+    if (!file) return write()
+    file = toRaw(file)
+    const target = file
+    const path = target.path
+    const offered = snapshot.metadata.queuedMessages
+    const operation = Promise.resolve()
+      .then(write)
+      .then((saved) => {
+        const revision = saved && this.writtenRevision(saved)
+        if (revision && toRaw(saved) === target && target.path === path)
+          this.publishQueueWrite(target, revision, snapshot, offered)
+        return saved
+      })
+    const pending = operation.then(
+      () => {},
+      () => {}
+    )
+    this.pendingQueueWrites.set(target, pending)
+    void pending.then(() => {
+      if (this.pendingQueueWrites.get(target) === pending) this.pendingQueueWrites.delete(target)
+    })
+    return operation
+  }
+
+  private publishQueueWrite(
+    file: TFile,
+    revision: string,
+    snapshot: ChatSnapshot,
+    offered?: ChatMetadata['queuedMessages']
+  ): void {
+    const relevant = new Set(snapshot.settledQueueIds)
+    for (const { id } of offered ?? []) relevant.add(id)
+    for (const { id } of snapshot.metadata.withdrawnQueue ?? []) relevant.add(id)
+    const sent = new Set<string>()
+    if (relevant.size) for (const { id } of snapshot.messages) if (relevant.has(id)) sent.add(id)
+    this.queueWrites.set(file, { path: file.path, revision, metadata: snapshot.metadata, sent })
+  }
+
   /** The file as the last write of this app left it, or '' where that could not be made out. */
   writtenRevision(file: TFile): string {
     return this.writtenRevisions.get(toRaw(file)) ?? ''
@@ -876,6 +940,7 @@ export class ChatStorage {
     const backup = chatCopyPath(app, path)
     // Share the publication lock with adapter writers. Only this append's
     // receiver already owns the gate. Other vault calls still queue behind it.
+    const offeredQueue = snapshot.metadata.queuedMessages
     const stamp = await adapterPathGate(vault.adapter).run([path, backup], async () => {
       if (file.path !== path || (await vault.adapter.exists(backup)))
         throw new UiError(uiMessage('streamBError.c85c1160fb'))
@@ -899,7 +964,8 @@ export class ChatStorage {
           snapshot.metadata,
           disk,
           deviceInstallation(app),
-          (id) => ids.has(id) || !!phone.hasSavedBubble?.(id)
+          (id) => ids.has(id) || !!phone.hasSavedBubble?.(id),
+          snapshot.settledQueueIds
         )
         const planned = await appendedChatMetadata(plan.data, disk)
         if (
@@ -925,6 +991,7 @@ export class ChatStorage {
       stamp && stamp.size !== file.stat.size
         ? `${Math.round(stamp.mtime)}:${stamp.size}`
         : this.pageRevision(file)
+    if (stamp) this.publishQueueWrite(file, revision, snapshot, offeredQueue)
     if (this.pages && phone.cached && base !== revision) {
       try {
         const written = await writtenChatMessages(plan)
@@ -1202,7 +1269,8 @@ export class ChatStorage {
             metadata,
             disk.metadata,
             deviceInstallation(app),
-            (id) => sentHere(id) || sentOnDisk(id)
+            (id) => sentHere(id) || sentOnDisk(id),
+            snapshot.settledQueueIds
           )
         : undefined
       const next = {
@@ -1401,7 +1469,8 @@ export class ChatStorage {
                 metadata,
                 found.metadata,
                 deviceInstallation(app),
-                (id) => sentHere(id) || foundIds.has(id)
+                (id) => sentHere(id) || foundIds.has(id),
+                snapshot.settledQueueIds
               )
             : undefined
         const lostQueue =

@@ -150,6 +150,7 @@ export interface PersistenceHost {
     | 'queued'
     | 'settleQueueFromDisk'
     | 'settleQueuedEntries'
+    | 'linkQueueRecovery'
     | 'receiveQueueMetadata'
     | 'withdrawals'
     | 'deviceId'
@@ -362,6 +363,7 @@ export class ChatPersistence {
   }
 
   private async checkQueueRevision(file: TFile, held: TFile): Promise<boolean> {
+    const receipt = await ChatStorage.getInstance().queueWriteEvidence(file)
     const revision = revisionOf(file)
     const { vault } = GlobalStore.getInstance().app
     const sent = new Set<string>()
@@ -372,7 +374,10 @@ export class ChatPersistence {
         .flatMap((q) => (q.replacesQueueId ? [q.id, q.replacesQueueId] : [q.id]))
     )
     try {
-      if (this.transcript.displayPages?.phone || deferChat(file)) {
+      if (receipt?.revision === revision && receipt.path === file.path) {
+        metadata = receipt.metadata
+        for (const id of receipt.sent) if (waiting.has(id)) sent.add(id)
+      } else if (this.transcript.displayPages?.phone || deferChat(file)) {
         const reader = new MetadataRecordReader()
         let pending = waiting
         for await (const row of phoneChatRows(vault, file.path)) {
@@ -416,18 +421,17 @@ export class ChatPersistence {
     if (metadata?.type !== 'abele-chat') return false
     this.queueRevision = { file, revision }
     this.verifiedQueueMetadata = metadata
-    for (const q of metadata.queuedMessages ?? [])
-      if (q.replacesQueueId && sent.has(q.replacesQueueId)) sent.add(q.id)
-    this.host.sending.settleQueueFromDisk(sent)
+    this.host.sending.settleQueueFromDisk(sent, metadata)
     this.host.sending.receiveQueueMetadata(metadata)
     this.host.sending.noteQueueCommit(metadata)
     const missingEntries = this.lacksOwnedQueue(metadata)
     if (missingEntries) this.log.noteQueuedEntriesMissing()
     const known = new Map(
-      mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id, at }) => [id, at])
+      mergeQueueWithdrawals(metadata.withdrawnQueue).map((entry) => [entry.id, entry])
     )
     const missingWithdrawals = mergeQueueWithdrawals(this.host.sending.withdrawals.value).some(
-      ({ id, at }) => (known.get(id) ?? 0) < at
+      ({ id, at, delivered }) =>
+        (known.get(id)?.at ?? 0) < at || (!!delivered && !known.get(id)?.delivered)
     )
     if (missingWithdrawals) this.log.noteQueueWithdrawalsMissing()
     if (missingEntries || missingWithdrawals) this.host.markDirty()
@@ -990,6 +994,7 @@ export class ChatPersistence {
       this
     )
     if (!saved) throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    if (file) this.host.sending.linkQueueRecovery(file, saved)
     const written = storage.writtenRevision(saved)
     const line = storage.lineOf(saved)
     await log.commitCooperatively(separate, plan)
@@ -1386,22 +1391,25 @@ export class ChatPersistence {
     const offeredQueue = snapshot.metadata.queuedMessages
     let answered = false
     try {
-      const file = await ChatStorage.getInstance().saveChat(
-        snapshot,
-        plan,
-        target,
-        (parsed) => log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
-        undefined,
-        phone,
-        (parsed) => {
-          answered = this.host.attentionState.answeredIn(parsed, starting).size > 0
-          return (
-            answered ||
-            log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length) ||
-            log.wouldRepeat(parsed, plan)
-          )
-        },
-        this
+      const storage = ChatStorage.getInstance()
+      const file = await storage.trackQueueWrite(target, snapshot, () =>
+        storage.saveChat(
+          snapshot,
+          plan,
+          target,
+          (parsed) => log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
+          undefined,
+          phone,
+          (parsed) => {
+            answered = this.host.attentionState.answeredIn(parsed, starting).size > 0
+            return (
+              answered ||
+              log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length) ||
+              log.wouldRepeat(parsed, plan)
+            )
+          },
+          this
+        )
       )
       if (file) {
         // Before anything else is waited for: another tab may write the file next.

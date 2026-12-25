@@ -217,7 +217,7 @@ export class ChatSending implements QueueHolder {
 
   /** The queue as the file has it, without what was sent already and only the file says waits. */
   restoreQueue(metadata?: ChatMetadata | null): void {
-    this.queued = this.shared.waiting(metadata?.queuedMessages ?? [])
+    this.queued = this.shared.waiting(this, metadata?.queuedMessages ?? [])
     this.joinQueue()
     this.receiveQueueMetadata(metadata)
   }
@@ -235,17 +235,38 @@ export class ChatSending implements QueueHolder {
     this.shared.part(this)
   }
 
+  settledQueueIds(): ReadonlySet<string> {
+    return this.shared.settledFor(this)
+  }
+
+  linkQueueRecovery(file: TFile, recovery: TFile): void {
+    this.shared.linkRecovery(file, recovery)
+  }
+
   queueToSave(): QueuedMessage[] {
     return this.shared.toSave(this)
   }
 
   /** A file has these messages now, so it need not say any longer that they wait. */
   noteWritten(messages: ChatMessage[]): void {
-    if (this.shared.written(messages) && !this.host.destroyed) this.host.markDirty()
+    if (this.shared.written(this, messages) && !this.host.destroyed) this.host.markDirty()
   }
 
-  settleQueueFromDisk(ids: Set<string>): void {
+  settleQueueFromDisk(ids: Set<string>, metadata?: ChatMetadata): void {
+    const now = Date.now()
+    const known = new Set(
+      [...this.withdrawals.value, ...(metadata?.withdrawnQueue ?? [])]
+        .filter((entry) => entry.delivered)
+        .map(({ id }) => id)
+    )
+    const evidence = this.queued
+      .filter((q) => q.ownerDeviceId && ids.has(q.id) && !known.has(q.id))
+      .map(({ id }) => ({ id, at: now, delivered: true as const }))
     for (const q of this.queued) if (q.replacesQueueId && ids.has(q.replacesQueueId)) ids.add(q.id)
+    if (evidence.length) {
+      this.shared.mergeWithdrawals(this, evidence)
+      this.host.markDirty()
+    }
     this.settleQueuedEntries(ids)
   }
 
@@ -260,11 +281,17 @@ export class ChatSending implements QueueHolder {
     if (metadata?.type !== 'abele-chat') return
     this.shared.mergeWithdrawals(this, metadata.withdrawnQueue)
     const withdrawn = new Set(this.withdrawals.value.map(({ id }) => id))
+    const delivered = new Set(
+      this.withdrawals.value.filter((entry) => entry.delivered).map(({ id }) => id)
+    )
     const entries = Array.isArray(metadata.queuedMessages) ? metadata.queuedMessages : []
     const listed = new Set(entries.map((q) => q?.id))
     const confirmed = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
     const removed = this.queued.filter(
-      (q) => withdrawn.has(q.id) && (this.isLocal(q) || (confirmed.has(q.id) && !listed.has(q.id)))
+      (q) =>
+        delivered.has(q.id) ||
+        (q.replacesQueueId && delivered.has(q.replacesQueueId)) ||
+        (withdrawn.has(q.id) && (this.isLocal(q) || (confirmed.has(q.id) && !listed.has(q.id))))
     )
     if (removed.length) {
       this.shared.settle(
@@ -279,12 +306,14 @@ export class ChatSending implements QueueHolder {
     }
     const known = new Set(this.queued.map(({ id }) => id))
     for (const q of this.shared.waiting(
+      this,
       entries.filter((q) => typeof q?.id === 'string' && typeof q.content === 'string')
     )) {
       if (
         q.ownerDeviceId &&
         !q.delegationWake &&
         !withdrawn.has(q.id) &&
+        !(q.replacesQueueId && delivered.has(q.replacesQueueId)) &&
         !this.has(q.id) &&
         !known.has(q.id)
       ) {
@@ -999,7 +1028,11 @@ export class ChatSending implements QueueHolder {
   /** Drop what is waiting and hand it back, for whoever stopped the agent to keep. */
   takeQueuedMessages(): QueuedMessage[] {
     const queued = this.queued.filter((q) => this.isLocal(q) && this.shared.heldBy(this, q))
-    for (const q of queued) if (q.ownerDeviceId && !q.delegationWake) this.withdraw(q)
+    const at = Date.now()
+    const withdrawals = queued
+      .filter((q) => q.ownerDeviceId && !q.delegationWake)
+      .map(({ id }) => ({ id, at }))
+    if (withdrawals.length) this.shared.mergeWithdrawals(this, withdrawals)
     this.shared.settle(
       this,
       queued.map((q) => q.id)
