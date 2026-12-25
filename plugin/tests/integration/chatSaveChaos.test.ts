@@ -213,6 +213,22 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ steps })).toBeNull()
   })
 
+  it('keeps saving a phone recovery file that grows through its own appends', async () => {
+    const steps: Run['steps'] = [
+      ['queue', 400184],
+      ['foreign', 990007],
+      ['markFailed', 502001],
+      ['hold', 276933],
+      ['killed', 894515],
+      ['truncated', 31694],
+      ['edit', 747343],
+      ['tool', 701247],
+      ['tool', 631278],
+      ['hold', 549475],
+    ]
+    expect(await attempt({ ...phone, steps })).toBeNull()
+  })
+
   it.each(ranges)(
     'loses, doubles and reorders nothing (seeds %i to %i)',
     async (first, last) => {

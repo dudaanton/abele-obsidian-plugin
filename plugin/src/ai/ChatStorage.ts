@@ -444,9 +444,13 @@ export class ChatStorage {
     return deferChat(file)
   }
 
-  /** A large phone chat can use whole-file revalidation only after a whole load. */
+  /** A large phone chat needs bounded access unless loaded whole or still at our verified write. */
   requiresBoundedAppend(file: TFile): boolean {
-    return pageOpenChat(file) && !this.loadedWholeAbovePagingLimit.has(toRaw(file))
+    return (
+      pageOpenChat(file) &&
+      !this.loadedWholeAbovePagingLimit.has(toRaw(file)) &&
+      this.writtenRevision(file) !== this.pageRevision(file)
+    )
   }
 
   /** Content access for the navigation's chat metadata and folder policy files. */
