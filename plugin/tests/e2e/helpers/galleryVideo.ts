@@ -7,6 +7,7 @@ import { exposeToPhone } from './phone'
 import { rebindFixtureListener } from './fixtureRebind'
 import { onPhone } from './target'
 import { shotDir } from './shots'
+import { createFixtureTab } from './phoneFixtureWorkspace'
 
 export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'source') {
   const clip = readFileSync(new URL('../../fixtures/video/sample-clip.mp4', import.meta.url))
@@ -106,19 +107,47 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           '# Sample', '', '::abele-gallery{layout=' + layout + '}::', '![Sample](' + address + ')',
           '![Picture](' + new URL('/picture.png', address).href + ')',
         ].join('\n'))
-        leaf = app.workspace.getLeaf('tab')
+        leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
         app.workspace.revealLeaf(leaf)
         if (mode === 'source') leaf.view.editor.setCursor({ line: 0, ch: 0 })
         const video = await until(() => leaf.view.containerEl.querySelector('.abele-gallery video'))
         await until(() => video.readyState >= 2 && !video.seeking && (!${marked} || video.currentTime >= 0.9))
         const initialTime = video.currentTime
-        const videoHeight = video.closest('[data-gallery-index]')?.getBoundingClientRect().height
+        const slide = video.closest('[data-gallery-index]')
+        const videoHeight = slide?.getBoundingClientRect().height
+        const slider = video.closest('.abele-gallery__slider-wrap')
+        const track = slider?.querySelector('.abele-gallery__slider')
+        const initialSliderScroll = track?.scrollLeft
+        if (track) {
+          slide.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' })
+          await until(() => {
+            const item = slide.getBoundingClientRect()
+            const viewport = track.getBoundingClientRect()
+            return item.width > 0 && Math.abs(item.left + item.right - viewport.left - viewport.right) < 2
+          })
+        }
         video.muted = true
         video.playsInline = true
         await video.play()
         await until(() => video.currentTime > initialTime + 0.15)
         video.pause()
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        let sliderControlGap = null
+        let sliderState = null
+        if (slider) {
+          const videoBox = video.getBoundingClientRect()
+          const strips = [...slider.querySelectorAll('.abele-gallery__slider-nav')]
+          if (strips.length !== 2) throw new Error('Expected both slider navigation strips')
+          sliderState = {
+            initialScrollLeft: initialSliderScroll,
+            scrollLeft: track.scrollLeft,
+            videoActive: slider.classList.contains('abele-gallery__slider-wrap--video'),
+            videoHeight: videoBox.height,
+            stripBottom: strips.map(strip => getComputedStyle(strip).bottom),
+          }
+          sliderControlGap = Math.min(...strips.map(strip => videoBox.bottom - strip.getBoundingClientRect().bottom))
+        }
         const shots = ${JSON.stringify(shots)}
         const shot = shots + ${JSON.stringify(marked ? '/marked.png' : '/unmarked.png')}
         if (${onPhone()}) await window.__e2eHost.shot(shot)
@@ -127,14 +156,6 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           fs.mkdirSync(shots, { recursive: true })
           const image = await require('@electron/remote').getCurrentWebContents().capturePage()
           fs.writeFileSync(shot, image.toPNG())
-        }
-        let sliderControlGap = null
-        const slider = video.closest('.abele-gallery__slider-wrap')
-        if (slider) {
-          const videoBottom = video.getBoundingClientRect().bottom
-          const strips = [...slider.querySelectorAll('.abele-gallery__slider-nav')]
-          if (strips.length !== 2) throw new Error('Expected both slider navigation strips')
-          sliderControlGap = Math.min(...strips.map(strip => videoBottom - strip.getBoundingClientRect().bottom))
         }
         const gallery = video.closest('.abele-gallery')
         gallery.querySelector('img[alt="Picture"]').click()
@@ -150,7 +171,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           Math.abs(frame.right - box.right), Math.abs(frame.bottom - box.bottom)
         )
         return {
-          initialTime, imageFailedBeforeVideo, imageHeight, videoHeight, sliderControlGap,
+          initialTime, imageFailedBeforeVideo, imageHeight, videoHeight, sliderControlGap, sliderState,
           frameSize, frameInset, videoFit: getComputedStyle(viewerVideo).objectFit,
         }
       } finally {
@@ -169,6 +190,13 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       imageHeight: number
       videoHeight: number
       sliderControlGap: number | null
+      sliderState: {
+        initialScrollLeft: number
+        scrollLeft: number
+        videoActive: boolean
+        videoHeight: number
+        stripBottom: string[]
+      } | null
       frameSize: { width: number; height: number }
       frameInset: number
       videoFit: string
@@ -180,7 +208,12 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
     expect(result.frameSize.height).toBeGreaterThan(0)
     expect(result.frameInset).toBeLessThan(2)
     expect(result.videoFit).toBe('contain')
-    if (marked) expect(result.sliderControlGap).toBeGreaterThanOrEqual(32)
+    if (marked) {
+      const state = JSON.stringify(result.sliderState)
+      expect(result.sliderState?.videoActive, state).toBe(true)
+      expect(result.sliderState?.videoHeight, state).toBeGreaterThan(0)
+      expect(result.sliderControlGap, state).toBeGreaterThanOrEqual(32)
+    }
     if (!marked) {
       expect(result.imageFailedBeforeVideo).toBe(true)
       expect(result.imageHeight).toBeGreaterThan(0)
