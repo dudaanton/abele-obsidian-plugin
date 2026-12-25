@@ -404,7 +404,7 @@ export class ChatSending implements QueueHolder {
     )
     if (stale.length) {
       const fenced = stale.filter(
-        (q) => this.isLocal(q) && !this.shared.hasOtherSession(this, q.delegationWake!.sessionId)
+        (q) => this.isLocal(q) && !this.shared.hasOtherSession(this, q.delegationWake.sessionId)
       )
       this.shared.settle(
         this,
