@@ -367,11 +367,17 @@ queue entry even when the owner is offline. The optional `settled: true` flag
 confirms removal from the queue. The optional `delivered: true` flag records an observed sent
 bubble so an older revision cannot put that entry back in the queue.
 
-When a chat session joins a replacement file after a failed save, it takes the replacement's
-message comments and applies its own pending additions and removals by comment ID.
+When a failed append needs to join a replacement chat file, the retry is checked against the
+contents it joined. If the file changes again, the session rereads and rejoins it before
+retrying, subject to the recovery attempt limit.
 
-When a failed append is retried against the chat file, the save still merges queue entries and
-settlement evidence from both sides. Other chat metadata follows the ordinary chat save rules.
+The replacement supplies the title, message comments, branch, overrides, and history-card summary.
+The session applies its pending edits to these values. It adds or removes comments by ID and sets
+or clears overrides by key. A local send or explicit branch switch chooses the branch. A manual
+rename supplies the title. An automatic title needs an untitled chat or the title in effect when
+generation began, and respects a manual title. A newly generated summary supplies the summary.
+The save clears only edits that it confirmed, and the session adopts the saved values when safe
+for its current turn. Queue entries and attention settlement evidence still merge from both sides.
 
 Automatic node-result
 notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are
