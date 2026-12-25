@@ -562,7 +562,9 @@ export class ChatPersistence {
     const current = toRaw(vault.getAbstractFileByPath(file.path))
     // A phone cannot revalidate or join an append after the file grows past its paging limit.
     const beyondPagingLimit =
-      !this.transcript.displayPages?.phone && current instanceof TFile && pageOpenChat(current)
+      !this.transcript.displayPages?.phone &&
+      current instanceof TFile &&
+      ChatStorage.getInstance().requiresBoundedAppend(current)
     let refused = this.persistFailed || met || beyondPagingLimit || (lost && deferChat(file))
     if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
     else if (current instanceof TFile && !beyondPagingLimit) {

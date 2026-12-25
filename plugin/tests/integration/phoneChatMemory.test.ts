@@ -2314,6 +2314,36 @@ it('keeps an append without reading a file that grew beyond the phone paging lim
   }
 }, 20_000)
 
+it('can revalidate an append after opening a large chat whole with consent', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  const original = header + row + padding
+  await app.vault.modify(file, original)
+  ranges(sample, original)
+  vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(true)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    expect(session.phoneHistoryPaged).toBe(true)
+    await session.ensureCompleteHistory()
+    // Eviction of an append checkpoint also removes the ability to reuse its verified bytes.
+    file.stat.mtime++
+    app.emit('vault', 'modify', file)
+    session['appendChatMessage']({
+      role: 'user',
+      id: 'local',
+      content: 'Sample local message',
+      timestamp: 2,
+    })
+    await session.save()
+    expect(session.currentChatFile.value?.path).toBe(file.path)
+    expect(session.unsaved.value).toBeNull()
+    expect(parseChat(await app.vault.read(file)).messages.at(-1)?.id).toBe('local')
+  } finally {
+    session.destroy()
+  }
+}, 20_000)
+
 it('takes the result of a call after another device has added to a long phone chat', async () => {
   const sample = fixture()
   const { app, file } = sample

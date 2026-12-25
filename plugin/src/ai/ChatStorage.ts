@@ -124,6 +124,7 @@ export class ChatStorage {
   private readonly appendSources = new WeakMap<TFile, { source: string; chars: number }>()
   private readonly uncertain = new WeakMap<object, PendingAppend>()
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
+  private readonly loadedWholeAbovePagingLimit = new WeakSet<TFile>()
   private readonly ordinaryAppends = new WeakSet<TFile>()
   private readonly modificationCounts = new WeakMap<TFile, number>()
   private readonly pageDisk = browserChatPageDisk()
@@ -441,6 +442,11 @@ export class ChatStorage {
   /** Passive scans must not pull a large transcript through the phone bridge. */
   deferInventory(file: TFile): boolean {
     return deferChat(file)
+  }
+
+  /** A large phone chat can use whole-file revalidation only after a whole load. */
+  requiresBoundedAppend(file: TFile): boolean {
+    return pageOpenChat(file) && !this.loadedWholeAbovePagingLimit.has(toRaw(file))
   }
 
   /** Content access for the navigation's chat metadata and folder policy files. */
@@ -926,7 +932,7 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     // A replacement may have crossed the paging limit since the chat was opened whole.
     // Without a usable append checkpoint, let the session keep its changes separately.
-    if (pageOpenChat(file)) needsDesktop()
+    if (this.requiresBoundedAppend(file)) needsDesktop()
     let content = await app.vault.read(file)
     assertChatTarget(content)
     const attempt = this.uncertain.get(owner)
@@ -1684,6 +1690,10 @@ export class ChatStorage {
       assertChatTarget
     )
     const parsed = verified.snapshot
+    if (revision === this.pageRevision(file)) {
+      if (pageOpenChat(file)) this.loadedWholeAbovePagingLimit.add(file)
+      else this.loadedWholeAbovePagingLimit.delete(file)
+    }
     if (
       parsed.metadata &&
       !isDiscussion(parsed.metadata) &&
