@@ -113,11 +113,13 @@ function signalRanks(model: Circuit): { ranks: number[]; busRanks: Set<number> }
         if (output !== undefined) {
           const driver = model.pins[output].component
           for (const peer of peers[id]) if (peer !== driver) edges[driver].add(peer)
-        } else if (input !== undefined) {
-          const receiver = model.pins[input].component
-          const driver = peers[id].find(
-            (peer) => peer !== receiver && model.components[peer].kind === 'connector'
-          )
+        } else {
+          const receiver = input === undefined ? undefined : model.pins[input].component
+          const driver =
+            peers[id].find(
+              (peer) => peer !== receiver && model.components[peer].kind === 'connector'
+            ) ??
+            (receiver === undefined ? peers[id][0] : peers[id].find((peer) => peer !== receiver))
           if (driver !== undefined)
             for (const peer of peers[id]) if (peer !== driver) edges[driver].add(peer)
         }
@@ -187,11 +189,11 @@ export function placeCircuit(model: Circuit): Placement {
   })
   const pullupIds = new Set(pullups)
   const terminals: Anchor[] = []
-  const parts: PlacedPart[] = model.components.map((part, id) => {
+  const parts: PlacedPart[] = model.components.map((part) => {
     const caption = wrapCaption(part.value)
     const labelWidth = Math.max(textWidth(part.ref), ...caption.map(textWidth)) + 32
     if (part.kind !== 'block' && part.kind !== 'connector') {
-      const [first, second] = part.pins.map((pin) => {
+      const [first, second, third] = part.pins.map((pin) => {
         const net = model.pins[pin].net
         return net === undefined ? undefined : model.nets[net].role
       })
@@ -201,7 +203,14 @@ export function placeCircuit(model: Circuit): Placement {
           : first === 'power' || second === 'ground'
             ? 'TB'
             : model.direction
-      const symbol = fixedSymbol(part.kind, orientation)
+      const transistor = ['NPN', 'PNP', 'NMOS', 'PMOS'].includes(part.kind)
+      const positiveSide = part.kind === 'PNP' || part.kind === 'PMOS'
+      const flip =
+        transistor &&
+        (third === 'power' ||
+          second === 'ground' ||
+          (positiveSide && third !== 'ground' && second !== 'power'))
+      const symbol = fixedSymbol(part.kind, orientation, flip)
       const terminalNumbers = part.pins.flatMap((id) => {
         const { name, number } = model.pins[id]
         return number === undefined ? [] : wrapCaption(name + ' ' + number)

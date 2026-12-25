@@ -111,3 +111,23 @@ it('keeps supply and ground glyphs on vertical leads in the discrete schematics'
     }
   }
 })
+
+it('puts high-side emitter and source pins above the part', () => {
+  for (const [kind, high, low, control] of [
+    ['PNP', 'E', 'C', 'B'],
+    ['PMOS', 'S', 'D', 'G'],
+  ]) {
+    const source = [
+      'circuit',
+      'Q1: ' + kind,
+      'net VCC: Q1.' + high,
+      'net GND: Q1.' + low,
+      'nc Q1.' + control,
+    ].join('\n')
+    const { model } = parseCircuit(source)
+    if (!model) throw new Error('Invalid circuit fixture')
+    const { terminals } = placeCircuit(model)
+    expect(terminals.find((pin) => pin.name === high)?.side).toBe('top')
+    expect(terminals.find((pin) => pin.name === low)?.side).toBe('bottom')
+  }
+})

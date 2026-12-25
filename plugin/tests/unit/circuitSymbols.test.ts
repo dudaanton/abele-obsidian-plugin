@@ -14,3 +14,16 @@ it('preserves canonical identities and rotates two-terminal anchors together', (
     )
   }
 })
+
+it('keeps transistor leads attached and puts bipolar arrow tips on the emitter', () => {
+  for (const kind of ['NPN', 'PNP', 'NMOS', 'PMOS'] as const) {
+    const { anchors, lines } = fixedSymbol(kind, 'LR')
+    for (const { x, y } of anchors) {
+      expect(lines.some(([a, b, c, d]) => (x === a && y === b) || (x === c && y === d))).toBe(true)
+    }
+    if (kind === 'NMOS' || kind === 'PMOS') continue
+    const [x, y] = lines.at(-1)
+    const [a, b, c, d] = lines.at(-4)
+    expect((x - a) * (d - b)).toBe((y - b) * (c - a))
+  }
+})

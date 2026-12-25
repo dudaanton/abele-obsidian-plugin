@@ -181,12 +181,24 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
 
 export function fixedSymbol(
   kind: keyof typeof fixedPins,
-  direction: 'LR' | 'TB' | 'BT'
+  direction: 'LR' | 'TB' | 'BT',
+  flipVertical = false
 ): Drawing & { anchors: Anchor[] } {
   const shape = passive[kind]
   if (!shape) {
     const { terminals, ...drawing } = active(kind)
-    return { ...drawing, anchors: fixedPins[kind].map((name, i) => ({ name, ...terminals[i] })) }
+    const anchors = fixedPins[kind].map((name, i) => ({ name, ...terminals[i] }))
+    if (!flipVertical) return { ...drawing, anchors }
+    return {
+      anchors: anchors.map((pin) => ({
+        ...pin,
+        y: -pin.y,
+        side: pin.side === 'top' ? 'bottom' : pin.side === 'bottom' ? 'top' : pin.side,
+      })),
+      lines: drawing.lines.map(([a, b, c, d]) => [a, -b, c, -d]),
+      circles: drawing.circles.map(([x, y, radius]) => [x, -y, radius]),
+      marks: drawing.marks.map(([x, y, mark]) => [x, -y, mark]),
+    }
   }
   const vertical = [top(0, -32), bottom(0, 32)]
   const terminals =
