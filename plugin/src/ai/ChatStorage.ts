@@ -1007,7 +1007,8 @@ export class ChatStorage {
         undefined,
         undefined,
         wouldLose,
-        joinedContent !== undefined
+        joinedContent !== undefined,
+        matchesMetadata
       )
     })
   }
@@ -1301,7 +1302,8 @@ export class ChatStorage {
     missing?: (data: string) => string,
     onWrite?: () => void,
     wouldLose?: (snapshot: ParsedChat) => boolean,
-    joined = false
+    joined = false,
+    matchesMetadata?: (metadata: ChatMetadata) => boolean
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1579,7 +1581,13 @@ export class ChatStorage {
           (JSON.stringify(corrected.queuedMessages) !== JSON.stringify(metadata.queuedMessages) ||
             JSON.stringify(corrected.withdrawnQueue) !== JSON.stringify(metadata.withdrawnQueue))
         // Records are only added to a log: what is not one was cut short in its first line.
-        if (glued || lostQueue || (wouldLose && (found.version !== 2 || wouldLose(found)))) {
+        const lostMetadata = found.metadata && matchesMetadata && !matchesMetadata(found.metadata)
+        if (
+          glued ||
+          lostQueue ||
+          lostMetadata ||
+          (wouldLose && (found.version !== 2 || wouldLose(found)))
+        ) {
           await rewriteSettled(app, existingFile)
           await rewriteChat(app, existingFile, theirs, undefined, recordedContent)
           throw new UiError(uiMessage('streamBError.0550ea75bd'))

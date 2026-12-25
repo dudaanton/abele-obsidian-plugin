@@ -1258,3 +1258,20 @@ it('preserves a scope rename when recovering over an older scope', async () => {
     { type: 'file', path: 'Sample new.md' },
   ])
 })
+
+it('keeps peer comments delivered just before the vault append', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const peer = { id: 'sample-peer-during-append', message: 'a1' }
+  const local = { id: 'sample-local-during-append', message: 'a2' }
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(
+      file,
+      serializeChat({ ...start, metadata: { ...start.metadata, comments: [peer] } })
+    )
+    await append(target, data)
+  })
+  await session.addMessageComment(local)
+  expect(parseChat(await app.vault.read(file)).metadata?.comments).toEqual([peer, local])
+})
