@@ -557,10 +557,12 @@ export class ChatPersistence {
       return
     }
     const current = toRaw(vault.getAbstractFileByPath(file.path))
-    // Nor can a phone join with a long file: what that one lacks goes beside it at once.
-    let refused = this.persistFailed || met || (lost && deferChat(file))
+    // A phone cannot revalidate or join an append after the file grows past its paging limit.
+    const beyondPagingLimit =
+      !this.transcript.displayPages?.phone && current instanceof TFile && pageOpenChat(current)
+    let refused = this.persistFailed || met || beyondPagingLimit || (lost && deferChat(file))
     if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
-    else if (current instanceof TFile) {
+    else if (current instanceof TFile && !beyondPagingLimit) {
       try {
         const revision = revisionOf(current)
         const joined = await this.joinWithFile(current)
@@ -580,7 +582,7 @@ export class ChatPersistence {
         this.log.interrupted()
         console.warn('[Abele] Could not save a chat over its present file', error)
       }
-    } else {
+    } else if (!(current instanceof TFile)) {
       // Deleted while open. Only something said since is a reason to have a file again.
       const said =
         this.transcript.allChatMessages.some((message) => this.log.pageChanged(message)) ||

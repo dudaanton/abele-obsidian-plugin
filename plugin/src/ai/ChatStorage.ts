@@ -924,6 +924,9 @@ export class ChatStorage {
     wouldLose?: (snapshot: ParsedChat) => boolean
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
+    // A replacement may have crossed the paging limit since the chat was opened whole.
+    // Without a usable append checkpoint, let the session keep its changes separately.
+    if (pageOpenChat(file)) needsDesktop()
     let content = await app.vault.read(file)
     assertChatTarget(content)
     const attempt = this.uncertain.get(owner)

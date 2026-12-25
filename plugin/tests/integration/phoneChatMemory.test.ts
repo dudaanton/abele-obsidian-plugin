@@ -2282,6 +2282,38 @@ it.each([
   20_000
 )
 
+it('keeps an append without reading a file that grew beyond the phone paging limit', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  await app.vault.modify(file, header + row)
+  file.stat.size = (header + row).length
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    expect(session.phoneHistoryPaged).toBe(false)
+    const grown = header + row + padding
+    await app.vault.modify(file, grown)
+    ranges(sample, grown)
+    file.stat.mtime++
+    app.emit('vault', 'modify', file)
+    const read = vi.spyOn(app.vault, 'read')
+    session['appendChatMessage']({
+      role: 'user',
+      id: 'local',
+      content: 'Sample local message',
+      timestamp: 2,
+    })
+    await session.save()
+    expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
+    expect(session.unsaved.value).toBeNull()
+    expect(
+      parseChat(await app.vault.read(session.currentChatFile.value!)).messages.map((m) => m.id)
+    ).toContain('local')
+  } finally {
+    session.destroy()
+  }
+}, 20_000)
+
 it('takes the result of a call after another device has added to a long phone chat', async () => {
   const sample = fixture()
   const { app, file } = sample
