@@ -6,8 +6,18 @@ import ConnectionEvents from '@/components/sync/ConnectionEvents.vue'
 import { historyConnection } from '@/sync/tokenHistory'
 import { tokenUiFixture } from '@/testing/tokenUiFixture'
 import * as activityClock from '@/sync/activityTime'
+import { trackWriteTimers } from '../setup/pendingWrites'
+
+let restoreTimers: (() => void) | undefined
+
+function useFakeWindowTimers(): void {
+  vi.useFakeTimers()
+  restoreTimers = trackWriteTimers()
+}
 
 afterEach(() => {
+  restoreTimers?.()
+  restoreTimers = undefined
   vi.useRealTimers()
   vi.restoreAllMocks()
   historyConnection.value = null
@@ -42,7 +52,7 @@ function mountWindow() {
 }
 
 it('leaves the recent list alone when only progress moves', async () => {
-  vi.useFakeTimers()
+  useFakeWindowTimers()
   const { ui, id, view, renders } = mountWindow()
   try {
     const formatted = vi.spyOn(activityClock, 'activityTime')
@@ -100,12 +110,13 @@ it('appends in place while closed without copying or walking the retained histor
 })
 
 it('updates only boundary chunks during sustained appends with a full log open', async () => {
-  vi.useFakeTimers()
+  useFakeWindowTimers()
   const { ui, id, view, renders } = mountWindow()
   try {
     for (let i = 0; i < 5000; i++) ui.recordEvent(id, `Uploaded Notes/seed-${i}.md`)
     await vi.advanceTimersByTimeAsync(300)
-    const first = view.findAll('.abele-sync-window__events li')[1000].element
+    const list = view.get('.abele-sync-window__events').element
+    const first = list.children[1000]
     const formatted = vi.spyOn(activityClock, 'activityTime')
     expect(view.findAllComponents({ name: 'ConnectionEventChunk' }).length).toBeGreaterThan(0)
     expect(view.findAllComponents({ name: 'ConnectionEventChunk' }).length).toBeLessThanOrEqual(80)
@@ -113,7 +124,7 @@ it('updates only boundary chunks during sustained appends with a full log open',
     for (let i = 0; i < 30; i++) {
       ui.recordEvent(id, `Downloaded Notes/live-${i}.md`)
       await vi.advanceTimersByTimeAsync(300)
-      expect(view.findAll('.abele-sync-window__events li').at(-1)?.text()).toContain(`live-${i}.md`)
+      expect(list.lastElementChild?.textContent).toContain(`live-${i}.md`)
     }
     expect(first.isConnected || view.element.contains(first)).toBe(true)
     expect(formatted).toHaveBeenCalledTimes(30)
@@ -124,7 +135,7 @@ it('updates only boundary chunks during sustained appends with a full log open',
 })
 
 it('redraws at most a few times a second while a pull reports every file, and settles on the last', async () => {
-  vi.useFakeTimers()
+  useFakeWindowTimers()
   const { ui, id, view, renders } = mountWindow()
   try {
     for (let i = 1; i <= 100; i++) {
