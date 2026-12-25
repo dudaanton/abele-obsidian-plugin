@@ -1,5 +1,9 @@
 import { caseKey } from '@abele/sync-sdk/protocol'
-import { PRIVATE_REMOVAL_FILES, privateRemovalFileSystem } from './privateRemovalFileSystem'
+import {
+  engineRemovalFileSystem,
+  PRIVATE_REMOVAL_FILES,
+  privateRemovalFileSystem,
+} from './privateRemovalFileSystem'
 import { FINGERPRINT_UPLOAD, UPLOAD_READ } from './mobileWholeRead'
 import { pathAdmission, EngineError, type FileSystem, type AtomicStage } from '@abele/sync-sdk/core'
 import { PLACEMENT } from './pathCoordinator'
@@ -73,7 +77,7 @@ export function scopedFileSystem(
       },
     })
   }
-  return new Proxy(fs, {
+  const scoped = new Proxy(fs, {
     get(target, key) {
       if (key === PRIVATE_PLACEMENT_STAGES) return stages
       if (key === PRIVATE_REMOVAL_FILES) {
@@ -373,4 +377,6 @@ export function scopedFileSystem(
       throw new EngineError('protocol', 'Filesystem operation has no scope policy: ' + String(key))
     },
   })
+  // SDK content reuse probes the retained index through this filesystem.
+  return privateRoot ? engineRemovalFileSystem(scoped) : scoped
 }
