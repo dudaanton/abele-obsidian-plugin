@@ -17,7 +17,11 @@ import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 const tools = (session: ChatSession) =>
   (session as unknown as { getTools(): AgentTool[] }).getTools()
 const names = (session: ChatSession) => tools(session).map((t) => t.name)
-const file = { path: 'AI/Chats/sample.abchat', basename: 'sample' } as TFile
+const file = {
+  path: 'AI/Chats/sample.abchat',
+  basename: 'sample',
+  stat: { mtime: 1, ctime: 1, size: 1 },
+} as TFile
 let session: ChatSession
 let saved: ChatSnapshot
 

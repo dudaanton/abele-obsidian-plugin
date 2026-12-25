@@ -35,7 +35,11 @@ const provider: AiProvider = {
   models: [{ id: 'big', name: 'Big', contextWindow: 100, maxTokens: 10, supportsReasoning: false }],
 }
 
-const FAKE_FILE = { path: 'AI/Chats/about.abchat', basename: 'about' } as TFile
+const FAKE_FILE = {
+  path: 'AI/Chats/about.abchat',
+  basename: 'about',
+  stat: { mtime: 1, ctime: 1, size: 1 },
+} as TFile
 
 let app: FakeApp
 let service: ChatService
