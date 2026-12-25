@@ -142,7 +142,8 @@ export class ChatStorage {
     Map<string, { path: string; content: string; chatId?: string }>
   >()
 
-  private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint) {
+  /** `base` is what the bytes before an append were known by. */
+  private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint, base?: string) {
     if (checkpoint.prefix) {
       const previous = this.latestPrefix?.deref()
       if (previous) previous.prefix = undefined
@@ -152,6 +153,10 @@ export class ChatStorage {
         chars: checkpoint.prefix.chars,
       })
       this.latestPrefix = new WeakRef(checkpoint)
+      const { source, revision } = checkpoint
+      const known = this.lines.get(file)
+      const goesOn = known && (known.source === base || known.source === source)
+      this.lines.set(file, { line: goesOn ? known.line : {}, source, revision })
     }
     this.appendCheckpoints.set(file, checkpoint)
   }
@@ -199,6 +204,25 @@ export class ChatStorage {
   private async noteWritten(file: TFile, seen: string): Promise<void> {
     const same = seen && seen === (await this.diskRevision(file))
     this.writtenRevisions.set(toRaw(file), same ? seen : '')
+  }
+
+  /**
+   * Every state of a file that this app has got by adding to one it knew byte for byte shares a
+   * line. Whoever has read or written the file on that line knows that nothing of it is gone,
+   * without reading a long one again for each thing another tab says in it.
+   */
+  private readonly lines = new WeakMap<TFile, { line: object; source: string; revision?: string }>()
+  private readonly readLines = new WeakMap<ParsedChat, object>()
+
+  /** The line the file is on now, unless somebody else has written it since. */
+  lineOf(file: TFile): object | undefined {
+    const known = this.lines.get(toRaw(file))
+    return known?.revision === this.pageRevision(file) ? known.line : undefined
+  }
+
+  /** The line a chat was on when it was loaded. */
+  lineRead(parsed: ParsedChat): object | undefined {
+    return this.readLines.get(parsed)
   }
 
   pendingOrdinaryAppend(file: TFile): Promise<unknown> | undefined {
@@ -1338,12 +1362,14 @@ export class ChatStorage {
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
       let prefix: ChatPrefix | undefined
+      let base = checkpoint?.source
       if (verifiedOrdinary && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES) {
         prefix = nextPrefix
         if (!prefix) {
           const images = inlineImages(snapshot.internalMessages)
           const before =
             plan.kind === 'append' ? await chatPrefix(previous, undefined, images) : undefined
+          base = before && bytesToHex(before.state.clone().digest())
           prefix = await chatPrefix(before ? plan.data : committedContent, before, images)
         }
       }
@@ -1381,7 +1407,8 @@ export class ChatStorage {
             awaitingModify:
               plan.kind === 'append' &&
               (this.modificationCounts.get(existingFile) ?? 0) === modifications,
-          }
+          },
+          base
         )
       }
       if (recorded)
@@ -1685,6 +1712,8 @@ export class ChatStorage {
           helperMessages,
           prefix,
         })
+      const line = prefix && this.lineOf(file)
+      if (line) this.readLines.set(parsed, line)
     }
 
     if (parsed.damaged) {

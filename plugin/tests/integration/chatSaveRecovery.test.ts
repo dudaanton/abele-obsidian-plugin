@@ -1026,3 +1026,25 @@ it('does not take a replacement of the same length for its own write', async () 
   expect(ids).toContain('mine')
   expect(ids).toContain('u3')
 })
+
+it('does not read a long chat whole for every save of another tab', async () => {
+  const { session, file } = await open(serializeChat(conversation(2, 80_000)))
+  stampWrites()
+  const idle = newSession()
+  await idle.load(file)
+  const looks = vi.spyOn(idle, 'readChatFile')
+  const look = async (text: string) => {
+    await session.sendMessage(text)
+    await session.save()
+    await vi.waitFor(() => expect(idle.persistence['fileCheck']).toBeNull(), 4_000)
+    await vi.waitFor(() => expect(idle.persistence.writing).toBeNull())
+  }
+  await look('said 1')
+  const firstReads = looks.mock.calls.length
+  for (let n = 2; n <= 4; n++) await look(`said ${n}`)
+  expect(looks.mock.calls).toHaveLength(firstReads)
+  // A change nobody here made is looked at all the same, and what it lacks is given back.
+  await replaced(file, serializeChat(conversation(2, 80_000)))
+  await vi.waitFor(async () => expect(await app.vault.read(file)).toContain('said 4'), 8_000)
+  expect(looks.mock.calls.length).toBeGreaterThan(firstReads)
+}, 30_000)
