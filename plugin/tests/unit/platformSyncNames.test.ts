@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { validatePath } from '@abele/sync-sdk/protocol'
+import { Platform } from 'obsidian'
 import { unsupportedSyncName } from '@/sync/platformSyncNames'
+import { vaultPathKey } from '@/sync/vaultPathLinks'
+import { buildFakeVault } from '../helpers/fakeVault'
 
 it.each(['windows', 'android'] as const)('rejects filesystem aliases on %s', (platform) => {
   for (const path of [
@@ -40,10 +43,7 @@ it('D-011 admits platform-neutral wire names so supported hosts can place them',
     expect(() => validatePath(path)).not.toThrow()
 })
 
-it('uses Windows case and trailing-dot equivalence for the vault path key', async () => {
-  const { Platform } = await import('obsidian')
-  const { vaultPathKey } = await import('@/sync/vaultPathLinks')
-  const { buildFakeVault } = await import('../helpers/fakeVault')
+it('uses Windows case and trailing-dot equivalence for the vault path key', () => {
   const previous = Platform.isWin
   Object.assign(Platform, { isWin: true })
   try {
@@ -79,13 +79,11 @@ it.each(
 )(
   'applies host admission before acquiring incoming content on $platform: $path',
   async ({ platform, path }) => {
-    const { Platform } = await import('obsidian')
     const { applyStaged, ExpectedWrites, MemoryStateStore, sha256, scan } = await import(
       '@abele/sync-sdk/core'
     )
     const { ObsidianFileSystem } = await import('@/sync/ObsidianFileSystem')
     const { NotSyncedState } = await import('@/sync/notSyncedState')
-    const { buildFakeVault } = await import('../helpers/fakeVault')
     const flags = {
       isWin: Platform.isWin,
       isAndroidApp: Platform.isAndroidApp,
