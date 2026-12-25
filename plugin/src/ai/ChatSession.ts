@@ -2005,7 +2005,7 @@ export class ChatSession
     await this.log.adoptCooperatively(result)
     if (this.destroyed) return
     this.currentChatFile.value = file
-    this.persistence.watchFile(result, options.pages?.revision)
+    this.persistence.watchFile(result)
     this.chatService.folders.noteFile(file, result.metadata?.treeFolderId)
     if (result.metadata && deferChat(file))
       void ChatStorage.getInstance()

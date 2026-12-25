@@ -184,7 +184,10 @@ export class ChatStorage {
     return this.currentAppendCheckpoint(file)?.published === true
   }
 
-  private readonly writtenRevisions = new WeakMap<TFile, string>()
+  private readonly writtenRevisions = new WeakMap<
+    TFile,
+    { revision: string; modifications: number }
+  >()
 
   private readonly queueWrites = new WeakMap<
     TFile,
@@ -228,9 +231,15 @@ export class ChatStorage {
     const operation = Promise.resolve()
       .then(write)
       .then((saved) => {
-        const revision = saved && this.writtenRevision(saved)
-        if (revision && toRaw(saved) === target && target.path === path)
-          this.publishQueueWrite(target, revision, snapshot, offered)
+        const confirmed = saved && this.writtenRevisions.get(toRaw(saved))
+        if (confirmed && confirmed.revision && toRaw(saved) === target && target.path === path)
+          this.publishQueueWrite(
+            target,
+            confirmed.revision,
+            confirmed.modifications,
+            snapshot,
+            offered
+          )
         return saved
       })
     const pending = operation.then(
@@ -247,9 +256,11 @@ export class ChatStorage {
   private publishQueueWrite(
     file: TFile,
     revision: string,
+    modifications: number,
     snapshot: ChatSnapshot,
     offered?: ChatMetadata['queuedMessages']
   ): void {
+    if (modifications !== this.modificationCount(file)) return
     const relevant = new Set(snapshot.settledQueueIds)
     for (const { id } of offered ?? []) relevant.add(id)
     for (const { id } of snapshot.metadata.withdrawnQueue ?? []) relevant.add(id)
@@ -261,13 +272,13 @@ export class ChatStorage {
       metadata: snapshot.metadata,
       sent,
       awaitingModify: revision !== this.pageRevision(file),
-      modifications: this.modificationCount(file),
+      modifications,
     })
   }
 
   /** The file as the last write of this app left it, or '' where that could not be made out. */
   writtenRevision(file: TFile): string {
-    return this.writtenRevisions.get(toRaw(file)) ?? ''
+    return this.writtenRevisions.get(toRaw(file))?.revision ?? ''
   }
 
   /** The file as the disk has it: a phone tells the vault of its own write only some time later. */
@@ -282,10 +293,17 @@ export class ChatStorage {
     }
   }
 
+  writtenModificationCount(file: TFile): number | undefined {
+    return this.writtenRevisions.get(toRaw(file))?.modifications
+  }
+
   /** `seen` is how the file was before its bytes were compared: only the same now stands for them. */
   private async noteWritten(file: TFile, seen: string): Promise<void> {
     const same = seen && seen === (await this.diskRevision(file))
-    this.writtenRevisions.set(toRaw(file), same ? seen : '')
+    this.writtenRevisions.set(toRaw(file), {
+      revision: same ? seen : '',
+      modifications: this.modificationCount(file),
+    })
   }
 
   /**
@@ -402,6 +420,12 @@ export class ChatStorage {
           pages.phone = { ...pages.phone, writable: false, append: needsDesktop }
           pages.snapshot.internalMessages = []
         }
+        this.readRevisions.set(pages.snapshot, {
+          file,
+          path: file.path,
+          revision,
+          modifications: changes,
+        })
         return pages
       }
       const cached = !recovery && (await this.cachedPages(file))
@@ -447,6 +471,7 @@ export class ChatStorage {
   }
 
   private async cachedPages(file: TFile): Promise<OpenChatPages | null> {
+    file = toRaw(file)
     // Small conversations open directly from their source, without a display-cache detour.
     if (file.stat.size < PAGED_CHAT_MIN_BYTES) return null
     this.bindDiscussionVault()
@@ -456,9 +481,12 @@ export class ChatStorage {
       const { app } = GlobalStore.getInstance()
       if (await app.vault.adapter.exists(chatCopyPath(app, file.path))) return null
       const revision = this.pageRevision(file)
+      const path = file.path
+      const modifications = this.modificationCounts.get(file)
       const key = this.pageKey(file)
       const pages = (await this.pages?.open(key, revision)) ?? null
       if (pages) {
+        this.readRevisions.set(pages.snapshot, { file, path, revision, modifications })
         const older = pages.older.bind(pages)
         pages.older = async () => {
           try {
@@ -506,7 +534,9 @@ export class ChatStorage {
       toRaw(app.vault.getAbstractFileByPath(path)) !== file
     )
       return null
-    return coldDisplayPages(revision, parsed, hasInternalMessages)
+    const pages = coldDisplayPages(revision, parsed, hasInternalMessages)
+    this.readRevisions.set(pages.snapshot, { file, path, revision, modifications })
+    return pages
   }
 
   private async cachePages(
@@ -1024,14 +1054,15 @@ export class ChatStorage {
     // The stamp is of the bytes that were compared; the vault may round its time another way.
     const [mtime, bytes] = (await this.diskRevision(file)).split(':').map(Number)
     const written = stamp?.size === bytes && Math.round(stamp.mtime) === Math.round(mtime)
-    this.writtenRevisions.set(file, written ? `${mtime}:${bytes}` : '')
+    const modifications = this.modificationCount(file)
+    this.writtenRevisions.set(file, { revision: written ? `${mtime}:${bytes}` : '', modifications })
     // The adapter can confirm the append while the vault still reports the
     // old size. Publish only under the revision of the verified bytes.
     const revision =
       stamp && stamp.size !== file.stat.size
         ? `${Math.round(stamp.mtime)}:${stamp.size}`
         : this.pageRevision(file)
-    if (stamp) this.publishQueueWrite(file, revision, snapshot, offeredQueue)
+    if (stamp) this.publishQueueWrite(file, revision, modifications, snapshot, offeredQueue)
     if (this.pages && phone.cached && base !== revision) {
       try {
         const written = await writtenChatMessages(plan)

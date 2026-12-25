@@ -264,12 +264,11 @@ export class ChatPersistence {
    * the app is closed. Such a file is given back what it lost by an ordinary save, without
    * waiting for the next thing said here.
    */
-  watchFile(read?: ParsedChat, pagesRevision?: string): void {
+  watchFile(read?: ParsedChat): void {
     if (read) {
       this.line = ChatStorage.getInstance().lineRead(read)
       const file = toRaw(this.host.currentChatFile.value)
-      const revision =
-        pagesRevision ?? (file ? ChatStorage.getInstance().revisionRead(read, file) : undefined)
+      const revision = file ? ChatStorage.getInstance().revisionRead(read, file) : undefined
       this.queueRevision = undefined
       this.verifiedQueueMetadata = undefined
       if (file && revision === revisionOf(file) && !read.damaged && !read.torn) {
@@ -1435,12 +1434,12 @@ export class ChatPersistence {
       if (file) {
         // Before anything else is waited for: another tab may write the file next.
         const written = ChatStorage.getInstance().writtenRevision(file)
-        const modifications = storage.modificationCount(file)
+        const modifications = storage.writtenModificationCount(file)
         const line = ChatStorage.getInstance().lineOf(file)
         await log.commitCooperatively(snapshot, plan)
         this.host.sending.noteWritten(snapshot.messages)
         if (this.log === log) {
-          if (!target || verifiedBefore) {
+          if (modifications !== undefined && (!target || verifiedBefore)) {
             this.queueRevision = { file: toRaw(file), revision: written, modifications }
             this.verifiedQueueMetadata = snapshot.metadata
           }

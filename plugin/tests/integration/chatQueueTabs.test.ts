@@ -3,6 +3,7 @@
  * while that one is open, and is neither lost nor shown twice in any of them.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { IDBFactory } from 'fake-indexeddb'
 import { flushPromises } from '@vue/test-utils'
 import type { TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
@@ -120,6 +121,7 @@ afterEach(async () => {
   for (const session of sessions) session.destroy()
   ChatStorage.destroy()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 it('is sent by the tab it was typed in, not by another one that ends a turn first', async () => {
@@ -692,36 +694,83 @@ it.each(['sample-local', 'sample-previous', 'sample-first'])(
   }
 )
 
-it('rechecks same-stamp withdrawal changes during adoption', async () => {
-  const producer = await open()
-  await typeWhileBusy(producer, 'Sample queued before opening')
-  const saved = await onDisk()
-  const [entry] = saved.metadata!.queuedMessages!
-  producer.destroy()
+it.each([false, true])(
+  'rechecks same-stamp withdrawals during adoption (paged %s)',
+  async (paged) => {
+    if (paged) vi.stubGlobal('indexedDB', new IDBFactory())
+    const producer = await open()
+    await typeWhileBusy(producer, 'Sample queued before opening')
+    const saved = await onDisk()
+    const [entry] = saved.metadata!.queuedMessages!
+    producer.destroy()
+    const target = file()
+    const raw = serializeChat({
+      ...saved,
+      messages: paged
+        ? saved.messages.map((row) => ({ ...row, content: row.content + 'x'.repeat(70_000) }))
+        : saved.messages,
+      metadata: {
+        ...saved.metadata!,
+        withdrawnQueue: [{ id: 'x'.repeat(entry.id.length), at: Date.now() }],
+      },
+    })
+    await app.vault.modify(target, raw)
+    if (paged) {
+      target.stat.size = new TextEncoder().encode(raw).length
+      const parsed = parseChat(raw)
+      await ChatStorage.getInstance()['cachePages'](target, {
+        ...parsed,
+        metadata: parsed.metadata!,
+      })
+    }
+    const adopt = ChatLogWriter.prototype.adoptCooperatively
+    vi.spyOn(ChatLogWriter.prototype, 'adoptCooperatively').mockImplementationOnce(async function (
+      this: ChatLogWriter,
+      read
+    ) {
+      await adopt.call(this, read)
+      const stat = { ...target.stat }
+      await app.vault.modify(target, raw.replace('x'.repeat(entry.id.length), entry.id))
+      target.stat = stat
+      app.emit('vault', 'modify', target)
+    })
+    const pages = paged ? await ChatStorage.getInstance().openDisplayPages(target) : null
+    if (paged) expect(pages).not.toBeNull()
+    const restored = new ChatSession(ChatService.getInstance())
+    sessions.push(restored)
+    await restored.load(target, undefined, pages)
+    await restored.drainQueue()
+    expect(turns).toEqual([])
+    expect(waiting(restored)).toEqual([])
+  }
+)
+
+it('invalidates queue verification when a peer writes during display cache publication', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
   const target = file()
-  const raw = serializeChat({
-    ...saved,
-    metadata: {
-      ...saved.metadata!,
-      withdrawnQueue: [{ id: 'x'.repeat(entry.id.length), at: Date.now() }],
-    },
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    await append(target, data)
+    target.stat.size += Buffer.byteLength(data)
+    target.stat.mtime++
+    app.emit('vault', 'modify', target)
   })
-  await app.vault.modify(target, raw)
-  const adopt = ChatLogWriter.prototype.adoptCooperatively
-  vi.spyOn(ChatLogWriter.prototype, 'adoptCooperatively').mockImplementationOnce(async function (
-    this: ChatLogWriter,
-    read
-  ) {
-    await adopt.call(this, read)
+  const session = await open()
+  const storage = ChatStorage.getInstance()
+  const publish = vi.spyOn(storage, 'cachePages' as never).mockImplementationOnce(async () => {
+    const raw = await app.vault.read(target)
     const stat = { ...target.stat }
-    await app.vault.modify(target, raw.replace('x'.repeat(entry.id.length), entry.id))
+    await app.vault.modify(target, raw.replace('Sample updated title', 'Sample changed title'))
     target.stat = stat
     app.emit('vault', 'modify', target)
   })
-  const restored = await open()
-  await restored.drainQueue()
-  expect(turns).toEqual([])
-  expect(waiting(restored)).toEqual([])
+  session.chatTitle.value = 'Sample updated title'
+  await session.save()
+  expect(publish).toHaveBeenCalledOnce()
+  expect.soft(await storage.queueWriteEvidence(target)).toBeUndefined()
+  const check = session.persistence.checkQueueOnDisk()
+  expect(check).toBeInstanceOf(Promise)
+  await check
 })
 
 it('preserves a sibling edit in a small chat with an unknown record and withdrawals', async () => {
