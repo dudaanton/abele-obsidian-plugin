@@ -305,7 +305,8 @@ const quoteTarget = () => {
 
 // Scripts to run on the words: the book menu — the ones chosen in the settings, then those whose
 // header says `@book` — offered first, and any other picked from a list.
-const scriptList = ScriptService.getInstance().scriptList
+// Asked for each time: switching scripts off and on makes a new service under an open book.
+const scriptList = computed(() => ScriptService.getInstance().scriptList.value)
 const hasScripts = computed(() => scriptList.value.length > 0)
 const selectedScripts = settingsSlice(
   (config) => readerSettingsFrom(config.reader).selectionScripts

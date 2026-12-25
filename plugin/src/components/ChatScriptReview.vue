@@ -23,8 +23,9 @@ import { t } from '@/i18n'
 import { ScriptService } from '@/scripting/ScriptService'
 import { chatWaitingScripts } from '@/scripting/scriptReview'
 const props = defineProps<{ chatId?: string }>()
-const service = ScriptService.getInstance()
+// Switching scripts off and on makes a new service while the chat stays open.
 const waiting = computed(() => {
+  const service = ScriptService.getInstance()
   void service.scriptList?.value
   return chatWaitingScripts(service, props.chatId)
 })
@@ -33,6 +34,7 @@ async function review() {
   if (reviewing.value) return
   reviewing.value = true
   const chatId = props.chatId
+  const service = ScriptService.getInstance()
   try {
     await service.refreshForReview()
     if (props.chatId !== chatId) return

@@ -172,3 +172,20 @@ it('goes from the chat when the review of scripts is switched off, and comes bac
   }
   ScriptService.destroy()
 })
+
+it('shows what waits after scripts were switched off and on under an open chat', async () => {
+  const before = { ...service, scriptList: ref<unknown[]>([1]), waitingScripts: () => [] }
+  vi.mocked(ScriptService.getInstance).mockReturnValue(before as never)
+  view = mount(ChatScriptReview, { props: { chatId: 'sample-chat' } })
+  expect(view.text()).toBe('')
+  // The old service empties its list as it goes; the next one is asked for from then on.
+  before.scriptList.value = []
+  const found = ref<ParsedScript[]>([])
+  const after = { ...service, scriptList: found, waitingScripts: () => found.value }
+  vi.mocked(ScriptService.getInstance).mockReturnValue(after as never)
+  await nextTick()
+  await noteAgentScriptWrite(app as never, 'Scripts/sample.js', text, 'sample-chat')
+  found.value = waiting.value
+  await nextTick()
+  expect(view.text()).toContain('Script changed: Sample')
+})
