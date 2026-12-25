@@ -1065,3 +1065,23 @@ it('keeps peer comment additions and deletions when a stale tab adds a comment',
   await session.addMessageComment(local)
   expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
 })
+
+it('rejoins a second replacement before publishing a recovered append', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(PATH, serializeChat(conversation(3)))
+  const storage = ChatStorage.getInstance()
+  const load = vi.spyOn(storage, 'loadChat')
+  const save = storage.saveChat.bind(storage)
+  let attempts = 0
+  vi.spyOn(storage, 'saveChat').mockImplementation(async (...args) => {
+    if (++attempts === 2) await replaced(replacement, serializeChat(conversation(4)))
+    return save(...args)
+  })
+  await session.addMessageComment({ id: 'sample-recovered', message: 'a1' })
+  expect(load).toHaveBeenCalledTimes(2)
+  const saved = parseChat(await app.vault.read(replacement))
+  expect(saved.messages.map(({ id }) => id)).toContain('u4')
+  expect(saved.metadata?.comments?.map(({ id }) => id)).toEqual(['sample-recovered'])
+})

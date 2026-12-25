@@ -849,12 +849,18 @@ export class ChatStorage {
     /** Whether this write would hide that the file lost something, or undo what it says now. */
     wouldLose?: (snapshot: ParsedChat) => boolean,
     /** Whose new file it is: nobody else may go on with one whose creation failed. */
-    owner?: object
+    owner?: object,
+    joinedContent?: string
   ): Promise<TFile | null> {
     if (!existingFile)
       return this.savePreparedChat(snapshot, plan, undefined, undefined, { newDirectory, owner })
     const file = toRaw(existingFile)
     return this.discussions.withDiscussionFile(file, async () => {
+      if (
+        joinedContent !== undefined &&
+        GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path) !== file
+      )
+        throw new ChatAppendRevisionChanged()
       if (phone) return this.appendFromPhone(file, snapshot, plan, phone)
       const baseRevision = this.pageRevision(file)
       const checkpoint = this.appendCheckpoints.get(file)
@@ -866,6 +872,7 @@ export class ChatStorage {
         !isDiscussion(snapshot.metadata)
       if (
         plan.kind === 'append' &&
+        joinedContent === undefined &&
         !interrupted &&
         checkpoint?.prefix !== undefined &&
         (checkpoint.revision === baseRevision ||
@@ -916,7 +923,7 @@ export class ChatStorage {
           this.ordinaryAppends.delete(file)
         }
       }
-      if (revalidateAppend && plan.kind === 'append')
+      if (joinedContent === undefined && revalidateAppend && plan.kind === 'append')
         return this.appendRevalidated(
           file,
           snapshot,
@@ -931,6 +938,8 @@ export class ChatStorage {
         undefined,
         plan.kind === 'rewrite'
       )
+      if (joinedContent !== undefined && prepared.content !== joinedContent)
+        throw new ChatAppendRevisionChanged()
       if (wouldLose?.(prepared.snapshot)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
       const digest =
         plan.kind === 'rewrite' && (plan.compaction || checkpoint?.source)
@@ -984,10 +993,11 @@ export class ChatStorage {
         prepared.snapshot,
         baseRevision === this.pageRevision(file) ? baseRevision : undefined,
         undefined,
-        downgraded,
+        downgraded || joinedContent !== undefined,
         undefined,
         undefined,
-        wouldLose
+        wouldLose,
+        joinedContent !== undefined
       )
     })
   }
@@ -1277,7 +1287,8 @@ export class ChatStorage {
     revalidateAppend = false,
     missing?: (data: string) => string,
     onWrite?: () => void,
-    wouldLose?: (snapshot: ParsedChat) => boolean
+    wouldLose?: (snapshot: ParsedChat) => boolean,
+    joined = false
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1429,7 +1440,7 @@ export class ChatStorage {
             existingFile.path !== path ||
             toRaw(app.vault.getAbstractFileByPath(path)) !== existingFile
           ) {
-            if (checkpoint) throw new ChatAppendRevisionChanged()
+            if (checkpoint || joined) throw new ChatAppendRevisionChanged()
             throw new UiError(uiMessage('streamBError.0550ea75bd'))
           }
           if (revalidateAppend) onWrite?.()
@@ -1490,7 +1501,15 @@ export class ChatStorage {
           app,
           existingFile,
           plan.content,
-          undefined,
+          joined
+            ? (current) => {
+                if (
+                  current !== previous ||
+                  toRaw(app.vault.getAbstractFileByPath(path)) !== existingFile
+                )
+                  throw new ChatAppendRevisionChanged()
+              }
+            : undefined,
           previous,
           false,
           beforeConfirmation
@@ -1873,7 +1892,11 @@ export class ChatStorage {
     })
   }
 
-  async loadChat(file: TFile, prepared?: PreparedDiscussion): Promise<ParsedChat> {
+  async loadChat(
+    file: TFile,
+    prepared?: PreparedDiscussion,
+    captureContent?: (content: string) => void
+  ): Promise<ParsedChat> {
     const { app } = GlobalStore.getInstance()
     file = toRaw(file)
     this.bindDiscussionVault()
@@ -1906,6 +1929,7 @@ export class ChatStorage {
       undefined,
       assertChatTarget
     )
+    captureContent?.(verified.content)
     const parsed = verified.snapshot
     this.readRevisions.delete(parsed)
     if (

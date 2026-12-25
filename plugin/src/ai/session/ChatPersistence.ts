@@ -42,6 +42,7 @@ import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 import type { ChatSending } from './ChatSending'
 import { ChatMetadataIntent } from './ChatMetadataIntent'
+import { ChatAppendRevisionChanged } from '../chatTailAppend'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -184,6 +185,7 @@ export interface PersistenceHost {
  */
 export class ChatPersistence {
   readonly metadataIntent = new ChatMetadataIntent()
+  private joinedContent?: string
   readonly chatTitle = ref('')
   readonly manualTitle = ref(false)
   /** What the chat's file already holds, so a save writes only the difference. */
@@ -663,7 +665,7 @@ export class ChatPersistence {
       await this.saveBeside(this.attemptedSnapshot, file)
       return
     }
-    const current = toRaw(vault.getAbstractFileByPath(file.path))
+    let current = toRaw(vault.getAbstractFileByPath(file.path))
     // A phone cannot revalidate or join an append after the file grows past its paging limit.
     const beyondPagingLimit =
       !this.transcript.displayPages?.phone &&
@@ -672,24 +674,35 @@ export class ChatPersistence {
     let refused = this.persistFailed || met || beyondPagingLimit || (lost && deferChat(file))
     if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
     else if (current instanceof TFile && !beyondPagingLimit) {
-      try {
-        const revision = revisionOf(current)
-        const joined = await this.joinWithFile(current)
-        this.conflict = joined === 'conflict' ? { file: current, revision } : null
-        if (joined !== 'conflict') {
-          this.host.replyEdits.bindingWriteBlocked = false
-          // The file was as this session left it, so it is the write that was refused. The next
-          // one is made with what was read just now, not at once into the same trouble.
-          if (joined === 'same' && failure) throw failure
-          if (joined !== 'theirs') await this.host.writeNow()
-          this.attemptedSnapshot = null
-          return
+      for (let attempt = 0; attempt < 3 && current instanceof TFile; attempt++) {
+        try {
+          const revision = revisionOf(current)
+          const joined = await this.joinWithFile(current)
+          this.conflict = joined === 'conflict' ? { file: current, revision } : null
+          if (joined !== 'conflict') {
+            this.host.replyEdits.bindingWriteBlocked = false
+            // The file was as this session left it, so it is the write that was refused. The next
+            // one is made with what was read just now, not at once into the same trouble.
+            if (joined === 'same' && failure && !(failure instanceof ChatAppendRevisionChanged))
+              throw failure
+            if (joined !== 'theirs') await this.host.writeNow()
+            this.attemptedSnapshot = null
+            return
+          }
+          refused = true
+        } catch (error) {
+          this.log.interrupted()
+          console.warn('[Abele] Could not save a chat over its present file', error)
+          if (error instanceof ChatAppendRevisionChanged) {
+            failure = error
+            current = toRaw(vault.getAbstractFileByPath(file.path))
+            continue
+          }
+          failure ??= error
+        } finally {
+          this.joinedContent = undefined
         }
-        refused = true
-      } catch (error) {
-        failure ??= error
-        this.log.interrupted()
-        console.warn('[Abele] Could not save a chat over its present file', error)
+        break
       }
     } else if (!(current instanceof TFile)) {
       // Deleted while open. Only something said since is a reason to have a file again.
@@ -818,7 +831,9 @@ export class ChatPersistence {
   private async joinWithFile(file: TFile): Promise<'same' | 'theirs' | 'joined' | 'conflict'> {
     const version = this.host.conversationVersion.value
     if (deferChat(file)) throw new UiError(uiMessage('chat.largeDesktop'))
-    const disk = await ChatStorage.getInstance().loadChat(file)
+    const disk = await ChatStorage.getInstance().loadChat(file, undefined, (content) => {
+      this.joinedContent = content
+    })
     const theirs = disk.metadata
     const known = new Set(this.transcript.allChatMessages.map((message) => message.id))
     if (
@@ -1435,7 +1450,8 @@ export class ChatPersistence {
               log.wouldRepeat(parsed, plan)
             )
           },
-          this
+          this,
+          this.joinedContent
         )
       )
       if (file) {
