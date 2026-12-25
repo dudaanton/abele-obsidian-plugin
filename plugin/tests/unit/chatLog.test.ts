@@ -199,6 +199,17 @@ describe('the file', () => {
     expect(parseChat(content).metadata?.title).toBe('Renamed')
   })
 
+  it('reads both records where one was added straight after another', () => {
+    const message = (id: string) => ({ id, role: 'user' as const, content: id, timestamp: 1 })
+    const lines = serializeChat({
+      metadata: { type: 'abele-chat' },
+      messages: [message('one'), message('two'), message('three')],
+      internalMessages: [],
+    }).split('\n')
+    const parsed = parseChat(lines[0] + '\n' + lines.slice(1).join(''))
+    expect(parsed.messages.map(({ id }) => id)).toEqual(['one', 'two', 'three'])
+  })
+
   it('loses only the torn line when a write was cut short', () => {
     // The whole point of appending: a crash costs one record, not the conversation.
     const content = serializeChat(snapshot()) + '{"k":"int","content":"half w'

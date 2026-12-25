@@ -519,7 +519,7 @@ export async function parseChatAttention(
     } catch {
       damaged++
       // A glued complete record still counts when comparing a safety copy with the main log.
-      if (salvageGlued(line)) records++
+      records += salvageGlued(line).length
     }
   }
   return withToolResolutions(
@@ -714,52 +714,52 @@ function* parseLog(
     )
       continue
 
-    let record: Record<string, unknown>
+    let found: Record<string, unknown>[]
     try {
-      record = isMetadataLine(line) ? metadataReader.read(line) : JSON.parse(line)
+      found = [isMetadataLine(line) ? metadataReader.read(line) : JSON.parse(line)]
     } catch {
       // A write torn by a crash loses its last line and nothing else, which is the point of
       // the format. Anything else here is a hand-edit that went wrong — or a torn line that
       // the next session's first append was glued onto, whose record is still whole at its end.
       damaged++
-      const salvaged = salvageGlued(line)
-      if (!salvaged) continue
-      record = salvaged
+      found = salvageGlued(line)
     }
-    records++
+    for (const record of found) {
+      records++
 
-    if (record.k === 'meta' || record.k === 'meta-delta') {
-      if (record.v !== CHAT_FORMAT_VERSION) knownFormat = false
-      try {
-        metadata = mergeMetadataEvidence(applyMetadataRecord(record, metadata), metadata)
-      } catch {
-        damaged++
-      }
-    } else if (record.k === 'msg') {
-      const { k, ...rest } = record
-      void k
-      const message = rest as unknown as ChatMessage
-      const at = positions.get(message.id)
-      if (at === undefined) {
-        positions.set(message.id, messages.length)
-        messages.push(message)
-        messageLengths?.push(line.length + 1)
-      } else {
-        if (messageLengths) {
-          obsoleteMessageLength += messageLengths[at]
-          messageLengths[at] = line.length + 1
+      if (record.k === 'meta' || record.k === 'meta-delta') {
+        if (record.v !== CHAT_FORMAT_VERSION) knownFormat = false
+        try {
+          metadata = mergeMetadataEvidence(applyMetadataRecord(record, metadata), metadata)
+        } catch {
+          damaged++
         }
-        messages[at] = message
-      }
-    } else if (record.k === 'int') {
-      if (display) {
-        display.hasInternalMessages = true
-        if (record.role !== 'toolResult' || !record.stored) continue
-      }
-      const { k, ...rest } = record
-      void k
-      internalMessages.push(rest as unknown as Message)
-    } else knownFormat = false
+      } else if (record.k === 'msg') {
+        const { k, ...rest } = record
+        void k
+        const message = rest as unknown as ChatMessage
+        const at = positions.get(message.id)
+        if (at === undefined) {
+          positions.set(message.id, messages.length)
+          messages.push(message)
+          messageLengths?.push(line.length + 1)
+        } else {
+          if (messageLengths) {
+            obsoleteMessageLength += messageLengths[at]
+            messageLengths[at] = line.length + 1
+          }
+          messages[at] = message
+        }
+      } else if (record.k === 'int') {
+        if (display) {
+          display.hasInternalMessages = true
+          if (record.role !== 'toolResult' || !record.stored) continue
+        }
+        const { k, ...rest } = record
+        void k
+        internalMessages.push(rest as unknown as Message)
+      } else knownFormat = false
+    }
   }
 
   return {
@@ -781,7 +781,8 @@ const isTorn = (content: string): boolean => content.length > 0 && !content.ends
 const RECORD_START = /\{"(?:k":"(?:msg|int)"|v":\d+,"k":"meta(?:-delta)?")/g
 
 /**
- * The whole record at the end of a line that starts with a torn one.
+ * The whole records of a line that is not one: what follows a torn record, and what comes before
+ * a record that was added where the last one had no line break.
  *
  * Builds before 1.46.1 appended straight after whatever the file ended with, so a line cut
  * short by a crash took the first record of the next session's first append down with it. That
@@ -789,17 +790,24 @@ const RECORD_START = /\{"(?:k":"(?:msg|int)"|v":\d+,"k":"meta(?:-delta)?")/g
  * escaped, so the first unescaped record opening after the start of the line is where it
  * begins.
  */
-function salvageGlued(line: string): Record<string, unknown> | null {
+function salvageGlued(line: string): Record<string, unknown>[] {
   for (const match of line.matchAll(RECORD_START)) {
     if (match.index === 0) continue
     try {
-      const record = JSON.parse(line.slice(match.index)) as unknown
-      if (record && typeof record === 'object') return record as Record<string, unknown>
+      const record = JSON.parse(line.slice(match.index)) as Record<string, unknown> | null
+      if (!record || typeof record !== 'object') continue
+      const head = line.slice(0, match.index)
+      try {
+        const previous = JSON.parse(head) as Record<string, unknown> | null
+        return previous && typeof previous === 'object' ? [previous, record] : [record]
+      } catch {
+        return [...salvageGlued(head), record]
+      }
     } catch {
       // A record opening inside the torn part, or one torn itself: try the next.
     }
   }
-  return null
+  return []
 }
 
 function parseLegacy(content: string): ParsedChat {

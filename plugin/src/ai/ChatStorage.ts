@@ -32,7 +32,14 @@ import { DATE_FORMAT } from '@/constants/dates'
 import { AiChatHistoryEntry, type ChatMessage, type ChatMetadata, type TouchedNote } from './types'
 import { isDiscussion } from './commentIdentity'
 import { RunStorage, isRunTranscript } from './RunStorage'
-import { chatCopyPath, deferChat, deferRecovery, inspectChat, rewriteChat } from './chatCopy'
+import {
+  chatCopyPath,
+  deferChat,
+  deferRecovery,
+  inspectChat,
+  rewriteChat,
+  rewriteSettled,
+} from './chatCopy'
 import {
   chatPrefix,
   encodeRewriteCopy,
@@ -1249,6 +1256,7 @@ export class ChatStorage {
         : (verifiedWrite ?? (await app.vault.read(existingFile)))
       // An unguarded append goes to whatever file is there by then. Where that is another version
       // of it, and these records do not belong after it, they are taken back and joined with it.
+      // So they are where its last record had no line break: glued to it, they hide that record.
       if (
         plan.kind === 'append' &&
         writePath === 'append' &&
@@ -1257,8 +1265,10 @@ export class ChatStorage {
       ) {
         const theirs = recordedContent.slice(0, -plan.data.length)
         const found = await parseChatCooperatively(theirs)
+        const glued = found.torn && !plan.data.startsWith('\n')
         // Records are only added to a log: what is not one was cut short in its first line.
-        if (wouldLose && (found.version !== 2 || wouldLose(found))) {
+        if (glued || (wouldLose && (found.version !== 2 || wouldLose(found)))) {
+          await rewriteSettled(app, existingFile)
           await rewriteChat(app, existingFile, theirs, undefined, recordedContent)
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
         }

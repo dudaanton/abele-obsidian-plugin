@@ -934,3 +934,21 @@ it('keeps a highlight that reached the disk though its write reported an error',
     { quote: 'answer', start: 0, color: 'green' },
   ])
 })
+
+it('keeps a record that an append was glued to', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  const append = app.vault.append.bind(app.vault)
+  const row = JSON.stringify({ k: 'msg', ...turn(3)[0], content: 'other device' })
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(target, (await app.vault.read(target)) + row)
+    await append(target, data)
+  })
+  await session.sendMessage('first')
+  await session.save()
+  expect(session.unsaved.value).toBeNull()
+  const parsed = parseChat(await app.vault.read(file))
+  expect(parsed.damaged).toBe(0)
+  const said = parsed.messages.map((m) => m.content)
+  expect(said).toContain('other device')
+  expect(said.filter((text) => text === 'first')).toHaveLength(1)
+})

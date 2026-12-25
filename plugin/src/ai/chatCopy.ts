@@ -57,14 +57,31 @@ export async function mayMention(app: App, file: TFile, value: string): Promise<
   return app.vault.adapter.exists(chatCopyPath(app, file.path))
 }
 
-const activeByVault = new WeakMap<App['vault'], Set<string>>()
+const activeByVault = new WeakMap<App['vault'], Map<string, Promise<void>>>()
 const recoveriesByVault = new WeakMap<App['vault'], Map<string, Promise<string>>>()
 type CheckedAppend = { prior: ChatPrefix; next: ChatPrefix; data: string; changed: Error }
 
 function activeFor(app: App) {
   let active = activeByVault.get(app.vault)
-  if (!active) activeByVault.set(app.vault, (active = new Set()))
+  if (!active) activeByVault.set(app.vault, (active = new Map()))
   return active
+}
+
+/** Marks a safety copy as in use until the returned function is called. */
+function holdCopy(active: Map<string, Promise<void>>, copy: string): () => void {
+  let done!: () => void
+  active.set(copy, new Promise((resolve) => (done = resolve)))
+  return () => {
+    active.delete(copy)
+    done()
+  }
+}
+
+/** Waits for whoever is rewriting this chat: two of them at once refuse each other. */
+export async function rewriteSettled(app: App, file: TFile): Promise<void> {
+  const active = activeFor(app)
+  const copy = chatCopyPath(app, file.path)
+  for (let other = active.get(copy); other !== undefined; other = active.get(copy)) await other
 }
 
 /** Keep the exact original and the proposed bytes before touching the transcript. */
@@ -81,7 +98,7 @@ export async function rewriteChat(
   const path = file.path
   const copy = chatCopyPath(app, path)
   if (activeCopies.has(copy)) throw recoveryError()
-  activeCopies.add(copy)
+  const release = holdCopy(activeCopies, copy)
   try {
     return await publishRewrite(
       app,
@@ -95,7 +112,7 @@ export async function rewriteChat(
       beforeConfirmation
     )
   } finally {
-    activeCopies.delete(copy)
+    release()
   }
 }
 
@@ -521,14 +538,14 @@ export async function readChatText(
     validate?.(text)
     return text
   }
-  activeCopies.add(copyPath)
+  const release = holdCopy(activeCopies, copyPath)
   const recovery = recoverCopy(app, file, copyPath, recover, validate)
   recoveries.set(copyPath, recovery)
   try {
     return await recovery
   } finally {
     recoveries.delete(copyPath)
-    activeCopies.delete(copyPath)
+    release()
   }
 }
 
