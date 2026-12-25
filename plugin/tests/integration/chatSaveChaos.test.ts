@@ -278,3 +278,54 @@ describe('independent queue devices', () => {
     600_000
   )
 })
+
+it.each([601, 602, 603])('retains queue settlement across revisions (seed %i)', async (seed) => {
+  const { mergeQueueForWrite } = await import('@/ai/queueWithdrawals')
+  const metadata = { type: 'abele-chat' as const }
+  const original = { id: 'sample-original', content: 'Sample', ownerDeviceId: 'sample-peer' }
+  const wake = {
+    id: 'sample-wake',
+    content: 'Sample wake',
+    delegationWake: { sessionId: 'sample-session', generation: 1, stopEpoch: 0 },
+  }
+  if (seed === 602) {
+    const reopened = mergeQueueForWrite(
+      metadata,
+      {
+        ...metadata,
+        queuedMessages: [{ ...original, id: 'sample-replacement', replacesQueueId: original.id }],
+        withdrawnQueue: [
+          { id: original.id, at: Date.now() - 31 * 86400000 },
+          ...Array.from({ length: 201 }, (_, index) => ({
+            id: 'sample-newer-' + index,
+            at: Date.now(),
+          })),
+        ],
+      },
+      'sample-peer',
+      () => false,
+      undefined
+    )
+    expect(reopened.withdrawnQueue?.map(({ id }) => id)).toContain(original.id)
+    return
+  }
+  const queuedMessages =
+    seed === 603
+      ? [wake]
+      : Array.from({ length: 201 + (seed % 3) }, (_, index) => ({
+          ...original,
+          id: 'sample-stopped-' + index,
+        }))
+  const disk = { ...metadata, queuedMessages }
+  const settled = new Set(queuedMessages.map(({ id }) => id))
+  const removed = mergeQueueForWrite(metadata, disk, 'sample-peer', () => false, settled)
+  const replay = mergeQueueForWrite(
+    { ...metadata, ...removed },
+    disk,
+    'sample-observer',
+    () => false,
+    undefined
+  )
+  expect(replay.queuedMessages).toBeUndefined()
+  expect(replay.withdrawnQueue).toHaveLength(queuedMessages.length)
+})

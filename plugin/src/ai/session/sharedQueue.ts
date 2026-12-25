@@ -1,12 +1,13 @@
 import { toRaw } from 'vue'
 import type { TFile } from 'obsidian'
 import type { ChatMetadata, QueuedMessage } from '../types'
-import { collectQueueWithdrawals } from '../queueWithdrawals'
+import { mergeQueueWithdrawals } from '../queueWithdrawals'
 
 /** One open tab of a chat, as the queue it shares with the other tabs of that chat sees it. */
 export interface QueueHolder {
   /** The file of the chat; null until its first save. */
   readonly file: TFile | null
+  readonly sessionId: string
   queued: QueuedMessage[]
   readonly withdrawals: { value: NonNullable<ChatMetadata['withdrawnQueue']> }
   /** Whether its conversation has a message by this id. */
@@ -48,6 +49,12 @@ export class SharedQueue {
     return [...this.tabs].filter((other) => other !== tab && other.file?.path === path)
   }
 
+  hasOtherSession(tab: QueueHolder, id: string): boolean {
+    return [...this.tabs].some(
+      (other) => other !== tab && other.sessionId === id && this.sameQueue(other, tab)
+    )
+  }
+
   /** The tab has a file now: from here on its queue and the ones of the other tabs are one. */
   join(tab: QueueHolder): void {
     this.tabs.add(tab)
@@ -55,7 +62,9 @@ export class SharedQueue {
     // An older version of the file lists as waiting what an open tab has as sent.
     this.settle(
       tab,
-      tab.queued.map(({ id }) => id).filter((id) => [tab, ...others].some((one) => one.has(id)))
+      tab.queued.map(({ id }) => id).filter((id) => [tab, ...others].some((one) => one.has(id))),
+      false,
+      true
     )
     if (!others.length) return
     this.mergeWithdrawals(
@@ -68,7 +77,7 @@ export class SharedQueue {
 
   mergeWithdrawals(tab: QueueHolder, evidence: ChatMetadata['withdrawnQueue']): void {
     const tabs = [tab, ...this.others(tab)]
-    const merged = collectQueueWithdrawals(
+    const merged = mergeQueueWithdrawals(
       evidence,
       ...tabs.map((holder) => holder.withdrawals.value)
     )
@@ -163,7 +172,7 @@ export class SharedQueue {
   }
 
   /** Taken back, or on its way into the conversation: no tab shows or sends it any more. */
-  settle(tab: QueueHolder, ids: Iterable<string>, cancelled = false): void {
+  settle(tab: QueueHolder, ids: Iterable<string>, cancelled = false, provisional = false): void {
     const gone = new Set(ids)
     if (!gone.size) return
     const file = toRaw(tab.file)
@@ -177,6 +186,18 @@ export class SharedQueue {
       const settled = this.settled.get(key) ?? new Set<string>()
       for (const id of gone) settled.add(id)
       this.settled.set(key, settled)
+    }
+    if (!provisional) {
+      const known = new Set(
+        tab.withdrawals.value
+          .filter((entry) => entry.settled || entry.delivered)
+          .map(({ id }) => id)
+      )
+      const at = Date.now()
+      const fresh = [...gone]
+        .filter((id) => !known.has(id))
+        .map((id) => ({ id, at, settled: true as const }))
+      if (fresh.length) this.mergeWithdrawals(tab, fresh)
     }
     for (const id of gone) {
       const owners = this.owners.get(id)
@@ -196,7 +217,7 @@ export class SharedQueue {
 
   /** Its bubble is about to be shown in this tab, and is only in memory until the next save. */
   sent(tab: QueueHolder, message: QueuedMessage): void {
-    this.settle(tab, [message.id])
+    this.settle(tab, [message.id], false, true)
     this.unwritten.add({ message, sender: tab, file: tab.file })
   }
 

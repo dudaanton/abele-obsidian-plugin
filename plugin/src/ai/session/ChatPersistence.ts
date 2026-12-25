@@ -430,8 +430,10 @@ export class ChatPersistence {
       mergeQueueWithdrawals(metadata.withdrawnQueue).map((entry) => [entry.id, entry])
     )
     const missingWithdrawals = mergeQueueWithdrawals(this.host.sending.withdrawals.value).some(
-      ({ id, at, delivered }) =>
-        (known.get(id)?.at ?? 0) < at || (!!delivered && !known.get(id)?.delivered)
+      ({ id, at, delivered, settled }) =>
+        (known.get(id)?.at ?? 0) < at ||
+        (!!delivered && !known.get(id)?.delivered) ||
+        (!!settled && !known.get(id)?.settled)
     )
     if (missingWithdrawals) this.log.noteQueueWithdrawalsMissing()
     if (missingEntries || missingWithdrawals) this.host.markDirty()
@@ -1428,6 +1430,7 @@ export class ChatPersistence {
           this.noteOwnWrite(written, line)
           if (!this.host.destroyed && written && target?.path === file.path) {
             const committed = new Set(snapshot.metadata.queuedMessages?.map(({ id }) => id))
+            this.host.sending.receiveQueueMetadata(snapshot.metadata)
             // The locked merge only drops a device-owned entry with positive evidence.
             this.host.sending.settleQueuedEntries(
               new Set(
@@ -1436,7 +1439,6 @@ export class ChatPersistence {
                   .map(({ id }) => id)
               )
             )
-            this.host.sending.receiveQueueMetadata(snapshot.metadata)
             this.host.sending.noteQueueCommit(snapshot.metadata)
             this.host.sending.resumeQueueAfterCheck()
           }

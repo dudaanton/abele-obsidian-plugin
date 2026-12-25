@@ -761,6 +761,7 @@ export class ChatChaos {
     const revisions: Uint8Array[][] = devices.map(() => [])
     const results = new Map<string, { owner: string; text: string }>()
     const deliveredWithdrawal = new Set<string>()
+    const requestedWithdrawals = new Set<string>()
     const dispatched = new Map<string, string>()
     const replacements = new Map<string, string>()
     const stopped = new Set<string>()
@@ -845,7 +846,12 @@ export class ChatChaos {
         }
         const owner = target.tabs[0].session.queueDeviceId
         for (const id of withdrawals) {
-          if (results.get(id)?.owner === owner && !dispatched.has(id)) deliveredWithdrawal.add(id)
+          if (
+            requestedWithdrawals.has(id) &&
+            results.get(id)?.owner === owner &&
+            !dispatched.has(id)
+          )
+            deliveredWithdrawal.add(id)
         }
         // Run the pending checkpoints without advancing other installations' timers.
         for (const tab of target.tabs) target.act(tab, () => tab.session.flush())
@@ -863,8 +869,13 @@ export class ChatChaos {
       for (const device of devices)
         inDevice(device, () => {
           for (const { session } of device.tabs) {
-            for (const { id } of session.queueWithdrawals)
-              if (results.get(id)?.owner === session.queueDeviceId && !dispatched.has(id))
+            for (const { id, delivered } of session.queueWithdrawals)
+              if (
+                !delivered &&
+                requestedWithdrawals.has(id) &&
+                results.get(id)?.owner === session.queueDeviceId &&
+                !dispatched.has(id)
+              )
                 deliveredWithdrawal.add(id)
             for (const q of session.queuedMessages.value) {
               const original = results.get(q.id)
@@ -970,6 +981,7 @@ export class ChatChaos {
       await deliver(peer, ownerBytes)
       check()
       const cancelled = parseChat(decoder.decode(ownerBytes)).metadata!.queuedMessages![0]
+      requestedWithdrawals.add(cancelled.id)
       await inDevice(peer, async () => {
         const tab = peer.tabs[0]
         const { session } = tab
@@ -997,6 +1009,12 @@ export class ChatChaos {
             throw new Broken('takeover committed without the replacement message')
           results.set(copy.id, { owner: copy.ownerDeviceId, text: copy.content })
           replacements.set(copy.id, cancelled.id)
+          if (killWrite === undefined && seed % 50 === 2) {
+            note('reopen the replacement after 31 days')
+            vi.setSystemTime(Date.now() + 31 * 86400000)
+            await peer.restart('replacement aged')
+            parked()
+          }
         }
         remember(peer)
       })
@@ -1103,6 +1121,81 @@ export class ChatChaos {
         for (const id of results.keys())
           if (!dispatched.has(id) && !deliveredWithdrawal.has(id) && !stopped.has(id))
             throw new Broken('a message remained unsettled after draining')
+      if (killWrite === undefined && seed % 100 === 0) {
+        note('stop a large queue and replay it to a peer')
+        const peer = devices[1]
+        const { ids, beforeStop } = await inDevice(main, async () => {
+          const session = main.tabs[0].session
+          session.isStreaming.value = true
+          session.wakes.resumeDelegationWake()
+          session.wakes.wakeDelegationResult('sample-delegation', 'Sample wake')
+          await main.settle()
+          await session.save()
+          const wake = parseChat(main.text(FIRST)).metadata?.queuedMessages?.find(
+            (q) => q.delegationWake
+          )
+          if (!wake) throw new Broken('the delegation wake was not persisted')
+          await deliver(peer, main.disk.get(FIRST)!.bytes)
+          await inDevice(peer, async () => {
+            await peer.restart('open a chat with another device’s live wake')
+            await peer.tabs[0].session.save()
+            const metadata = parseChat(peer.text(FIRST)).metadata
+            if (
+              !metadata?.queuedMessages?.some((q) => q.id === wake.id) ||
+              metadata.withdrawnQueue?.some((entry) => entry.id === wake.id)
+            )
+              throw new Broken('a peer fenced a live wake from another device')
+          })
+          if (seed % 200 === 0) await session.sending.takeQueued()
+          else {
+            session.wakes.delegationStopEpoch++
+            session.sending.currentQueuedMessages()
+          }
+          await session.save()
+          const consumed = parseChat(main.text(FIRST)).metadata
+          if (
+            consumed?.queuedMessages?.some((q) => q.id === wake.id) ||
+            !consumed?.withdrawnQueue?.some((entry) => entry.id === wake.id)
+          )
+            throw new Broken('a consumed or fenced wake survived or lost its evidence')
+          const entries = Array.from({ length: 201 + rng.int(5) }, (_, index) => ({
+            id: 'sample-stopped-' + index,
+            content: 'Sample batch ' + index,
+            ownerDeviceId: session.queueDeviceId,
+          }))
+          session.queuedMessages.value.push(...entries)
+          await session.save()
+          const beforeStop = main.disk.get(FIRST)!.bytes
+          await deliver(peer, beforeStop)
+          session.takeQueuedMessages()
+          session.abort()
+          await session.flush()
+          return { ids: [...entries.map(({ id }) => id), wake.id], beforeStop }
+        })
+        await deliver(peer, main.disk.get(FIRST)!.bytes)
+        await deliver(peer, beforeStop)
+        await inDevice(peer, async () => {
+          const session = peer.tabs[0].session
+          await session.save()
+          const metadata = parseChat(peer.text(FIRST)).metadata
+          const evidence = new Set(metadata?.withdrawnQueue?.map(({ id }) => id))
+          if (
+            ids.some((id) => !evidence.has(id)) ||
+            metadata?.queuedMessages?.some((q) => ids.includes(q.id))
+          )
+            throw new Broken('a stopped entry survived or lost its evidence on a peer')
+        })
+        await deliver(main, peer.disk.get(FIRST)!.bytes)
+        await inDevice(main, async () => {
+          await main.restart('reopen after a peer replayed the stopped queue')
+          if (
+            main.tabs.some(({ session }) =>
+              session.queuedMessages.value.some((q) => ids.includes(q.id))
+            )
+          )
+            throw new Broken('a stopped entry returned after restart')
+        })
+      }
     } catch (error) {
       throw new Broken(
         `seed ${seed}, write ${killWrite ?? 'baseline'}, ${trace.join('; ')}: ${String(error)}`

@@ -1,21 +1,17 @@
 import type { ChatMetadata } from './types'
 
+/** Older peer files can still refer to any recorded ID. */
 export function mergeQueueWithdrawals(...lists: ChatMetadata['withdrawnQueue'][]) {
-  return collectQueueWithdrawals(...lists).slice(0, 200)
-}
-
-/** Live evidence can exceed the historical limit until a write removes the waiting entries. */
-export function collectQueueWithdrawals(...lists: ChatMetadata['withdrawnQueue'][]) {
-  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000
   const ids = new Map<string, NonNullable<ChatMetadata['withdrawnQueue']>[number]>()
   for (const list of lists) {
     if (!Array.isArray(list)) continue
     for (const item of list) {
-      if (typeof item?.id !== 'string' || !Number.isFinite(item.at) || item.at <= cutoff) continue
+      if (typeof item?.id !== 'string' || !Number.isFinite(item.at)) continue
       const previous = ids.get(item.id)
       ids.set(item.id, {
         id: item.id,
         at: Math.max(item.at, previous?.at ?? 0),
+        ...(item.settled === true || previous?.settled ? { settled: true } : {}),
         ...(item.delivered === true || previous?.delivered ? { delivered: true } : {}),
       })
     }
@@ -36,33 +32,34 @@ export function mergeQueueForWrite(
   const localQueue = local.queuedMessages ?? []
   const localIds = new Set(localQueue.map(({ id }) => id))
   const entries = [...diskQueue.filter((q) => typeof q?.id === 'string'), ...localQueue]
-  const known = collectQueueWithdrawals(local.withdrawnQueue, disk?.withdrawnQueue)
+  const known = mergeQueueWithdrawals(local.withdrawnQueue, disk?.withdrawnQueue)
   const knownDelivered = new Set(known.filter((entry) => entry.delivered).map(({ id }) => id))
   const delivered = entries
-    .filter((q) => q.ownerDeviceId && hasBubble(q.id) && !knownDelivered.has(q.id))
+    .filter((q) => hasBubble(q.id) && !knownDelivered.has(q.id))
     .map(({ id }) => ({ id, at: Date.now(), delivered: true as const }))
-  const evidence = collectQueueWithdrawals(known, delivered)
+  const evidence = mergeQueueWithdrawals(known, delivered)
+  const finished = new Set(evidence.filter((entry) => entry.settled).map(({ id }) => id))
   const withdrawn = new Set(evidence.map(({ id }) => id))
   const sent = new Set(evidence.filter((entry) => entry.delivered).map(({ id }) => id))
   const merged = new Map<string, NonNullable<ChatMetadata['queuedMessages']>[number]>()
+  const removed: NonNullable<ChatMetadata['withdrawnQueue']> = []
   for (const q of entries) {
+    if (sent.has(q.id) || finished.has(q.id)) continue
     if (
-      hasBubble(q.id) ||
-      sent.has(q.id) ||
       (q.replacesQueueId && (sent.has(q.replacesQueueId) || hasBubble(q.replacesQueueId))) ||
-      (settled?.has(q.id) && !localIds.has(q.id))
-    )
+      (settled?.has(q.id) && !localIds.has(q.id)) ||
+      (q.ownerDeviceId &&
+        withdrawn.has(q.id) &&
+        (q.ownerDeviceId === deviceId || !listed.has(q.id)))
+    ) {
+      removed.push({ id: q.id, at: Date.now(), settled: true })
       continue
-    if (
-      q.ownerDeviceId &&
-      withdrawn.has(q.id) &&
-      (q.ownerDeviceId === deviceId || !listed.has(q.id))
-    )
-      continue
+    }
     if (!merged.has(q.id)) merged.set(q.id, q)
   }
+  const withdrawals = removed.length ? mergeQueueWithdrawals(evidence, removed) : evidence
   return {
     queuedMessages: merged.size ? [...merged.values()] : undefined,
-    withdrawnQueue: evidence.length ? evidence.slice(0, 200) : undefined,
+    withdrawnQueue: withdrawals.length ? withdrawals : undefined,
   }
 }

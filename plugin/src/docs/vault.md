@@ -359,9 +359,10 @@ message removes only its reference, not the referenced vault file.
 
 Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. An entry created by
 **Send from here** records the original entry in `replacesQueueId`. Chat metadata also
-keeps `withdrawnQueue`, a list of up to 200 recent `{ id, at }` records (Unix milliseconds,
-retained for 30 days), merged by ID to preserve explicit queue withdrawals. The optional `delivered: true` flag
-records an observed sent bubble so an older revision cannot put that entry back in the queue.
+keeps `withdrawnQueue`, a list of `{ id, at }` records (Unix milliseconds), merged by ID. Evidence stays in
+the chat because an older peer revision can still refer to it. The optional `settled: true` flag
+confirms removal from the queue. The optional `delivered: true` flag records an observed sent
+bubble so an older revision cannot put that entry back in the queue.
 
 Automatic node-result
 notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are
