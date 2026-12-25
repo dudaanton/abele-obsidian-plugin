@@ -843,7 +843,8 @@ describe('renaming and moving on', () => {
     expect(file.path).toContain('Sample later title')
     const again = await afterReload(session)
     expect(contents(again)).toEqual(shown)
-    expect(again.chatTitle.value).toBe('Sample later title')
+    // The replacement supplies metadata when the session has no pending rename.
+    expect(again.chatTitle.value).toBe(start.metadata.title)
     expect(chatFiles()).toHaveLength(1)
   })
 })

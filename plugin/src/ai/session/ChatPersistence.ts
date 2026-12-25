@@ -918,6 +918,14 @@ export class ChatPersistence {
     this.recoverOverrides = true
     this.log = next
     this.line = ChatStorage.getInstance().lineRead(disk)
+    const leaf = this.transcript.activeLeafId
+    // Restoring this session's active message is publishing its turn again.
+    if (
+      leaf &&
+      !disk.messages.some(({ id }) => id === leaf) &&
+      joined.messages.some(({ id }) => id === leaf)
+    )
+      this.metadataIntent.noteBranch()
     const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
     this.transcript.allChatMessages = letters.messages
     this.recoverBranch = true
