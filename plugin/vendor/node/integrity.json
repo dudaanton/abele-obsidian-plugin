@@ -3,10 +3,10 @@
     "id": "@abele/channel-protocol@0.0.0",
     "name": "@abele/channel-protocol",
     "version": "0.0.0",
-    "size": 11943,
-    "unpackedSize": 54857,
-    "shasum": "d451ef3506da9006bacd9138e6917099787f4737",
-    "integrity": "sha512-AQYUBKr/h4c1WRBcW9s/scxltUo4n74GJhzBatXgnOy0QdnIrsdUS/V1aU6PO8368f60VR8VHlwSDiSdX4WC/A==",
+    "size": 11940,
+    "unpackedSize": 54825,
+    "shasum": "7df599931990c06dc755b813b005f284ae96f06e",
+    "integrity": "sha512-RnuyAPAA4f0UPzM32gfE64RhE0cIc0oTJUVv8FH49rgUtl03O5lmhuegDuR5nC+jnBeBVQiiC1E9lnGyftcqbg==",
     "filename": "abele-channel-protocol-0.0.0.tgz",
     "files": [
       {
@@ -101,7 +101,7 @@
       },
       {
         "path": "package.json",
-        "size": 314,
+        "size": 282,
         "mode": 420
       }
     ],
@@ -112,160 +112,20 @@
     "id": "@abele/node-protocol@0.0.0",
     "name": "@abele/node-protocol",
     "version": "0.0.0",
-    "size": 115537,
-    "unpackedSize": 858582,
-    "shasum": "5afead0a88b602838afbdf81f9ecec58869fd654",
-    "integrity": "sha512-GzSIxcMPV11mmOC6Hi2bGEy3THaRiym7A66vn+AMQAb4bjgAKorgI89ZXNpBUKOrsjntEIVDWLbmMW9jyI08uw==",
+    "size": 117075,
+    "unpackedSize": 866454,
+    "shasum": "29d0243d45954c757019b14ff28842efc53852d3",
+    "integrity": "sha512-QcxXQsyOhsw+if7I2GSNYKUx3UnQJls71IfL0D3Jpc6AaqJT5AAD63X+qwDYGnDKNBEBMBFgIiD+C197ARwTNg==",
     "filename": "abele-node-protocol-0.0.0.tgz",
     "files": [
       {
+        "path": "dist/acp-updates.d.ts",
+        "size": 147,
+        "mode": 420
+      },
+      {
         "path": "dist/acp-updates.js",
         "size": 8524,
-        "mode": 420
-      },
-      {
-        "path": "dist/chat.js",
-        "size": 2480,
-        "mode": 420
-      },
-      {
-        "path": "dist/claude-updates.js",
-        "size": 14021,
-        "mode": 420
-      },
-      {
-        "path": "dist/codex-updates.js",
-        "size": 6424,
-        "mode": 420
-      },
-      {
-        "path": "dist/debugger-control.js",
-        "size": 10426,
-        "mode": 420
-      },
-      {
-        "path": "dist/debugger.js",
-        "size": 19268,
-        "mode": 420
-      },
-      {
-        "path": "dist/delegation.js",
-        "size": 5359,
-        "mode": 420
-      },
-      {
-        "path": "dist/files.js",
-        "size": 10105,
-        "mode": 420
-      },
-      {
-        "path": "dist/http.js",
-        "size": 10220,
-        "mode": 420
-      },
-      {
-        "path": "dist/index.js",
-        "size": 1270,
-        "mode": 420
-      },
-      {
-        "path": "dist/live.js",
-        "size": 8037,
-        "mode": 420
-      },
-      {
-        "path": "dist/lsp.js",
-        "size": 3978,
-        "mode": 420
-      },
-      {
-        "path": "dist/manager.js",
-        "size": 5917,
-        "mode": 420
-      },
-      {
-        "path": "dist/node-log.js",
-        "size": 1198,
-        "mode": 420
-      },
-      {
-        "path": "dist/node-path.js",
-        "size": 8024,
-        "mode": 420
-      },
-      {
-        "path": "dist/obsidian-tools.js",
-        "size": 4118,
-        "mode": 420
-      },
-      {
-        "path": "dist/pairing-code.js",
-        "size": 2202,
-        "mode": 420
-      },
-      {
-        "path": "dist/pairing.js",
-        "size": 1320,
-        "mode": 420
-      },
-      {
-        "path": "dist/pi-updates.js",
-        "size": 13707,
-        "mode": 420
-      },
-      {
-        "path": "dist/questionnaire.js",
-        "size": 831,
-        "mode": 420
-      },
-      {
-        "path": "dist/refs.js",
-        "size": 439,
-        "mode": 420
-      },
-      {
-        "path": "dist/repository-git.js",
-        "size": 12668,
-        "mode": 420
-      },
-      {
-        "path": "dist/repository.js",
-        "size": 14377,
-        "mode": 420
-      },
-      {
-        "path": "dist/resources.js",
-        "size": 4735,
-        "mode": 420
-      },
-      {
-        "path": "dist/schemas.js",
-        "size": 15736,
-        "mode": 420
-      },
-      {
-        "path": "dist/session-update-replay.js",
-        "size": 3397,
-        "mode": 420
-      },
-      {
-        "path": "dist/session-update.js",
-        "size": 8121,
-        "mode": 420
-      },
-      {
-        "path": "dist/trace.js",
-        "size": 10577,
-        "mode": 420
-      },
-      {
-        "path": "dist/turn.js",
-        "size": 1255,
-        "mode": 420
-      },
-      {
-        "path": "package.json",
-        "size": 419,
         "mode": 420
       },
       {
@@ -274,158 +134,33 @@
         "mode": 420
       },
       {
-        "path": "dist/chat.js.map",
-        "size": 3083,
-        "mode": 420
-      },
-      {
-        "path": "dist/claude-updates.js.map",
-        "size": 15465,
-        "mode": 420
-      },
-      {
-        "path": "dist/codex-updates.js.map",
-        "size": 7042,
-        "mode": 420
-      },
-      {
-        "path": "dist/debugger-control.js.map",
-        "size": 9998,
-        "mode": 420
-      },
-      {
-        "path": "dist/debugger.js.map",
-        "size": 21264,
-        "mode": 420
-      },
-      {
-        "path": "dist/delegation.js.map",
-        "size": 5600,
-        "mode": 420
-      },
-      {
-        "path": "dist/files.js.map",
-        "size": 12123,
-        "mode": 420
-      },
-      {
-        "path": "dist/http.js.map",
-        "size": 10807,
-        "mode": 420
-      },
-      {
-        "path": "dist/index.js.map",
-        "size": 1030,
-        "mode": 420
-      },
-      {
-        "path": "dist/live.js.map",
-        "size": 8498,
-        "mode": 420
-      },
-      {
-        "path": "dist/lsp.js.map",
-        "size": 5421,
-        "mode": 420
-      },
-      {
-        "path": "dist/manager.js.map",
-        "size": 6252,
-        "mode": 420
-      },
-      {
-        "path": "dist/node-log.js.map",
-        "size": 1496,
-        "mode": 420
-      },
-      {
-        "path": "dist/node-path.js.map",
-        "size": 8871,
-        "mode": 420
-      },
-      {
-        "path": "dist/obsidian-tools.js.map",
-        "size": 5036,
-        "mode": 420
-      },
-      {
-        "path": "dist/pairing-code.js.map",
-        "size": 2498,
-        "mode": 420
-      },
-      {
-        "path": "dist/pairing.js.map",
-        "size": 1228,
-        "mode": 420
-      },
-      {
-        "path": "dist/pi-updates.js.map",
-        "size": 13403,
-        "mode": 420
-      },
-      {
-        "path": "dist/questionnaire.js.map",
-        "size": 1358,
-        "mode": 420
-      },
-      {
-        "path": "dist/refs.js.map",
-        "size": 649,
-        "mode": 420
-      },
-      {
-        "path": "dist/repository-git.js.map",
-        "size": 11379,
-        "mode": 420
-      },
-      {
-        "path": "dist/repository.js.map",
-        "size": 15521,
-        "mode": 420
-      },
-      {
-        "path": "dist/resources.js.map",
-        "size": 5505,
-        "mode": 420
-      },
-      {
-        "path": "dist/schemas.js.map",
-        "size": 14948,
-        "mode": 420
-      },
-      {
-        "path": "dist/session-update-replay.js.map",
-        "size": 2906,
-        "mode": 420
-      },
-      {
-        "path": "dist/session-update.js.map",
-        "size": 8594,
-        "mode": 420
-      },
-      {
-        "path": "dist/trace.js.map",
-        "size": 13562,
-        "mode": 420
-      },
-      {
-        "path": "dist/turn.js.map",
-        "size": 1276,
-        "mode": 420
-      },
-      {
-        "path": "dist/acp-updates.d.ts",
-        "size": 147,
-        "mode": 420
-      },
-      {
         "path": "dist/chat.d.ts",
         "size": 2674,
         "mode": 420
       },
       {
+        "path": "dist/chat.js",
+        "size": 2480,
+        "mode": 420
+      },
+      {
+        "path": "dist/chat.js.map",
+        "size": 3083,
+        "mode": 420
+      },
+      {
         "path": "dist/claude-updates.d.ts",
-        "size": 1048,
+        "size": 1157,
+        "mode": 420
+      },
+      {
+        "path": "dist/claude-updates.js",
+        "size": 14803,
+        "mode": 420
+      },
+      {
+        "path": "dist/claude-updates.js.map",
+        "size": 16201,
         "mode": 420
       },
       {
@@ -434,8 +169,28 @@
         "mode": 420
       },
       {
+        "path": "dist/codex-updates.js",
+        "size": 6551,
+        "mode": 420
+      },
+      {
+        "path": "dist/codex-updates.js.map",
+        "size": 7202,
+        "mode": 420
+      },
+      {
         "path": "dist/debugger-control.d.ts",
-        "size": 23692,
+        "size": 24511,
+        "mode": 420
+      },
+      {
+        "path": "dist/debugger-control.js",
+        "size": 11151,
+        "mode": 420
+      },
+      {
+        "path": "dist/debugger-control.js.map",
+        "size": 10843,
         "mode": 420
       },
       {
@@ -444,8 +199,28 @@
         "mode": 420
       },
       {
+        "path": "dist/debugger.js",
+        "size": 19268,
+        "mode": 420
+      },
+      {
+        "path": "dist/debugger.js.map",
+        "size": 21264,
+        "mode": 420
+      },
+      {
         "path": "dist/delegation.d.ts",
         "size": 11421,
+        "mode": 420
+      },
+      {
+        "path": "dist/delegation.js",
+        "size": 5359,
+        "mode": 420
+      },
+      {
+        "path": "dist/delegation.js.map",
+        "size": 5600,
         "mode": 420
       },
       {
@@ -454,8 +229,28 @@
         "mode": 420
       },
       {
+        "path": "dist/files.js",
+        "size": 10132,
+        "mode": 420
+      },
+      {
+        "path": "dist/files.js.map",
+        "size": 12122,
+        "mode": 420
+      },
+      {
         "path": "dist/http.d.ts",
-        "size": 13979,
+        "size": 14349,
+        "mode": 420
+      },
+      {
+        "path": "dist/http.js",
+        "size": 11018,
+        "mode": 420
+      },
+      {
+        "path": "dist/http.js.map",
+        "size": 11310,
         "mode": 420
       },
       {
@@ -464,8 +259,28 @@
         "mode": 420
       },
       {
+        "path": "dist/index.js",
+        "size": 1270,
+        "mode": 420
+      },
+      {
+        "path": "dist/index.js.map",
+        "size": 1030,
+        "mode": 420
+      },
+      {
         "path": "dist/live.d.ts",
-        "size": 10971,
+        "size": 11030,
+        "mode": 420
+      },
+      {
+        "path": "dist/live.js",
+        "size": 8095,
+        "mode": 420
+      },
+      {
+        "path": "dist/live.js.map",
+        "size": 8589,
         "mode": 420
       },
       {
@@ -474,8 +289,28 @@
         "mode": 420
       },
       {
+        "path": "dist/lsp.js",
+        "size": 3978,
+        "mode": 420
+      },
+      {
+        "path": "dist/lsp.js.map",
+        "size": 5421,
+        "mode": 420
+      },
+      {
         "path": "dist/manager.d.ts",
         "size": 8918,
+        "mode": 420
+      },
+      {
+        "path": "dist/manager.js",
+        "size": 5917,
+        "mode": 420
+      },
+      {
+        "path": "dist/manager.js.map",
+        "size": 6252,
         "mode": 420
       },
       {
@@ -484,8 +319,28 @@
         "mode": 420
       },
       {
+        "path": "dist/node-log.js",
+        "size": 1198,
+        "mode": 420
+      },
+      {
+        "path": "dist/node-log.js.map",
+        "size": 1496,
+        "mode": 420
+      },
+      {
         "path": "dist/node-path.d.ts",
         "size": 16834,
+        "mode": 420
+      },
+      {
+        "path": "dist/node-path.js",
+        "size": 8024,
+        "mode": 420
+      },
+      {
+        "path": "dist/node-path.js.map",
+        "size": 8871,
         "mode": 420
       },
       {
@@ -494,8 +349,28 @@
         "mode": 420
       },
       {
+        "path": "dist/obsidian-tools.js",
+        "size": 4118,
+        "mode": 420
+      },
+      {
+        "path": "dist/obsidian-tools.js.map",
+        "size": 5036,
+        "mode": 420
+      },
+      {
         "path": "dist/pairing-code.d.ts",
         "size": 787,
+        "mode": 420
+      },
+      {
+        "path": "dist/pairing-code.js",
+        "size": 2202,
+        "mode": 420
+      },
+      {
+        "path": "dist/pairing-code.js.map",
+        "size": 2498,
         "mode": 420
       },
       {
@@ -504,8 +379,28 @@
         "mode": 420
       },
       {
+        "path": "dist/pairing.js",
+        "size": 1320,
+        "mode": 420
+      },
+      {
+        "path": "dist/pairing.js.map",
+        "size": 1228,
+        "mode": 420
+      },
+      {
         "path": "dist/pi-updates.d.ts",
         "size": 821,
+        "mode": 420
+      },
+      {
+        "path": "dist/pi-updates.js",
+        "size": 13828,
+        "mode": 420
+      },
+      {
+        "path": "dist/pi-updates.js.map",
+        "size": 13563,
         "mode": 420
       },
       {
@@ -514,18 +409,58 @@
         "mode": 420
       },
       {
+        "path": "dist/questionnaire.js",
+        "size": 831,
+        "mode": 420
+      },
+      {
+        "path": "dist/questionnaire.js.map",
+        "size": 1358,
+        "mode": 420
+      },
+      {
         "path": "dist/refs.d.ts",
         "size": 152,
         "mode": 420
       },
       {
+        "path": "dist/refs.js",
+        "size": 439,
+        "mode": 420
+      },
+      {
+        "path": "dist/refs.js.map",
+        "size": 649,
+        "mode": 420
+      },
+      {
         "path": "dist/repository-git.d.ts",
-        "size": 42326,
+        "size": 42448,
+        "mode": 420
+      },
+      {
+        "path": "dist/repository-git.js",
+        "size": 12966,
+        "mode": 420
+      },
+      {
+        "path": "dist/repository-git.js.map",
+        "size": 11481,
         "mode": 420
       },
       {
         "path": "dist/repository.d.ts",
-        "size": 28301,
+        "size": 28627,
+        "mode": 420
+      },
+      {
+        "path": "dist/repository.js",
+        "size": 14385,
+        "mode": 420
+      },
+      {
+        "path": "dist/repository.js.map",
+        "size": 15521,
         "mode": 420
       },
       {
@@ -534,8 +469,28 @@
         "mode": 420
       },
       {
+        "path": "dist/resources.js",
+        "size": 4772,
+        "mode": 420
+      },
+      {
+        "path": "dist/resources.js.map",
+        "size": 5559,
+        "mode": 420
+      },
+      {
         "path": "dist/schemas.d.ts",
-        "size": 60990,
+        "size": 61458,
+        "mode": 420
+      },
+      {
+        "path": "dist/schemas.js",
+        "size": 15736,
+        "mode": 420
+      },
+      {
+        "path": "dist/schemas.js.map",
+        "size": 14948,
         "mode": 420
       },
       {
@@ -544,8 +499,28 @@
         "mode": 420
       },
       {
+        "path": "dist/session-update-replay.js",
+        "size": 3397,
+        "mode": 420
+      },
+      {
+        "path": "dist/session-update-replay.js.map",
+        "size": 2906,
+        "mode": 420
+      },
+      {
         "path": "dist/session-update.d.ts",
         "size": 69014,
+        "mode": 420
+      },
+      {
+        "path": "dist/session-update.js",
+        "size": 8121,
+        "mode": 420
+      },
+      {
+        "path": "dist/session-update.js.map",
+        "size": 8594,
         "mode": 420
       },
       {
@@ -554,8 +529,33 @@
         "mode": 420
       },
       {
+        "path": "dist/trace.js",
+        "size": 10577,
+        "mode": 420
+      },
+      {
+        "path": "dist/trace.js.map",
+        "size": 13562,
+        "mode": 420
+      },
+      {
         "path": "dist/turn.d.ts",
         "size": 2917,
+        "mode": 420
+      },
+      {
+        "path": "dist/turn.js",
+        "size": 1255,
+        "mode": 420
+      },
+      {
+        "path": "dist/turn.js.map",
+        "size": 1276,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 387,
         "mode": 420
       }
     ],
@@ -566,10 +566,10 @@
     "id": "@abele/channel-client@0.0.0",
     "name": "@abele/channel-client",
     "version": "0.0.0",
-    "size": 7929,
-    "unpackedSize": 34114,
-    "shasum": "08f33e58c331e6714041d40cf2636e94c8014217",
-    "integrity": "sha512-fDcPfBVp703WI9dT37x/Hu8yV16RFOq1KhM4QWqIeKdnSCH01kWWMBCmgnm8Ws6QBasa9Lr26BBqL+oUEAca0g==",
+    "size": 8324,
+    "unpackedSize": 35038,
+    "shasum": "8fe7ed492ad2586762ea2d399fb78acff49b322e",
+    "integrity": "sha512-P3iW88MC4+v2BJoyI0oHE59VoDRkXl5+gQT8tPhQVgW8wrs9GJ8DGnTaNC5yjENTqDj7qXsVknBtLBVyXkZ2IA==",
     "filename": "abele-channel-client-0.0.0.tgz",
     "files": [
       {
@@ -579,17 +579,17 @@
       },
       {
         "path": "dist/index.js",
-        "size": 16728,
+        "size": 17445,
         "mode": 420
       },
       {
         "path": "dist/index.js.map",
-        "size": 14994,
+        "size": 15233,
         "mode": 420
       },
       {
         "path": "package.json",
-        "size": 369,
+        "size": 337,
         "mode": 420
       }
     ],
@@ -600,10 +600,10 @@
     "id": "@abele/node-client@0.0.0",
     "name": "@abele/node-client",
     "version": "0.0.0",
-    "size": 52420,
-    "unpackedSize": 303840,
-    "shasum": "1e8cd1c5c8cda2a2548f834bdc2359fa43601008",
-    "integrity": "sha512-zlrWNwHWdGHC0YZEujszRAQle9jCvzoEHQpVGCDge1/z6sQIG2MDLtAo5UHBgG0VaCjL+uhwp0W6Dcw653ju7A==",
+    "size": 64107,
+    "unpackedSize": 349139,
+    "shasum": "a4ca070a4468248990c3a948338d0bab6998d64b",
+    "integrity": "sha512-NUMhUOUKHjRy/qtiwxq/4g1dctjMdHviKvMMZy6lnCKd2P5WBWrRRwifeizD1A9oZLGNdDoejmfio/ZVt9KPNg==",
     "filename": "abele-node-client-0.0.0.tgz",
     "files": [
       {
@@ -623,7 +623,7 @@
       },
       {
         "path": "dist/debugger.d.ts",
-        "size": 33211,
+        "size": 33707,
         "mode": 420
       },
       {
@@ -638,17 +638,17 @@
       },
       {
         "path": "dist/index.d.ts",
-        "size": 35141,
+        "size": 37334,
         "mode": 420
       },
       {
         "path": "dist/index.js",
-        "size": 33483,
+        "size": 43506,
         "mode": 420
       },
       {
         "path": "dist/index.js.map",
-        "size": 31175,
+        "size": 39761,
         "mode": 420
       },
       {
@@ -694,6 +694,21 @@
       {
         "path": "dist/node-path.js.map",
         "size": 4679,
+        "mode": 420
+      },
+      {
+        "path": "dist/outbox.d.ts",
+        "size": 1230,
+        "mode": 420
+      },
+      {
+        "path": "dist/outbox.js",
+        "size": 7580,
+        "mode": 420
+      },
+      {
+        "path": "dist/outbox.js.map",
+        "size": 6410,
         "mode": 420
       },
       {
@@ -757,6 +772,21 @@
         "mode": 420
       },
       {
+        "path": "dist/streams.d.ts",
+        "size": 1974,
+        "mode": 420
+      },
+      {
+        "path": "dist/streams.js",
+        "size": 3539,
+        "mode": 420
+      },
+      {
+        "path": "dist/streams.js.map",
+        "size": 3300,
+        "mode": 420
+      },
+      {
         "path": "dist/trace.d.ts",
         "size": 5266,
         "mode": 420
@@ -773,11 +803,11 @@
       },
       {
         "path": "package.json",
-        "size": 424,
+        "size": 392,
         "mode": 420
       }
     ],
-    "entryCount": 34,
+    "entryCount": 40,
     "bundled": []
   }
 ]

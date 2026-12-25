@@ -1,13 +1,13 @@
 --- a/packages/node-client/src/index.ts
 +++ b/packages/node-client/src/index.ts
-@@ -881,7 +881,9 @@
-             ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code)
-           )
-             throw e
--          error = e.code
-+          error = (/^(command|integration)\.context\.v1\./).test(entry.method)
-+            ? `${e.code}: ${e.message}`
-+            : e.code
-         }
-         // Failure here intentionally retains the same operation ID for reconnect/retry.
-         await this.store.transaction((s) => {
+@@ -1108,7 +1108,9 @@
+         ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code)
+       )
+         throw e
+-      error = e.code
++      error = /^(command|integration)\.context\.v1\./.test(entry.method)
++        ? `${e.code}: ${e.message}`
++        : e.code
+     }
+     // Failure here intentionally retains the same operation ID for reconnect/retry.
+     await this.store.transaction((s) => {

@@ -1,11 +1,11 @@
 --- a/packages/channel-client/src/index.ts
 +++ b/packages/channel-client/src/index.ts
-@@ -330,7 +330,7 @@
-         method === 'lsp.v1.install' ? 600000 :
-         longPoll > 0 && Number.isFinite(longPoll)
-           ? Math.max(5000, Math.min(60000, longPoll) + 5000)
--          : /^(project|workspace|review)\./.test(method)
-+          : /^(project|workspace|review|repository)\./.test(method)
-             ? 30000
-             : 5000
+@@ -341,7 +341,7 @@
+             ? GIT_WRITE_MS
+             : method === 'repository.v1.worktree.delete'
+               ? WORKTREE_DELETE_MS
+-              : /^(project|workspace|review)\./.test(method)
++              : /^(project|workspace|review|repository)\./.test(method)
+                 ? 30000
+                 : 5000
        let due = Date.now() + ms

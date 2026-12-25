@@ -738,15 +738,6 @@
    }
    private async enqueue(method: string, params: unknown, retainedOperationId?: string) {
      if (method.startsWith('debugger.v1.')) throw new ChannelError('debugger_online_only')
-@@ -885,7 +902,7 @@
-             ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code)
-           )
-             throw e
--          error = (/^(command|integration)\.context\.v1\./).test(entry.method)
-+          error = /^(command|integration)\.context\.v1\./.test(entry.method)
-             ? `${e.code}: ${e.message}`
-             : e.code
-         }
 --- a/packages/node-client/src/lsp.ts
 +++ b/packages/node-client/src/lsp.ts
 @@ -1,3 +1,4 @@

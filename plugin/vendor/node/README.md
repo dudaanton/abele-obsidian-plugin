@@ -5,8 +5,8 @@ since v0.4.47, so the earlier local delegation-reasons patch is no longer applie
 
 ## Current browser payloads
 
-All four packages are built from AbeleNode security branch commit
-`449e1c5e44186b5596c29adceef6979283ce8c3d` (based on v0.4.74),
+All four packages are built from AbeleNode v0.4.90 at commit
+`b514b1113993946a6ffb4a84fd2b035f0aa2ef5d`,
 using the six source patches below, Zod 4.6.6 and TypeScript 5.9.3.
 The lockfile and `integrity.json` record the exact rebuilt bytes.
 
@@ -18,7 +18,9 @@ server-proof authority; this does not provide encryption, defeat a live relay or
 protect against another process running as the same OS user. Paired connections
 retain their existing authentication path.
 
-Apply these source patches in order, from the release archive's root, before building:
+Apply the patches from the source root before building. Apply response compatibility
+before command context errors, and the LSP deadline before the repository deadline.
+Breakpoint options, folder ownership and large-file snippets are included upstream.
 
 1. `paired-welcome.patch`: use the normal record limit for the authenticated welcome;
    pre-authentication records retain their smaller bound.
@@ -26,7 +28,8 @@ Apply these source patches in order, from the release archive's root, before bui
    HTTP long-poll deadlines and ordinary request deadlines.
 3. `execution-policy-admission.patch`: run the optional admission callback before saved
    subscriptions/outbox replay, disconnecting if it fails.
-4. `repository-deadline.patch`: give `repository.*` requests thirty seconds. Expiration
+4. `repository-deadline.patch`: give ordinary `repository.*` requests thirty seconds,
+   preserving the upstream deadlines for Git writes and worktree deletion. Expiration
    keeps the channel open, reports `outcome_unknown` and never replays mutations.
 5. `command-context-errors.patch`: preserve resource-specific command/integration context
    refusal messages in durable receipts.
