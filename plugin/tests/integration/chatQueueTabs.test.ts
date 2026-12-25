@@ -261,7 +261,7 @@ it.each(['unreadable metadata', 'persistent read failure'])(
   }
 )
 
-it('does not show or send a queue entry introduced only by a changed file', async () => {
+it('shows a legacy entry introduced by a changed file and waits for an explicit send', async () => {
   const typed = await open()
   await typeWhileBusy(typed, 'local')
   const saved = await onDisk()
@@ -281,7 +281,7 @@ it('does not show or send a queue entry introduced only by a changed file', asyn
   file().stat.mtime++
   app.emit('vault', 'modify', file())
   await typed.flush()
-  expect(waiting(typed)).toEqual(['local'])
+  expect(waiting(typed)).toEqual(['local', 'remote'])
   await typed.drainQueue()
   expect(turns.flat()).toEqual(['local'])
   await typed.save()
@@ -289,6 +289,8 @@ it('does not show or send a queue entry introduced only by a changed file', asyn
     id: 'remote-id',
     content: 'remote',
   })
+  await typed.sendQueuedFromHere('remote-id')
+  await vi.waitFor(() => expect(turns.flat()).toEqual(['local', 'remote']))
 })
 
 it.each(['own turn', 'running turn'])(
@@ -889,4 +891,71 @@ it('removes a remote cancellation from the queue read by an older client', async
   expect((await onDisk()).metadata?.withdrawnQueue).toContainEqual(
     expect.objectContaining({ id: entry.id })
   )
+})
+
+it.each(['open', 'opening', 'edited', 'edited while open'])(
+  'requires an explicit send for a file entry (%s)',
+  async (mode) => {
+    const producer = await open()
+    if (mode.startsWith('edited')) await typeWhileBusy(producer, 'Sample original')
+    const saved = await onDisk()
+    const entry = {
+      id: saved.metadata?.queuedMessages?.[0]?.id ?? 'sample-forged',
+      ownerDeviceId: producer.queueDeviceId,
+      content: 'Sample injected text',
+    }
+    const alreadyOpen = mode === 'open' || mode === 'edited while open'
+    if (!alreadyOpen) producer.destroy()
+    const target = file()
+    await app.vault.modify(
+      target,
+      serializeChat({ ...saved, metadata: { ...saved.metadata!, queuedMessages: [entry] } })
+    )
+    target.stat.mtime++
+    app.emit('vault', 'modify', target)
+    const session = alreadyOpen ? producer : await open()
+    await session.persistence.checkQueueOnDisk()
+    await session.drainQueue()
+    expect(turns).toEqual([])
+    expect(waiting(session)).toEqual([entry.content])
+    await session.sendQueuedFromHere(entry.id)
+    await vi.waitFor(() => expect(turns).toEqual([[entry.content]]))
+  }
+)
+
+it('sends a locally recorded entry once after restarting with the same local storage', async () => {
+  const local = new Map<string, unknown>()
+  vi.spyOn(app, 'saveLocalStorage').mockImplementation((key, value) => {
+    local.set(key, JSON.parse(JSON.stringify(value)))
+  })
+  vi.spyOn(app, 'loadLocalStorage').mockImplementation((key) => local.get(key))
+  const producer = await open()
+  await typeWhileBusy(producer, 'Sample pending after restart')
+  const content = await app.vault.read(file())
+  producer.destroy()
+  ChatStorage.destroy()
+  app = useVault([{ path: PATH, content }])
+  for (const [key, value] of local) app.saveLocalStorage(key, value)
+
+  const reopened = await open()
+  await reopened.drainQueue()
+  await reopened.flush()
+  reopened.destroy()
+  await (await open()).drainQueue()
+  expect(turns).toEqual([['Sample pending after restart']])
+  expect(app.loadLocalStorage('abele-queue-provenance-v1')).toEqual([])
+})
+
+it('preserves a waiting message and its explicit send if local storage throws', async () => {
+  vi.spyOn(app, 'saveLocalStorage').mockImplementation(() => {
+    throw new Error('Sample storage failure')
+  })
+  const session = await open()
+  await typeWhileBusy(session, 'Sample pending without local storage')
+  await session.drainQueue()
+  expect(turns).toEqual([])
+  expect(waiting(session)).toEqual(['Sample pending without local storage'])
+  const [entry] = (await onDisk()).metadata!.queuedMessages!
+  await session.sendQueuedFromHere(entry.id)
+  await vi.waitFor(() => expect(turns).toEqual([[entry.content]]))
 })

@@ -1,6 +1,7 @@
 import { toRaw } from 'vue'
 import type { TFile } from 'obsidian'
 import type { ChatMetadata, QueuedMessage } from '../types'
+import { queueDigest } from './queueProvenance'
 import { mergeQueueWithdrawals } from '../queueWithdrawals'
 
 /** One open tab of a chat, as the queue it shares with the other tabs of that chat sees it. */
@@ -84,9 +85,22 @@ export class SharedQueue {
     for (const holder of tabs) holder.withdrawals.value = merged
   }
 
-  showFromDisk(tab: QueueHolder, message: QueuedMessage): void {
-    this.show(tab, [message])
-    for (const other of this.others(tab)) this.show(other, [message])
+  showFromDisk(tab: QueueHolder, messages: QueuedMessage[]): void {
+    const listed = new Map(messages.map((message) => [message.id, message]))
+    for (const holder of [tab, ...this.others(tab)]) {
+      let changed = false
+      const known = new Set<string>()
+      const queue = holder.queued.map((current) => {
+        known.add(current.id)
+        const entry = listed.get(current.id)
+        if (!entry || current.delegationWake || queueDigest(current) === queueDigest(entry))
+          return current
+        changed = true
+        return entry
+      })
+      const added = [...listed.values()].filter(({ id }) => !known.has(id))
+      if (changed || added.length) holder.queued = [...queue, ...added]
+    }
   }
 
   private show(tab: QueueHolder, messages: QueuedMessage[]): void {

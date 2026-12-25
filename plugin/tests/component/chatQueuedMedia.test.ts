@@ -65,7 +65,10 @@ describe('queued media in the chat', () => {
     service.activeTabId.value = 'tab-a'
     vi.spyOn(service, 'ensureInitialized').mockImplementation(() => {})
     vi.spyOn(service, 'activeSession', 'get').mockReturnValue({
-      value: fakeChatSession({ queuedMessages: queued, overrides: { isStreaming: ref(true) } }),
+      value: fakeChatSession({
+        queuedMessages: queued,
+        overrides: { isStreaming: ref(true), isLocalQueueEntry: () => true },
+      }),
     } as never)
     wrapper = mount(AiChat, { attachTo: document.body })
     return queued

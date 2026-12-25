@@ -47,7 +47,7 @@ beforeEach(() => {
       queuedMessages: queued,
       kind: 'chat',
       overrides: {
-        queueDeviceId: 'sample-local-device',
+        isLocalQueueEntry: (entry: QueuedMessage) => entry.id !== 'sample-foreign',
         queueWithdrawals: withdrawals.value,
         isStreaming: streaming,
         interceptor: {
@@ -97,6 +97,20 @@ describe('a message waiting its turn', () => {
       wrapper.unmount()
     }
   })
+  it('offers the existing remote actions even when a file entry claims this device', () => {
+    queued.value = [
+      { id: 'sample-foreign', content: 'Sample message', ownerDeviceId: 'sample-local-device' },
+    ]
+    const wrapper = open()
+    try {
+      expect(wrapper.find('.abele-ai-chat__queued-send-here').exists()).toBe(true)
+      expect(wrapper.find('.abele-ai-chat__queued-remove').exists()).toBe(true)
+      expect(wrapper.find('.abele-ai-chat__queued-edit').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('is shown, so nobody is left wondering where it went', () => {
     queued.value = [{ id: 'q1', content: 'and also check the dates' }]
 

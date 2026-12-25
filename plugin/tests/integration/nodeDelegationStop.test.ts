@@ -290,7 +290,10 @@ it.each(['drain', 'iteration'] as const)('drops a stale queued wake on %s even a
   await session.sendMessage('Please continue.')
   loop.mockClear()
   // A previously captured queue snapshot must remain stale after the parent resumes.
-  session.queuedMessages.value = [...stale, { id: 'explicit-user', content: 'Explicit queued message' }]
+  session.isStreaming.value = true
+  await session.sendMessage('Explicit queued message')
+  session.isStreaming.value = false
+  session.queuedMessages.value = [...stale, ...session.queuedMessages.value]
   const userMessage = vi.spyOn(internals, 'userMessage')
   const injected = consumer === 'drain' ? await internals.drainQueue() : await internals.takeQueued()
   expect(userMessage).toHaveBeenCalledTimes(1)

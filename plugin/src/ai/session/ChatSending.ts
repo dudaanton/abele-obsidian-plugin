@@ -1,4 +1,11 @@
-import { type Ref, type ShallowRef, type ComputedRef, type WritableComputedRef, ref } from 'vue'
+import {
+  type Ref,
+  type ShallowRef,
+  type ComputedRef,
+  type WritableComputedRef,
+  ref,
+  toRaw,
+} from 'vue'
 import { type TFile, Notice } from 'obsidian'
 import { nanoid } from 'nanoid'
 import type { UiMessage } from '@/i18n/streamBErrors'
@@ -45,6 +52,12 @@ import type { ChatTurn } from './ChatTurn'
 import type { ChatApprovals } from './ChatApprovals'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
+import {
+  forgetQueueEntries,
+  queueDigest,
+  rememberQueueEntry,
+  remembersQueueEntry,
+} from './queueProvenance'
 import { sharedQueueOf, type QueueHolder, type SharedQueue } from './sharedQueue'
 
 /** What sending needs from the chat around it. */
@@ -174,11 +187,28 @@ export class ChatSending implements QueueHolder {
   readonly withdrawals = ref<NonNullable<ChatMetadata['withdrawnQueue']>>([])
 
   get deviceId(): string {
-    return deviceInstallation(GlobalStore.getInstance().app)
+    try {
+      return deviceInstallation(GlobalStore.getInstance().app)
+    } catch {
+      return deviceInstallation(undefined)
+    }
   }
 
-  private isLocal(message: QueuedMessage): boolean {
-    return !message.ownerDeviceId || message.ownerDeviceId === this.deviceId
+  private readonly explicitSends = new WeakMap<QueuedMessage, string>()
+
+  isLocal(message: QueuedMessage): boolean {
+    const explicit = this.explicitSends.get(toRaw(message))
+    return (
+      !!message.delegationWake ||
+      (explicit !== undefined && explicit === queueDigest(message)) ||
+      (message.ownerDeviceId === this.deviceId &&
+        remembersQueueEntry(GlobalStore.getInstance().app, message))
+    )
+  }
+
+  private addLocal(message: QueuedMessage): void {
+    if (!message.delegationWake) rememberQueueEntry(GlobalStore.getInstance().app, message)
+    this.shared.add(this, message)
   }
 
   private startingQueued: string | null = null
@@ -221,7 +251,12 @@ export class ChatSending implements QueueHolder {
 
   /** The queue as the file has it, without what was sent already and only the file says waits. */
   restoreQueue(metadata?: ChatMetadata | null): void {
-    this.queued = this.shared.waiting(this, metadata?.queuedMessages ?? [])
+    this.queued = this.shared.waiting(
+      this,
+      (metadata?.queuedMessages ?? []).filter(
+        (q) => typeof q?.id === 'string' && typeof q.content === 'string' && !q.delegationWake
+      )
+    )
     this.joinQueue()
     this.receiveQueueMetadata(metadata)
     this.currentQueuedMessages()
@@ -254,7 +289,13 @@ export class ChatSending implements QueueHolder {
 
   /** A file has these messages now, so it need not say any longer that they wait. */
   noteWritten(messages: ChatMessage[]): void {
-    if (this.shared.written(this, messages) && !this.host.destroyed) this.host.markDirty()
+    if (this.shared.written(this, messages)) {
+      forgetQueueEntries(
+        GlobalStore.getInstance().app,
+        messages.map(({ id }) => id)
+      )
+      if (!this.host.destroyed) this.host.markDirty()
+    }
   }
 
   settleQueueFromDisk(ids: Set<string>, metadata?: ChatMetadata): void {
@@ -280,6 +321,7 @@ export class ChatSending implements QueueHolder {
 
   settleQueuedEntries(ids: Set<string>): void {
     if (!ids.size) return
+    forgetQueueEntries(GlobalStore.getInstance().app, ids)
     const displayed = this.queued.some(({ id }) => ids.has(id))
     this.shared.settle(this, ids)
     if (displayed) this.host.markDirty()
@@ -302,28 +344,29 @@ export class ChatSending implements QueueHolder {
         removed.map(({ id }) => id)
       )
       for (const q of removed) {
-        if (!this.isLocal(q)) continue
-        this.host.persistence.noteQueueCancellation(q)
-        this.host.markDirty()
+        if (this.isLocal(q)) {
+          this.host.persistence.noteQueueCancellation(q)
+          this.host.markDirty()
+        }
       }
+      forgetQueueEntries(
+        GlobalStore.getInstance().app,
+        removed.map(({ id }) => id)
+      )
     }
-    const known = new Set(this.queued.map(({ id }) => id))
-    for (const q of this.shared.waiting(
+    const waiting = this.shared.waiting(
       this,
-      entries.filter((q) => typeof q?.id === 'string' && typeof q.content === 'string')
-    )) {
-      if (
-        q.ownerDeviceId &&
-        !q.delegationWake &&
-        !withdrawn.has(q.id) &&
-        !queuePredecessors(q).some((id) => delivered.has(id)) &&
-        !this.has(q.id) &&
-        !known.has(q.id)
-      ) {
-        this.shared.showFromDisk(this, q)
-        known.add(q.id)
-      }
-    }
+      entries.filter(
+        (q) =>
+          typeof q?.id === 'string' &&
+          typeof q.content === 'string' &&
+          !q.delegationWake &&
+          !withdrawn.has(q.id) &&
+          !queuePredecessors(q).some((id) => delivered.has(id)) &&
+          !this.has(q.id)
+      )
+    )
+    if (waiting.length) this.shared.showFromDisk(this, waiting)
   }
 
   private waitingForQueueCheck = false
@@ -345,12 +388,21 @@ export class ChatSending implements QueueHolder {
   }
 
   async sendQueuedFromHere(id: string): Promise<void> {
+    const displayed = this.queued.find((q) => q.id === id)
+    if (!displayed) return
     const generation = this.host.generation
     if (!(await this.host.persistence.checkQueueOnDisk())) return
     if (this.host.destroyed || generation !== this.host.generation) return
     const message = this.queued.find((q) => q.id === id)
     const file = this.file
-    if (!file || !message || this.isLocal(message) || !this.withdraw(message)) return
+    if (
+      !file ||
+      !message ||
+      queueDigest(message) !== queueDigest(displayed) ||
+      this.isLocal(message) ||
+      !this.withdraw(message)
+    )
+      return
     // Send from here is explicit and awaits no peer acknowledgment, so both sends can appear within one sync delay.
     const replacement = {
       ...message,
@@ -360,7 +412,8 @@ export class ChatSending implements QueueHolder {
       originalQueueId: message.originalQueueId ?? message.replacesQueueId ?? id,
     }
     this.shared.holdTransfer(replacement.id, id, file)
-    this.shared.add(this, replacement)
+    this.explicitSends.set(replacement, queueDigest(replacement))
+    this.addLocal(replacement)
     this.stoppedQueuePreparation = false
     await this.host.save()
     if (generation === this.host.generation) await this.drainQueue()
@@ -368,6 +421,7 @@ export class ChatSending implements QueueHolder {
 
   private withdraw(message: QueuedMessage): boolean {
     if (this.withdrawals.value.some(({ id }) => id === message.id)) return false
+    forgetQueueEntries(GlobalStore.getInstance().app, [message.id])
     this.shared.settle(this, [message.id], true)
     this.host.markDirty()
     return true
@@ -382,17 +436,18 @@ export class ChatSending implements QueueHolder {
    * Takes a queued message out of the queue of every tab for its bubble, which carries its id.
    * False when it was taken back meanwhile, or is in the conversation already.
    */
-  private takeOut(id: string): boolean {
+  private takeOut(id: string, expected?: QueuedMessage): boolean {
     const message = this.queued.find((q) => q.id === id)
-    if (!message || !this.isLocal(message)) return false
+    if (!message || (expected && queueDigest(message) !== queueDigest(expected))) return false
     const phone = this.transcript.displayPages?.phone
     if (
       [id, ...queuePredecessors(message)].some((id) => this.has(id) || phone?.hasSavedBubble?.(id))
     ) {
-      this.shared.settle(this, [id])
+      this.settleQueuedEntries(new Set([id]))
       this.host.markDirty()
       return false
     }
+    if (!this.isLocal(message)) return false
     this.shared.sent(this, message)
     return true
   }
@@ -507,7 +562,7 @@ export class ChatSending implements QueueHolder {
       const wasRetrying =
         !this.host.pendingQuestions.value &&
         (this.host.retrying.value !== null || this.host.turn.autoRetryInProgress)
-      this.shared.add(this, {
+      this.addLocal({
         id: nanoid(),
         ownerDeviceId: this.deviceId,
         content,
@@ -537,7 +592,7 @@ export class ChatSending implements QueueHolder {
       if (this.host.generation !== conversation || this.host.isBusy) return
       if (!queued) return
       if (!delegationWake) {
-        if (!this.takeOut(queuedId)) return
+        if (!this.takeOut(queuedId, { ...queued, content, attachments, replyTo })) return
         this.startingQueued = null
       }
     }
@@ -1025,7 +1080,7 @@ export class ChatSending implements QueueHolder {
         )
           continue
         if (q.delegationWake) this.shared.settle(this, [q.id])
-        else if (!this.takeOut(q.id)) continue
+        else if (!this.takeOut(q.id, q)) continue
         if (bubble) this.publishUserMessage(bubble, !q.delegationWake)
         if (!q.delegationWake) humanMessage = true
         this.host.readGuard.note(message.role === 'user' ? (message.reads ?? []) : [])
@@ -1052,7 +1107,13 @@ export class ChatSending implements QueueHolder {
       this,
       queued.map((q) => q.id)
     )
-    if (queued.length) this.host.markDirty()
+    if (queued.length) {
+      forgetQueueEntries(
+        GlobalStore.getInstance().app,
+        queued.map(({ id }) => id)
+      )
+      this.host.markDirty()
+    }
     return queued
   }
 
@@ -1063,6 +1124,7 @@ export class ChatSending implements QueueHolder {
       return
     }
     if (message) this.host.persistence.noteQueueCancellation(message)
+    forgetQueueEntries(GlobalStore.getInstance().app, [id])
     this.shared.settle(this, [id], true)
     this.host.markDirty()
   }

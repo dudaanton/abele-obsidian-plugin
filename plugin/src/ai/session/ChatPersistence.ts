@@ -156,7 +156,7 @@ export interface PersistenceHost {
     | 'linkQueueRecovery'
     | 'receiveQueueMetadata'
     | 'withdrawals'
-    | 'deviceId'
+    | 'isLocal'
     | 'noteQueueCommit'
     | 'resumeQueueAfterCheck'
   >
@@ -416,7 +416,7 @@ export class ChatPersistence {
             )
             pending = new Set(waiting)
             for (const q of metadata.queuedMessages ?? []) {
-              if (q.ownerDeviceId) pending.add(q.id)
+              pending.add(q.id)
               for (const id of queuePredecessors(q)) pending.add(id)
             }
             for (const id of sent) if (!pending.has(id)) sent.delete(id)
@@ -429,7 +429,7 @@ export class ChatPersistence {
         const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
         metadata = parsed.damaged || parsed.torn ? null : parsed.metadata
         for (const q of metadata?.queuedMessages ?? []) {
-          if (q.ownerDeviceId) waiting.add(q.id)
+          waiting.add(q.id)
           for (const id of queuePredecessors(q)) waiting.add(id)
         }
         for (const { id } of parsed.messages) if (waiting.has(id)) sent.add(id)
@@ -486,7 +486,7 @@ export class ChatPersistence {
       Array.isArray(metadata.queuedMessages) ? metadata.queuedMessages.map((q) => q?.id) : []
     )
     return this.host.sending.queued.some(
-      (q) => q.ownerDeviceId && q.ownerDeviceId === this.host.sending.deviceId && !listed.has(q.id)
+      (q) => !q.delegationWake && this.host.sending.isLocal(q) && !listed.has(q.id)
     )
   }
 
@@ -796,7 +796,7 @@ export class ChatPersistence {
   keepForClosing(): void {
     const file = toRaw(this.host.currentChatFile.value)
     const owned = this.host.sending.queued.some(
-      (q) => q.ownerDeviceId && q.ownerDeviceId === this.host.sending.deviceId
+      (q) => !q.delegationWake && this.host.sending.isLocal(q)
     )
     const kept = this.host.sending.withdrawals.value.length > 0
     if (file && (owned || kept) && !this.queueRevisionMatches(file)) {

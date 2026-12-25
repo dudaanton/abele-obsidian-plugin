@@ -58,10 +58,10 @@ import Icon from '../obsidian/Icon.vue'
 type Messages = ChatSession['queuedMessages']['value']
 const props = defineProps<{
   messages: Messages
-  deviceId?: string
+  isLocal: (message: Messages[number]) => boolean
   withdrawals?: ChatSession['queueWithdrawals']
 }>()
-const remote = (q: Messages[number]) => !!q.ownerDeviceId && q.ownerDeviceId !== props.deviceId
+const remote = (q: Messages[number]) => !props.isLocal(q)
 const cancelling = (id: string) => props.withdrawals?.some((entry) => entry.id === id)
 const emit = defineEmits<{ edit: [id: string]; remove: [id: string]; sendHere: [id: string] }>()
 </script>

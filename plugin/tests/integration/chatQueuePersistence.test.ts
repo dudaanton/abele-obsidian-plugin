@@ -165,7 +165,7 @@ it('persists a withdrawal when Stop returns a queued entry to the composer', asy
 it('keeps every entry taken back by Stop out of the committed queue', async () => {
   const session = await queue()
   for (let index = 1; index < 201; index++) {
-    session.queuedMessages.value.push({
+    session.sending['addLocal']({
       id: `sample-stop-${index}`,
       content: `Sample text ${index}`,
       ownerDeviceId: session.queueDeviceId,

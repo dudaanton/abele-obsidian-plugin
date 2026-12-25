@@ -353,8 +353,11 @@ Unsent messages waiting behind an active turn are stored in the chat metadata as
 `queuedMessages`: each has an `id`, `content`, optional `replyTo` as above, and optional
 `attachments` containing vault paths, exactly as in a normal user bubble. Imported media stays in the ordinary attachment
 folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
-and cancellation update the chat's queue. Reopening restores the queue without starting a
-request; the user can return a message to the composer and send it again. Cancelling a queued
+and cancellation update the chat's queue. Reopening restores the queue. Automatic sending requires a matching installation-local
+record of the entry ID and payload digest. This bounded record is saved before the queue
+entry is written and removed on delivery or withdrawal. Entries without matching evidence,
+including legacy entries without an owner and entries restored without local storage, can
+be cancelled or sent explicitly with **Send from here**. Cancelling a queued
 message removes only its reference, not the referenced vault file.
 
 Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. An entry created by

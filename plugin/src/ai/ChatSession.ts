@@ -3068,6 +3068,10 @@ export class ChatSession
     return this.sending.deviceId
   }
 
+  isLocalQueueEntry(message: QueuedMessage): boolean {
+    return this.sending.isLocal(message)
+  }
+
   get queueWithdrawals() {
     return this.sending.withdrawals.value
   }
