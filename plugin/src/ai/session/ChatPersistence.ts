@@ -1,6 +1,7 @@
 import { type ShallowRef, type Ref, ref, shallowRef, toRaw } from 'vue'
 import { Notice, TFile, type TAbstractFile } from 'obsidian'
 import dayjs from 'dayjs'
+import { t } from '@/i18n'
 import { presentUiError, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { SessionKind, ChatSession } from '../ChatSession'
