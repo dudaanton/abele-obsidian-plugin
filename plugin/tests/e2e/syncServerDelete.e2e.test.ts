@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { liveSuite } from './helpers/syncLiveCases'
 import { captureSyncScreen, closeSyncScreens } from './helpers/syncScreens'
 import { fixtureFetch } from './helpers/syncServer'
-import { driver, screenshot } from './helpers/phone'
+import { driver, driverAsync, screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
 import type { SyncDriver } from './helpers/syncDriver'
@@ -46,6 +46,15 @@ async function shot(
   titles?: string[]
 ): Promise<void> {
   const name = 'server-delete-' + state + (onPhone() ? '-phone' : '-desktop')
+  const checkNativeSheet = async (phase: string) => {
+    try {
+      await assertNoNativeSheet((args) => driverAsync(args, 10_000))
+    } catch (error) {
+      throw Error('Phone screenshot ' + name + ' could not verify native sheet absence ' + phase, {
+        cause: error,
+      })
+    }
+  }
   if (onPhone()) {
     if (selector === '.menu') {
       if (!titles) throw Error('Missing expected deletion menu actions')
@@ -54,13 +63,13 @@ async function shot(
         `window.__e2eHost.surfaces.showMenuForMeasurement(${menu},${JSON.stringify(titles)},${titles[0] === 'Remove from this share…'});return true`
       )
     }
-    await assertNoNativeSheet((args) => driver(args, 10_000))
+    await checkNativeSheet('before layout checks')
   }
   a.run(
     `await poll(()=>![...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.notice')].some(one=>textOf(one).includes('Connection saved'))),15000,'connection setup notice to disappear');await poll(()=>inWindows(${JSON.stringify(selector)})?.checkVisibility());await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return true`
   )
   if (onPhone()) {
-    await assertNoNativeSheet((args) => driver(args, 10_000))
+    await checkNativeSheet('after layout checks')
     screenshot(join(shotDir('abele-token-screens'), name + '.png'))
   } else {
     const screen = await captureSyncScreen(a, name, selector)

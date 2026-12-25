@@ -78,9 +78,11 @@ export async function keyboardReady<P>(
   // The driver checks the real keyboard; delivered probes prove readiness without consuming
   // half the input deadline on an unrelated geometry notification.
   const before = read(el)
-  const until = async (done: () => boolean, ms: number) => {
-    for (const stop = Math.min(end, Date.now() + ms); Date.now() < stop; await wait(50))
+  const until = async (done: () => boolean, stop: number) => {
+    while (Date.now() < stop) {
       if (done()) return true
+      await wait(50)
+    }
     return done()
   }
 
@@ -102,7 +104,7 @@ export async function keyboardReady<P>(
     const started = Date.now()
     await type('x', paths[at])
     sent++
-    const arrived = await until(() => read(el) !== was, 1500)
+    const arrived = await until(() => read(el) !== was, Math.min(end, Date.now() + 1500))
     console.debug('[phone-keyboard-probe]', {
       path: paths[at],
       probe: sent,
@@ -116,16 +118,20 @@ export async function keyboardReady<P>(
   }
   // A probe sent earlier may still be on its way: read until two readings agree.
   let last = read(el)
-  await until(() => {
-    const now = read(el)
-    const same = now === last
-    last = now
-    return same
-  }, 1000)
+  await until(
+    () => {
+      const now = read(el)
+      const same = now === last
+      last = now
+      return same
+    },
+    Math.min(end, Date.now() + 1000)
+  )
   const extra = read(el).length - before.length
   if (extra < 1 || extra > sent)
     throw new Error(`The probe changed the field unexpectedly (sent ${sent}): ` + evidence())
   erase(extra)
+  // Restoration has its own existing five-second window, even if delivery used its full budget.
   // DOM deletion is visible before the native responder has applied the edit. Require a
   // quiet restored field, otherwise queued probe edits can consume the start of real text.
   let restoredAt = Date.now()
@@ -136,7 +142,7 @@ export async function keyboardReady<P>(
         return false
       }
       return Date.now() - restoredAt >= 300
-    }, 5000))
+    }, Date.now() + 5000))
   )
     throw new Error('The probe could not be erased: ' + evidence())
   return paths[at]

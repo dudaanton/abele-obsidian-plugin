@@ -125,7 +125,7 @@ it('fails if the preview close control does not restore the page', async () => {
 })
 
 it('requires a quiet interval before allowing a screenshot', async () => {
-  const run = vi.fn(() => absent)
+  const run = vi.fn(async () => absent)
   await assertNoNativeSheet(run, pause)
   expect(run.mock.calls).toEqual([[['alert']], [['alert']], [['alert']]])
 })

@@ -1,3 +1,4 @@
+import { waitForBrowser } from './helpers/browserReadiness'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -121,8 +122,13 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       expect(result.content).toBe(`echo **[[${BINDING_CARD.replace(/\.md$/u, '')}|echo]]**`)
       const opened = await run<any>(`
         const details=await until(()=>pages.querySelector('.abele-chat-bindings'),5000);details.open=true
-        details.querySelector('[aria-label="Card link actions"]').click();await wait(400)
-        return JSON.stringify({actions:(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim()),infoWidth:details.querySelector('.setting-item-info').getBoundingClientRect().width,height:details.getBoundingClientRect().height,viewportHeight:innerHeight})`)
+        details.querySelector('[aria-label="Card link actions"]').click()
+        const read = () => (window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim())
+        const actions = await (${waitForBrowser})(() => {
+          const titles = read()
+          return ['Open card', 'Copy source link', 'Remove link (undo binding)'].every(title => titles.includes(title)) && titles
+        }, 'Card link menu did not open', () => JSON.stringify(read()))
+        return JSON.stringify({actions,infoWidth:details.querySelector('.setting-item-info').getBoundingClientRect().width,height:details.getBoundingClientRect().height,viewportHeight:innerHeight})`)
       expect(opened.error).toBeUndefined()
       expect(opened.infoWidth).toBeGreaterThanOrEqual(100)
       expect(opened.height).toBeLessThan(opened.viewportHeight / 2)
@@ -280,8 +286,12 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         owner.bindingRecoveries.value=[...entries,{id:'sample-uncertain',targetPath:${JSON.stringify(BINDING_CARD)},status:'uncertain',evidence:'Sample unresolved publication evidence.'}]
         await owner.save();await wait(100)
         const uncertain=[...root.querySelectorAll('.setting-item')].find(el=>el.textContent.includes('uncertain'))
-        uncertain.querySelector('button').click();await wait(400)
-        const actions=(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim())
+        uncertain.querySelector('button').click()
+        const read = () => (window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim())
+        const actions = await (${waitForBrowser})(() => {
+          const titles = read()
+          return titles.length && titles
+        }, 'Uncertain binding menu did not open', () => JSON.stringify(read()))
         return JSON.stringify({actions,operations:owner.allMessages.value[0].decorationOperations.length,card:!!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)})})`)
       expect(retried.error).toBeUndefined()
       expect(retried.actions).not.toContain('Retry binding only')

@@ -9,6 +9,7 @@ import { afterAll, expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { dialogEvidence, waitForBrowser } from './helpers/browserReadiness'
 import { NODE_PANEL, NODE_PANEL_FIXTURE } from './helpers/nodePanelFixture'
 
 targets('desktop', 'phone')
@@ -16,6 +17,7 @@ const shots = shotDir('abele-node-sessions')
 
 const PRELUDE = `
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const waitForUi = ${waitForBrowser};
 const until = async (fn, what) => { for (let i = 0; i < 200; i++) { const v = fn(); if (v) return v; await wait(50) } throw Error(what + ' did not show') };
 const shot = async (name) => {
   const path = ${JSON.stringify(shots)} + '/' + name + '.png';
@@ -29,7 +31,7 @@ const chat = () => (window.__e2eHost?.surfaces ?? document).querySelector('.abel
 const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } };
 const outside = root => [...root.querySelectorAll('button,[role="button"],textarea,.clickable-icon')].flatMap(el => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1) ? [el.getAttribute('aria-label') || el.className] : [] });
 const menuTitles = () => items().map(i => ({ title: i.querySelector('.menu-item-title')?.textContent.trim(), disabled: i.classList.contains('is-disabled') }));
-const pick = async title => { const item = items().find(i => i.querySelector('.menu-item-title')?.textContent.trim().startsWith(title)); if (!item) throw Error('No menu item ' + title); item.click(); await wait(200) };
+const pick = async title => { const item = await waitForUi(() => items().find(i => i.querySelector('.menu-item-title')?.textContent.trim().startsWith(title)), 'No menu item ' + title, () => JSON.stringify(menuTitles())); item.click(); await wait(200) };
 const open = async (state, bypass = true) => {
   await window.__abeleTest.openNodeSessionFixture(state, bypass);
   return until(() => chat()?.querySelector('.abele-session-settings') && chat(), 'The session chat');
@@ -101,8 +103,11 @@ it('shows shared agent work, commands, unavailable agents and permission questio
     overflow.push(...outside(asking));
     const permission = [...asking.querySelectorAll('button')].some(b => b.textContent.trim() === 'Approve');
     await window.__abeleTest.openAgentPickerFixture();
-    await wait(250);
-    const picker = (window.__e2eHost?.surfaces ?? document).querySelector('.prompt')?.textContent ?? (window.__e2eHost?.surfaces ?? document).querySelector('.modal-container')?.textContent ?? '';
+    const surfaces = window.__e2eHost?.surfaces ?? document;
+    const picker = await waitForUi(() => {
+      const text = surfaces.querySelector('.prompt')?.textContent ?? surfaces.querySelector('.modal-container')?.textContent ?? '';
+      return ['Codex', 'pi', 'OpenCode'].every(label => text.includes(label)) && text;
+    }, 'The node agent picker did not render', ${dialogEvidence});
     await shot('node-agent-picker');
     window.__abeleTest.closeAgentPickerFixture();
     return JSON.stringify({ outside: overflow, plan, commands, picker, permission });
@@ -262,9 +267,10 @@ it('sets the session from its control, bypass off where the node forbids it', as
   }>(`
     let root = await open('working');
     root.querySelector('.abele-session-settings').click();
-    await until(() => items().length, 'The settings menu');
-    await wait(300);
-    const titles = menuTitles();
+    const titles = await waitForUi(() => {
+      const titles = menuTitles();
+      return titles.some(item => item.title === 'Bypass') && titles;
+    }, 'The settings menu did not render', () => JSON.stringify(menuTitles()));
     const picture = await shot('node-sessions-settings-menu');
     await pick('Plan');
     // Saving owner intent precedes configure; reopening the fixture clears this evidence.
@@ -273,8 +279,10 @@ it('sets the session from its control, bypass off where the node forbids it', as
     await escape();
     root = await open('idle', false);
     root.querySelector('.abele-session-settings').click();
-    await until(() => items().length, 'The settings menu');
-    const forbidden = menuTitles().filter(t => t.title?.startsWith('Bypass'));
+    const forbidden = await waitForUi(() => {
+      const bypass = menuTitles().filter(item => item.title?.startsWith('Bypass'));
+      return bypass.length && bypass;
+    }, 'The settings menu did not show Bypass', () => JSON.stringify(menuTitles()));
     return JSON.stringify({ titles, sent, forbidden, shot: picture });`)
   const titles = r.titles.map((t) => t.title)
   expect(titles[0]).toMatch(/^Compact the context… · 862k of 1M/)

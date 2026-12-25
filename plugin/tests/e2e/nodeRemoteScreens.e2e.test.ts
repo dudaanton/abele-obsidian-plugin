@@ -1,3 +1,4 @@
+import { dialogReadiness, menuTitles } from './helpers/browserReadiness'
 import { expect, it } from 'vitest'
 import { evalLong, reloadPlugin, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets, onPhone } from './helpers/target'
@@ -22,12 +23,17 @@ async function inspectDialog(name: string, picture = name) {
     await evalLong(
       `(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    if ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')) throw Error('Another dialog is open');
-    window.__abeleTest.openDialog(${JSON.stringify(name)});
-    let modal;
+    ${dialogReadiness}
+    const surfaces = window.__e2eHost?.surfaces ?? document
+    if (surfaces.querySelector('.modal')) throw Error('Another dialog is open: ' + dialogState())
+    const completion = window.__abeleTest.openDialog(${JSON.stringify(name)})
+    let modal, openingError
+    completion?.catch(error => { openingError = error })
     try {
-      for (let i=0; i<100 && !modal; i++) { await wait(50); modal = (window.__e2eHost?.surfaces ?? document).querySelector('.modal.abele-modal') }
-      if (!modal) throw Error('Node dialog did not open');
+      modal = await waitForUi(() => {
+        if (openingError) throw openingError
+        return surfaces.querySelector('.modal.abele-modal')
+      }, 'Node dialog did not open', dialogState)
       await wait(400);
       const body = modal.querySelector('.abele-modal__body');
       const outside = [];
@@ -46,8 +52,11 @@ async function inspectDialog(name: string, picture = name) {
       if (${JSON.stringify(name)} === 'node-settings-access') {
         const action=modal.querySelector('[aria-label="Pairing, debugger access, remove"]'), box=action.getBoundingClientRect();
         action.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.x+box.width/2,clientY:box.y+box.height/2}));
-        await wait(150);
-        const menu = (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu-item-title')]).map(el => el.textContent);
+        const read = () => (${menuTitles})(window.__e2eHost?.surfaces)
+        const menu = await waitForUi(() => {
+          const titles = read()
+          return titles.includes('Remove') && titles
+        }, 'Node row menu did not open', () => JSON.stringify(read()))
         if (menu.includes('Delegation grants')) throw Error('Separate delegation permission is still offered');
         if (!menu.includes('Remove')) throw Error('Node row menu did not open');
       }
@@ -60,9 +69,8 @@ async function inspectDialog(name: string, picture = name) {
       }
       return JSON.stringify({ outside, text, shot, actionLabels, controls: modal.querySelectorAll('input,textarea,select,button').length });
     } finally {
-      modal?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
-      for (let i=0; i<100 && (window.__e2eHost?.surfaces ?? document).querySelector('.modal'); i++) await wait(20);
-      if ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')) throw Error('Node dialog did not close');
+      await closeDialogControl(modal)
+      if (completion) await settleDialog(completion, 'Node dialog completion did not settle', dialogState)
     }
   })()`,
       60000

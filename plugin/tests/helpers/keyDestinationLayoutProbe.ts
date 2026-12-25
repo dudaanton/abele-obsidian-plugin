@@ -1,11 +1,20 @@
+import { dialogReadiness } from '../e2e/helpers/browserReadiness'
+
 // Browser-side test instrumentation shared by the broad layout tier and focused/device probes.
 // Metadata and form input only: it never clicks a consent/removal action or sends credentials.
 export const recipientLayoutProbe = String.raw`
+  ${dialogReadiness}
+  const openRecipient = (name, prior, error) => waitForUi(() => {
+    if (error()) throw error()
+    const modal = document.querySelector('.modal[data-abele-fixture="' + name + '"]')
+    return modal !== prior && modal
+  }, 'Recipient dialog did not open: ' + name, dialogState)
+
   const recipientError = error => String(error?.message ?? error)
   const cleanupRecipientConsumer = async (report, close, restore, completion) => {
     const failures = report.cleanupErrors ??= []
     try { await close() } catch (error) { failures.push({ stage: 'close', message: recipientError(error) }) }
-    try { if (completion) await completion } catch (error) { failures.push({ stage: 'completion', message: recipientError(error) }) }
+    try { if (completion) await settleDialog(completion, 'Recipient completion did not settle', dialogState) } catch (error) { failures.push({ stage: 'completion', message: recipientError(error) }) }
     // Restoration is unconditional, including when close or the completion itself rejected.
     try { if (restore) await restore() } catch (error) { failures.push({ stage: 'restore', message: recipientError(error) }) }
     if (failures.length && !report.error) report.error = 'Recipient cleanup failed: ' + failures.map(failure => failure.stage + ': ' + failure.message).join('; ')
@@ -27,7 +36,7 @@ export const recipientLayoutProbe = String.raw`
     return async () => {
       let failures = []
       try {
-        const results = await Promise.allSettled(completions)
+        const results = await settleDialog(Promise.allSettled(completions), 'Recipient restoration did not settle', dialogState)
         failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
       } finally { api.openDialog = open }
       if (config.ai !== originalAi || snapshot() !== before) failures.push(Error('Recipient fixture state was not restored exactly'))

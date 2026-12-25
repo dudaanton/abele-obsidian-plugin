@@ -1,3 +1,4 @@
+import { browserCompletion, dialogEvidence, waitForBrowser } from '../e2e/helpers/browserReadiness'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { OWNED_MEDIA_FIXTURE } from '../e2e/helpers/ownedMediaFixture'
 import { DEVICE_INTENT_FIXTURE } from '../e2e/helpers/deviceIntentFixture'
@@ -42,6 +43,9 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
   const tree = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
+    browserCompletion,
+    dialogEvidence,
+    waitForBrowser,
     createFixtureTab,
     SCRIPT_FIXTURE,
     DEVICE_INTENT_FIXTURE,

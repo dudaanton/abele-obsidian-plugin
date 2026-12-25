@@ -1,3 +1,4 @@
+import { menuTitles, waitForBrowser } from './helpers/browserReadiness'
 import { pressViewAction } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -119,9 +120,12 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       'Recover failed canvas change'
     )
     const menu = run<{ titles: string[]; visible: boolean }>(`
-      for (let i = 0; i < 40 && !(window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).some(item => item.textContent === 'Discard failed change'); i++) await wait(50)
-      await wait(250); await frames()
-      return { titles: (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(item => item.textContent), visible: ${native || visible} }
+      const read = () => (${menuTitles})(window.__e2eHost?.surfaces)
+      const titles = await (${waitForBrowser})(() => {
+        const observed = read()
+        return observed.includes('Discard failed change') && observed
+      }, 'Canvas recovery menu did not open', () => JSON.stringify(read()))
+      return { titles, visible: ${native || visible} }
     `)
     expect(menu.visible).toBe(true)
     expect(menu.titles).toEqual(

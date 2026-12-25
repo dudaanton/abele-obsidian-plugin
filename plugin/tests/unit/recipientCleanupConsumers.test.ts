@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { recipientLayoutProbe } from '../helpers/keyDestinationLayoutProbe'
@@ -57,6 +57,9 @@ const modal = (name: string) => {
   const root = document.createElement('div')
   root.className = 'modal abele-modal'
   root.dataset.abeleFixture = name
+  root.appendChild(
+    Object.assign(document.createElement('button'), { className: 'modal-close-button' })
+  )
   root.appendChild(Object.assign(document.createElement('div'), { className: 'abele-modal__body' }))
   root.appendChild(
     Object.assign(document.createElement('div'), { className: 'abele-modal__footer' })
@@ -98,10 +101,9 @@ describe('actual ordinary native guard finalization', () => {
     async (name) => {
       const { api, ai, config } = setup()
       const unrelated = modal(name)
-      let escaped = false
-      unrelated.addEventListener('keydown', () => {
-        escaped = true
-      })
+      const dismissed = vi.fn()
+      unrelated.addEventListener('keydown', dismissed)
+      unrelated.querySelector('button')!.addEventListener('click', dismissed)
       api.secrets = () => ({ get: () => undefined })
       const original = () => Promise.reject(Error('Sample ordinary refusal'))
       api.openDialog = original
@@ -110,7 +112,7 @@ describe('actual ordinary native guard finalization', () => {
       expect(result.ordinaryCleanupErrors).toEqual([
         { stage: 'completion', message: 'Sample ordinary refusal' },
       ])
-      expect(escaped).toBe(false)
+      expect(dismissed).not.toHaveBeenCalled()
       expect(unrelated.isConnected).toBe(true)
       expect(config.ai).toBe(ai)
       expect(api.openDialog).toBe(original)
@@ -138,22 +140,16 @@ describe('actual ordinary native guard finalization', () => {
       owned = modal('key-destinations')
       config.ai = { secrets: ['synthetic'], providers: [] }
       stores.set('abele-key-destinations-v1', { sample: 'temporary' })
+      const close = owned.querySelector('button')!
       if (first && secondary === 'close') {
-        const dispatch = owned.dispatchEvent.bind(owned)
-        let dispatching = false
-        owned.dispatchEvent = (event) => {
-          if (dispatching) return dispatch(event)
-          dispatching = true
-          try {
-            dispatch(event)
-          } finally {
-            dispatching = false
-          }
+        const click = close.click.bind(close)
+        close.click = () => {
+          click()
           throw Error('Sample close failure')
         }
       }
       return new Promise<void>((resolve, reject) =>
-        owned!.addEventListener('keydown', () => {
+        close.addEventListener('click', () => {
           closed = true
           owned!.remove()
           queueMicrotask(() => {
@@ -189,7 +185,7 @@ describe('actual ordinary native guard finalization', () => {
     // Do not await a stranded consumer: inspect the actual close boundary after its microtasks.
     for (let i = 0; i < 40; i++) await Promise.resolve()
     const closedByConsumer = closed
-    if (!closed) owned?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    if (!closed) owned?.querySelector('button')?.click()
     const result = await pending.catch((error) => ({ ordinaryError: error.message }))
     expect(closedByConsumer).toBe(true)
     if (failure) expect(result.ordinaryError).toBe('Sample ' + failure + ' failure')
@@ -204,7 +200,7 @@ describe('actual ordinary native guard finalization', () => {
     expect(api.openDialog).toBe(original)
     expect(document.querySelector('.modal[data-abele-fixture]')).toBeNull()
     const next = api.openDialog('key-destinations')
-    owned?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    owned?.querySelector('button')?.click()
     await next
     expect(config.ai).toBe(ai)
   })
@@ -227,9 +223,7 @@ describe('actual recipient cleanup consumers', () => {
       api.openDialog = original
       let result: Record<string, any> | undefined
       try {
-        result = await runFocused(
-          focusedScript('sample').replace('await wait(300)', 'await wait(0)')
-        )
+        result = await runFocused(focusedScript('sample'))
       } catch {
         /* Old finalizer rejected and leaked the wrapper. */
       }

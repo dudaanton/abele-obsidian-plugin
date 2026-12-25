@@ -122,6 +122,26 @@ describe('keyboardReady', () => {
     expect(sent).toEqual(['😀', ' sample'])
     expect(input.value).toBe('😀 sample')
   })
+  it('verifies restoration when the last probe arrives near the input deadline', async () => {
+    vi.useFakeTimers()
+    const input = field('')
+    const pending = keyboardReady(
+      async (text) => {
+        await new Promise((resolve) => setTimeout(resolve, 450))
+        input.value += text
+      },
+      ['keys'],
+      1000,
+      () => {
+        input.value = ''
+      }
+    )
+    const verified = expect(pending).resolves.toBe('keys')
+    await vi.advanceTimersByTimeAsync(1500)
+    await verified
+    expect(input.value).toBe('')
+  })
+
   it('waits for probe erasure to settle before admitting real text', async () => {
     vi.useFakeTimers()
     const input = field('')

@@ -68,9 +68,12 @@ export function dismissObstructingSystemAlert(run: NativeSheetDriver): boolean {
 }
 
 /** Screenshot precondition: report an obstructing native sheet without interacting with it. */
-export async function assertNoNativeSheet(run: NativeSheetDriver, pause = pauseFor): Promise<void> {
+export async function assertNoNativeSheet(
+  run: (args: string[]) => string | Promise<string>,
+  pause = pauseFor
+): Promise<void> {
   for (let observation = 0; observation < 3; observation++) {
-    const state = JSON.parse(run(['alert'])) as { alert?: unknown }
+    const state = JSON.parse(await run(['alert'])) as { alert?: unknown }
     if (state.alert !== null) throw new Error('Native sheet present before screenshot')
     if (observation < 2) await pause(200)
   }

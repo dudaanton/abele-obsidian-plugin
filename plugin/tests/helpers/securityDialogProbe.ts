@@ -1,3 +1,5 @@
+import { recipientLayoutProbe } from './keyDestinationLayoutProbe'
+
 export interface DialogReport {
   shell: boolean
   bodyActions: string[]
@@ -12,22 +14,20 @@ export interface DialogReport {
 
 export const securityDialogScript = (name: string, shot: string) => `(async () => {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const until = async fn => {
-    const deadline = Date.now() + 5000
-    while (Date.now() < deadline) { if (fn()) return; await wait(50) }
-    throw Error('owned security dialog did not open')
-  }
+  ${recipientLayoutProbe}
   const config = window.__abeleTest.AbeleConfig.getInstance()
   const originalAi = config.ai
   const state = () => JSON.stringify({ ai: config.ai, firefly: config.fireflyBaseUrl, calendars: config.calendars,
     local: ['abele-key-destinations-v1', 'abele-key-http-origins-v1'].map(key => app.loadLocalStorage(key)) })
   const beforeState = state()
-  const completion = window.__abeleTest.openDialog(${JSON.stringify(name)})
-  let result, modal
+  const name = ${JSON.stringify(name)}
+  const prior = document.querySelector('.modal[data-abele-fixture="' + name + '"]')
+  const completion = window.__abeleTest.openDialog(name)
+  let result, modal, openingError
+  completion?.catch(error => { openingError = error })
   try {
-    await until(() => document.querySelector('.modal[data-abele-fixture=' + ${JSON.stringify(JSON.stringify(name))} + ']'))
-    modal = document.querySelector('.modal[data-abele-fixture=' + ${JSON.stringify(JSON.stringify(name))} + ']')
-    await wait(400)
+    modal = await openRecipient(name, prior, () => openingError)
+    await waitForUi(() => modal.querySelector('.abele-modal__footer button')?.getBoundingClientRect().width, 'Security dialog body did not render', dialogState)
     const body = modal.querySelector('.abele-modal__body'), footer = modal.querySelector('.abele-modal__footer')
     if (!body || !footer) throw Error('security dialog is missing the shared body or footer')
     let saved
@@ -57,9 +57,9 @@ export const securityDialogScript = (name: string, shot: string) => `(async () =
       actions: [...footer.querySelectorAll('button')].map(button => button.textContent.trim()),
       outside, scrolled: body.scrollTop > 0, footerMoved: Math.abs(footer.getBoundingClientRect().top - before), shot: saved }
   } finally {
-    modal?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
-    await completion
-    if (document.querySelector('.modal[data-abele-fixture]')) throw Error('owned security fixture did not close')
+    const cleanup = { error: '', cleanupErrors: [] }
+    await cleanupRecipientConsumer(cleanup, () => closeDialogControl(modal), null, completion)
+    if (cleanup.error) throw Error(cleanup.error)
   }
   result.restored = config.ai === originalAi && state() === beforeState
   if (!result.restored) throw Error('security fixture did not restore exact state')

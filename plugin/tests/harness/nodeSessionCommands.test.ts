@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
+import { waitForBrowser } from '../e2e/helpers/browserReadiness'
 
 it('waits for the settings command before reopening and clearing the fixture', async () => {
   const tree = ts.createSourceFile(
@@ -35,12 +36,13 @@ it('waits for the settings command before reopening and clearing the fixture', a
     }
     throw Error('Command did not arrive')
   }
+  let bypass = true
   const result = await new Function(
     'open',
     'until',
     'wait',
     'menuTitles',
-    'items',
+    'waitForUi',
     'shot',
     'pick',
     'window',
@@ -48,14 +50,15 @@ it('waits for the settings command before reopening and clearing the fixture', a
     'escape',
     `return (async () => { ${body} })()`
   )(
-    async () => {
+    async (_state: string, allowBypass = true) => {
+      bypass = allowBypass
       calls.length = 0
       return { querySelector: () => ({ click() {} }) }
     },
     until,
     wait,
-    () => [],
-    () => [{}],
+    () => [{ title: bypass ? 'Bypass' : 'Bypass · turned off on this node', disabled: !bypass }],
+    waitForBrowser,
     async () => 'saved',
     async () => {
       // Owner intent persistence can finish after the old menu's fixed 200ms delay.

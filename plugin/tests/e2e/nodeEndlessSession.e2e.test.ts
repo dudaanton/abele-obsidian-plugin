@@ -109,6 +109,7 @@ it('keeps hundreds of streamed work turns bounded through disconnect, restart, r
       try {
         for(let turn=0;turn<75;turn++){
           const tag='segment${segment}turn'+turn;
+          await waitFor(()=>connection.state.value==='connected'&&client.connected,'Connection before '+tag);
           const list=chat().querySelector('.abele-ai-chat__messages');list.scrollTop=list.scrollHeight;
           const started=performance.now();
           const sending=presenter().send('work '+tag+' 12 60');

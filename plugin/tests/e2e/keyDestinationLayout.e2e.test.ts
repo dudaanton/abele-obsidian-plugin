@@ -25,14 +25,12 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
   ${recipientLayoutProbe}
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const restore = recipientFixture(), report = { error: '', shots: [], cleanupErrors: [] }
-  let completion
+  let completion, modal
   const close = async () => {
     if (!completion) return
-    const modal = document.querySelector('.modal[data-abele-fixture]')
-    modal?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
     const settled = completion; completion = null
-    await settled
-    if (document.querySelector('.modal[data-abele-fixture]')) throw Error('Owned recipient fixture did not close')
+    await closeDialogControl(modal)
+    await settleDialog(settled, 'Recipient completion did not settle', dialogState)
   }
   const shot = async label => {
     const path = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(screen)} + '-' + label + '.png'
@@ -44,12 +42,10 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
   }
   try {
     let openingError
+    const priorRecipient = document.querySelector('.modal[data-abele-fixture="key-destinations"]')
     completion = window.__abeleTest.openDialog('key-destinations')
     completion?.catch(error => { openingError = error })
-    await wait(300)
-    if (openingError) throw openingError
-    const modal = document.querySelector('.modal[data-abele-fixture="key-destinations"]')
-    if (!modal) throw Error('recipient dialog missing')
+    modal = await openRecipient('key-destinations', priorRecipient, () => openingError)
     Object.assign(report, await recipientActions(modal))
     const rect = modal.getBoundingClientRect()
     report.edges = [rect.top, rect.bottom]
@@ -66,12 +62,10 @@ export const recipientLayoutScript = (screen: string) => `(async () => {
     }
     await close()
     openingError = null
+    const priorRequest = document.querySelector('.modal[data-abele-fixture="saved-key-request"]')
     completion = window.__abeleTest.openDialog('saved-key-request')
     completion?.catch(error => { openingError = error })
-    await wait(300)
-    if (openingError) throw openingError
-    const request = document.querySelector('.modal[data-abele-fixture="saved-key-request"]')
-    if (!request) throw Error('saved-key request dialog missing')
+    const request = modal = await openRecipient('saved-key-request', priorRequest, () => openingError)
     report.savedPinnedActions = [...request.querySelectorAll('.abele-modal__footer button')].map(button => button.textContent.trim())
     report.savedBodyActions = [...request.querySelectorAll('.abele-modal__body button')].map(button => button.textContent.trim())
     await shot('saved-request')
@@ -107,19 +101,14 @@ describe('native recipient action layout', () => {
       try {
         completion = api.openDialog('key-destinations')
         completion?.catch(error => { openingError = error })
-        const deadline = Date.now() + 5000
-        while (!openingError && (!document.querySelector('.modal[data-abele-fixture="key-destinations"]') || document.querySelector('.modal[data-abele-fixture="key-destinations"]') === priorModal)) { if (Date.now() > deadline) throw Error('ordinary review missing'); await new Promise(resolve => setTimeout(resolve, 50)) }
-        if (openingError) throw openingError
-        const modal = ordinaryModal = document.querySelector('.modal[data-abele-fixture="key-destinations"]')
+        const modal = ordinaryModal = await openRecipient('key-destinations', priorModal, () => openingError)
         result.ordinaryActions = [...modal.querySelectorAll('.abele-modal__body button')].map(button => button.textContent.trim())
         const path = ${JSON.stringify(shots)} + '/fault-' + ${JSON.stringify(fault)} + '.png'
         if (window.__e2eHost) result.faultShot = await window.__e2eHost.shot(path)
         else { const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage(); require('fs').writeFileSync(path, image.toPNG()); result.faultShot = path }
       } catch (error) { ordinary.error = recipientError(error) }
       finally {
-        await cleanupRecipientConsumer(ordinary, async () => {
-          ordinaryModal?.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape',code:'Escape',keyCode:27,bubbles:true }))
-        }, null, completion)
+        await cleanupRecipientConsumer(ordinary, () => closeDialogControl(ordinaryModal), null, completion)
       }
       result.ordinaryError = ordinary.error
       result.ordinaryCleanupErrors = ordinary.cleanupErrors

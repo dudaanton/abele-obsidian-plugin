@@ -1,3 +1,4 @@
+import { waitForBrowser } from './helpers/browserReadiness'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enterPhone, evalJson, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
@@ -67,7 +68,7 @@ for (const surface of ['source', 'preview'] as const) {
       )
       expect(labels).toEqual(STATE_TITLES)
       const written = asyncEval<string>(
-        `(window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item'))).find(el => el.textContent.includes('Important')).click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
+        `const items = () => window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item')); const important = await (${waitForBrowser})(() => items().find(el => el.textContent.includes('Important')), 'Important action did not appear', () => JSON.stringify(items().map(el => el.textContent))); important.click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
       )
       expect(written).toBe(BODY.replace('- [/] In progress', '- [!] In progress'))
     })

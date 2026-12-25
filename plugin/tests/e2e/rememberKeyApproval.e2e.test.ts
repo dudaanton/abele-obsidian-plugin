@@ -1,3 +1,4 @@
+import { browserCompletion, dialogEvidence, waitForBrowser } from './helpers/browserReadiness'
 import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import {
@@ -43,15 +44,32 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
           headers: { Authorization: '\${abele_key:sample}' },
         }
         const approve = api.networkSecurity.approveScriptKeyRequest
-        const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-        const cancel = () => (${modalDismiss})(document)?.click()
+        const until = ${waitForBrowser}, evidence = ${dialogEvidence}, settle = ${browserCompletion}
+        const dismiss = ${modalDismiss}
+        const existing = new Set(document.querySelectorAll('.modal.abele-modal'))
+        const active = () => [...document.querySelectorAll('.modal.abele-modal')].find(modal => !existing.has(modal) && modal.querySelector('.abele-key-request__facts'))
+        const controller = new AbortController()
+        let pending
+        const begin = input => {
+          let result
+          pending = approve(input, controller.signal).then(
+            () => result = { error: null },
+            error => result = { error }
+          )
+          return () => result
+        }
+        const questionOrOutcome = (outcome, label) => until(() => active() || outcome(), label, evidence)
+        const cancel = modal => {
+          const close = dismiss(modal)
+          if (!close) throw Error('Saved-key question has no close control: ' + evidence())
+          close.click()
+        }
         try {
           // Recipient consent validates the current protected value, not just its key identifier.
           store.set(keyId, 'fake-sample-recipient-value'); ownedKey = true; await store.flush()
-          const first = approve(request)
-          await wait(300)
-          const modal = document.querySelector('.modal.abele-modal')
-          if (!modal) throw Error('initial key question did not open')
+          const first = begin(request)
+          const modal = await questionOrOutcome(first, 'Initial key question did not open')
+          if (modal === first()) throw first().error ?? Error('Initial key question did not open: ' + evidence())
           const buttons = [...modal.querySelectorAll('button')]
           const outside = buttons.filter(button => {
             const r = button.getBoundingClientRect()
@@ -66,30 +84,37 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
             require('fs').writeFileSync(shot, image.toPNG()); saved = shot
           }
           buttons.find(button => button.textContent === 'Allow address and send').click()
-          await first
-          for (let i=0; modal.isConnected && i<100; i++) await wait(50)
-          if (modal.isConnected) throw Error('Initial key question did not close')
+          const firstResult = await settle(pending, 'Initial approval did not settle', evidence)
+          if (firstResult.error) throw firstResult.error
+          await until(() => !modal.isConnected, 'Initial key question did not close', evidence)
           const allowed = persisted?.secrets[0].allowedOrigins
           // Re-read the saved settings rather than relying on the dialog's config object.
           config.ai = persisted
-          const next = approve({ ...request, url: 'https://API.SAMPLE.EXAMPLE:443/next?q=2' })
-          const repeated = !!document.querySelector('.modal')
-          // Which dialog was there, for a failure to be read: the question again, or another one.
-          const repeatedText = document.querySelector('.modal')?.textContent.slice(0, 160) ?? ''
-          if (repeated) cancel()
-          const nextError = await next.then(() => '', error => error.message)
-          const other = approve({ ...request, url: 'https://other.example/next' })
-          const otherAsked = !!document.querySelector('.modal')
-          const refused = other.then(() => false, () => true)
-          cancel()
-          const otherRefused = await refused
+          const next = begin({ ...request, url: 'https://API.SAMPLE.EXAMPLE:443/next?q=2' })
+          await questionOrOutcome(next, 'Remembered key request did not settle')
+          const repeatedModal = active()
+          const repeated = !!repeatedModal
+          const repeatedText = repeatedModal?.textContent.slice(0, 160) ?? ''
+          if (repeatedModal) cancel(repeatedModal)
+          const nextError = (await settle(pending, 'Remembered key request did not settle', evidence)).error?.message ?? ''
+          if (repeatedModal) await until(() => !repeatedModal.isConnected, 'Repeated key question did not close', evidence)
+          const other = begin({ ...request, url: 'https://other.example/next' })
+          await questionOrOutcome(other, 'Other recipient question did not open')
+          const otherModal = active()
+          const otherAsked = !!otherModal
+          if (otherModal) cancel(otherModal)
+          const otherRefused = !!(await settle(pending, 'Other recipient request did not settle', evidence)).error
           return { allowed, repeated, repeatedText, nextError, otherAsked, otherRefused, outside, text, shot: saved }
         } finally {
-          cancel()
-          config.ai = previous
-          config.saveSettings = save
-          app.saveLocalStorage(storageKey, local)
-          if (ownedKey) { store.remove(keyId); await store.flush() }
+          controller.abort()
+          try {
+            if (pending) await settle(pending, 'Key request cleanup did not settle', evidence)
+          } finally {
+            config.ai = previous
+            config.saveSettings = save
+            app.saveLocalStorage(storageKey, local)
+            if (ownedKey) { store.remove(keyId); await store.flush() }
+          }
         }
       })()`,
           60_000
