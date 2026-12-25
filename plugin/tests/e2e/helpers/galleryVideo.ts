@@ -81,7 +81,9 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       const address = ${JSON.stringify(address)}
       const mode = ${JSON.stringify(mode)}
       const path = 'Sample gallery video ' + Date.now() + '.md'
-      let leaf, viewer
+      let leaf, viewer, openingVideo
+      let openingReplacements = 0
+      let openingStage = 'find a connected player'
       let imageFailedBeforeVideo = false
       let imageHeight
       const onError = event => {
@@ -92,14 +94,40 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         imageFailedBeforeVideo = !item?.querySelector('video')
       }
       document.addEventListener('error', onError, true)
-      const until = async predicate => {
+      const galleryVideo = () => leaf?.view.containerEl.querySelector('.abele-gallery video')
+      const size = element => {
+        const box = element?.getBoundingClientRect()
+        return box ? { width: box.width, height: box.height } : null
+      }
+      const playerState = video => {
+        const slide = video?.closest('[data-gallery-index]')
+        const track = slide?.closest('.abele-gallery__slider')
+        return {
+          found: !!video, connected: !!video?.isConnected,
+          videoSize: size(video), slideSize: size(slide), trackSize: size(track),
+          scrollLeft: track?.scrollLeft, scrollWidth: track?.scrollWidth,
+          slideIndex: slide?.dataset.galleryIndex,
+          activeSlide: track?.clientWidth ? Math.round(Math.abs(track.scrollLeft) / track.clientWidth) : null,
+          videoActive: track?.parentElement?.classList.contains('abele-gallery__slider-wrap--video'),
+          readyState: video?.readyState, currentTime: video?.currentTime, seeking: video?.seeking,
+        }
+      }
+      const diagnostic = () => JSON.stringify({
+        openingStage, openingReplacements, opening: playerState(openingVideo),
+        gallery: playerState(galleryVideo()), viewer: playerState(viewer?.querySelector('video')),
+      })
+      const until = async (step, predicate) => {
         const end = Date.now() + 15000
         while (Date.now() < end) {
           const result = predicate()
           if (result) return result
           await new Promise(resolve => setTimeout(resolve, 50))
         }
-        throw new Error('Timed out waiting for gallery video')
+        throw new Error('Timed out at ' + step + ': ' + diagnostic())
+      }
+      const requireGalleryVideo = (video, step) => {
+        if (!video.isConnected || galleryVideo() !== video)
+          throw new Error('Gallery video was replaced at ' + step + ': ' + diagnostic())
       }
       try {
         const layout = ${marked} ? 'slider' : 'masonry'
@@ -111,28 +139,61 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
         app.workspace.revealLeaf(leaf)
         if (mode === 'source') leaf.view.editor.setCursor({ line: 0, ch: 0 })
-        const video = await until(() => leaf.view.containerEl.querySelector('.abele-gallery video'))
-        await until(() => video.readyState >= 2 && !video.seeking && (!${marked} || video.currentTime >= 0.9))
+        let stableSince = 0
+        let initialSliderScroll
+        const video = await until('settle the gallery and seek the video', () => {
+          const current = galleryVideo()
+          if (!current?.isConnected) {
+            openingStage = 'find a connected player'
+            stableSince = 0
+            return
+          }
+          const item = current.closest('[data-gallery-index]')
+          const track = item?.closest('.abele-gallery__slider')
+          if (current !== openingVideo || !stableSince) {
+            if (openingVideo && openingVideo !== current) openingReplacements++
+            openingVideo = current
+            stableSince = Date.now()
+            initialSliderScroll = track?.scrollLeft
+            if (track) item.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' })
+            return
+          }
+          if (track) {
+            openingStage = 'centre the video slide'
+            const box = item.getBoundingClientRect()
+            const viewport = track.getBoundingClientRect()
+            if (box.width <= 0 || Math.abs(box.left + box.right - viewport.left - viewport.right) >= 2) return
+          }
+          openingStage = 'wait for playback readiness and a stable element'
+          if (Date.now() - stableSince >= 350 && current.readyState >= 2 && !current.seeking &&
+              (!${marked} || current.currentTime >= 0.9) && current.getBoundingClientRect().height > 0) return current
+        })
+        requireGalleryVideo(video, 'before playback')
         const initialTime = video.currentTime
         const slide = video.closest('[data-gallery-index]')
         const videoHeight = slide?.getBoundingClientRect().height
         const slider = video.closest('.abele-gallery__slider-wrap')
         const track = slider?.querySelector('.abele-gallery__slider')
-        const initialSliderScroll = track?.scrollLeft
-        if (track) {
-          slide.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' })
-          await until(() => {
-            const item = slide.getBoundingClientRect()
-            const viewport = track.getBoundingClientRect()
-            return item.width > 0 && Math.abs(item.left + item.right - viewport.left - viewport.right) < 2
-          })
-        }
         video.muted = true
         video.playsInline = true
-        await video.play()
-        await until(() => video.currentTime > initialTime + 0.15)
+        let started = false, playError
+        void video.play().then(() => { started = true }, error => { playError = error })
+        await until('start playback', () => {
+          requireGalleryVideo(video, 'start playback')
+          if (playError) throw new Error('Video play failed: ' + playError + ': ' + diagnostic())
+          return started
+        })
+        await until('observe playback progress', () => {
+          requireGalleryVideo(video, 'observe playback progress')
+          return video.currentTime > initialTime + 0.15
+        })
         video.pause()
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        let painted = false
+        requestAnimationFrame(() => requestAnimationFrame(() => { painted = true }))
+        await until('measure slider clearance after paint', () => {
+          requireGalleryVideo(video, 'measure slider clearance after paint')
+          return painted
+        })
         let sliderControlGap = null
         let sliderState = null
         if (slider) {
@@ -157,12 +218,20 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           const image = await require('@electron/remote').getCurrentWebContents().capturePage()
           fs.writeFileSync(shot, image.toPNG())
         }
+        requireGalleryVideo(video, 'open the viewer')
         const gallery = video.closest('.abele-gallery')
         gallery.querySelector('img[alt="Picture"]').click()
-        viewer = await until(() => document.querySelector('.abele-gallery-viewer'))
-        viewer.querySelector('.abele-gallery-viewer__nav--prev').click()
-        const viewerVideo = await until(() => viewer.querySelector('video'))
-        await until(() => viewerVideo.readyState >= 1)
+        const previous = await until('open the gallery viewer', () => {
+          viewer = document.querySelector('.abele-gallery-viewer')
+          const button = viewer?.querySelector('.abele-gallery-viewer__nav--prev')
+          return button?.isConnected && button
+        })
+        previous.click()
+        const viewerVideo = await until('load the viewer video', () => {
+          const current = viewer?.querySelector('video')
+          return current?.isConnected && current.readyState >= 1 && current
+        })
+        if (!viewerVideo.isConnected) throw new Error('Viewer video detached before measurement: ' + diagnostic())
         const frame = viewerVideo.closest('.abele-gallery-viewer__image-wrap').getBoundingClientRect()
         const box = viewerVideo.getBoundingClientRect()
         const frameSize = { width: frame.width, height: frame.height }
@@ -172,7 +241,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         )
         return {
           initialTime, imageFailedBeforeVideo, imageHeight, videoHeight, sliderControlGap, sliderState,
-          frameSize, frameInset, videoFit: getComputedStyle(viewerVideo).objectFit,
+          frameSize, frameInset, videoFit: getComputedStyle(viewerVideo).objectFit, openingReplacements,
         }
       } finally {
         viewer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -186,6 +255,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       )
     ) as {
       initialTime: number
+      openingReplacements: number
       imageFailedBeforeVideo: boolean
       imageHeight: number
       videoHeight: number
@@ -208,6 +278,8 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
     expect(result.frameSize.height).toBeGreaterThan(0)
     expect(result.frameInset).toBeLessThan(2)
     expect(result.videoFit).toBe('contain')
+    if (result.openingReplacements)
+      console.info('Gallery video elements replaced before playback:', result.openingReplacements)
     if (marked) {
       const state = JSON.stringify(result.sliderState)
       expect(result.sliderState?.videoActive, state).toBe(true)

@@ -171,8 +171,10 @@ describe('remote gallery media', () => {
       expect(wrapper.find('video').exists()).toBe(false)
       expect(wrapper.get('[data-gallery-index="0"]').classes()).toContain('abele-gallery__item--ambiguous')
       await wrapper.get('img').trigger('error')
-      expect(wrapper.get('video').attributes('src')).toBe(path)
-      await wrapper.get('video').trigger('loadedmetadata')
+      const player = wrapper.get('video')
+      expect(player.attributes('src')).toBe(path)
+      await player.trigger('loadedmetadata')
+      expect(wrapper.get('video').element).toBe(player.element)
       wrapper.unmount()
 
       const redraw = mount(GalleryView, { props: { gallery: item } })
