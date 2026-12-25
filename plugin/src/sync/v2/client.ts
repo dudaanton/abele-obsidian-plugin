@@ -2,6 +2,7 @@ import { sha256 } from '../external/hash'
 import {
   ERROR_CODES,
   V2_CAPABILITIES_HEADER,
+  V2_CONFLICT_OUTCOME_CAPABILITY,
   V2_READ_ONLY_CAPABILITY,
   V2DeleteScopeRequestSchema,
   V2DeleteScopeResponseSchema,
@@ -135,7 +136,10 @@ export class V2Client {
   }
   private async response(route: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
-    headers.set(V2_CAPABILITIES_HEADER, V2_READ_ONLY_CAPABILITY)
+    headers.set(
+      V2_CAPABILITIES_HEADER,
+      [V2_READ_ONLY_CAPABILITY, V2_CONFLICT_OUTCOME_CAPABILITY].join(',')
+    )
     headers.set('Authorization', 'Bearer ' + this.token.key)
     if (this.item) headers.set('abele-scope-item', this.item)
     if (init.body !== undefined && !headers.has('Content-Type'))

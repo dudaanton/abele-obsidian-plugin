@@ -127,9 +127,11 @@ it('distinguishes failure before sending from an uncertain request or an earlier
   await expect(ui.deleteFromServer(id)).rejects.toMatchObject({ deletionOutcome: 'unknown' })
 })
 
-it('advertises permission support when inspecting deletion authority', async () => {
+it('advertises permission and conflict outcome support on plugin-built requests', async () => {
   const transport = vi.fn<typeof fetch>(async (_input, init) => {
-    expect(new Headers(init?.headers).get('abele-client-capabilities')).toBe('read-only')
+    expect(new Headers(init?.headers).get('abele-client-capabilities')).toBe(
+      'read-only,conflict-outcome'
+    )
     return Response.json({
       protocol: 2,
       token_id: 'token-a',
