@@ -429,12 +429,22 @@ describe('discussion identity at actual I/O boundaries', () => {
     })
     const save = vi.spyOn(ChatStorage.getInstance(), 'saveChat')
     session.chatTitle.value = 'Local compaction'
+    session.applyCompactSummary('Sample continuation summary')
     await session.save()
     expect(save.mock.calls[0][1].kind).toBe('rewrite')
     // The arrival stays byte for byte; the local title is added after it, not written over it.
     const written = await app.vault.read(file)
     expect(written.startsWith(incoming)).toBe(true)
-    expect(parseChat(written).metadata?.title).toBe('Local compaction')
+    const compacted = parseChat(written)
+    expect(compacted.metadata?.title).toBe('Local compaction')
+    const divider = compacted.messages.find(
+      ({ content }) => content === 'Sample continuation summary'
+    )
+    expect(divider).toBeDefined()
+    expect(divider?.id).toBe(compacted.metadata?.activeLeafId)
+    expect(compacted.internalMessages).toContainEqual(
+      expect.objectContaining({ role: 'system', chatMessageId: divider?.id })
+    )
     expect(
       parseChat(await app.vault.read(file)).messages.some(
         (message) => message.id === 'sample-synced'

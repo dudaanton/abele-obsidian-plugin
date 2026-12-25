@@ -912,6 +912,13 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
     if (joined.reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
+    // Preserve a title already in the local snapshot when the underlying revision changes.
+    if (
+      before &&
+      !this.metadataIntent.hasTitleEdit &&
+      this.chatTitle.value !== (before.title ?? '')
+    )
+      this.metadataIntent.noteTitle(this.manualTitle.value, before.title)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const adds =
       this.setupChanged(before) ||
