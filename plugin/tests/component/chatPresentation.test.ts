@@ -48,16 +48,22 @@ const render = async (
 }
 
 describe('conversation presentation', () => {
-  it('unfolds live calls and folds them when they settle, unless the reader chose otherwise', async () => {
+  it('tells a live call in its folded row, opens for an approval and keeps the choice of the reader', async () => {
     const messages = ref(calls())
     messages.value[1].toolResult = undefined
     const chat = await render(fakeChatSession({ kind: 'chat', messages }))
-    expect(chat.findComponent(ChatToolRun).props('open')).toBe(true)
+    const open = () => chat.findComponent(ChatToolRun).props('open')
+    expect(open()).toBe(false)
+    expect(chat.find('.abele-chat-run').classes()).toContain('abele-chat-run_running')
+    messages.value[1].toolStatus = 'pending'
+    await flushPromises()
+    expect(open()).toBe(true)
+    messages.value[1].toolStatus = 'approved'
     messages.value[1].toolResult = 'Sample finished'
     await flushPromises()
-    expect(chat.findComponent(ChatToolRun).props('open')).toBe(false)
+    expect(open()).toBe(false)
     await chat.find('.abele-chat-run > .tree-item-self').trigger('click')
-    expect(chat.findComponent(ChatToolRun).props('open')).toBe(true)
+    expect(open()).toBe(true)
   })
   it('does not carry disclosure choices into another conversation that reuses a message id', async () => {
     const active = shallowRef(fakeChatSession({ kind: 'chat', messages: ref(calls()) }))
