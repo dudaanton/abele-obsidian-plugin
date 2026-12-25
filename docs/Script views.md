@@ -64,6 +64,10 @@ v.body = new Stack({ gap: 'large', children: notes.map((n) => new Card({
 Markdown rendered in a view — a `Markdown` node, or a note embedded in one — shows
 `::abele-gallery::` blocks as galleries, the same as reading mode does.
 
+For a remote gallery embed, use `#video` or a video extension such as `#.mp4` to mark it as a
+video, or `#image` to mark it as a picture even when the path suggests otherwise. Combine a
+mark with a playback fragment as in `#video&t=10`.
+
 ## After a restart
 
 Obsidian saves the tab with the workspace. When it opens again the tab says *Starting

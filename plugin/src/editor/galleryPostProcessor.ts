@@ -22,6 +22,8 @@ import { Gallery } from '@/entities/Gallery'
 import { GlobalStore } from '@/stores/GlobalStore'
 import {
   findGalleryBlocks,
+  galleryMedia,
+  reportGalleryMedia,
   parseGalleryHeader,
   parseImageLine,
   type GalleryImageEntry,
@@ -95,16 +97,53 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
           figure.textContent = entry.description || entry.path
           continue
         }
-        if (entry.mediaType === 'video') {
-          const link = figure.appendChild(paragraph.ownerDocument.win.createEl('a'))
-          link.href = src
+        const doc = paragraph.ownerDocument.win
+        const media = entry.type === 'remote' ? galleryMedia(entry.path) : null
+        const address = media?.src ?? src
+        const videoLink = () => {
+          const link = doc.createEl('a')
+          link.href = address
           link.textContent = entry.description || entry.path
+          return link
+        }
+        if ((media?.kind ?? entry.mediaType) === 'video') {
+          figure.appendChild(videoLink())
         } else {
-          const image = figure.appendChild(paragraph.ownerDocument.win.createEl('img'))
+          const image = figure.appendChild(doc.createEl('img'))
           image.className = 'abele-gallery__image'
-          image.src = src
           image.alt = entry.alt
           image.loading = 'eager'
+          if (media?.ambiguous && !media.broken) {
+            image.addEventListener(
+              'error',
+              () => {
+                reportGalleryMedia(entry.path, 'image', false)
+                if (galleryMedia(entry.path).kind !== 'video') return
+                const video = doc.createEl('video')
+                video.preload = 'metadata'
+                video.addEventListener(
+                  'loadedmetadata',
+                  () => {
+                    reportGalleryMedia(entry.path, 'video', true)
+                    video.replaceWith(videoLink())
+                  },
+                  { once: true }
+                )
+                video.addEventListener(
+                  'error',
+                  () => {
+                    reportGalleryMedia(entry.path, 'video', false)
+                    video.replaceWith(image)
+                  },
+                  { once: true }
+                )
+                image.replaceWith(video)
+                video.src = address
+              },
+              { once: true }
+            )
+          }
+          if (!media?.broken) image.src = address
         }
         if (entry.description) {
           figure.appendChild(paragraph.ownerDocument.win.createEl('figcaption')).textContent =

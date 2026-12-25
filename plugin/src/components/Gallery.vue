@@ -62,9 +62,11 @@
       >
         <template #leading>
           <FileThumb
+            :key="image.path"
             :kind="image.url ? image.mediaType : 'other'"
-            :src="image.thumbnailUrl ?? undefined"
+            :src="image.broken ? undefined : (image.thumbnailUrl ?? undefined)"
             :icon="image.url ? undefined : 'image-off'"
+            @media-result="(kind, loaded) => onRemoteMedia(image, kind, loaded)"
           />
         </template>
         <span class="abele-gallery__edit-name" :title="image.path">{{ nameOf(image.path) }}</span>
@@ -122,14 +124,18 @@
       >
         <video
           v-if="image.url && image.mediaType === 'video'"
+          :key="'video:' + image.path"
           :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
           muted
           preload="metadata"
+          @loadedmetadata="onRemoteMedia(image, 'video', true)"
+          @error="onRemoteMedia(image, 'video', false)"
         />
         <img
-          v-else-if="image.url"
+          v-else-if="image.url && !image.broken"
+          :key="image.path"
           :src="image.thumbnailUrl"
           :alt="image.alt"
           :data-gallery-stage="image.stage"
@@ -172,14 +178,18 @@
         >
           <video
             v-if="image.url && image.mediaType === 'video'"
+            :key="'video:' + image.path"
             :src="image.thumbnailUrl"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
             muted
             preload="metadata"
+            @loadedmetadata="onRemoteMedia(image, 'video', true)"
+            @error="onRemoteMedia(image, 'video', false)"
           />
           <img
-            v-else-if="image.url"
+            v-else-if="image.url && !image.broken"
+            :key="image.path"
             :src="image.thumbnailUrl"
             :alt="image.alt"
             :data-gallery-stage="image.stage"
@@ -230,14 +240,18 @@
       >
         <video
           v-if="image.url && image.mediaType === 'video'"
+          :key="'video:' + image.path"
           :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
           muted
           preload="metadata"
+          @loadedmetadata="onRemoteMedia(image, 'video', true)"
+          @error="onRemoteMedia(image, 'video', false)"
         />
         <img
-          v-else-if="image.url"
+          v-else-if="image.url && !image.broken"
+          :key="image.path"
           :src="image.thumbnailUrl"
           :alt="image.alt"
           :data-gallery-stage="image.stage"
@@ -310,7 +324,7 @@ import { chooseCover } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
 import { t } from '@/i18n'
-import { isMediaPath } from '@/helpers/galleryUtils'
+import { galleryMedia, isMediaPath, reportGalleryMedia } from '@/helpers/galleryUtils'
 import {
   galleryThumbnail,
   galleryThumbnailKey,
@@ -339,8 +353,20 @@ const preparing = new Set<number>()
 const visibleSince = new Map<number, number>()
 const rescuedByTimer = new Set<number>()
 let disposed = false
+function onRemoteMedia(
+  image: { type: string; path: string },
+  kind: 'image' | 'video',
+  loaded: boolean
+) {
+  if (image.type === 'remote') reportGalleryMedia(image.path, kind, loaded)
+}
+
 function onPreviewError(index: number) {
   const image = resolvedImages.value[index]
+  if (image?.type === 'remote') {
+    onRemoteMedia(image, 'image', false)
+    return
+  }
   if (!image?.key || !image.thumbnailUrl?.startsWith('blob:') || brokenPreviews.value[image.key])
     return
   console.debug('Gallery preview failed to load; using original image', image.path)
@@ -519,7 +545,8 @@ const resolvedImages = computed(() => {
   const { app } = GlobalStore.getInstance()
   return props.gallery.images.map((image, index) => {
     const file = props.gallery.resolveImageFile(image)
-    const url = image.type === 'remote' ? image.path : file ? vaultUrl(app, file) : null
+    const media = image.type === 'remote' ? galleryMedia(image.path) : null
+    const url = media ? media.src : file ? vaultUrl(app, file) : null
     const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
     const thumbnail = key ? thumbnailUrls.value[key] : undefined
     let thumbnailUrl: string | null | undefined = url
@@ -537,7 +564,8 @@ const resolvedImages = computed(() => {
       alt: image.alt,
       type: image.type,
       path: image.path,
-      mediaType: image.mediaType || 'image',
+      mediaType: media?.kind ?? image.mediaType ?? 'image',
+      broken: media?.broken ?? false,
     }
   })
 })

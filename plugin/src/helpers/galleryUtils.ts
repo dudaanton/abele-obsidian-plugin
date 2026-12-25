@@ -1,3 +1,4 @@
+import { shallowReactive } from 'vue'
 import { GALLERY_IMAGE_EXTENSIONS as IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from '@/media/extensions'
 
 export type MediaType = 'image' | 'video'
@@ -84,39 +85,65 @@ function getExtFromPath(path: string): string {
   return path.split('.').pop()?.toLowerCase() || ''
 }
 
-export function getMediaType(path: string): MediaType {
-  let ext: string
+function mediaMark(part: string): MediaType | undefined {
+  const token = part.toLowerCase()
+  if (token === 'image') return 'image'
+  if (token === 'video' || (token.startsWith('.') && VIDEO_EXTENSIONS.includes(token.slice(1))))
+    return 'video'
+}
+
+const remoteOutcomes = shallowReactive(new Map<string, 'trying-video' | 'video' | 'broken'>())
+
+export function galleryMedia(path: string) {
+  let ext = getExtFromPath(path)
+  let src = path
+  let remote = false
+  let mark: MediaType | undefined
   try {
     const url = new URL(path)
     ext = getExtFromPath(url.pathname)
+    remote = url.protocol === 'http:' || url.protocol === 'https:'
+    if (remote) {
+      const parts = url.hash.slice(1).split('&')
+      mark = parts.map(mediaMark).find(Boolean)
+      if (mark) {
+        const fragment = parts.filter((part) => !mediaMark(part)).join('&')
+        src = path.slice(0, path.indexOf('#')) + (fragment ? '#' + fragment : '')
+      }
+    }
   } catch {
-    ext = getExtFromPath(path)
+    // Keep vault paths as written.
   }
-  return VIDEO_EXTENSIONS.includes(ext) ? 'video' : 'image'
+  const known = MEDIA_EXTENSIONS.includes(ext)
+  const ambiguous = remote && !mark && !known
+  const outcome = ambiguous ? remoteOutcomes.get(path) : undefined
+  const video = outcome === 'trying-video' || outcome === 'video' || VIDEO_EXTENSIONS.includes(ext)
+  const kind: MediaType = mark ?? (video ? 'video' : 'image')
+  return { kind, known: known || !!mark, ambiguous, broken: outcome === 'broken', src }
+}
+
+/** Only an actual image error can start the video attempt. */
+export function reportGalleryMedia(path: string, kind: MediaType, loaded: boolean): void {
+  if (!galleryMedia(path).ambiguous) return
+  const outcome = remoteOutcomes.get(path)
+  if (kind === 'image' && !loaded && !outcome) remoteOutcomes.set(path, 'trying-video')
+  if (kind === 'video' && outcome === 'trying-video')
+    remoteOutcomes.set(path, loaded ? 'video' : 'broken')
+}
+
+export function getMediaType(path: string): MediaType {
+  return galleryMedia(path).kind
 }
 
 export function isMediaPath(path: string): boolean {
-  let pathname = path
-  try {
-    pathname = new URL(path).pathname
-  } catch {
-    // A vault path is not a URL and needs no further unwrapping.
-  }
-  const ext = pathname.split('.').pop()?.toLowerCase() || ''
-  return MEDIA_EXTENSIONS.includes(ext)
+  return galleryMedia(path).known
 }
 
 export function isImageEmbed(line: string): boolean {
-  const entry = parseImageLine(line.trim())
+  const entry = parseImageLine(line)
   if (!entry) return false
-  if (entry.type === 'remote') {
-    try {
-      return isMediaPath(new URL(entry.path).pathname)
-    } catch {
-      return true
-    }
-  }
-  return isMediaPath(entry.path)
+  const media = galleryMedia(entry.path)
+  return media.known || (entry.type === 'remote' && media.ambiguous)
 }
 
 /** Words that can stand inside a picture's link: a bracket or a line break would end it early. */

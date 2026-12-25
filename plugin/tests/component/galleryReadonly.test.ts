@@ -13,7 +13,17 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { parseImageLine } from '@/helpers/galleryUtils'
 import { useVault } from '../helpers/testEnv'
 
-function gallery(readonly: boolean) {
+vi.mock('obsidian', async (importOriginal) => {
+  const obsidian = await importOriginal<typeof import('obsidian')>()
+  return {
+    ...obsidian,
+    Menu: class extends obsidian.Menu {
+      unload() {}
+    },
+  }
+})
+
+function gallery(readonly: boolean, layout = 'grid', line = '![[a.jpg]]') {
   const app = useVault([{ path: 'Notes/A.md', content: '' }, { path: 'Attachments/a.jpg', content: '' }])
   ;(
     app.vault as unknown as { getResourcePath: (f: { path: string }) => string }
@@ -21,8 +31,8 @@ function gallery(readonly: boolean) {
   return new Gallery({
     file: null,
     sourcePath: 'Notes/A.md',
-    images: [parseImageLine('![[a.jpg]]')!],
-    layout: 'grid',
+    images: [parseImageLine(line)!],
+    layout,
     height: 300,
     bg: true,
     readonly,
@@ -148,5 +158,38 @@ describe('an empty gallery', () => {
     const w = mount(GalleryView, { props: { gallery: empty(true) } })
     expect(w.get('.abele-empty-state__title').text()).toBe('No pictures yet')
     expect(w.findAll('button').some((b) => b.text() === 'Add pictures')).toBe(false)
+  })
+})
+
+describe('remote gallery media', () => {
+  it.each(['grid', 'masonry', 'slider', 'column'])(
+    'tries video after an image error in %s',
+    async (layout) => {
+      const path = `https://media.example/${layout}/original#t=1`
+      const item = gallery(true, layout, `![Sample](${path})`)
+      const wrapper = mount(GalleryView, { props: { gallery: item } })
+      expect(wrapper.find('video').exists()).toBe(false)
+      await wrapper.get('img').trigger('error')
+      expect(wrapper.get('video').attributes('src')).toBe(path)
+      await wrapper.get('video').trigger('loadedmetadata')
+      wrapper.unmount()
+
+      const redraw = mount(GalleryView, { props: { gallery: item } })
+      expect(redraw.get('video').attributes('src')).toBe(path)
+      redraw.unmount()
+    }
+  )
+
+  it('remembers a failed fallback for subsequent renders', async () => {
+    const item = gallery(true, 'grid', '![Missing](https://media.example/missing/original)')
+    const wrapper = mount(GalleryView, { props: { gallery: item } })
+    await wrapper.get('img').trigger('error')
+    await wrapper.get('video').trigger('error')
+    expect(wrapper.find('.abele-gallery__image-error').exists()).toBe(true)
+    wrapper.unmount()
+    const redraw = mount(GalleryView, { props: { gallery: item } })
+    expect(redraw.find('.abele-gallery__image-error').exists()).toBe(true)
+    expect(redraw.find('video, img').exists()).toBe(false)
+    redraw.unmount()
   })
 })

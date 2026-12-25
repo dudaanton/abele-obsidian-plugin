@@ -1,7 +1,20 @@
 <template>
   <span class="abele-file-thumb" :class="{ 'abele-file-thumb_glyph': !shows }" aria-hidden="true">
-    <img v-if="shows && kind === 'image'" :src="src" alt="" loading="lazy" @error="failed = true" />
-    <video v-else-if="shows && kind === 'video'" :src="src" muted preload="metadata" />
+    <img
+      v-if="shows && kind === 'image'"
+      :src="src"
+      alt=""
+      loading="lazy"
+      @error="onError('image')"
+    />
+    <video
+      v-else-if="shows && kind === 'video'"
+      :src="src"
+      muted
+      preload="metadata"
+      @error="onError('video')"
+      @loadedmetadata="emit('media-result', 'video', true)"
+    />
     <Icon v-else :icon="glyph" :interactive="false" />
   </span>
 </template>
@@ -24,9 +37,18 @@ const props = withDefaults(
   }>(),
   { kind: 'other', src: undefined, icon: undefined }
 )
+const emit = defineEmits<{
+  'media-result': [kind: 'image' | 'video', loaded: boolean]
+}>()
+
 const failed = ref(false)
+function onError(kind: 'image' | 'video') {
+  if (kind === 'image') failed.value = true
+  emit('media-result', kind, false)
+}
+
 watch(
-  () => props.src,
+  () => [props.src, props.kind],
   () => (failed.value = false)
 )
 const shows = computed(

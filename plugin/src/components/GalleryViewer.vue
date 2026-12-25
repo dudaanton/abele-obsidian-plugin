@@ -38,8 +38,21 @@
           @dblclick="onDoubleClick"
           @click.self="close"
         >
+          <video
+            v-if="displayUrl && !failed && !loading && media?.kind === 'video'"
+            :key="'video:' + currentImage.path"
+            :src="displayUrl"
+            class="abele-gallery-viewer__image"
+            controls
+            preload="metadata"
+            @pointerdown.stop
+            @click.stop
+            @loadedmetadata="onMediaResult('video', true)"
+            @error="onMediaResult('video', false)"
+          />
           <img
-            v-if="displayUrl && !failed && !loading"
+            v-else-if="displayUrl && !failed && !loading && !media?.broken"
+            :key="currentImage.path"
             ref="imageEl"
             :src="displayUrl"
             :alt="currentImage.alt"
@@ -48,10 +61,10 @@
             draggable="false"
             @click.stop
             @load="fit"
-            @error="failed = true"
+            @error="onMediaResult('image', false)"
           />
           <EmptyState
-            v-if="loading || failed"
+            v-if="loading || failed || media?.broken"
             :variant="loading ? 'loading' : 'error'"
             :text="t(loading ? 'kit.loadingImage' : 'kit.imageMissing')"
           />
@@ -67,7 +80,7 @@
         <ObsidianIcon
           icon="copy"
           :tooltip="t('screens.viewer.copy')"
-          :disabled="loading || failed"
+          :disabled="loading || failed || media?.broken || media?.kind === 'video'"
           @click="copyImage"
         />
         <ObsidianIcon
@@ -146,6 +159,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
+import { galleryMedia, reportGalleryMedia, type MediaType } from '@/helpers/galleryUtils'
 import { ShellModal } from '@/modal/ShellModal'
 
 import type { ViewerImage } from '@/helpers/viewerImage'
@@ -249,7 +263,18 @@ async function drawOnImage(crop = false) {
 }
 
 const { url: sourceUrl, loading, failed } = useViewerImageSource(currentImage)
-const displayUrl = computed(() => urlOverride.value || sourceUrl.value)
+const media = computed(() =>
+  currentImage.value.type === 'remote' ? galleryMedia(currentImage.value.path) : null
+)
+const displayUrl = computed(
+  () =>
+    urlOverride.value ||
+    (media.value && sourceUrl.value === currentImage.value.path ? media.value.src : sourceUrl.value)
+)
+function onMediaResult(kind: MediaType, loaded: boolean) {
+  if (media.value?.ambiguous) reportGalleryMedia(currentImage.value.path, kind, loaded)
+  else if (!loaded) failed.value = true
+}
 
 const frame = ref<HTMLElement | null>(null)
 const {
@@ -532,9 +557,19 @@ async function downloadImage() {
       fileName = `image-${Date.now()}.png`
     }
 
-    // Ensure file has an extension
-    if (!fileName.includes('.')) {
-      const contentType = response.headers['content-type'] || ''
+    const contentType = response.headers['content-type'] || ''
+    const videoExtensions: Record<string, string> = {
+      'video/mp4': 'mp4',
+      'video/webm': 'webm',
+      'video/quicktime': 'mov',
+      'video/x-matroska': 'mkv',
+      'video/x-msvideo': 'avi',
+      'video/ogg': 'ogv',
+    }
+    const ext = videoExtensions[contentType.split(';')[0].trim().toLowerCase()]
+    if (galleryMedia(image.path).kind === 'video' && ext) {
+      if (!fileName.toLowerCase().endsWith('.' + ext)) fileName += '.' + ext
+    } else if (!fileName.includes('.')) {
       const ext = contentType.includes('png')
         ? 'png'
         : contentType.includes('webp')

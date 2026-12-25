@@ -66,3 +66,16 @@ describe('a new caption on a picture that only had a size', () => {
     expect(recaption(line, description)).toBe(expected)
   })
 })
+
+it.each([
+  ['original#video&t=10', 'video'],
+  ['original#t=10&.WEBM', 'video'],
+  ['sample.png#.mp4', 'video'],
+  ['sample.mp4#image', 'image'],
+  ['original#t=10', 'image'],
+])('classifies a remote gallery address %s and preserves it when editing', (suffix, kind) => {
+  const path = `https://media.example/e/${suffix}`
+  const entry = parseImageLine(`![Caption](${path})`)!
+  expect(entry.mediaType).toBe(kind)
+  expect(buildImageLine({ ...entry, description: 'Edited' })).toBe(`![Edited](${path})`)
+})
