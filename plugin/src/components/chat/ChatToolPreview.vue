@@ -18,19 +18,14 @@
       @auxclick.middle.stop.prevent="openExternal(line.url, '_blank', 'noopener')"
       >{{ line.text }}</a
     >
-    <span
-      v-else-if="line.chatId"
-      class="abele-chat-msg__tool-link"
-      role="link"
-      tabindex="0"
-      @click.stop="openChat(line.chatId)"
-      @auxclick.middle.stop.prevent="openChat(line.chatId)"
-      @keydown.enter.stop="openChat(line.chatId)"
-      >{{ line.text }}</span
-    >
     <span v-else-if="line.text">{{ line.text }}</span>
-    <span v-if="change">{{ change }}</span>
-    <span v-if="line.detail">{{ line.detail }}</span>
+    <span v-if="change" data-find-exclude>{{ change }}</span>
+    <span
+      v-if="line.detail"
+      class="abele-tool-preview__detail"
+      :class="{ 'abele-tool-preview__host': line.url }"
+      >{{ line.detail }}</span
+    >
     <span v-if="line.reason">{{ line.reason }}</span>
     <span v-if="folder" class="abele-tool-preview__folder">{{ folder }}</span>
   </span>
@@ -40,7 +35,6 @@
 import { computed } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
-import { openLetterChat, resolveLetterChat } from '@/ai/chatMessaging'
 import { openExternal } from '@/helpers/openExternal'
 import ChatToolFiles from './ChatToolFiles.vue'
 
@@ -54,10 +48,6 @@ const change = computed(() => toolChangeText(props.edits ?? [props.message]))
 const folder = computed(() =>
   line.value.paths.length === 1 ? (line.value.paths[0].match(/^(.*)[/\\]/)?.[1] ?? '') : ''
 )
-function openChat(id: string) {
-  const chat = resolveLetterChat(id)
-  if (chat) void openLetterChat(chat)
-}
 </script>
 
 <style lang="scss">
@@ -73,6 +63,15 @@ function openChat(id: string) {
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
+  }
+
+  > .abele-tool-preview__detail {
+    color: var(--text-faint);
+  }
+
+  > .abele-tool-preview__host {
+    flex-shrink: 0;
+    max-width: 45%;
   }
 
   > .abele-tool-preview__folder {

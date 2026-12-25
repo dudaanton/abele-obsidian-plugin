@@ -1,3 +1,4 @@
+import { toolWebPages } from '../toolWebPage'
 import {
   type WritableComputedRef,
   type ComputedRef,
@@ -78,6 +79,7 @@ export function finishedCallFields(
       : result.content?.map((c) => c.text).join('') || '',
     nodeCommandRun: nodeCommandIdentity(toolName, result),
     toolExecution: undefined,
+    toolWebPage: isError ? undefined : toolWebPages.get(result),
     toolImagePath: savedImagePath(result, isError),
     toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
     toolMap: (result.details as ToolMapDetails)?.map,

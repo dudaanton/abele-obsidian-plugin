@@ -805,6 +805,7 @@ export interface ChatMessage {
   nodeCommandOperation?: string
   /** A successfully saved image, copied from the tool's own result details, never model text. */
   toolImagePath?: string
+  toolWebPage?: { url: string; title?: string }
   toolDiff?: ChatMessageDiff
   /** Node turn identity; a live provider process may handle many turns. */
   nodeTurnId?: string

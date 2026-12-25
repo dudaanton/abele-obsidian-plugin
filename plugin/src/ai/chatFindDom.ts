@@ -24,6 +24,7 @@ export function textRanges(root: Element, foldedQuery: string): Range[] {
   const starts: number[] = []
   let text = ''
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('[data-find-exclude]')) continue
     const t = node as Text
     nodes.push(t)
     starts.push(text.length)

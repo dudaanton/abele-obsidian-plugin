@@ -1,3 +1,4 @@
+import { toolWebPages, webAddress } from '../toolWebPage'
 import type { AgentTool } from '../client'
 import { DEFAULT_TIMEOUT_MS, request as requestUrl } from '@/helpers/http'
 import { savedKeysInUrl } from '@/secrets/destinations'
@@ -261,7 +262,20 @@ export function createFetchTool(): AgentTool {
 
       const result = [`HTTP ${response.status}`, responseBody].join('\n\n')
 
-      return { content: [{ type: 'text', text: result }] }
+      const output = { content: [{ type: 'text' as const, text: result }] }
+      const address = webAddress(request.url)
+      if (
+        address &&
+        !prepared.secretValues.length &&
+        response.status >= 200 &&
+        response.status < 300
+      ) {
+        const title = /<title[^>]*>([^<]{1,200})<\/title>/i
+          .exec(responseBody.slice(0, 8192))?.[1]
+          ?.trim()
+        toolWebPages.set(output, { url: address.href, title })
+      }
+      return output
     },
   }
   return describedLazily(tool, describe)

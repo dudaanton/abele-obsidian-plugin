@@ -535,6 +535,11 @@ Uploaded images and other image-tool references retain their existing sources. A
 schemed and parent-traversing artifact paths stay visible as unavailable references rather
 than being normalized into a different vault resource.
 
+Successful foreground fetch calls may carry `toolWebPage` with an HTTP(S) destination
+and an optional page title. The built-in fetch executor records this metadata for folded
+links when the destination passes the credential checks. Older records and other tool
+results provide no folded page link unless they carry that metadata.
+
 A `current_location` tool answer contains personal coordinates, accuracy, acquisition time and
 the answering platform. Like other tool answers it is sent to the model and retained in the
 chat file; it is not saved as a note property or a global location setting. A background recap

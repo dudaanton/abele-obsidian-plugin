@@ -108,6 +108,17 @@ function piecesOf(
   })
 }
 
+/** Count line changes without computing changed words or constructing display rows. */
+export function diffLineCounts(before: string, after: string) {
+  let added = 0
+  let removed = 0
+  for (const change of lineChanges(before.split('\n'), after.split('\n'))) {
+    added += change.toB - change.fromB
+    removed += change.toA - change.fromA
+  }
+  return { added, removed }
+}
+
 /** Every line of both texts in reading order: unchanged, then each change's removed and added. */
 export function diffLines(before: string, after: string): DiffLine[] {
   const a = before.split('\n')

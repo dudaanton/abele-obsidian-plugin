@@ -21,10 +21,13 @@
         ><slot name="title">{{ title }}</slot></span
       >
       <span v-if="changed" class="abele-diff__stats">
-        <span v-if="stats.removed" class="abele-diff__stat abele-diff__stat_removed"
+        <span
+          v-if="stats.removed"
+          data-find-exclude
+          class="abele-diff__stat abele-diff__stat_removed"
           >−{{ stats.removed }}</span
         >
-        <span v-if="stats.added" class="abele-diff__stat abele-diff__stat_added"
+        <span v-if="stats.added" data-find-exclude class="abele-diff__stat abele-diff__stat_added"
           >+{{ stats.added }}</span
         >
       </span>

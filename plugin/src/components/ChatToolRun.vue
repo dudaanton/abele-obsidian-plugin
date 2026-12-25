@@ -82,6 +82,7 @@ import {
 const props = defineProps<{
   id: string
   calls: ChatMessage[]
+  active?: boolean
   open: boolean
   resourceOpener?: (path: string) => void
   /** Ways the chat went from a call inside the run, when it branched there. */
@@ -113,7 +114,7 @@ const icon = computed(() =>
 const summary = computed(() => runSummary(props.calls))
 const headers = computed(() => {
   if (props.open) return [null]
-  const rows = foldedCalls(props.calls)
+  const rows = foldedCalls(props.calls, props.active)
   return props.calls.length >= 4 ? [null, ...rows] : rows
 })
 const rowState = (row: { call: ChatMessage } | null) => (row ? callState(row.call) : state.value)

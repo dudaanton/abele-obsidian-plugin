@@ -20,6 +20,23 @@ import { toolSummary } from '@/ai/toolLine'
 vi.mock('@/node/nodeChatPlace', () => ({ openNodeChatResource: vi.fn() }))
 vi.mock('@/ai/openChat', () => ({ openVaultFile: vi.fn() }))
 
+it('keeps refusal evidence and unapplied changes out of a folded write row', () => {
+  const denied = call({
+    toolName: 'node_write',
+    toolStatus: 'rejected',
+    toolResult: '{"code":"unauthorized","request_id":"sample-request"}',
+    toolDiff: { old: '', new: 'Proposed text' },
+  })
+  const view = mount(ChatToolRun, { props: { id: denied.id, calls: [denied], open: false } })
+  try {
+    expect(view.text()).toContain('failed')
+    expect(view.text()).not.toContain('sample-request')
+    expect(view.text()).not.toContain('+1')
+  } finally {
+    view.unmount()
+  }
+})
+
 it('keeps provider paths visible across single calls and a folded multi-file run', async () => {
   useVault([])
   const singles = ['read', 'write', 'node_write', 'read'].flatMap((toolName, i) => [

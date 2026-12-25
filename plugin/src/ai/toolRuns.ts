@@ -1,22 +1,8 @@
 import { t } from '@/i18n'
 import { saidWords } from '@/i18n/saidWords'
-import { readableToolName, truncate } from './toolLine'
+import { readableToolName, structuredAccessRefusal, truncate } from './toolLine'
 import type { ChatMessage } from './types'
 import { toolFilePaths } from './toolFiles'
-function structuredAccessRefusal(result: string) {
-  if (result.length > 2048) return false
-  try {
-    const value: unknown = JSON.parse(result)
-    if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string')
-      return ['unauthorized', 'forbidden', 'permission_denied', 'access_denied'].includes(
-        value.code
-      )
-  } catch {
-    // Ordinary text results already carry their explanation.
-  }
-  return false
-}
-
 /** What a tool does, in the words and glyph a run of the agent's work is told by. */
 export type ToolKind =
   | 'start'
@@ -152,18 +138,25 @@ export function runState(calls: readonly ChatMessage[]): RunState {
 
 /** Keep the newest lines, reserving room for an earlier call still in progress. */
 export function foldedCalls(
-  calls: readonly ChatMessage[]
+  calls: readonly ChatMessage[],
+  active = false
 ): { call: ChatMessage; edits: ChatMessage[] }[] {
+  const keepSeparate =
+    active ||
+    calls.some((call) => {
+      const state = callState(call)
+      return state === 'running' || state === 'waiting'
+    })
   const rows: { call: ChatMessage; edits: ChatMessage[] }[] = []
   for (const call of calls) {
     const previous = rows.at(-1)
-    if (previous && sameEdit(previous.call, call)) {
+    if (!keepSeparate && previous && sameEdit(previous.call, call)) {
       previous.edits.push(call)
     } else rows.push({ call, edits: [call] })
   }
   const recent = rows.slice(-3)
-  const active = activeBefore(rows, rows.length - 3)
-  return active ? [active, ...recent.slice(1)] : recent
+  const earlierActive = activeBefore(rows, rows.length - 3)
+  return earlierActive ? [earlierActive, ...recent.slice(1)] : recent
 }
 
 function activeBefore<T extends { call: ChatMessage }>(
@@ -182,9 +175,22 @@ function sameEdit(a: ChatMessage, b: ChatMessage): boolean {
   if (!a.toolDiff || !b.toolDiff || a.toolName !== b.toolName || toolKind(b.toolName) !== 'write')
     return false
   if (callState(a) !== 'done' || callState(b) !== 'done') return false
+  if (a.toolDevice !== b.toolDevice || targetKey(a) !== targetKey(b)) return false
   const [first, ...others] = toolFilePaths(a)
   const next = toolFilePaths(b)
   return !!first && !others.length && next.length === 1 && first === next[0]
+}
+
+function targetKey(call: ChatMessage) {
+  const scope = call.toolNodeTarget
+  if (!scope) return undefined
+  const target = scope.target
+  return JSON.stringify([
+    scope.node_id,
+    scope.project_id,
+    target.kind,
+    target.kind === 'workspace' ? target.workspace_id : target.worktree_id,
+  ])
 }
 
 /** The kind most of the run is, for its glyph; the latest call's when they tie. */

@@ -9,6 +9,7 @@
       v-if="block.kind === 'run'"
       :id="block.id"
       :calls="block.calls"
+      :active="active && block === blocks.at(-1)"
       :open="isOpen(block)"
       :resource-opener="openResource"
       @update:open="(open) => chosen.set(block.id, open)"
@@ -25,6 +26,7 @@
             :messages="children[message.id]"
             :children="children"
             :depth="depth + 1"
+            :active="active"
             :target="target"
             :open-resource="openResource"
             :queue-states="queueStates"
@@ -70,6 +72,7 @@ import { isCodexNetworkMessage } from '@/node/codexNetwork'
 import type { PathTarget } from '@/node/NodePathModel'
 const props = withDefaults(
   defineProps<{
+    active?: boolean
     messages: ChatMessage[]
     target?: PathTarget
     children: Record<string, ChatMessage[]>

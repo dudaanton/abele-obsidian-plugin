@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createFetchTool } from '@/ai/tools/FetchTool'
 import { request } from '@/helpers/http'
+import { toolWebPages } from '@/ai/toolWebPage'
 
 vi.mock('@/helpers/http', () => ({ request: vi.fn(), DEFAULT_TIMEOUT_MS: 30_000 }))
 vi.mock('@/services/AbeleConfig', () => ({
@@ -34,6 +35,22 @@ vi.mock('@/ai/tools/secretUtils', () => ({
 }))
 
 beforeEach(() => vi.resetAllMocks())
+
+it('attaches a safe page destination and its title to the built-in result', async () => {
+  vi.mocked(request).mockResolvedValue({
+    status: 200,
+    headers: {},
+    text: '<title>Sample page</title>',
+    json: null,
+    arrayBuffer: new ArrayBuffer(0),
+  })
+  const tool = createFetchTool()
+  const url = 'https://example.invalid/guide'
+  const result = await tool.execute('sample', { url })
+  expect(toolWebPages.get(result)).toEqual({ url, title: 'Sample page' })
+  const sensitive = await tool.execute('sample', { url: url + '?token=sample' })
+  expect(toolWebPages.get(sensitive)).toBeUndefined()
+})
 
 it('passes an explicitly bounded foreground deadline to the transport', async () => {
   vi.mocked(request).mockResolvedValue({

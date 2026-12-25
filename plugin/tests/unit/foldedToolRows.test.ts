@@ -1,3 +1,4 @@
+import { textRanges } from '@/ai/chatFindDom'
 import { expect, it } from 'vitest'
 import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
 import { foldedCalls } from '@/ai/toolRuns'
@@ -69,9 +70,10 @@ it('counts added lines when a new file is written', () => {
 
 it('links only an explicit safe HTTP address and displays a known page title', () => {
   const page = call('1', 'web_fetch', { url: 'https://example.com/guide' })
-  page.toolResult = '{"title":"Sample guide"}'
+  page.toolWebPage = { url: 'https://example.com/guide', title: 'Sample guide' }
   expect(foldedToolLine(page)).toMatchObject({
     text: 'Sample guide',
+    detail: 'example.com',
     url: 'https://example.com/guide',
   })
   expect(foldedToolLine(call('2', 'fetch', { url: 'file:///sample.md' })).url).toBeUndefined()
@@ -97,4 +99,75 @@ it('indexes the same read range shown by the preview', () => {
   expect(findInMessages([read], '12–16')).toEqual([
     { messageId: read.id, part: 'tool-preview', nth: 0 },
   ])
+})
+
+it('scrubs independent flags and assignments', () => {
+  const command = 'API_KEY=example sample --verbose --token example --password=example'
+  expect(foldedToolLine(call('1', 'Bash', { command })).text).not.toContain('example')
+})
+
+it.each([
+  'sample --token "two words"',
+  "sample --api-key='two words'",
+  'API_KEY="two words" sample',
+  'sample -H "Authorization: Bearer two words"',
+  'sample -H \'Authorization: "Bearer two words"\'',
+  'sample "https://example.com/?token=two%20words"',
+])('scrubs quoted credentials in %s', (command) => {
+  const { tooltip } = foldedToolLine(call('1', 'Bash', { command, description: 'Sample check' }))
+  expect(tooltip).not.toMatch(/two(?: |%20)words/)
+})
+
+it('does not link a provider fetch lookalike', () => {
+  expect(
+    foldedToolLine(call('1', 'mcp__sample__fetch', { url: 'https://example.com' })).url
+  ).toBeUndefined()
+})
+
+it('omits structured refusal evidence and denied changes', () => {
+  const denied: ChatMessage = {
+    ...call('1', 'Write', { path: 'sample.txt' }),
+    toolStatus: 'rejected',
+    toolResult: JSON.stringify({ code: 'unauthorized', request_id: 'sample-request' }),
+    toolDiff: { old: '', new: 'sample' },
+  }
+  expect(foldedToolLine(denied).reason).not.toContain('sample-request')
+  expect(toolChangeText([denied])).toBe('')
+})
+
+it('keeps edits separate during a turn and across node targets', () => {
+  const first: ChatMessage = {
+    ...call('1', 'node_edit', { path: 'sample.txt' }),
+    toolDiff: { old: 'old', new: 'new' },
+    toolNodeTarget: {
+      node_id: 'sample-node',
+      project_id: 'sample-project',
+      target: { kind: 'workspace', workspace_id: 'first' },
+    },
+  }
+  const second = { ...first, id: '2' }
+  expect(foldedCalls([first, second], true)).toHaveLength(2)
+  expect(foldedCalls([first, second])).toHaveLength(1)
+  second.toolNodeTarget = {
+    ...first.toolNodeTarget!,
+    target: { kind: 'workspace', workspace_id: 'second' },
+  }
+  expect(foldedCalls([first, second])).toHaveLength(2)
+})
+
+it('neither counts nor marks change-count decorations', () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<span data-find-exclude>+2 −0</span>'
+  expect(textRanges(root, '+2 −0')).toEqual([])
+  expect(
+    findInMessages(
+      [
+        {
+          ...call('1', 'Write', { path: 'sample.txt' }),
+          toolDiff: { old: '', new: 'first\nsecond' },
+        },
+      ],
+      '+2 −0'
+    )
+  ).toEqual([])
 })
