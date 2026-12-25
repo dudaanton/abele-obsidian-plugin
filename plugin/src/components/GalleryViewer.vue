@@ -652,6 +652,11 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 function onKeydown(e: KeyboardEvent) {
   if (props.isActive?.() === false) return
+  if (
+    e.key.startsWith('Arrow') &&
+    e.composedPath().some((target) => (target as Element).localName === 'video')
+  )
+    return
   switch (e.key) {
     case 'Escape':
       e.stopPropagation()

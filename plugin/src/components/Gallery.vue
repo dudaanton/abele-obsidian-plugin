@@ -168,9 +168,13 @@
 
     <div
       v-else-if="gallery.layout === 'slider'"
-      :class="['abele-gallery__slider-wrap', { 'abele-gallery__slider-wrap--no-bg': !gallery.bg }]"
+      class="abele-gallery__slider-wrap"
+      :class="{
+        'abele-gallery__slider-wrap--no-bg': !gallery.bg,
+        'abele-gallery__slider-wrap--video': sliderHasVideo,
+      }"
     >
-      <div ref="gridEl" class="abele-gallery__slider">
+      <div ref="gridEl" class="abele-gallery__slider" @scroll.passive="updateSliderIndex">
         <div
           v-for="(image, index) in resolvedImages"
           :key="index"
@@ -759,6 +763,21 @@ async function reduceAllImages() {
 const layoutMenu = useMenu(layoutBtnRef, settingsChoices, handleSettingsMenu)
 
 // --- Slider ---
+
+const sliderIndex = ref(0)
+const sliderHasVideo = computed(() => {
+  const slide = resolvedImages.value[sliderIndex.value]
+  return !!slide?.url && !slide.broken && slide.mediaType === 'video'
+})
+
+function updateSliderIndex() {
+  const el = gridEl.value
+  if (el?.clientWidth) sliderIndex.value = Math.round(Math.abs(el.scrollLeft) / el.clientWidth)
+}
+
+watch(gridEl, () => {
+  sliderIndex.value = 0
+})
 
 function slideBy(dir: number) {
   const el = gridEl.value

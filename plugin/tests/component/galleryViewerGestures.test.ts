@@ -177,6 +177,32 @@ it.each(['local', 'remote'] as const)(
   }
 )
 
+it.each(['local', 'remote'] as const)(
+  'leaves arrow keys to focused %s video controls',
+  async (type) => {
+    const path = type === 'local' ? 'sample.mp4' : 'https://media.example/original#video'
+    const viewer = await open(
+      () => true,
+      [{ type, path, url: path, alt: 'Sample video' }, ...images]
+    )
+    const video = viewer.get('video').element as HTMLVideoElement
+    video.tabIndex = 0
+    video.focus()
+    expect(document.activeElement).toBe(video)
+    const seek = vi.fn()
+    video.addEventListener('keydown', seek)
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      video.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true }))
+      await flushPromises()
+      expect(viewer.find('video').exists()).toBe(true)
+    }
+    expect(seek).toHaveBeenCalledTimes(2)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    await flushPromises()
+    expect(viewer.get('img').attributes('alt')).toBe('Sample 0')
+  }
+)
+
 it('copies the original address including the media and playback fragments', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))

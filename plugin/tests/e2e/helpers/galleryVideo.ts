@@ -15,6 +15,16 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
   let videoRequests = 0
   const server = createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
+    if (req.url === '/picture.png') {
+      res.writeHead(200, { 'Content-Type': 'image/png' })
+      res.end(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL4sAAAAASUVORK5CYII=',
+          'base64'
+        )
+      )
+      return
+    }
     if (req.url !== '/original') {
       res.end('ready')
       return
@@ -70,7 +80,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       const address = ${JSON.stringify(address)}
       const mode = ${JSON.stringify(mode)}
       const path = 'Sample gallery video ' + Date.now() + '.md'
-      let leaf
+      let leaf, viewer
       let imageFailedBeforeVideo = false
       let imageHeight
       const onError = event => {
@@ -91,9 +101,10 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         throw new Error('Timed out waiting for gallery video')
       }
       try {
-        const layout = ${marked} ? 'grid' : 'masonry'
+        const layout = ${marked} ? 'slider' : 'masonry'
         const file = await app.vault.create(path, [
           '# Sample', '', '::abele-gallery{layout=' + layout + '}::', '![Sample](' + address + ')',
+          '![Picture](' + new URL('/picture.png', address).href + ')',
         ].join('\n'))
         leaf = app.workspace.getLeaf('tab')
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
@@ -117,8 +128,33 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           const image = await require('@electron/remote').getCurrentWebContents().capturePage()
           fs.writeFileSync(shot, image.toPNG())
         }
-        return { initialTime, imageFailedBeforeVideo, imageHeight, videoHeight }
+        let sliderControlGap = null
+        const slider = video.closest('.abele-gallery__slider-wrap')
+        if (slider) {
+          const videoBottom = video.getBoundingClientRect().bottom
+          const strips = [...slider.querySelectorAll('.abele-gallery__slider-nav')]
+          if (strips.length !== 2) throw new Error('Expected both slider navigation strips')
+          sliderControlGap = Math.min(...strips.map(strip => videoBottom - strip.getBoundingClientRect().bottom))
+        }
+        const gallery = video.closest('.abele-gallery')
+        gallery.querySelector('img[alt="Picture"]').click()
+        viewer = await until(() => document.querySelector('.abele-gallery-viewer'))
+        viewer.querySelector('.abele-gallery-viewer__nav--prev').click()
+        const viewerVideo = await until(() => viewer.querySelector('video'))
+        await until(() => viewerVideo.readyState >= 1)
+        const frame = viewerVideo.closest('.abele-gallery-viewer__image-wrap').getBoundingClientRect()
+        const box = viewerVideo.getBoundingClientRect()
+        const frameSize = { width: frame.width, height: frame.height }
+        const frameInset = Math.max(
+          Math.abs(frame.left - box.left), Math.abs(frame.top - box.top),
+          Math.abs(frame.right - box.right), Math.abs(frame.bottom - box.bottom)
+        )
+        return {
+          initialTime, imageFailedBeforeVideo, imageHeight, videoHeight, sliderControlGap,
+          frameSize, frameInset, videoFit: getComputedStyle(viewerVideo).objectFit,
+        }
       } finally {
+        viewer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         document.removeEventListener('error', onError, true)
         leaf?.detach()
         const file = app.vault.getAbstractFileByPath(path)
@@ -132,10 +168,19 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       imageFailedBeforeVideo: boolean
       imageHeight: number
       videoHeight: number
+      sliderControlGap: number | null
+      frameSize: { width: number; height: number }
+      frameInset: number
+      videoFit: string
     }
     expect(videoRequests).toBeGreaterThan(0)
     expect(earlyVideo).toBe(false)
     expect(result.initialTime).toBeCloseTo(marked ? 1 : 0, 1)
+    expect(result.frameSize.width).toBeGreaterThan(0)
+    expect(result.frameSize.height).toBeGreaterThan(0)
+    expect(result.frameInset).toBeLessThan(2)
+    expect(result.videoFit).toBe('contain')
+    if (marked) expect(result.sliderControlGap).toBeGreaterThanOrEqual(32)
     if (!marked) {
       expect(result.imageFailedBeforeVideo).toBe(true)
       expect(result.imageHeight).toBeGreaterThan(0)

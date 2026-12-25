@@ -181,6 +181,25 @@ describe('remote gallery media', () => {
     }
   )
 
+  it('reserves the slider controls area only while a video is visible', async () => {
+    const item = gallery(true, 'slider', '![Sample](https://media.example/slider-controls/original)')
+    item.images.push(parseImageLine('![[a.jpg]]')!)
+    const wrapper = mount(GalleryView, { props: { gallery: item } })
+    const slider = wrapper.get('.abele-gallery__slider')
+    const frame = wrapper.get('.abele-gallery__slider-wrap')
+    Object.defineProperty(slider.element, 'clientWidth', { value: 320 })
+    expect(frame.classes()).not.toContain('abele-gallery__slider-wrap--video')
+    await wrapper.get('img').trigger('error')
+    expect(frame.classes()).toContain('abele-gallery__slider-wrap--video')
+    slider.element.scrollLeft = 320
+    await slider.trigger('scroll')
+    expect(frame.classes()).not.toContain('abele-gallery__slider-wrap--video')
+    slider.element.scrollLeft = 0
+    await slider.trigger('scroll')
+    expect(frame.classes()).toContain('abele-gallery__slider-wrap--video')
+    wrapper.unmount()
+  })
+
   it('keeps pending and failed attempts in the gallery that tried them', async () => {
     const item = gallery(true, 'grid', '![Missing](https://media.example/missing/original)')
     const wrapper = mount(GalleryView, { props: { gallery: item } })
