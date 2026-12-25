@@ -357,8 +357,19 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'this.staging.settleDeletes(found.ops), passing,',
-          'this.staging.settleDeletes(found.ops), confirmed,'
+          'const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), passing, found.complete !== false);',
+          `const candidates = await this.staging.settleDeletes(found.ops);
+        const acknowledged = new Set(confirmed);
+        for (const op of candidates) {
+            if (op.op === 'delete') {
+                const proof = JSON.parse(await state.getMeta('completed-move-delete:' + op.file_id) ?? 'null');
+                if (proof?.versionId === op.base_version_id &&
+                    await fs.stat(proof.from) === null && await fs.stat(proof.target) === null)
+                    acknowledged.add(op.file_id);
+            }
+            await work.step();
+        }
+        const judged = await this.gate.judge(candidates, acknowledged, found.complete !== false);`
         )
         code = replaceOnce(
           code,
@@ -1928,18 +1939,53 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
       } else if (file.endsWith('/pullRecovery.js')) {
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
-        // Use the existing retained-copy recovery on hosts that cannot prove a
-        // large edited publication without reading the whole file into memory.
         code = replaceOnce(
           code,
-          'const target = await fs.stat(intent.target);\n                if (target !== null) {',
-          `const target = await fs.stat(intent.target);
-                const distinct = intent.from.normalize('NFC').toLowerCase() !==
+          `(await fs.stat(intent.target)) === null) {
+                await placer.pending.retireDecision(change);`,
+          `(await fs.stat(intent.target)) === null) {
+                // Acknowledging a completed rename of unchanged bytes lets the delete
+                // name the server's moved version. A content update keeps its old base.
+                if (intent.sha === intent.base.sha && intent.size === intent.base.size) {
+                    await coordinatePlacement(fs, [intent.from, intent.target], () =>
+                        state.transaction(async (tx) => {
+                            const pending = new PendingPullWrites(tx, fs);
+                            if (await tx.getMeta(\`pull-write:\${fileId}\`) !== raw ||
+                                await pending.matching(change, await tx.byFileId(fileId)) === null ||
+                                await pathOccupant(fs, tx, intent.target, fileId) !== null ||
+                                await fs.stat(intent.from) !== null || await fs.stat(intent.target) !== null)
+                                throw new ExternalStateError('recovery-required');
+                            await pending.prepareRetirement(change);
+                            await tx.put({ ...intent.base, versionId: intent.versionId });
+                            await tx.setMeta('completed-move-delete:' + fileId, JSON.stringify({
+                                versionId: intent.versionId, from: intent.from, target: intent.target
+                            }));
+                        }), false);
+                }
+                await placer.pending.retireDecision(change);`
+        )
+        code = replaceOnce(
+          code,
+          "if ((await fs.stat(intent.target)) !== null) {",
+          `const distinct = intent.from.normalize('NFC').toLowerCase() !==
                     intent.target.normalize('NFC').toLowerCase();
-                if (distinct && target !== null &&
-                    (intent.stageId === undefined || await fs.stat(intent.from) === null) &&
-                    (target.size <= MAX_CHUNK_BYTES ||
-                    (await fs.boundedReadAvailable?.(intent.target)) !== false)) {`
+                if (distinct && (await fs.stat(intent.target)) !== null &&
+                    (intent.stageId === undefined || await fs.stat(intent.from) === null)) {`
+        )
+        // Prefer the SDK receipt proof. Leave large eager-only files to retained-copy recovery.
+        code = replaceOnce(
+          code,
+          "content = await freshFingerprintFile(fs, intent.target, sha256, opts.signal);",
+          `if (target.size > MAX_CHUNK_BYTES &&
+                                (await fs.boundedReadAvailable?.(intent.target)) === false)
+                                return null;
+                            content = await freshFingerprintFile(fs, intent.target, sha256, opts.signal);`
+        )
+        code = replaceOnce(
+          code,
+          "const { target, identity, content } = proven;",
+          `const { target, identity, content } = proven ?? {};
+                    if (content !== undefined) {`
         )
         // Recovery can move an edited publication back before the local scan.
         // Coordinate both names just as for ordinary pull placement.
@@ -2010,8 +2056,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          'if (!adopted)\n                await placer.adopt(change, entry);',
-          `// Until its source has moved, a buffered move records neither a stage nor a receipt. With
+          '            }\n            if (!adopted && !matchesOnlyBase)\n                await placer.adopt(change, entry);',
+          `            }\n            }\n            // Until its source has moved, a buffered move records neither a stage nor a receipt. With
         // the source still as the ledger knows it, withdraw the intent: the change is received
         // again, and the ordinary placement judges both paths afresh.
         const source = !adopted && entry !== null && intent.base !== null && intent.from === entry.path
@@ -2053,13 +2099,23 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
                 continue;
             }
         }
-        const settled = adopted || await placer.adopt(change, entry);
+        const settled = adopted || (!matchesOnlyBase && await placer.adopt(change, entry));
         // The SDK below already places staged intents and moves. Only its legacy
         // stage-less, non-move lane needs host publication recovery here.
         if (!settled && intent.stageId === undefined && intent.from === null &&
             client?.openVersion && fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
             await new PendingPullWrites(state).matching(change, entry) !== null)
             await placer.place(change, change.sha, entry, new Map(), new Map());`
+        )
+      } else if (file.endsWith('/pushRecord.js')) {
+        code = replaceOnce(
+          code,
+          "if (op.op === 'delete')\n            await new PendingPullWrites(this.state, this.fs).retireInPlaceUpdate(op.file_id);",
+          `if (op.op === 'delete') {
+            await new PendingPullWrites(this.state, this.fs).retireInPlaceUpdate(op.file_id);
+            if (await this.state.getMeta('completed-move-delete:' + op.file_id) != null)
+                await this.state.setMeta('completed-move-delete:' + op.file_id, null);
+        }`
         )
       } else if (file.endsWith('/pushSources.js')) {
         // Scan source indexing is lazy and cooperative in the SDK.

@@ -1,8 +1,9 @@
 # Vendored sync SDK
 
-The 0.3.18-burst.3 archive advances core from 5ee4498 to c14ab7f.
+The 0.3.18-burst.4 archive advances core from 5ee4498 to 23e305a.
 Recovery requires evidence that a pull moved the file before returning an edited
-destination to its tracked path. A held in-place update still permits a local deletion.
+destination to its tracked path. A durable move acknowledgement lets a later local
+delete propagate when both names are absent. A held in-place update also permits deletion.
 
 Compared with burst.1, the extracted archive changes only these files:
 
