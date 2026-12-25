@@ -1,5 +1,6 @@
 import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
+import { renamedScope } from '../scopeEntries'
 
 const INTENT_FIELDS = ['comments', 'overrides', 'scopeMarks', 'summary'] as const
 
@@ -33,6 +34,7 @@ export function canPublishIntentFields(
 export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
+  private scopeRenames: { from: string; to: string }[] = []
   private title?: { manual: boolean; previous?: string }
   branch?: symbol
   summary?: symbol
@@ -74,11 +76,19 @@ export class ChatMetadataIntent {
 
   applyOverrides(saved: SessionOverrides, local: SessionOverrides): SessionOverrides {
     const overrides = { ...saved }
+    if (overrides.scope && !this.overrideKeys.has('scope')) {
+      for (const { from, to } of this.scopeRenames)
+        overrides.scope = renamedScope(overrides.scope, from, to)
+    }
     for (const key of this.overrideKeys.keys()) {
       if (local[key] === undefined) delete overrides[key]
       else Object.assign(overrides, { [key]: local[key] })
     }
     return overrides
+  }
+
+  noteScopeRename(from: string, to: string): void {
+    this.scopeRenames.push({ from, to })
   }
 
   setComment(id: string, comment?: MessageComment): void {
@@ -97,6 +107,7 @@ export class ChatMetadataIntent {
   capture(): () => void {
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
+    const renames = new Set(this.scopeRenames)
     const title = this.title
     const branch = this.branch
     const summary = this.summary
@@ -104,6 +115,7 @@ export class ChatMetadataIntent {
       if (this.title === title) this.title = undefined
       if (this.branch === branch) this.branch = undefined
       if (this.summary === summary) this.summary = undefined
+      this.scopeRenames = this.scopeRenames.filter((rename) => !renames.has(rename))
       for (const [id, edit] of pending) {
         if (this.comments.get(id) === edit) this.comments.delete(id)
       }
@@ -116,6 +128,7 @@ export class ChatMetadataIntent {
   clear(): void {
     this.comments.clear()
     this.overrideKeys.clear()
+    this.scopeRenames = []
     this.title = undefined
     this.branch = undefined
     this.summary = undefined

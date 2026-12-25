@@ -1318,3 +1318,25 @@ it('allows a generated title over the stored first-turn fallback after a peer ed
   expect(saved?.comments).toEqual([peer])
   expect(file.path).toBe('Samples/Sample generated first title.abchat')
 })
+
+it('follows a scope rename without restoring an entry the peer removed', async () => {
+  const start = conversation(2)
+  const old = { type: 'file' as const, path: 'Sample old.md' }
+  const removed = { type: 'file' as const, path: 'Sample removed.md' }
+  const { session, file } = await open(
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { scope: [old, removed] } },
+    })
+  )
+  session.followScopeRename(old.path, 'Sample new.md')
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, overrides: { scope: [old] } } })
+  )
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata?.overrides?.scope).toEqual([
+    { ...old, path: 'Sample new.md' },
+  ])
+})
