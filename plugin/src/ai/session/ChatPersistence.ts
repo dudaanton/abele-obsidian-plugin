@@ -2,6 +2,7 @@ import { type ShallowRef, type Ref, ref, shallowRef, toRaw } from 'vue'
 import { Notice, TFile, type TAbstractFile } from 'obsidian'
 import dayjs from 'dayjs'
 import { t } from '@/i18n'
+import { agentText } from '@/i18n/streamBText'
 import { presentUiError, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { SessionKind, ChatSession } from '../ChatSession'
@@ -826,7 +827,7 @@ export class ChatPersistence {
       !snapshot.metadata.commentId &&
       !snapshot.metadata.anchor
     const title = snapshot.metadata.title || file?.basename || ''
-    const suffix = t('chat.savedBesideTitle')
+    const suffix = agentText('chat.savedBesideTitle')
     const separate: ChatSnapshot = {
       metadata: {
         ...snapshot.metadata,
