@@ -1507,7 +1507,8 @@ export class AttachmentStore {
   }
   private async finishDeletion(file: ExternalRecord): Promise<boolean> {
     const entry = await this.head(file.fileId)
-    const clear = await this.retireStub(file, file.projectionPath, file.projectionSha)
+    // A changed projection belongs to the local user and stays in place.
+    const clear = await this.retireStub(file, file.projectionPath, file.projectionSha, true)
     if (deletionSettled(file) && !entry) return true
     const document = await this.document()
     const op = document.operations.find((one) => one.operationId === file.pendingOperationId)
