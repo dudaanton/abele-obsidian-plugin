@@ -105,6 +105,7 @@ describe('revoked script capabilities', () => {
       const gate = deferred<string>()
       vi.spyOn(app.vault, 'read').mockReturnValueOnce(gate.promise)
       const modify = vi.spyOn(app.vault, 'modify')
+      const process = vi.spyOn(app.vault, 'process')
       const create = vi.spyOn(app.vault, 'create')
       const call =
         method === 'write'
@@ -117,6 +118,7 @@ describe('revoked script capabilities', () => {
       gate.resolve('original')
       expect(await result).toBeInstanceOf(Error)
       expect(modify).not.toHaveBeenCalled()
+      expect(process).not.toHaveBeenCalled()
       expect(create).not.toHaveBeenCalled()
     }
   )
