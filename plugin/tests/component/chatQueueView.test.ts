@@ -47,6 +47,7 @@ beforeEach(() => {
       queuedMessages: queued,
       kind: 'chat',
       overrides: {
+        queueDeviceId: 'sample-local-device',
         isLocalQueueEntry: (entry: QueuedMessage) => entry.id !== 'sample-foreign',
         queueWithdrawals: withdrawals.value,
         isStreaming: streaming,
@@ -103,6 +104,7 @@ describe('a message waiting its turn', () => {
     ]
     const wrapper = open()
     try {
+      expect(wrapper.find('.abele-ai-chat__queued-status').exists()).toBe(false)
       expect(wrapper.find('.abele-ai-chat__queued-send-here').exists()).toBe(true)
       expect(wrapper.find('.abele-ai-chat__queued-remove').exists()).toBe(true)
       expect(wrapper.find('.abele-ai-chat__queued-edit').exists()).toBe(false)
