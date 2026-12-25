@@ -94,7 +94,11 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         imageFailedBeforeVideo = !item?.querySelector('video')
       }
       document.addEventListener('error', onError, true)
-      const galleryVideo = () => leaf?.view.containerEl.querySelector('.abele-gallery video')
+      // A note keeps its hidden editor beside the reading view, with a gallery of its own in it.
+      const galleryVideo = () => {
+        const found = [...(leaf?.view.containerEl.querySelectorAll('.abele-gallery video') ?? [])]
+        return found.find(video => video.getClientRects().length > 0) ?? found[0]
+      }
       const size = element => {
         const box = element?.getBoundingClientRect()
         return box ? { width: box.width, height: box.height } : null
