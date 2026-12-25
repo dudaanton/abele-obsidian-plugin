@@ -7,7 +7,7 @@
  */
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
-import { attempt, runOf, smallest, type Run } from '../helpers/chatChaos'
+import { ChatChaos, attempt, runOf, smallest, type Run } from '../helpers/chatChaos'
 
 vi.mock('@/ai/client/OpenAIClient', async () => ({
   OpenAIClient: (await import('../helpers/chatChaosModel')).ScriptedClient,
@@ -243,5 +243,20 @@ describe('a chat and its file, through anything', () => {
       expect(failures.join('\n')).toBe('')
     },
     600_000
+  )
+})
+
+describe('device-owned waiting messages', () => {
+  it.each(Array.from({ length: 30 }, (_, index) => index + 1))(
+    'preserves queue evidence through reordered peer revisions (%i)',
+    async (seed) => {
+      const harness = new ChatChaos({ steps: [], phone: seed % 2 === 0 })
+      try {
+        await harness.start()
+        await harness.queueOwnershipStory(seed)
+      } finally {
+        await harness.end()
+      }
+    }
   )
 })

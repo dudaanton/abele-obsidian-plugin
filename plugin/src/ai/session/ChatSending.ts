@@ -7,6 +7,8 @@ import type { FileWake } from '@/automations/FileTriggers'
 import { t } from '@/i18n'
 import { resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
+import { deviceInstallation } from '@/services/deviceInstallation'
+import { mergeQueueWithdrawals } from '../queueWithdrawals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { isHeicImport } from '@/media/imageImport'
 import type { TurnPolicy } from '../interceptor/turnPolicy'
@@ -20,6 +22,7 @@ import type {
   PermissionMode,
   ToolMode,
   QueuedMessage,
+  ChatMetadata,
 } from '../types'
 import type { ChatInterceptor } from '../ChatInterceptor'
 import type { InterceptorEntry, AgentDefinition } from '../agents/types'
@@ -168,6 +171,16 @@ export class ChatSending implements QueueHolder {
    */
   readonly queuedMessages = ref<QueuedMessage[]>([])
   /** The queued message being given a turn: it stays in the queue until the chat has taken it. */
+  readonly withdrawals = ref<NonNullable<ChatMetadata['withdrawnQueue']>>([])
+
+  get deviceId(): string {
+    return deviceInstallation(GlobalStore.getInstance().app)
+  }
+
+  private isLocal(message: QueuedMessage): boolean {
+    return !message.ownerDeviceId || message.ownerDeviceId === this.deviceId
+  }
+
   private startingQueued: string | null = null
   private sharedQueue: SharedQueue | null = null
 
@@ -203,15 +216,17 @@ export class ChatSending implements QueueHolder {
   }
 
   /** The queue as the file has it, without what was sent already and only the file says waits. */
-  restoreQueue(listed: QueuedMessage[]): void {
-    this.queued = this.shared.waiting(listed)
+  restoreQueue(metadata?: ChatMetadata | null): void {
+    this.queued = this.shared.waiting(metadata?.queuedMessages ?? [])
     this.joinQueue()
+    this.receiveQueueMetadata(metadata)
   }
 
   /** The tab is closed or begins another conversation; its other tabs may send what it had. */
   leaveQueue(): void {
     this.shared.leave(this)
     this.startingQueued = null
+    this.withdrawals.value = []
     this.queued = []
   }
 
@@ -231,13 +246,69 @@ export class ChatSending implements QueueHolder {
 
   settleQueueFromDisk(ids: Set<string>): void {
     if (!ids.size) return
+    const displayed = this.queued.some(({ id }) => ids.has(id))
     this.shared.settle(this, ids)
+    if (displayed) this.host.markDirty()
+  }
+
+  receiveQueueMetadata(metadata?: ChatMetadata | null): void {
+    if (metadata?.type !== 'abele-chat') return
+    this.shared.mergeWithdrawals(this, metadata.withdrawnQueue)
+    const withdrawn = new Set(this.withdrawals.value.map(({ id }) => id))
+    const entries = Array.isArray(metadata.queuedMessages) ? metadata.queuedMessages : []
+    const listed = new Set(entries.map((q) => q?.id))
+    const confirmed = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
+    const removed = this.queued.filter(
+      (q) => withdrawn.has(q.id) && (this.isLocal(q) || (confirmed.has(q.id) && !listed.has(q.id)))
+    )
+    if (removed.length) {
+      this.shared.settle(
+        this,
+        removed.map(({ id }) => id)
+      )
+      for (const q of removed) {
+        if (!this.isLocal(q)) continue
+        this.host.persistence.noteQueueCancellation(q)
+        this.host.markDirty()
+      }
+    }
+    const known = new Set(this.queued.map(({ id }) => id))
+    for (const q of this.shared.waiting(
+      entries.filter((q) => typeof q?.id === 'string' && typeof q.content === 'string')
+    )) {
+      if (
+        q.ownerDeviceId &&
+        !q.delegationWake &&
+        !withdrawn.has(q.id) &&
+        !this.has(q.id) &&
+        !known.has(q.id)
+      ) {
+        this.shared.showFromDisk(this, q)
+        known.add(q.id)
+      }
+    }
+  }
+
+  async sendQueuedFromHere(id: string): Promise<void> {
+    const message = this.queued.find((q) => q.id === id)
+    if (!message || this.isLocal(message) || !this.withdraw(message)) return
+    const generation = this.host.generation
+    this.shared.add(this, { ...message, id: nanoid(), ownerDeviceId: this.deviceId })
+    this.stoppedQueuePreparation = false
+    await this.host.save()
+    if (generation === this.host.generation) await this.drainQueue()
+  }
+
+  private withdraw(message: QueuedMessage): boolean {
+    if (this.withdrawals.value.some(({ id }) => id === message.id)) return false
+    this.shared.mergeWithdrawals(this, [{ id: message.id, at: Date.now() }])
     this.host.markDirty()
+    return true
   }
 
   /** What this tab may send of the queue: not what was typed in another tab that is open. */
   private sendableQueue(): QueuedMessage[] {
-    return this.currentQueuedMessages().filter((q) => this.shared.sends(this, q))
+    return this.currentQueuedMessages().filter((q) => this.isLocal(q) && this.shared.sends(this, q))
   }
 
   /**
@@ -246,7 +317,7 @@ export class ChatSending implements QueueHolder {
    */
   private takeOut(id: string): boolean {
     const message = this.queued.find((q) => q.id === id)
-    if (!message) return false
+    if (!message || !this.isLocal(message)) return false
     if (this.has(id)) {
       this.shared.settle(this, [id])
       this.host.markDirty()
@@ -358,6 +429,7 @@ export class ChatSending implements QueueHolder {
         (this.host.retrying.value !== null || this.host.turn.autoRetryInProgress)
       this.shared.add(this, {
         id: nanoid(),
+        ownerDeviceId: delegationWake ? undefined : this.deviceId,
         content,
         attachments: attachments?.length ? [...attachments] : undefined,
         ...(replyTo?.length ? { replyTo: replyTo.map((to) => ({ ...to })) } : {}),
@@ -882,7 +954,7 @@ export class ChatSending implements QueueHolder {
 
   /** Drop what is waiting and hand it back, for whoever stopped the agent to keep. */
   takeQueuedMessages(): QueuedMessage[] {
-    const queued = this.queuedMessages.value.filter((q) => this.shared.sends(this, q))
+    const queued = this.queued.filter((q) => this.isLocal(q) && this.shared.sends(this, q))
     this.shared.settle(
       this,
       queued.map((q) => q.id)
@@ -893,6 +965,13 @@ export class ChatSending implements QueueHolder {
 
   removeQueuedMessage(id: string): void {
     const message = this.queued.find((queued) => queued.id === id)
+    if (message?.ownerDeviceId) {
+      this.withdraw(message)
+      if (!this.isLocal(message)) {
+        void this.host.save()
+        return
+      }
+    }
     if (message) this.host.persistence.noteQueueCancellation(message)
     this.shared.settle(this, [id], true)
     this.host.markDirty()

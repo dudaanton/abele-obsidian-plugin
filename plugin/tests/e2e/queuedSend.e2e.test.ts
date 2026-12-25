@@ -1,3 +1,4 @@
+import { shotDir } from './helpers/shots'
 /**
  * A message typed while the agent is answering goes out when the answer ends, in the running app.
  *
@@ -37,6 +38,7 @@ interface Report {
   streamingAfter: boolean
   attachmentsWhileAnswering: string[]
   deliveredParts: { type: string; text?: string; image_url?: { url: string } }[]
+  remoteActions?: boolean
   error: string
 }
 
@@ -165,6 +167,34 @@ const script = `(async () => {
     report.queuedAfter = session.queuedMessages.value.map((q) => q.content)
     report.bubbles = session.allMessages.value.filter((m) => m.role === 'user').map((m) => m.content)
     report.streamingAfter = session.isStreaming.value
+
+    // A synchronized revision introduces two messages while the chat is open.
+    const queuedMessages = ["cancel", "move"].map((id) => ({
+      id: "sample-" + id, ownerDeviceId: "sample-remote-device", content: "Sample " + id,
+    }))
+    await app.vault.append(file, JSON.stringify({
+      v: 2, k: "meta-delta", delta: { set: { queuedMessages }, remove: [] },
+    }) + "\\n")
+    await until(() => document.querySelectorAll(".abele-ai-chat__queued-send-here").length === 2, 3000)
+    const win = require("@electron/remote").getCurrentWindow()
+    const capture = async (name) => {
+      require("fs").writeFileSync(${JSON.stringify(shotDir('chat-queued-send'))} + "/" + name + ".png",
+        (await win.webContents.capturePage()).toPNG())
+    }
+    await capture("waiting-on-another-device")
+    const [cancel, move] = document.querySelectorAll(".abele-ai-chat__queued-item")
+    cancel.querySelector(".abele-ai-chat__queued-remove").click()
+    await until(() => session.queueWithdrawals.some(({ id }) => id === "sample-cancel"), 3000)
+    await capture("cancelling-on-another-device")
+    const callsBefore = report.requests.length
+    move.querySelector(".abele-ai-chat__queued-send-here").click()
+    const delivered = await until(() => session.allMessages.value.some((m) =>
+      m.role === "user" && m.content === "Sample move" && m.id !== "sample-move"), 5000)
+    await until(() => !session.isStreaming.value, 5000)
+    report.remoteActions = delivered && report.requests.length === callsBefore + 1 &&
+      session.queueWithdrawals.some(({ id }) => id === "sample-move") &&
+      !session.allMessages.value.some(({ id }) => id === "sample-cancel")
+    report.requests.splice(callsBefore)
   } catch (e) {
     report.error = String((e && e.message) || e)
   } finally {
@@ -203,6 +233,10 @@ describe.runIf(available)('a message typed while the agent answers', () => {
 
   afterAll(() => {
     if (available) setBackgroundThrottling(true)
+  })
+
+  it('cancels a remote entry and sends a fresh copy from this device', () => {
+    expect(report.remoteActions).toBe(true)
   })
 
   it('got through without an error of its own', () => {

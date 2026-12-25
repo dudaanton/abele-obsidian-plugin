@@ -1,11 +1,13 @@
 import type { TFile } from 'obsidian'
-import type { QueuedMessage } from '../types'
+import type { ChatMetadata, QueuedMessage } from '../types'
+import { mergeQueueWithdrawals } from '../queueWithdrawals'
 
 /** One open tab of a chat, as the queue it shares with the other tabs of that chat sees it. */
 export interface QueueHolder {
   /** The file of the chat; null until its first save. */
   readonly file: TFile | null
   queued: QueuedMessage[]
+  readonly withdrawals: { value: NonNullable<ChatMetadata['withdrawnQueue']> }
   /** Whether its conversation has a message by this id. */
   has(id: string): boolean
   /** What its file says of the queue is to be written again. */
@@ -55,6 +57,20 @@ export class SharedQueue {
     if (!others.length) return
     const all = [tab, ...others].flatMap((one) => one.queued.filter((q) => !q.delegationWake))
     for (const one of [tab, ...others]) this.show(one, all)
+  }
+
+  mergeWithdrawals(tab: QueueHolder, evidence: ChatMetadata['withdrawnQueue']): void {
+    const tabs = [tab, ...this.others(tab)]
+    const merged = mergeQueueWithdrawals(
+      evidence,
+      ...tabs.map((holder) => holder.withdrawals.value)
+    )
+    for (const holder of tabs) holder.withdrawals.value = merged
+  }
+
+  showFromDisk(tab: QueueHolder, message: QueuedMessage): void {
+    this.show(tab, [message])
+    for (const other of this.others(tab)) this.show(other, [message])
   }
 
   private show(tab: QueueHolder, messages: QueuedMessage[]): void {

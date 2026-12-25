@@ -1,3 +1,4 @@
+import { mergeQueueWithdrawals } from './queueWithdrawals'
 import { pauseBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
@@ -1744,6 +1745,7 @@ export class ChatSession
     const config = AbeleConfig.getInstance().ai
     const overrides = this.overrides.value
     const queued = this.sending.queueToSave()
+    const withdrawn = mergeQueueWithdrawals(this.sending.withdrawals.value)
     const resolved = [
       ...new Set([...(this.attention.value.resolved ?? []), ...this.attentionState.attentionAcks]),
     ]
@@ -1771,6 +1773,7 @@ export class ChatSession
       commentId: this.commentId ?? undefined,
       commentLocation: this.commentId ? this.currentChatFile.value?.path : undefined,
       bindingRecovery: this.replyEdits.bindingRecovery,
+      withdrawnQueue: withdrawn.length ? withdrawn : undefined,
       queuedMessages: queued.length
         ? queued.map((q) => ({ ...q, attachments: q.attachments?.slice() }))
         : undefined,
@@ -2033,7 +2036,7 @@ export class ChatSession
     this.summary.value = result.metadata?.summary ?? ''
     // A reload stops the old turn. Keep its queue visible for explicit editing/resending,
     // rather than starting a model request merely because the chat was opened.
-    this.sending.restoreQueue(result.metadata?.queuedMessages ?? [])
+    this.sending.restoreQueue(result.metadata)
 
     // Migrate old flat format → tree format once
     const needsMigration =
@@ -3012,6 +3015,18 @@ export class ChatSession
   takeQueuedMessages(): QueuedMessage[] {
     return this.sending.takeQueuedMessages()
   }
+  get queueDeviceId(): string {
+    return this.sending.deviceId
+  }
+
+  get queueWithdrawals() {
+    return this.sending.withdrawals.value
+  }
+
+  sendQueuedFromHere(id: string): Promise<void> {
+    return this.sending.sendQueuedFromHere(id)
+  }
+
   removeQueuedMessage(id: string): void {
     return this.sending.removeQueuedMessage(id)
   }

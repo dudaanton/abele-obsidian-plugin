@@ -1,4 +1,8 @@
 export const chat = {
+  'chat.queueOtherDevice': 'Wartet auf einem anderen Gerät',
+  'chat.queueCancelling': 'Wird abgebrochen…',
+  'chat.queueCancel': 'Abbrechen',
+  'chat.queueSendHere': 'Von hier senden',
   'chat.loadWhole': 'Gesamten Chat laden',
   'chat.loadWarning':
     'Diese Aktion benötigt den gesamten Chat. Beim Laden kann sich Obsidian auf diesem Smartphone schließen.',

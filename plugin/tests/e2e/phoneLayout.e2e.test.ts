@@ -747,6 +747,15 @@ const probeScript = layoutFixtureScript(
         report['chat deferred media'].voice = !!chat.querySelector('.lucide-mic')
         report['chat deferred media'].edit = !!chat.querySelector('.abele-ai-chat__queued-edit')
         report['chat deferred media'].attachment = chat.querySelector('.abele-ai-chat__queued-item')?.textContent.includes('sample-image.png')
+        const savedChat = deferredSession.currentChatFile.value
+        await app.vault.append(savedChat, JSON.stringify({
+          v: 2, k: "meta-delta", delta: { set: { queuedMessages: [
+            ...deferredSession.queuedMessages.value,
+            { id: "sample-remote-queue", ownerDeviceId: "sample-remote-device", content: "Sample remote follow-up" },
+          ] }, remove: [] },
+        }) + "\\n")
+        await until(() => chat.querySelector(".abele-ai-chat__queued-send-here"), 5000)
+        await screen("chat remote queue", chat, chat.querySelector(".abele-ai-chat__messages"))
       } finally {
         deferredSession.takeQueuedMessages()
         deferredSession.isStreaming.value = wasStreaming
@@ -2495,6 +2504,7 @@ describe.skipIf(!available)('the chat dialogs on a phone', () => {
     'node session picker',
     'chat attachment',
     'chat deferred media',
+    'chat remote queue',
     'chat image preview',
     'setup access',
     'composer skills',

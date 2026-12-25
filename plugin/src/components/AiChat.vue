@@ -285,6 +285,9 @@
         <ChatQueuedMessages
           v-if="queuedMessages.length"
           :messages="queuedMessages"
+          :device-id="session?.queueDeviceId"
+          :withdrawals="session?.queueWithdrawals"
+          @send-here="session?.sendQueuedFromHere($event)"
           @edit="onEditQueued"
           @remove="onRemoveQueued"
         />

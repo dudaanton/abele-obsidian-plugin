@@ -121,6 +121,8 @@ Any of that can also be asked in place. Select a passage in a note, ask your que
 
 ![An agent filling out a note, beside the scripts it has run](assets/screens/hero-agent.jpg)
 
+Queued chat messages wait on the device where you typed them, and you can cancel them or choose **Send from here** on another device.
+
 ### Scripts
 
 Skills are not deterministic. An agent follows one today and does something odd with it tomorrow, and for anything I want to happen the same way every time, that isn't good enough. So I wanted a way to build automations inside Obsidian, with agents and for agents, that runs predictably, and that the agents themselves can write for me.

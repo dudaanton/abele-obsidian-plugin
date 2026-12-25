@@ -355,7 +355,13 @@ Unsent messages waiting behind an active turn are stored in the chat metadata as
 folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
 and cancellation update the chat's queue. Reopening restores the queue without starting a
 request; the user can return a message to the composer and send it again. Cancelling a queued
-message removes only its reference, not the referenced vault file. Automatic node-result
+message removes only its reference, not the referenced vault file.
+
+Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. Chat metadata also
+keeps `withdrawnQueue`, a list of up to 200 recent `{ id, at }` records (Unix milliseconds,
+retained for 30 days), merged by ID to preserve explicit queue withdrawals.
+
+Automatic node-result
 notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are
 runtime cancellation markers, not authority: Stop invalidates them, and queued notifications
 from a different session/reopen are discarded on consumption. Both queue-draining and

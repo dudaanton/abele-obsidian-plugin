@@ -1,3 +1,4 @@
+import { mergeQueueWithdrawals } from '../queueWithdrawals'
 import type { ChatMetadata } from '../types'
 import { MetadataRecordReader, applyMetadataRecord } from '../chatMetadataRecord'
 import {
@@ -115,6 +116,9 @@ export function mergeMetadataEvidence(
       : current.attention
   return {
     ...current,
+    ...(current.withdrawnQueue || previous?.withdrawnQueue
+      ? { withdrawnQueue: mergeQueueWithdrawals(current.withdrawnQueue, previous?.withdrawnQueue) }
+      : {}),
     ...(attention ? { attention } : {}),
     ...(current.commentId === undefined && previous?.commentId
       ? { commentId: previous.commentId }

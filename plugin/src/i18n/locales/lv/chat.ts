@@ -1,4 +1,8 @@
 export const chat = {
+  'chat.queueOtherDevice': 'Gaida citā ierīcē',
+  'chat.queueCancelling': 'Atceļ…',
+  'chat.queueCancel': 'Atcelt',
+  'chat.queueSendHere': 'Sūtīt no šejienes',
   'chat.loadWhole': 'Ielādēt visu sarunu',
   'chat.loadWarning':
     'Šai darbībai jāielādē visa saruna. Ielādes laikā Obsidian šajā tālrunī var aizvērties.',

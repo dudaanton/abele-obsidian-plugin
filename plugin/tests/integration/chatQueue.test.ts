@@ -501,3 +501,13 @@ it('wakes the model about changed files in English while the row speaks the inte
     initializeLocale('en')
   }
 })
+
+it('does not dispatch a queued message owned by another installation', async () => {
+  const calls = fakeLoop(() => false)
+  session.queuedMessages.value = [
+    { id: 'foreign-message', ownerDeviceId: 'sample-other-device', content: 'Keep waiting' },
+  ]
+  await session.drainQueue()
+  expect(calls).not.toHaveBeenCalled()
+  expect(session.queuedMessages.value).toHaveLength(1)
+})

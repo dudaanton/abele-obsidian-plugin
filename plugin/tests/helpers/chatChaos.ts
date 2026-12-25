@@ -727,6 +727,82 @@ export class ChatChaos {
     await this.open(FIRST, 'A')
   }
 
+  /** Drive the real recipient with revisions from simulated peer installations. */
+  async queueOwnershipStory(seed: number): Promise<void> {
+    const rng = random(seed)
+    const first = this.tabs[0]
+    if (rng.chance(0.5)) await this.open(FIRST, 'A')
+    const { session } = first
+    session.isStreaming.value = true
+    await this.type(first, 'queued for withdrawal')
+    const local = session.queuedMessages.value[0]
+    if (!local?.ownerDeviceId) throw new Broken('a waiting message has no owner')
+    const saved = parseChat(this.text(FIRST))
+    if (!saved.metadata) throw new Broken('the local queue was not saved')
+    const peers = Array.from({ length: 1 + (seed % 2) }, (_, index) => ({
+      id: `sample-peer-message-${index}`,
+      ownerDeviceId: `sample-peer-device-${index}`,
+      content: `Sample peer message ${index}`,
+    }))
+    const revision = (withdrawn: boolean) =>
+      encoder.encode(
+        serializeChat({
+          ...saved,
+          metadata: {
+            ...saved.metadata!,
+            queuedMessages: [...peers, local],
+            ...(withdrawn ? { withdrawnQueue: [{ id: local.id, at: Date.now() }] } : {}),
+          },
+        })
+      )
+    const delivered = new Set<string>()
+    let cancelled = false
+    for (const step of [0, ...Array.from({ length: 10 }, () => rng.int(4))]) {
+      this.tick()
+      if (step === 0) {
+        await this.outside(FIRST, revision(false))
+        for (const peer of peers) delivered.add(peer.id)
+      } else if (step === 1) {
+        await this.outside(
+          FIRST,
+          encoder.encode(
+            serializeChat({ ...saved, metadata: { ...saved.metadata!, queuedMessages: [] } })
+          )
+        )
+      } else if (step === 2) {
+        await this.outside(FIRST, revision(true))
+        cancelled = true
+      } else {
+        const path = 'Samples/Sample (conflict).abchat'
+        await this.outside(path, revision(true))
+      }
+      await this.settle()
+      await session.persistence.checkQueueOnDisk()
+      for (const tab of this.tabs) {
+        const queue = tab.session.queuedMessages.value
+        for (const peer of peers) {
+          if (
+            delivered.has(peer.id) &&
+            !queue.some((q) => q.id === peer.id && q.content === peer.content)
+          )
+            throw new Broken('a peer queue entry disappeared without evidence')
+        }
+        if (queue.some((q) => q.id === local.id && q.content === local.content) === cancelled)
+          throw new Broken('the local queue did not follow explicit withdrawal evidence')
+        if (tab.session.allChatMessages.some(({ id }) => delivered.has(id) || id === local.id))
+          throw new Broken('a waiting message was sent')
+      }
+    }
+    if (!cancelled) {
+      await this.outside(FIRST, revision(true))
+      await session.persistence.checkQueueOnDisk()
+    }
+    session.isStreaming.value = false
+    await session.drainQueue()
+    if (session.allChatMessages.some(({ id }) => delivered.has(id) || id === local.id))
+      throw new Broken('a foreign or withdrawn message was sent after draining')
+  }
+
   private tool(name: string): AgentTool {
     return {
       name,

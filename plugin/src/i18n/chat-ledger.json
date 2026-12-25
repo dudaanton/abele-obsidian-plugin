@@ -1,4 +1,16 @@
 {
+  "chat.queueOtherDevice": {
+    "englishHash": "2b03b2c475b6c4a6af409df42a9c5e75f25a3b54491a55f101b2a835c499f293"
+  },
+  "chat.queueCancelling": {
+    "englishHash": "017f758e38afd1df962cdd562d8e8477b4783aab886e41498cc6d3ce1e3df9ed"
+  },
+  "chat.queueCancel": {
+    "englishHash": "c0774c185060fc1366ab0c01488af84eb5e4e1f4f59229431e064de73e0de6c5"
+  },
+  "chat.queueSendHere": {
+    "englishHash": "b2872f9b1f19ad49a20599810c7a4861b29d4f0b4cb506c6c5df3bf58ae57612"
+  },
   "streamBError.keyAddressWaits": {
     "englishHash": "9b5266874197030770b4760c0106a5c03892708f19b6da13abd5387f5a3661ec"
   },

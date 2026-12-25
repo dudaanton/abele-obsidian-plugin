@@ -9,13 +9,27 @@
         <Icon icon="clock" size="xs" :interactive="false" class="abele-ai-chat__queued-icon" />
         <!-- Words and attachments each cut themselves off: a name inside the cut words
              would lie past the row's end, unseen. -->
-        <span class="abele-ai-chat__queued-line">
-          <span class="abele-ai-chat__queued-text">{{ q.content }}</span>
-          <span v-if="q.attachments?.length" class="abele-ai-chat__queued-files">
-            {{ q.attachments.map((path) => path.split('/').pop()).join(', ') }}
+        <span class="abele-ai-chat__queued-body">
+          <span class="abele-ai-chat__queued-line">
+            <span class="abele-ai-chat__queued-text">{{ q.content }}</span>
+            <span v-if="q.attachments?.length" class="abele-ai-chat__queued-files">
+              {{ q.attachments.map((path) => path.split('/').pop()).join(', ') }}
+            </span>
           </span>
+          <small v-if="remote(q)" class="abele-ai-chat__queued-status">
+            {{ t(cancelling(q.id) ? 'chat.queueCancelling' : 'chat.queueOtherDevice') }}
+          </small>
         </span>
         <Icon
+          v-if="remote(q) && !cancelling(q.id)"
+          icon="send"
+          class="abele-ai-chat__queued-send-here"
+          size="xs"
+          :tooltip="t('chat.queueSendHere')"
+          @click="emit('sendHere', q.id)"
+        />
+        <Icon
+          v-if="!remote(q)"
           icon="pencil"
           size="xs"
           :tooltip="t('streamB.editQueuedMessage.250ac6')"
@@ -23,9 +37,10 @@
           @click="emit('edit', q.id)"
         />
         <Icon
+          v-if="!remote(q) || !cancelling(q.id)"
           icon="x"
           size="xs"
-          :tooltip="t('streamB.removeFromTheQueue.b7ff8b')"
+          :tooltip="t(remote(q) ? 'chat.queueCancel' : 'streamB.removeFromTheQueue.b7ff8b')"
           class="abele-ai-chat__queued-remove"
           @click="emit('remove', q.id)"
         />
@@ -40,8 +55,15 @@ import { t } from '@/i18n'
 import SessionMarkLine from '../nodeSession/SessionMarkLine.vue'
 import Icon from '../obsidian/Icon.vue'
 
-defineProps<{ messages: ChatSession['queuedMessages']['value'] }>()
-const emit = defineEmits<{ edit: [id: string]; remove: [id: string] }>()
+type Messages = ChatSession['queuedMessages']['value']
+const props = defineProps<{
+  messages: Messages
+  deviceId?: string
+  withdrawals?: ChatSession['queueWithdrawals']
+}>()
+const remote = (q: Messages[number]) => !!q.ownerDeviceId && q.ownerDeviceId !== props.deviceId
+const cancelling = (id: string) => props.withdrawals?.some((entry) => entry.id === id)
+const emit = defineEmits<{ edit: [id: string]; remove: [id: string]; sendHere: [id: string] }>()
 </script>
 
 <style lang="scss">
@@ -71,13 +93,24 @@ const emit = defineEmits<{ edit: [id: string]; remove: [id: string] }>()
   }
 }
 
+.abele-ai-chat__queued-status {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .abele-ai-chat__queued-icon {
   color: var(--icon-color);
 }
 
+.abele-ai-chat__queued-body {
+  flex: 1;
+  min-width: 0;
+}
+
 .abele-ai-chat__queued-line {
   display: flex;
-  flex: 1;
   gap: var(--size-4-1);
   min-width: 0;
 }

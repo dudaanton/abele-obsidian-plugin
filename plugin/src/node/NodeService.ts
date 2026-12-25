@@ -1,3 +1,4 @@
+import { deviceInstallation } from '@/services/deviceInstallation'
 import { pruneNodePathCaches, trimLocalPreference } from '@/helpers/localStorageBudget'
 import { uiField, uiMessage, uiErrorMessage } from '@/i18n/streamBErrors'
 import { agentText } from '@/i18n/streamBText'
@@ -702,9 +703,7 @@ export class NodeService {
   }
   private constructor() {
     const { app } = GlobalStore.getInstance()
-    this.installation =
-      (app.loadLocalStorage('abele-node-installation') as string) || crypto.randomUUID()
-    app.saveLocalStorage('abele-node-installation', this.installation)
+    this.installation = deviceInstallation(app)
     this.registry = new NodeRegistry({
       ...nodeRegistryStorage(app),
       getSecret: (id) => secrets().getLocal(id),

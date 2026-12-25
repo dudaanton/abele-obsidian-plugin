@@ -1,3 +1,7 @@
+import { mergeQueueWithdrawals } from '../queueWithdrawals'
+import { applyMetadataRecord, MetadataRecordReader } from '../chatMetadataRecord'
+import { mergeMetadataEvidence } from '../log/chatMetadataHistory'
+import { isMetadataLine } from '../log/chatRecords'
 import { type ShallowRef, type Ref, ref, shallowRef, toRaw } from 'vue'
 import { Notice, TFile, type TAbstractFile } from 'obsidian'
 import dayjs from 'dayjs'
@@ -141,7 +145,12 @@ export interface PersistenceHost {
   readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
   readonly sending: Pick<
     ChatSending,
-    'partQueue' | 'noteWritten' | 'queued' | 'settleQueueFromDisk'
+    | 'partQueue'
+    | 'noteWritten'
+    | 'queued'
+    | 'settleQueueFromDisk'
+    | 'receiveQueueMetadata'
+    | 'withdrawals'
   >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
@@ -283,6 +292,7 @@ export class ChatPersistence {
       this.fileCheck = null
       const copy = this.separateCopy
       const asWritten = !!copy && stillThere(copy.file) && copy.written === revisionOf(copy.file)
+      if (this.changedElsewhere && !this.writing) void this.checkQueueOnDisk()
       if (this.changedElsewhere || !asWritten) void this.host.flush()
     }, FILE_CHECK_MS)
   }
@@ -312,45 +322,74 @@ export class ChatPersistence {
   /** A queued send needs to know whether a replacement already contains its bubble. */
   checkQueueOnDisk(): Promise<void> | undefined {
     if (this.queueCheck) return this.queueCheck
-    const queued = this.host.sending.queued
     const held = toRaw(this.host.currentChatFile.value)
-    if (!held || !queued.length) return
+    if (!held) return
     const { vault } = GlobalStore.getInstance().app
     const file = toRaw(vault.getAbstractFileByPath(held.path))
     if (
       !(file instanceof TFile) ||
-      (file === this.queueRevision?.file &&
-        revisionOf(file) === this.queueRevision.revision &&
-        (!this.changedElsewhere || this.ownRevision === this.queueRevision.revision))
+      (file === this.queueRevision?.file && revisionOf(file) === this.queueRevision.revision)
     )
       return
-    const pending = new Set(queued.filter((q) => !q.delegationWake).map((q) => q.id))
-    if (!pending.size) return
-    const check = this.checkQueueRevision(file, held, pending).finally(() => {
+    const check = this.checkQueueRevisions(file, held).finally(() => {
       if (this.queueCheck === check) this.queueCheck = undefined
     })
     this.queueCheck = check
     return check
   }
 
-  private async checkQueueRevision(file: TFile, held: TFile, pending: Set<string>): Promise<void> {
+  private async checkQueueRevisions(file: TFile, held: TFile): Promise<void> {
+    const { vault } = GlobalStore.getInstance().app
+    let current = file
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await this.checkQueueRevision(current, held)) return
+      const next = toRaw(vault.getAbstractFileByPath(held.path))
+      if (
+        !(next instanceof TFile) ||
+        this.host.destroyed ||
+        toRaw(this.host.currentChatFile.value) !== held
+      )
+        return
+      current = next
+    }
+  }
+
+  private async checkQueueRevision(file: TFile, held: TFile): Promise<boolean> {
     const revision = revisionOf(file)
     const { vault } = GlobalStore.getInstance().app
     const sent = new Set<string>()
+    let metadata: ChatMetadata | null = null
+    const waiting = new Set(
+      this.host.sending.queued.filter((q) => !q.delegationWake).map((q) => q.id)
+    )
     try {
       if (this.transcript.displayPages?.phone || deferChat(file)) {
+        const reader = new MetadataRecordReader()
+        let pending = waiting
         for await (const row of phoneChatRows(vault, file.path)) {
+          if (row && isMetadataLine(row)) {
+            metadata = mergeMetadataEvidence(
+              applyMetadataRecord(reader.read(row), metadata),
+              metadata
+            )
+            pending = new Set(waiting)
+            for (const q of metadata.queuedMessages ?? []) if (q.ownerDeviceId) pending.add(q.id)
+            for (const id of sent) if (!pending.has(id)) sent.delete(id)
+          }
+          if (!pending.size) continue
           const id = row && readableId(row)
           if (id && pending.has(id)) sent.add(id)
         }
       } else {
         const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
-        for (const { id } of parsed.messages) if (pending.has(id)) sent.add(id)
+        metadata = parsed.damaged || parsed.torn ? null : parsed.metadata
+        for (const q of metadata?.queuedMessages ?? []) if (q.ownerDeviceId) waiting.add(q.id)
+        for (const { id } of parsed.messages) if (waiting.has(id)) sent.add(id)
       }
     } catch (error) {
       // Without range access, skip the check instead of reading the whole phone log.
       console.warn('[Abele] Could not check waiting messages against the chat file', error)
-      return
+      return toRaw(vault.getAbstractFileByPath(file.path)) === file && revisionOf(file) === revision
     }
     if (
       this.host.destroyed ||
@@ -358,9 +397,16 @@ export class ChatPersistence {
       toRaw(vault.getAbstractFileByPath(file.path)) !== file ||
       revisionOf(file) !== revision
     )
-      return
+      return false
     this.queueRevision = { file, revision }
     this.host.sending.settleQueueFromDisk(sent)
+    this.host.sending.receiveQueueMetadata(metadata)
+    if (metadata?.type === 'abele-chat') {
+      const known = new Set(mergeQueueWithdrawals(metadata.withdrawnQueue).map(({ id }) => id))
+      if (this.host.sending.withdrawals.value.some(({ id }) => !known.has(id)))
+        this.log.noteQueueWithdrawalsMissing()
+    }
+    return true
   }
 
   /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
@@ -706,6 +752,7 @@ export class ChatPersistence {
       throw new UiError(uiMessage('streamBError.c85c1160fb'))
 
     // From here to the end nothing yields, so nothing said meanwhile falls between the two.
+    if (!disk.damaged && !disk.torn) this.host.sending.receiveQueueMetadata(theirs)
     const linked = this.host.replyEdits.uncertainBinding
     this.host.replyEdits.uncertainBinding = null
     const landed =
@@ -747,6 +794,8 @@ export class ChatPersistence {
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const adds =
       this.setupChanged(before) ||
+      JSON.stringify(this.host.sending.withdrawals.value) !==
+        JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
