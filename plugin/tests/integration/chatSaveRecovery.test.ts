@@ -1241,3 +1241,20 @@ it('retains the joined metadata after the recovery write is refused', async () =
   await session.flush()
   expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
 })
+
+it('preserves a scope rename when recovering over an older scope', async () => {
+  const start = conversation(2)
+  const scope = [{ type: 'file' as const, path: 'Sample old.md' }]
+  const metadata = { ...start.metadata, overrides: { scope } }
+  const { session, file } = await open(serializeChat({ ...start, metadata }))
+  session.followScopeRename('Sample old.md', 'Sample new.md')
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...metadata, summary: 'Sample peer summary' } })
+  )
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata?.overrides?.scope).toEqual([
+    { type: 'file', path: 'Sample new.md' },
+  ])
+})

@@ -964,7 +964,7 @@ export class ChatSession
     const own = this.overrides.value.scope
     const scope = own && renamedScope(own, from, to)
     if (scope === own) return
-    this.overrides.value = { ...this.overrides.value, scope }
+    this.editOverrides({ ...this.overrides.value, scope })
     this.syncScopeFromAgent()
     if (this.kind === 'run' || this.currentChatFile.value) this.markDirty()
   }
