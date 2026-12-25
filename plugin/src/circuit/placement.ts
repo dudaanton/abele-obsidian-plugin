@@ -1,3 +1,4 @@
+import { refinePlacement } from './refinePlacement'
 import { rankSignalGraph } from './graph'
 import { fixedSymbol, type Anchor } from './symbols'
 import type { Circuit, Side } from './types'
@@ -141,14 +142,18 @@ function terminalSide(model: Circuit, id: number, ranks: number[]): Side {
   const pin = model.pins[id]
   if (pin.side) return pin.side
   const net = pin.net === undefined ? undefined : model.nets[pin.net]
-  if (net?.role === 'power') return 'top'
-  if (net?.role === 'ground') return 'bottom'
+  if (net?.role === 'power' && net.style !== 'wire') return 'top'
+  if (net?.role === 'ground' && net.style !== 'wire') return 'bottom'
   const rank = ranks[pin.component]
   const positions =
     net?.pins.filter((other) => other !== id).map((other) => ranks[model.pins[other].component]) ??
     []
   const forward = positions.length > 0 && positions.every((position) => position >= rank)
-  if (model.direction === 'TB') return forward ? 'bottom' : 'top'
+  if (model.direction === 'TB') {
+    if (model.components[pin.component].kind === 'connector' && (net?.pins.length ?? 0) > 2)
+      return 'left'
+    return forward ? 'bottom' : 'top'
+  }
   return forward ? 'right' : 'left'
 }
 
@@ -161,8 +166,15 @@ export function placeCircuit(model: Circuit): Placement {
   }
   const busy = model.nets.length >= 24
   const laneGap = Math.max(
-    144,
-    64 + 2 * Math.max(0, ...labelWidths),
+    busRanks.size ? 144 : 80,
+    busRanks.size
+      ? 64 + 2 * Math.max(0, ...labelWidths)
+      : 48 +
+          2 *
+            Math.max(
+              0,
+              ...model.nets.flatMap((net, id) => (net.style === 'label' ? [labelWidths[id]] : []))
+            ),
     busy ? 24 * model.nets.length + 96 : 0
   )
   const pullups = model.components.flatMap((part, id) => {
@@ -171,7 +183,7 @@ export function placeCircuit(model: Circuit): Placement {
       const net = model.pins[pin].net
       return net === undefined ? undefined : model.nets[net]
     })
-    return high?.role === 'power' && low?.role === 'signal' ? [id] : []
+    return high?.role === 'power' && low?.role === 'signal' && low.pins.length > 2 ? [id] : []
   })
   const pullupIds = new Set(pullups)
   const terminals: Anchor[] = []
@@ -348,5 +360,6 @@ export function placeCircuit(model: Circuit): Placement {
       primary = x + 72
     } else primary += extent + (horizontal || busy ? laneGap : 144)
   }
+  refinePlacement(model, { parts, terminals }, ranks, byRank, !busRanks.size && !pullupIds.size)
   return { parts, terminals }
 }

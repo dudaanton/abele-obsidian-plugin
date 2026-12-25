@@ -1,0 +1,226 @@
+import { grid, type Placement } from './placement'
+import type { Circuit } from './types'
+
+export function refinePlacement(
+  model: Circuit,
+  { parts, terminals }: Placement,
+  ranks: number[],
+  byRank: ReadonlyMap<number, number[]>,
+  compact: boolean
+): void {
+  const horizontal = model.direction === 'LR'
+  const ranksInOrder = [...byRank.keys()]
+  if (horizontal && compact) {
+    const aligned = new Set<number>()
+    for (const rank of ranksInOrder) {
+      for (const net of model.nets) {
+        if (net.role !== 'signal' && net.style !== 'wire') continue
+        const source = net.pins.find(
+          (pin) => terminals[pin].side === 'right' && ranks[model.pins[pin].component] === rank - 1
+        )
+        const target = net.pins.find(
+          (pin) => terminals[pin].side === 'left' && ranks[model.pins[pin].component] === rank
+        )
+        if (source === undefined || target === undefined) continue
+        const id = model.pins[target].component
+        if (aligned.has(id)) continue
+        const delta = terminals[source].y - terminals[target].y
+        const part = parts[id]
+        if (
+          parts.some(
+            (other) =>
+              other !== part &&
+              part.x < other.x + other.width &&
+              other.x < part.x + part.width &&
+              part.y + delta < other.y + other.height + 16 &&
+              other.y < part.y + delta + part.height + 16
+          )
+        )
+          continue
+        part.y += delta
+        for (const pin of model.components[id].pins) terminals[pin].y += delta
+        aligned.add(id)
+      }
+    }
+  }
+  function move(id: number, x: number, y: number): void {
+    const part = parts[id]
+    for (const pin of model.components[id].pins) {
+      terminals[pin].x += x - part.x
+      terminals[pin].y += y - part.y
+    }
+    part.x = x
+    part.y = y
+  }
+
+  if (horizontal && compact) {
+    for (const net of model.nets) {
+      if (net.role !== 'signal' && net.style !== 'wire') continue
+      const tap = net.pins.find((pin) => {
+        const part = model.components[model.pins[pin].component]
+        return (
+          part.pins.length === 2 &&
+          terminals[pin].side === 'top' &&
+          part.pins.some((id) => model.nets[model.pins[id].net]?.role === 'ground')
+        )
+      })
+      const left = net.pins.find((pin) => terminals[pin].side === 'right')
+      const right = net.pins.find((pin) => terminals[pin].side === 'left')
+      if (tap === undefined || left === undefined || right === undefined) continue
+      const a = terminals[left],
+        b = terminals[right]
+      if (a.x >= b.x || a.y !== b.y) continue
+      const id = model.pins[tap].component
+      const x = grid((a.x + b.x) / 2) - (terminals[tap].x - parts[id].x)
+      const y =
+        Math.max(
+          ...[left, right].map((pin) => {
+            const part = parts[model.pins[pin].component]
+            return part.y + part.height
+          })
+        ) + 72
+      if (
+        parts.some(
+          (part) =>
+            part !== parts[id] &&
+            x < part.x + part.width &&
+            part.x < x + parts[id].width &&
+            y < part.y + part.height &&
+            part.y < y + parts[id].height
+        )
+      )
+        continue
+      move(id, x, y)
+    }
+
+    for (const [id, component] of model.components.entries()) {
+      if (component.kind !== 'BAT') continue
+      const supply = component.pins
+        .map((pin) => model.nets[model.pins[pin].net])
+        .find((net) => net?.role === 'power' && net.pins.length === 2)
+      const remote = supply?.pins.find((pin) => model.pins[pin].component !== id)
+      if (remote === undefined) continue
+      const target = parts[model.pins[remote].component]
+      if (target.x === parts[id].x) move(id, target.x - parts[id].width - 48, target.y)
+    }
+  }
+
+  if (horizontal && compact) {
+    for (const net of model.nets) {
+      if (net.role !== 'signal' || net.pins.length !== 2) continue
+      const upper = net.pins.find((pin) => terminals[pin].side === 'bottom')
+      const lower = net.pins.find((pin) => terminals[pin].side === 'top')
+      if (upper === undefined || lower === undefined) continue
+      const id = model.pins[lower].component
+      const topId = model.pins[upper].component
+      if (!parts[id].symbol || !parts[topId].symbol || parts[id].symbol.anchors.length !== 2)
+        continue
+      const x = parts[id].x + terminals[upper].x - terminals[lower].x
+      const y = parts[topId].y + parts[topId].height + 48
+      if (
+        parts.some(
+          (part) =>
+            part !== parts[id] &&
+            x < part.x + part.width &&
+            part.x < x + parts[id].width &&
+            y < part.y + part.height &&
+            part.y < y + parts[id].height
+        )
+      )
+        continue
+      move(id, x, y)
+    }
+
+    const parallel = new Map<string, number>()
+    for (const [id, component] of model.components.entries()) {
+      if (!parts[id].symbol || component.pins.length !== 2) continue
+      const top = component.pins.find((pin) => terminals[pin].side === 'top')
+      const bottom = component.pins.find((pin) => terminals[pin].side === 'bottom')
+      if (top === undefined || bottom === undefined) continue
+      const supply = model.pins[top].net
+      const tail = model.pins[bottom].net
+      if (
+        supply === undefined ||
+        tail === undefined ||
+        model.nets[supply].role !== 'power' ||
+        model.nets[tail].role !== 'signal'
+      )
+        continue
+      const key = supply + ':' + tail
+      const previous = parallel.get(key)
+      if (previous !== undefined) {
+        const neighbor = parts[previous]
+        const x = neighbor.x + neighbor.width + 48
+        if (
+          !parts.some(
+            (part) =>
+              part !== parts[id] &&
+              x < part.x + part.width &&
+              part.x < x + parts[id].width &&
+              neighbor.y < part.y + part.height &&
+              part.y < neighbor.y + parts[id].height
+          )
+        )
+          move(id, x, neighbor.y)
+      }
+      parallel.set(key, id)
+    }
+  }
+
+  if (!horizontal) {
+    for (const net of model.nets) {
+      if (net.role !== 'signal' || net.pins.length !== 3) continue
+      const upper = net.pins.find((pin) => terminals[pin].side === 'bottom')
+      const lower = net.pins.find((pin) => terminals[pin].side === 'top')
+      const tap = net.pins.find((pin) => terminals[pin].side === 'left')
+      if (upper === undefined || lower === undefined || tap === undefined) continue
+      const a = terminals[upper],
+        b = terminals[lower]
+      if (a.x !== b.x || b.y <= a.y) continue
+      const id = model.pins[tap].component
+      if (model.components[id].kind !== 'connector') continue
+      const y = grid((a.y + b.y) / 2) - (terminals[tap].y - parts[id].y)
+      const upperPart = parts[model.pins[upper].component]
+      const lowerPart = parts[model.pins[lower].component]
+      const x = Math.max(upperPart.x + upperPart.width, lowerPart.x + lowerPart.width) + 48
+      move(id, x, y)
+      for (const [supplyId, component] of model.components.entries()) {
+        if (supplyId === id || component.kind !== 'connector') continue
+        const suppliesUpper = component.pins.some((pin) => {
+          const rail = model.nets[model.pins[pin].net]
+          return (
+            rail?.role === 'power' &&
+            rail.pins.some((remote) => model.pins[remote].component === model.pins[upper].component)
+          )
+        })
+        if (suppliesUpper) move(supplyId, upperPart.x - parts[supplyId].width - 48, upperPart.y)
+      }
+    }
+  }
+
+  const simpleChain =
+    ranksInOrder.length >= 12 &&
+    ranksInOrder.length === parts.length &&
+    model.components.every((part) => part.kind === 'block' && part.pins.length <= 2) &&
+    model.nets.every((net) => net.role === 'signal' && net.pins.length === 2)
+  if (horizontal && simpleChain) {
+    const columns = Math.ceil(Math.sqrt(parts.length))
+    const cellWidth = Math.max(...parts.map((part) => part.width)) + 64
+    const cellHeight = Math.max(...parts.map((part) => part.height)) + 92
+    for (const [index, rank] of ranksInOrder.entries()) {
+      const row = Math.floor(index / columns)
+      const slot = index % columns
+      const id = byRank.get(rank)[0]
+      const column = row % 2 ? columns - 1 - slot : slot
+      move(id, 24 + column * cellWidth, 48 + row * cellHeight)
+      if (row % 2) {
+        for (const pin of model.components[id].pins) {
+          const anchor = terminals[pin]
+          if (anchor.side !== 'left' && anchor.side !== 'right') continue
+          anchor.x = 2 * parts[id].x + parts[id].width - anchor.x
+          anchor.side = anchor.side === 'left' ? 'right' : 'left'
+        }
+      }
+    }
+  }
+}

@@ -239,6 +239,20 @@ function routeWithLabels(
   }
 
   function terminalOrder(pins: number[]): number[] {
+    if (pins.length === 3) {
+      const pair = pins.flatMap((a) =>
+        pins
+          .filter(
+            (b) =>
+              terminals[a].side === 'right' &&
+              terminals[b].side === 'left' &&
+              escapes[a].x < escapes[b].x &&
+              escapes[a].y === escapes[b].y
+          )
+          .map((b) => [a, b])
+      )[0]
+      if (pair) return [...pair, ...pins.filter((pin) => !pair.includes(pin))]
+    }
     if (pins.length < 5) return pins
     let pair = [pins[0], pins[1]]
     let span = 0
