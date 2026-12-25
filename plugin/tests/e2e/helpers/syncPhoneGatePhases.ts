@@ -7,7 +7,8 @@
 export const phoneGateBudgets = {
   connect: 30_000,
   'create phone files': 180_000,
-  'upload interruption': 360_000,
+  // A good run needs up to 340 s here; uploadRestartCounts.test.ts guards the amount of work itself.
+  'upload interruption': 480_000,
   'prepare remote files': 60_000,
   'pull interruption': 120_000,
   'verify phone bytes': 30_000,
