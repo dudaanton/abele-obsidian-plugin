@@ -1906,6 +1906,16 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
 `
         )
       } else if (file.endsWith('/pullRecovery.js')) {
+        code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
+        // Use the existing retained-copy recovery on hosts that cannot prove a
+        // large edited publication without reading the whole file into memory.
+        code = replaceOnce(
+          code,
+          'const target = await fs.stat(intent.target);\n                if (target !== null) {',
+          `const target = await fs.stat(intent.target);
+                if (target !== null && (target.size <= MAX_CHUNK_BYTES ||
+                    (await fs.boundedReadAvailable?.(intent.target)) !== false)) {`
+        )
         // Recovery can move an edited publication back before the local scan.
         // Coordinate both names just as for ordinary pull placement.
         code = replaceOnce(

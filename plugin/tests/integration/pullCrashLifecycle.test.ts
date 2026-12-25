@@ -508,6 +508,22 @@ it.each(['take', 'recover'] as const)(
   }
 )
 
+async function expectEditRestoredToTrackedPath(result: Awaited<ReturnType<typeof scenario>>) {
+  expect(result.error).toBeNull()
+  expect(await result.state.byFileId('sample-file')).toMatchObject({
+    path: result.original.path,
+    versionId: result.original.version_id,
+  })
+  expect(await result.state.getMeta('pull-write:sample-file')).toBeNull()
+  expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.original.path])
+  expect(await sha256(new Uint8Array(await result.rawRead(result.original.path)))).toBe(
+    await sha256(result.local)
+  )
+  expect(result.client.openVersion).not.toHaveBeenCalled()
+  expect(result.wholeRead).not.toHaveBeenCalled()
+  expect(result.app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
+}
+
 const matrix = (
   ['before-stage', 'partial', 'complete', 'moved', 'published', 'ledger'] as const
 ).flatMap((window) =>
@@ -544,6 +560,10 @@ it.each(
   'stage-less publication: $operation / bounded=$bounded / edited=$edited / $entryPoint',
   async ({ operation, bounded, edited, entryPoint }) => {
     const result = await scenario(operation, 'published', edited, entryPoint, true, bounded)
+    if (operation === 'move' && bounded && edited && entryPoint === 'recover') {
+      await expectEditRestoredToTrackedPath(result)
+      return
+    }
     expect(result.error).toBeNull()
     expect((await result.state.byFileId('sample-file'))?.versionId).toBe('incoming')
     expect((await result.app.vault.adapter.list('Shared')).files).toContain(result.change.path)
@@ -571,7 +591,15 @@ it.each(matrix)(
         : (window === 'partial' || window === 'complete') &&
           operation === 'move' &&
           (edited || (!bounded && entryPoint === 'take'))
-    if (held) {
+    if (
+      operation === 'move' &&
+      bounded &&
+      edited &&
+      entryPoint === 'recover' &&
+      (window === 'moved' || window === 'published')
+    ) {
+      await expectEditRestoredToTrackedPath(result)
+    } else if (held) {
       expect((await result.state.byFileId('sample-file'))?.versionId).not.toBe('incoming')
       if (edited)
         expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
