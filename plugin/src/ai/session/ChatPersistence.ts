@@ -202,6 +202,7 @@ export class ChatPersistence {
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
   private queueRevision?: { file: TFile; revision: string }
+  private queueCheck?: Promise<boolean>
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
   private line: object | undefined
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -259,6 +260,8 @@ export class ChatPersistence {
       const own = !gone && file.path === this.host.currentChatFile.value?.path
       // The file named as holding what this one does not take is brought up to date as well.
       if (!own && file.path !== this.separateCopy?.file.path) return
+      // Capture sent bubbles while the changed file is still available.
+      if (own && !this.writing) void this.checkQueueOnDisk()
       this.lookLater(own)
     }
     const events = [
@@ -307,6 +310,7 @@ export class ChatPersistence {
 
   /** A queued send needs to know whether a replacement already contains its bubble. */
   checkQueueOnDisk(): Promise<boolean> | undefined {
+    if (this.queueCheck) return this.queueCheck
     const queued = this.host.sending.queued
     const held = toRaw(this.host.currentChatFile.value)
     if (!queued.length || !held) return
@@ -320,7 +324,12 @@ export class ChatPersistence {
     )
       return
     const pending = new Set(queued.filter((q) => !q.delegationWake).map((q) => q.id))
-    if (pending.size) return this.checkQueueRevision(file, held, pending)
+    if (!pending.size) return
+    const check = this.checkQueueRevision(file, held, pending).finally(() => {
+      if (this.queueCheck === check) this.queueCheck = undefined
+    })
+    this.queueCheck = check
+    return check
   }
 
   private async checkQueueRevision(
@@ -658,6 +667,7 @@ export class ChatPersistence {
     this.owesFile = false
     this.ownRevision = ''
     this.queueRevision = undefined
+    this.queueCheck = undefined
     this.line = undefined
     this.clearFileCheck()
   }

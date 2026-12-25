@@ -203,6 +203,16 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ steps })).toBeNull()
   })
 
+  it('remembers a remote send observed before its file is removed', async () => {
+    const steps: Run['steps'] = [
+      ['queue', 694643],
+      ['ask', 767674],
+      ['sentAway', 604599],
+      ['removed', 446663],
+    ]
+    expect(await attempt({ steps })).toBeNull()
+  })
+
   it.each(ranges)(
     'loses, doubles and reorders nothing (seeds %i to %i)',
     async (first, last) => {
