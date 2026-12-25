@@ -1,31 +1,30 @@
 --- a/dist/internal/core/cycle.js
 +++ b/dist/internal/core/cycle.js
-@@ -354,21 +354,16 @@
+@@ -379,23 +379,15 @@
          // Read through the guarded state, and every step it leads to is a guarded write: a daemon
          // whose lock lapsed takes nothing of it (see `stillHeld`).
          const filed = await this.holds.decision();
 -        // What went out before a decision counts no more toward the guard.
 -        if (filed !== null)
 -            await this.holds.resetTally();
-+        // Keep decisions filed until a complete content pass can apply them.
          const confirmed = new Set(filed?.decision.kind === 'confirm' ? filed.decision.fileIds : []);
+         /** The deletes the guard does not judge: the confirmed ones, and those of a deleted folder. */
+         const passing = new Set(confirmed);
          // Counted as each commit lands, so a push cut off half way still counts what it sent — and
          // so does a replay, whose batch may have landed before its answer was lost.
-         const tally = (ops, tx) => this.gate.tallySent(ops, confirmed, tx);
+         const tally = (ops, tx) => this.gate.tallySent(ops, passing, tx);
 -        if (filed?.decision.kind === 'restore')
 -            await this.gate.putBack(filed.decision);
-+
          if (this.rewind) {
              await this.rewindPull();
          }
 -        // Carried out once the feed is rewound: killed before that, the next run does it again.
 -        if (filed?.decision.kind === 'restore')
 -            await this.holds.settle(filed.raw);
-+
          // A batch the last run never finished recording goes first: a scan taken over it would
          // describe a disk the state does not know about yet.
-         const replayed = await resumeJournal(client, fs, state, { ...common, onCommitted: tally });
-@@ -449,6 +444,17 @@
+         // The files of a deleted folder in it are as exempt as when it was first sent.
+@@ -498,6 +490,17 @@
              verifyPaths,
              pairMoves: !reconciliation || reconciliation.phase === 'complete',
          }));
@@ -43,18 +42,18 @@
          for (const path of seen) {
              const checkpoint = work.step();
              if (checkpoint)
-@@ -457,7 +463,9 @@
+@@ -506,7 +509,9 @@
          }
          this.unscanned = false;
          this.unsettled = await work.set(found.dirty);
--        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), confirmed);
+-        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), passing);
 +        if (filed?.decision.kind === 'confirm' && found.complete !== false)
 +            await this.holds.resetTally();
-+        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), confirmed, found.complete !== false);
++        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), passing, found.complete !== false);
          this.ctx.set({ pending: judged.length });
          await this.noteCollisions(found.collisions, work);
-         let before = first;
-@@ -484,7 +492,7 @@
+         this.noteUnsyncable(found.unsyncable ?? []);
+@@ -534,7 +539,7 @@
          // Drain acknowledged bookkeeping even if pause arrived during the issued commit.
          work = new ScanWork({ yieldTask: this.ctx.opts.yieldTask });
          // The confirmed deletes have gone out with the rest; the decision is done with.
@@ -108,7 +107,7 @@
      readonly conditionalOwnership?: true;
 --- a/dist/internal/core/scanner.d.ts
 +++ b/dist/internal/core/scanner.d.ts
-@@ -38,6 +38,9 @@
+@@ -39,6 +39,9 @@
      with: string;
  }
  export interface ScanResult {
@@ -124,18 +123,17 @@
  import { isEngineOwn } from './selective.js';
  import { LocalPaths, rememberedCollisions, wirePath as localToWire } from './localPaths.js';
  import { checkCancellation } from './cancellation.js';
--import { scanHintEpoch, readScanHint, writeScanHint } from './scanHints.js';
-+import { scanHintEpoch, readScanHint, writeScanHint, scanHintKey } from './scanHints.js';
+-import { ScanDigests, scanHintEpoch, readScanHint, writeScanHint } from './scanHints.js';
++import { ScanDigests, scanHintEpoch, readScanHint, writeScanHint, scanHintKey } from './scanHints.js';
  import { isFileFailure } from './fileRetry.js';
  import { sourceRecreation } from './sourceRecreation.js';
  import { heldDirectoryPaths } from './v2Directories.js';
-@@ -429,6 +429,32 @@
+@@ -457,6 +457,31 @@
      const modifies = [];
      let fresh = [];
      let unreadCandidate = false;
 +    const deferredPaths = new Set();
-+    // Looking up hints before admission must not introduce a per-file storage
-+    // transaction across a cold inventory. Read bounded pages where the host can batch.
++    // Read cold inventory hints in bounded pages where the host can batch.
 +    let hintState = state;
 +    if (opts.persistHints && opts.revalidate !== 'all' && state.getMetaMany) {
 +        const hints = new Map();
@@ -159,10 +157,10 @@
 +            await read();
 +        hintState = { getMeta: (key) => hints.has(key) ? hints.get(key) : state.getMeta(key) };
 +    }
+     // What a file on its way to a conflict copy is, is known: it leaves no doubt about the others.
+     const copying = opts.retries?.heldForCopies();
      for (const [wirePath, info] of files) {
-         const checkpoint = work.step();
-         if (checkpoint)
-@@ -481,7 +507,7 @@
+@@ -512,7 +537,7 @@
                  opts.revalidate !== 'all' &&
                  !opts.verifyPaths?.has(wirePath) &&
                  !(typeof opts.revalidate === 'number' && revalidate.has(wirePath))
@@ -171,41 +169,40 @@
                  : null;
              if (known !== undefined) {
                  sha = known;
-@@ -492,6 +518,14 @@
+@@ -523,6 +548,12 @@
                  contentVerified = true;
              }
              else {
-+                // Known observations and valid durable hints have already completed
-+                // this file's work. Only a genuinely cold read consumes discovery budget.
 +                if (!entry && !recreatedPaths.has(wirePath) && !opts.verifyPaths?.has(wirePath) &&
 +                    await fs.deferNewLocalFile?.(info)) {
 +                    deferredPaths.add(wirePath);
 +                    unreadCandidate = true;
 +                    continue;
 +                }
-                 const fingerprint = opts.revalidate === 'all'
-                     ? await freshFingerprintFile(fs, info.path, hash, opts.signal)
-                     : typeof opts.revalidate === 'number' && revalidate.has(wirePath)
-@@ -585,7 +619,8 @@
-     await work.sort(fresh, byPath);
-     await work.sort(missing, (a, b) => byPath(a.wirePath, b.wirePath));
-     const classifiedTargets = await work.set(classified.values());
--    const moves = opts.pairMoves === false
+                 const whole = opts.revalidate === 'all' ||
+                     (!entry && goneSizes.has(info.size) && info.size <= EAGER_READ_CAP);
+                 readNow = whole || !fs.fingerprint;
+@@ -680,8 +711,9 @@
+         }
+     };
+     /** Which missing files are here under another name: held, or the source of a move. */
 +    const postponeMoves = deferredPaths.size > 0 && missing.length > 0;
-+    const moves = opts.pairMoves === false || postponeMoves
-         ? new Map()
-         : await pairRenames(await work.collect(missing, (entry) => !classified.has(entry.wirePath)), await work.collect(fresh, (path) => !classified.has(path) && !classifiedTargets.has(path)), hashes, async (lost, found) => {
-             const path = diskPaths.get(found);
-@@ -616,7 +651,7 @@
-         moves.set(from, to);
+     const pair = async () => {
+-        if (opts.pairMoves === false) {
++        if (opts.pairMoves === false || postponeMoves) {
+             await hold(unclassified);
+             return new Map();
+         }
+@@ -747,7 +779,7 @@
      }
      const ops = [];
+     const unproven = new Set();
 -    const dirty = new Set();
 +    const dirty = new Set(deferredPaths);
      for (const [path, record] of recreated) {
          const checkpoint = work.step();
          if (checkpoint)
-@@ -678,7 +713,7 @@
+@@ -810,7 +842,7 @@
          dirty.add(path);
      }
      const movedTo = await work.set(moves.values());
@@ -214,11 +211,10 @@
          const checkpoint = work.step();
          if (checkpoint)
              await checkpoint;
-@@ -692,5 +727,6 @@
-         dirty.add(wirePath);
-     }
-     await work.sort(collisions, (a, b) => byPath(a.wirePath, b.wirePath));
--    return { ops, hashes, diskPaths, infos, verified, dirty, skipped, collisions };
-+    return { ops, hashes, diskPaths, infos, verified, dirty, skipped, collisions,
-+        complete: !unreadCandidate && skipped.length === 0 };
+@@ -835,5 +867,6 @@
+         collisions,
+         unsyncable,
+         unproven,
++        complete: !unreadCandidate && skipped.length === 0,
+     };
  }
