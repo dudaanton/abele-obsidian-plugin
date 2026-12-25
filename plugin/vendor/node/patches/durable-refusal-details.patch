@@ -89,3 +89,14 @@
          request?: {
              method: string;
              params: unknown;
+--- a/dist/repository.js
++++ b/dist/repository.js
+@@ -40,7 +40,7 @@
+             throw new Error('durable_client_required');
+         const receipt = await this.durable.result(operation_id);
+         if (receipt?.error)
+-            throw new ChannelError(receipt.error);
++            throw new ChannelError(receipt.error, receipt.error, receipt.details);
+         return receipt
+             ? responseSchema(RepositoryMutationResultSchema).parse(receipt.result)
+             : undefined;

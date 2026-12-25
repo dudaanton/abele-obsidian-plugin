@@ -600,10 +600,10 @@
     "id": "@abele/node-client@0.0.0",
     "name": "@abele/node-client",
     "version": "0.0.0",
-    "size": 64250,
-    "unpackedSize": 349437,
-    "shasum": "04d55377d22edf5bd8d532bd7dd756196b850025",
-    "integrity": "sha512-/lW4nq5e5HSNuL/Yynsraz78FbDIEK2pCl3ERORQAKNNXCOw8ehQQ/45cKT8E+W8WX5QOEUYOtSRS6X412/ZnA==",
+    "size": 64158,
+    "unpackedSize": 349469,
+    "shasum": "0f006a60ca3974fae7a47bb568abe4686c8de1eb",
+    "integrity": "sha512-8hVxFqDXVWRiipLbj/8YFJ5ixKjkfvUrmhwhIgK41LudmcghkLk/QSaPeamb3VHN9nP1uIMCP/YF0C/FWA86aQ==",
     "filename": "abele-node-client-0.0.0.tgz",
     "files": [
       {
@@ -763,7 +763,7 @@
       },
       {
         "path": "dist/repository.js",
-        "size": 5337,
+        "size": 5369,
         "mode": 420
       },
       {
