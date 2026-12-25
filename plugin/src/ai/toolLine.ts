@@ -189,7 +189,7 @@ function previewCommand(params: Record<string, unknown>): string {
 }
 
 const oneLineCommand = (command: string) =>
-  truncate(command.replace(/\s*\r?\n\s*/g, ' ').trim(), 200)
+  truncate(command.replace(/\s*\r?\n\s*/g, ' ').trim(), 8192)
 
 export function foldedToolLine(message: ChatMessage) {
   const name = message.toolName ?? ''

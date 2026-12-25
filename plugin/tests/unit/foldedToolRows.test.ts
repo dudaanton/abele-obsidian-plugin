@@ -182,6 +182,13 @@ it('shows the main argument for scripts and the full argv for node commands with
   ).toBe('npm test -- file')
 })
 
+it('keeps the command available in the tooltip beyond the visible row', () => {
+  const command = 'rg ' + 'sample '.repeat(40) + 'src'
+  expect(
+    foldedToolLine(call('1', 'Bash', { command, description: 'Find the samples' })).tooltip
+  ).toBe(command)
+})
+
 it.each(['X-Auth-Token', 'API-Key', 'X-Subscription-Token'])(
   'redacts %s in descriptions and refusal reasons',
   (header) => {
