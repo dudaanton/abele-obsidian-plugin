@@ -1,14 +1,19 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { sha256 } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { offloadConnections } from '../helpers/offloadConnections'
 
-it.each([true, false])(
-  'uploads an offline edit after an interrupted pull move, then a real deletion (desktop=%s)',
-  async (desktop) => {
+it.each([
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+] as const)(
+  'uploads an offline edit after an interrupted pull move (desktop=%s, second cut=%s)',
+  async (desktop, secondCut) => {
     const original = 'Notes/start.md'
     const target = 'Notes/moved.md'
-    const edited = 'Changed text!'
+    const edited = desktop && secondCut ? 'A longer edit' + ' after the move' : 'Changed text!'
     const fixture = await offloadConnections([{ path: original, content: 'Starting text' }], {
       everyStep: true,
       desktop,
@@ -44,12 +49,32 @@ it.each([true, false])(
             mtime,
           }
         )
+        if (secondCut) {
+          fixture.killAt((step) =>
+            desktop
+              ? step.startsWith('link ') && step.endsWith('/' + original)
+              : step.startsWith('rename ') && step.endsWith(' to ' + original)
+          )
+        }
       })
+      if (secondCut) {
+        await vi.waitFor(
+          () => expect(fixture.killed).toMatch(desktop ? /^link / : /^rename /),
+          5000
+        )
+        await fixture.restart(async () => {
+          expect(await fixture.app.vault.adapter.read(original)).toBe(edited)
+          expect(await fixture.app.vault.adapter.exists(target)).toBe(false)
+        })
+      }
       await fixture.running(id)
       await fixture.ui.sync(id)
       await fixture.ui.sync(id)
       expect(server.commits.slice(before).filter((op) => op.op === 'delete')).toEqual([])
       expect(server.contents()).toEqual({ [target]: edited })
+      expect(
+        await fixture.withLedger(id, (store) => store.metadataKeys('recovered-move-edit:'))
+      ).toEqual([])
       expect(fixture.app.vault.getFiles().map((file) => file.path)).toEqual([target])
 
       await fixture.app.vault.adapter.remove(target)
@@ -63,9 +88,14 @@ it.each([true, false])(
   30000
 )
 
-it.each([true, false])(
-  'sends exactly one deletion after a crash following an acknowledged move (desktop=%s)',
-  async (desktop) => {
+it.each([
+  [true, 'confirm'],
+  [false, 'confirm'],
+  [true, 'restore'],
+  [false, 'restore'],
+] as const)(
+  'reviews a deletion after an acknowledged move (desktop=%s, decision=%s)',
+  async (desktop, decision) => {
     const original = 'Notes/start.md'
     const target = 'Notes/moved.md'
     const fixture = await offloadConnections([{ path: original, content: 'Tracked text' }], {
@@ -91,14 +121,26 @@ it.each([true, false])(
       await fixture.running(id)
       await fixture.ui.sync(id)
       await fixture.ui.sync(id)
-      expect(server.commits.slice(before).filter((op) => op.op === 'delete')).toHaveLength(1)
-      expect(server.contents()).toEqual({})
-      expect(fixture.app.vault.getFiles()).toEqual([])
-      expect(await fixture.ui.runtimes.get(id)?.heldDeletes?.()).toEqual([])
+      expect(server.commits.slice(before)).toEqual([])
+      const runtime = fixture.ui.runtimes.get(id)!
+      const held = (await runtime.heldDeletes?.())!
+      expect(held).toHaveLength(1)
+      expect(held[0].path).toBe(original)
+      await runtime.decideDeletes?.(
+        decision,
+        held.map((row) => row.fileId)
+      )
+      await fixture.ui.sync(id)
+      const deletes = server.commits.slice(before).filter((op) => op.op === 'delete')
+      expect(deletes).toHaveLength(decision === 'confirm' ? 1 : 0)
+      expect(server.contents()).toEqual(decision === 'confirm' ? {} : { [target]: 'Tracked text' })
+      expect(fixture.app.vault.getFiles().map((file) => file.path)).toEqual(
+        decision === 'confirm' ? [] : [target]
+      )
+      expect(await runtime.heldDeletes?.()).toEqual([])
       await fixture.withLedger(id, async (store) => {
         expect(await store.metadataKeys('pull-write:')).toEqual([])
         expect(await store.metadataKeys('pull-held:')).toEqual([])
-        expect(await store.metadataKeys('completed-move-delete:')).toEqual([])
       })
     } finally {
       await fixture.close()
