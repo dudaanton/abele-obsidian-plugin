@@ -1123,7 +1123,6 @@ it('keeps a peer manual title when recovering an automatic title save', async ()
       metadata: { ...start.metadata, title: 'Sample peer', manualTitle: true },
     })
   )
-  vi.spyOn(ChatStorage.getInstance(), 'renameChat').mockResolvedValue(null)
   await session.applyAutomaticTitle('Sample generated')
   await session.save()
   expect(parseChat(await app.vault.read(replacement)).metadata).toMatchObject({
@@ -1211,7 +1210,6 @@ it('protects a title the peer made manual without changing its text', async () =
     file,
     serializeChat({ ...start, metadata: { ...start.metadata, manualTitle: true } })
   )
-  vi.spyOn(ChatStorage.getInstance(), 'renameChat').mockResolvedValue(null)
   await session.applyAutomaticTitle('Sample generated')
   await session.save()
   expect(parseChat(await app.vault.read(file)).metadata).toMatchObject({
@@ -1274,4 +1272,17 @@ it('keeps peer comments delivered just before the vault append', async () => {
   })
   await session.addMessageComment(local)
   expect(parseChat(await app.vault.read(file)).metadata?.comments).toEqual([peer, local])
+})
+
+it('does not move the file when a peer made its title manual', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.modify(
+    file,
+    serializeChat({ ...start, metadata: { ...start.metadata, manualTitle: true } })
+  )
+  await session.applyAutomaticTitle('Sample rejected filename')
+  await session.save()
+  expect(file.path).toBe(PATH)
+  expect(parseChat(await app.vault.read(file)).metadata?.manualTitle).toBe(true)
 })

@@ -53,6 +53,10 @@ export class ChatMetadataIntent {
     return this.title !== undefined
   }
 
+  get hasAutomaticTitleEdit(): boolean {
+    return this.title?.manual === false
+  }
+
   keepsLocalTitle(saved: ChatMetadata): boolean {
     if (this.title?.manual) return true
     return (

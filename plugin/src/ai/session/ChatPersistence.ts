@@ -1238,7 +1238,7 @@ export class ChatPersistence {
 
   private async applyChatTitle(title: string, manual: boolean, previous?: string): Promise<void> {
     const file = this.host.currentChatFile.value
-    if (file) {
+    if (file && manual) {
       const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.host.currentChatFile.value = renamed
     }
@@ -1380,6 +1380,7 @@ export class ChatPersistence {
     )
       await this.host.ensureCompleteHistory()
     const phone = this.transcript.displayPages?.phone
+    const automaticTitle = this.metadataIntent.hasAutomaticTitleEdit ? this.chatTitle.value : ''
     let confirmMetadata = this.metadataIntent.capture()
     let snapshot = this.snapshotForWrite()
     let plan =
@@ -1432,6 +1433,27 @@ export class ChatPersistence {
     this.host.applyAttentionTruth(snapshot.metadata, false)
     this.host.localRevision++
     this.host.currentChatFile.value = file
+    if (
+      target &&
+      automaticTitle &&
+      snapshot.metadata.title === automaticTitle &&
+      !snapshot.metadata.manualTitle &&
+      !this.host.destroyed &&
+      stillThere(file) &&
+      ChatStorage.getInstance().writtenRevision(file) === revisionOf(file)
+    ) {
+      try {
+        const renamed = await ChatStorage.getInstance().renameChat(
+          file,
+          automaticTitle,
+          false,
+          true
+        )
+        if (renamed) this.host.currentChatFile.value = file = renamed
+      } catch (error) {
+        console.warn('[Abele] Could not move the chat to its generated title', error)
+      }
+    }
     this.watchFile()
     if (!target) this.lookIfReplaced(file)
     this.host.chatService.folders.noteFile(file, snapshot.metadata.treeFolderId)
