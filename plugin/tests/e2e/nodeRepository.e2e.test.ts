@@ -213,7 +213,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
     })()`)
     await evalLong(`(async()=>{${prelude}
       const panel=()=>document.querySelector('.abele-node-sidebar');
-      const row=path=>panel().querySelector('[data-path="'+path+'"]');
+      const row=path=>panel()?.querySelector('[data-path="'+path+'"]');
       const files=panel().querySelector('.abele-node-modes [role="tab"][aria-label^="Files"]');files.click();
       await until(()=>row('README.md'));
       const expand=async path=>{await useUi(()=>row(path),target=>{if(target.getAttribute('aria-expanded')==='false')target.click()});await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
@@ -252,8 +252,27 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await operate('README.md','New file…','sample-created/new-file.ts');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created/new-file.ts'));
       await until(()=>row('sample-created/new-file.ts'));
+      // The tree watch can publish the new row before Create finishes opening its editor.
+      await until(()=>app.workspace.getLeavesOfType('abele-node-file').some(leaf=>{
+        const state=leaf.getViewState().state;
+        return state?.target?.registrationId===window.__sampleRepositoryNode&&state.path==='sample-created/new-file.ts'&&state.edit;
+      }));
       await operate('sample-created/new-file.ts','Rename…','renamed.ts');
-      await until(()=>row('sample-created/renamed.ts')&&!row('sample-created/new-file.ts'));
+      const exists=path=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/'+path);
+      const renameState=()=>({
+        oldExists:exists('sample-created/new-file.ts'),
+        newExists:exists('sample-created/renamed.ts'),
+        sidebar:!!panel(),
+        folderExpanded:row('sample-created')?.getAttribute('aria-expanded'),
+        rows:[...panel()?.querySelectorAll('[data-path]')??[]].map(el=>el.getAttribute('data-path')).slice(0,40),
+        notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),
+      });
+      try {
+        await until(()=>exists('sample-created/renamed.ts')&&!exists('sample-created/new-file.ts'));
+        await until(()=>row('sample-created/renamed.ts')&&!row('sample-created/new-file.ts'));
+      } catch(error) {
+        throw Error(String(error)+'; rename state '+JSON.stringify(renameState()));
+      }
       const advertised=nodes.connection(window.__sampleRepositoryNode).client.channel?.channel?.welcome?.methods??[];
       if(advertised.includes('repository.v1.file.directory')){
         const folderAction=async(path,label,destination)=>{
@@ -280,7 +299,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await operate('sample-created/renamed.ts','Move…','sample-moved.ts');
       await until(()=>row('sample-moved.ts')&&!row('sample-created/renamed.ts'));
       await operate('sample-moved.ts','Delete…');
-      await until(()=>!row('sample-moved.ts')).catch(error=>{throw Error(String(error)+'; '+JSON.stringify({exists:require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-moved.ts'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),row:row('sample-moved.ts')?.outerHTML,connection:nodes.connection(window.__sampleRepositoryNode).state.value}))});
+      await until(()=>panel()&&!row('sample-moved.ts')).catch(error=>{throw Error(String(error)+'; '+JSON.stringify({exists:require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-moved.ts'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),row:row('sample-moved.ts')?.outerHTML,connection:nodes.connection(window.__sampleRepositoryNode).state.value}))});
       for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.getViewState().state?.target?.registrationId===window.__sampleRepositoryNode)leaf.detach();
       return 'file operations applied and tree refreshed';
     })()`)
