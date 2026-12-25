@@ -35,7 +35,7 @@ export const chat = {
   'chat.listenerBranch': 'Ursprünglichen Chatzweig öffnen',
   'chat.listenerNever': 'Noch keine erfolgreiche Abfrage',
   'chat.listenerMove': 'Vor dem Start auf einem anderen Gerät hier stoppen.',
-  'chat.scopeMissingTooltip': 'Fehlt derzeit in diesem Tresor',
+  'chat.scopeMissingTooltip': 'Fehlt derzeit in diesem Vault',
   'chat.scopeUnsureTooltip': 'Die Umbenennung konnte nicht bestätigt werden',
   'chat.backgroundScriptFailed': 'Skript fehlgeschlagen',
   'chat.backgroundScriptInterrupted': 'Skript durch Neustart unterbrochen',

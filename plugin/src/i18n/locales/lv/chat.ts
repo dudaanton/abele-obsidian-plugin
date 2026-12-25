@@ -33,7 +33,7 @@ export const chat = {
   'chat.listenerBranch': 'Atvērt sākotnējo sarunas zaru',
   'chat.listenerNever': 'Vēl nav veiksmīgu aptauju',
   'chat.listenerMove': 'Pirms palaišanas citā ierīcē apturiet šeit.',
-  'chat.scopeMissingTooltip': 'Pašlaik nav šajā glabātuvē',
+  'chat.scopeMissingTooltip': 'Pašlaik nav šajā krātuvē',
   'chat.scopeUnsureTooltip': 'Pārdēvēšanu neizdevās apstiprināt',
   'chat.backgroundScriptFailed': 'Skripta kļūda',
   'chat.backgroundScriptInterrupted': 'Skriptu pārtrauca restartēšana',

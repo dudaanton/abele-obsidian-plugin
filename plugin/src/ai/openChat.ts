@@ -10,6 +10,7 @@ import type { CommentAnchor } from './types'
 import { openNoteAtLines, resolveLineLink } from '@/lineLinks/open'
 import { markerOf } from '@/editor/commentMarkers'
 import { reliableScrollTo } from '@/helpers/scrollUtils'
+import { workspacePane } from '@/helpers/workspacePane'
 import { nanoid } from 'nanoid'
 import { captureChatSelection } from '@/selection/anchors'
 import { parseAnchorLink, resolveAnchorPath } from '@/selection/anchorLinks'
@@ -244,7 +245,7 @@ export async function openVaultFile(path: string, pane: PaneType | false = false
     await openChat(file)
     return
   }
-  await app.workspace.getLeaf(pane).openFile(file)
+  await workspacePane(app.workspace, pane).openFile(file)
 }
 
 /**
