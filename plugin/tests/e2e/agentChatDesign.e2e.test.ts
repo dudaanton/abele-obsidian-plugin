@@ -1,3 +1,5 @@
+import { isClippedFoldedExtra } from './helpers/foldedExtraVisibility'
+
 import { describe, expect, it } from 'vitest'
 import {
   evalLong,
@@ -31,6 +33,7 @@ const sampleReply = [
 
 // Synthetic session state drives the real sidebar. No provider is started and no tool runs.
 const probe = (screen: string) => `(async () => {
+  const isClippedFoldedExtra = ${isClippedFoldedExtra.toString()}
   var __name = (fn) => fn
   const measureGlyphBoxes = ${measureGlyphBoxes.toString()}
   const api = window.__abeleTest
@@ -75,7 +78,7 @@ const probe = (screen: string) => `(async () => {
     const box = pane.getBoundingClientRect()
     const walk = el => {
       const style = getComputedStyle(el), r = el.getBoundingClientRect()
-      if (!r.width || style.visibility === 'hidden' || style.display === 'none') return
+      if (!r.width || style.visibility === 'hidden' || style.display === 'none' || isClippedFoldedExtra(el)) return
       if (r.right > box.right + 1 || r.left < box.left - 1) report.overflow.push(name + ':' + el.className)
       if (style.overflowX === 'auto' || style.overflowX === 'scroll') return
       for (const child of el.children) walk(child)

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { wideScript } from '../e2e/helpers/chatScrollWide'
+import { trackWideSweep, wideScript } from '../e2e/helpers/chatScrollWide'
 
 vi.mock('../e2e/helpers/shots', () => ({
   shotDir: () => '/sample-shots',
@@ -13,11 +13,21 @@ it('acquires ownership inside the wheel step loop rather than around the matrix'
   const loop = matrix.indexOf('for (let n = 0; n < stepLimit; n++)')
   const lease = matrix.indexOf('await inputGesture(async () => {')
   expect(loop).toBeGreaterThanOrEqual(0)
-  expect(matrix).toContain('Math.ceil(el.scrollHeight / Math.abs(delta))')
-  expect(matrix.indexOf('stepLimit = Math.max(stepLimit, sweepSteps())', loop)).toBeGreaterThan(
-    loop
-  )
+  expect(matrix).toContain('const stepLimit = records.length * 12')
+  expect(matrix.indexOf('trackProgress(el.scrollTop, firstRow)', loop)).toBeGreaterThan(loop)
+  expect(matrix.indexOf('if (stalled >= 20)', loop)).toBeGreaterThan(loop)
   expect(lease).toBeGreaterThan(loop)
   expect(matrix.indexOf('await wheelStep', lease)).toBeGreaterThan(lease)
   expect(matrix.indexOf('report.wideSteps.push', lease)).toBeGreaterThan(lease)
+})
+
+it('counts progress through a prepend and rejects repeated movement within the same range', () => {
+  const progress = trackWideSweep(-40)
+  expect(progress(1000, 100)).toBe(0)
+  expect(progress(960, 100)).toBe(0)
+  expect(progress(980, 100)).toBe(1)
+  expect(progress(960, 100)).toBe(2)
+  expect(progress(1771, 80)).toBe(0)
+  expect(progress(1731, 80)).toBe(0)
+  expect(progress(1731, 80)).toBe(1)
 })

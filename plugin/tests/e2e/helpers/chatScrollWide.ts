@@ -3,6 +3,26 @@ import { scrollCompletion } from './scrollCompletion'
 import { wideWheelStep } from './wideWheelStep'
 import { prepareMeasuredLayout } from './freshLayout'
 
+export function trackWideSweep(delta: number) {
+  const direction = Math.sign(delta)
+  let bestPosition: number | undefined
+  let bestRow: number | undefined
+  let stalled = 0
+  return (scrollTop: number, firstRow: number | undefined) => {
+    const position = scrollTop * direction
+    // Prepending older rows can increase scrollTop during an upward sweep.
+    // Establish a fresh pixel baseline only after reaching a new fixture row.
+    const rowProgress =
+      firstRow !== undefined && (bestRow === undefined || (firstRow - bestRow) * direction > 0)
+    if (rowProgress) bestRow = firstRow
+    if (rowProgress || bestPosition === undefined || position > bestPosition + 1) {
+      bestPosition = position
+      stalled = 0
+    } else stalled++
+    return stalled
+  }
+}
+
 /** Same matrix fixture/cleanup, with a wide pane and compact folded history. */
 export function wideScript() {
   let full = script('long', 'idle', false)
@@ -70,21 +90,27 @@ export function wideScript() {
     begin('wide compact upward wheel')
     const wheelStep = ${wideWheelStep.toString()}
     const completeScroll = ${scrollCompletion.toString()}
+    const trackWideSweep = ${trackWideSweep.toString()}
+    const rowIndex = new Map(records.map((record, index) => [record.id, index]))
+    // A compact record should need far fewer than twelve 40px wheel steps,
+    // even when a page transition changes the scroll origin.
+    const stepLimit = records.length * 12
     for (let pass = 0; pass < 3; pass++) {
     for (const delta of [-40, 40]) {
     let reachedEdge = false
-    const sweepSteps = () => Math.ceil(el.scrollHeight / Math.abs(delta)) * 2 + 1
-    let stepLimit = sweepSteps()
+    const trackProgress = trackWideSweep(delta)
     for (let n = 0; n < stepLimit; n++) {
-      // Loading an older page can extend the measured range during the sweep.
-      stepLimit = Math.max(stepLimit, sweepSteps())
       // Retain the matrix's queue-adjusted active-time budget as well as the
       // per-event receipt/completion limits. Failure returns progress and cleans up.
       await wait(0)
+      const firstRow = rowIndex.get(el.querySelector('[data-message-id]')?.dataset.messageId)
+      const stalled = trackProgress(el.scrollTop, firstRow)
       report.wideProgress = { pass, delta, step: n, scrollTop: el.scrollTop,
-        scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, receivedInputs }
+        scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, receivedInputs,
+        firstRow, stalled, stepLimit }
       if (delta < 0 && !el.querySelector('.abele-ai-chat__older') && el.scrollTop < 40) { reachedEdge = true; break }
       if (delta > 0 && item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 40) { reachedEdge = true; break }
+      if (stalled >= 20) throw Error('Wide wheel sweep made no progress: ' + JSON.stringify(report.wideProgress))
       await inputGesture(async () => {
       const visible = [...el.querySelectorAll('.abele-chat-msg, .abele-chat-run.is-collapsed')]
         .filter(e => { const r = e.getBoundingClientRect(); return r.top >= bounds.top + 80 && r.bottom <= bounds.bottom - 80 })
@@ -100,7 +126,7 @@ export function wideScript() {
       report.wideSteps.push({ pass, delta, step: n })
       })
     }
-    if (!reachedEdge) throw Error('Wide wheel sweep exceeded its measured step budget: ' + JSON.stringify(report.wideProgress))
+    if (!reachedEdge) throw Error('Wide wheel sweep exceeded its fixture step budget: ' + JSON.stringify(report.wideProgress))
     }
     }
     await capture('wide-compact-multiple-passes')
