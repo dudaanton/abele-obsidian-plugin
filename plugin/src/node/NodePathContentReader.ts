@@ -383,6 +383,15 @@ export function reverseNodePatch(text: string, patch: string): string {
   const afterHasNewline = text.endsWith('\n')
   if (afterHasNewline) output.pop()
   const lines = patch.split('\n')
+  // An untracked empty file has a creation header and no lines to reverse.
+  if (
+    text === '' &&
+    lines.length === 3 &&
+    lines[0] === '--- /dev/null' &&
+    /^\+\+\+ "b\/(?:[^"\\]|\\.)+"$/.test(lines[1]) &&
+    lines[2] === ''
+  )
+    return text
   const hunks: { start: number; after: string[]; before: string[]; beforeNoNewline?: boolean }[] =
     []
   let current: (typeof hunks)[number] | undefined

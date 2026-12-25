@@ -1216,6 +1216,12 @@ describe('exact reverse patch for staged and unstaged comparisons', () => {
     expect(reverseNodePatch('new', '@@ -0,0 +1 @@\n+new\n\\ No newline at end of file\n')).toBe('')
     expect(reverseNodePatch('', '@@ -1 +0,0 @@\n-old\n\\ No newline at end of file\n')).toBe('old')
   })
+  it('accepts a header-only addition for an empty file', () => {
+    const patch = '--- /dev/null\n+++ "b/sample-folder/new-file.ts"\n'
+    expect(reverseNodePatch('', patch)).toBe('')
+    expect(() => reverseNodePatch('unexpected content', patch)).toThrow()
+    expect(() => reverseNodePatch('', patch + 'unexpected patch body\n')).toThrow()
+  })
   it('keeps exact bytes for a metadata-only rename and preserves an untouched missing final newline', () => {
     expect(
       reverseNodePatch(
