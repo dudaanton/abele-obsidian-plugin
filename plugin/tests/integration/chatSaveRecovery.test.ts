@@ -1451,3 +1451,26 @@ it('moves to an accepted generated title when append confirmation fails', async 
   })
   expect(file.path).toBe('Samples/Sample recovered filename.abchat')
 })
+
+it('ends a confirmed scope rename when its original path is selected again', async () => {
+  const start = conversation(2)
+  const old = { type: 'file' as const, path: 'Sample original.md' }
+  const { session, file } = await open(
+    serializeChat({ ...start, metadata: { ...start.metadata, overrides: { scope: [old] } } })
+  )
+  session.followScopeRename(old.path, 'Sample moved.md')
+  await session.save()
+  session['editOverrides']({ ...session.overrides.value, scope: [old] })
+  await session.save()
+  const selected = parseChat(await app.vault.read(file))
+  expect(session.recoveredOverrides(selected.metadata!).scope).toEqual([old])
+  await replaced(
+    file,
+    serializeChat({
+      ...selected,
+      metadata: { ...selected.metadata!, comments: [{ id: 'sample-peer', message: 'a1' }] },
+    })
+  )
+  await session.save()
+  expect(parseChat(await app.vault.read(file)).metadata?.overrides?.scope).toEqual([old])
+})

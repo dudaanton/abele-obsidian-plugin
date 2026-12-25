@@ -1,6 +1,6 @@
 import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
-import { renamedScope } from '../scopeEntries'
+import { renamedPath } from '../scopeEntries'
 
 const INTENT_FIELDS = ['comments', 'overrides', 'scopeMarks', 'summary'] as const
 
@@ -35,7 +35,7 @@ export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
   /** Delayed revisions can still name an old path after the rename has been saved. */
-  private readonly scopeRenames: { from: string; to: string }[] = []
+  private readonly scopeRenames: { from: string; to: string; explicit: Set<string> }[] = []
   private title?: { manual: boolean; previous?: string }
   branch?: symbol
   summary?: symbol
@@ -69,6 +69,18 @@ export class ChatMetadataIntent {
 
   noteOverrides(before: SessionOverrides, after: SessionOverrides): void {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)] as OverrideKey[])
+    if (after.scope !== before.scope && this.scopeRenames.length) {
+      for (const entry of after.scope ?? []) {
+        if (
+          entry.type === 'pattern' ||
+          before.scope?.some(
+            (previous) => previous.type === entry.type && previous.path === entry.path
+          )
+        )
+          continue
+        for (const rename of this.scopeRenames) rename.explicit.add(entry.path)
+      }
+    }
     for (const key of keys) {
       if (JSON.stringify(before[key]) !== JSON.stringify(after[key]))
         this.overrideKeys.set(key, Symbol())
@@ -78,8 +90,17 @@ export class ChatMetadataIntent {
   applyOverrides(saved: SessionOverrides, local: SessionOverrides): SessionOverrides {
     const overrides = { ...saved }
     if (overrides.scope && !this.overrideKeys.has('scope')) {
-      for (const { from, to } of this.scopeRenames)
-        overrides.scope = renamedScope(overrides.scope, from, to)
+      const scope: NonNullable<SessionOverrides['scope']> = []
+      for (const entry of overrides.scope) {
+        let path = entry.path
+        if (entry.type !== 'pattern') {
+          for (const { from, to, explicit } of this.scopeRenames)
+            if (!explicit.has(entry.path)) path = renamedPath(path, from, to)
+        }
+        if (!scope.some((existing) => existing.type === entry.type && existing.path === path))
+          scope.push(path === entry.path ? entry : { ...entry, path })
+      }
+      overrides.scope = scope
     }
     for (const key of this.overrideKeys.keys()) {
       if (local[key] === undefined) delete overrides[key]
@@ -89,7 +110,7 @@ export class ChatMetadataIntent {
   }
 
   noteScopeRename(from: string, to: string): void {
-    this.scopeRenames.push({ from, to })
+    this.scopeRenames.push({ from, to, explicit: new Set() })
   }
 
   setComment(id: string, comment?: MessageComment): void {
