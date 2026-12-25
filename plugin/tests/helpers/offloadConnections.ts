@@ -537,7 +537,7 @@ export async function offloadConnections(
         alive()
         const answer = await work(...args)
         if (everyStep) {
-          step(name)
+          step(name === 'link' ? `${name} to ${String(args[1])}` : name)
           alive()
         }
         return answer
