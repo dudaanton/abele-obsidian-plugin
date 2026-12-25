@@ -253,6 +253,8 @@ export class ChatTurn {
             (c): c is ThinkingContent => c.type === 'thinking'
           )
 
+          // A reply can end within the millisecond it began: it has no speed then.
+          const elapsed = this.streamStartTime ? Date.now() - this.streamStartTime : 0
           const chatMsg: ChatMessage = {
             id: nanoid(),
             role: 'assistant',
@@ -268,8 +270,8 @@ export class ChatTurn {
                   cacheWrite: am.usage.cacheWrite,
                   total: am.usage.totalTokens,
                   speed:
-                    this.streamStartTime && am.usage.output
-                      ? Math.round((am.usage.output / (Date.now() - this.streamStartTime)) * 1000)
+                    elapsed > 0 && am.usage.output
+                      ? Math.round((am.usage.output / elapsed) * 1000)
                       : undefined,
                 }
               : undefined,

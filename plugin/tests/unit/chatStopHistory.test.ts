@@ -726,3 +726,21 @@ it.each(['reported', 'thrown'])(
     expect(sent.find((m) => m.role === 'assistant')?.content).toBe('Partial answer')
   }
 )
+
+it('keeps a reply that ended in the millisecond it began, without a speed', async () => {
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  try {
+    vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* () {
+      yield { type: 'text_start' }
+      yield { type: 'text_delta', delta: 'Instant answer' }
+      yield { type: 'done', message: reply([{ type: 'text', text: 'Instant answer' }]) }
+    })
+    await session.sendMessage('Sample question')
+  } finally {
+    clock.mockRestore()
+  }
+  const answer = session.messages.value.find((m) => m.content === 'Instant answer')
+  expect(answer?.usage).toBeDefined()
+  expect(answer?.usage?.speed).toBeUndefined()
+})
