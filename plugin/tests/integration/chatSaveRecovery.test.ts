@@ -1340,3 +1340,25 @@ it('follows a scope rename without restoring an entry the peer removed', async (
     { ...old, path: 'Sample new.md' },
   ])
 })
+
+it('finishes the generated filename after unrelated metadata interrupts confirmation', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const peer = { id: 'sample-title-peer', message: 'a1' }
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(
+      file,
+      serializeChat({ ...start, metadata: { ...start.metadata, comments: [peer] } })
+    )
+    await append(target, data)
+  })
+  await session.applyAutomaticTitle('Sample pending filename')
+  await session.flush()
+  expect(parseChat(await app.vault.read(file)).metadata).toMatchObject({
+    title: 'Sample pending filename',
+    comments: [peer],
+  })
+  await session.save()
+  expect(file.path).toBe('Samples/Sample pending filename.abchat')
+})

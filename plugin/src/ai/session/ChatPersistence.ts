@@ -18,6 +18,7 @@ import {
   ChatLogWriter,
   evidenceNow,
   parseChatCooperatively,
+  parseChatMetadataCooperatively,
   recordEvidence,
 } from '../ChatLog'
 import type { Message, ToolCallContent } from '../client'
@@ -186,6 +187,7 @@ export interface PersistenceHost {
 export class ChatPersistence {
   readonly metadataIntent = new ChatMetadataIntent()
   private joinedContent?: string
+  private pendingAutomaticRename?: string
   private recoverOverrides = false
   private recoverBranch = false
   readonly chatTitle = ref('')
@@ -769,6 +771,7 @@ export class ChatPersistence {
   startAnew(): void {
     this.metadataIntent.clear()
     this.joinedContent = undefined
+    this.pendingAutomaticRename = undefined
     this.recoverOverrides = false
     this.recoverBranch = false
     this.clearSaveRetry()
@@ -1241,6 +1244,7 @@ export class ChatPersistence {
     if (file && manual) {
       const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.host.currentChatFile.value = renamed
+      this.pendingAutomaticRename = undefined
     }
     if (manual) this.manualTitle.value = true
     this.metadataIntent.noteTitle(manual, previous)
@@ -1393,6 +1397,7 @@ export class ChatPersistence {
         this.adoptSavedMetadata(this.log.committedMetadata())
         this.joinedContent = undefined
       }
+      if (target) await this.finishAutomaticRename(target)
       return
     }
 
@@ -1401,7 +1406,10 @@ export class ChatPersistence {
       confirmMetadata = this.metadataIntent.capture()
       snapshot = this.snapshotForWrite()
       plan = await this.log.planCooperatively(snapshot)
-      if (plan.kind === 'noop') return
+      if (plan.kind === 'noop') {
+        if (target) await this.finishAutomaticRename(target)
+        return
+      }
     }
 
     this.attemptedSnapshot = snapshot
@@ -1437,22 +1445,14 @@ export class ChatPersistence {
       target &&
       automaticTitle &&
       snapshot.metadata.title === automaticTitle &&
-      !snapshot.metadata.manualTitle &&
-      !this.host.destroyed &&
-      stillThere(file) &&
-      ChatStorage.getInstance().writtenRevision(file) === revisionOf(file)
-    ) {
-      try {
-        const renamed = await ChatStorage.getInstance().renameChat(
-          file,
-          automaticTitle,
-          false,
-          true
-        )
-        if (renamed) this.host.currentChatFile.value = file = renamed
-      } catch (error) {
-        console.warn('[Abele] Could not move the chat to its generated title', error)
-      }
+      !snapshot.metadata.manualTitle
+    )
+      this.pendingAutomaticRename = automaticTitle
+    if (this.pendingAutomaticRename) {
+      const verified = ChatStorage.getInstance().writtenRevision(file) === revisionOf(file)
+      if (verified) file = await this.finishAutomaticRename(file, snapshot.metadata)
+      else if (automaticTitle && !this.host.destroyed) this.host.markDirty()
+      else file = await this.finishAutomaticRename(file)
     }
     this.watchFile()
     if (!target) this.lookIfReplaced(file)
@@ -1462,6 +1462,42 @@ export class ChatPersistence {
 
     // Update tab state so new chats get persisted
     this.host.chatService.saveTabs()
+  }
+
+  private async finishAutomaticRename(file: TFile, confirmed?: ChatMetadata): Promise<TFile> {
+    const title = this.pendingAutomaticRename
+    if (!title || this.host.destroyed || !stillThere(file)) return file
+    const revision = revisionOf(file)
+    const path = file.path
+    const storage = ChatStorage.getInstance()
+    const modifications = storage.modificationCount(file)
+    try {
+      const metadata =
+        confirmed ?? (await parseChatMetadataCooperatively(await this.host.readChatFile(file)))
+      if (
+        this.host.destroyed ||
+        path !== file.path ||
+        revision !== revisionOf(file) ||
+        modifications !== storage.modificationCount(file) ||
+        !stillThere(file)
+      )
+        return file
+      if (!metadata) return file
+      if (metadata.title !== title || metadata.manualTitle) {
+        this.pendingAutomaticRename = undefined
+        return file
+      }
+      const renamed = await storage.renameChat(file, title, false, true)
+      this.pendingAutomaticRename = undefined
+      if (renamed) {
+        this.host.currentChatFile.value = renamed
+        if (!confirmed) this.host.chatService.saveTabs()
+      }
+      return renamed ?? file
+    } catch (error) {
+      console.warn('[Abele] Could not move the chat to its generated title', error)
+      return file
+    }
   }
 
   private snapshotForWrite(): ChatSnapshot {
