@@ -922,7 +922,15 @@ describe('the whole way of a conversation', () => {
   })
 
   /** Any order of everything that can happen to a chat file, a hundred short lives of one. */
-  it.each([0, 80_000])('loses, repeats and reorders nothing (padding %i)', async (padding) => {
+  const raceBatches = [0, 80_000].flatMap((padding) =>
+    Array.from({ length: 5 }, (_, batch) => ({
+      padding,
+      first: batch * 10 + 1,
+      last: (batch + 1) * 10,
+    }))
+  )
+  it.each(raceBatches)('padding $padding keeps order across seeds $first–$last', async (range) => {
+    const { padding, first, last } = range
     vi.spyOn(console, 'debug').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -938,7 +946,7 @@ describe('the whole way of a conversation', () => {
         return result
       })
     }
-    for (let seed = 1; seed <= 50; seed++) {
+    for (let seed = first; seed <= last; seed++) {
       fault = ''
       vi.stubGlobal('indexedDB', new IDBFactory())
       let state = seed * 7919
