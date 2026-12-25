@@ -850,7 +850,8 @@ export class ChatStorage {
     wouldLose?: (snapshot: ParsedChat) => boolean,
     /** Whose new file it is: nobody else may go on with one whose creation failed. */
     owner?: object,
-    joinedContent?: string
+    joinedContent?: string,
+    matchesMetadata?: (metadata: ChatMetadata) => boolean
   ): Promise<TFile | null> {
     if (!existingFile)
       return this.savePreparedChat(snapshot, plan, undefined, undefined, { newDirectory, owner })
@@ -883,6 +884,8 @@ export class ChatStorage {
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
       ) {
+        if (checkpoint.metadata && matchesMetadata && !matchesMetadata(checkpoint.metadata))
+          throw new ChatAppendRevisionChanged()
         this.ordinaryAppends.add(file)
         const attemptedSnapshot = { ...snapshot }
         const attemptedPlan = { ...plan }
@@ -931,7 +934,8 @@ export class ChatStorage {
           owner,
           !!interrupted,
           matchesRevision,
-          wouldLose
+          wouldLose,
+          matchesMetadata
         )
       const prepared = await this.discussions.prepareDiscussionLocked(
         file,
@@ -939,6 +943,12 @@ export class ChatStorage {
         plan.kind === 'rewrite'
       )
       if (joinedContent !== undefined && prepared.content !== joinedContent)
+        throw new ChatAppendRevisionChanged()
+      if (
+        prepared.snapshot.metadata &&
+        matchesMetadata &&
+        !matchesMetadata(prepared.snapshot.metadata)
+      )
         throw new ChatAppendRevisionChanged()
       if (wouldLose?.(prepared.snapshot)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
       const digest =
@@ -1110,7 +1120,8 @@ export class ChatStorage {
     owner: object,
     interrupted: boolean,
     matchesRevision?: (snapshot: ParsedChat) => boolean,
-    wouldLose?: (snapshot: ParsedChat) => boolean
+    wouldLose?: (snapshot: ParsedChat) => boolean,
+    matchesMetadata?: (metadata: ChatMetadata) => boolean
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     // A replacement may have crossed the paging limit since the chat was opened whole.
@@ -1156,6 +1167,8 @@ export class ChatStorage {
       }
     }
     const parsed = await parseChatCooperatively(content)
+    if (parsed.metadata && matchesMetadata && !matchesMetadata(parsed.metadata))
+      throw new ChatAppendRevisionChanged()
     if (wouldLose?.(parsed)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
     const unchanged = known && content.length === base.chars
     if (

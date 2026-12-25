@@ -41,7 +41,7 @@ import type { ChatTurn } from './ChatTurn'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 import type { ChatSending } from './ChatSending'
-import { ChatMetadataIntent } from './ChatMetadataIntent'
+import { ChatMetadataIntent, canPublishIntentFields } from './ChatMetadataIntent'
 import { ChatAppendRevisionChanged } from '../chatTailAppend'
 
 /**
@@ -688,6 +688,7 @@ export class ChatPersistence {
             if (joined === 'same' && failure && !(failure instanceof ChatAppendRevisionChanged))
               throw failure
             if (joined !== 'theirs') await this.host.writeNow()
+            else this.adoptSavedMetadata(this.log.committedMetadata())
             this.attemptedSnapshot = null
             return
           }
@@ -914,28 +915,17 @@ export class ChatPersistence {
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
-    this.host.chat.messageComments.value = this.metadataIntent.applyComments(theirs.comments)
-    if (!this.metadataIntent.summary) this.host.chat.summary.value = theirs.summary ?? ''
     this.recoverOverrides = true
-    if (!this.host.isMidTurn) {
-      this.host.chat.restoreOverrides(this.host.chat.recoveredOverrides(theirs))
-      this.recoverOverrides = false
-    }
     this.log = next
     this.line = ChatStorage.getInstance().lineRead(disk)
     const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
     this.transcript.allChatMessages = letters.messages
     this.recoverBranch = true
-    this.adoptBranchWhenIdle(theirs)
     this.transcript.allInternalMessages = letters.history
     this.transcript.displayPages = null
     this.transcript.archivedMessageCount.value = 0
     this.transcript.savedPrivateCount = disk.internalMessages.length
     this.host.currentChatFile.value = file
-    if (!this.metadataIntent.keepsLocalTitle(theirs)) {
-      this.chatTitle.value = theirs.title ?? ''
-      this.manualTitle.value = theirs.manualTitle === true
-    }
     if (
       JSON.stringify(before?.bindingRecovery) ===
       JSON.stringify(this.host.replyEdits.bindingRecovery)
@@ -1378,7 +1368,13 @@ export class ChatPersistence {
       this.transcript.displayPages && !phone
         ? this.log.plan(snapshot)
         : await this.log.planCooperatively(snapshot)
-    if (plan.kind === 'noop') return
+    if (plan.kind === 'noop') {
+      if (this.joinedContent !== undefined) {
+        confirmMetadata()
+        this.adoptSavedMetadata(this.log.committedMetadata())
+      }
+      return
+    }
 
     if (this.transcript.displayPages && (!phone || phone.prepare)) {
       await this.host.ensureModelHistory(false)
@@ -1409,6 +1405,8 @@ export class ChatPersistence {
     }
     if (!file) return
     confirmMetadata()
+    if (this.joinedContent !== undefined || this.recoverBranch || this.recoverOverrides)
+      this.adoptSavedMetadata(snapshot.metadata)
 
     this.host.commentIdentity = snapshot.metadata.commentId
     this.host.applyAttentionTruth(snapshot.metadata, false)
@@ -1426,24 +1424,41 @@ export class ChatPersistence {
 
   private snapshotForWrite(): ChatSnapshot {
     const snapshot = this.host.snapshot()
-    const saved = this.recoverOverrides && this.log.committedMetadata()
-    if (saved) {
+    const saved = this.log.committedMetadata()
+    if (!saved) return snapshot
+    if (this.joinedContent !== undefined) {
+      const comments = this.metadataIntent.applyComments(saved.comments)
+      snapshot.metadata.comments = comments.length ? comments : undefined
+      if (!this.metadataIntent.summary) snapshot.metadata.summary = saved.summary
+      if (!this.metadataIntent.keepsLocalTitle(saved)) {
+        snapshot.metadata.title = saved.title
+        snapshot.metadata.manualTitle = saved.manualTitle
+      }
+    }
+    if (this.recoverOverrides) {
       const overrides = this.host.chat.recoveredOverrides(saved)
       snapshot.metadata.overrides = Object.keys(overrides).length ? overrides : undefined
-      if (!this.host.isMidTurn) {
-        this.host.chat.restoreOverrides(overrides)
-        this.recoverOverrides = false
-      }
     }
-    const branch = this.recoverBranch && this.log.committedMetadata()
-    if (branch) {
-      if (!this.metadataIntent.branch) {
-        snapshot.metadata.activeLeafId = branch.activeLeafId
-        snapshot.metadata.pendingBranchCut = branch.pendingBranchCut
-      }
-      this.adoptBranchWhenIdle(branch)
+    if (this.recoverBranch && !this.metadataIntent.branch) {
+      snapshot.metadata.activeLeafId = saved.activeLeafId
+      snapshot.metadata.pendingBranchCut = saved.pendingBranchCut
     }
     return snapshot
+  }
+
+  private adoptSavedMetadata(saved: ChatMetadata | null): void {
+    if (!saved || this.host.destroyed) return
+    this.host.chat.messageComments.value = this.metadataIntent.applyComments(saved.comments)
+    if (!this.metadataIntent.summary) this.host.chat.summary.value = saved.summary ?? ''
+    if (!this.metadataIntent.hasTitleEdit) {
+      this.chatTitle.value = saved.title ?? ''
+      this.manualTitle.value = saved.manualTitle === true
+    }
+    if (this.recoverOverrides && !this.host.isMidTurn) {
+      this.host.chat.restoreOverrides(this.host.chat.recoveredOverrides(saved))
+      this.recoverOverrides = false
+    }
+    if (this.recoverBranch) this.adoptBranchWhenIdle(saved)
   }
 
   private adoptBranchWhenIdle(saved: ChatMetadata): void {
@@ -1465,6 +1480,7 @@ export class ChatPersistence {
     phone: PhoneHistory | undefined
   ): Promise<TFile | null> {
     const { log } = this
+    const baseline = log.committedMetadata()
     const before = target && revisionOf(target)
     const verifiedBefore = !!target && this.queueRevisionMatches(toRaw(target))
     const starting = this.host.pendingToolCalls.value
@@ -1494,7 +1510,11 @@ export class ChatPersistence {
             )
           },
           this,
-          this.joinedContent
+          this.joinedContent,
+          baseline
+            ? (disk) =>
+                canPublishIntentFields(baseline, snapshot.metadata, disk, plan.kind === 'rewrite')
+            : undefined
         )
       )
       if (file) {

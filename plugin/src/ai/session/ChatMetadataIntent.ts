@@ -1,6 +1,32 @@
 import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
 
+const INTENT_FIELDS = [
+  'title',
+  'manualTitle',
+  'comments',
+  'overrides',
+  'scopeMarks',
+  'summary',
+] as const
+
+export function canPublishIntentFields(
+  baseline: ChatMetadata,
+  candidate: ChatMetadata,
+  disk: ChatMetadata,
+  rewrite: boolean
+): boolean {
+  const fields = rewrite
+    ? ([...INTENT_FIELDS, 'activeLeafId', 'pendingBranchCut'] as const)
+    : INTENT_FIELDS
+  return fields.every((field) => {
+    const before = JSON.stringify(baseline[field])
+    const proposed = JSON.stringify(candidate[field])
+    const saved = JSON.stringify(disk[field])
+    return saved === before || saved === proposed || (!rewrite && before === proposed)
+  })
+}
+
 /** Unconfirmed edits, kept until the save that includes them succeeds. */
 export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
@@ -19,6 +45,10 @@ export class ChatMetadataIntent {
 
   noteTitle(manual: boolean, previous?: string): void {
     this.title = { manual, previous }
+  }
+
+  get hasTitleEdit(): boolean {
+    return this.title !== undefined
   }
 
   keepsLocalTitle(saved: ChatMetadata): boolean {

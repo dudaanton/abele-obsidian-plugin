@@ -1160,3 +1160,46 @@ it('keeps the peer summary through recovery and a subsequent save', async () => 
   expect(session.summary.value).toBe('Sample peer summary')
   expect(parseChat(await app.vault.read(replacement)).metadata?.summary).toBe('Sample peer summary')
 })
+
+it('keeps in-flight comment edits through another replacement and an unrelated save', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const peer = { id: 'sample-peer-first', message: 'a1' }
+  const newer = { id: 'sample-peer-second', message: 'a1' }
+  const latest = { id: 'sample-peer-third', message: 'a1' }
+  const first = { id: 'sample-local-first', message: 'a2' }
+  const second = { id: 'sample-local-second', message: 'a2' }
+  const peerVersion = (comments: typeof start.metadata.comments) =>
+    serializeChat({ ...start, metadata: { ...start.metadata, comments } })
+  const replacement = await app.vault.create(PATH, peerVersion([peer]))
+  const storage = ChatStorage.getInstance()
+  const save = storage.saveChat.bind(storage)
+  let attempts = 0
+  let inFlight: Promise<void> | undefined
+  vi.spyOn(storage, 'saveChat').mockImplementation(async (...args) => {
+    if (++attempts === 2) {
+      inFlight = session.addMessageComment(second)
+      await replaced(replacement, peerVersion([newer]))
+    }
+    return save(...args)
+  })
+  await session.addMessageComment(first)
+  await inFlight
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([
+    newer,
+    first,
+    second,
+  ])
+  await app.vault.modify(replacement, peerVersion([latest, first, second]))
+  session.setGeneratedSummary('Sample unrelated summary')
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([
+    latest,
+    first,
+    second,
+  ])
+  // The next edit uses the comments from the last confirmed save.
+  await session.removeMessageComment(first.id)
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([latest, second])
+})
