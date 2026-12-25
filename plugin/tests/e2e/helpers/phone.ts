@@ -131,7 +131,7 @@ export function phoneEval(
   for (let attempt = 0; attempt < 2; attempt++) {
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
-      failure = new Error(`phone eval deadline expired during ${options.step ?? 'eval'}`)
+      failure ??= new Error(`phone eval deadline expired during ${options.step ?? 'eval'}`)
       break
     }
     try {

@@ -1,9 +1,67 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { PhoneEvalTimeoutError } from '../e2e/helpers/phone'
+import {
+  beginPhoneCase,
+  endPhoneCase,
+  phoneEval,
+  PhoneEvalTimeoutError,
+} from '../e2e/helpers/phone'
 import { SyncDriver } from '../e2e/helpers/syncDriver'
 
+const exec = vi.hoisted(() => vi.fn())
+vi.mock('node:child_process', async (original) => ({
+  ...(await original<typeof import('node:child_process')>()),
+  execFileSync: exec,
+}))
+vi.mock('../e2e/helpers/target', async (original) => ({
+  ...(await original<typeof import('../e2e/helpers/target')>()),
+  onPhone: () => true,
+}))
+
 afterEach(() => vi.useRealTimers())
+
+it('reserves time for a second read after the phone transport spends its first allowance', async () => {
+  vi.useFakeTimers()
+  const identity = { timeOrigin: 123, loadId: 'sample-load' }
+  const envelope = (value: unknown) => JSON.stringify({ type: 'object', value })
+  const limit = 25_000
+  const started = Date.now()
+  exec.mockReset().mockReturnValueOnce(envelope(identity))
+  beginPhoneCase()
+  const evaluations: number[] = []
+  const timeouts: number[] = []
+  exec.mockImplementation((_driver, _args, options: { timeout: number }) => {
+    if (evaluations.length === 1) {
+      timeouts.push(options.timeout)
+      vi.setSystemTime(Date.now() + options.timeout)
+      throw Object.assign(new Error('Lost sample reply'), { signal: 'SIGKILL' })
+    }
+    return envelope({ identity, answer: { value: { ok: true, value: 'sample state' } } })
+  })
+  const driver = new SyncDriver(
+    () =>
+      ({
+        evalAwait: (code: string, timeout: number) => {
+          evaluations.push(timeout)
+          expect(Date.now() + timeout).toBeLessThanOrEqual(started + limit)
+          return JSON.parse(phoneEval(code, timeout).slice(3))
+        },
+      }) as never,
+    limit
+  )
+  const diagnostic = vi.spyOn(driver, 'failure').mockImplementation((_what, error) => {
+    vi.setSystemTime(Date.now() + limit)
+    return new Error('Failure evidence', { cause: error })
+  })
+  try {
+    await expect(driver.observe('read picker', 'return sampleState')).resolves.toBe('sample state')
+    expect(evaluations).toHaveLength(2)
+    expect(timeouts.reduce((sum, timeout) => sum + timeout, 0)).toBe(evaluations[0])
+    expect(diagnostic).not.toHaveBeenCalled()
+  } finally {
+    endPhoneCase()
+  }
+})
 
 it('retries a lost job observation without restarting the action or consuming the receipt', async () => {
   vi.useFakeTimers()

@@ -142,8 +142,9 @@ export class SyncDriver {
           deadline
         )
       } catch (error) {
-        const unanswered = error instanceof Error && error.cause instanceof PhoneEvalTimeoutError
-        if ((!isRendererReload(error) && !unanswered) || Date.now() >= deadline) throw error
+        if (error instanceof PhoneEvalTimeoutError) {
+          if (Date.now() >= deadline) throw this.failure(what, error)
+        } else if (!isRendererReload(error) || Date.now() >= deadline) throw error
       }
     }
   }
@@ -193,14 +194,24 @@ export class SyncDriver {
     const started = Date.now()
     let waiting = 'operation'
     let pickerState = ''
+    const boundedPhoneRead = onPhone() && Number.isFinite(observationDeadline)
+    // Leave room for another read even when the driver uses the entire allowance.
+    const readAllowance = (remaining: number) =>
+      boundedPhoneRead ? Math.max(1, Math.floor(remaining / 2)) : remaining
     console.debug('[sync action]', what, { timeoutMs })
     this.phaseMemory(what, 'before')
     try {
-      // The job is started and, for up to FIRST_ANSWER_MS, waited for inside the same call: most
+      const remaining = observationDeadline - Date.now()
+      if (remaining <= 0) throw new PhoneEvalTimeoutError(0)
+      const launchAllowance = Math.min(FIRST_ANSWER_MS + 15_000, readAllowance(remaining))
+      const firstAnswerMs = boundedPhoneRead
+        ? Math.min(FIRST_ANSWER_MS, Math.floor(launchAllowance / 2))
+        : FIRST_ANSWER_MS
+      // The job is started and waited for inside the same call: most
       // actions finish well within it and cost one round trip. A longer one is polled as before.
       answer = evaluate(
-        `(async()=>{window.__abelePhoneLifecycle?.mark(${JSON.stringify(confidential ? 'sync-action' : what)});window[${JSON.stringify(key)}]=null;const job=(async()=>{const jobKey=${JSON.stringify(key)};window.__abeleSyncActionTimeoutMs=${timeoutMs};window.__abeleSyncWaiting='starting action';${ASYNC_SYNC_PRELUDE}\n${body}})().then(value=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:true,value:value===undefined?null:value}),error=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:false,error:String(error?.message||error),waiting:window.__abeleSyncWaiting}));await Promise.race([job,new Promise(resolve=>setTimeout(resolve,${FIRST_ANSWER_MS}))]);const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];return result||null})()`,
-        Math.min(FIRST_ANSWER_MS + 15_000, observationDeadline - started)
+        `(async()=>{window.__abelePhoneLifecycle?.mark(${JSON.stringify(confidential ? 'sync-action' : what)});window[${JSON.stringify(key)}]=null;const job=(async()=>{const jobKey=${JSON.stringify(key)};window.__abeleSyncActionTimeoutMs=${timeoutMs};window.__abeleSyncWaiting='starting action';${ASYNC_SYNC_PRELUDE}\n${body}})().then(value=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:true,value:value===undefined?null:value}),error=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:false,error:String(error?.message||error),waiting:window.__abeleSyncWaiting}));await Promise.race([job,new Promise(resolve=>setTimeout(resolve,${firstAnswerMs}))]);const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];return result||null})()`,
+        launchAllowance
       )
       const observationLimit = startupProgress
         ? startupWaitLimit(timeoutMs, this.startupProgressOnly)
@@ -211,7 +222,7 @@ export class SyncDriver {
         const remaining = deadline - Date.now()
         if (remaining <= 0) return undefined
         try {
-          return evaluate<T>(script, Math.min(45_000, remaining))
+          return evaluate<T>(script, Math.min(45_000, readAllowance(remaining)))
         } catch (error) {
           if (!(error instanceof PhoneEvalTimeoutError)) throw error
           return undefined
@@ -313,6 +324,8 @@ export class SyncDriver {
         )
       return result.value
     } catch (error) {
+      // A diagnostic eval can use up the time left for a read-only retry.
+      if (boundedPhoneRead && error instanceof PhoneEvalTimeoutError) throw error
       // A timed-out native action may still be running. Fail the case rather than retrying it.
       const startupFailure = startupProgress ? startupWaitFailure(error) : undefined
       throw Object.assign(
