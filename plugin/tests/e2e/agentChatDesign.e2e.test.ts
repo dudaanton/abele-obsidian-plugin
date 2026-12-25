@@ -195,6 +195,39 @@ const probe = (screen: string) => `(async () => {
     await showFolded(4, 'folded-failure')
     await showFolded(7, 'folded-content')
 
+    const narrowPane = app.workspace.rightSplit
+    const beforeNarrow = narrowPane.containerEl.getBoundingClientRect().width
+    try {
+      if (!app.isMobile) {
+        narrowPane.setSize(300)
+        await until(() => root()?.getBoundingClientRect().width <= 310)
+      }
+      for (const row of root().querySelectorAll('.abele-chat-run_preview')) {
+        const verb = row.querySelector('.abele-tree-item__text')
+        const preview = row.querySelector('.abele-tool-preview')
+        const text = preview.getBoundingClientRect()
+        const dot = row.querySelector('.abele-chat-run__dot').getBoundingClientRect()
+        if (verb.scrollWidth > verb.clientWidth + 1 ||
+          verb.getBoundingClientRect().right > text.left + 1)
+          throw Error('Folded verb was clipped: ' + verb.textContent)
+        if (text.right > dot.left + 1) throw Error('Folded preview overlaps the status dot')
+        const files = [...preview.querySelectorAll('.abele-chat-msg__tool-link')]
+        for (const extra of preview.querySelectorAll('.abele-tool-preview__detail, .abele-tool-preview__folder')) {
+          const box = extra.getBoundingClientRect()
+          if (box.top >= text.bottom) continue
+          if (box.right > text.right + 1 || box.bottom > text.bottom + 1 ||
+            extra.scrollWidth > extra.clientWidth + 1)
+            throw Error('Folded metadata was partially clipped')
+          for (const file of files) {
+            if (file.scrollWidth > file.clientWidth + 1 && file.clientWidth + 1 < box.width)
+              throw Error('Folded metadata displaced the file name')
+          }
+        }
+      }
+    } finally {
+      if (!app.isMobile) narrowPane.setSize(beforeNarrow)
+    }
+
     set([q, call('sample-command', 'run_command', { toolStatus: 'pending', toolResult: undefined, toolCallId: 'sample-command-call', toolParams: { command: 'printf "sample check"' } })])
     session.pendingToolCalls.value = [{ id: 'sample-command-call', type: 'toolCall', name: 'run_command', arguments: { command: 'printf "sample check"' } }]
     await shot('approval', '.abele-tool-approval')

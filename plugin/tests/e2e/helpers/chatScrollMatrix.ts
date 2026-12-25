@@ -168,7 +168,7 @@ export function handoffScript(phone: boolean): string {
       if (!marker) throw Error('Full-window fixture has no earlier marker')
       marker.click(); await wait(150)
     }
-    const mountedRows = box().querySelectorAll('[data-message-id], .abele-chat-run__inline-file > .abele-chat-tool-files').length
+    const mountedRows = box().querySelectorAll('[data-message-id], .abele-chat-run__inline-file .abele-chat-tool-files').length
     report.fullWindow = beforeOlder > hidden() && mountedRows >= 89 && mountedRows <= 90 &&
       !!item(session.messages.value.at(-1)?.id)
     report.mountedRows = mountedRows

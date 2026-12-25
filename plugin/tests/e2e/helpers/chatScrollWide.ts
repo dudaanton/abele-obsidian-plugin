@@ -73,7 +73,11 @@ export function wideScript() {
     for (let pass = 0; pass < 3; pass++) {
     for (const delta of [-40, 40]) {
     let reachedEdge = false
-    for (let n = 0; n < 250; n++) {
+    const sweepSteps = () => Math.ceil(el.scrollHeight / Math.abs(delta)) * 2 + 1
+    let stepLimit = sweepSteps()
+    for (let n = 0; n < stepLimit; n++) {
+      // Loading an older page can extend the measured range during the sweep.
+      stepLimit = Math.max(stepLimit, sweepSteps())
       // Retain the matrix's queue-adjusted active-time budget as well as the
       // per-event receipt/completion limits. Failure returns progress and cleans up.
       await wait(0)
@@ -96,7 +100,7 @@ export function wideScript() {
       report.wideSteps.push({ pass, delta, step: n })
       })
     }
-    if (!reachedEdge) throw Error('Wide wheel sweep exceeded 250 steps: ' + JSON.stringify(report.wideProgress))
+    if (!reachedEdge) throw Error('Wide wheel sweep exceeded its measured step budget: ' + JSON.stringify(report.wideProgress))
     }
     }
     await capture('wide-compact-multiple-passes')

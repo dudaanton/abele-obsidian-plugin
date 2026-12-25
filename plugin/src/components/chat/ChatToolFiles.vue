@@ -4,19 +4,20 @@
     class="abele-chat-tool-files"
     :class="{ 'abele-chat-tool-files_inline': inline }"
   >
-    <span
-      v-for="path in paths"
-      :key="path"
-      class="abele-chat-msg__tool-summary abele-chat-msg__tool-link"
-      role="link"
-      tabindex="0"
-      :aria-disabled="unavailable || undefined"
-      :title="path"
-      @click.stop="open(path, $event)"
-      @auxclick.middle.stop.prevent="open(path, $event)"
-      @keydown.enter.stop="open(path)"
-      >{{ compact ? path.split(/[/\\]/).pop()?.replace(/\.md$/i, '') : path }}</span
-    >
+    <template v-for="(path, index) in paths" :key="index">
+      <span v-if="arrow && index === 1" class="abele-chat-tool-files__arrow">→</span>
+      <span
+        class="abele-chat-msg__tool-summary abele-chat-msg__tool-link"
+        role="link"
+        tabindex="0"
+        :aria-disabled="unavailable || undefined"
+        :title="path"
+        @click.stop="open(path, $event)"
+        @auxclick.middle.stop.prevent="open(path, $event)"
+        @keydown.enter.stop="open(path)"
+        >{{ compact ? path.split(/[/\\]/).pop()?.replace(/\.md$/i, '') : path }}</span
+      >
+    </template>
   </span>
 </template>
 <script setup lang="ts">
@@ -31,6 +32,7 @@ const props = defineProps<{
   paths?: string[]
   compact?: boolean
   inline?: boolean
+  arrow?: boolean
   resourceOpener?: (path: string) => void
 }>()
 const paths = computed(() => props.paths ?? toolFilePaths(props.message))

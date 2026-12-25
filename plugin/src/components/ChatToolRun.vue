@@ -159,8 +159,18 @@ const forkLabel = computed(() =>
   width: 100%;
 
   .tree-item-inner {
-    flex: 0 1 auto;
-    max-width: 45%;
+    flex: none;
+    max-width: none;
+  }
+
+  .abele-tree-item__text {
+    flex: none;
+    overflow: visible;
+  }
+
+  .abele-tree-item__glyph,
+  .collapse-icon {
+    flex-shrink: 0;
   }
 
   .tree-item-flair-outer,
@@ -174,6 +184,15 @@ const forkLabel = computed(() =>
     margin-inline-start: auto;
   }
 }
+.abele-ai-chat__messages > .abele-chat-run-row + .abele-chat-run-row:not(.abele-chat-run) {
+  margin-top: 0;
+}
+
+body:not(.is-mobile, .is-phone) .abele-chat-run-row.is-collapsed > .tree-item-self {
+  padding-block: 0;
+  min-height: 1lh;
+}
+
 @keyframes abele-chat-run-spin {
   to {
     transform: rotate(360deg);

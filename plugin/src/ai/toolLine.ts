@@ -191,6 +191,10 @@ function previewCommand(params: Record<string, unknown>): string {
 const oneLineCommand = (command: string) =>
   truncate(command.replace(/\s*\r?\n\s*/g, ' ').trim(), 8192)
 
+export function toolPurpose(p: Record<string, unknown> = {}) {
+  return firstText(p.description, p.purpose, p._purpose, p.justification, p.reason)
+}
+
 export function foldedToolLine(message: ChatMessage) {
   const name = message.toolName ?? ''
   const p = message.toolParams ?? {}
@@ -200,6 +204,7 @@ export function foldedToolLine(message: ChatMessage) {
   let detail = ''
   let url: string | undefined
   let paths: string[] = []
+  const move = /^(node_)?mv$/.test(name)
   if (name === 'eval_js') {
     text = firstText(p.purpose, p.description)
   } else if (
@@ -209,8 +214,8 @@ export function foldedToolLine(message: ChatMessage) {
     /^(script_|manage_background_tasks$)|command|bash|shell|exec|(^|_)run(_|$)/i.test(name)
   ) {
     const command = previewCommand(p)
-    text = firstText(p.description, p.purpose, p._purpose, p.justification, p.reason)
-    if (text) tooltip = command
+    text = toolPurpose(p)
+    if (text) tooltip = name.startsWith('script_') ? readableToolName(name.slice(7)) : command
     else
       text =
         command ||
@@ -303,7 +308,7 @@ export function foldedToolLine(message: ChatMessage) {
       : message.toolStatus === 'pending'
         ? t('streamB.waitingForYourApproval.af7a94')
         : ''
-  return { text, tooltip, detail, paths, url, reason }
+  return { text, tooltip, detail, paths, url, reason, move }
 }
 
 const changeCounts = new WeakMap<

@@ -1,5 +1,10 @@
 import { t } from '@/i18n'
-import { readableToolName, structuredFailureLabel, toolFailureReason } from './toolLine'
+import {
+  readableToolName,
+  structuredFailureLabel,
+  toolFailureReason,
+  toolPurpose,
+} from './toolLine'
 import type { ChatMessage } from './types'
 /** What a tool does, in the words and glyph a run of the agent's work is told by. */
 export type ToolKind =
@@ -122,8 +127,9 @@ export function callLabel(call: ChatMessage): string {
     return runSummary([call])
   const kind = toolKind(call.toolName)
   const state = callState(call)
-  if (state === 'failed' || kind === 'other' || /^script_/i.test(call.toolName ?? ''))
-    return readableToolName(call.toolName)
+  const script = call.toolName?.startsWith('script_')
+  if (script && !toolPurpose(call.toolParams)) return readableToolName(call.toolName?.slice(7))
+  if ((!script && state === 'failed') || kind === 'other') return readableToolName(call.toolName)
   if (/(^|_)(list|ls)(_|$)/i.test(call.toolName ?? '')) return readableToolName(call.toolName)
   return t(KIND_WORDS[kind][state === 'running' ? 1 : state === 'waiting' ? 2 : 0])
 }

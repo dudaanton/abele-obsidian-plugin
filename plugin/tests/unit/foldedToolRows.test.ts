@@ -1,7 +1,7 @@
 import { textRanges } from '@/ai/chatFindDom'
 import { expect, it } from 'vitest'
 import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
-import { foldedCalls, runSummary } from '@/ai/toolRuns'
+import { callLabel, foldedCalls, runSummary } from '@/ai/toolRuns'
 import { findInMessages } from '@/ai/chatFind'
 import type { ChatMessage } from '@/ai/types'
 
@@ -18,6 +18,18 @@ const call = (
   toolParams,
   toolStatus: 'approved',
   toolResult: 'ok',
+})
+
+it('uses the script name as the label or the purpose tooltip', () => {
+  const script = call('1', 'script_sample_report', { input: 'Sample report' })
+  expect(callLabel(script)).toBe('Sample report')
+  const withPurpose = { ...script, toolParams: { _purpose: 'Summarize measurements' } }
+  expect(callLabel(withPurpose)).toBe('Ran')
+  expect(callLabel({ ...withPurpose, toolStatus: 'rejected' })).toBe('Ran')
+  expect(foldedToolLine(withPurpose)).toMatchObject({
+    text: 'Summarize measurements',
+    tooltip: 'Sample report',
+  })
 })
 
 it('shows the purpose of a command and retains the command for its tooltip', () => {
