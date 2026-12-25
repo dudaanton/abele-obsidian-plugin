@@ -1719,7 +1719,7 @@ export const en = {
     'By section: the agent sees one entry per section with what it is for, and opens a section when it needs it. All at once: every enabled tool is offered from the start.',
   'settings.ai.AgentEditorModal.skills.66d0f523': 'Skills',
   'settings.ai.AgentEditorModal.which_skills_this_agent_can.a35316d3':
-    'Only selected grants access by skill name across the vault. If no namesake is in the skills folder or chat scope, a duplicate name requires approval.',
+    'Which skills this agent can use. A skill switched on here works wherever its note is.',
 
   'settings.ai.AgentEditorModal.delegation_depth.29ea0156': 'Delegation depth',
   'settings.ai.AgentEditorModal.how_far_this_agent_may.3ae4d41e':

@@ -1743,7 +1743,7 @@ export const lv = {
     'Pa sadaļām: aģents redz vienu ierakstu par katru sadaļu ar tās mērķi un atver sadaļu, kad tā vajadzīga. Visi uzreiz: katrs ieslēgtais rīks tiek piedāvāts jau no sākuma.',
   'settings.ai.AgentEditorModal.skills.66d0f523': 'Prasmes',
   'settings.ai.AgentEditorModal.which_skills_this_agent_can.a35316d3':
-    'Režīms «Tikai atlasītās» piešķir piekļuvi prasmēm pēc nosaukuma visā glabātavā. Ja neviena tāda paša nosaukuma prasme nav prasmju mapē vai tērzēšanas tvērumā, ir vajadzīgs apstiprinājums.',
+    'Kuras prasmes šis aģents var izmantot. Šeit ieslēgta prasme darbojas neatkarīgi no tā, kur atrodas tās piezīme.',
 
   'settings.ai.AgentEditorModal.delegation_depth.29ea0156': 'Deleģēšanas dziļums',
   'settings.ai.AgentEditorModal.how_far_this_agent_may.3ae4d41e':

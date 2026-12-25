@@ -1774,7 +1774,7 @@ export const de = {
     'Nach Abschnitt: Der Agent sieht einen Eintrag pro Abschnitt mit dessen Zweck und öffnet einen Abschnitt bei Bedarf. Alle auf einmal: Jedes eingeschaltete Werkzeug wird von Anfang an angeboten.',
   'settings.ai.AgentEditorModal.skills.66d0f523': 'Fähigkeiten',
   'settings.ai.AgentEditorModal.which_skills_this_agent_can.a35316d3':
-    '„Nur ausgewählte“ gewährt Zugriff auf Fähigkeiten anhand ihres Namens im gesamten Tresor. Gibt es mehrere gleichnamige Fähigkeiten und liegt keine im Fähigkeitenordner oder Chatbereich, ist eine Genehmigung erforderlich.',
+    'Welche Fähigkeiten dieser Agent nutzen kann. Eine hier eingeschaltete Fähigkeit funktioniert, egal wo ihre Notiz liegt.',
 
   'settings.ai.AgentEditorModal.delegation_depth.29ea0156': 'Delegationstiefe',
   'settings.ai.AgentEditorModal.how_far_this_agent_may.3ae4d41e':
