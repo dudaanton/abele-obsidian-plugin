@@ -87,7 +87,6 @@ export function wideScript() {
     if (!report.collapsedRuns) throw Error('Wide fixture has no collapsed tool rows')
     if (!el.contains(document.elementFromPoint(bounds.left + 100, bounds.top + 400)))
       throw Error('Wide wheel target is obscured')
-    begin('wide compact upward wheel')
     const wheelStep = ${wideWheelStep.toString()}
     const completeScroll = ${scrollCompletion.toString()}
     const trackWideSweep = ${trackWideSweep.toString()}
@@ -97,6 +96,8 @@ export function wideScript() {
     const stepLimit = records.length * 12
     for (let pass = 0; pass < 3; pass++) {
     for (const delta of [-40, 40]) {
+    // Every sweep crosses the whole history, so each has its own time budget.
+    begin('wide compact ' + (delta < 0 ? 'upward' : 'downward') + ' wheel, pass ' + pass)
     let reachedEdge = false
     const trackProgress = trackWideSweep(delta)
     for (let n = 0; n < stepLimit; n++) {
