@@ -1,0 +1,251 @@
+import { parseCircuit } from './parser'
+import { placeCircuit, textWidth } from './placement'
+import { routeCircuit } from './routing'
+
+interface Options {
+  idPrefix: string
+  theme: 'light' | 'dark'
+  fontFamily?: string
+  fontSize?: number
+}
+
+function escape(text: string): string {
+  const entities: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    [String.fromCharCode(34)]: '&quot;',
+    [String.fromCharCode(39)]: '&apos;',
+  }
+  return Array.from(text, (char) => {
+    const code = char.charCodeAt(0)
+    if ((code < 32 && ![9, 10, 13].includes(code)) || code === 0xfffe || code === 0xffff) {
+      return String.fromCharCode(0xfffd)
+    }
+    return entities[char] ?? char
+  }).join('')
+}
+
+const line = (x1: number, y1: number, x2: number, y2: number) =>
+  '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>'
+const circle = (x: number, y: number, radius: number, fill: string) =>
+  '<circle cx="' + x + '" cy="' + y + '" r="' + radius + '" fill="' + fill + '"/>'
+
+export function renderCircuit(source: string, options: Options) {
+  const parsed = parseCircuit(source)
+  if (!parsed.model) return { ok: false as const, diagnostics: parsed.diagnostics }
+  const model = parsed.model
+  const placement = placeCircuit(model)
+  const route = routeCircuit(model, placement)
+  const diagnostics = [...parsed.diagnostics, ...route.diagnostics]
+  if (diagnostics.some(({ severity }) => severity === 'error'))
+    return { ok: false as const, diagnostics }
+
+  const foreground = 'var(--pele-fg, ' + (options.theme === 'dark' ? '#e5e5e5' : '#242424') + ')'
+  const background =
+    'var(--pele-surface, ' + (options.theme === 'dark' ? '#262626' : '#fafafa') + ')'
+  const links: { id: string; href: string; internal: true }[] = []
+  const text = (x: number, y: number, value: string, anchor = 'start', size = 14) =>
+    '<text xml:space="preserve" x="' +
+    x +
+    '" y="' +
+    y +
+    '" text-anchor="' +
+    anchor +
+    '" font-size="' +
+    size +
+    '" fill="' +
+    foreground +
+    '" stroke="none">' +
+    escape(value) +
+    '</text>'
+  const drawing: string[] = []
+  for (const [id, part] of placement.parts.entries()) {
+    const { x, y, width, height, symbol } = part
+    const component = model.components[id]
+    const content: string[] = []
+    if (symbol) {
+      const left = x + 44
+      const top = y + 44
+      for (const [x1, y1, x2, y2] of symbol.lines)
+        content.push(line(left + x1, top + y1, left + x2, top + y2))
+      for (const [cx, cy, radius] of symbol.circles)
+        content.push(circle(left + cx, top + cy, radius, 'none'))
+      for (const [tx, ty, mark] of symbol.marks)
+        content.push(text(left + tx, top + ty, mark, 'middle', 12))
+      content.push(text(x + 96, y + 20, component.ref))
+      content.push(text(x + 96, y + 36, component.value))
+    } else {
+      content.push(
+        '<rect x="' +
+          x +
+          '" y="' +
+          y +
+          '" width="' +
+          width +
+          '" height="' +
+          height +
+          '" fill="' +
+          background +
+          '"/>'
+      )
+      content.push(text(x + width / 2, y + 36, component.ref, 'middle'))
+      for (const [row, caption] of (part.caption ?? []).entries()) {
+        content.push(text(x + width / 2, y + 52 + row * 16, caption, 'middle'))
+      }
+      for (const pin of component.pins) {
+        const terminal = placement.terminals[pin]
+        const number = model.pins[pin].number
+        const caption = number ? terminal.name + ' ' + number : terminal.name
+        const { side } = terminal
+        const tx = terminal.x + (side === 'left' ? 8 : side === 'right' ? -8 : 0)
+        const ty = terminal.y + (side === 'top' ? 18 : side === 'bottom' ? -10 : 4)
+        content.push(
+          text(tx, ty, caption, side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle', 12)
+        )
+      }
+    }
+    const group = '<g data-id="component-' + id + '">' + content.join('') + '</g>'
+    if (component.link) {
+      links.push({ id: 'component-' + id, href: component.link, internal: true })
+      drawing.push('<a>' + group + '</a>')
+    } else drawing.push(group)
+  }
+  for (const [id, wire] of route.wires.entries()) {
+    const gaps = route.crossingGaps.get(id)
+    if (!gaps) {
+      drawing.push(line(wire.a.x, wire.a.y, wire.b.x, wire.b.y))
+      continue
+    }
+    let from = Math.min(wire.a.y, wire.b.y)
+    for (const gap of gaps.sort((a, b) => a - b)) {
+      if (gap - 4 > from) drawing.push(line(wire.a.x, from, wire.a.x, gap - 4))
+      from = Math.max(from, gap + 4)
+    }
+    drawing.push(line(wire.a.x, from, wire.a.x, Math.max(wire.a.y, wire.b.y)))
+  }
+  for (const dot of route.junctions) drawing.push(circle(dot.x, dot.y, 3, foreground))
+  for (const label of route.labels) {
+    const net = model.nets[label.net]
+    if (net.role === 'ground') {
+      drawing.push(
+        line(label.x - 8, label.y, label.x + 8, label.y),
+        line(label.x - 4, label.y + 4, label.x + 4, label.y + 4),
+        line(label.x - 2, label.y + 8, label.x + 2, label.y + 8)
+      )
+    } else if (net.role === 'power') {
+      drawing.push(
+        line(label.x, label.y, label.x, label.y - 8),
+        line(label.x - 4, label.y - 4, label.x, label.y - 8),
+        line(label.x + 4, label.y - 4, label.x, label.y - 8)
+      )
+    } else {
+      drawing.push(circle(label.x, label.y, 2, 'none'))
+    }
+    drawing.push(text(label.box.x + 4, label.box.y + 12, net.name))
+  }
+  for (const [id, pin] of model.pins.entries()) {
+    if (!pin.nc) continue
+    const { x, y, side } = placement.terminals[id]
+    const cx = x + (side === 'left' ? -4 : side === 'right' ? 4 : 0)
+    const cy = y + (side === 'top' ? -4 : side === 'bottom' ? 4 : 0)
+    drawing.push(line(cx - 3, cy - 3, cx + 3, cy + 3), line(cx - 3, cy + 3, cx + 3, cy - 3))
+  }
+  const boxes = [...placement.parts, ...route.labels.map(({ box }) => box)]
+  const minX = Math.min(
+    0,
+    ...boxes.map(({ x }) => x - 24),
+    ...route.wires.flatMap(({ a, b }) => [a.x - 24, b.x - 24])
+  )
+  const minY = Math.min(
+    0,
+    ...boxes.map(({ y }) => y - 24),
+    ...route.wires.flatMap(({ a, b }) => [a.y - 24, b.y - 24])
+  )
+  const maxX = Math.max(
+    48 + textWidth(model.title ?? ''),
+    ...boxes.map(({ x, width }) => x + width + 24),
+    ...route.wires.flatMap(({ a, b }) => [a.x + 24, b.x + 24])
+  )
+  const maxY = Math.max(
+    ...boxes.map(({ y, height }) => y + height + 24),
+    ...route.wires.flatMap(({ a, b }) => [a.y + 24, b.y + 24])
+  )
+  const titleY = model.title ? minY - 12 : minY
+  const viewTop = model.title ? minY - 36 : minY
+  if (model.title) drawing.push(text(minX + 24, titleY, model.title))
+  const viewWidth = maxX - minX
+  const viewHeight = maxY - viewTop
+  const scale = Number.isFinite(options.fontSize)
+    ? Math.min(24, Math.max(10, options.fontSize ?? 14)) / 14
+    : 1
+  const width = Math.ceil(viewWidth * scale)
+  const height = Math.ceil(viewHeight * scale)
+  const id = /^[A-Za-z][A-Za-z0-9_-]*$/.test(options.idPrefix) ? options.idPrefix : 'circuit'
+  const description =
+    model.components.length +
+    ' components. ' +
+    model.components.map(({ ref, kind, value }) => [ref, kind, value].join(' ')).join('; ') +
+    '. Nets: ' +
+    model.nets
+      .map(
+        (net) =>
+          net.name +
+          ': ' +
+          net.pins
+            .map(
+              (pin) => model.components[model.pins[pin].component].ref + '.' + model.pins[pin].name
+            )
+            .join(', ')
+      )
+      .join('; ') +
+    '. ' +
+    diagnostics.map(({ message }) => message).join(' ')
+  const family = escape(options.fontFamily || 'sans-serif')
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="' +
+    id +
+    '-title ' +
+    id +
+    '-description" width="' +
+    width +
+    '" height="' +
+    height +
+    '" viewBox="' +
+    [minX, viewTop, viewWidth, viewHeight].join(' ') +
+    '"><title id="' +
+    id +
+    '-title">' +
+    escape(model.title ?? 'Circuit schematic') +
+    '</title><desc id="' +
+    id +
+    '-description">' +
+    escape(description) +
+    '</desc><g font-family="' +
+    family +
+    '" fill="none" stroke="' +
+    foreground +
+    '" stroke-width="1.5" stroke-linecap="round">' +
+    drawing.join('') +
+    '</g></svg>'
+  if (new TextEncoder().encode(svg).length > 2 * 1024 * 1024) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'svg-limit',
+      line: 1,
+      column: 1,
+      endColumn: 1,
+      message: 'This schematic is too large to draw. Split it into smaller circuits.',
+    })
+    return { ok: false as const, diagnostics }
+  }
+  return {
+    ok: true as const,
+    svg,
+    width,
+    height,
+    type: 'circuit' as const,
+    links,
+    warnings: diagnostics,
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "a": "circuit\n  U1: ESP32-C3\n  U2: SGP41\n  U3: SHT4x\n  DS1: SSD1306\n\n  net 3V3: U1.3V3 U2.VIN U3.VIN DS1.VCC\n  net GND: U1.GND U2.GND U3.GND DS1.GND\n  net SDA: U1.GPIO4 U2.SDA U3.SDA DS1.SDA\n  net SCL: U1.GPIO3 U2.SCL U3.SCL DS1.SCL",
+  "b": "circuit\n  title Status LED\n  B1: BAT 3V\n  R1: R 330Ω\n  D1: LED green\n\n  net 3V: B1.+ R1.1\n  net drive: R1.2 D1.A\n  net GND: D1.K B1.-",
+  "c": "circuit\n  direction TB\n  J1: connector Supply\n  R1: R 10k\n  R2: R 10k\n  J2: connector Output\n\n  net 5V: J1.1 R1.1\n  net OUT: R1.2 R2.1 J2.1\n  net GND: J1.2 R2.2 J2.2",
+  "d": "circuit\n  title Buffered low-pass filter\n  J1: connector Input\n  R1: R 10k\n  C1: C 100nF\n  U1: OP MCP6001\n  J2: connector Output\n\n  net IN: J1.1 R1.1\n  net FILTERED: R1.2 C1.1 U1.+\n  net OUT: U1.OUT U1.- J2.1\n  net 5V: J1.3 U1.V+\n  net GND: J1.2 C1.2 U1.V- J2.2",
+  "e": "circuit\n  U1: Controller\n  U2: Sensor\n  R1: R 4.7k\n  R2: R 4.7k\n\n  pin U1.SDA right order 1\n  pin U1.SCL right order 2\n  pin U2.SDA left order 1\n  pin U2.SCL left order 2\n\n  net 3V3: U1.VDD U2.VDD R1.1 R2.1\n  net SDA: U1.SDA U2.SDA R1.2\n  net SCL: U1.SCL U2.SCL R2.2\n  net GND: U1.GND U2.GND\n  nc U2.INT",
+  "f": "circuit\n  title 5V to 3V3\n  J1: connector Input\n  U1: LDO\n  C1: C 1µF\n  C2: CP 10µF\n  J2: connector Output\n\n  pin U1.IN left number 1\n  pin U1.GND bottom number 2\n  pin U1.OUT right number 3\n  link U1 \"Components/LDO\"\n\n  net 5V as power draw wire: J1.1 U1.IN C1.1\n  net 3V3 as power draw wire: U1.OUT C2.+ J2.1\n  net GND: J1.2 U1.GND C1.2 C2.- J2.2"
+}
