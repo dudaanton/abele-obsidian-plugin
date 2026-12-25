@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
+import examples from '../fixtures/circuitExamples.json'
 import { parseCircuit } from '../../src/circuit/parser'
 import { placeCircuit } from '../../src/circuit/placement'
+import { routeCircuit } from '../../src/circuit/routing'
 
 it('stacks shared bus participants and keeps explicit terminal sides', () => {
   const { model } = parseCircuit(`circuit
@@ -45,4 +47,67 @@ net GND: J1.2 R2.2 J2.2`)
   expect(upper.x).toBe(lower.x)
   expect(upper.y).toBeLessThan(lower.y)
   expect(terminals[model.components[1].pins[1]].x).toBe(terminals[model.components[2].pins[0]].x)
+})
+
+it('aligns the filter chain and the regulator rails', () => {
+  for (const [source, nets] of [
+    [examples.d, ['IN', 'FILTERED', 'OUT']],
+    [examples.f, ['5V', '3V3']],
+  ] as const) {
+    const { model } = parseCircuit(source)
+    if (!model) throw new Error('Invalid circuit fixture')
+    const { terminals } = placeCircuit(model)
+    for (const name of nets) {
+      const along = model.nets
+        .find((net) => net.name === name)
+        .pins.map((pin) => terminals[pin])
+        .filter((pin) => pin.side === 'left' || pin.side === 'right')
+      expect(
+        along.some(
+          (pin) =>
+            pin.side === 'right' &&
+            along.some((other) => other.side === 'left' && other.y === pin.y && other.x > pin.x)
+        )
+      ).toBe(true)
+    }
+  }
+})
+
+it('folds a long linear board into a compact drawing', () => {
+  const { model } = parseCircuit(
+    [
+      'circuit',
+      ...Array.from({ length: 20 }, (_, id) => 'U' + id + ': Sample interface'),
+      ...Array.from(
+        { length: 19 },
+        (_, id) => 'net bus' + id + ': U' + id + '.OUT U' + (id + 1) + '.IN'
+      ),
+    ].join('\n')
+  )
+  if (!model) throw new Error('Invalid circuit fixture')
+  const { parts } = placeCircuit(model)
+  const width =
+    Math.max(...parts.map((part) => part.x + part.width)) - Math.min(...parts.map((part) => part.x))
+  const height =
+    Math.max(...parts.map((part) => part.y + part.height)) -
+    Math.min(...parts.map((part) => part.y))
+  expect(width / height).toBeGreaterThan(0.5)
+  expect(width / height).toBeLessThan(3)
+})
+
+it('keeps supply and ground glyphs on vertical leads in the discrete schematics', () => {
+  for (const source of [examples.b, examples.d, examples.f]) {
+    const { model } = parseCircuit(source)
+    if (!model) throw new Error('Invalid circuit fixture')
+    const placement = placeCircuit(model)
+    const { labels } = routeCircuit(model, placement)
+    for (const label of labels) {
+      const role = model.nets[label.net].role
+      if (role === 'signal') continue
+      const terminal = placement.terminals[label.pin]
+      expect(label.x).toBe(terminal.x)
+      if (role === 'ground') expect(label.y).toBeGreaterThan(terminal.y)
+      else expect(label.y).toBeLessThan(terminal.y)
+    }
+  }
 })
