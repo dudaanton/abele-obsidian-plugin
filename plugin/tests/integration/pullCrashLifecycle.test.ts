@@ -60,6 +60,8 @@ async function scenario(
     | 'recreated-source-same'
     | 'missing-stage'
     | 'excluded'
+    | 'absent-move',
+  beforeRecoveryInstall?: 'kill' | 'occupy'
 ) {
   const app = buildFakeVault([]),
     state = new MemoryStateStore()
@@ -217,6 +219,15 @@ async function scenario(
     await state.setMeta('pull-write:sample-file', committedIntent)
   }
   crash = null
+  if (failure === 'absent-move') {
+    expect(await app.vault.adapter.exists(original.path)).toBe(false)
+    expect(await app.vault.adapter.exists(change.path)).toBe(true)
+    expect(JSON.parse((await state.getMeta('pull-write:sample-file'))!)).toMatchObject({
+      stageId: expect.any(String),
+      moveCompleted: true,
+    })
+    await app.vault.adapter.remove(change.path)
+  }
   const local = new Uint8Array(
     failure === 'recreated-source-same' ? incoming.length : small ? CHUNK * 2 : incoming.length
   ).fill(failure === 'recreated-source-same' ? 17 : 33)
@@ -238,6 +249,19 @@ async function scenario(
   app.vault.adapter = new Proxy(app.vault.adapter, {})
   disk = new ObsidianFileSystem(app as never)
   await disk.recover()
+  let recoveryInstallAttempted = false
+  if (beforeRecoveryInstall) {
+    const conditional = disk.conditionalFile.bind(disk)
+    vi.spyOn(disk, 'conditionalFile').mockImplementation(async (operation) => {
+      if (operation.path === change.path && operation.effect.kind === 'install') {
+        recoveryInstallAttempted = true
+        expect(operation.expected).toBeNull()
+        if (beforeRecoveryInstall === 'kill') throw killed()
+        await rawWrite(change.path, new TextEncoder().encode('Independent destination').buffer)
+      }
+      return conditional(operation)
+    })
+  }
   expected.clear(change.path)
   expected.clear(original.path)
   if (failure === 'network') {
@@ -306,7 +330,14 @@ async function scenario(
     log,
     report,
     intentBeforeRecovery,
+    recoveryInstallAttempted,
     moves,
+    restart: async () => {
+      app.vault.adapter = new Proxy(app.vault.adapter, {})
+      disk = new ObsidianFileSystem(app as never)
+      await disk.recover()
+      return recoverPendingPullWrites(fs(), state, [change.file_id], engineClient)
+    },
     retry: () => applyStaged(engineClient, fs(), state, [change], { ...opts(), log }),
     recover: () => recoverPendingPullWrites(fs(), state, [change.file_id], engineClient),
     recoverExcluded: () => {
@@ -315,6 +346,88 @@ async function scenario(
     },
   }
 }
+
+async function expectRecoveredLargeMove(result: Awaited<ReturnType<typeof scenario>>) {
+  expect((await result.state.byFileId(result.change.file_id))?.path).toBe(result.change.path)
+  expect(await result.state.getMeta('pull-write:sample-file')).toBeNull()
+  expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
+    result.change.sha
+  )
+  expect(result.wholeRead).not.toHaveBeenCalled()
+}
+
+it.each([false, true])(
+  'restores a multi-chunk move with both names absent (desktop=%s)',
+  async (desktop) => {
+    const result = await scenario('move', 'moved', false, 'recover', false, desktop, 'absent-move')
+    expect(result.error).toBeNull()
+    await expectRecoveredLargeMove(result)
+  }
+)
+
+it.each([false, true])(
+  'retries an interrupted multi-chunk move recovery (desktop=%s)',
+  async (desktop) => {
+    const result = await scenario(
+      'move',
+      'moved',
+      false,
+      'recover',
+      false,
+      desktop,
+      'absent-move',
+      'kill'
+    )
+    expect(result.recoveryInstallAttempted).toBe(true)
+    expect(result.error).toMatchObject({ message: 'Sample process killed' })
+    expect(await result.state.getMeta('pull-write:sample-file')).not.toBeNull()
+    await result.restart()
+    await expectRecoveredLargeMove(result)
+  }
+)
+
+it.each([false, true])(
+  'preserves a destination created during multi-chunk move recovery (desktop=%s)',
+  async (desktop) => {
+    const result = await scenario(
+      'move',
+      'moved',
+      false,
+      'recover',
+      false,
+      desktop,
+      'absent-move',
+      'occupy'
+    )
+    expect(result.recoveryInstallAttempted).toBe(true)
+    expect(new TextDecoder().decode(await result.rawRead(result.change.path))).toBe(
+      'Independent destination'
+    )
+    expect((await result.state.byFileId(result.change.file_id))?.versionId).toBe('base')
+    expect(await result.state.getMeta('pull-write:sample-file')).not.toBeNull()
+    expect(result.wholeRead).not.toHaveBeenCalled()
+  }
+)
+
+it.each([false, true])(
+  'restores a multi-chunk move beside a recreated source (desktop=%s)',
+  async (desktop) => {
+    const result = await scenario(
+      'move',
+      'moved',
+      false,
+      'recover',
+      false,
+      desktop,
+      'recreated-source'
+    )
+    expect(result.error).toBeNull()
+    await expectRecoveredLargeMove(result)
+    expect(await sha256(new Uint8Array(await result.rawRead(result.original.path)))).toBe(
+      await sha256(result.local)
+    )
+  }
+)
 
 it('retains an excluded sealed restore stage without installing it and resumes after inclusion', async () => {
   const result = await scenario('new', 'complete', false, 'recover', false, false, 'excluded')

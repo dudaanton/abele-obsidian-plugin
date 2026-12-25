@@ -421,11 +421,12 @@ export class StagedWrites {
               }
             }
           }
-          // Recovery may detach an independently recreated source and authorize
-          // installation into an absent destination. The old stage's source base
-          // must not require that absent target to exist; conditional install still
-          // checks absence again at publication.
-          const absentBase = !current && expectedBase === null && from === null
+          // A detached source or a move with both names absent authorizes
+          // installation only if the destination is still absent at publication.
+          const absentBase =
+            !current &&
+            expectedBase === null &&
+            (from === null || (await this.host.rawStat(from)) === null)
           if (retain || absentBase) {
             const retained: JournalEntry = {
               ...previous,
