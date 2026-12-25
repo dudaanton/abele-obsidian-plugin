@@ -456,6 +456,7 @@ export async function offloadConnections(
   const servers = new Map<string, SampleServer>()
   const metadata = new MemoryStateStore()
   /** The app can be killed after any durable step: nothing it does later reaches anything. */
+  let killAt: ((step: string) => boolean) | undefined
   let left = Infinity,
     killed: string | null = null
   const alive = () => {
@@ -463,7 +464,8 @@ export async function offloadConnections(
   }
   const uncommitted = new Set<IDBTransaction>()
   const step = (name: string) => {
-    if (left === Infinity || --left > 0) return
+    if (killed !== null || (!killAt?.(name) && (left === Infinity || --left > 0))) return
+    killAt = undefined
     left = Infinity
     killed = name
     // What was not committed by now never will be.
@@ -623,6 +625,9 @@ export async function offloadConnections(
     /** Kill the app after this many more durable steps. */
     killAfter: (steps: number) => {
       left = steps
+    },
+    killAt: (matches: (step: string) => boolean) => {
+      killAt = matches
     },
     /** The step after which the app was killed, if it was. */
     get killed() {
