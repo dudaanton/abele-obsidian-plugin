@@ -153,7 +153,7 @@ export function installNodeOutbox(client: NodeClient): void {
   const mutation = target.mutation.bind(client)
   const settle = async (operation: string) => {
     await flushControl(client, operation)
-    const receipt = await client.operationResult(operation)
+    const receipt: Receipt | undefined = await client.operationResult(operation)
     if (!receipt) throw new ChannelError('outcome_unknown')
     if (receipt.error) throw new ChannelError(receipt.error, receipt.error, receipt.details)
     return receipt.result
