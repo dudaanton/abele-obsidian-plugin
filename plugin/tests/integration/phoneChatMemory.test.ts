@@ -2230,6 +2230,7 @@ it.each([
   ['has', 'paged'],
   ['lacks', 'loaded'],
   ['has', 'loaded'],
+  ['cannot be read to check for', 'paged'],
 ])(
   'looks for its messages in a larger file from another device that %s them (%s)',
   async (kind, how) => {
@@ -2262,6 +2263,8 @@ it.each([
       const kept = saved.findLast((line) => line.includes('"id":"mine"')) ?? mine
       const reads = vi.spyOn(app.vault, 'read')
       disk.refresh(before + theirs + '\n' + (kind === 'has' ? kept + '\n' : ''))
+      if (kind === 'cannot be read to check for')
+        vi.mocked(BoundedVaultIo.prototype.openRead).mockRejectedValue(new Error('Read failed'))
       disk.notify()
       await new Promise((resolve) => setTimeout(resolve, 2_100))
       await vi.waitFor(() => expect(session.persistence.writing).toBeNull(), 5_000)

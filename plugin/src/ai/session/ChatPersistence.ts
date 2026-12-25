@@ -196,8 +196,6 @@ export class ChatPersistence {
   private readonly fallbackTitleTime = Date.now()
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
-  /** Its size then, or when it was opened: all there is to go by where it cannot be read again. */
-  private knownSize = 0
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
   private line: object | undefined
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -244,7 +242,6 @@ export class ChatPersistence {
    * waiting for the next thing said here.
    */
   watchFile(read?: ParsedChat): void {
-    if (read) this.knownSize = this.host.currentChatFile.value?.stat?.size ?? 0
     if (read) this.line = ChatStorage.getInstance().lineRead(read)
     if (this.stopWatching || this.host.destroyed || this.host.kind === 'run') return
     const { vault } = GlobalStore.getInstance().app
@@ -282,9 +279,8 @@ export class ChatPersistence {
   }
 
   /** What the file is after a write of this session: news of that is not somebody else's. */
-  private noteOwnWrite(file: TFile, revision: string, line: object | undefined): void {
+  private noteOwnWrite(revision: string, line: object | undefined): void {
     this.ownRevision = revision
-    this.knownSize = Number(revision.split(':')[1] ?? 0) || file.stat.size
     this.line = line
   }
 
@@ -304,13 +300,17 @@ export class ChatPersistence {
     const held = this.host.currentChatFile.value
     const file = held && toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(held.path))
     this.clearFileCheck()
-    if (!(file instanceof TFile) || this.host.destroyed || this.ownRevision === revisionOf(file))
+    if (
+      !(file instanceof TFile) ||
+      this.host.destroyed ||
+      (file === toRaw(held) && this.ownRevision === revisionOf(file))
+    )
       return false
     const storage = ChatStorage.getInstance()
     // Another tab has only added to what this one knows.
     if (this.line && this.line === storage.lineOf(file)) return false
     if (this.transcript.displayPages?.phone || deferChat(file))
-      return this.longFileLostOurs(file, toRaw(held) !== file)
+      return this.longFileLostOurs(file)
     const revision = revisionOf(file)
     try {
       const lost = await this.log.lacksOurs(
@@ -328,7 +328,7 @@ export class ChatPersistence {
    * A phone never holds a long file whole: its rows go by one at a time. Of a chat shown as pages
    * only what was said here is worth keeping: it is not the whole conversation.
    */
-  private async longFileLostOurs(file: TFile, madeAnew: boolean): Promise<boolean> {
+  private async longFileLostOurs(file: TFile): Promise<boolean> {
     const { vault } = GlobalStore.getInstance().app
     const storage = ChatStorage.getInstance()
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -344,10 +344,9 @@ export class ChatPersistence {
         if (revision === (await storage.diskRevision(file))) break
       }
     }
-    // Not every phone can read a file in parts. A log only grows, so a shorter one is an older
-    // one, and one made anew is not known to have anything of this one.
-    const { size } = file.stat
-    return size < this.knownSize || (madeAnew && size !== this.knownSize)
+    // The writer had committed rows to look for. Keep them separately when their presence
+    // cannot be confirmed using the bounded reader.
+    return true
   }
 
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
@@ -818,7 +817,7 @@ export class ChatPersistence {
     this.host.replyEdits.bindingWriteBlocked = false
     this.host.sending.partQueue()
     this.host.currentChatFile.value = saved
-    this.noteOwnWrite(saved, written, line)
+    this.noteOwnWrite(written, line)
     this.lookIfReplaced(saved)
     this.chatTitle.value = separate.metadata.title ?? ''
     this.host.attentionState.committedAttention = {}
@@ -1211,7 +1210,7 @@ export class ChatPersistence {
         await log.commitCooperatively(snapshot, plan)
         this.host.sending.noteWritten(snapshot.messages)
         if (this.log === log) {
-          this.noteOwnWrite(file, written, line)
+          this.noteOwnWrite(written, line)
         }
       }
       return file
