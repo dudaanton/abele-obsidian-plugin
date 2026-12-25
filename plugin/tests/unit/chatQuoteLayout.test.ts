@@ -10,13 +10,13 @@ it('gives a quoted user message the available bubble width and removes browser q
 it('lets failure summaries wrap inside the chat pane', () => {
   const component = readFileSync('src/components/ChatToolRun.vue', 'utf8')
   expect(component).toMatch(
-    /\.abele-chat-run_failed > \.tree-item-self\s*\{[\s\S]*?white-space:\s*normal/
+    /\.abele-chat-run_failed:not\(\.abele-chat-run_preview\) > \.tree-item-self\s*\{[\s\S]*?white-space:\s*normal/
   )
 })
 
 it('keeps the failure summary caret on its first line', () => {
   const component = readFileSync('src/components/ChatToolRun.vue', 'utf8')
   expect(component).toMatch(
-    /\.abele-chat-run_failed\.abele-chat-run_inline-file > \.tree-item-self\s*\{\s*align-items:\s*flex-start/
+    /\.abele-chat-run_failed:not\(\.abele-chat-run_preview\) > \.tree-item-self\s*\{\s*align-items:\s*flex-start/
   )
 })

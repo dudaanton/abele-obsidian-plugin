@@ -155,6 +155,20 @@ const forkLabel = computed(() =>
   svg {
   animation: abele-chat-run-spin 1.2s linear infinite;
 }
+// A failure summary says what went wrong, so it wraps instead of ending in an ellipsis.
+.abele-chat-run_failed:not(.abele-chat-run_preview) > .tree-item-self {
+  align-items: flex-start;
+
+  .tree-item-inner {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .abele-tree-item__text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .abele-chat-run_preview > .tree-item-self {
   width: 100%;
 
