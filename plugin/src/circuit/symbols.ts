@@ -18,6 +18,8 @@ interface Drawing {
   lines: Line[]
   circles: Circle[]
   marks: Mark[]
+  arcs?: readonly (readonly [number, number, number, number, number, 0 | 1])[]
+  arrow?: readonly [Point, Point, Point]
 }
 
 const rectangle: Line[] = [
@@ -78,13 +80,9 @@ const passive: Partial<Record<keyof typeof fixedPins, Drawing>> = {
   L: {
     lines: [
       [-32, 0, -24, 0],
-      ...[-24, -12, 0, 12].flatMap((x): Line[] => [
-        [x, 0, x + 4, -8],
-        [x + 4, -8, x + 8, -8],
-        [x + 8, -8, x + 12, 0],
-      ]),
       [24, 0, 32, 0],
     ],
+    arcs: [-24, -12, 0, 12].map((x) => [x, 0, x + 12, 0, 6, 1]),
     circles: [],
     marks: [],
   },
@@ -138,16 +136,6 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
   }
   const terminals = [left(-32, 0), top(16, -32), bottom(16, 32)]
   if (kind === 'NPN' || kind === 'PNP') {
-    const arrow: Line[] =
-      kind === 'NPN'
-        ? [
-            [11, 16, 11, 8],
-            [11, 16, 3, 16],
-          ]
-        : [
-            [1, 8, 1, 16],
-            [1, 8, 9, 8],
-          ]
     return {
       lines: [
         [-32, 0, -4, 0],
@@ -156,8 +144,19 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
         [16, -20, 16, -32],
         [-4, 4, 16, 20],
         [16, 20, 16, 32],
-        ...arrow,
       ],
+      arrow:
+        kind === 'NPN'
+          ? [
+              { x: 11, y: 16 },
+              { x: -2, y: 12 },
+              { x: 4, y: 4 },
+            ]
+          : [
+              { x: 1, y: 8 },
+              { x: 8, y: 20 },
+              { x: 14, y: 12 },
+            ],
       circles: [[0, 0, 24]],
       marks: [],
       terminals,
@@ -174,6 +173,18 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
       [16, 12, 16, 32],
     ],
     circles: [],
+    arrow:
+      kind === 'NMOS'
+        ? [
+            { x: 4, y: 12 },
+            { x: 11, y: 9 },
+            { x: 11, y: 15 },
+          ]
+        : [
+            { x: 12, y: 12 },
+            { x: 5, y: 9 },
+            { x: 5, y: 15 },
+          ],
     marks: [[24, 4, kind === 'NMOS' ? 'N' : 'P']],
     terminals,
   }
@@ -197,6 +208,11 @@ export function fixedSymbol(
       })),
       lines: drawing.lines.map(([a, b, c, d]) => [a, -b, c, -d]),
       circles: drawing.circles.map(([x, y, radius]) => [x, -y, radius]),
+      arrow: drawing.arrow && [
+        { x: drawing.arrow[0].x, y: -drawing.arrow[0].y },
+        { x: drawing.arrow[1].x, y: -drawing.arrow[1].y },
+        { x: drawing.arrow[2].x, y: -drawing.arrow[2].y },
+      ],
       marks: drawing.marks.map(([x, y, mark]) => [x, -y, mark]),
     }
   }
@@ -214,6 +230,14 @@ export function fixedSymbol(
     anchors,
     lines: shape.lines.map(([x1, y1, x2, y2]) => [y1, sign * x1, y2, sign * x2]),
     circles: shape.circles.map(([x, y, radius]) => [y, sign * x, radius]),
+    arcs: shape.arcs?.map(([a, b, c, d, radius, sweep]) => [
+      b,
+      sign * a,
+      d,
+      sign * c,
+      radius,
+      sign === 1 ? ((1 - sweep) as 0 | 1) : sweep,
+    ]),
     marks: shape.marks.map(([x, y, mark]) => [y, sign * x, mark]),
   }
 }
@@ -226,6 +250,11 @@ export function symbolLabelOffset(symbol: Drawing & { anchors: Anchor[] }): numb
   const body = edges.filter(({ x, y }) => !symbol.anchors.some((pin) => pin.x === x && pin.y === y))
   return (
     52 +
-    Math.max(0, ...body.map(({ x }) => x), ...symbol.circles.map(([x, , radius]) => x + radius))
+    Math.max(
+      0,
+      ...body.map(({ x }) => x),
+      ...symbol.circles.map(([x, , radius]) => x + radius),
+      ...(symbol.arcs ?? []).map(([a, , c, , radius]) => Math.max(a, c) + (a === c ? radius : 0))
+    )
   )
 }

@@ -15,15 +15,36 @@ it('preserves canonical identities and rotates two-terminal anchors together', (
   }
 })
 
-it('keeps transistor leads attached and puts bipolar arrow tips on the emitter', () => {
+it('keeps each transistor arrow centered on its conducting line', () => {
   for (const kind of ['NPN', 'PNP', 'NMOS', 'PMOS'] as const) {
-    const { anchors, lines } = fixedSymbol(kind, 'LR')
-    for (const { x, y } of anchors) {
-      expect(lines.some(([a, b, c, d]) => (x === a && y === b) || (x === c && y === d))).toBe(true)
+    for (const flipped of [false, true]) {
+      const { anchors, lines, arrow } = fixedSymbol(kind, 'LR', flipped)
+      for (const { x, y } of anchors) {
+        expect(lines.some(([a, b, c, d]) => (x === a && y === b) || (x === c && y === d))).toBe(
+          true
+        )
+      }
+      if (!arrow) throw new Error('Expected a filled arrow')
+      const [tip, wingA, wingB] = arrow
+      const center = { x: (wingA.x + wingB.x) / 2, y: (wingA.y + wingB.y) / 2 }
+      const line = kind === 'NPN' || kind === 'PNP' ? lines[4] : lines[5]
+      const [a, b, c, d] = line
+      for (const { x, y } of [tip, center]) {
+        expect(Math.abs((x - a) * (d - b) - (y - b) * (c - a))).toBe(0)
+        expect(x).toBeGreaterThanOrEqual(Math.min(a, c))
+        expect(x).toBeLessThanOrEqual(Math.max(a, c))
+      }
+      expect(tip.x > center.x).toBe(kind === 'NPN' || kind === 'PMOS')
     }
-    if (kind === 'NMOS' || kind === 'PMOS') continue
-    const [x, y] = lines.at(-1)
-    const [a, b, c, d] = lines.at(-4)
-    expect((x - a) * (d - b)).toBe((y - b) * (c - a))
+  }
+})
+
+it('draws the coil as four semicircles between its leads', () => {
+  const coil = fixedSymbol('L', 'LR')
+  expect(coil.lines).toHaveLength(2)
+  expect(coil.arcs).toHaveLength(4)
+  for (const [x, y, endX, endY, radius] of coil.arcs ?? []) {
+    expect(endX - x).toBe(radius * 2)
+    expect(y).toBe(endY)
   }
 })

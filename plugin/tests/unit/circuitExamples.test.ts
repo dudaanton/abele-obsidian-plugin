@@ -20,3 +20,11 @@ it('keeps the approved I²C schematic', () => {
     '018dd8a5d453036637918a250bc01ee21ac655eaf1c735e83f54fbf02c6fd649'
   )
 })
+
+it('preserves natural long label widths and uses open connector contacts', () => {
+  const result = renderCircuit(examples.d, { idPrefix: 'fixture', theme: 'light' })
+  if (!result.ok) throw new Error('Expected a drawing')
+  expect(result.svg).not.toContain('textLength')
+  expect(result.svg).not.toContain('lengthAdjust')
+  expect(result.svg).toMatch(/<circle [^>]+r="2" fill="none"\/>/)
+})

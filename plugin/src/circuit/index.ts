@@ -57,11 +57,7 @@ export function renderCircuit(source: string, options: Options) {
     size = 14,
     weight?: number
   ) => {
-    const fit =
-      value.length > 16
-        ? ` textLength="${Math.floor((textWidth(value) * size) / 14)}" lengthAdjust="spacingAndGlyphs"`
-        : ''
-    return `<text xml:space="preserve" x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${foreground}" stroke="none"${weight ? ` font-weight="${weight}"` : ''}${fit}>${escape(value)}</text>`
+    return `<text xml:space="preserve" x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${foreground}" stroke="none"${weight ? ` font-weight="${weight}"` : ''}>${escape(value)}</text>`
   }
   const drawing: string[] = []
   for (const [id, part] of placement.parts.entries()) {
@@ -74,12 +70,25 @@ export function renderCircuit(source: string, options: Options) {
       const labelX = x + symbolLabelOffset(symbol)
       for (const [x1, y1, x2, y2] of symbol.lines)
         content.push(line(left + x1, top + y1, left + x2, top + y2))
+      for (const [x1, y1, x2, y2, radius, sweep] of symbol.arcs ?? []) {
+        content.push(
+          `<path d="M ${left + x1} ${top + y1} A ${radius} ${radius} 0 0 ${sweep} ${left + x2} ${top + y2}" fill="none"/>`
+        )
+      }
+      if (symbol.arrow) {
+        const points = symbol.arrow.map(({ x, y }) => `${left + x},${top + y}`).join(' ')
+        content.push(`<polygon points="${points}" fill="${foreground}" stroke="none"/>`)
+      }
       for (const [cx, cy, radius] of symbol.circles)
         content.push(circle(left + cx, top + cy, radius, 'none'))
       for (const [tx, ty, mark] of symbol.marks)
         content.push(text(left + tx, top + ty, mark, 'middle', 12))
-      content.push(text(labelX, y + 20, component.ref))
-      content.push(text(labelX, y + 36, component.value))
+      const highSideLead = component.pins.some(
+        (id) => placement.terminals[id].side === 'right' && placement.terminals[id].y < y + 24
+      )
+      const captionY = y + (highSideLead ? 36 : 20)
+      content.push(text(labelX, captionY, component.ref))
+      content.push(text(labelX, captionY + 16, component.value))
       for (const [row, number] of (part.terminalNumbers ?? []).entries()) {
         content.push(text(labelX, y + 80 + row * 16, number, 'start', 12))
       }
@@ -111,7 +120,7 @@ export function renderCircuit(source: string, options: Options) {
         if (component.kind === 'connector') {
           const cx = terminal.x + (side === 'left' ? 4 : side === 'right' ? -4 : 0)
           const cy = terminal.y + (side === 'top' ? 4 : side === 'bottom' ? -4 : 0)
-          content.push(circle(cx, cy, 2, foreground))
+          content.push(circle(cx, cy, 2, 'none'))
         }
         content.push(
           text(tx, ty, caption, side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle', 12)
