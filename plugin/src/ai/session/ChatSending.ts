@@ -394,7 +394,10 @@ export class ChatSending implements QueueHolder {
   private takeOut(id: string): boolean {
     const message = this.queued.find((q) => q.id === id)
     if (!message || !this.isLocal(message)) return false
-    if (this.has(id) || queuePredecessors(message).some((id) => this.has(id))) {
+    const phone = this.transcript.displayPages?.phone
+    if (
+      [id, ...queuePredecessors(message)].some((id) => this.has(id) || phone?.hasSavedBubble?.(id))
+    ) {
       this.shared.settle(this, [id])
       this.host.markDirty()
       return false

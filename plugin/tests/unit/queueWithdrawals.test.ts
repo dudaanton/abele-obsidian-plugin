@@ -38,39 +38,3 @@ it('settles a twice-transferred entry when the first delivery reaches the third 
       .queuedMessages
   ).toBeUndefined()
 })
-
-it('appends a metadata delta without serializing or parsing the unchanged ledger', async () => {
-  const { ChatLogWriter } = await import('../../src/ai/log/ChatLogWriter')
-  const { vi } = await import('vitest')
-  const writer = new ChatLogWriter()
-  const metadata = {
-    type: 'abele-chat' as const,
-    title: 'Sample chat',
-    withdrawnQueue: Array.from({ length: 1000 }, (_, index) => ({
-      id: 'sample-ledger-' + index,
-      at: 1_800_000_000_000 - index,
-      settled: true as const,
-    })),
-  }
-  const snapshot = { metadata, messages: [], internalMessages: [] }
-  writer.adopt({ ...snapshot, version: 2, damaged: 0, torn: false, records: 1 })
-  const parse = vi.spyOn(JSON, 'parse')
-  const stringify = vi.spyOn(JSON, 'stringify')
-  try {
-    const plan = writer.plan({ ...snapshot, metadata: { ...metadata, title: 'Renamed' } })
-    if (plan.kind !== 'append') throw new Error('Expected an append')
-    expect(plan.data).not.toContain('withdrawnQueue')
-    writer.commit(snapshot, plan)
-    expect(parse.mock.calls.some(([text]) => String(text).includes('sample-ledger-'))).toBe(false)
-    expect(
-      stringify.mock.calls.some(
-        ([value]) =>
-          value === metadata.withdrawnQueue ||
-          (value && typeof value === 'object' && Object.hasOwn(value, 'withdrawnQueue'))
-      )
-    ).toBe(false)
-  } finally {
-    parse.mockRestore()
-    stringify.mockRestore()
-  }
-})

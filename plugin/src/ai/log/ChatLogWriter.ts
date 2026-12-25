@@ -21,7 +21,7 @@ import {
   logLines,
   salvageGlued,
 } from './chatRecords'
-import { mergeMetadataEvidence } from './chatMetadataHistory'
+import { parseChatMetadata, mergeMetadataEvidence } from './chatMetadataHistory'
 
 /** Rewrite the file once it holds this many times more records than live entities. */
 const COMPACTION_RATIO = 2
@@ -230,13 +230,6 @@ function branchOrder(
 }
 
 /** Compare detached committed JSON values without constructing another serialized history. */
-function copyMetadata(metadata: ChatMetadata): ChatMetadata {
-  // Values supplied by an open session can still be edited. The withdrawal list uses
-  // immutable merges, so keep its identity without encoding and decoding the ledger.
-  const { withdrawnQueue, ...fields } = metadata
-  return { ...(JSON.parse(JSON.stringify(fields)) as ChatMetadata), withdrawnQueue }
-}
-
 function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean {
   // Match JSON's scalar normalization without serializing historical objects.
   if (typeof right === 'number' && !Number.isFinite(right)) right = null
@@ -264,7 +257,7 @@ function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean 
  * should be written, and is told afterwards that the write succeeded.
  */
 export class ChatLogWriter {
-  private metadata: ChatMetadata | null = null
+  private metaLine = ''
   // Large records already have an independent committed object. Recreate their
   // canonical JSON only for a revision check, never on a normal append.
   private messageLines = new Map<string, string>()
@@ -296,7 +289,7 @@ export class ChatLogWriter {
   /** A phone page writes deltas only. Defaults supplied by the session on open
    * are its baseline, so closing cannot remove unknown metadata or migrate a file. */
   adoptPageMetadata(metadata: ChatMetadata): void {
-    this.metadata = copyMetadata(metadata)
+    this.metaLine = metaLine(metadata)
   }
 
   adoptArchived(messages: ChatMessage[]): void {
@@ -396,7 +389,7 @@ export class ChatLogWriter {
     this.appendOwner = {}
     // Publish only the complete checkpoint; no caller can observe a partially seeded writer.
     this.legacySnapshot = null
-    this.metadata = parsed.metadata ? copyMetadata(parsed.metadata) : null
+    this.metaLine = metadata
     this.messageLines = messageLines
     this.committedMessages = committedMessages
     this.internalCount = parsed.internalMessages.length
@@ -430,27 +423,29 @@ export class ChatLogWriter {
 
   /** What the file is known to say about the chat itself: its title, its agent and so on. */
   committedMetadata(): ChatMetadata | null {
-    return this.metadata ? { ...this.metadata } : null
+    return this.metaLine ? parseChatMetadata(this.metaLine) : null
   }
 
   /** A queue entry may have been published by a peer after this tab last read the file. */
   noteQueuedEntriesMissing(): void {
     const metadata = this.committedMetadata()
-    if (metadata?.queuedMessages) this.metadata = { ...metadata, queuedMessages: undefined }
+    if (metadata?.queuedMessages)
+      this.metaLine = metaLine({ ...metadata, queuedMessages: undefined })
   }
 
   noteQueueWithdrawalsMissing(): void {
     const metadata = this.committedMetadata()
-    if (metadata?.withdrawnQueue) this.metadata = { ...metadata, withdrawnQueue: undefined }
+    if (metadata?.withdrawnQueue)
+      this.metaLine = metaLine({ ...metadata, withdrawnQueue: undefined })
   }
 
   noteQueueCancellation(message: NonNullable<ChatMetadata['queuedMessages']>[number]): void {
     const metadata = this.committedMetadata()
     if (metadata && !metadata.queuedMessages?.some(({ id }) => id === message.id))
-      this.metadata = {
+      this.metaLine = metaLine({
         ...metadata,
         queuedMessages: [...(metadata.queuedMessages ?? []), message],
-      }
+      })
   }
 
   /** Whether a file lost something this session wrote to it or read from it. */
@@ -693,7 +688,7 @@ export class ChatLogWriter {
   forget(): void {
     this.appendOwner = {}
     this.legacySnapshot = null
-    this.metadata = null
+    this.metaLine = ''
     this.messageLines = new Map()
     this.committedMessages = new Map()
     this.internalCount = 0
@@ -720,7 +715,7 @@ export class ChatLogWriter {
   sameAs(other: ChatLogWriter): boolean {
     return (
       this.records > 0 &&
-      sameRecord(this.metadata, other.metadata) &&
+      this.metaLine === other.metaLine &&
       this.internalLines.length === other.internalLines.length &&
       this.internalLines.every((line, index) => line === other.internalLines[index]) &&
       this.committedMessages.size === other.committedMessages.size &&
@@ -741,7 +736,7 @@ export class ChatLogWriter {
     return (
       parsed.version === 2 &&
       !!parsed.metadata &&
-      sameRecord(this.metadata, parsed.metadata) &&
+      metaLine(parsed.metadata) === this.metaLine &&
       parsed.messages.length === this.messageLines.size &&
       parsed.internalMessages.length === this.internalCount &&
       parsed.internalMessages.every(
@@ -758,15 +753,16 @@ export class ChatLogWriter {
 
   /** A trusted rename changes only the committed binding, not any conversation records. */
   relocateDiscussion(id: string, location: string): void {
-    const metadata = this.metadata
-    if (metadata) this.metadata = { ...metadata, commentId: id, commentLocation: location }
+    const metadata = parseChatMetadata(this.metaLine)
+    if (metadata)
+      this.metaLine = metaLine({ ...metadata, commentId: id, commentLocation: location })
   }
 
   /** Discussion writes merge monotone attention, but never arbitrate concurrent content edits. */
   matchesDiscussionRevision(parsed: ParsedChat, comparePendingCalls = false): boolean {
     const previous = this.legacySnapshot
       ? (JSON.parse(this.legacySnapshot)[0] as ChatMetadata | null)
-      : this.metadata
+      : parseChatMetadata(this.metaLine)
     if (!previous || !parsed.metadata) return this.matches(parsed)
     return this.matches({
       ...parsed,
@@ -826,16 +822,23 @@ export class ChatLogWriter {
 
     const lines: string[] = []
 
-    const previous = this.metadata
+    const meta = metaLine(snapshot.metadata)
     let marksOnly = false
-    if (!sameRecord(previous, snapshot.metadata)) {
-      lines.push(serializeMetadata(snapshot.metadata, previous ?? undefined).trimEnd())
-      marksOnly =
-        !!previous &&
-        sameRecord(
-          { ...previous, scopeMarks: undefined },
-          { ...snapshot.metadata, scopeMarks: undefined }
+    if (meta !== this.metaLine) {
+      const previous = parseChatMetadata(this.metaLine)
+      // Restoring JSON can change key order without changing a field. Do not turn that
+      // into an empty delta and a disk write, especially from a recent-page checkpoint.
+      if (!previous || !sameRecord(previous, snapshot.metadata)) {
+        lines.push(
+          (previous ? serializeMetadata(snapshot.metadata, previous) : meta + '\n').trimEnd()
         )
+        marksOnly =
+          !!previous &&
+          sameRecord(
+            { ...previous, scopeMarks: undefined },
+            { ...snapshot.metadata, scopeMarks: undefined }
+          )
+      }
     }
 
     for (const message of snapshot.messages) {
@@ -904,7 +907,7 @@ export class ChatLogWriter {
    * until all records are ready, without copying the entire existing history. */
   private *commitAppendSteps(plan: ChatAppendPlan): Generator<void, void> {
     const delta = new ChatLogWriter()
-    delta.metadata = this.metadata
+    delta.metaLine = this.metaLine
     delta.compactionSource = this.compactionSource
     yield* delta.commitSteps(plan)
     for (const [id, line] of delta.messageLines) this.messageLines.set(id, line)
@@ -912,7 +915,7 @@ export class ChatLogWriter {
     for (const line of delta.internalLines) this.internalLines.push(line)
     for (const id of delta.ownMessages) this.ownMessages.add(id)
     this.internalCount += delta.internalCount
-    this.metadata = delta.metadata
+    this.metaLine = delta.metaLine
     this.records = delta.records
     this.compactionSource = delta.compactionSource
     this.clean = true
@@ -931,10 +934,9 @@ export class ChatLogWriter {
       // Re-serialize only retained records to independent strings; parse ids from those copies
       // too, so neither map keys nor values keep the plan buffer alive.
       if (isMetadataLine(line)) {
-        const previous = target.metadata
-        target.metadata = mergeMetadataEvidence(
-          applyMetadataRecord(JSON.parse(line), previous),
-          previous
+        const previous = parseChatMetadata(target.metaLine)
+        target.metaLine = metaLine(
+          mergeMetadataEvidence(applyMetadataRecord(JSON.parse(line), previous), previous)
         )
       } else if (line.startsWith(MSG_START)) {
         const message = JSON.parse(line) as { id: string }

@@ -68,7 +68,7 @@ function retainedLineTypes(kind: 'rewrite' | 'append'): { metadata: string; mess
       };
       const kindOf = node => nodeTypes[heap.nodes[node + typeAt]];
       const nameOf = node => heap.strings[heap.nodes[node + nameAt]];
-      const metadata = property(property(root.to, 'metadata'), 'title');
+      const metadata = property(root.to, 'metaLine');
       const table = property(property(root.to, 'messageLines'), 'table');
       const messages = edgesOf.get(table).filter(e => nameOf(e.to).startsWith('{"k":"msg"') || kindOf(e.to) === 'sliced string' || kindOf(e.to) === 'concatenated string').map(e => kindOf(e.to));
       if (messages.length !== 1) throw new Error('Retained message line not found');

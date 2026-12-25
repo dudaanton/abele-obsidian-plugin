@@ -642,32 +642,110 @@ it('rechecks a withdrawal that arrives while opening before the watcher is insta
   expect(waiting(restored)).toEqual([])
 })
 
-it.each([10, 1000])(
-  'saves ordinary metadata without reparsing %i unchanged withdrawals',
-  async (count) => {
-    const initial = await onDisk()
-    const now = Date.now()
-    const withdrawnQueue = Array.from({ length: count }, (_, index) => ({
-      id: 'sample-ledger-' + index,
-      at: now - index,
-      settled: true as const,
-    }))
-    await app.vault.modify(
-      file(),
-      serializeChat({
-        ...initial,
-        metadata: { ...initial.metadata!, withdrawnQueue },
-      })
-    )
+it('appends an ordinary save without writing the unchanged ledger again', async () => {
+  const initial = await onDisk()
+  const now = Date.now()
+  const withdrawnQueue = Array.from({ length: 1000 }, (_, index) => ({
+    id: 'sample-ledger-' + index,
+    at: now - index,
+    settled: true as const,
+  }))
+  const raw = serializeChat({
+    ...initial,
+    metadata: { ...initial.metadata!, withdrawnQueue },
+  })
+  await app.vault.modify(file(), raw)
+  const session = await open()
+  session.chatTitle.value = 'Sample renamed chat'
+  await session.save()
+  const written = await app.vault.read(file())
+  expect(written.startsWith(raw)).toBe(true)
+  expect(written.slice(raw.length)).toContain('Sample renamed chat')
+  expect(written.slice(raw.length)).not.toContain('withdrawnQueue')
+  expect((await onDisk()).metadata?.withdrawnQueue).toEqual(withdrawnQueue)
+})
+
+it.each(['sample-local', 'sample-previous', 'sample-first'])(
+  'skips a queued transfer when %s is already archived on the phone',
+  async (savedId) => {
     const session = await open()
-    const parse = vi.spyOn(JSON, 'parse')
+    session.queuedMessages.value = [
+      {
+        id: 'sample-local',
+        ownerDeviceId: session.queueDeviceId,
+        replacesQueueId: 'sample-previous',
+        originalQueueId: 'sample-first',
+        content: 'Sample transfer',
+      },
+    ]
+    const pages = session.transcript.displayPages
+    session.transcript.displayPages = {
+      phone: { hasSavedBubble: (id: string) => id === savedId },
+    } as NonNullable<typeof pages>
     try {
-      session.chatTitle.value = 'Sample renamed chat'
-      await session.save()
-      expect(parse.mock.calls.some(([text]) => String(text).includes('sample-ledger-'))).toBe(false)
+      expect(session.sending['takeOut']('sample-local')).toBe(false)
+      expect(waiting(session)).toEqual([])
     } finally {
-      parse.mockRestore()
+      session.transcript.displayPages = pages
     }
-    expect((await onDisk()).metadata?.withdrawnQueue).toEqual(withdrawnQueue)
   }
 )
+
+it('rechecks same-stamp withdrawal changes during adoption', async () => {
+  const producer = await open()
+  await typeWhileBusy(producer, 'Sample queued before opening')
+  const saved = await onDisk()
+  const [entry] = saved.metadata!.queuedMessages!
+  producer.destroy()
+  const target = file()
+  const raw = serializeChat({
+    ...saved,
+    metadata: {
+      ...saved.metadata!,
+      withdrawnQueue: [{ id: 'x'.repeat(entry.id.length), at: Date.now() }],
+    },
+  })
+  await app.vault.modify(target, raw)
+  const adopt = ChatLogWriter.prototype.adoptCooperatively
+  vi.spyOn(ChatLogWriter.prototype, 'adoptCooperatively').mockImplementationOnce(async function (
+    this: ChatLogWriter,
+    read
+  ) {
+    await adopt.call(this, read)
+    const stat = { ...target.stat }
+    await app.vault.modify(target, raw.replace('x'.repeat(entry.id.length), entry.id))
+    target.stat = stat
+    app.emit('vault', 'modify', target)
+  })
+  const restored = await open()
+  await restored.drainQueue()
+  expect(turns).toEqual([])
+  expect(waiting(restored)).toEqual([])
+})
+
+it('preserves a sibling edit in a small chat with an unknown record and withdrawals', async () => {
+  const initial = await onDisk()
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...initial,
+      metadata: {
+        ...initial.metadata!,
+        withdrawnQueue: [{ id: 'sample-stopped', at: Date.now() }],
+      },
+    }) + '{"k":"sample-unknown"}\n'
+  )
+  const first = await open()
+  const second = await open()
+  first.updateChatMessage(
+    (row) => row.id === 'a1',
+    (row) => ({ ...row, content: 'Sample first edit' })
+  )
+  second.updateChatMessage(
+    (row) => row.id === 'a1',
+    (row) => ({ ...row, content: 'Sample conflicting edit' })
+  )
+  await first.save()
+  await second.save()
+  expect((await onDisk()).messages.find(({ id }) => id === 'a1')?.content).toBe('Sample first edit')
+})

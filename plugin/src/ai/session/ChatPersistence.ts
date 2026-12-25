@@ -1,4 +1,4 @@
-import { mergeQueueWithdrawals, queuePredecessors, sameQueueWithdrawals } from '../queueWithdrawals'
+import { mergeQueueWithdrawals, queuePredecessors } from '../queueWithdrawals'
 import { applyMetadataRecord, MetadataRecordReader } from '../chatMetadataRecord'
 import { mergeMetadataEvidence } from '../log/chatMetadataHistory'
 import { isMetadataLine } from '../log/chatRecords'
@@ -875,10 +875,8 @@ export class ChatPersistence {
     const adds =
       this.setupChanged(before) ||
       this.lacksOwnedQueue(theirs) ||
-      !sameQueueWithdrawals(
-        this.host.sending.withdrawals.value,
-        mergeQueueWithdrawals(theirs.withdrawnQueue)
-      ) ||
+      JSON.stringify(this.host.sending.withdrawals.value) !==
+        JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
