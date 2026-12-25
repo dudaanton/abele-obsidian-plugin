@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { expect, it } from 'vitest'
-import { renderDiagram } from '../../src/mermaid/renderMermaid'
+import { placeDiagram, renderDiagram } from '../../src/mermaid/renderMermaid'
+import { svgMarkup } from '../../src/mermaid/diagramExport'
 import { createCheckDiagramTool } from '../../src/ai/tools/CheckDiagramTool'
 
 it('routes circuit sources through the shared renderer and exposes warnings to agents', async () => {
@@ -11,4 +13,26 @@ it('routes circuit sources through the shared renderer and exposes warnings to a
     type: 'text',
     text: expect.stringContaining('single-pin-net'),
   })
+})
+
+it('mounts independent accessible copies and exports an internal component link', async () => {
+  const result = await renderDiagram(
+    `circuit
+U1: Sample
+link U1 "Examples/Sample component"
+nc U1.NC`,
+    'dark'
+  )
+  if (!result.ok) throw new Error(result.error)
+  const first = placeDiagram(document.createElement('div'), result)
+  const second = placeDiagram(document.createElement('div'), result)
+  const firstTitle = first.querySelector('title')
+  const secondTitle = second.querySelector('title')
+  expect(firstTitle?.id).toBeTruthy()
+  expect(firstTitle?.id).not.toBe(secondTitle?.id)
+  expect(first.getAttribute('aria-labelledby')).toContain(firstTitle?.id)
+  expect(first.querySelector('a.internal-link')?.getAttribute('data-href')).toBe(
+    'Examples/Sample component'
+  )
+  expect(svgMarkup(first)).toContain('Examples/Sample component')
 })

@@ -103,21 +103,24 @@ function capture(example: string, source: string, layout: string) {
 }
 
 describe.skipIf(!available)('circuit diagrams in the note and chat', () => {
-  it.each(Object.entries(examples))(
-    'captures schematic %s in each layout',
-    async (name, source) => {
-      if (onPhone()) {
-        expect(await capture(name, source, 'phone')).toHaveLength(4)
-        return
-      }
-      expect(await capture(name, source, 'desktop')).toHaveLength(4)
-      try {
-        await reloadApp(phoneEntry(390, 844))
-        expect(await capture(name, source, 'phone-layout')).toHaveLength(4)
-      } finally {
-        await reloadApp('app.emulateMobile(false)')
+  it.skipIf(onPhone())(
+    'captures the six desktop schematics',
+    async () => {
+      for (const [name, source] of Object.entries(examples)) {
+        expect(await capture(name, source, 'desktop')).toHaveLength(4)
       }
     },
-    300_000
+    720_000
   )
+
+  it('captures the six phone schematics', async () => {
+    try {
+      if (!onPhone()) await reloadApp(phoneEntry(390, 844))
+      for (const [name, source] of Object.entries(examples)) {
+        expect(await capture(name, source, 'phone-layout')).toHaveLength(4)
+      }
+    } finally {
+      if (!onPhone()) await reloadApp('app.emulateMobile(false)')
+    }
+  }, 750_000)
 })
