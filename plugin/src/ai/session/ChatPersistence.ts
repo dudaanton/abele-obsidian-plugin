@@ -915,6 +915,7 @@ export class ChatPersistence {
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
     this.host.chat.messageComments.value = this.metadataIntent.applyComments(theirs.comments)
+    if (!this.metadataIntent.summary) this.host.chat.summary.value = theirs.summary ?? ''
     this.recoverOverrides = true
     if (!this.host.isMidTurn) {
       this.host.chat.restoreOverrides(this.host.chat.recoveredOverrides(theirs))

@@ -1144,3 +1144,19 @@ it('adopts the peer branch when this tab saves an unrelated comment', async () =
   expect(session.activeLeafId).toBe('a1')
   expect(parseChat(await app.vault.read(replacement)).metadata?.activeLeafId).toBe('a1')
 })
+
+it('keeps the peer summary through recovery and a subsequent save', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(
+    serializeChat({ ...start, metadata: { ...start.metadata, summary: 'Sample old summary' } })
+  )
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, summary: 'Sample peer summary' } })
+  )
+  await session.addMessageComment({ id: 'sample-summary-comment', message: 'a1' })
+  await session.addMessageComment({ id: 'sample-followup-comment', message: 'a2' })
+  expect(session.summary.value).toBe('Sample peer summary')
+  expect(parseChat(await app.vault.read(replacement)).metadata?.summary).toBe('Sample peer summary')
+})

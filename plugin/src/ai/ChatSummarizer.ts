@@ -36,6 +36,7 @@ export interface SummarizerHost {
   recap: Ref<string>
   /** A sentence or two on what the chat is about, shown under its title in the history. */
   summary: Ref<string>
+  setGeneratedSummary?(summary: string): void
   /** The notes the chat has written to, so the recap can name them. */
   touchedNotes(): string[]
   /** Messages as the model sees them on the active branch. */
@@ -227,7 +228,8 @@ export class ChatSummarizer {
         this.host.backgroundSignal()
       )
       if (!summary || summary === this.host.summary.value) return
-      this.host.summary.value = summary
+      if (this.host.setGeneratedSummary) this.host.setGeneratedSummary(summary)
+      else this.host.summary.value = summary
       // Not a write of its own: a summary is a line in the metadata record, and the chat is
       // about to write one anyway — the next turn, or the timer that batches a quiet chat's
       // changes. A write now would be an extra record per summary for nothing.

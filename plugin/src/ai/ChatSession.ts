@@ -673,6 +673,11 @@ export class ChatSession
   /** What the chat is about, for its card in the history. */
   public readonly summary = ref('')
 
+  setGeneratedSummary(summary: string): void {
+    this.persistence.metadataIntent.noteSummary()
+    this.summary.value = summary
+  }
+
   /** Set by `noteTouched`, read at the end of a turn to decide whether to recap. */
   wroteThisTurn = false
 
