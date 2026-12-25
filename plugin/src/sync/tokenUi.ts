@@ -2254,6 +2254,7 @@ export class TokenUi {
         if (this.runtimes.get(id) === runtime) this.recordEvent(id, connectionError(error))
       }
     }
+    const processed = new Set<string>()
     const found = await Promise.all(
       connections.map(async ([id, runtime]) => {
         const found: AttachmentQuestion[] = []
@@ -2264,6 +2265,7 @@ export class TokenUi {
               note.noteId,
               runtime
             )
+            processed.add(id)
             if (opened) found.push(...opened)
           }
         } catch (error) {
@@ -2273,15 +2275,14 @@ export class TokenUi {
       })
     )
     const questions = found.flat()
-    if (!questions.length) return false
+    if (!processed.size) return false
     try {
       await this.refreshReviews()
       return false
     } catch (error) {
-      const sources = new Set(questions.map((question) => question.source.id))
       report(
         error,
-        connections.filter(([id]) => sources.has(id))
+        connections.filter(([id]) => processed.has(id))
       )
       if (error instanceof SyncCancelled) return false
       let notify = false

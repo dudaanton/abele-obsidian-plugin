@@ -953,6 +953,12 @@ it('asks only through the note-open port and persists denial for exactly that fi
   }
   await expect(ui.opened('Groups/sample.md')).resolves.toBe(false)
   expect(ui.questions.value).toHaveLength(1)
+  await reviews.attachments.observeNote(source, 'stable-local-note', [])
+  await expect(ui.opened('Groups/sample.md')).resolves.toBe(false)
+  expect(ui.questions.value).toEqual([])
+  await reviews.attachments.observeNote(source, 'stable-local-note', [target.id])
+  await expect(ui.opened('Groups/sample.md')).resolves.toBe(false)
+  expect(ui.questions.value).toHaveLength(1)
   await ui.decide(ui.questions.value[0], false)
   await ui.opened('Groups/sample.md')
   expect(ui.questions.value).toEqual([])
