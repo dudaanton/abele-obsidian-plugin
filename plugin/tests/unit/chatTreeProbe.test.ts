@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import ts from 'typescript'
 import { chatTreeSearchFixture } from '../e2e/helpers/chatTreeSearchFixture'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
+import { modalMotion } from '../e2e/helpers/modalMotion'
 import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it('sends syntactically valid JavaScript to the chat tree live host', () => {
@@ -24,10 +25,16 @@ it('sends syntactically valid JavaScript to the chat tree live host', () => {
     'randomUUID',
     'chatTreeSearchFixture',
     'modalDismiss',
+    'modalMotion',
     `${code}; return probe`
-  )(createFixtureTab, 'synthetic-shots', randomUUID, chatTreeSearchFixture, modalDismiss) as (
-    label: string
-  ) => string
+  )(
+    createFixtureTab,
+    'synthetic-shots',
+    randomUUID,
+    chatTreeSearchFixture,
+    modalDismiss,
+    modalMotion
+  ) as (label: string) => string
   expect(() => new Function(probe('desktop'))).not.toThrow()
 })
 
