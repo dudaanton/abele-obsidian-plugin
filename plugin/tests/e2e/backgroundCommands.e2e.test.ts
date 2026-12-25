@@ -4,6 +4,7 @@ import { startPairedNode } from './helpers/pairedNode'
 import { onPhone, targets } from './helpers/target'
 import { columnShot } from './helpers/columnShots'
 import { shotDir } from './helpers/shots'
+import { modalMotion } from './helpers/modalMotion'
 
 targets('desktop', 'phone')
 
@@ -15,6 +16,7 @@ async function runBackgroundScenario(layout: string) {
     expect(
       await evalLong(
         `(async () => {
+      ${modalMotion}
       const api = window.__abeleTest, chats = api.ChatService.getInstance();
       const config = api.AbeleConfig.getInstance();
       window.__sampleBackgroundAiEnabled = config.ai.enabled;
@@ -213,6 +215,7 @@ async function runBackgroundScenario(layout: string) {
       if(${layout !== 'desktop'}) {
         const modal=one('.abele-file-trigger-modal');
         if(!modal.classList.contains('mod-lg')) throw Error('Background dialog is not a tall sheet');
+        await modalReady(modal);
         const stop=modal.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
         if(stop.left<0||stop.top<0||stop.right>modal.ownerDocument.defaultView.innerWidth+1||stop.bottom>modal.ownerDocument.defaultView.innerHeight+1)
           throw Error('Stop is outside the visible phone viewport');

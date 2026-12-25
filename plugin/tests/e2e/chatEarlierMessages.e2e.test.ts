@@ -221,7 +221,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
             `(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms))
         const chats = window.__abeleTest.ChatService.getInstance()
-        const path = 'sample-bidirectional-scroll.abchat'
+        const path = 'sample-bidirectional-scroll-' + crypto.randomUUID() + '.abchat'
         const tabs = [...chats.tabOrder.value], active = chats.activeTabId.value
         let file, session
         try {

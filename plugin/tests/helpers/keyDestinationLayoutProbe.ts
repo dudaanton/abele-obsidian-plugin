@@ -1,9 +1,11 @@
 import { dialogReadiness } from '../e2e/helpers/browserReadiness'
+import { modalMotion } from '../e2e/helpers/modalMotion'
 
 // Browser-side test instrumentation shared by the broad layout tier and focused/device probes.
 // Metadata and form input only: it never clicks a consent/removal action or sends credentials.
 export const recipientLayoutProbe = String.raw`
   ${dialogReadiness}
+  ${modalMotion}
   const openRecipient = (name, prior, error) => waitForUi(() => {
     if (error()) throw error()
     const modal = document.querySelector('.modal[data-abele-fixture="' + name + '"]')
@@ -59,13 +61,15 @@ export const recipientLayoutProbe = String.raw`
     await wait(0)
     set('Recipient address', 'https://primary.sample.example/status')
     set('New key name', 'Sample primary key'); set('New key value', 'fake-layout-only-value')
+    await modalReady(modal)
     const fullyVisible = (element, container = body) => {
       const r = element.getBoundingClientRect(), b = container.getBoundingClientRect()
       return r.width > 0 && r.height > 0 && r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom
     }
     const action = async (button, row) => {
       row.scrollIntoView({ block: 'center', behavior: 'instant' })
-      button.focus({ preventScroll: true }); await wait(30)
+      button.focus({ preventScroll: true })
+      await modalReady(modal)
       const r = button.getBoundingClientRect(), cs = getComputedStyle(button)
       const nums = (cs.boxShadow.match(/-?\d+(\.\d+)?px/g) || []).map(parseFloat)
       const shadow = nums.length >= 4 ? Math.max(0, nums[2]) + Math.max(0, nums[3]) : 0
