@@ -48,7 +48,11 @@ let storedChat: { metadata: ChatMetadata | null; messages: ChatMessage[] } = {
   metadata: null,
   messages: [],
 }
-const FAKE_FILE = { path: 'AI/Chats/test.abchat', basename: 'test' } as TFile
+const FAKE_FILE = {
+  path: 'AI/Chats/test.abchat',
+  basename: 'test',
+  stat: { mtime: 1, ctime: 1, size: 1 },
+} as TFile
 
 const registry = () => AgentRegistry.getInstance()
 

@@ -42,7 +42,11 @@ let storedChat: { metadata: ChatMetadata | null; messages: ChatMessage[] } = {
   messages: [],
 }
 
-const FAKE_FILE = { path: 'AI/Chats/test.abchat', basename: 'test' } as TFile
+const FAKE_FILE = {
+  path: 'AI/Chats/test.abchat',
+  basename: 'test',
+  stat: { mtime: 1, ctime: 1, size: 1 },
+} as TFile
 
 function seedAgent(overrides = {}) {
   const registry = AgentRegistry.getInstance()

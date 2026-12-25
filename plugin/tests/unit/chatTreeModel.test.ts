@@ -496,7 +496,7 @@ it('retains a closed node reference under its parent in device-local layout', as
     messages: ref([]),
     isStreaming: ref(false),
     provider: ref('fake'),
-    projection: ref({ prompts: [] }),
+    projection: ref({ prompts: [], activeRuns: [] }),
     error: ref(''),
     destroy: vi.fn(),
   } as unknown as NodeChatPresenter
@@ -533,7 +533,7 @@ it('files open and closed node chats by stable reference without creating transc
     messages: ref([]),
     isStreaming: ref(false),
     provider: ref('fake'),
-    projection: ref({ prompts: [] }),
+    projection: ref({ prompts: [], activeRuns: [] }),
     error: ref(''),
     destroy: vi.fn(),
   } as unknown as NodeChatPresenter
