@@ -31,7 +31,7 @@ export function searchChannels(
       (a, b) =>
         b.estimate - a.estimate || b.cost - a.cost || b.point.x - a.point.x || b.point.y - a.point.y
     )
-    const { point, route, cost } = queue.pop()!
+    const { point, route, cost } = queue.pop()
     if (point.x === target.x && point.y === target.y) return route
     const previous = route.at(-1)
     const horizontal = previous && previous.a.y === previous.b.y

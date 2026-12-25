@@ -428,13 +428,13 @@ function routeWithLabels(
     fixedLabels.size === 0 &&
     fallback.size > 0 &&
     [...activeLabels].some((pin) =>
-      wires.some((wire) => labelObstacles(reservedLabels[pin]!).some((box) => touches(wire, box)))
+      wires.some((wire) => labelObstacles(reservedLabels[pin]).some((box) => touches(wire, box)))
     )
   )
     return routeWithLabels(model, placement, fallback)
 
   for (const pin of activeLabels) {
-    const label = reservedLabels[pin]!
+    const label = reservedLabels[pin]
     if (
       parts.some((part) => overlapping(part, label.box)) ||
       labels.some((other) => overlapping(other.box, label.box) || touches(stubs[pin], other.box)) ||
