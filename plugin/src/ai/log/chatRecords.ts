@@ -167,4 +167,3 @@ export function parseLegacy(content: string): ParsedChat {
     }
   }
 }
-
