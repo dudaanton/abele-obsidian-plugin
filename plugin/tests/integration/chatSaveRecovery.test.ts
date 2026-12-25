@@ -1419,3 +1419,35 @@ it('replays confirmed scope rename chains over a late peer revision', async () =
     { ...old, path: 'Sample new.md' },
   ])
 })
+
+it('moves to an accepted generated title when append confirmation fails', async () => {
+  const initial = conversation(2)
+  const { session, file } = await open(
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata, overrides: { providerId: 'p1', modelId: 'm1' } },
+    })
+  )
+  session.recap.value = 'Sample confirmed recap'
+  await session.save()
+  const start = parseChat(await app.vault.read(file))
+  const saves = vi.spyOn(ChatStorage.getInstance(), 'saveChat')
+  const peer = { id: 'sample-title-confirmation-peer', message: 'a1' }
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementationOnce(async (target, data) => {
+    await app.vault.modify(
+      file,
+      serializeChat({ ...start, metadata: { ...start.metadata!, comments: [peer] } })
+    )
+    await append(target, data)
+    vi.spyOn(app.vault, 'read').mockRejectedValueOnce(new Error('Sample readback refusal'))
+  })
+  await session.applyAutomaticTitle('Sample recovered filename')
+  await session.flush()
+  expect(saves.mock.calls.slice(1).map(([, plan]) => plan)).toEqual([])
+  expect(parseChat(await app.vault.read(file)).metadata).toMatchObject({
+    title: 'Sample recovered filename',
+    comments: [peer],
+  })
+  expect(file.path).toBe('Samples/Sample recovered filename.abchat')
+})

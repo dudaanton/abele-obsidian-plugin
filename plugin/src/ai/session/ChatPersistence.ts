@@ -1243,9 +1243,11 @@ export class ChatPersistence {
     if (file && manual) {
       const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.host.currentChatFile.value = renamed
-      this.pendingAutomaticRename = undefined
     }
     if (manual) this.manualTitle.value = true
+    // The title can reach disk even if the save throws before confirming it.
+    // Leave the move pending so recovery can finish it without another write.
+    this.pendingAutomaticRename = file && !manual ? title : undefined
     this.metadataIntent.noteTitle(manual, previous)
     this.chatTitle.value = title
     this.host.markDirty()
@@ -1383,7 +1385,7 @@ export class ChatPersistence {
     )
       await this.host.ensureCompleteHistory()
     const phone = this.transcript.displayPages?.phone
-    const automaticTitle = this.metadataIntent.hasAutomaticTitleEdit ? this.chatTitle.value : ''
+    const acceptingAutomaticTitle = this.metadataIntent.hasAutomaticTitleEdit
     let confirmMetadata = this.metadataIntent.capture()
     let snapshot = this.snapshotForWrite()
     let plan =
@@ -1440,17 +1442,10 @@ export class ChatPersistence {
     this.host.applyAttentionTruth(snapshot.metadata, false)
     this.host.localRevision++
     this.host.currentChatFile.value = file
-    if (
-      target &&
-      automaticTitle &&
-      snapshot.metadata.title === automaticTitle &&
-      !snapshot.metadata.manualTitle
-    )
-      this.pendingAutomaticRename = automaticTitle
     if (this.pendingAutomaticRename) {
       const verified = ChatStorage.getInstance().writtenRevision(file) === revisionOf(file)
       if (verified) file = await this.finishAutomaticRename(file, snapshot.metadata)
-      else if (automaticTitle && !this.host.destroyed) this.host.markDirty()
+      else if (acceptingAutomaticTitle && !this.host.destroyed) this.host.markDirty()
       else file = await this.finishAutomaticRename(file)
     }
     this.watchFile()
