@@ -123,7 +123,7 @@ export interface PersistenceHost {
   ): Promise<void>
   ensureCompleteHistory(): Promise<void>
   /** Everything the file holds, as of now. */
-  snapshot(): ChatSnapshot
+  captureSnapshot(): ChatSnapshot
   /** Durable identity of a comment, owned by its file. */
   commentIdentity?: string
   readonly queuedMessages: Ref<QueuedMessage[]>
@@ -812,7 +812,7 @@ export class ChatPersistence {
         this.host.sending.withdrawals.value.length)
     )
       this.closing = {
-        snapshot: this.host.snapshot(),
+        snapshot: this.snapshotForWrite(),
         whole: this.wholeSnapshot(),
         file: this.host.currentChatFile.value,
         phone: this.transcript.displayPages?.phone,
@@ -827,7 +827,7 @@ export class ChatPersistence {
 
   /** Everything held in memory; an ordinary snapshot of a paged chat carries only its changes. */
   private wholeSnapshot(): ChatSnapshot {
-    const snapshot = this.host.snapshot()
+    const snapshot = this.snapshotForWrite()
     return this.transcript.displayPages
       ? { ...snapshot, messages: this.transcript.allChatMessages }
       : snapshot
@@ -869,7 +869,7 @@ export class ChatPersistence {
     const next = new ChatLogWriter()
     await next.adoptCooperatively(disk)
     const lines = new Map<Message, string>()
-    await recordEvidence(this.host.snapshot().internalMessages, lines)
+    await recordEvidence(this.snapshotForWrite().internalMessages, lines)
     if (this.host.destroyed || version !== this.host.conversationVersion.value)
       throw new UiError(uiMessage('streamBError.c85c1160fb'))
 
@@ -900,8 +900,7 @@ export class ChatPersistence {
       disk,
       wake ? [wake, ...this.transcript.allChatMessages] : this.transcript.allChatMessages,
       internal,
-      this.host
-        .snapshot()
+      this.snapshotForWrite()
         .internalMessages.slice(from)
         .map(
           (row, index) => this.transcript.rowNames.get(internal[index]) ?? evidenceNow(row, lines)
@@ -964,7 +963,7 @@ export class ChatPersistence {
   /** Whether this session changed anything about the chat that its file did not yet say. */
   private setupChanged(before: ChatMetadata | null): boolean {
     // Where a discussion lives is taken from its file, never given to it here.
-    const { attention, commentId, commentLocation, ...now } = this.host.snapshot().metadata
+    const { attention, commentId, commentLocation, ...now } = this.snapshotForWrite().metadata
     void [commentId, commentLocation]
     if (
       this.host.attentionState.attentionAcks.size ||
@@ -1340,7 +1339,7 @@ export class ChatPersistence {
   async createInDirectory(directory: string): Promise<void> {
     if (this.transcript.displayPages) await this.host.ensureCompleteHistory()
     if (this.host.currentChatFile.value) return
-    const snapshot = this.host.snapshot()
+    const snapshot = this.snapshotForWrite()
     const plan = this.log.plan(snapshot)
     const file = await ChatStorage.getInstance().saveChat(
       snapshot,
@@ -1500,8 +1499,8 @@ export class ChatPersistence {
     }
   }
 
-  private snapshotForWrite(): ChatSnapshot {
-    const snapshot = this.host.snapshot()
+  snapshotForWrite(): ChatSnapshot {
+    const snapshot = this.host.captureSnapshot()
     const saved = this.log.committedMetadata()
     if (!saved) return snapshot
     if (this.joinedContent !== undefined) {

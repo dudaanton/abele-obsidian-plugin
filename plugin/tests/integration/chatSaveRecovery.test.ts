@@ -1362,3 +1362,27 @@ it('finishes the generated filename after unrelated metadata interrupts confirma
   await session.save()
   expect(file.path).toBe('Samples/Sample pending filename.abchat')
 })
+
+it('keeps joined comments when closing during a refused recovery write', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const peer = { id: 'sample-closing-peer', message: 'a1' }
+  const local = { id: 'sample-closing-local', message: 'a2' }
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, comments: [peer] } })
+  )
+  const storage = ChatStorage.getInstance()
+  const save = storage.saveChat.bind(storage)
+  let attempts = 0
+  vi.spyOn(storage, 'saveChat').mockImplementation(async (...args) => {
+    if (++attempts === 2) {
+      session.destroy()
+      throw new Error('Sample recovery refusal during unload')
+    }
+    return save(...args)
+  })
+  await session.addMessageComment(local)
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
+})

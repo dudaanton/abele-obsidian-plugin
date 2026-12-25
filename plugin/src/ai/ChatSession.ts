@@ -1779,6 +1779,10 @@ export class ChatSession
   // ── Save / Load ────────────────────────────────────────────────
 
   snapshot(): ChatSnapshot {
+    return this.persistence.snapshotForWrite()
+  }
+
+  captureSnapshot(): ChatSnapshot {
     const config = AbeleConfig.getInstance().ai
     const overrides = this.overrides.value
     const queued = this.sending.queueToSave()
