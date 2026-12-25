@@ -653,15 +653,16 @@ export class ChatChaos {
     )
     process.on('unhandledRejection', this.onUnhandled)
     const whole = ChatTranscript.prototype.ensureCompleteHistory
-    const chaos = this
+    const refuseUnreadHistory = () => {
+      if (this.unread <= 0) return
+      this.unread--
+      this.unreadMet++
+      throw new Error('Sample unread history')
+    }
     vi.spyOn(ChatTranscript.prototype, 'ensureCompleteHistory').mockImplementation(async function (
       this: ChatTranscript
     ) {
-      if (this.displayPages && chaos.unread > 0) {
-        chaos.unread--
-        chaos.unreadMet++
-        throw new Error('Sample unread history')
-      }
+      if (this.displayPages) refuseUnreadHistory()
       return whole.call(this)
     })
     for (const key of [
@@ -1350,10 +1351,21 @@ export class ChatChaos {
     },
     /** Taken back from the queue, in whichever tab shows it. */
     async unqueue(this: ChatChaos, rng: Random, tab: Tab) {
-      const { queuedMessages } = tab.session
+      const peer = this.tabs.find(
+        (other) =>
+          other.session.currentChatFile.value?.path === tab.session.currentChatFile.value?.path &&
+          other.session.queuedMessages.value.some(
+            ({ content }) => this.typed.get(content)?.tab !== other
+          )
+      )
+      const owner = peer ?? tab
+      const { queuedMessages } = owner.session
       if (!queuedMessages.value.length) return
-      const { id, content } = rng.pick(queuedMessages.value)
-      tab.session.removeQueuedMessage(id)
+      const fromOther = queuedMessages.value.filter(
+        ({ content }) => this.typed.get(content)?.tab !== owner
+      )
+      const { id, content } = rng.pick(fromOther.length ? fromOther : queuedMessages.value)
+      owner.session.removeQueuedMessage(id)
       this.typed.delete(content)
     },
     async letGo(this: ChatChaos) {
@@ -1508,6 +1520,67 @@ export class ChatChaos {
       this.foreign = true
       if (path && known) await this.outside(path, rng.pick(known))
     },
+    /** The replacement predates the queue, with the same transcript. */
+    async olderQueue(this: ChatChaos, rng: Random, tab: Tab) {
+      const path = tab.session.currentChatFile.value?.path
+      if (!path || !this.disk.has(path)) return
+      const parsed = parseChat(this.text(path))
+      const waiting = parsed.metadata?.queuedMessages
+      if (!parsed.metadata || !waiting?.length) return
+      const gone = rng.pick(waiting)
+      this.foreign = true
+      await this.outside(
+        path,
+        encoder.encode(
+          serializeChat({
+            ...parsed,
+            metadata: {
+              ...parsed.metadata,
+              queuedMessages: waiting.filter(({ id }) => id !== gone.id),
+            },
+          })
+        )
+      )
+      const typed = this.typed.get(gone.content)
+      if (typed) typed.kept = true
+    },
+    /** Another device sends a waiting message with the same public id. */
+    async sentAway(this: ChatChaos, rng: Random, tab: Tab) {
+      const path = tab.session.currentChatFile.value?.path
+      if (!path || !this.disk.has(path)) return
+      const parsed = parseChat(this.text(path))
+      const pending = parsed.metadata?.queuedMessages?.filter(
+        ({ id, content }) =>
+          this.typed.get(content)?.sent.size === 0 &&
+          tab.session.queuedMessages.value.some((entry) => entry.id === id) &&
+          !parsed.messages.some((message) => message.id === id)
+      )
+      if (!parsed.metadata || !pending?.length) return
+      const { id, content } = rng.pick(pending)
+      const timestamp = Date.now()
+      this.typed.get(content)?.sent.add(-1)
+      this.foreign = true
+      await this.outside(
+        path,
+        encoder.encode(
+          serializeChat({
+            metadata: {
+              ...parsed.metadata,
+              activeLeafId: id,
+              queuedMessages: parsed.metadata.queuedMessages?.filter((entry) => entry.id !== id),
+            },
+            messages: [
+              ...parsed.messages,
+              { id, content, parentId: parsed.metadata.activeLeafId, role: 'user', timestamp },
+            ],
+            internalMessages: [
+              ...parsed.internalMessages,
+              { role: 'user', content, chatMessageId: id, timestamp },
+            ],
+          })
+        )
+      )
+    },
     async foreign(this: ChatChaos, rng: Random, tab: Tab | null) {
       const path = this.anyPath(rng, tab)
       if (!path) return
@@ -1655,6 +1728,8 @@ const TROUBLE: StepName[] = [
     'unread',
   ] as const),
   ...(['longer', 'same', 'unended', 'remade', 'markFailed'] as const),
+  'olderQueue',
+  'sentAway',
 ]
 
 /** What a seed means. Every kind of chat gets its share of them. */
