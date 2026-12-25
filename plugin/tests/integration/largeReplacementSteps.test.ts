@@ -234,17 +234,8 @@ it.each([
         expect(await replace(restarted), where).toBe(true)
       } else {
         published++
-        // Killed between publication and its completion mark: nothing on such a host proves
-        // the new file is ours, so the old one comes back beside it instead of in private.
-        if (visible.length > 1) {
-          copied++
-          expect(visible.map(([, content]) => content).sort(), where).toEqual([
-            'incoming sample',
-            'old',
-          ])
-          expect(await app.vault.adapter.list(ROOT + '/trash').catch(() => null), where).toBeNull()
-          continue
-        }
+        // A consumed stage and matching destination prove publication despite a lost acknowledgement.
+        if (visible.length > 1) copied++
       }
       expect(await at(PATH), where).toBe('incoming sample')
       const kept = (await app.vault.adapter.list(ROOT + '/trash')).folders
@@ -253,7 +244,7 @@ it.each([
     }
     expect(restored).toBeGreaterThan(0)
     expect(published - copied).toBeGreaterThan(1)
-    expect(copied).toBe(1)
+    expect(copied).toBe(0)
   },
   60000
 )

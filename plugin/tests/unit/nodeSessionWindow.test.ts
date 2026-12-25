@@ -74,6 +74,8 @@ function fixture(options: { head?: boolean; stored?: JournalEvent[]; store?: Cli
       }
     throw new Error('Unexpected request ' + method)
   })
+  // The SDK follows streams directly through its attached channel.
+  Object.assign(client, { channel: { request: client.request } })
   return { store, client, requests, stored: options.stored }
 }
 

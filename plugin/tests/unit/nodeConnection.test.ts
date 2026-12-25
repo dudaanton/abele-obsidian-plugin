@@ -276,8 +276,14 @@ it.each([false, true])(
     const store = new MemoryClientStore()
     await store.transaction((s) => {
       s.cursors['sample-stream'] = 0
+      s.outbox.push({
+        operation_id: 'sample-operation',
+        method: 'session.stop',
+        params: { session_id: 'sample-stream' },
+      })
     })
     const queue = new RecordQueue()
+    const events: string[] = []
     const client = new NodeClient(
       { url: 'ws://127.0.0.1:12345/channel', profile: 'local-token-v1', token: 'sample-token' },
       store,
@@ -287,7 +293,18 @@ it.each([false, true])(
           welcome: { node_id: 'sample-node', instance_id: 'sample-instance', limits: LIMITS },
           transport: {
             receive: () => queue,
-            send: async () => {},
+            send: async (bytes: Uint8Array) => {
+              const frame = FrameCodec.decode(bytes)
+              if (frame.kind !== 'request') return
+              events.push(frame.method)
+              queue.push(
+                FrameCodec.encode({
+                  kind: 'response',
+                  request_id: frame.request_id,
+                  result: frame.method === 'stream.subscribe' ? { head_seq: 0 } : {},
+                })
+              )
+            },
             close: async () => {
               queue.end()
             },
@@ -295,13 +312,6 @@ it.each([false, true])(
         }),
       } as never
     )
-    const events: string[] = []
-    vi.spyOn(client, 'subscribe').mockImplementation(async () => {
-      events.push('replay')
-    })
-    vi.spyOn(client, 'flush').mockImplementation(async () => {
-      events.push('flush')
-    })
     try {
       const connecting = client.connect(async () => {
         events.push('enable')
@@ -313,7 +323,7 @@ it.each([false, true])(
         expect(events).toEqual(['enable'])
       } else {
         await connecting
-        expect(events).toEqual(['enable', 'replay', 'flush'])
+        expect(events).toEqual(['enable', 'stream.subscribe', 'session.stop'])
       }
     } finally {
       await client.disconnect()

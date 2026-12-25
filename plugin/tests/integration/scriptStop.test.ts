@@ -271,9 +271,12 @@ params.finished()
       ])
       const gate = deferred()
       const entered = deferred()
-      vi.spyOn(app.vault, 'modify').mockImplementationOnce(async () => {
+      const process = app.vault.process.bind(app.vault)
+      vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, change) => {
+        const result = await process(file, change)
         entered.resolve()
         await gate.promise
+        return result
       })
       const service = ScriptService.getInstance()
       await service.discover()
