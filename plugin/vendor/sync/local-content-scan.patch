@@ -128,7 +128,7 @@
  import { isFileFailure } from './fileRetry.js';
  import { sourceRecreation } from './sourceRecreation.js';
  import { heldDirectoryPaths } from './v2Directories.js';
-@@ -457,6 +457,31 @@
+@@ -467,6 +467,31 @@
      const modifies = [];
      let fresh = [];
      let unreadCandidate = false;
@@ -160,7 +160,7 @@
      // What a file on its way to a conflict copy is, is known: it leaves no doubt about the others.
      const copying = opts.retries?.heldForCopies();
      for (const [wirePath, info] of files) {
-@@ -512,7 +537,7 @@
+@@ -522,7 +547,7 @@
                  opts.revalidate !== 'all' &&
                  !opts.verifyPaths?.has(wirePath) &&
                  !(typeof opts.revalidate === 'number' && revalidate.has(wirePath))
@@ -169,7 +169,7 @@
                  : null;
              if (known !== undefined) {
                  sha = known;
-@@ -523,6 +548,12 @@
+@@ -533,6 +558,12 @@
                  contentVerified = true;
              }
              else {
@@ -182,7 +182,7 @@
                  const whole = opts.revalidate === 'all' ||
                      (!entry && goneSizes.has(info.size) && info.size <= EAGER_READ_CAP);
                  readNow = whole || !fs.fingerprint;
-@@ -680,8 +711,9 @@
+@@ -690,8 +721,9 @@
          }
      };
      /** Which missing files are here under another name: held, or the source of a move. */
@@ -193,7 +193,7 @@
              await hold(unclassified);
              return new Map();
          }
-@@ -747,7 +779,7 @@
+@@ -757,7 +789,7 @@
      }
      const ops = [];
      const unproven = new Set();
@@ -202,7 +202,7 @@
      for (const [path, record] of recreated) {
          const checkpoint = work.step();
          if (checkpoint)
-@@ -814,7 +846,7 @@
+@@ -824,7 +856,7 @@
          dirty.add(path);
      }
      const movedTo = await work.set(moves.values());
@@ -211,7 +211,7 @@
          const checkpoint = work.step();
          if (checkpoint)
              await checkpoint;
-@@ -839,5 +871,6 @@
+@@ -849,5 +881,6 @@
          collisions,
          unsyncable,
          unproven,
