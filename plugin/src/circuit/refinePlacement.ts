@@ -101,7 +101,25 @@ export function refinePlacement(
       const remote = supply?.pins.find((pin) => model.pins[pin].component !== id)
       if (remote === undefined) continue
       const target = parts[model.pins[remote].component]
-      if (target.x === parts[id].x) move(id, target.x - parts[id].width - 48, target.y)
+      if (target.x === parts[id].x && parts[id].y < target.y) {
+        const targetId = model.pins[remote].component
+        const y = parts[id].y
+        const x = target.x - parts[id].width - 48
+        if (
+          parts.some(
+            (part) =>
+              part !== target &&
+              part !== parts[id] &&
+              target.x < part.x + part.width &&
+              part.x < target.x + target.width &&
+              y < part.y + part.height &&
+              part.y < y + target.height
+          )
+        )
+          continue
+        move(id, x, y)
+        move(targetId, target.x, y)
+      }
     }
   }
 
