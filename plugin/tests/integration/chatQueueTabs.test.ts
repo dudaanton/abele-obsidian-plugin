@@ -210,6 +210,18 @@ it('keeps a cancellation in another tab across an app restart', async () => {
   expect(waiting(await open())).toEqual([])
 })
 
+it('restores a saved queue when a replacement keeps the same conversation', async () => {
+  const typed = await open()
+  const before = await app.vault.read(file())
+  await typeWhileBusy(typed, 'waits')
+  expect((await onDisk()).metadata?.queuedMessages).toHaveLength(1)
+  await app.vault.modify(file(), before)
+  file().stat.mtime++
+  app.emit('vault', 'modify', file())
+  await typed.flush()
+  expect((await onDisk()).metadata?.queuedMessages).toMatchObject([{ content: 'waits' }])
+})
+
 it('is left alone by stopping another tab, and handed back only by its own', async () => {
   const typed = await open()
   const other = await open()

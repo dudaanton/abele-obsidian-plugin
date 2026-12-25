@@ -308,14 +308,16 @@ export class ChatPersistence {
     )
       return false
     const storage = ChatStorage.getInstance()
-    // Another tab has only added to what this one knows.
-    if (this.line && this.line === storage.lineOf(file)) return false
+    const queued = this.committedWaitingIds()
+    // The append lineage retains transcript rows, but metadata may replace the queue.
+    if (!queued.size && this.line && this.line === storage.lineOf(file)) return false
     if (this.transcript.displayPages?.phone || deferChat(file))
-      return this.longFileLostOurs(file, writing)
+      return this.longFileLostOurs(file, writing, queued)
     const revision = revisionOf(file)
     try {
       const lost = await this.log.lacksOurs(
-        await parseChatCooperatively(await this.host.readChatFile(file))
+        await parseChatCooperatively(await this.host.readChatFile(file)),
+        queued
       )
       if (!lost && revision === revisionOf(file)) this.line = storage.lineOf(file)
       return lost
@@ -329,7 +331,11 @@ export class ChatPersistence {
    * A phone never holds a long file whole: its rows go by one at a time. Of a chat shown as pages
    * only what was said here is worth keeping: it is not the whole conversation.
    */
-  private async longFileLostOurs(file: TFile, writing: boolean): Promise<boolean> {
+  private async longFileLostOurs(
+    file: TFile,
+    writing: boolean,
+    queued: ReadonlySet<string>
+  ): Promise<boolean> {
     const { vault } = GlobalStore.getInstance().app
     const storage = ChatStorage.getInstance()
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -337,7 +343,8 @@ export class ChatPersistence {
       try {
         return await this.log.lacksOursIn(
           phoneChatRows(vault, file.path),
-          !!this.transcript.displayPages?.phone
+          !!this.transcript.displayPages?.phone,
+          queued
         )
       } catch (error) {
         console.warn('[Abele] Could not look through a long chat file changed elsewhere', error)
@@ -346,9 +353,23 @@ export class ChatPersistence {
       }
     }
     // The writer had committed rows to look for. Keep them separately when their presence
-    // cannot be confirmed using the bounded reader. An ordinary write below the paging
-    // limit can instead check its base under the write lock without a range reader.
-    return !writing || !!this.transcript.displayPages?.phone || pageOpenChat(file)
+    // cannot be confirmed using the bounded reader.
+    // An ordinary write below the paging limit checks its base under the write lock.
+    // This also covers hosts that can open the chat whole but lack a range reader.
+    return (
+      !writing || queued.size > 0 || !!this.transcript.displayPages?.phone || pageOpenChat(file)
+    )
+  }
+
+  private committedWaitingIds(): Set<string> {
+    const pending = new Set(this.host.sending.queueToSave().map(({ id }) => id))
+    if (!pending.size) return pending
+    return new Set(
+      this.log
+        .committedMetadata()
+        ?.queuedMessages?.map(({ id }) => id)
+        .filter((id) => pending.has(id))
+    )
   }
 
   noteQueueCancellation(message: QueuedMessage): void {
@@ -672,7 +693,11 @@ export class ChatPersistence {
     const before = this.log.committedMetadata()
     const older = this.log.lostFrom(disk)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
+    const missingQueue = this.committedWaitingIds()
+    for (const { id } of theirs.queuedMessages ?? []) missingQueue.delete(id)
+    for (const { id } of disk.messages) missingQueue.delete(id)
     const adds =
+      missingQueue.size > 0 ||
       this.setupChanged(before) ||
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
