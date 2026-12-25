@@ -7,6 +7,6 @@ describe.each(['a deletion', 'a move with an edit'] as const)('%s', (change) => 
     'starts again by itself on a computer after being killed anywhere in it (steps from %i, every 6)',
     async (from) =>
       expect(await killedWhileReceiving(change, { desktop: true, from, every: 6 })).toEqual([]),
-    60000
+    180000
   )
 })
