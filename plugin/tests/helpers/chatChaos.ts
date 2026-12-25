@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { GlobalStore } from '@/stores/GlobalStore'
 /**
  * Random lives of one or two chats: everything a person does in a chat, mixed with everything
  * that can go wrong with its file, and what must hold whatever the order.
@@ -43,6 +45,7 @@ export interface Run {
   padding?: number
   turns?: number
   phone?: boolean
+  deviceTabs?: number
   /** Whether the host offers the port a long chat is appended through. */
   native?: boolean
 }
@@ -228,6 +231,8 @@ const SAFE_ACTIONS: ReadonlySet<string> = new Set([
   'remade',
 ])
 
+const deviceScope = new AsyncLocalStorage<ChatChaos>()
+
 export class ChatChaos {
   app!: FakeApp
   tabs: Tab[] = []
@@ -261,6 +266,13 @@ export class ChatChaos {
     this.broken ??= `nobody handled ${String((reason as Error)?.message ?? reason)}`
   }
   private readonly phone: boolean
+  private readonly deviceServices = new Map<object, unknown>()
+
+  private service<T>(ctor: { prototype: T }): T {
+    if (!this.deviceServices.has(ctor))
+      this.deviceServices.set(ctor, Reflect.construct(ctor as unknown as new () => T, []))
+    return this.deviceServices.get(ctor) as T
+  }
 
   constructor(private readonly run: Run) {
     this.phone = !!run.phone
@@ -693,7 +705,8 @@ export class ChatChaos {
           : { available: false }) as never
     )
     vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async (path) => {
-      const entry = this.disk.get(path)
+      const disk = (deviceScope.getStore() ?? this).disk
+      const entry = disk.get(path)
       if (!entry) throw new Error('Sample missing file')
       const stamp = { size: entry.bytes.length, mtime: entry.mtime, generation: `${entry.mtime}` }
       return {
@@ -704,7 +717,7 @@ export class ChatChaos {
           return entry.bytes.slice(offset, offset + length)
         },
         assertUnchanged: async () => {
-          if (this.disk.get(path) !== entry) throw new Error('Sample file changed')
+          if (disk.get(path) !== entry) throw new Error('Sample file changed')
         },
         close: async () => {},
       } as never
@@ -725,6 +738,262 @@ export class ChatChaos {
     for (const path of [FIRST, OTHER]) this.ids.set(path, idsIn(this.text(path)))
     await this.boot()
     await this.open(FIRST, 'A')
+  }
+
+  static async independentQueueStory(seed: number): Promise<void> {
+    const writes = await this.independentQueueRun(seed)
+    for (let write = 0; write < writes; write++) await this.independentQueueRun(seed, write)
+  }
+
+  private static async independentQueueRun(seed: number, killWrite?: number): Promise<number> {
+    const rng = random(seed)
+    const devices = Array.from(
+      { length: 2 + (seed % 2) },
+      () => new ChatChaos({ steps: [], deviceTabs: 1 + rng.int(2) })
+    )
+    const [main] = devices
+    const inDevice = <T>(device: ChatChaos, work: () => T) => deviceScope.run(device, work)
+    const revisions: Uint8Array[][] = devices.map(() => [])
+    const results = new Map<string, { owner: string; text: string }>()
+    const deliveredWithdrawal = new Set<string>()
+    const dispatched = new Map<string, string>()
+    const trace: string[] = []
+    let actionWrites = 0
+    let killedAtSelectedWrite = false
+    const mode = (['before', 'middle', 'after'] as const)[Math.floor(seed / 2) % 3]
+    const cut = rng.next()
+    const checkpoint = async (device: ChatChaos, act: () => void) => {
+      const before = device.writes
+      const interrupt = killWrite !== undefined && !killedAtSelectedWrite
+      if (interrupt)
+        device.fault = { mode, skip: killWrite - actionWrites, times: 1, cut, kill: true }
+      act()
+      await device.settle()
+      const killed = interrupt && !device.fault
+      if (killed) killedAtSelectedWrite = true
+      device.fault = null
+      actionWrites += device.writes - before
+      return killed
+    }
+    let dispatchFailure: string | undefined
+    const note = (step: string) => {
+      trace.push(step)
+      if (process.env.ABELE_CHAT_CHAOS_LOG) process.stderr.write(`seed ${seed}: ${step}\n`)
+    }
+    const app = Object.getOwnPropertyDescriptor(GlobalStore.prototype, 'app')!.get!
+    vi.spyOn(GlobalStore.prototype, 'app', 'get').mockImplementation(function (this: GlobalStore) {
+      return (deviceScope.getStore()?.app as unknown as App) ?? app.call(this)
+    })
+    const route = <T>(service: { prototype: T; getInstance(): T }) => {
+      const original = service.getInstance.bind(service)
+      vi.spyOn(service, 'getInstance').mockImplementation(
+        () => deviceScope.getStore()?.service(service) ?? original()
+      )
+    }
+    route(AgentsService)
+    route(CommentService)
+    route(ChatService)
+    route(ChatStorage)
+    function remember(device: ChatChaos) {
+      const bytes = device.disk.get(FIRST)?.bytes
+      if (bytes) {
+        const list = revisions[devices.indexOf(device)]
+        if (list.at(-1) !== bytes) list.push(bytes)
+      }
+    }
+    const deliver = async (target: ChatChaos, bytes: Uint8Array, conflict = false) => {
+      note(`deliver to ${devices.indexOf(target)}${conflict ? ' conflict' : ''}`)
+      await inDevice(target, async () => {
+        const old = target.tabs.map(({ session }) => session.queuedMessages.value.slice())
+        target.tick()
+        target.foreign = true
+        await target.outside(conflict ? 'Samples/Sample (conflict).abchat' : FIRST, bytes)
+        await target.settle()
+        for (const { session } of target.tabs) await session.persistence.checkQueueOnDisk()
+        const parsed = parseChat(decoder.decode(bytes))
+        const withdrawals = new Set(
+          conflict || parsed.torn || parsed.damaged
+            ? []
+            : parsed.metadata?.withdrawnQueue?.map(({ id }) => id)
+        )
+        const bubbles = new Set(conflict ? [] : parsed.messages.map(({ id }) => id))
+        for (const [index, { session }] of target.tabs.entries()) {
+          for (const q of old[index]) {
+            if (
+              !withdrawals.has(q.id) &&
+              !bubbles.has(q.id) &&
+              !session.queuedMessages.value.some(
+                ({ id, content }) => id === q.id && content === q.content
+              )
+            )
+              throw new Broken('delivery removed text without withdrawal or bubble evidence')
+          }
+        }
+        const owner = target.tabs[0].session.queueDeviceId
+        for (const id of withdrawals) {
+          if (results.get(id)?.owner === owner && !dispatched.has(id)) deliveredWithdrawal.add(id)
+        }
+      })
+    }
+    const check = () => {
+      if (dispatchFailure) throw new Broken(dispatchFailure)
+      const held = new Set<string>()
+      for (const device of devices)
+        inDevice(device, () => {
+          for (const { session } of device.tabs) {
+            for (const q of session.queuedMessages.value) {
+              const original = results.get(q.id)
+              if (original && (original.text !== q.content || original.owner !== q.ownerDeviceId))
+                throw new Broken('queue ownership or text changed')
+              if (deliveredWithdrawal.has(q.id) && q.ownerDeviceId === session.queueDeviceId)
+                throw new Broken('withdrawn entry still waits on its owner')
+              held.add(q.id)
+            }
+            for (const { id } of session.allChatMessages) held.add(id)
+          }
+          for (const { id } of parseChat(device.text(FIRST)).metadata?.queuedMessages ?? [])
+            held.add(id)
+        })
+      for (const id of results.keys())
+        if (!held.has(id) && !dispatched.has(id) && !deliveredWithdrawal.has(id))
+          throw new Broken('a saved queue message disappeared')
+    }
+    try {
+      note('boot')
+      await inDevice(main, () => main.start())
+      note('boot peers')
+      for (const device of devices.slice(1))
+        await inDevice(device, async () => {
+          const bytes = main.disk.get(FIRST)!.bytes.slice()
+          device.folders.add('Samples')
+          device.put(FIRST, bytes, false)
+          await device.boot()
+          await device.open(FIRST, 'A')
+        })
+      model.asked = (_system, messages) => {
+        const device = deviceScope.getStore()!
+        const current = device.tabs[0].session.queueDeviceId
+        // Context snapshots carry the same bubble id as the user row they follow.
+        const row = messages.findLast(({ role }) => role === 'user')
+        const id = row?.chatMessageId
+        const original = id && results.get(id)
+        if (!row || !id || !original) return
+        if (dispatched.has(id)) dispatchFailure = 'a queue entry was sent twice'
+        if (original.owner !== current || deliveredWithdrawal.has(id))
+          dispatchFailure = 'a foreign or withdrawn queue entry was sent'
+        if (textIn(row) !== original.text) dispatchFailure = 'dispatched text changed'
+        dispatched.set(id, current)
+      }
+      for (const device of devices)
+        await inDevice(device, async () => {
+          if (device.run.deviceTabs === 2) await device.open(FIRST, 'A')
+          remember(device)
+          const tab = device.tabs.at(-1)!
+          note(`type on ${devices.indexOf(device)}`)
+          tab.session.isStreaming.value = true
+          const text = `Sample follow-up ${devices.indexOf(device)}`
+          const killed = await checkpoint(device, () =>
+            device.act(tab, () => tab.session.sendMessage(text))
+          )
+          const q = parseChat(device.text(FIRST)).metadata?.queuedMessages?.find(
+            ({ content }) => content === text
+          )
+          if (!q && !killed) throw new Broken('the typed message was not saved')
+          if (q) {
+            if (!q.ownerDeviceId || q.ownerDeviceId !== device.tabs[0].session.queueDeviceId)
+              throw new Broken('the typed message has no local owner')
+            results.set(q.id, { owner: q.ownerDeviceId, text: q.content })
+          }
+          remember(device)
+          check()
+        })
+      // At least one other installation has seen each committed entry before a later
+      // revision overwrites a local file and its process is killed.
+      for (const index of devices.keys()) {
+        const target = devices[(index + 1) % devices.length]
+        await deliver(target, revisions[index].at(-1)!)
+        check()
+      }
+      const owner = rng.pick(
+        devices.filter(
+          (_, index) =>
+            parseChat(decoder.decode(revisions[index].at(-1)!)).metadata?.queuedMessages?.length
+        )
+      )
+      const peer = rng.pick(devices.filter((device) => device !== owner))
+      const ownerBytes = revisions[devices.indexOf(owner)].at(-1)!
+      await deliver(peer, ownerBytes)
+      check()
+      const cancelled = parseChat(decoder.decode(ownerBytes)).metadata!.queuedMessages![0]
+      await inDevice(peer, async () => {
+        const tab = peer.tabs[0]
+        const { session } = tab
+        const sendHere = seed % 4 >= 2
+        note(sendHere ? 'send from peer' : 'withdraw on peer')
+        session.isStreaming.value = true
+        await checkpoint(peer, () => {
+          if (sendHere) peer.act(tab, () => session.sendQueuedFromHere(cancelled.id))
+          else session.removeQueuedMessage(cancelled.id)
+        })
+        const disk = parseChat(peer.text(FIRST))
+        if (sendHere && disk.metadata?.withdrawnQueue?.some(({ id }) => id === cancelled.id)) {
+          const copy = disk.metadata.queuedMessages?.find(
+            ({ id, content }) => id !== cancelled.id && content === cancelled.content
+          )
+          if (!copy || copy.ownerDeviceId !== peer.tabs[0].session.queueDeviceId)
+            throw new Broken('takeover committed without the replacement message')
+          results.set(copy.id, { owner: copy.ownerDeviceId, text: copy.content })
+        }
+        remember(peer)
+      })
+      check()
+      const peerBytes = revisions[devices.indexOf(peer)].at(-1)!
+      const parsed = parseChat(decoder.decode(peerBytes))
+      if (parsed.metadata?.withdrawnQueue?.some(({ id }) => id === cancelled.id)) {
+        await deliver(owner, peerBytes, true)
+        check()
+        if (
+          !owner.tabs.some(({ session }) =>
+            session.queuedMessages.value.some(({ id }) => id === cancelled.id)
+          )
+        )
+          throw new Broken('a conflict copy withdrew a message')
+        await deliver(owner, peerBytes)
+        check()
+      }
+      for (let step = 0; step < 5; step++) {
+        const target = rng.pick(devices)
+        const source = rng.pick(devices.filter((device) => device !== target))
+        await deliver(target, rng.pick(revisions[devices.indexOf(source)]), rng.chance(0.25))
+        check()
+      }
+      for (const device of devices)
+        await inDevice(device, async () => {
+          note(`drain on ${devices.indexOf(device)}`)
+          for (const tab of device.tabs) tab.session.isStreaming.value = false
+          for (const tab of device.tabs) {
+            if (await checkpoint(device, () => device.act(tab, () => tab.session.drainQueue())))
+              break
+            check()
+          }
+          if (device.broken) throw new Broken(device.broken)
+          check()
+        })
+    } catch (error) {
+      throw new Broken(
+        `seed ${seed}, write ${killWrite ?? 'baseline'}, ${trace.join('; ')}: ${String(error)}`
+      )
+    } finally {
+      for (const device of devices.slice(1))
+        inDevice(device, () => {
+          device.life.dead = true
+          device.closeAll()
+        })
+      await inDevice(main, () => main.end())
+    }
+    if (killWrite !== undefined && !killedAtSelectedWrite)
+      throw new Broken(`seed ${seed}: selected write ${killWrite} was never reached`)
+    return actionWrites
   }
 
   /** Drive the real recipient with revisions from simulated peer installations. */
@@ -995,14 +1264,17 @@ export class ChatChaos {
     }
     const tabs = this.tabs
       .map(({ tag, path, session }) => ({ tag, path: path ?? session.currentChatFile.value?.path }))
-      .filter((tab, at, all) => all.findIndex(({ path }) => path === tab.path) === at)
+      .filter(
+        (tab, at, all) =>
+          this.run.deviceTabs || all.findIndex(({ path }) => path === tab.path) === at
+      )
     const kept = this.tabs.map(({ saved, path, session }) => ({
       saved,
       path: path ?? session.currentChatFile.value?.path,
     }))
     this.closeAll()
     for (let i = 0; i < 20; i++) await macrotask()
-    vi.clearAllTimers()
+    if (!this.run.deviceTabs) vi.clearAllTimers()
     this.tabs = []
     await this.boot()
     for (const { tag, path } of tabs) if (path) await this.open(path, tag)
@@ -1019,10 +1291,18 @@ export class ChatChaos {
 
   private closeAll(): void {
     for (const { session } of this.tabs) session.destroy()
-    AgentsService.destroyCurrent()
-    CommentService.getInstance().destroy()
-    ChatService.getInstance().destroy()
-    ChatStorage.destroy()
+    if (this.run.deviceTabs) {
+      for (const service of this.deviceServices.values()) {
+        const instance = service as { destroy?: () => void }
+        instance.destroy?.()
+      }
+      this.deviceServices.clear()
+    } else {
+      AgentsService.destroyCurrent()
+      CommentService.getInstance().destroy()
+      ChatService.getInstance().destroy()
+      ChatStorage.destroy()
+    }
   }
 
   async end(): Promise<void> {

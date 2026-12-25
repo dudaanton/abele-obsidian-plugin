@@ -260,3 +260,21 @@ describe('device-owned waiting messages', () => {
     }
   )
 })
+
+describe('independent queue devices', () => {
+  it.each(ranges)(
+    'runs seeds %i through %i',
+    async (first, last) => {
+      const failures: string[] = []
+      for (let seed = first; seed <= last; seed++) {
+        try {
+          await ChatChaos.independentQueueStory(seed)
+        } catch (error) {
+          failures.push(String(error))
+        }
+      }
+      expect(failures.join('\n')).toBe('')
+    },
+    600_000
+  )
+})

@@ -18,6 +18,7 @@ import { fakeChatSession } from '../helpers/fakeChatSession'
 
 const messages = ref<ChatMessage[]>([])
 const queued = ref<QueuedMessage[]>([])
+const withdrawals = ref<{ id: string; at: number }[]>([])
 const streaming = ref(false)
 const interceptorStreaming = ref(false)
 const replyReviews = ref<
@@ -30,6 +31,7 @@ beforeEach(() => {
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS }
   messages.value = []
   queued.value = []
+  withdrawals.value = []
   streaming.value = false
   interceptorStreaming.value = false
   replyReviews.value = {}
@@ -45,6 +47,8 @@ beforeEach(() => {
       queuedMessages: queued,
       kind: 'chat',
       overrides: {
+        queueDeviceId: 'sample-local-device',
+        queueWithdrawals: withdrawals.value,
         isStreaming: streaming,
         interceptor: {
           streaming: interceptorStreaming,
@@ -121,6 +125,23 @@ describe('a message waiting its turn', () => {
     await wrapper.findAll('.abele-ai-chat__queued-remove')[1].trigger('click')
 
     expect(queuedTexts(wrapper)).toEqual(['keep this'])
+  })
+
+  it('keeps the composer text when a withdrawal arrives after taking the entry back to edit', async () => {
+    const id = 'sample-editing'
+    const content = 'Sample follow-up to edit'
+    queued.value = [{ id, content, ownerDeviceId: 'sample-local-device' }]
+    const wrapper = open()
+    try {
+      await wrapper.get('.abele-ai-chat__queued-edit').trigger('click')
+      expect(textarea(wrapper).value).toBe(content)
+      withdrawals.value.push({ id, at: Date.now() })
+      await nextTick()
+      expect(queuedTexts(wrapper)).toEqual([])
+      expect(textarea(wrapper).value).toBe(content)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('leaves nothing behind when there is nothing queued', () => {
