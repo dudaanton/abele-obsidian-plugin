@@ -1474,3 +1474,18 @@ it('ends a confirmed scope rename when its original path is selected again', asy
   await session.save()
   expect(parseChat(await app.vault.read(file)).metadata?.overrides?.scope).toEqual([old])
 })
+
+it('replays a scope rename across a reused path only before confirmation', async () => {
+  const start = conversation(2)
+  const old = { type: 'file' as const, path: 'Sample reused.md' }
+  const moved = { ...old, path: 'Sample moved.md' }
+  const metadata = { ...start.metadata, overrides: { scope: [old] } }
+  const { session } = await open(serializeChat({ ...start, metadata }))
+  session.followScopeRename(old.path, moved.path)
+  const replacement = await app.vault.create(old.path, 'Sample replacement')
+  expect(session.recoveredOverrides(metadata).scope).toEqual([moved])
+  await session.save()
+  expect(session.recoveredOverrides(metadata).scope).toEqual([old])
+  await app.vault.delete(replacement)
+  expect(session.recoveredOverrides(metadata).scope).toEqual([moved])
+})

@@ -35,7 +35,12 @@ export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
   /** Delayed revisions can still name an old path after the rename has been saved. */
-  private readonly scopeRenames: { from: string; to: string; explicit: Set<string> }[] = []
+  private readonly scopeRenames: {
+    from: string
+    to: string
+    explicit: Set<string>
+    confirmed?: true
+  }[] = []
   private title?: { manual: boolean; previous?: string }
   branch?: symbol
   summary?: symbol
@@ -87,14 +92,21 @@ export class ChatMetadataIntent {
     }
   }
 
-  applyOverrides(saved: SessionOverrides, local: SessionOverrides): SessionOverrides {
+  applyOverrides(
+    saved: SessionOverrides,
+    local: SessionOverrides,
+    pathExists: (path: string) => boolean
+  ): SessionOverrides {
     const overrides = { ...saved }
     if (overrides.scope && !this.overrideKeys.has('scope')) {
+      const renames = this.scopeRenames.filter(
+        ({ from, confirmed }) => !confirmed || !pathExists(from)
+      )
       const scope: NonNullable<SessionOverrides['scope']> = []
       for (const entry of overrides.scope) {
         let path = entry.path
         if (entry.type !== 'pattern') {
-          for (const { from, to, explicit } of this.scopeRenames)
+          for (const { from, to, explicit } of renames)
             if (!explicit.has(entry.path)) path = renamedPath(path, from, to)
         }
         if (!scope.some((existing) => existing.type === entry.type && existing.path === path))
@@ -127,12 +139,14 @@ export class ChatMetadataIntent {
   }
 
   capture(): () => void {
+    const renames = this.scopeRenames.slice()
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
     const title = this.title
     const branch = this.branch
     const summary = this.summary
     return () => {
+      for (const rename of renames) rename.confirmed = true
       if (this.title === title) this.title = undefined
       if (this.branch === branch) this.branch = undefined
       if (this.summary === summary) this.summary = undefined

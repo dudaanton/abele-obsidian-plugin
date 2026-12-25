@@ -851,7 +851,12 @@ export class ChatSession
 
   recoveredOverrides(metadata: ChatMetadata): SessionOverrides {
     const saved = metadata.overrides ?? this.legacyOverrides(metadata, AbeleConfig.getInstance().ai)
-    return this.persistence.metadataIntent.applyOverrides(saved, this.overrides.value)
+    const { vault } = GlobalStore.getInstance().app
+    return this.persistence.metadataIntent.applyOverrides(
+      saved,
+      this.overrides.value,
+      (path) => !!vault.getAbstractFileByPath(path)
+    )
   }
 
   /**
