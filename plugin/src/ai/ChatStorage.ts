@@ -1370,7 +1370,11 @@ export class ChatStorage {
           const before =
             plan.kind === 'append' ? await chatPrefix(previous, undefined, images) : undefined
           base = before && bytesToHex(before.state.clone().digest())
-          prefix = await chatPrefix(before ? plan.data : committedContent, before, images)
+          prefix = await chatPrefix(
+            before && plan.kind === 'append' ? plan.data : committedContent,
+            before,
+            images
+          )
         }
       }
       const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
