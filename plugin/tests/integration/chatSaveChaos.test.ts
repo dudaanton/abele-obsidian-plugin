@@ -1,8 +1,9 @@
 /**
  * A chat never loses what was said in it, whatever happens to its file and in whatever order.
  *
- * `ABELE_CHAT_CHAOS_SEEDS=400 ABELE_CHAT_CHAOS_FROM=1` runs more seeds than the suite does; a failing one is
- * reported with the fewest steps that still go wrong.
+ * Set ABELE_CHAT_CHAOS_SEEDS and ABELE_CHAT_CHAOS_FROM to sweep a range. Set
+ * ABELE_CHAT_CHAOS_BATCH to divide it into individually reported batches.
+ * A failing seed is reported with the fewest steps that still go wrong.
  */
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
@@ -28,6 +29,11 @@ const setting = (name: string, otherwise: number) =>
   )
 const from = setting('CHAT_CHAOS_FROM', 1)
 const count = setting('CHAT_CHAOS_SEEDS', 30)
+const batch = setting('CHAT_CHAOS_BATCH', count || 1)
+const ranges = Array.from({ length: Math.ceil(count / batch) }, (_, index) => {
+  const first = from + index * batch
+  return [first, Math.min(first + batch - 1, from + count - 1)] as const
+})
 
 const phone = { phone: true, turns: 40, padding: 120_000 }
 
@@ -185,15 +191,19 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ steps })).toBeNull()
   })
 
-  it(`loses, doubles and reorders nothing (seeds ${from} to ${from + count - 1})`, async () => {
-    const failures: string[] = []
-    for (let seed = from; seed < from + count; seed++) {
-      const run = runOf(seed)
-      if (!(await attempt(run))) continue
-      const least = await smallest(run)
-      failures.push(`seed ${seed}: ${await attempt(least)}\n  ${JSON.stringify(least)}`)
-      if (failures.length >= setting('CHAT_CHAOS_FAILURES', 1)) break
-    }
-    expect(failures.join('\n')).toBe('')
-  }, 600_000)
+  it.each(ranges)(
+    'loses, doubles and reorders nothing (seeds %i to %i)',
+    async (first, last) => {
+      const failures: string[] = []
+      for (let seed = first; seed <= last; seed++) {
+        const run = runOf(seed)
+        if (!(await attempt(run))) continue
+        const least = await smallest(run)
+        failures.push(`seed ${seed}: ${await attempt(least)}\n  ${JSON.stringify(least)}`)
+        if (failures.length >= setting('CHAT_CHAOS_FAILURES', 1)) break
+      }
+      expect(failures.join('\n')).toBe('')
+    },
+    600_000
+  )
 })
