@@ -53,10 +53,7 @@ const onEntriesUpdate = (entries: ScopeEntry[]) => {
 }
 
 const removeUnsure = (entry: ScopeEntry) => {
-  const current = session.value
-  if (!current) return
-  current.unsureScope.value = current.unsureScope.value.filter((candidate) => candidate !== entry)
-  current.markDirty()
+  session.value?.dismissUnsureScope(entry)
 }
 
 const onPermissionChange = (value: string) => {

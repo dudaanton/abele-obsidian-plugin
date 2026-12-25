@@ -316,6 +316,36 @@ describe('a chat saved before it carried a mark', () => {
 })
 
 describe('a chat last saved on another device', () => {
+  it('persists withheld access until it is dismissed or granted again', async () => {
+    const file = await savedWith('Reads', A)
+    await fromAnotherDevice(file)
+    await rename(A, B)
+    const session = await open(file)
+    session.markDirty()
+    await session.save()
+
+    const reopened = await open(file)
+    expect(reopened.unsureScope.value).toEqual(files(A))
+    expect(scopeOf(reopened)).toEqual([])
+    expect(reopened.scopeResolver.isInScope(B)).toBe(false)
+    reopened.dismissUnsureScope(reopened.unsureScope.value[0])
+    await reopened.save()
+    expect((await open(file)).unsureScope.value).toEqual([])
+
+    const again = await savedWith('Reads again', B)
+    await fromAnotherDevice(again)
+    await rename(B, A)
+    const regrant = await open(again)
+    expect(regrant.unsureScope.value).toEqual(files(B))
+    await app.vault.create(B, 'replacement')
+    regrant.scopeResolver.addFile(B)
+    regrant.markDirty()
+    await regrant.save()
+    const granted = await open(again)
+    expect(granted.unsureScope.value).toEqual([])
+    expect(scopeOf(granted)).toEqual([B])
+  })
+
   it('loses only what a rename here touched, without a notice', async () => {
     const file = await savedWith('Reads', A, 'Notes/Other.md')
     await fromAnotherDevice(file)

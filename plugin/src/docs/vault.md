@@ -477,7 +477,10 @@ also contain `told`, which current clients no longer write. Opening a chat appli
 after this device's mark. A chat without marks, saved by an older version, follows unless the old
 name exists again. The Access list shows an uncertain entry muted and excludes it from effective
 access when another device last set the access and a local rename moved that name, or when a
-forgotten rename may have moved it. A rename made on another device that arrives as one file gone
+forgotten rename may have moved it. These entries are stored in the optional
+`scopeMarks.unsure` list, outside `overrides.scope`. Dismissing an entry, granting its path
+again, or switching the chat to full vault access clears the corresponding saved warning.
+A rename made on another device that arrives as one file gone
 and another made leaves the old entry in scope. Access shows the old path muted while it is
 missing and restores its normal appearance if it returns. The new name is followed when the chat
 opens on the device that made the rename. None of these records travel in settings. Do not edit them by hand.

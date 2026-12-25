@@ -892,6 +892,10 @@ export class ChatSession
       [this.scopeResolver.entries, this.scopeResolver.fullVaultAccess],
       () => {
         if (this.syncingScope) return
+        this.pruneUnsureScope(
+          this.scopeResolver.entries.value,
+          this.scopeResolver.fullVaultAccess.value
+        )
         this.overrides.value = {
           ...this.overrides.value,
           scope: [...this.scopeResolver.entries.value],
@@ -950,11 +954,14 @@ export class ChatSession
   /** The access a file holds, after the renames made since it was saved. */
   private settleSavedScope(overrides: SessionOverrides, marks?: ScopeMarks): void {
     this.unsureScope.value = []
-    if (!overrides.scope?.length) return
+    if (overrides.scope === undefined) return
     const { scope, unsure } = settleScope(overrides.scope, marks)
     overrides.scope = scope
     if (overrides.fullVaultAccess) return
-    this.unsureScope.value = unsure
+    const saved = Array.isArray(marks?.unsure) ? marks.unsure : []
+    this.unsureScope.value = [
+      ...new Map([...saved, ...unsure].map((entry) => [entry.path, entry])).values(),
+    ]
     const say = (key: 'chat.accessUnsure' | 'chat.accessMissing', paths: string[]) => {
       console.debug('[Abele] Chat access', key, this.currentChatFile.value?.path, paths)
     }
@@ -1020,8 +1027,22 @@ export class ChatSession
     return ''
   }
 
+  dismissUnsureScope(entry: ScopeEntry): void {
+    this.unsureScope.value = this.unsureScope.value.filter((candidate) => candidate !== entry)
+    this.markDirty()
+  }
+
+  private pruneUnsureScope(entries: ScopeEntry[], fullVaultAccess: boolean): void {
+    if (!this.unsureScope.value.length) return
+    const granted = new Set(entries.map((entry) => entry.path))
+    this.unsureScope.value = fullVaultAccess
+      ? []
+      : this.unsureScope.value.filter((entry) => !granted.has(entry.path))
+  }
+
   /** Replaces the resolver contents without the change reading as a user edit. */
   private applyScope(entries: ScopeEntry[], fullVaultAccess: boolean): void {
+    this.pruneUnsureScope(entries, fullVaultAccess)
     this.syncingScope = true
     try {
       this.scopeResolver.clear()
@@ -1790,7 +1811,10 @@ export class ChatSession
       // Only what this chat actually changed. Writing the resolved values instead would freeze
       // the chat against today's agent and defeat the whole point of resolving on read.
       overrides: Object.keys(overrides).length ? { ...overrides } : undefined,
-      scopeMarks: overrides.scope?.length ? markScope(overrides.scope, this.scopeMarks) : undefined,
+      scopeMarks:
+        overrides.scope?.length || this.unsureScope.value.length
+          ? markScope(overrides.scope ?? [], this.scopeMarks, this.unsureScope.value)
+          : undefined,
       // Kept for chats reopened by an older build, and for the history list, which shows the
       // model a chat ran on without loading the session.
       providerId: this.activeProviderId.value || config.activeProviderId,

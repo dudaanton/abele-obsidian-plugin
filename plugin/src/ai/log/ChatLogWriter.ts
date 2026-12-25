@@ -834,6 +834,7 @@ export class ChatLogWriter {
         )
         marksOnly =
           !!previous &&
+          sameRecord(previous.scopeMarks?.unsure, snapshot.metadata.scopeMarks?.unsure) &&
           sameRecord(
             { ...previous, scopeMarks: undefined },
             { ...snapshot.metadata, scopeMarks: undefined }

@@ -35,6 +35,8 @@ export interface ScopeMarks {
   at: Record<string, number>
   /** Legacy paths acknowledged by an older client. */
   told?: string[]
+  /** Entries kept for display after an uncertain rename, outside effective access. */
+  unsure?: ScopeEntry[]
 }
 
 interface Rename {
@@ -146,7 +148,11 @@ const scopeId = (scope: ScopeEntry[]): string =>
   contentHash(JSON.stringify(scope.map(({ type, path }) => [type, path])))
 
 /** Marks for `scope` as it is this moment. `before` stays only if it was made for the same access. */
-export function markScope(scope: ScopeEntry[], before?: ScopeMarks): ScopeMarks {
+export function markScope(
+  scope: ScopeEntry[],
+  before?: ScopeMarks,
+  unsure: ScopeEntry[] = []
+): ScopeMarks {
   const { app } = GlobalStore.getInstance()
   const { device, last } = recordOf(app)
   marked.set(app, last)
@@ -154,6 +160,7 @@ export function markScope(scope: ScopeEntry[], before?: ScopeMarks): ScopeMarks 
   const others = before?.of === of ? Object.entries(before.at) : []
   return {
     of,
+    ...(unsure.length ? { unsure } : {}),
     at: Object.fromEntries([
       ...others.filter(([id]) => id !== device).slice(1 - MARKS),
       [device, last],
