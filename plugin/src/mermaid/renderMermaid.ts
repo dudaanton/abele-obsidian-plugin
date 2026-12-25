@@ -1,4 +1,6 @@
 /** Shared lazy pele renderer and bounded drawing cache. */
+import { isCircuitSource } from '../circuit/detect'
+import type { Diagnostic } from '../circuit/types'
 import { cleanDiagram } from './cleanDiagram'
 import type { DiagramTheme } from './mermaidSource'
 import type { LinkInfo, RenderOptions } from 'pele/lazy'
@@ -14,6 +16,7 @@ export type DiagramResult =
       height: number
       type: string
       links: LinkInfo[]
+      warnings?: Diagnostic[]
     }
   | { ok: false; error: string; line: number; column: number; snippet: string }
 
@@ -37,15 +40,28 @@ export function renderDiagram(
     cache.set(key, hit)
     return hit
   }
-  const made = draw(source, typography)
+  const made = draw(source, theme, typography)
   cache.set(key, made)
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value as string)
   return made
 }
 
-async function draw(source: string, typography: DiagramTypography): Promise<DiagramResult> {
+async function draw(
+  source: string,
+  theme: DiagramTheme,
+  typography: DiagramTypography
+): Promise<DiagramResult> {
   const renderId = `abele-pele-${++counter}-d`
   try {
+    if (isCircuitSource(source)) {
+      const { renderCircuit } = await import('../circuit')
+      const result = renderCircuit(source, { ...typography, theme, idPrefix: renderId })
+      if (result.ok) return { ...result, renderId }
+      return formatDiagramError(
+        source,
+        result.diagnostics.find(({ severity }) => severity === 'error')
+      )
+    }
     const { renderAsync } = await import('pele/lazy')
     const result = await renderAsync(source, {
       idPrefix: renderId,
