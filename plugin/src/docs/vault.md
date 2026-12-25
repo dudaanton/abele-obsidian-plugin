@@ -358,7 +358,9 @@ request; the user can return a message to the composer and send it again. Cancel
 message removes only its reference, not the referenced vault file.
 
 Device-owned entries in `queuedMessages` carry an optional `ownerDeviceId`. An entry created by
-**Send from here** records the original entry in `replacesQueueId`. Chat metadata also
+**Send from here** records the previous entry in `replacesQueueId` and the first in `originalQueueId`.
+An explicit **Send from here** waits for no acknowledgment, so both sends can appear in the chat within one sync delay.
+Chat metadata also
 keeps `withdrawnQueue`, a list of `{ id, at }` records (Unix milliseconds), merged by ID. Evidence stays in
 the chat because an older peer revision can still refer to it. The optional `settled: true` flag
 confirms removal from the queue. The optional `delivered: true` flag records an observed sent

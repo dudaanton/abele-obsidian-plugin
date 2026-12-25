@@ -8,6 +8,7 @@ import type { TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
+import { ChatLogWriter } from '@/ai/log/ChatLogWriter'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -560,3 +561,113 @@ it('writes observed delivery evidence back over an old queue revision before reo
   app = useVault([{ path: PATH, content: raw }])
   expect(waiting(await open())).toEqual([])
 })
+
+it('carries delivery identity through two transfers', async () => {
+  const initial = await onDisk()
+  const original = {
+    id: 'sample-first',
+    ownerDeviceId: 'sample-device-a',
+    content: 'Sample message',
+  }
+  await app.vault.modify(
+    file(),
+    serializeChat({
+      ...initial,
+      metadata: { ...initial.metadata!, queuedMessages: [original] },
+    })
+  )
+  const second = await open()
+  vi.spyOn(second.sending, 'deviceId', 'get').mockReturnValue('sample-device-b')
+  second.isStreaming.value = true
+  await second.sendQueuedFromHere(original.id)
+  const [middle] = second.queuedMessages.value.filter((q) => q.replacesQueueId === original.id)
+  expect(middle.originalQueueId).toBe(original.id)
+  second.destroy()
+
+  const third = await open()
+  third.isStreaming.value = true
+  await third.sendQueuedFromHere(middle.id)
+  const [replacement] = third.queuedMessages.value.filter((q) => q.replacesQueueId === middle.id)
+  expect(replacement.originalQueueId).toBe(original.id)
+
+  const current = await onDisk()
+  const target = file()
+  const delivered = serializeChat({
+    ...current,
+    metadata: current.metadata!,
+    messages: [
+      ...current.messages,
+      { id: original.id, role: 'user', content: original.content, timestamp: 3 },
+    ],
+  })
+  await app.vault.modify(target, delivered)
+  target.stat = { ...target.stat, size: delivered.length, mtime: target.stat.mtime + 1 }
+  app.emit('vault', 'modify', target)
+  await third.persistence.checkQueueOnDisk()
+  third.isStreaming.value = false
+  await third.drainQueue()
+  expect(turns).toEqual([])
+  expect(third.queuedMessages.value.some((q) => q.id === replacement.id)).toBe(false)
+})
+
+it('rechecks a withdrawal that arrives while opening before the watcher is installed', async () => {
+  const producer = await open()
+  await typeWhileBusy(producer, 'Sample queued before opening')
+  const saved = await onDisk()
+  const [entry] = saved.metadata!.queuedMessages!
+  producer.destroy()
+  const target = file()
+  const adopt = ChatLogWriter.prototype.adoptCooperatively
+  vi.spyOn(ChatLogWriter.prototype, 'adoptCooperatively').mockImplementationOnce(async function (
+    this: ChatLogWriter,
+    read
+  ) {
+    await adopt.call(this, read)
+    await app.vault.modify(
+      target,
+      serializeChat({
+        ...saved,
+        metadata: {
+          ...saved.metadata!,
+          queuedMessages: undefined,
+          withdrawnQueue: [{ id: entry.id, at: Date.now() }],
+        },
+      })
+    )
+    target.stat = { ...target.stat, mtime: target.stat.mtime + 1 }
+  })
+  const restored = await open()
+  await restored.drainQueue()
+  expect(turns).toEqual([])
+  expect(waiting(restored)).toEqual([])
+})
+
+it.each([10, 1000])(
+  'saves ordinary metadata without reparsing %i unchanged withdrawals',
+  async (count) => {
+    const initial = await onDisk()
+    const now = Date.now()
+    const withdrawnQueue = Array.from({ length: count }, (_, index) => ({
+      id: 'sample-ledger-' + index,
+      at: now - index,
+      settled: true as const,
+    }))
+    await app.vault.modify(
+      file(),
+      serializeChat({
+        ...initial,
+        metadata: { ...initial.metadata!, withdrawnQueue },
+      })
+    )
+    const session = await open()
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      session.chatTitle.value = 'Sample renamed chat'
+      await session.save()
+      expect(parse.mock.calls.some(([text]) => String(text).includes('sample-ledger-'))).toBe(false)
+    } finally {
+      parse.mockRestore()
+    }
+    expect((await onDisk()).metadata?.withdrawnQueue).toEqual(withdrawnQueue)
+  }
+)

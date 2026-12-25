@@ -51,6 +51,7 @@ export interface QueuedMessage {
   ownerDeviceId?: string
   /** The waiting entry withdrawn by Send from here. */
   replacesQueueId?: string
+  originalQueueId?: string
   id: string
   content: string
   attachments?: string[]

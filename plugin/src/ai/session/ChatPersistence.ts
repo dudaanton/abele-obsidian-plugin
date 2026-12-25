@@ -1,4 +1,4 @@
-import { mergeQueueWithdrawals } from '../queueWithdrawals'
+import { mergeQueueWithdrawals, queuePredecessors, sameQueueWithdrawals } from '../queueWithdrawals'
 import { applyMetadataRecord, MetadataRecordReader } from '../chatMetadataRecord'
 import { mergeMetadataEvidence } from '../log/chatMetadataHistory'
 import { isMetadataLine } from '../log/chatRecords'
@@ -264,12 +264,16 @@ export class ChatPersistence {
    * the app is closed. Such a file is given back what it lost by an ordinary save, without
    * waiting for the next thing said here.
    */
-  watchFile(read?: ParsedChat): void {
+  watchFile(read?: ParsedChat, pagesRevision?: string): void {
     if (read) {
       this.line = ChatStorage.getInstance().lineRead(read)
       const file = toRaw(this.host.currentChatFile.value)
-      if (file && !read.damaged && !read.torn) {
-        this.queueRevision = { file, revision: revisionOf(file) }
+      const revision =
+        pagesRevision ?? (file ? ChatStorage.getInstance().revisionRead(read, file) : undefined)
+      this.queueRevision = undefined
+      this.verifiedQueueMetadata = undefined
+      if (file && revision === revisionOf(file) && !read.damaged && !read.torn) {
+        this.queueRevision = { file, revision }
         this.verifiedQueueMetadata = read.metadata ?? undefined
       }
     }
@@ -371,7 +375,7 @@ export class ChatPersistence {
     const waiting = new Set(
       this.host.sending.queued
         .filter((q) => !q.delegationWake)
-        .flatMap((q) => (q.replacesQueueId ? [q.id, q.replacesQueueId] : [q.id]))
+        .flatMap((q) => [q.id, ...queuePredecessors(q)])
     )
     try {
       if (receipt?.revision === revision && receipt.path === file.path) {
@@ -389,7 +393,7 @@ export class ChatPersistence {
             pending = new Set(waiting)
             for (const q of metadata.queuedMessages ?? []) {
               if (q.ownerDeviceId) pending.add(q.id)
-              if (q.replacesQueueId) pending.add(q.replacesQueueId)
+              for (const id of queuePredecessors(q)) pending.add(id)
             }
             for (const id of sent) if (!pending.has(id)) sent.delete(id)
           }
@@ -402,7 +406,7 @@ export class ChatPersistence {
         metadata = parsed.damaged || parsed.torn ? null : parsed.metadata
         for (const q of metadata?.queuedMessages ?? []) {
           if (q.ownerDeviceId) waiting.add(q.id)
-          if (q.replacesQueueId) waiting.add(q.replacesQueueId)
+          for (const id of queuePredecessors(q)) waiting.add(id)
         }
         for (const { id } of parsed.messages) if (waiting.has(id)) sent.add(id)
       }
@@ -871,8 +875,10 @@ export class ChatPersistence {
     const adds =
       this.setupChanged(before) ||
       this.lacksOwnedQueue(theirs) ||
-      JSON.stringify(this.host.sending.withdrawals.value) !==
-        JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
+      !sameQueueWithdrawals(
+        this.host.sending.withdrawals.value,
+        mergeQueueWithdrawals(theirs.withdrawnQueue)
+      ) ||
       joined.internalMessages.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)

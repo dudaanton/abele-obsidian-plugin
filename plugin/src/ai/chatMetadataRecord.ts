@@ -1,3 +1,4 @@
+import { sameQueueWithdrawals } from './queueWithdrawals'
 import type { ChatMetadata } from './types'
 
 /** A bounded, per-read cache, never a cache of transcripts or historical snapshots. */
@@ -117,7 +118,12 @@ export function metadataDelta(current: ChatMetadata, previous: ChatMetadata): st
   for (const key of new Set([...Object.keys(previous), ...Object.keys(current)])) {
     const a = previous[key as keyof ChatMetadata]
     const b = current[key as keyof ChatMetadata]
-    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    if (
+      key === 'withdrawnQueue'
+        ? sameQueueWithdrawals(previous.withdrawnQueue, current.withdrawnQueue)
+        : a === b || JSON.stringify(a) === JSON.stringify(b)
+    )
+      continue
     if (b === undefined) remove.push(key)
     else if (key === 'attention' && b && typeof b === 'object') {
       const before = previous.attention ?? {}

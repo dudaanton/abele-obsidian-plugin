@@ -8,7 +8,7 @@ import { t } from '@/i18n'
 import { resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import { deviceInstallation } from '@/services/deviceInstallation'
-import { mergeQueueWithdrawals } from '../queueWithdrawals'
+import { mergeQueueWithdrawals, queuePredecessors } from '../queueWithdrawals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { isHeicImport } from '@/media/imageImport'
 import type { TurnPolicy } from '../interceptor/turnPolicy'
@@ -263,10 +263,14 @@ export class ChatSending implements QueueHolder {
     const known = new Set(
       this.withdrawals.value.filter((entry) => entry.delivered).map(({ id }) => id)
     )
-    const evidence = this.queued
-      .filter((q) => q.ownerDeviceId && ids.has(q.id) && !known.has(q.id))
-      .map(({ id }) => ({ id, at: now, delivered: true as const }))
-    for (const q of this.queued) if (q.replacesQueueId && ids.has(q.replacesQueueId)) ids.add(q.id)
+    for (const q of this.queued) {
+      if (q.originalQueueId && [q.id, ...queuePredecessors(q)].some((id) => ids.has(id)))
+        ids.add(q.originalQueueId)
+    }
+    const evidence = [...ids]
+      .filter((id) => !known.has(id))
+      .map((id) => ({ id, at: now, delivered: true as const }))
+    for (const q of this.queued) if (queuePredecessors(q).some((id) => ids.has(id))) ids.add(q.id)
     if (evidence.length) {
       this.shared.mergeWithdrawals(this, evidence)
       this.host.markDirty()
@@ -298,7 +302,7 @@ export class ChatSending implements QueueHolder {
       (q) =>
         settled.has(q.id) ||
         delivered.has(q.id) ||
-        (q.replacesQueueId && delivered.has(q.replacesQueueId)) ||
+        queuePredecessors(q).some((id) => delivered.has(id)) ||
         (withdrawn.has(q.id) && (this.isLocal(q) || (confirmed.has(q.id) && !listed.has(q.id))))
     )
     if (removed.length) {
@@ -321,7 +325,7 @@ export class ChatSending implements QueueHolder {
         q.ownerDeviceId &&
         !q.delegationWake &&
         !withdrawn.has(q.id) &&
-        !(q.replacesQueueId && delivered.has(q.replacesQueueId)) &&
+        !queuePredecessors(q).some((id) => delivered.has(id)) &&
         !this.has(q.id) &&
         !known.has(q.id)
       ) {
@@ -356,11 +360,13 @@ export class ChatSending implements QueueHolder {
     const message = this.queued.find((q) => q.id === id)
     const file = this.file
     if (!file || !message || this.isLocal(message) || !this.withdraw(message)) return
+    // Send from here is explicit and awaits no peer acknowledgment, so both sends can appear within one sync delay.
     const replacement = {
       ...message,
       id: nanoid(),
       ownerDeviceId: this.deviceId,
       replacesQueueId: id,
+      originalQueueId: message.originalQueueId ?? message.replacesQueueId ?? id,
     }
     this.shared.holdTransfer(replacement.id, id, file)
     this.shared.add(this, replacement)
@@ -388,7 +394,7 @@ export class ChatSending implements QueueHolder {
   private takeOut(id: string): boolean {
     const message = this.queued.find((q) => q.id === id)
     if (!message || !this.isLocal(message)) return false
-    if (this.has(id) || (message.replacesQueueId && this.has(message.replacesQueueId))) {
+    if (this.has(id) || queuePredecessors(message).some((id) => this.has(id))) {
       this.shared.settle(this, [id])
       this.host.markDirty()
       return false

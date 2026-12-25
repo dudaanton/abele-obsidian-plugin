@@ -1,5 +1,5 @@
 import { deviceInstallation } from '@/services/deviceInstallation'
-import { mergeQueueForWrite } from './queueWithdrawals'
+import { mergeQueueForWrite, sameQueueWithdrawals } from './queueWithdrawals'
 import {
   confirmWholeChat,
   phoneChatReferences,
@@ -280,6 +280,16 @@ export class ChatStorage {
    * without reading a long one again for each thing another tab says in it.
    */
   private readonly lines = new WeakMap<TFile, { line: object; source: string; revision?: string }>()
+  private readonly readRevisions = new WeakMap<
+    ParsedChat,
+    { file: TFile; path: string; revision: string }
+  >()
+
+  revisionRead(parsed: ParsedChat, file: TFile): string | undefined {
+    const read = this.readRevisions.get(parsed)
+    return read?.file === file && read.path === file.path ? read.revision : undefined
+  }
+
   private readonly readLines = new WeakMap<ParsedChat, object>()
 
   /** The line the file is on now, unless somebody else has written it since. */
@@ -970,7 +980,7 @@ export class ChatStorage {
         const planned = await appendedChatMetadata(plan.data, disk)
         if (
           JSON.stringify(planned.queuedMessages) !== JSON.stringify(queue.queuedMessages) ||
-          JSON.stringify(planned.withdrawnQueue) !== JSON.stringify(queue.withdrawnQueue)
+          !sameQueueWithdrawals(planned.withdrawnQueue, queue.withdrawnQueue)
         ) {
           plan.data += serializeMetadata({ ...planned, ...queue }, planned)
           plan.records++
@@ -1284,20 +1294,15 @@ export class ChatStorage {
         pendingToolCalls: metadata.pendingToolCalls?.filter((tc) => !settled.has(tc.id)),
       }
       if (!next.pendingToolCalls?.length) next.pendingToolCalls = undefined
-      if (JSON.stringify(next) !== JSON.stringify(metadata)) {
+      if (
+        !sameQueueWithdrawals(next.withdrawnQueue, metadata.withdrawnQueue) ||
+        JSON.stringify({ ...next, withdrawnQueue: undefined }) !==
+          JSON.stringify({ ...metadata, withdrawnQueue: undefined })
+      ) {
         if (plan.kind === 'append') {
-          const before = serializeMetadata(metadata)
-          if (plan.data.includes(before))
-            plan.data = plan.data.replace(
-              before,
-              serializeMetadata(next, disk.metadata ?? metadata)
-            )
-          else {
-            // Apply after the session delta (if any), not after an unrelated full snapshot.
-            // In particular, do not append the growing resolved ledger on every message.
-            plan.data += serializeMetadata(next, metadata)
-            plan.records++
-          }
+          // Apply after the session delta, without serializing an unchanged full snapshot.
+          plan.data += serializeMetadata(next, metadata)
+          plan.records++
         } else plan.content = serializeChat({ ...snapshot, metadata: next })
         snapshot.metadata = metadata = next
       }
@@ -1305,7 +1310,7 @@ export class ChatStorage {
         const planned = await appendedChatMetadata(plan.data, disk.metadata)
         if (
           JSON.stringify(planned.queuedMessages) !== JSON.stringify(queue.queuedMessages) ||
-          JSON.stringify(planned.withdrawnQueue) !== JSON.stringify(queue.withdrawnQueue)
+          !sameQueueWithdrawals(planned.withdrawnQueue, queue.withdrawnQueue)
         ) {
           plan.data += serializeMetadata({ ...planned, ...queue }, planned)
           plan.records++
@@ -1476,7 +1481,7 @@ export class ChatStorage {
         const lostQueue =
           corrected &&
           (JSON.stringify(corrected.queuedMessages) !== JSON.stringify(metadata.queuedMessages) ||
-            JSON.stringify(corrected.withdrawnQueue) !== JSON.stringify(metadata.withdrawnQueue))
+            !sameQueueWithdrawals(corrected.withdrawnQueue, metadata.withdrawnQueue))
         // Records are only added to a log: what is not one was cut short in its first line.
         if (glued || lostQueue || (wouldLose && (found.version !== 2 || wouldLose(found)))) {
           await rewriteSettled(app, existingFile)
@@ -1503,11 +1508,11 @@ export class ChatStorage {
             eventsCurrent()
           : recordedContent === committedContent
       const recorded =
-        checkpoint && plan.kind === 'append'
-          ? exactWrite
-            ? await appendedChatMetadata(plan.data, checkpoint.metadata)
-            : await parseChatMetadataCooperatively(await app.vault.read(existingFile))
-          : await parseChatMetadataCooperatively(recordedContent ?? '')
+        plan.kind === 'append' && exactWrite && disk.metadata
+          ? await appendedChatMetadata(plan.data, disk.metadata)
+          : checkpoint && plan.kind === 'append'
+            ? await parseChatMetadataCooperatively(await app.vault.read(existingFile))
+            : await parseChatMetadataCooperatively(recordedContent ?? '')
       const verifiedOrdinary =
         recorded &&
         !isDiscussion(recorded) &&
@@ -1520,7 +1525,10 @@ export class ChatStorage {
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
       let prefix: ChatPrefix | undefined
       let base = checkpoint?.source
-      if (verifiedOrdinary && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES) {
+      if (
+        verifiedOrdinary &&
+        (existingFile.stat.size >= PAGED_CHAT_MIN_BYTES || recorded.withdrawnQueue?.length)
+      ) {
         prefix = nextPrefix
         if (!prefix) {
           const images = inlineImages(snapshot.internalMessages)
@@ -1773,7 +1781,12 @@ export class ChatStorage {
   private async noteCreated(file: TFile, prepared: PreparedDiscussion, revision: string) {
     file = toRaw(file)
     const { metadata, messages, internalMessages } = prepared.snapshot
-    if (!metadata || isDiscussion(metadata) || file.stat.size < PAGED_CHAT_MIN_BYTES) return
+    if (
+      !metadata ||
+      isDiscussion(metadata) ||
+      (file.stat.size < PAGED_CHAT_MIN_BYTES && !metadata.withdrawnQueue?.length)
+    )
+      return
     const { path } = file
     const modifications = this.modificationCounts.get(file)
     const stamp = await chatStamp(GlobalStore.getInstance().app.vault.adapter, path)
@@ -1838,6 +1851,14 @@ export class ChatStorage {
       assertChatTarget
     )
     const parsed = verified.snapshot
+    this.readRevisions.delete(parsed)
+    if (
+      revision === this.pageRevision(file) &&
+      path === file.path &&
+      modifications === this.modificationCounts.get(file) &&
+      toRaw(app.vault.getAbstractFileByPath(path)) === file
+    )
+      this.readRevisions.set(parsed, { file, path, revision })
     if (revision === this.pageRevision(file)) {
       if (pageOpenChat(file)) this.loadedWholeAbovePagingLimit.add(file)
       else this.loadedWholeAbovePagingLimit.delete(file)
@@ -1858,7 +1879,7 @@ export class ChatStorage {
       this.addToolResolutions(toolResolutions, parsed.messages)
       this.updateHelperMessages(helperMessages, parsed.messages)
       const prefix =
-        file.stat.size >= PAGED_CHAT_MIN_BYTES
+        file.stat.size >= PAGED_CHAT_MIN_BYTES || parsed.metadata.withdrawnQueue?.length
           ? await chatPrefix(verified.content, undefined, inlineImages(parsed.internalMessages))
           : undefined
       if (prefix && parsed.compactionSource === verified.content)
