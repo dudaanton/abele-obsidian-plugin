@@ -688,7 +688,10 @@ export class ChatPersistence {
             if (joined === 'same' && failure && !(failure instanceof ChatAppendRevisionChanged))
               throw failure
             if (joined !== 'theirs') await this.host.writeNow()
-            else this.adoptSavedMetadata(this.log.committedMetadata())
+            else {
+              this.adoptSavedMetadata(this.log.committedMetadata())
+              this.joinedContent = undefined
+            }
             this.attemptedSnapshot = null
             return
           }
@@ -702,8 +705,6 @@ export class ChatPersistence {
             continue
           }
           failure ??= error
-        } finally {
-          this.joinedContent = undefined
         }
         break
       }
@@ -767,6 +768,7 @@ export class ChatPersistence {
   /** A new conversation starts here: what was refused of the one before says nothing about it. */
   startAnew(): void {
     this.metadataIntent.clear()
+    this.joinedContent = undefined
     this.recoverOverrides = false
     this.recoverBranch = false
     this.clearSaveRetry()
@@ -836,8 +838,9 @@ export class ChatPersistence {
   private async joinWithFile(file: TFile): Promise<'same' | 'theirs' | 'joined' | 'conflict'> {
     const version = this.host.conversationVersion.value
     if (deferChat(file)) throw new UiError(uiMessage('chat.largeDesktop'))
+    let joinedContent: string | undefined
     const disk = await ChatStorage.getInstance().loadChat(file, undefined, (content) => {
-      this.joinedContent = content
+      joinedContent = content
     })
     const theirs = disk.metadata
     const known = new Set(this.transcript.allChatMessages.map((message) => message.id))
@@ -916,6 +919,7 @@ export class ChatPersistence {
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
     this.recoverOverrides = true
+    this.joinedContent = joinedContent
     this.log = next
     this.line = ChatStorage.getInstance().lineRead(disk)
     const leaf = this.transcript.activeLeafId
@@ -1061,6 +1065,7 @@ export class ChatPersistence {
     if (file) renameDelegationIdentity(file.path, saved.path)
     this.log = log
     this.movedTo = saved
+    this.joinedContent = undefined
     this.transcript.savedPrivateCount = separate.internalMessages.length
     this.separateCopy = null
     this.host.replyEdits.bindingWriteBlocked = false
@@ -1385,6 +1390,7 @@ export class ChatPersistence {
       if (this.joinedContent !== undefined) {
         confirmMetadata()
         this.adoptSavedMetadata(this.log.committedMetadata())
+        this.joinedContent = undefined
       }
       return
     }
@@ -1420,6 +1426,7 @@ export class ChatPersistence {
     confirmMetadata()
     if (this.joinedContent !== undefined || this.recoverBranch || this.recoverOverrides)
       this.adoptSavedMetadata(snapshot.metadata)
+    this.joinedContent = undefined
 
     this.host.commentIdentity = snapshot.metadata.commentId
     this.host.applyAttentionTruth(snapshot.metadata, false)

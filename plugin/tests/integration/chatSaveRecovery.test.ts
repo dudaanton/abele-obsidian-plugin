@@ -1219,3 +1219,25 @@ it('protects a title the peer made manual without changing its text', async () =
     manualTitle: true,
   })
 })
+
+it('retains the joined metadata after the recovery write is refused', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.delete(file)
+  const peer = { id: 'sample-peer-retained', message: 'a1' }
+  const local = { id: 'sample-local-retained', message: 'a2' }
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({ ...start, metadata: { ...start.metadata, comments: [peer] } })
+  )
+  const storage = ChatStorage.getInstance()
+  const save = storage.saveChat.bind(storage)
+  let attempts = 0
+  vi.spyOn(storage, 'saveChat').mockImplementation(async (...args) => {
+    if (++attempts === 2) throw new Error('Sample transient failure')
+    return save(...args)
+  })
+  await session.addMessageComment(local)
+  await session.flush()
+  expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([peer, local])
+})
