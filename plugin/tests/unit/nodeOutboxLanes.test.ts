@@ -9,6 +9,7 @@ import { answerOwnerPrompt } from '@/node/promptAnswers'
 import { flushMessage } from '@/node/nodeOutbox'
 
 interface Sent {
+  request_id: string
   method: string
   params: Record<string, unknown>
   operation_id?: string
@@ -24,6 +25,8 @@ async function connected(answer: (sent: Sent) => unknown) {
   const queue = new RecordQueue()
   const store = new MemoryClientStore()
   const wire: Sent[] = []
+  const reply = (sent: Sent, result: unknown) =>
+    queue.push(FrameCodec.encode({ kind: 'response', request_id: sent.request_id, result }))
   const client = new NodeClient(
     { url: 'ws://127.0.0.1:12345/channel', profile: 'local-token-v1', token: 'sample-token' },
     store,
@@ -36,13 +39,10 @@ async function connected(answer: (sent: Sent) => unknown) {
           send: async (bytes: Uint8Array) => {
             const frame = FrameCodec.decode(bytes)
             if (frame.kind !== 'request') return
-            const sent = frame as unknown as Sent & { request_id: string }
+            const sent = frame as unknown as Sent
             wire.push(sent)
             const result = answer(sent)
-            if (result !== undefined)
-              queue.push(
-                FrameCodec.encode({ kind: 'response', request_id: sent.request_id, result })
-              )
+            if (result !== undefined) reply(sent, result)
           },
           close: async () => queue.end(),
         },
@@ -60,7 +60,7 @@ async function connected(answer: (sent: Sent) => unknown) {
   cleanup.push(() => connection.destroy())
   await connection.connect()
   const of = (method: string) => wire.filter((sent) => sent.method === method)
-  return { client, connection, store, of }
+  return { client, connection, store, of, reply }
 }
 const push = {
   worktree_id: 'sample-tree',
@@ -131,7 +131,7 @@ it('answers a questionnaire through the client while a push is still running', a
 
 it('lets a message pass a push but never an earlier message', async () => {
   const node = await connected((sent) =>
-    sent.method === 'repository.v1.git.push' ? undefined : {}
+    sent.method === 'repository.v1.git.push' || sent.operation_id === 'first' ? undefined : {}
   )
   await busyWithPush(node)
   const queue = (id: string) =>
@@ -144,11 +144,17 @@ it('lets a message pass a push but never an earlier message', async () => {
     })
   await queue('first')
   await queue('second')
-  void flushMessage(node.client, 'second').catch(() => {})
+  const second = flushMessage(node.client, 'second')
+  void second.catch(() => {})
   await Promise.resolve()
   expect(node.of('session.send')).toHaveLength(0)
-  await flushMessage(node.client, 'first')
+  const first = flushMessage(node.client, 'first')
+  void first.catch(() => {})
+  await vi.waitFor(() => expect(node.of('session.send')).toHaveLength(1))
   expect(node.of('session.send').map((sent) => sent.operation_id)).toEqual(['first'])
+  node.reply(node.of('session.send')[0], {})
+  await Promise.all([first, second])
+  expect(node.of('session.send').map((sent) => sent.operation_id)).toEqual(['first', 'second'])
 })
 
 it('sends an entry whose reply was lost again on a live socket with the same operation ID', async () => {

@@ -3,8 +3,8 @@ import { PromptSchema } from '@abele/node-protocol'
 import type { ClientState, NodeClient } from '@abele/node-client'
 import type { NodeClientState } from './NodeClientStore'
 
-/** The SDK sends its durable outbox strictly in order, one entry at a time. These owner
- * controls must not wait behind a slow repository write or an entry whose reply was lost. */
+/** These owner controls must be able to pass a slow repository write or an entry whose
+ * reply was lost. */
 const CONTROLS = new Set([
   'session.interrupt',
   'session.stop',
@@ -131,15 +131,9 @@ export async function flushControl(client: NodeClient, operation: string): Promi
   await deliver(client, entry)
 }
 
-/** A message keeps its place among everything except the owner's repository writes. */
-export async function flushMessage(client: NodeClient, operation: string): Promise<void> {
-  const pastRepository =
-    !!internals(client).channel &&
-    (await commit(client, (s) => {
-      const at = s.outbox.findIndex((e) => e.operation_id === operation)
-      return at > 0 && s.outbox.slice(0, at).every((e) => e.method.startsWith('repository.v1.git.'))
-    }))
-  return pastRepository ? flushControl(client, operation) : client.flush()
+/** The SDK tracks in-flight messages and determines which repository writes they can pass. */
+export function flushMessage(client: NodeClient, operation: string): Promise<void> {
+  return client.flush(operation)
 }
 
 /** Controls issued through the SDK's own methods take the same way out. */
@@ -147,9 +141,9 @@ export function installNodeOutbox(client: NodeClient): void {
   const target = internals(client)
   if (!target.mutation || !target.enqueue) return
   const flush = client.flush.bind(client)
-  client.flush = async () => {
+  client.flush = async (operation) => {
     try {
-      await flush()
+      await flush(operation)
       unsettled.delete(client)
     } catch (error) {
       markUnsettled(client)
