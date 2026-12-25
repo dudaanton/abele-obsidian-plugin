@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { connectionAdapter, vaultDisk } from '@/sync/vaultPathLinks'
@@ -111,4 +111,23 @@ it('invalidates a watched scan before debounce and ignores device-local state wr
     stop()
   }
   expect(revision()).toBeUndefined()
+})
+
+it('delivers an indexed edit without invalidating the scan revision a second time', async () => {
+  vi.useFakeTimers()
+  const app = buildFakeVault([{ path: 'Notes/sample.md', content: 'sample' }])
+  const fs = new ObsidianFileSystem(app as never)
+  const revision = () => Reflect.get(fs, Symbol.for('abele.sync.local-scan-revision-v1')).call(fs)
+  const deliver = vi.fn()
+  const stop = fs.watch(deliver)
+  try {
+    app.emit('vault', 'modify', app.vault.getFileByPath('Notes/sample.md'))
+    const observed = revision()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(deliver).toHaveBeenCalledExactlyOnceWith(['Notes/sample.md'])
+    expect(revision()).toBe(observed)
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
 })

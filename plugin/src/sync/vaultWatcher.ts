@@ -20,6 +20,8 @@ export interface WatchHost {
   now: () => number
   /** Handed every batch before the engine is; a throw is logged and swallowed. */
   onWatch: ((paths: string[]) => void) | null
+  /** Invalidate inventory when paths arrive, before their debounced delivery. */
+  onQueued?: (paths: string[]) => void
   /** How often the config folder is polled. */
   pollMs: number
   configDir: string
@@ -69,6 +71,7 @@ export function watchVault(host: WatchHost, cb: (paths: string[]) => void): Vaul
     if (stopped) return
     for (const path of paths) if (path !== '') pending.add(path)
     if (pending.size === 0) return
+    host.onQueued?.(paths)
     const now = host.now()
     if (firstPendingAt === 0) firstPendingAt = now
     // Past the ceiling the running timer is left alone, so a burst that never lets up still

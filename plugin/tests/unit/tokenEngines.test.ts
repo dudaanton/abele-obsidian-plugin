@@ -4128,26 +4128,50 @@ it.each(['/', 'Notes'])(
       const sync = vi.spyOn(runtime.engine, 'sync')
       await f.host.foreground(true)
       expect(sync).not.toHaveBeenCalled()
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
       // A real local revision change must prevent reuse even without a background gap.
       await f.app.vault.modify(
         f.app.vault.getFileByPath('Notes/slow.txt')!,
         'changed ordinary note'
       )
+      const entered = deferred()
+      const release = deferred()
+      const cycle = Reflect.get(runtime.engine, 'cycle')
+      const before = cycle.inspectedLocalRevision
+      const scan = cycle.scanWork.bind(cycle)
+      vi.spyOn(cycle, 'scanWork').mockImplementation(async (...args) => {
+        if (cycle.inspectedLocalRevision !== before) {
+          entered.resolve()
+          await release.promise
+        }
+        return scan(...args)
+      })
       f.app.emit('vault', 'modify', f.app.vault.getFileByPath('Notes/slow.txt')!)
-      await f.host.foreground(true)
+      const foreground = f.host.foreground(true)
+      try {
+        await Promise.race([
+          entered.promise,
+          foreground.then(() => {
+            throw new Error('Foreground sync never captured the changed inventory')
+          }),
+        ])
+        await vi.advanceTimersByTimeAsync(1000)
+      } finally {
+        release.resolve()
+        await foreground
+      }
+      expect(sync.mock.calls.map(([reason]: [string?]) => reason ?? 'foreground')).toEqual([
+        'foreground',
+      ])
       expect(Reflect.get(f.host, 'live').get(id)).toBe(runtime)
       expect(f.ui.activity.value[id]?.error).toBeUndefined()
       expect(sync).toHaveBeenCalledOnce()
       sync.mockClear()
-      const now = Date.now()
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 300001)
-      try {
-        await f.host.foreground(true)
-        expect(sync).toHaveBeenCalledOnce()
-      } finally {
-        clock.mockRestore()
-      }
+      vi.setSystemTime(Date.now() + 300001)
+      await f.host.foreground(true)
+      expect(sync).toHaveBeenCalledOnce()
     } finally {
+      vi.useRealTimers()
       await f.host.close()
     }
   }

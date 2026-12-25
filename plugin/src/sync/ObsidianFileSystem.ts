@@ -2701,6 +2701,17 @@ export class ObsidianFileSystem implements FileSystem {
       {
         app: this.app,
         now: this.now,
+        onQueued: (paths) => {
+          if (
+            paths.some(
+              (path) =>
+                path &&
+                (path === IGNORE_FILE ||
+                  (this.inventoryVisible(path) && this.withinFileScope(path)))
+            )
+          )
+            this.watched.scanWatchRevision++
+        },
         onWatch: this.onWatch
           ? (paths) =>
               this.onWatch(
@@ -2720,13 +2731,6 @@ export class ObsidianFileSystem implements FileSystem {
         for (const path of paths)
           if (!(this.app.vault.getAbstractFileByPath(path) instanceof TFolder))
             this.noteWatchChange(path)
-        if (
-          paths.some(
-            (path) =>
-              path === IGNORE_FILE || (this.inventoryVisible(path) && this.withinFileScope(path))
-          )
-        )
-          this.watched.scanWatchRevision++
         cb(
           paths.filter(
             (path) =>
