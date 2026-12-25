@@ -24,11 +24,14 @@ it('shares one glyph raster across thousands of points and restores layers after
   const sources = new Map()
   const images = new Set()
   const layers = new Set()
+  let style: { version: 8 } | undefined = { version: 8 }
+  let tilesLoading = false
   const container = document.body.createDiv()
   container.style.setProperty('--text-normal', '#222222')
   container.style.setProperty('--background-primary', '#ffffff')
   const fake = {
-    isStyleLoaded: () => true,
+    isStyleLoaded: () => !tilesLoading,
+    getStyle: () => style,
     getContainer: () => container,
     hasImage: (id: string) => images.has(id),
     addImage: (id: string) => images.add(id),
@@ -66,6 +69,7 @@ it('shares one glyph raster across thousands of points and restores layers after
   await resolveImage('abele-cluster-2')
   expect(images.has('abele-cluster-2')).toBe(true)
   expect(clusterText).toHaveBeenCalledWith('#ffffff')
+  tilesLoading = true
   await renderer.update([{ ...places[0], lat: 14 }], true)
   expect(sources.get('abele-places').setData).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -79,6 +83,10 @@ it('shares one glyph raster across thousands of points and restores layers after
   sources.clear()
   layers.clear()
   images.clear()
+  style = undefined
+  await renderer.update(places, true)
+  expect(sources.size).toBe(0)
+  style = { version: 8 }
   await renderer.update(places, false)
   expect(sources.get('abele-places').cluster).toBe(false)
   expect(layers.size).toBe(2)

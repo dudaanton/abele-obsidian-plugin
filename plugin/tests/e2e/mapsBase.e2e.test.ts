@@ -125,6 +125,13 @@ describe('Abele maps alongside native Maps', () => {
               () => label + ': ' + JSON.stringify({
                 theme: theme(), style: props.styleUrl, loaded,
                 backgroundMatches: backgroundMatches(), cluster: Boolean(hasCluster()),
+                zoom: map.getZoom(), center: map.getCenter(),
+                clusterImage: map.hasImage('abele-cluster-2'),
+                clusterPosition: map.project([20, 12]),
+                size: [root.clientWidth, root.clientHeight],
+                places: map.getSource('abele-places')
+                  ? map.querySourceFeatures('abele-places').map(feature => feature.properties)
+                  : null,
                 visibility: root.ownerDocument.visibilityState, focused: root.ownerDocument.hasFocus(),
               }))
           } finally {

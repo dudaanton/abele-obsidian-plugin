@@ -40,7 +40,9 @@ export class PlaceLayers {
 
   async update(places: MapPlace[], cluster: boolean): Promise<void> {
     const generation = ++this.generation
-    if (this.disposed || !this.map.isStyleLoaded()) return
+    // The style can accept edits before all its tiles and sources have finished loading.
+    // A GeoJSON update itself makes isStyleLoaded() false until its tiles are ready.
+    if (this.disposed || !this.styleReady()) return
     const accent =
       this.doc.defaultView
         .getComputedStyle(this.map.getContainer())
@@ -107,7 +109,7 @@ export class PlaceLayers {
         }
       })
     )
-    if (this.disposed || generation !== this.generation || !this.map.isStyleLoaded()) return
+    if (this.disposed || generation !== this.generation || !this.styleReady()) return
     const used = new Set(features.map((f) => f.properties.image))
     const stale: string[] = []
     for (const [key, data] of this.images) {
@@ -164,6 +166,9 @@ export class PlaceLayers {
       },
     })
     prune()
+  }
+  private styleReady(): boolean {
+    return !!(this.map.getSource(SOURCE) || this.map.getStyle())
   }
   private cluster = true
   source(): GeoJSONSource {
