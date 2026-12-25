@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { offloadConnections } from '../helpers/offloadConnections'
 
 const path = 'Media/sample.bin',
@@ -18,6 +19,36 @@ const stubs = (s: Setup) =>
     .map((one) => one.path)
     .filter((one) => one.endsWith('.abele-ref'))
     .sort()
+
+it('keeps database interruption hooks local to each open vault fixture', async () => {
+  const first = await offloadConnections([], { everyStep: true })
+  try {
+    const second = await offloadConnections([], { everyStep: true })
+    try {
+      const firstState = await IndexedDbStateStore.open(first.factory, 'sample-first')
+      try {
+        const secondState = await IndexedDbStateStore.open(second.factory, 'sample-second')
+        try {
+          first.killAfter(1)
+          await secondState.setMeta('sample', 'second value')
+          expect(first.killed).toBeNull()
+          await firstState.setMeta('sample', 'first value')
+          expect(first.killed).toBe('committing to sample-first')
+          expect(second.killed).toBeNull()
+          expect(await secondState.getMeta('sample')).toBe('second value')
+        } finally {
+          secondState.close()
+        }
+      } finally {
+        firstState.close()
+      }
+    } finally {
+      await second.close()
+    }
+  } finally {
+    await first.close()
+  }
+})
 
 describe('an offloaded file that another device changes', () => {
   it.each([

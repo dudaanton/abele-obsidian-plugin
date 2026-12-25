@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import type { App } from 'obsidian'
-import { IDBDatabase, IDBFactory } from 'fake-indexeddb'
+import { IDBFactory } from 'fake-indexeddb'
 import { MemoryStateStore, sha256 } from '@abele/sync-sdk/core'
 import { encodeAccessToken } from '@abele/sync-sdk/protocol'
 import { TokenEngines } from '@/sync/tokenEngines'
@@ -431,6 +431,32 @@ export class SampleServer {
   }
 }
 
+type StoreHook = (store: IndexedDbStateStore) => void
+const storeHooks = new WeakMap<IDBFactory, StoreHook>()
+let restoreStoreOpen: (() => void) | undefined
+let observedFactories = 0
+
+function observeStores(factory: IDBFactory, hook: StoreHook): () => void {
+  if (!restoreStoreOpen) {
+    const open = IndexedDbStateStore.open.bind(IndexedDbStateStore)
+    const spy = vi.spyOn(IndexedDbStateStore, 'open').mockImplementation(async (...args) => {
+      const store = await open(...args)
+      storeHooks.get(args[0])?.(store)
+      return store
+    })
+    restoreStoreOpen = () => spy.mockRestore()
+  }
+  storeHooks.set(factory, hook)
+  observedFactories++
+  return () => {
+    if (!storeHooks.delete(factory)) return
+    if (--observedFactories === 0) {
+      restoreStoreOpen?.()
+      restoreStoreOpen = undefined
+    }
+  }
+}
+
 /** Several real connections in one vault, each to its own server and folder. `committing`: they
  * are saved as in the app, where a save returns before it is durable. `everyStep`: the app can also
  * be killed after any single change of a file and any commit of what a connection remembers.
@@ -451,7 +477,6 @@ export async function offloadConnections(
   const hostFactory = new IDBFactory()
   const openStorage = async () =>
     committing ? HostSyncStorage.open(hostFactory, 'sample-vault', app) : null
-  let storage = await openStorage()
   let registry = TokenConnectionRegistry.open(app)
   const keys = new Map<string, string>()
   const servers = new Map<string, SampleServer>()
@@ -528,24 +553,34 @@ export async function offloadConnections(
       return file
     }
   }
-  const transact = IDBDatabase.prototype.transaction
-  const databases = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
-    this: IDBDatabase,
-    ...args
-  ) {
-    if (args[1] === 'readwrite') alive()
-    const transaction = transact.apply(this, args)
-    if (args[1] === 'readwrite' && this.name === DATABASE) {
-      uncommitted.add(transaction)
-      transaction.addEventListener('abort', () => uncommitted.delete(transaction))
-      transaction.addEventListener('complete', () => {
-        uncommitted.delete(transaction)
-        step('committing what the connections saved')
+  // Observe each opened connection, so a timed-out fixture cannot intercept another vault.
+  const observeTransactions = (factory: IDBFactory) => {
+    const open = factory.open.bind(factory)
+    factory.open = (...args) => {
+      const request = open(...args)
+      request.addEventListener('success', () => {
+        const db = request.result
+        const transact = db.transaction.bind(db)
+        db.transaction = (...args) => {
+          if (args[1] === 'readwrite') alive()
+          const transaction = transact(...args)
+          if (args[1] === 'readwrite' && db.name === DATABASE) {
+            uncommitted.add(transaction)
+            transaction.addEventListener('abort', () => uncommitted.delete(transaction))
+            transaction.addEventListener('complete', () => {
+              uncommitted.delete(transaction)
+              step('committing what the connections saved')
+            })
+          } else if (everyStep && args[1] === 'readwrite')
+            transaction.addEventListener('complete', () => step('committing to ' + db.name))
+          return transaction
+        }
       })
-    } else if (everyStep && args[1] === 'readwrite')
-      transaction.addEventListener('complete', () => step('committing to ' + this.name))
-    return transaction
-  })
+      return request
+    }
+  }
+  observeTransactions(hostFactory)
+  let storage = await openStorage()
   let unanswered: string | null = null
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     // An answer nobody retries: a killed app would otherwise wait between its attempts.
@@ -574,6 +609,7 @@ export async function offloadConnections(
     })
   let ui = open()
   const factory = new IDBFactory()
+  observeTransactions(factory)
   const makeHost = () =>
     new TokenEngines(app as unknown as App, ui, secrets.get, {
       fetch: transport,
@@ -587,21 +623,21 @@ export async function offloadConnections(
   let host = makeHost()
   let dies: ((document: ExternalDocument) => 'before' | 'after' | null) | 'dead' | null = null
   let rewrite: ((document: string) => string) | null = null
-  const commit = Reflect.get(IndexedDbStateStore.prototype, 'commitExternalPhase')
-  const spy = vi
-    .spyOn(IndexedDbStateStore.prototype, 'commitExternalPhase')
-    .mockImplementation(async function (this: IndexedDbStateStore, batch) {
+  const stopObserving = observeStores(factory, (store) => {
+    const commit = store.commitExternalPhase.bind(store)
+    store.commitExternalPhase = async (batch) => {
       alive()
       if (dies === 'dead') throw new Error('The app is gone')
       const moment = dies?.(JSON.parse(batch.next) as ExternalDocument)
       if (moment) dies = 'dead'
       if (moment === 'before') throw new Error('The app is gone')
-      await commit.call(this, rewrite ? { ...batch, next: rewrite(batch.next) } : batch)
+      await commit(rewrite ? { ...batch, next: rewrite(batch.next) } : batch)
       if (moment === 'after') throw new Error('The app is gone')
       const last = (JSON.parse(batch.next) as ExternalDocument).operations.at(-1)
       step(`recording ${last?.kind} ${last?.phase}`)
       alive()
-    })
+    }
+  })
   const running = (id: string) =>
     vi.waitFor(() => {
       if (!ui.runtimes.has(id))
@@ -704,10 +740,12 @@ export async function offloadConnections(
       killed = null
       left = Infinity
       lost.clear()
-      await host.close()
-      storage?.close()
-      spy.mockRestore()
-      databases.mockRestore()
+      try {
+        await host.close()
+      } finally {
+        storage?.close()
+        stopObserving()
+      }
     },
   }
 }
