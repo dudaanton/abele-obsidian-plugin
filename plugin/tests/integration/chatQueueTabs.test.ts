@@ -959,3 +959,29 @@ it('preserves a waiting message and its explicit send if local storage throws', 
   await session.sendQueuedFromHere(entry.id)
   await vi.waitFor(() => expect(turns).toEqual([[entry.content]]))
 })
+
+it('drains following entries when the first payload changes during verification', async () => {
+  const session = await open()
+  await typeWhileBusy(session, 'Sample changed queue')
+  await typeWhileBusy(session, 'Sample following queue')
+  const saved = await onDisk()
+  const [first, second] = saved.metadata!.queuedMessages!
+  const check = session.persistence.checkQueueOnDisk.bind(session.persistence)
+  vi.spyOn(session.persistence, 'checkQueueOnDisk').mockImplementationOnce(async () => {
+    await app.vault.modify(
+      file(),
+      serializeChat({
+        ...saved,
+        metadata: {
+          ...saved.metadata!,
+          queuedMessages: [{ ...first, content: 'Sample peer edit' }, second],
+        },
+      })
+    )
+    file().stat.mtime++
+    return check()
+  })
+  await session.drainQueue()
+  expect(turns).toEqual([['Sample following queue']])
+  expect(waiting(session)).toEqual(['Sample peer edit'])
+})

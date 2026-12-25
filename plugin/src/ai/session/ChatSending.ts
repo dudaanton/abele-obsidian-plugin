@@ -873,8 +873,8 @@ export class ChatSending implements QueueHolder {
     } finally {
       if (this.startingQueued === next.id) this.startingQueued = null
     }
-    // Taken back while its history was read: the one behind it is next.
-    if (this.sendsTaken === sendsTaken && !this.queued.some((q) => q.id === next.id))
+    // A withdrawn or edited entry may no longer be eligible after checking disk.
+    if (this.sendsTaken === sendsTaken && !this.sendableQueue().some((q) => q.id === next.id))
       await this.drainQueue()
   }
 
