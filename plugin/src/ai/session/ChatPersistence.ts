@@ -196,12 +196,14 @@ export class ChatPersistence {
   private readonly fallbackTitleTime = Date.now()
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
-  /** Its size then, or when it was opened: the one thing a phone can ask of a long file. */
+  /** Its size then, or when it was opened: all there is to go by where it cannot be read again. */
   private knownSize = 0
   /** Somebody else has written the file since, and it was not looked at yet. */
   private changedElsewhere = false
   /** It was, and does not hold what this session had saved in it. Until a save puts that back. */
   private fileLacksOurs = false
+  /** The file went away with something still to be written, not enough to make another for. */
+  private owesFile = false
   private fileCheck: number | null = null
   private stopWatching: (() => void) | null = null
 
@@ -240,21 +242,14 @@ export class ChatPersistence {
    * waiting for the next thing said here.
    */
   watchFile(): void {
-    this.knownSize = this.host.currentChatFile.value?.stat?.size ?? 0
+    if (!this.ownRevision) this.knownSize = this.host.currentChatFile.value?.stat?.size ?? 0
     if (this.stopWatching || this.host.destroyed || this.host.kind === 'run') return
     const { vault } = GlobalStore.getInstance().app
     const changed = (file: TAbstractFile, gone = false) => {
       const own = !gone && file.path === this.host.currentChatFile.value?.path
       // The file named as holding what this one does not take is brought up to date as well.
       if (!own && file.path !== this.separateCopy?.file.path) return
-      if (this.fileCheck !== null) window.clearTimeout(this.fileCheck)
-      if (own) this.changedElsewhere = true
-      this.fileCheck = window.setTimeout(() => {
-        this.fileCheck = null
-        const copy = this.separateCopy
-        const asWritten = !!copy && stillThere(copy.file) && copy.written === revisionOf(copy.file)
-        if (this.changedElsewhere || !asWritten) void this.host.flush()
-      }, FILE_CHECK_MS)
+      this.lookLater(own)
     }
     const events = [
       vault.on('modify', (file) => changed(file)),
@@ -265,6 +260,28 @@ export class ChatPersistence {
       for (const event of events) vault.offref(event)
       this.clearFileCheck()
     }
+  }
+
+  private lookLater(own: boolean): void {
+    if (this.fileCheck !== null) window.clearTimeout(this.fileCheck)
+    if (own) this.changedElsewhere = true
+    this.fileCheck = window.setTimeout(() => {
+      this.fileCheck = null
+      const copy = this.separateCopy
+      const asWritten = !!copy && stillThere(copy.file) && copy.written === revisionOf(copy.file)
+      if (this.changedElsewhere || !asWritten) void this.host.flush()
+    }, FILE_CHECK_MS)
+  }
+
+  /** Until a file just made is the one of this chat, news of a change of it is nobody's here. */
+  private lookIfReplaced(file: TFile): void {
+    if (this.stopWatching && this.ownRevision !== revisionOf(file)) this.lookLater(true)
+  }
+
+  /** What the file is after a write of this session: news of that is not somebody else's. */
+  private noteOwnWrite(file: TFile, revision: string): void {
+    this.ownRevision = revision
+    this.knownSize = Number(revision.split(':')[1] ?? 0) || file.stat.size
   }
 
   private clearFileCheck(): void {
@@ -282,11 +299,10 @@ export class ChatPersistence {
   private async fileLostOurs(): Promise<boolean> {
     const held = this.host.currentChatFile.value
     const file = held && toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(held.path))
-    const { displayPages } = this.transcript
     this.clearFileCheck()
     if (!(file instanceof TFile) || this.host.destroyed || this.ownRevision === revisionOf(file))
       return false
-    if (displayPages?.phone || deferChat(file))
+    if (this.transcript.displayPages?.phone || deferChat(file))
       return this.longFileLostOurs(file, toRaw(held) !== file)
     try {
       return await this.log.lacksOurs(
@@ -306,7 +322,7 @@ export class ChatPersistence {
     const { vault } = GlobalStore.getInstance().app
     const storage = ChatStorage.getInstance()
     for (let attempt = 0; attempt < 3; attempt++) {
-      const revision = await storage.writtenRevision(file)
+      const revision = await storage.diskRevision(file)
       try {
         return await this.log.lacksOursIn(
           phoneChatRows(vault, file.path),
@@ -315,7 +331,7 @@ export class ChatPersistence {
       } catch (error) {
         console.warn('[Abele] Could not look through a long chat file changed elsewhere', error)
         // One still being written by somebody else is read again; any other stays unreadable.
-        if (revision === (await storage.writtenRevision(file))) break
+        if (revision === (await storage.diskRevision(file))) break
       }
     }
     // Not every phone can read a file in parts. A log only grows, so a shorter one is an older
@@ -420,7 +436,10 @@ export class ChatPersistence {
       if (this.host.destroyed) return this.writeClosing()
     }
     const lost = this.fileLacksOurs
+    // It is back: sync may only have moved it out of the way.
+    if (this.owesFile && present instanceof TFile) changed = true
     if (!changed && !lost) return
+    this.owesFile = false
     if (!met && !lost && !this.host.replyEdits.bindingWriteBlocked) {
       try {
         await this.host.writeNow()
@@ -442,6 +461,7 @@ export class ChatPersistence {
       return
     }
     const current = toRaw(vault.getAbstractFileByPath(file.path))
+    // Nor can a phone join with a long file: what that one lacks goes beside it at once.
     let refused = this.persistFailed || met || (lost && deferChat(file))
     if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
     else if (current instanceof TFile) {
@@ -469,7 +489,10 @@ export class ChatPersistence {
       const said =
         this.transcript.allChatMessages.some((message) => this.log.pageChanged(message)) ||
         Object.values(this.host.attention.value.tools ?? {}).includes('executing')
-      if (!said) return
+      if (!said) {
+        this.owesFile = changed
+        return
+      }
       refused = true
     }
     if (this.host.destroyed) return this.writeClosing()
@@ -529,6 +552,7 @@ export class ChatPersistence {
     this.conflict = null
     this.attemptedSnapshot = null
     this.fileLacksOurs = false
+    this.owesFile = false
     this.ownRevision = ''
     this.clearFileCheck()
   }
@@ -734,7 +758,6 @@ export class ChatPersistence {
         this.separateCopy = {
           ...(await this.saveKept(separate, kept)),
           revision,
-          written: await storage.writtenRevision(kept.file),
         }
         this.host.sending.noteWritten(separate.messages)
         return kept.file.path
@@ -757,6 +780,7 @@ export class ChatPersistence {
       this
     )
     if (!saved) throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    const written = storage.writtenRevision(saved)
     await log.commitCooperatively(separate, plan)
     this.host.sending.noteWritten(separate.messages)
     console.warn(`[Abele] ${file?.path ?? title}: kept in ${saved.path}`)
@@ -767,7 +791,7 @@ export class ChatPersistence {
           file: saved,
           log,
           revision,
-          written: await storage.writtenRevision(saved),
+          written,
         }
       return saved.path
     }
@@ -781,6 +805,8 @@ export class ChatPersistence {
     this.host.replyEdits.bindingWriteBlocked = false
     this.host.sending.partQueue()
     this.host.currentChatFile.value = saved
+    this.noteOwnWrite(saved, written)
+    this.lookIfReplaced(saved)
     this.chatTitle.value = separate.metadata.title ?? ''
     this.host.attentionState.committedAttention = {}
     this.host.applyAttentionTruth(separate.metadata, false)
@@ -801,9 +827,10 @@ export class ChatPersistence {
       const plan = await log.planCooperatively(snapshot)
       if (plan.kind === 'noop') {
         // Nothing to add is only true of the file as it was left.
+        const seen = await storage.diskRevision(file)
         if (!log.matchesDiscussionRevision(await storage.loadChat(file), true))
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
-        return
+        return seen === (await storage.diskRevision(file)) ? seen : ''
       }
       try {
         await storage.saveChat(
@@ -819,13 +846,14 @@ export class ChatPersistence {
         log.interrupted(plan)
         throw error
       }
+      const written = storage.writtenRevision(file)
       await log.commitCooperatively(snapshot, plan)
+      return written
     }
     let failure: unknown
     if (!kept.joined) {
       try {
-        await write(kept.log, separate)
-        return { file, log: kept.log }
+        return { file, written: await write(kept.log, separate), log: kept.log }
       } catch (error) {
         failure = error
       }
@@ -848,8 +876,7 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn)))
       throw failure ?? new UiError(uiMessage('streamBError.0550ea75bd'))
     if (joined.reordered) log.rewriteInOrder()
-    await write(log, { ...separate, ...joined })
-    return { file, log, joined: true }
+    return { file, written: await write(log, { ...separate, ...joined }), log, joined: true }
   }
 
   /** The person's own way out while the chat is unsaved: all of it, in a file they can open. */
@@ -927,6 +954,8 @@ export class ChatPersistence {
 
   private async moveChatTitle(title: string, manual: boolean): Promise<void> {
     if (this.transcript.displayPages?.phone) await this.host.ensureModelHistory(manual)
+    // Another save may have begun while that was loading: two at once write the same rows twice.
+    while (this.writing) await this.writing.catch(() => {})
     // Hold off append checkpoints while Obsidian moves the file.
     this.writing = this.applyChatTitle(title, manual)
     try {
@@ -1119,6 +1148,7 @@ export class ChatPersistence {
     this.host.localRevision++
     this.host.currentChatFile.value = file
     this.watchFile()
+    if (!target) this.lookIfReplaced(file)
     this.host.chatService.folders.noteFile(file, snapshot.metadata.treeFolderId)
     // The first moment a new chat has a path to key its index entry on.
     this.host.mirrorNoteLinks()
@@ -1162,19 +1192,13 @@ export class ChatPersistence {
         this
       )
       if (file) {
+        // Before anything else is waited for: another tab may write the file next.
+        const written = ChatStorage.getInstance().writtenRevision(file)
         await log.commitCooperatively(snapshot, plan)
         this.host.sending.noteWritten(snapshot.messages)
-        const { log: written } = this
-        // Nobody waits for it: it is asked for when somebody else has changed the file.
-        void ChatStorage.getInstance()
-          .writtenRevision(file)
-          .then((revision) => {
-            if (this.log !== written) return
-            // Asked for after the write, it can be the stamp of what somebody put there since.
-            const size = Number(revision.split(':')[1] ?? 0)
-            this.knownSize = ChatStorage.getInstance().writtenSize(file) ?? size
-            this.ownRevision = size === this.knownSize ? revision : ''
-          })
+        if (this.log === log) {
+          this.noteOwnWrite(file, written)
+        }
       }
       return file
     } catch (error) {

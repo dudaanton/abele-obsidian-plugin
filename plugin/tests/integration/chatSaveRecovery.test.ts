@@ -971,3 +971,58 @@ it('leaves what one tab said in a file whose creation reported an error', async 
   expect(texts.join()).toContain('said here')
   expect(texts.join()).toContain('said there')
 })
+
+/** The file as somebody else left it, which the app hears of at once. */
+async function replaced(file: TFile, text: string) {
+  await app.vault.modify(file, text)
+  file.stat = { ...file.stat, mtime: file.stat.mtime + 1, size: Buffer.byteLength(text) }
+  app.emit('vault', 'modify', file)
+}
+
+/** The app keeps the size and the time of a file in step with what is written to it. */
+function stampWrites() {
+  const { append, process } = app.vault
+  const sized = async (file: TFile) => {
+    const size = Buffer.byteLength(await app.vault.read(file))
+    file.stat = { ...file.stat, size, mtime: file.stat.mtime + 1 }
+    app.emit('vault', 'modify', file)
+  }
+  app.vault.append = async (file, data) => {
+    await append.call(app.vault, file, data)
+    await sized(file)
+  }
+  app.vault.process = async (file, change) => {
+    const text = await process.call(app.vault, file, change)
+    await sized(file)
+    return text
+  }
+}
+
+it('does not take a replacement of the same length for its own write', async () => {
+  const start = serializeChat(conversation(2))
+  const { session, file } = await open(start)
+  stampWrites()
+  const { saveChat } = ChatStorage.prototype
+  vi.spyOn(ChatStorage.prototype, 'saveChat').mockImplementationOnce(async function (
+    this: ChatStorage,
+    ...args
+  ) {
+    const saved = await saveChat.apply(this, args)
+    // The write is confirmed, and before anybody asks what it left another version is there.
+    const size = Buffer.byteLength(await app.vault.read(file))
+    const row = { k: 'msg', ...turn(3)[0], content: '' }
+    const other = start + JSON.stringify(row) + '\n'
+    row.content = 'y'.repeat(size - Buffer.byteLength(other))
+    await replaced(file, start + JSON.stringify(row) + '\n')
+    expect(file.stat.size).toBe(size)
+    return saved
+  })
+  const content = 'mine '.repeat(100)
+  session['appendChatMessage']({ role: 'user', id: 'mine', content, timestamp: 9 })
+  await session.save()
+  await new Promise((resolve) => setTimeout(resolve, 2_100))
+  await vi.waitFor(() => expect(session.persistence.writing).toBeNull())
+  const ids = parseChat(await app.vault.read(file)).messages.map((m) => m.id)
+  expect(ids).toContain('mine')
+  expect(ids).toContain('u3')
+})

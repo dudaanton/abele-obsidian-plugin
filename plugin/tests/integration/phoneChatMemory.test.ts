@@ -2278,3 +2278,58 @@ it.each([
   },
   20_000
 )
+
+it('takes the result of a call after another device has added to a long phone chat', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  const original = header + padding.split('\n').slice(0, 5).join('\n') + '\n' + row
+  await app.vault.modify(file, original)
+  file.stat.size = original.length
+  const { notify } = checkedWrites(sample, true)
+  const { process } = app.vault
+  const { stat } = app.vault.adapter
+  const session = new ChatSession(ChatService.getInstance())
+  const call = {
+    role: 'tool-call',
+    id: 'call',
+    content: '',
+    timestamp: 4,
+    toolName: 'sample',
+    toolCallId: 'sample-call',
+    toolStatus: 'pending',
+  } as const
+  try {
+    await session.load(file)
+    const theirs = '{"k":"msg","role":"user","id":"theirs","parentId":"one","content":"Theirs"}\n'
+    await app.vault.append(file, theirs)
+    file.stat.size += theirs.length
+    file.stat.mtime++
+    app.emit('vault', 'modify', file)
+    session['appendChatMessage'](call)
+    // The vault hears of the write while it is still being confirmed.
+    let asked = -1
+    app.vault.process = async (...args) => {
+      const written = await process.apply(app.vault, args)
+      asked = 0
+      return written
+    }
+    app.vault.adapter.stat = async (path) => {
+      if (path === file.path && asked >= 0 && ++asked === 2) notify()
+      return stat.call(app.vault.adapter, path)
+    }
+    await session.save()
+    expect(asked).toBeGreaterThanOrEqual(2)
+    session['updateChatMessage'](
+      (m) => m.id === 'call',
+      (m) => ({ ...m, toolStatus: 'approved', toolResult: 'Sample output' })
+    )
+    await session.save()
+    expect(session.unsaved.value).toBeNull()
+    expect(session.currentChatFile.value?.path).toBe(file.path)
+    const { messages } = parseChat(await app.vault.read(file))
+    expect(messages.map((m) => m.id)).toEqual(['one', 'theirs', 'call'])
+    expect(messages.at(-1)?.toolResult).toBe('Sample output')
+  } finally {
+    session.destroy()
+  }
+})

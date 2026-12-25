@@ -61,7 +61,9 @@ export async function appendOrdinary(
   prior: ChatPrefix,
   next: ChatPrefix,
   backup: string,
-  onWrite: () => void
+  onWrite: () => void,
+  /** The vault knows of the write now, and the bytes are not compared for the last time yet. */
+  onReconciled: () => void
 ) {
   const adapter = disk as DataAdapter & {
     queue?<T>(action: () => Promise<T>): Promise<T>
@@ -151,6 +153,7 @@ export async function appendOrdinary(
     })
     if (!result) return
     await adapter.reconcileInternalFile(path)
+    onReconciled()
     if (!current() || (await chatStamp(adapter, path))?.key !== result)
       throw new ChatAppendRevisionChanged()
     console.debug('[Abele] Chat tail verified', { readBytes, writtenBytes: bytes.length })

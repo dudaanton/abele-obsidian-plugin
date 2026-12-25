@@ -176,8 +176,15 @@ export class ChatStorage {
     return this.currentAppendCheckpoint(file)?.published === true
   }
 
+  private readonly writtenRevisions = new WeakMap<TFile, string>()
+
+  /** The file as the last write of this app left it, or '' where that could not be made out. */
+  writtenRevision(file: TFile): string {
+    return this.writtenRevisions.get(toRaw(file)) ?? ''
+  }
+
   /** The file as the disk has it: a phone tells the vault of its own write only some time later. */
-  async writtenRevision(file: TFile): Promise<string> {
+  async diskRevision(file: TFile): Promise<string> {
     try {
       const { adapter } = GlobalStore.getInstance().app.vault
       const stat = Platform.isPhone ? await adapter.stat(file.path) : null
@@ -188,11 +195,10 @@ export class ChatStorage {
     }
   }
 
-  private readonly writtenSizes = new WeakMap<TFile, number>()
-
-  /** How long the file was as this app last wrote it: any other length is somebody else's. */
-  writtenSize(file: TFile): number | undefined {
-    return this.writtenSizes.get(toRaw(file))
+  /** `seen` is how the file was before its bytes were compared: only the same now stands for them. */
+  private async noteWritten(file: TFile, seen: string): Promise<void> {
+    const same = seen && seen === (await this.diskRevision(file))
+    this.writtenRevisions.set(toRaw(file), same ? seen : '')
   }
 
   pendingOrdinaryAppend(file: TFile): Promise<unknown> | undefined {
@@ -311,6 +317,10 @@ export class ChatStorage {
       }
     }
     if (await this.largeRecovery(file)) return fallback()
+    // A write that was cut short is settled by whoever reads the file, which then is another one
+    // than the pages were kept for.
+    const { app } = GlobalStore.getInstance()
+    if (await app.vault.adapter.exists(chatCopyPath(app, file.path))) return null
     return this.cachedPages(file)
   }
 
@@ -840,6 +850,10 @@ export class ChatStorage {
       })
       return phone.append(plan.data, () => receiver.append(file, plan.data))
     })
+    // The stamp is of the bytes that were compared; the vault may round its time another way.
+    const [mtime, bytes] = (await this.diskRevision(file)).split(':').map(Number)
+    const written = stamp?.size === bytes && Math.round(stamp.mtime) === Math.round(mtime)
+    this.writtenRevisions.set(file, written ? `${mtime}:${bytes}` : '')
     // The adapter can confirm the append while the vault still reports the
     // old size. Publish only under the revision of the verified bytes.
     const revision =
@@ -958,8 +972,8 @@ export class ChatStorage {
         if (attempt?.history.has(message.id)) continue
         if (JSON.stringify(disk) !== JSON.stringify(message)) {
           // The writer has compared the two already: the file has the version it knows, or none
-          // of its own. A chat with an unreadable line never gets a base to tell that by.
-          if (!attempt && !known && wouldLose) continue
+          // of its own. The base here can be from before its last write, or not be there at all.
+          if (!attempt && wouldLose) continue
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
         }
         identical.add(message.id)
@@ -975,7 +989,8 @@ export class ChatStorage {
           if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
             // A line cut short says nothing, and must not refuse every save from now on.
             const id = readableId(line)
-            if (id && local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+            if (id && local.has(id) && !wouldLose)
+              throw new UiError(uiMessage('streamBError.0550ea75bd'))
           }
           records.set(line, (records.get(line) ?? 0) + 1)
         }
@@ -1164,7 +1179,9 @@ export class ChatStorage {
       let appended: string | undefined
       let confirmedStamp: string | undefined
       let confirmationEvents: number | undefined
+      let seen = ''
       const beforeConfirmation = async () => {
+        seen = await this.diskRevision(existingFile)
         confirmationEvents = this.modificationCounts.get(existingFile)
         if (!isDiscussion(metadata) && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES)
           confirmedStamp = (await chatStamp(app.vault.adapter, path))?.key
@@ -1191,7 +1208,10 @@ export class ChatStorage {
             checkpoint.prefix,
             nextPrefix,
             chatCopyPath(app, path),
-            () => onWrite?.()
+            () => onWrite?.(),
+            () => {
+              seen = this.pageRevision(existingFile)
+            }
           )
           if (appended) {
             writePath = 'tail append'
@@ -1227,6 +1247,7 @@ export class ChatStorage {
       } else if (plan.kind === 'append') {
         writePath = 'append'
         await app.vault.append(existingFile, plan.data)
+        seen = await this.diskRevision(existingFile)
       } else {
         writePath = 'rewrite'
         verifiedWrite = await rewriteChat(
@@ -1259,6 +1280,10 @@ export class ChatStorage {
       const recordedContent = checkpoint
         ? undefined
         : (verifiedWrite ?? (await app.vault.read(existingFile)))
+      await this.noteWritten(
+        existingFile,
+        checkpoint || recordedContent === committedContent ? seen : ''
+      )
       // An unguarded append goes to whatever file is there by then. Where that is another version
       // of it, and these records do not belong after it, they are taken back and joined with it.
       // So they are where its last record had no line break: glued to it, they hide that record.
@@ -1278,8 +1303,15 @@ export class ChatStorage {
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
         }
       }
+      // What was compared is known by the revision it had then, not by one that came right after:
+      // that is another file already. A phone tells the vault of its own write only later.
+      const confirmed = this.writtenRevision(existingFile)
       const cacheRevision =
-        readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
+        confirmed &&
+        (Platform.isPhone || confirmed === readBackRevision) &&
+        readBackRevision === this.pageRevision(existingFile)
+          ? readBackRevision
+          : undefined
       // A successful host append at the expected file and byte size can advance
       // a known revision. An intervening event or replacement forces a fresh read.
       const exactWrite =
@@ -1305,19 +1337,16 @@ export class ChatStorage {
         !disk.damaged &&
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
-      const prefix =
-        verifiedOrdinary && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES
-          ? (nextPrefix ??
-            (await chatPrefix(
-              committedContent,
-              undefined,
-              inlineImages(snapshot.internalMessages)
-            )))
-          : undefined
-      this.writtenSizes.set(
-        existingFile,
-        (nextPrefix ?? prefix)?.bytes ?? new TextEncoder().encode(committedContent).length
-      )
+      let prefix: ChatPrefix | undefined
+      if (verifiedOrdinary && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES) {
+        prefix = nextPrefix
+        if (!prefix) {
+          const images = inlineImages(snapshot.internalMessages)
+          const before =
+            plan.kind === 'append' ? await chatPrefix(previous, undefined, images) : undefined
+          prefix = await chatPrefix(before ? plan.data : committedContent, before, images)
+        }
+      }
       const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
       const helperMessages = checkpoint?.helperMessages ?? new Map<string, ChatMessage>()
       if (
@@ -1334,23 +1363,26 @@ export class ChatStorage {
         }
         this.addToolResolutions(toolResolutions, written.messages)
         this.updateHelperMessages(helperMessages, written.messages)
-        this.publishCheckpoint(existingFile, {
-          path,
-          revision:
-            phoneAppend &&
-            ((this.modificationCounts.get(existingFile) ?? 0) > modifications + 1 ||
-              existingFile.stat.size !== nextPrefix.bytes)
-              ? undefined
-              : cacheRevision,
-          stamp: appended ?? confirmedStamp,
-          metadata: recorded,
-          toolResolutions,
-          helperMessages,
-          prefix,
-          awaitingModify:
-            plan.kind === 'append' &&
-            (this.modificationCounts.get(existingFile) ?? 0) === modifications,
-        })
+        this.publishCheckpoint(
+          existingFile,
+          {
+            path,
+            revision:
+              phoneAppend &&
+              ((this.modificationCounts.get(existingFile) ?? 0) > modifications + 1 ||
+                existingFile.stat.size !== nextPrefix.bytes)
+                ? undefined
+                : cacheRevision,
+            stamp: appended ?? confirmedStamp,
+            metadata: recorded,
+            toolResolutions,
+            helperMessages,
+            prefix,
+            awaitingModify:
+              plan.kind === 'append' &&
+              (this.modificationCounts.get(existingFile) ?? 0) === modifications,
+          }
+        )
       }
       if (recorded)
         snapshot.metadata = metadata = {
@@ -1508,7 +1540,10 @@ export class ChatStorage {
         })
       const file = reused ?? (await app.vault.create(path, content))
       const revision = this.pageRevision(file)
-      return { file, revision, prepared: await this.prepareDiscussion(file) }
+      const seen = await this.diskRevision(file)
+      const prepared = await this.prepareDiscussion(file)
+      await this.noteWritten(file, prepared.content === content ? seen : '')
+      return { file, revision, prepared }
     }
     const { file, revision, prepared } = await make().catch((error) => {
       if (owner) {
