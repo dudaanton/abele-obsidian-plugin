@@ -285,6 +285,7 @@
         <ChatQueuedMessages
           v-if="queuedMessages.length"
           :messages="queuedMessages"
+          :device-id="session?.queueDeviceId"
           :is-local="(entry) => session?.isLocalQueueEntry(entry) ?? false"
           :withdrawals="session?.queueWithdrawals"
           @send-here="session?.sendQueuedFromHere($event)"

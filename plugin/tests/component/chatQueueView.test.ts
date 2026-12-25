@@ -47,6 +47,7 @@ beforeEach(() => {
       queuedMessages: queued,
       kind: 'chat',
       overrides: {
+        queueDeviceId: 'sample-local-device',
         isLocalQueueEntry: (entry: QueuedMessage) => entry.id !== 'sample-foreign',
         queueWithdrawals: withdrawals.value,
         isStreaming: streaming,
@@ -97,7 +98,7 @@ describe('a message waiting its turn', () => {
       wrapper.unmount()
     }
   })
-  it.each([undefined, 'sample-local-device', 'sample-unknown-device'])(
+  it.each([undefined, 'sample-local-device'])(
     'offers manual actions without claiming a device will send (owner %s)',
     (ownerDeviceId) => {
       queued.value = [{ id: 'sample-foreign', content: 'Sample message', ownerDeviceId }]
@@ -112,6 +113,22 @@ describe('a message waiting its turn', () => {
       }
     }
   )
+
+  it('shows the waiting status for an entry owned by another device', () => {
+    queued.value = [
+      {
+        id: 'sample-foreign',
+        content: 'Sample message',
+        ownerDeviceId: 'sample-other-device',
+      },
+    ]
+    const wrapper = open()
+    try {
+      expect(wrapper.get('.abele-ai-chat__queued-status').text()).toBe('Waiting on another device')
+    } finally {
+      wrapper.unmount()
+    }
+  })
 
   it('is shown, so nobody is left wondering where it went', () => {
     queued.value = [{ id: 'q1', content: 'and also check the dates' }]
