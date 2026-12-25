@@ -248,6 +248,8 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
         const b = cell()?.querySelector('.abele-property-balance')
         return b && b.isShown() ? b.textContent : null
       }
+      const needBalance = (expected) =>
+        need(() => badge() === expected && expected, 'the balance to reach ' + expected, 5000)
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(TX)})
       const fm = () => app.metadataCache.getFileCache(file)?.frontmatter
       // What a person does: the pencil beside the link opens the field, typing, then leaving it.
@@ -259,26 +261,25 @@ describe.skipIf(!available)('properties drawn by the plugin', () => {
         input.blur()
         await need(() => fm()?.from === text, text + ' kept in the note')
         await need(() => !cell().querySelector('.metadata-input-longtext'), 'the field left')
-        await wait(400)
         return !!input
       }
-      await need(() => badge(), 'the balance before the edit')
+      await needBalance('70.00 EUR')
       const editing = await edit('[[Wallet]]')
-      const afterEdit = await until(() => badge(), 3000)
+      const afterEdit = await needBalance('70.00 EUR')
       await edit('[[Food]]')
       // The balance goes when the property is drawn again, some time after the note has the link.
-      await until(() => !badge(), 5000)
+      await need(() => !badge(), 'the category to have no balance badge', 5000)
       const toCategory = badge()
       const stored = fm()?.from
       await edit('[[Wallet]]')
-      const back = await until(() => badge(), 3000)
+      const back = await needBalance('70.00 EUR')
       await open(${JSON.stringify(NOTE)})
       await open(${JSON.stringify(TX)})
-      const reopened = await until(() => badge(), 3000)
+      const reopened = await needBalance('70.00 EUR')
       await app.fileManager.processFrontMatter(file, (f) => { f.amount = 45 })
-      const amount = await until(() => badge() === '55.00 EUR' && badge(), 5000)
+      const amount = await needBalance('55.00 EUR')
       await app.fileManager.processFrontMatter(file, (f) => { f.amount = 30 })
-      await until(() => badge() === '70.00 EUR', 5000)
+      await needBalance('70.00 EUR')
       return { editing, afterEdit, toCategory, stored, back, reopened, amount }
     `)
     expect(r.error).toBeUndefined()
