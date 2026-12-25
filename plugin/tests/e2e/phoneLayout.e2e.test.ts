@@ -833,7 +833,23 @@ const probeScript = layoutFixtureScript(
           await shoot('setup ' + label + ' focused')
           field.blur()
         }
-        await screen('setup ' + label, modal, modal && modal.querySelector('.abele-modal__body'))
+        const accessScope = label === 'access' ? guardedChat?.scopeResolver : undefined
+        const originalEntries = accessScope?.entries.value
+        const originalFullVault = accessScope?.fullVaultAccess.value
+        try {
+          if (accessScope) {
+            accessScope.entries.value = [{type: 'file', path: 'Sample folder/Unavailable note.md'}]
+            accessScope.fullVaultAccess.value = false
+            if (!await until(() => modal?.querySelector('.abele-scope-mgr__entry-path_missing'), 3000))
+              throw new Error('Missing access entry was not shown')
+          }
+          await screen('setup ' + label, modal, modal && modal.querySelector('.abele-modal__body'))
+        } finally {
+          if (accessScope) {
+            accessScope.entries.value = originalEntries
+            accessScope.fullVaultAccess.value = originalFullVault
+          }
+        }
         report['setup ' + label].clipped = clipped
         if (label === 'chat' && modal) {
           report['setup chat'].pattern = !!modal.querySelector('input[placeholder="Everything"]')

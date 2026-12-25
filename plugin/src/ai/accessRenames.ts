@@ -33,7 +33,7 @@ export interface ScopeMarks {
   of: string
   /** By device, the last rename its access has followed. */
   at: Record<string, number>
-  /** Paths the person was told are not in the vault. */
+  /** Legacy paths acknowledged by an older client. */
   told?: string[]
 }
 
@@ -146,11 +146,7 @@ const scopeId = (scope: ScopeEntry[]): string =>
   contentHash(JSON.stringify(scope.map(({ type, path }) => [type, path])))
 
 /** Marks for `scope` as it is this moment. `before` stays only if it was made for the same access. */
-export function markScope(
-  scope: ScopeEntry[],
-  before?: ScopeMarks,
-  told: string[] = []
-): ScopeMarks {
+export function markScope(scope: ScopeEntry[], before?: ScopeMarks): ScopeMarks {
   const { app } = GlobalStore.getInstance()
   const { device, last } = recordOf(app)
   marked.set(app, last)
@@ -162,7 +158,6 @@ export function markScope(
       ...others.filter(([id]) => id !== device).slice(1 - MARKS),
       [device, last],
     ]),
-    ...(told.length ? { told } : {}),
   }
 }
 

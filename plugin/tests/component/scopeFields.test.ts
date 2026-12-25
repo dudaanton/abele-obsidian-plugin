@@ -39,6 +39,22 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('scope field', () => {
+  it('marks a missing file and clears the mark when it returns', async () => {
+    const app = useVault([])
+    const path = 'sample.md'
+    const view = mount(ScopeEditor, {
+      props: { entries: [{ type: 'file', path }], fullVaultAccess: false },
+    })
+    expect(view.get('.abele-scope-mgr__entry-path').attributes('title')).toBe(
+      'Currently missing from this vault'
+    )
+    const file = await app.vault.create(path, 'sample')
+    app.emit('vault', 'create', file)
+    await view.vm.$nextTick()
+    expect(view.get('.abele-scope-mgr__entry-path').attributes('title')).toBeUndefined()
+    view.unmount()
+  })
+
   it('is one field, mounted while access is narrowed and closed when it is broadened', async () => {
     const view = mount(ScopeEditor, { props: { entries: [], fullVaultAccess: true } })
     expect(suggesters).toHaveLength(0)

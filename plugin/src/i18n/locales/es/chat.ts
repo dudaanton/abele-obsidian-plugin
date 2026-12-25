@@ -35,10 +35,8 @@ export const chat = {
   'chat.listenerBranch': 'Abre la rama original del chat',
   'chat.listenerNever': 'Aún no hay consultas correctas',
   'chat.listenerMove': 'Para cambiar de dispositivo, detenlo aquí antes de iniciarlo en otro.',
-  'chat.accessUnsure':
-    'El chat «{chat}» ya no tiene acceso a {files}: se cambió el nombre de archivos y no es seguro a cuál tenía acceso. Si lo necesitas, añádelo de nuevo en el acceso del chat.',
-  'chat.accessMissing':
-    'El chat «{chat}» tiene acceso a archivos que no están en esta bóveda: {files}. Si se les cambió el nombre en otro dispositivo, añádelos de nuevo con sus nombres nuevos.',
+  'chat.scopeMissingTooltip': 'No está en esta bóveda en este momento',
+  'chat.scopeUnsureTooltip': 'No se pudo confirmar el cambio de nombre',
   'chat.backgroundScriptFailed': 'El script falló',
   'chat.backgroundScriptInterrupted': 'Script interrumpido por el reinicio',
   'chat.backgroundWaitingScript': 'Esperando la salida del script',

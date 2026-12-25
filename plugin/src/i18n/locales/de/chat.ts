@@ -35,10 +35,8 @@ export const chat = {
   'chat.listenerBranch': 'Ursprünglichen Chatzweig öffnen',
   'chat.listenerNever': 'Noch keine erfolgreiche Abfrage',
   'chat.listenerMove': 'Vor dem Start auf einem anderen Gerät hier stoppen.',
-  'chat.accessUnsure':
-    'Der Chat „{chat}“ hat keinen Zugriff mehr auf {files}: Dateien wurden umbenannt, und es ist nicht sicher, welche gemeint war. Fügen Sie sie bei Bedarf im Zugriff des Chats erneut hinzu.',
-  'chat.accessMissing':
-    'Der Chat „{chat}“ hat Zugriff auf Dateien, die nicht in diesem Vault sind: {files}. Falls sie auf einem anderen Gerät umbenannt wurden, fügen Sie sie unter den neuen Namen erneut hinzu.',
+  'chat.scopeMissingTooltip': 'Fehlt derzeit in diesem Tresor',
+  'chat.scopeUnsureTooltip': 'Die Umbenennung konnte nicht bestätigt werden',
   'chat.backgroundScriptFailed': 'Skript fehlgeschlagen',
   'chat.backgroundScriptInterrupted': 'Skript durch Neustart unterbrochen',
   'chat.backgroundWaitingScript': 'Warten auf Skriptausgabe',

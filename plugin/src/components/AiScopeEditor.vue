@@ -27,19 +27,30 @@
         role="list"
         :aria-label="t('settings.components.AiScopeEditor.what_the_agent_can_reach.9e1cc9cb')"
       >
-        <template v-for="entry in entries" :key="`${entry.type}:${entry.path}`">
+        <template
+          v-for="{ entry, unsure, tooltip } in displayEntries"
+          :key="`${unsure}:${entry.type}:${entry.path}`"
+        >
           <div
             class="abele-scope-mgr__entry"
-            :class="{ 'abele-scope-mgr__entry_group': entry.type === 'group' }"
+            :class="{ 'abele-scope-mgr__entry_group': !unsure && entry.type === 'group' }"
             role="listitem"
-            :tabindex="entry.type === 'group' ? 0 : undefined"
-            :aria-expanded="entry.type === 'group' ? previewEntry?.path === entry.path : undefined"
-            @click="togglePreview(entry)"
-            @keydown.enter="togglePreview(entry)"
+            :tabindex="!unsure && entry.type === 'group' ? 0 : undefined"
+            :aria-expanded="
+              !unsure && entry.type === 'group' ? previewEntry?.path === entry.path : undefined
+            "
+            @click="!unsure && togglePreview(entry)"
+            @keydown.enter="!unsure && togglePreview(entry)"
           >
             <Icon :icon="entryIcon(entry.type)" />
-            <span class="abele-scope-mgr__entry-path">{{ entry.path }}</span>
-            <span v-if="entry.type === 'group'" class="abele-scope-mgr__entry-type">
+            <span
+              class="abele-scope-mgr__entry-path"
+              :class="{ 'abele-scope-mgr__entry-path_missing': tooltip }"
+              :title="tooltip"
+            >
+              {{ entry.path }}
+            </span>
+            <span v-if="!unsure && entry.type === 'group'" class="abele-scope-mgr__entry-type">
               {{ groupCounts.get(entry.path) ?? '…' }}
             </span>
             <Icon
@@ -50,11 +61,11 @@
                   value0: String(entry.path),
                 })
               "
-              @click.stop="removeEntry(entry)"
+              @click.stop="unsure ? emit('remove-unsure', entry) : removeEntry(entry)"
             />
           </div>
           <div
-            v-if="previewEntry && previewEntry.path === entry.path"
+            v-if="!unsure && previewEntry && previewEntry.path === entry.path"
             class="abele-scope-mgr__preview"
           >
             <Progress
@@ -76,7 +87,7 @@
           </div>
         </template>
         <EmptyState
-          v-if="!entries.length"
+          v-if="!displayEntries.length"
           :text="t('settings.components.AiScopeEditor.nothing_yet_the_agent_sees.83352aaa')"
         />
       </div>
@@ -97,7 +108,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import Search from './obsidian/Search.vue'
 import Setting from './obsidian/Setting.vue'
 import EmptyState from './obsidian/EmptyState.vue'
@@ -110,20 +121,58 @@ import { ScopeResolver } from '@/ai/ScopeResolver'
 import type { ScopeEntry } from '@/ai/ScopeResolver'
 import { GlobalStore } from '@/stores/GlobalStore'
 
+import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
+import { pathCoordinatorOf } from '@/sync/pathCoordinator'
+
 const props = withDefaults(
   defineProps<{
     entries: ScopeEntry[]
+    unsureEntries?: ScopeEntry[]
     fullVaultAccess: boolean
   }>(),
-  {}
+  { unsureEntries: () => [] }
 )
 
 const emit = defineEmits<{
+  (e: 'remove-unsure', entry: ScopeEntry): void
   (e: 'update:entries', entries: ScopeEntry[]): void
   (e: 'update:fullVaultAccess', value: boolean): void
 }>()
 
 const { app } = GlobalStore.getInstance()
+
+const { vault } = app
+const offloads = tokenOffloadsOf(vault, pathCoordinatorOf(vault))
+const inventoryVersion = ref(0)
+const refreshInventory = () => inventoryVersion.value++
+const listeners = [
+  vault.on('create', refreshInventory),
+  vault.on('delete', refreshInventory),
+  vault.on('rename', refreshInventory),
+]
+const unsubscribe = offloads.subscribe(refreshInventory)
+onScopeDispose(() => {
+  for (const listener of listeners) vault.offref(listener)
+  unsubscribe()
+})
+
+const displayEntries = computed(() => {
+  void inventoryVersion.value
+  return [
+    ...props.entries.map((entry) => {
+      const missing =
+        (entry.type === 'file' || entry.type === 'folder') &&
+        !vault.getAbstractFileByPath(entry.path) &&
+        !offloads.isOffloaded(entry.path)
+      return { entry, unsure: false, tooltip: missing ? t('chat.scopeMissingTooltip') : undefined }
+    }),
+    ...props.unsureEntries.map((entry) => ({
+      entry,
+      unsure: true,
+      tooltip: t('chat.scopeUnsureTooltip'),
+    })),
+  ]
+})
 
 const previewEntry = ref<ScopeEntry | null>(null)
 
@@ -285,6 +334,10 @@ const togglePreview = (entry: ScopeEntry) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.abele-scope-mgr__entry-path_missing {
+  color: var(--text-muted);
 }
 
 .abele-scope-mgr__entry-type {

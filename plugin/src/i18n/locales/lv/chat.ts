@@ -33,10 +33,8 @@ export const chat = {
   'chat.listenerBranch': 'Atvērt sākotnējo sarunas zaru',
   'chat.listenerNever': 'Vēl nav veiksmīgu aptauju',
   'chat.listenerMove': 'Pirms palaišanas citā ierīcē apturiet šeit.',
-  'chat.accessUnsure':
-    'Sarunai “{chat}” vairs nav piekļuves: {files}. Faili tika pārdēvēti, un nav skaidrs, kuram no tiem bija piekļuve. Ja tas vajadzīgs, pievienojiet to sarunas piekļuvei vēlreiz.',
-  'chat.accessMissing':
-    'Sarunai “{chat}” ir piekļuve failiem, kuru nav šajā krātuvē: {files}. Ja tie pārdēvēti citā ierīcē, pievienojiet tos vēlreiz ar jaunajiem nosaukumiem.',
+  'chat.scopeMissingTooltip': 'Pašlaik nav šajā glabātuvē',
+  'chat.scopeUnsureTooltip': 'Pārdēvēšanu neizdevās apstiprināt',
   'chat.backgroundScriptFailed': 'Skripta kļūda',
   'chat.backgroundScriptInterrupted': 'Skriptu pārtrauca restartēšana',
   'chat.backgroundWaitingScript': 'Gaida skripta izvadi',

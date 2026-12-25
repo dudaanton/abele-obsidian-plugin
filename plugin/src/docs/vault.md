@@ -472,14 +472,15 @@ Chat metadata `overrides.scope` names files, folders and groups by path. A renam
 rewrites saved chats for it. Each device writes the renames it sees, in order, into device-local
 `abele-access-renames-v1`: the latest 300 to 400 in full, the older ones only as a fixed-size set of
 old names. `scopeMarks` in the chat's metadata says, by device, the last rename its access has
-followed (`at`), which access that was (`of`, a hash of the entries) and which missing paths the
-person was told about (`told`). Opening a chat applies the renames after this device's mark. A chat
-without marks, saved by an older version, follows unless the old name exists again. An entry is taken
-off, with a notice, when the chat was last given its access on another device and a rename here
-moved that name, or when a rename no longer kept in full may have moved it. A rename made on
-another device that arrives as one file gone and another made is not followed here: the entry stays,
-gives no access to the new name, and the person is told once. It is followed when the chat opens on
-the device that made it. None of these records travel in settings. Do not edit them by hand.
+followed (`at`) and which access that was (`of`, a hash of the entries). Older records may
+also contain `told`, which current clients no longer write. Opening a chat applies the renames
+after this device's mark. A chat without marks, saved by an older version, follows unless the old
+name exists again. The Access list shows an uncertain entry muted and excludes it from effective
+access when another device last set the access and a local rename moved that name, or when a
+forgotten rename may have moved it. A rename made on another device that arrives as one file gone
+and another made leaves the old entry in scope. Access shows the old path muted while it is
+missing and restores its normal appearance if it returns. The new name is followed when the chat
+opens on the device that made the rename. None of these records travel in settings. Do not edit them by hand.
 
 Chat metadata `overrides.nodeScope` stores remote scope separately from vault paths:
 entries identify a whole node, registered project, or exact plain workspace/Git worktree,

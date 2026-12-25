@@ -35,10 +35,8 @@ export const chat = {
   'chat.listenerBranch': 'Откройте исходную ветку чата',
   'chat.listenerNever': 'Успешных опросов пока нет',
   'chat.listenerMove': 'Для переноса остановите здесь и запустите на другом устройстве.',
-  'chat.accessUnsure':
-    'У чата «{chat}» больше нет доступа к {files}: файлы переименовывали, и неясно, к какому из них был доступ. Если он нужен, добавьте его снова в доступе чата.',
-  'chat.accessMissing':
-    'У чата «{chat}» есть доступ к файлам, которых нет в этом хранилище: {files}. Если их переименовали на другом устройстве, добавьте их снова под новыми именами.',
+  'chat.scopeMissingTooltip': 'Сейчас отсутствует в этом хранилище',
+  'chat.scopeUnsureTooltip': 'Не удалось подтвердить переименование',
   'chat.backgroundScriptFailed': 'Ошибка скрипта',
   'chat.backgroundScriptInterrupted': 'Скрипт прерван перезапуском',
   'chat.backgroundWaitingScript': 'Ожидание вывода скрипта',

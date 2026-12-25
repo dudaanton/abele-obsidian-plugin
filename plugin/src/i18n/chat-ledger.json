@@ -1121,11 +1121,11 @@
   "chat.callAlreadyStarted": {
     "englishHash": "a420026c6079039089843a14f5a1975a404e699150a8d74e17fd2c48b0034af1"
   },
-  "chat.accessUnsure": {
-    "englishHash": "0c1ea55d8f0d80ded41f940527ac1f28e0dcf7210aea1f7ab69db54fb91eb013"
+  "chat.scopeMissingTooltip": {
+    "englishHash": "c169f8f590173fa60a5cc1b8eb3ee497158e640391b5afe1b578b1f2538129ab"
   },
-  "chat.accessMissing": {
-    "englishHash": "a804deaa4ca0d0b18fa6ec5b714d674d9761daf8e29405601fa3a03ee11d5ccf"
+  "chat.scopeUnsureTooltip": {
+    "englishHash": "b5535166718d207b2448995132ff3bb18df43099e381297bfbfd5a9dd3b7edb7"
   },
   "chat.copyTitle": {
     "englishHash": "2cf5b2e39849f056d7afc05ac9095333e951a29e622858d0e3b4e18dc6151e72"

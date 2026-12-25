@@ -3,7 +3,9 @@
     <AgentOverrideNotice field="scope" :from-agent="t('screens.agentDefault.scope')" />
     <AiScopeEditor
       :entries="scopeEntries"
+      :unsure-entries="session?.unsureScope?.value"
       :full-vault-access="scope?.fullVaultAccess.value ?? false"
+      @remove-unsure="removeUnsure"
       @update:entries="onEntriesUpdate"
       @update:full-vault-access="scope?.setFullVaultAccess($event)"
     />
@@ -48,6 +50,13 @@ const onEntriesUpdate = (entries: ScopeEntry[]) => {
   if (!scope.value) return
   scope.value.entries.value = entries
   scope.value.invalidate()
+}
+
+const removeUnsure = (entry: ScopeEntry) => {
+  const current = session.value
+  if (!current) return
+  current.unsureScope.value = current.unsureScope.value.filter((candidate) => candidate !== entry)
+  current.markDirty()
 }
 
 const onPermissionChange = (value: string) => {

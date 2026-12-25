@@ -304,19 +304,19 @@ describe('a chat saved before it carried a mark', () => {
     expect(Notice.shown).toEqual([])
   })
 
-  it('loses a note whose name another file has now, and says so', async () => {
+  it('loses a note whose name another file has now, without a notice', async () => {
     const file = await seed('Reads', { overrides: { scope: files(A) } })
     await rename(A, B)
     await rename('Notes/Other.md', A)
     const session = await open(file)
     expect(scopeOf(session)).toEqual([])
-    expect(Notice.shown).toHaveLength(1)
-    expect(Notice.shown[0]).toContain(A)
+    expect(session.unsureScope.value).toEqual(files(A))
+    expect(Notice.shown).toEqual([])
   })
 })
 
 describe('a chat last saved on another device', () => {
-  it('loses only what a rename here touched, and says so', async () => {
+  it('loses only what a rename here touched, without a notice', async () => {
     const file = await savedWith('Reads', A, 'Notes/Other.md')
     await fromAnotherDevice(file)
     await rename(A, B)
@@ -324,8 +324,7 @@ describe('a chat last saved on another device', () => {
     expect(scopeOf(session)).toEqual(['Notes/Other.md'])
     expect(session.scopeResolver.isInScope(A)).toBe(false)
     expect(session.scopeResolver.isInScope(B)).toBe(false)
-    expect(Notice.shown).toHaveLength(1)
-    expect(Notice.shown[0]).toContain(A)
+    expect(Notice.shown).toEqual([])
   })
 
   it('follows when that device left the access as this one had it', async () => {
@@ -349,10 +348,10 @@ describe('a chat last saved on another device', () => {
     )
     await rename('Notes/Other.md', 'Notes/Else.md')
     expect(scopeOf(await open(file))).toEqual([])
-    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown).toEqual([])
   })
 
-  it('says once that a note it may reach is not in the vault, and keeps the access', async () => {
+  it('keeps missing access without a notice on either open', async () => {
     const file = await savedWith('Reads', A)
     // How a rename made elsewhere arrives: the old file goes, a new one comes, no rename.
     await app.vault.delete(app.vault.getAbstractFileByPath(A)!)
@@ -360,12 +359,12 @@ describe('a chat last saved on another device', () => {
     const session = await open(file)
     expect(scopeOf(session)).toEqual([A])
     expect(session.scopeResolver.isInScope(B)).toBe(false)
-    expect(Notice.shown).toHaveLength(1)
-    expect(Notice.shown[0]).toContain(A)
+    expect(Notice.shown).toEqual([])
     session.recap.value = 'used again'
     await session.save()
+    expect((await metadataOf(file))?.scopeMarks?.told).toBeUndefined()
     await open(file)
-    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown).toEqual([])
   })
 })
 
@@ -382,13 +381,13 @@ describe('a chat older than the record', () => {
     expect(Notice.shown).toEqual([])
   })
 
-  it('loses what a forgotten rename touched, and says so', async () => {
+  it('loses what a forgotten rename touched, without a notice', async () => {
     const file = await savedWith('Reads', A, 'Notes/Other.md')
     await rename(A, B)
     others(700)
     forgetAccessRenames()
     expect(scopeOf(await open(file))).toEqual(['Notes/Other.md'])
-    expect(Notice.shown).toHaveLength(1)
+    expect(Notice.shown).toEqual([])
   })
 
   it('takes a bounded amount of space however many files are renamed', () => {
