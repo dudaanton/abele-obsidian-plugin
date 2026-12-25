@@ -374,6 +374,8 @@ it.each(moves)(
       expect(Notice.shown).toHaveLength(1)
     } finally {
       process.off('unhandledRejection', listen)
+      // What the move changed is still being written: the next case, or the end, waits for it.
+      await session.flush()
       session.destroy()
     }
   }
