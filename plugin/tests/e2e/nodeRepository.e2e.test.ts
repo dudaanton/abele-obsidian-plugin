@@ -269,11 +269,12 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await operate('README.md','New file…','sample-created/new-file.ts');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created/new-file.ts'));
       await until(()=>row('sample-created/new-file.ts'));
-      // The tree row and tab state can appear before the new editor finishes loading.
+      // The tree row and tab state can appear before the editor finishes loading.
+      // A split comparison has a read-only CodeMirror pane before the working editor.
       await until(()=>app.workspace.getLeavesOfType('abele-node-file').some(leaf=>{
         const state=leaf.getViewState().state;
         return state?.target?.registrationId===window.__sampleRepositoryNode&&state.path==='sample-created/new-file.ts'&&state.edit&&
-          leaf.view.containerEl.querySelector('.cm-content')?.contentEditable==='true';
+          leaf.view.containerEl.querySelector('.cm-content[contenteditable="true"]')!==null;
       }));
       const exists=path=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/'+path);
       const pathClient=nodes.connection(window.__sampleRepositoryNode).client.nodePath;

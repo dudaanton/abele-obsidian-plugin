@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Menu } from 'obsidian'
 import { MemoryClientStore, NodePathClient, RepositoryClient } from '@abele/node-client'
+import { ChannelError } from '@abele/channel-protocol'
 import { showNodePathFileMenu } from '@/node/nodePathFileMenu'
 import { NodePathClientPort } from '@/node/NodePathClientPort'
 import { nodeRepositoryFixture } from '../helpers/nodeRepositoryFixture'
@@ -31,7 +32,8 @@ vi.mock('@/components/obsidian/dialogs', () => ({ promptDialog: fixture.prompt }
 
 afterEach(() => vi.restoreAllMocks())
 
-it('renames a just-created file from the sidebar after opening its editor', async () => {
+async function renameNewFile(refused: boolean) {
+  fixture.notice.mockClear()
   const target = {
     registrationId: 'sample-registration',
     nodeId: 'sample-node',
@@ -67,6 +69,7 @@ it('renames a just-created file from the sidebar after opening its editor', asyn
       to: destination,
       expected_content_id: files.get(original),
     })
+    if (refused) throw new ChannelError('resource_busy')
     files.set(destination, files.get(original)!)
     files.delete(original)
     return { operation_id, state: 'applied', recovery_path: null }
@@ -82,7 +85,10 @@ it('renames a just-created file from the sidebar after opening its editor', asyn
     repository: new RepositoryClient(request, {
       mutation: move,
       save: async (_method, params, operation_id) => {
-        const { path, expected_content_id } = params as { path: string; expected_content_id: null }
+        const { path, expected_content_id } = params as {
+          path: string
+          expected_content_id: null
+        }
         files.set(path, contentId)
         receipt = {
           path,
@@ -133,9 +139,21 @@ it('renames a just-created file from the sidebar after opening its editor', asyn
   )
   expect(files.has(original)).toBe(true)
   await operate(original, 'Rename…', 'renamed.ts')
+  if (refused) {
+    await vi.waitFor(() => expect(fixture.notice).toHaveBeenCalledOnce())
+    expect(fixture.notice.mock.calls[0]?.[0]).toMatchObject({ code: 'resource_busy' })
+    expect(viewState?.state).toMatchObject({ path: original, edit: true })
+    expect(files.has(original)).toBe(true)
+    expect(files.has(destination)).toBe(false)
+    return
+  }
   await vi.waitFor(() => expect(viewState?.state).toMatchObject({ path: destination, edit: true }))
   expect(fixture.notice).not.toHaveBeenCalled()
   expect(move).toHaveBeenCalledOnce()
   expect(files.has(original)).toBe(false)
   expect(files.get(destination)).toBe(contentId)
-})
+}
+
+it('renames a just-created file from the sidebar after opening its editor', () =>
+  renameNewFile(false))
+it('reports a refused rename and keeps the editor on the original path', () => renameNewFile(true))
