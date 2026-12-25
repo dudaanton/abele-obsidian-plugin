@@ -354,7 +354,8 @@ Unsent messages waiting behind an active turn are stored in the chat metadata as
 `attachments` containing vault paths, exactly as in a normal user bubble. Imported media stays in the ordinary attachment
 folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
 and cancellation update the chat's queue. Reopening restores the queue. Automatic sending requires a matching installation-local
-record of the entry ID and payload digest. This bounded record is saved before the queue
+record of the chat's path, entry ID, and payload digest. A vault rename or move carries
+that record to the new path. Copies require an explicit send. This bounded record is saved before the queue
 entry is written and removed on delivery or withdrawal. Entries without matching evidence,
 including legacy entries without an owner and entries restored without local storage, can
 be cancelled or sent explicitly with **Send from here**. Cancelling a queued

@@ -1,3 +1,4 @@
+import { moveQueueEntries } from './session/queueProvenance'
 import { mergeQueueForWrite } from './queueWithdrawals'
 import {
   confirmWholeChat,
@@ -714,12 +715,14 @@ export class ChatStorage {
       vault.on('modify', (file) => changed(file, true)),
       vault.on('delete', changed),
       vault.on('delete', (file) => {
-        if (file instanceof TFile && file.extension === 'abchat')
+        if (file instanceof TFile && file.extension === 'abchat') {
+          moveQueueEntries(GlobalStore.getInstance().app, `file:${file.path}`)
           void this.pageDisk
             ?.removePrefix?.(`${this.pageKey(file)}/`)
             .catch((error) =>
               console.debug('[Abele] Could not remove deleted chat display pages', error)
             )
+        }
       }),
       vault.on('rename', (file, oldPath) => {
         if (this.discussionVault !== vault) return
@@ -741,6 +744,7 @@ export class ChatStorage {
     this.projections.delete(file)
     this.appendCheckpoints.delete(file)
     if (file.path === oldPath) return
+    moveQueueEntries(GlobalStore.getInstance().app, `file:${oldPath}`, `file:${file.path}`)
     this.discussions.noteRename(file, oldPath)
   }
 
@@ -851,10 +855,15 @@ export class ChatStorage {
     /** Whose new file it is: nobody else may go on with one whose creation failed. */
     owner?: object,
     joinedContent?: string,
-    matchesMetadata?: (metadata: ChatMetadata) => boolean
+    matchesMetadata?: (metadata: ChatMetadata) => boolean,
+    beforeCreate?: (path: string) => void
   ): Promise<TFile | null> {
     if (!existingFile)
-      return this.savePreparedChat(snapshot, plan, undefined, undefined, { newDirectory, owner })
+      return this.savePreparedChat(snapshot, plan, undefined, undefined, {
+        newDirectory,
+        owner,
+        beforeCreate,
+      })
     const file = toRaw(existingFile)
     return this.discussions.withDiscussionFile(file, async () => {
       if (
@@ -1294,7 +1303,7 @@ export class ChatStorage {
     plan: ChatWritePlan,
     existingFile?: TFile,
     verifiedContent?: string,
-    created?: { newDirectory?: string; owner?: object },
+    created?: { newDirectory?: string; owner?: object; beforeCreate?: (path: string) => void },
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
     checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
@@ -1787,14 +1796,21 @@ export class ChatStorage {
       return existingFile
     }
 
-    return this.createChat(snapshot, plan, created?.newDirectory, created?.owner)
+    return this.createChat(
+      snapshot,
+      plan,
+      created?.newDirectory,
+      created?.owner,
+      created?.beforeCreate
+    )
   }
 
   private async createChat(
     snapshot: ChatSnapshot,
     plan: ChatWritePlan,
     newDirectory?: string,
-    owner?: object
+    owner?: object,
+    beforeCreate?: (path: string) => void
   ): Promise<TFile> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1829,6 +1845,7 @@ export class ChatStorage {
       if (plan.kind === 'rewrite') plan.content = content
     }
     const make = async () => {
+      beforeCreate?.(path)
       if (reused)
         await app.vault.process(reused, (current) => {
           if (!left?.content.startsWith(current))
@@ -2095,6 +2112,7 @@ export class ChatStorage {
       ? await getAvailablePath(newPath, oldPath, 'space')
       : await getAvailablePath(newPath)
     await app.fileManager.renameFile(file, availablePath)
+    moveQueueEntries(app, `file:${oldPath}`, `file:${availablePath}`)
 
     // Update history entry
     const config = AbeleConfig.getInstance()

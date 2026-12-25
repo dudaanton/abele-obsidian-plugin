@@ -54,6 +54,7 @@ import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 import {
   forgetQueueEntries,
+  moveQueueEntries,
   queueDigest,
   rememberQueueEntry,
   remembersQueueEntry,
@@ -194,6 +195,25 @@ export class ChatSending implements QueueHolder {
     }
   }
 
+  private creationPath?: { generation: number; path: string }
+
+  private get queueScope(): string {
+    const generation = this.host.generation
+    const path =
+      this.file?.path ??
+      (this.creationPath?.generation === generation ? this.creationPath.path : undefined)
+    return path === undefined ? `session:${this.sessionId}:${generation}` : `file:${path}`
+  }
+
+  bindNewQueue(): (path: string) => void {
+    const generation = this.host.generation
+    const scope = this.queueScope
+    return (path) => {
+      moveQueueEntries(GlobalStore.getInstance().app, scope, `file:${path}`)
+      if (this.host.generation === generation) this.creationPath = { generation, path }
+    }
+  }
+
   private readonly explicitSends = new WeakMap<QueuedMessage, string>()
 
   isLocal(message: QueuedMessage): boolean {
@@ -202,12 +222,13 @@ export class ChatSending implements QueueHolder {
       !!message.delegationWake ||
       (explicit !== undefined && explicit === queueDigest(message)) ||
       (message.ownerDeviceId === this.deviceId &&
-        remembersQueueEntry(GlobalStore.getInstance().app, message))
+        remembersQueueEntry(GlobalStore.getInstance().app, this.queueScope, message))
     )
   }
 
   private addLocal(message: QueuedMessage): void {
-    if (!message.delegationWake) rememberQueueEntry(GlobalStore.getInstance().app, message)
+    if (!message.delegationWake)
+      rememberQueueEntry(GlobalStore.getInstance().app, this.queueScope, message)
     this.shared.add(this, message)
   }
 
@@ -288,10 +309,11 @@ export class ChatSending implements QueueHolder {
   }
 
   /** A file has these messages now, so it need not say any longer that they wait. */
-  noteWritten(messages: ChatMessage[]): void {
+  noteWritten(messages: ChatMessage[], writtenFile: TFile | null = this.file): void {
     if (this.shared.written(this, messages)) {
       forgetQueueEntries(
         GlobalStore.getInstance().app,
+        writtenFile ? `file:${writtenFile.path}` : this.queueScope,
         messages.map(({ id }) => id)
       )
       if (!this.host.destroyed) this.host.markDirty()
@@ -321,7 +343,7 @@ export class ChatSending implements QueueHolder {
 
   settleQueuedEntries(ids: Set<string>): void {
     if (!ids.size) return
-    forgetQueueEntries(GlobalStore.getInstance().app, ids)
+    forgetQueueEntries(GlobalStore.getInstance().app, this.queueScope, ids)
     const displayed = this.queued.some(({ id }) => ids.has(id))
     this.shared.settle(this, ids)
     if (displayed) this.host.markDirty()
@@ -351,6 +373,7 @@ export class ChatSending implements QueueHolder {
       }
       forgetQueueEntries(
         GlobalStore.getInstance().app,
+        this.queueScope,
         removed.map(({ id }) => id)
       )
     }
@@ -421,7 +444,7 @@ export class ChatSending implements QueueHolder {
 
   private withdraw(message: QueuedMessage): boolean {
     if (this.withdrawals.value.some(({ id }) => id === message.id)) return false
-    forgetQueueEntries(GlobalStore.getInstance().app, [message.id])
+    forgetQueueEntries(GlobalStore.getInstance().app, this.queueScope, [message.id])
     this.shared.settle(this, [message.id], true)
     this.host.markDirty()
     return true
@@ -1110,6 +1133,7 @@ export class ChatSending implements QueueHolder {
     if (queued.length) {
       forgetQueueEntries(
         GlobalStore.getInstance().app,
+        this.queueScope,
         queued.map(({ id }) => id)
       )
       this.host.markDirty()
@@ -1124,7 +1148,7 @@ export class ChatSending implements QueueHolder {
       return
     }
     if (message) this.host.persistence.noteQueueCancellation(message)
-    forgetQueueEntries(GlobalStore.getInstance().app, [id])
+    forgetQueueEntries(GlobalStore.getInstance().app, this.queueScope, [id])
     this.shared.settle(this, [id], true)
     this.host.markDirty()
   }

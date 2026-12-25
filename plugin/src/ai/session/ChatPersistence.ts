@@ -157,6 +157,7 @@ export interface PersistenceHost {
     | 'receiveQueueMetadata'
     | 'withdrawals'
     | 'isLocal'
+    | 'bindNewQueue'
     | 'noteQueueCommit'
     | 'resumeQueueAfterCheck'
   >
@@ -1024,7 +1025,7 @@ export class ChatPersistence {
           ...(await this.saveKept(separate, kept)),
           revision,
         }
-        this.host.sending.noteWritten(separate.messages)
+        this.host.sending.noteWritten(separate.messages, kept.file)
         return kept.file.path
       } catch (error) {
         if (!asked) throw error
@@ -1049,7 +1050,7 @@ export class ChatPersistence {
     const written = storage.writtenRevision(saved)
     const line = storage.lineOf(saved)
     await log.commitCooperatively(separate, plan)
-    this.host.sending.noteWritten(separate.messages)
+    this.host.sending.noteWritten(separate.messages, saved)
     console.warn(`[Abele] ${file?.path ?? title}: kept in ${saved.path}`)
     new Notice(t('chat.savedBeside', { path: saved.path }), 0)
     if (!moves) {
@@ -1586,7 +1587,8 @@ export class ChatPersistence {
           baseline
             ? (disk) =>
                 canPublishIntentFields(baseline, snapshot.metadata, disk, plan.kind === 'rewrite')
-            : undefined
+            : undefined,
+          target ? undefined : this.host.sending.bindNewQueue()
         )
       )
       if (file) {
@@ -1595,7 +1597,7 @@ export class ChatPersistence {
         const modifications = storage.writtenModificationCount(file)
         const line = ChatStorage.getInstance().lineOf(file)
         await log.commitCooperatively(snapshot, plan)
-        this.host.sending.noteWritten(snapshot.messages)
+        this.host.sending.noteWritten(snapshot.messages, file)
         if (this.log === log) {
           if (modifications !== undefined && (!target || verifiedBefore)) {
             this.queueRevision = { file: toRaw(file), revision: written, modifications }

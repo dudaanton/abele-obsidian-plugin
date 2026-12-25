@@ -943,7 +943,7 @@ it('sends a locally recorded entry once after restarting with the same local sto
   reopened.destroy()
   await (await open()).drainQueue()
   expect(turns).toEqual([['Sample pending after restart']])
-  expect(app.loadLocalStorage('abele-queue-provenance-v1')).toEqual([])
+  expect(app.loadLocalStorage('abele-queue-provenance-v2')).toEqual([])
 })
 
 it('preserves a waiting message and its explicit send if local storage throws', async () => {
@@ -984,4 +984,47 @@ it('drains following entries when the first payload changes during verification'
   await session.drainQueue()
   expect(turns).toEqual([['Sample following queue']])
   expect(waiting(session)).toEqual(['Sample peer edit'])
+})
+
+it.each([false, true])(
+  'keeps queue provenance with the original across a copy and rename (recovery %s)',
+  async (recovery) => {
+    const producer = await open()
+    await typeWhileBusy(producer, 'Sample original queue')
+    const copy = await app.vault.create('Samples/Copy.abchat', await app.vault.read(file()))
+    if (recovery) producer.sending.linkQueueRecovery(file(), copy)
+    const copied = new ChatSession(ChatService.getInstance())
+    sessions.push(copied)
+    await copied.load(copy)
+    await copied.drainQueue()
+    expect(turns).toEqual([])
+    await copied.sendQueuedFromHere(copied.queuedMessages.value[0].id)
+    await vi.waitFor(() => expect(turns).toEqual([['Sample original queue']]))
+    const original = file()
+    await ChatStorage.getInstance().renameChat(original, 'Sample renamed')
+    expect(original.path).not.toBe(PATH)
+    const renamedPath = original.path
+    await app.vault.rename(original, 'Samples/Moved.abchat')
+    app.emit('vault', 'rename', original, renamedPath)
+    producer.destroy()
+    const reopened = new ChatSession(ChatService.getInstance())
+    sessions.push(reopened)
+    await reopened.load(original)
+    await reopened.drainQueue()
+    expect(turns).toEqual([['Sample original queue'], ['Sample original queue']])
+  }
+)
+
+it('binds a queue created before the chat gets its first file', async () => {
+  const producer = new ChatSession(ChatService.getInstance())
+  sessions.push(producer)
+  await typeWhileBusy(producer, 'Sample first file queue')
+  const target = producer.currentChatFile.value!
+  expect(target).toBeTruthy()
+  producer.destroy()
+  const reopened = new ChatSession(ChatService.getInstance())
+  sessions.push(reopened)
+  await reopened.load(target)
+  await reopened.drainQueue()
+  expect(turns).toEqual([['Sample first file queue']])
 })

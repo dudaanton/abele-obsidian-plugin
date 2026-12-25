@@ -41,6 +41,7 @@ export class SharedQueue {
   /** Sent or taken back since the app started: a file may still list them. */
   private readonly settled = new WeakMap<object, Set<string>>()
   private readonly recoveries = new WeakMap<TFile, Set<TFile>>()
+  private readonly recoveryCopies = new WeakSet<TFile>()
   private readonly transfers = new Map<string, { original: string; file: TFile }>()
   private readonly unwritten = new Set<Unwritten>()
 
@@ -121,6 +122,7 @@ export class SharedQueue {
     const group = this.recoveries.get(toRaw(file)) ?? new Set([toRaw(file)])
     const recovered = toRaw(recovery)
     group.add(recovered)
+    this.recoveryCopies.add(recovered)
     this.settled.set(recovered, new Set(this.settled.get(toRaw(file))))
     for (const member of group) this.recoveries.set(member, group)
   }
@@ -190,7 +192,7 @@ export class SharedQueue {
     const gone = new Set(ids)
     if (!gone.size) return
     const file = toRaw(tab.file)
-    const group = file && this.recoveries.get(file)
+    const group = file && !this.recoveryCopies.has(file) ? this.recoveries.get(file) : undefined
     const others = new Set(this.others(tab))
     const affected = new Set([tab, ...others])
     for (const one of this.tabs) if (one.file && group?.has(toRaw(one.file))) affected.add(one)
@@ -257,15 +259,12 @@ export class SharedQueue {
     if (!this.unwritten.size) return false
     const ids = new Set(messages.map(({ id }) => id))
     const file = toRaw(tab.file)
-    const group = file && this.recoveries.get(file)
     let any = false
     for (const entry of this.unwritten) {
       const source = toRaw(entry.sender?.file ?? entry.file)
       if (
         ids.has(entry.message.id) &&
-        (entry.sender === tab ||
-          (file && source?.path === file.path) ||
-          (source && group?.has(source)))
+        (entry.sender === tab || (file && source?.path === file.path))
       )
         any = this.unwritten.delete(entry) || any
     }
