@@ -1,14 +1,7 @@
 import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
 
-const INTENT_FIELDS = [
-  'title',
-  'manualTitle',
-  'comments',
-  'overrides',
-  'scopeMarks',
-  'summary',
-] as const
+const INTENT_FIELDS = ['comments', 'overrides', 'scopeMarks', 'summary'] as const
 
 export function canPublishIntentFields(
   baseline: ChatMetadata,
@@ -16,6 +9,15 @@ export function canPublishIntentFields(
   disk: ChatMetadata,
   rewrite: boolean
 ): boolean {
+  const title = (metadata: ChatMetadata) =>
+    JSON.stringify([metadata.title, metadata.manualTitle === true])
+  const canPublish = (
+    before: string | undefined,
+    proposed: string | undefined,
+    saved: string | undefined
+  ) => saved === before || saved === proposed || (!rewrite && before === proposed)
+  if (!canPublish(title(baseline), title(candidate), title(disk))) return false
+
   const fields = rewrite
     ? ([...INTENT_FIELDS, 'activeLeafId', 'pendingBranchCut'] as const)
     : INTENT_FIELDS
@@ -23,7 +25,7 @@ export function canPublishIntentFields(
     const before = JSON.stringify(baseline[field])
     const proposed = JSON.stringify(candidate[field])
     const saved = JSON.stringify(disk[field])
-    return saved === before || saved === proposed || (!rewrite && before === proposed)
+    return canPublish(before, proposed, saved)
   })
 }
 

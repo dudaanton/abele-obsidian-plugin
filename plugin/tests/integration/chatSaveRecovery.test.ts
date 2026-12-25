@@ -1203,3 +1203,19 @@ it('keeps in-flight comment edits through another replacement and an unrelated s
   await session.removeMessageComment(first.id)
   expect(parseChat(await app.vault.read(replacement)).metadata?.comments).toEqual([latest, second])
 })
+
+it('protects a title the peer made manual without changing its text', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  await app.vault.modify(
+    file,
+    serializeChat({ ...start, metadata: { ...start.metadata, manualTitle: true } })
+  )
+  vi.spyOn(ChatStorage.getInstance(), 'renameChat').mockResolvedValue(null)
+  await session.applyAutomaticTitle('Sample generated')
+  await session.save()
+  expect(parseChat(await app.vault.read(file)).metadata).toMatchObject({
+    title: start.metadata.title,
+    manualTitle: true,
+  })
+})
