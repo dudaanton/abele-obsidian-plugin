@@ -3,6 +3,18 @@ import { GALLERY_IMAGE_EXTENSIONS as IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from '
 
 export type MediaType = 'image' | 'video'
 
+/** Give WebKit a seek target so metadata preload also decodes the first frame. */
+export function videoPlaybackUrl(src: string): string
+export function videoPlaybackUrl(src: string | null | undefined): string | undefined
+export function videoPlaybackUrl(src: string | null | undefined): string | undefined {
+  if (!src) return src ?? undefined
+  const hash = src.indexOf('#')
+  if (hash === -1) return src + '#t=0.001'
+  const fragment = src.slice(hash + 1)
+  if (new URLSearchParams(fragment).has('t')) return src
+  return src + (fragment && !fragment.endsWith('&') ? '&' : '') + 't=0.001'
+}
+
 export interface GalleryImageEntry {
   type: 'local' | 'remote'
   path: string

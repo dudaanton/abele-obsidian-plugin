@@ -44,7 +44,7 @@
           <video
             v-if="displayUrl && !failed && !loading && !media?.broken && media?.kind === 'video'"
             :key="'video:' + currentImage.path"
-            :src="displayUrl"
+            :src="videoPlaybackUrl(displayUrl)"
             class="abele-gallery-viewer__video"
             controls
             playsinline
@@ -166,6 +166,7 @@ import { openImageInk } from '@/drawing/files'
 import { isDrawable } from '@/drawing/pictureEntries'
 import {
   galleryMedia,
+  videoPlaybackUrl,
   remoteGalleryFileName,
   reportGalleryMedia,
   type GalleryMediaAttempt,

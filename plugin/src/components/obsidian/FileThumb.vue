@@ -9,7 +9,7 @@
     />
     <video
       v-else-if="shows && kind === 'video'"
-      :src="src"
+      :src="videoPlaybackUrl(src)"
       muted
       preload="metadata"
       @error="onError('video')"
@@ -26,6 +26,7 @@
  * list stay in one column whatever the files are.
  */
 import { computed, ref, watch } from 'vue'
+import { videoPlaybackUrl } from '@/helpers/galleryUtils'
 import Icon from './Icon.vue'
 
 const props = withDefaults(

@@ -126,7 +126,7 @@
         <video
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
-          :src="image.thumbnailUrl"
+          :src="videoPlaybackUrl(image.thumbnailUrl)"
           class="abele-gallery__image"
           controls
           playsinline
@@ -186,7 +186,7 @@
           <video
             v-if="image.url && !image.broken && image.mediaType === 'video'"
             :key="'video:' + image.path"
-            :src="image.thumbnailUrl"
+            :src="videoPlaybackUrl(image.thumbnailUrl)"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
             playsinline
@@ -250,7 +250,7 @@
         <video
           v-if="image.url && !image.broken && image.mediaType === 'video'"
           :key="'video:' + image.path"
-          :src="image.thumbnailUrl"
+          :src="videoPlaybackUrl(image.thumbnailUrl)"
           class="abele-gallery__image"
           controls
           playsinline
@@ -336,6 +336,7 @@ import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduc
 import { t } from '@/i18n'
 import {
   galleryMedia,
+  videoPlaybackUrl,
   isMediaPath,
   reportGalleryMedia,
   type GalleryImageEntry,

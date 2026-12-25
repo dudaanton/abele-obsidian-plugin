@@ -23,6 +23,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import {
   findGalleryBlocks,
   galleryMedia,
+  videoPlaybackUrl,
   reportGalleryMedia,
   parseGalleryHeader,
   parseImageLine,
@@ -140,7 +141,7 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
                   { once: true }
                 )
                 image.replaceWith(video)
-                video.src = address
+                video.src = videoPlaybackUrl(address)
               },
               { once: true }
             )

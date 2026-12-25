@@ -173,6 +173,8 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
               (!${marked} || current.currentTime >= 0.9) && current.getBoundingClientRect().height > 0) return current
         })
         requireGalleryVideo(video, 'before playback')
+        const shots = ${JSON.stringify(shots)}
+        if (${onPhone()} && !${marked}) await window.__e2eHost.shot(shots + '/unmarked-before-play.png')
         const initialTime = video.currentTime
         const slide = video.closest('[data-gallery-index]')
         const videoHeight = slide?.getBoundingClientRect().height
@@ -213,7 +215,6 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           }
           sliderControlGap = Math.min(...strips.map(strip => videoBox.bottom - strip.getBoundingClientRect().bottom))
         }
-        const shots = ${JSON.stringify(shots)}
         const shot = shots + ${JSON.stringify(marked ? '/marked.png' : '/unmarked.png')}
         if (${onPhone()}) await window.__e2eHost.shot(shot)
         else {

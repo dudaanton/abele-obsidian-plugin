@@ -9,8 +9,24 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { MarkdownPostProcessorContext } from 'obsidian'
 import { galleryPostProcessor } from '@/editor/galleryPostProcessor'
+import { videoPlaybackUrl } from '@/helpers/galleryUtils'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { useVault } from '../helpers/testEnv'
+
+describe('video playback URLs', () => {
+  it.each([
+    ['https://example.com/sample?format=mp4', 'https://example.com/sample?format=mp4#t=0.001'],
+    ['app://local/sample.mp4?version=1', 'app://local/sample.mp4?version=1#t=0.001'],
+    [
+      'https://example.com/sample#track=video&t=1,3',
+      'https://example.com/sample#track=video&t=1,3',
+    ],
+    ['https://example.com/sample#t=0', 'https://example.com/sample#t=0'],
+    ['https://example.com/sample#', 'https://example.com/sample#t=0.001'],
+  ])('adds a seek target only when needed: %s', (source, expected) => {
+    expect(videoPlaybackUrl(source)).toBe(expected)
+  })
+})
 
 const EMBED = (src: string, alt = src) =>
   `<span alt="${alt}" src="${src}" class="internal-embed">${alt}</span>`
@@ -138,6 +154,22 @@ describe('a whole document, as MarkdownRenderer hands it over', () => {
     expect(figure).not.toBeNull()
     expect(figure.querySelector('a, img')).toBeNull()
     expect(figure.textContent).toBe(description || path)
+  })
+
+  it('requests a first frame when probing an unmarked remote video', () => {
+    const address = 'https://example.com/sample-media#track=video'
+    const el = render('<p>::abele-gallery::</p>')
+    el.className = 'print'
+    document.body.append(el)
+    const text = `::abele-gallery::\n![Sample](${address})`
+    galleryPostProcessor(el, context('Notes/A.md', { text, lineStart: 0, lineEnd: 1 }))
+
+    el.querySelector('img')!.dispatchEvent(new Event('error'))
+    const video = el.querySelector('video')!
+    expect(video.getAttribute('src')).toBe(address + '&t=0.001')
+
+    video.dispatchEvent(new Event('loadedmetadata'))
+    expect(el.querySelector('a')?.getAttribute('href')).toBe(address)
   })
 
   it('uses vault resources for local media and http links for remote videos', () => {
