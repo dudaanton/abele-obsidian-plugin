@@ -133,10 +133,13 @@ export class ChatStorage {
   // used checkpoint needs chunks for the locked append. Other files revalidate.
   private latestPrefix?: WeakRef<AppendCheckpoint>
 
-  /** Files whose creation did not finish, by the path asked for, with what was to be in them. */
-  private leftovers = new Map<
-    string,
-    { path: string; content: string; chatId?: string; failed: boolean }
+  /**
+   * Files whose creation failed, by the path asked for, with what was to be in them. Each belongs
+   * to the session that tried: one that landed all the same may alone hold what was said there.
+   */
+  private readonly leftovers = new WeakMap<
+    object,
+    Map<string, { path: string; content: string; chatId?: string }>
   >()
 
   private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint) {
@@ -661,10 +664,12 @@ export class ChatStorage {
     newDirectory?: string,
     phone?: PhoneHistory,
     /** Whether this write would hide that the file lost something, or undo what it says now. */
-    wouldLose?: (snapshot: ParsedChat) => boolean
+    wouldLose?: (snapshot: ParsedChat) => boolean,
+    /** Whose new file it is: nobody else may go on with one whose creation failed. */
+    owner?: object
   ): Promise<TFile | null> {
     if (!existingFile)
-      return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
+      return this.savePreparedChat(snapshot, plan, undefined, undefined, { newDirectory, owner })
     const file = toRaw(existingFile)
     return this.discussions.withDiscussionFile(file, async () => {
       if (phone) return this.appendFromPhone(file, snapshot, plan, phone)
@@ -1044,7 +1049,7 @@ export class ChatStorage {
     plan: ChatWritePlan,
     existingFile?: TFile,
     verifiedContent?: string,
-    newDirectory?: string,
+    created?: { newDirectory?: string; owner?: object },
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
     checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
@@ -1453,13 +1458,14 @@ export class ChatStorage {
       return existingFile
     }
 
-    return this.createChat(snapshot, plan, newDirectory)
+    return this.createChat(snapshot, plan, created?.newDirectory, created?.owner)
   }
 
   private async createChat(
     snapshot: ChatSnapshot,
     plan: ChatWritePlan,
-    newDirectory?: string
+    newDirectory?: string,
+    owner?: object
   ): Promise<TFile> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1474,11 +1480,11 @@ export class ChatStorage {
     const folder = desiredPath.substring(0, desiredPath.lastIndexOf('/'))
     if (folder) await this.ensureFolder(folder)
 
-    // A creation that failed may have left its file behind: the same chat goes on with that one.
-    const left = this.leftovers.get(desiredPath)
+    // A creation that failed may have left its file behind: whoever asked for it goes on with it.
+    // To another tab of the chat it is a file like any other, with what was said in the first.
+    const left = owner && this.leftovers.get(owner)?.get(desiredPath)
     let reused: TFile | null = null
-    // One still being made is another tab's, with what was said there.
-    if (left?.failed && metadata.chatId && left.chatId === metadata.chatId) {
+    if (left && metadata.chatId && left.chatId === metadata.chatId) {
       const held = app.vault.getAbstractFileByPath(left.path)
       if (held instanceof TFile) {
         if (left.content.startsWith(await app.vault.read(held))) reused = held
@@ -1493,8 +1499,6 @@ export class ChatStorage {
       content = serializeChat(snapshot)
       if (plan.kind === 'rewrite') plan.content = content
     }
-    const making = { path, content, chatId: metadata.chatId, failed: false }
-    this.leftovers.set(desiredPath, making)
     const make = async () => {
       if (reused)
         await app.vault.process(reused, (current) => {
@@ -1507,10 +1511,13 @@ export class ChatStorage {
       return { file, revision, prepared: await this.prepareDiscussion(file) }
     }
     const { file, revision, prepared } = await make().catch((error) => {
-      making.failed = true
+      if (owner) {
+        const mine = this.leftovers.get(owner) ?? new Map()
+        this.leftovers.set(owner, mine.set(desiredPath, { path, content, chatId: metadata.chatId }))
+      }
       throw error
     })
-    if (this.leftovers.get(desiredPath) === making) this.leftovers.delete(desiredPath)
+    if (owner) this.leftovers.get(owner)?.delete(desiredPath)
     if (prepared.content === content)
       await this.noteCreated(file, prepared, revision).catch((error) =>
         // The file is there and whole: this only spares the next save a doubt.

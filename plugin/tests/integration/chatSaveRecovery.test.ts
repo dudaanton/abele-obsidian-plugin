@@ -952,3 +952,22 @@ it('keeps a record that an append was glued to', async () => {
   expect(said).toContain('other device')
   expect(said.filter((text) => text === 'first')).toHaveLength(1)
 })
+
+it('leaves what one tab said in a file whose creation reported an error', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  const other = newSession()
+  await other.load(file)
+  await app.vault.delete(file)
+  const create = app.vault.create.bind(app.vault)
+  vi.spyOn(app.vault, 'create').mockImplementationOnce(async (path, content) => {
+    await create(path, content)
+    throw new Error('Sample interruption')
+  })
+  await session.sendMessage('said here')
+  // Before the first tab tries again, which may never be: the app can be closed by then.
+  await other.sendMessage('said there')
+  await other.save()
+  const texts = await Promise.all(chatFiles().map((one) => app.vault.read(one)))
+  expect(texts.join()).toContain('said here')
+  expect(texts.join()).toContain('said there')
+})

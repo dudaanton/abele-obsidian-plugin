@@ -729,7 +729,16 @@ export class ChatPersistence {
       throw new UiError(uiMessage('streamBError.dee0fd6565'))
     const log = new ChatLogWriter()
     const plan = await log.planCooperatively(separate)
-    const saved = await storage.saveChat(separate, plan, undefined, undefined, file?.parent?.path)
+    const saved = await storage.saveChat(
+      separate,
+      plan,
+      undefined,
+      undefined,
+      file?.parent?.path,
+      undefined,
+      undefined,
+      this
+    )
     if (!saved) throw new UiError(uiMessage('streamBError.dee0fd6565'))
     await log.commitCooperatively(separate, plan)
     this.host.sending.noteWritten(separate.messages)
@@ -1016,7 +1025,10 @@ export class ChatPersistence {
       plan,
       undefined,
       undefined,
-      directory
+      directory,
+      undefined,
+      undefined,
+      this
     )
     if (!file) throw new Error(t('chatTree.createFailed'))
     this.host.commentIdentity = snapshot.metadata.commentId
@@ -1129,7 +1141,8 @@ export class ChatPersistence {
             log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length) ||
             log.wouldRepeat(parsed, plan)
           )
-        }
+        },
+        this
       )
       if (file) {
         await log.commitCooperatively(snapshot, plan)
