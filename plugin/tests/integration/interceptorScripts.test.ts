@@ -530,10 +530,16 @@ describe("a script's say over the turn's tool calls", () => {
 
     const running = session.sendMessage('/todo one')
     // Typed while the script decides: queued, and handed to the turn at its next iteration.
-    session.queuedMessages.value = [
-      { id: 'q1', content: 'plain words' },
-      { id: 'q2', content: '/todo two' },
-    ]
+    session.sending['addLocal']({
+      id: 'q1',
+      content: 'plain words',
+      ownerDeviceId: session.queueDeviceId,
+    })
+    session.sending['addLocal']({
+      id: 'q2',
+      content: '/todo two',
+      ownerDeviceId: session.queueDeviceId,
+    })
     await running
 
     // The plain message joined the turn; the script never saw it, so its yes no longer holds.

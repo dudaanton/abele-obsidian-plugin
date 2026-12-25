@@ -199,7 +199,9 @@ describe('stopping from an approval', () => {
   })
   it('rejects every pending call without tools or another model turn, and stays settled', async () => {
     await askedAbout('one', 'two', 'three')
-    session.queuedMessages.value = [{ id: 'queued', content: 'Unsent follow-up' }]
+    session.isStreaming.value = true
+    await session.sendMessage('Unsent follow-up')
+    session.isStreaming.value = false
     session.draft.value.text = 'Draft text'
 
     session.stopFromApproval('one')
@@ -228,7 +230,9 @@ describe('stopping from an approval', () => {
 
   it('leaves a photo still being imported to arrive in the draft', async () => {
     await askedAbout('one')
-    session.queuedMessages.value = [{ id: 'queued', content: 'Unsent follow-up' }]
+    session.isStreaming.value = true
+    await session.sendMessage('Unsent follow-up')
+    session.isStreaming.value = false
     const imports = new DraftImports(session.draft.value)
     session.draft.value.imports = imports
     const done = imports.begin('sample-image.png')

@@ -303,11 +303,14 @@ describe('reply-only script interceptors', () => {
   })
 
   it('filters scripts and injects matching queued messages without holding them', async () => {
+    vi.mocked(ChatStorage.getInstance().saveChat).mockRestore()
     const { session, pending } = await setupScript()
     session.interceptor.pattern.value = '^/review'
     await session.sendMessage('Plain question')
     expect(pending.size).toBe(0)
-    session.queuedMessages.value = [{ id: 'q1', content: '/review queued' }]
+    session.isStreaming.value = true
+    await session.sendMessage('/review queued')
+    session.isStreaming.value = false
     const taken = await (session as unknown as { takeQueued(): Promise<Message[]> }).takeQueued()
     expect(taken.map((m) => m.content)).toEqual(['/review queued'])
     await vi.waitFor(() => expect(pending.has('/review queued')).toBe(true))
@@ -534,8 +537,11 @@ describe('reply-only agent interceptors', () => {
   })
 
   it('injects queued reply-only messages as usual rather than holding them for a separate turn', async () => {
+    vi.mocked(ChatStorage.getInstance().saveChat).mockRestore()
     const { session } = setup()
-    session.queuedMessages.value = [{ id: 'q1', content: 'Queued question' }]
+    session.isStreaming.value = true
+    await session.sendMessage('Queued question')
+    session.isStreaming.value = false
     const taken = await (session as unknown as { takeQueued(): Promise<Message[]> }).takeQueued()
     expect(taken.map((m) => m.content)).toEqual(['Queued question'])
     expect(session.queuedMessages.value).toEqual([])
