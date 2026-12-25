@@ -12,7 +12,8 @@ import {
 } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { LocalFolderPlacement } from '@/sync/localFolderPlacement'
-import { buildFakeVault } from '../helpers/fakeVault'
+import { nativeVault } from '../helpers/nativeRestartVault'
+import { PRIVATE_REMOVAL_FILES } from '@/sync/privateRemovalFileSystem'
 
 // Retention and recovery await real file/directory durability barriers. A busy
 // disk can exceed the default budget even for this deliberately tiny fixture.
@@ -32,40 +33,7 @@ it.each([
       await disk.writeFile(join(root, 'Shared/Nested/sample.md'), 'old')
       await disk.writeFile(join(root, 'Shared/keep.md'), 'kept')
       await disk.utimes(join(root, 'Shared/Nested/sample.md'), 1, 1)
-      const app = buildFakeVault(
-        [{ path: 'Shared/Nested/sample.md', content: 'old', mtime: 1000 }],
-        { sensitiveNames: true }
-      )
-      Object.assign(app.metadataCache, { initialized: false, isCacheClean: () => false })
-      Object.assign(app.vault.adapter, {
-        getFullPath: (path: string) => join(root, path),
-        fsPromises: disk,
-        stat: async (path: string) => {
-          try {
-            const info = await disk.stat(join(root, path))
-            return {
-              type: info.isDirectory() ? 'folder' : 'file',
-              size: info.size,
-              mtime: info.mtimeMs,
-              ctime: info.birthtimeMs,
-            }
-          } catch (error) {
-            if ((error as { code?: string }).code === 'ENOENT') return null
-            throw error
-          }
-        },
-        list: async (path: string) => {
-          const rows = await disk.readdir(join(root, path), { withFileTypes: true })
-          return {
-            files: rows
-              .filter((x) => x.isFile())
-              .map((x) => [path, x.name].filter(Boolean).join('/')),
-            folders: rows
-              .filter((x) => x.isDirectory())
-              .map((x) => [path, x.name].filter(Boolean).join('/')),
-          }
-        },
-      })
+      const app = nativeVault(root, disk, ['Shared/Nested/sample.md', 'Shared/keep.md'])
       const raw = new ObsidianFileSystem(app as never, {
         connectionId: 'sample-retention',
         fileScope: 'Shared',
@@ -123,6 +91,31 @@ it.each([
         'changed retained bytes'
       )
       if (mode === 'symlink') expect(await disk.readdir(join(root, 'Other'))).toEqual([])
+    } finally {
+      await disk.rm(root, { recursive: true, force: true })
+    }
+  },
+  nativeIoTimeout
+)
+
+it(
+  'publishes recent retention metadata through the native connection port',
+  async () => {
+    const root = await disk.realpath(await disk.mkdtemp(join(tmpdir(), 'sample-retained-index-')))
+    try {
+      const raw = new ObsidianFileSystem(nativeVault(root, disk) as never, {
+        connectionId: 'sample-retention',
+      })
+      const fs = raw[PRIVATE_REMOVAL_FILES]()
+      const path = '.abele-sync/retained-removals/recent.json'
+      const text = JSON.stringify({ summary: 'sample-checksum', owners: [] })
+      await fs.writeAtomic(path, new TextEncoder().encode(text), 1000)
+      expect(
+        await disk.readFile(
+          join(root, '.abele-sync/connections/sample-retention/retained-removals/recent.json'),
+          'utf8'
+        )
+      ).toBe(text)
     } finally {
       await disk.rm(root, { recursive: true, force: true })
     }
