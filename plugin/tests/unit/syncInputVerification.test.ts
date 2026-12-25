@@ -40,11 +40,11 @@ afterEach(() => {
 describe('npm sync SDK input preflight', () => {
   it('verifies the audited npm version, integrity and installed package bytes', () => {
     const input = verifySyncSdkInputs()
-    expect(input.version).toBe('0.3.18-scan.12.gate.2')
-    expect(input.source).toBe('file:vendor/sync/abele-sync-sdk-0.3.18-scan.12.gate.2.tgz')
-    expect(input.sha256).toBe('8950cb1cd4745966b391ea5c6be3dd42b9f54b8720b51243e6c5d4d14c093dcb')
+    expect(input.version).toBe('0.3.18-burst.1')
+    expect(input.source).toBe('file:vendor/sync/abele-sync-sdk-0.3.18-burst.1.tgz')
+    expect(input.sha256).toBe('50391a14b601a007fecca16ec813e783754db511ccfb0face213b15a79368c21')
     expect(input.integrity).toBe(
-      'sha512-jslaNf0Ak0CNY07K/6xkDcV6iorG166H9zAF/VFY6XwEJOQjtrpdU+j3FxUHh6TTE4paNbyw4Mkoz3Wxg1CkeA=='
+      'sha512-BDBITAXBBUMDmJla1yeiKrpxgtNxY8ZrHSNgIpRS3TxNfynOXeBQa2RaHa3u524fITWS97fZkjW05hxyIh+kVg=='
     )
   })
   it('refuses a manifest that omits the pinned SDK input', () => {
