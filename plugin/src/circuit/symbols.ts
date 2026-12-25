@@ -141,12 +141,12 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
     const arrow: Line[] =
       kind === 'NPN'
         ? [
-            [12, 16, 12, 8],
-            [12, 16, 4, 16],
+            [11, 16, 11, 8],
+            [11, 16, 3, 16],
           ]
         : [
-            [4, 8, 4, 16],
-            [4, 8, 12, 8],
+            [1, 8, 1, 16],
+            [1, 8, 9, 8],
           ]
     return {
       lines: [
