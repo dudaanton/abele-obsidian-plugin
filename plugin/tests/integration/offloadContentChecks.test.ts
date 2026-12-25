@@ -142,7 +142,7 @@ for (const desktop of [false, true]) {
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('Shared original still waiting for its owner')),
-            15000
+            45000
           )
         }),
       ])
@@ -160,7 +160,7 @@ for (const desktop of [false, true]) {
     expect(saved.operations.filter((op) => op.kind === 'hydration').map((op) => op.phase)).toEqual([
       'hydrated',
     ])
-  }, 60000)
+  }, 90000)
 
   it(`leaves an offloaded file away when another connection checks everything on ${on}`, async () => {
     const { s, all, folder, server, checkAll, fetched } = await offloaded(desktop)

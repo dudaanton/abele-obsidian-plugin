@@ -3,6 +3,72 @@ import { MemoryFileSystem, MemoryStateStore, sha256 } from '@abele/sync-sdk/core
 import { TokenOffloadCoordinator } from '@/sync/tokenOffloadCoordinator'
 import { PathCoordinator } from '@/sync/pathCoordinator'
 import { deferred } from '../helpers/deferred'
+import { gateMobileSource, mobileLargeFileGate } from '@/sync/mobileLargeFileGate'
+import { PHONE_FALLBACK_BYTES } from '@/sync/mobileWholeRead'
+
+it.each([false, true])(
+  'keeps a slow source through a full chunk and a mobile slot wait (%s)',
+  async (mobile) => {
+    vi.useFakeTimers()
+    const release = mobile ? await mobileLargeFileGate.acquire() : undefined
+    try {
+      const manager = new TokenOffloadCoordinator(new PathCoordinator())
+      const bytes = new Uint8Array(1024 * 1024)
+      const head = {
+        fileId: 'sample',
+        versionId: 'version',
+        path: 'sample.bin',
+        wirePath: 'sample.bin',
+        sha: 'sample',
+        size: mobile ? PHONE_FALLBACK_BYTES + 1 : bytes.length,
+        mtime: 1,
+      }
+      const ledger = new MemoryStateStore()
+      await ledger.put(head)
+      const primary = {
+        size: head.size,
+        read: vi.fn(async () => {
+          for (let offset = 0; offset < bytes.length; offset += 128 * 1024)
+            await new Promise((resolve) => window.setTimeout(resolve, 1000))
+          return bytes
+        }),
+        close: async () => {},
+        assertUnchanged: async () => {},
+      }
+      const alternate = vi.fn(async () => ({ ...primary, read: async () => bytes }))
+      const provider = {
+        ledger,
+        space: { endpoint: 'https://sample.example', vaultId: 'sample' },
+        assertOwned: () => {},
+        includes: () => true,
+        verify: async () => {},
+        download: async () => bytes,
+      }
+      manager.register('owner', {
+        ...provider,
+        openVersion: async () => (mobile ? gateMobileSource(primary) : primary),
+      })
+      manager.register('alternate', { ...provider, openVersion: alternate })
+      const source = await manager.openVersion('owner', head, undefined, 'requester')
+      try {
+        const read = source.read(0, bytes.length)
+        if (mobile) {
+          await vi.advanceTimersByTimeAsync(20 * 60 * 1000)
+          expect(primary.read).not.toHaveBeenCalled()
+          release?.()
+        }
+        await vi.advanceTimersByTimeAsync(8000)
+        await expect(read).resolves.toBe(bytes)
+        expect(alternate).not.toHaveBeenCalled()
+      } finally {
+        await source.close()
+      }
+    } finally {
+      release?.()
+      vi.useRealTimers()
+    }
+  }
+)
 
 it('accepts incoming events over a new local edit after another source hydration collided', async () => {
   const manager = new TokenOffloadCoordinator(new PathCoordinator())

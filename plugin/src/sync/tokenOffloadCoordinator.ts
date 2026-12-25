@@ -1,4 +1,4 @@
-import { isLargeMobileFile, MOBILE_LARGE_SOURCE } from './mobileLargeFileGate'
+import { MOBILE_LARGE_SOURCE } from './mobileLargeFileGate'
 import { INSTALL_BATCH, type InstallItem } from './nativeInstallBatch'
 import { sha256 } from './external/hash'
 import {
@@ -24,10 +24,14 @@ export type OffloadChange = 'progress' | 'changed'
 /** A reader follows a transfer well enough at this pace; every chunk would be a redraw. */
 const PROGRESS_INTERVAL_MS = 250
 const PROVIDER_WAIT_MS = 5000
+// The SDK watches streaming byte progress. This backstop is for opaque or
+// unresponsive providers, and gives a buffered read time at 1 KiB/s.
+const opaqueReadDeadline = (bytes: number) => 30_000 + Math.ceil(bytes / 1024) * 1000
 
 async function providerWait<T>(
   work: (signal: AbortSignal) => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  deadline = PROVIDER_WAIT_MS
 ): Promise<T> {
   signal?.throwIfAborted()
   const attempt = new AbortController()
@@ -41,7 +45,7 @@ async function providerWait<T>(
   signal?.addEventListener('abort', cancel, { once: true })
   const timer = window.setTimeout(
     () => attempt.abort(new Error('File content source did not respond')),
-    PROVIDER_WAIT_MS
+    deadline
   )
   try {
     return await Promise.race([work(attempt.signal), interrupted])
@@ -307,12 +311,10 @@ export class TokenOffloadCoordinator {
     tried: ReadonlySet<string> = new Set()
   ): Promise<ChunkSource> {
     const space = this.providers.get(preferred)?.space
-    // A large mobile source retains its transfer slot until its reader closes.
-    const firstChoice = requester && isLargeMobileFile(head.size) ? requester : preferred
     const candidates = [...this.providers].sort(
       ([a, first], [b, second]) =>
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true) ||
-        Number(b === firstChoice) - Number(a === firstChoice) ||
+        Number(b === preferred) - Number(a === preferred) ||
         Number(b === requester) - Number(a === requester)
     )
     const attempted = new Set(tried)
@@ -344,19 +346,24 @@ export class TokenOffloadCoordinator {
         provider.assertOwned()
         const open = provider.openVersion.bind(provider)
         const source = requester
-          ? await providerWait(async (attempt) => {
-              const opened = await open(own, signal)
-              if (attempt.aborted) {
-                await opened.close()
-                attempt.throwIfAborted()
-              }
-              return opened
-            }, signal)
+          ? await providerWait(
+              async (attempt) => {
+                const opened = await open(own, signal)
+                if (attempt.aborted) {
+                  await opened.close()
+                  attempt.throwIfAborted()
+                }
+                return opened
+              },
+              signal,
+              opaqueReadDeadline(head.size)
+            )
           : await open(own, signal)
         try {
           provider.assertOwned()
           let done = 0
           let substitute: ChunkSource | undefined
+          const gated = Reflect.get(source, MOBILE_LARGE_SOURCE)
           return Object.assign(
             {
               size: source.size,
@@ -366,12 +373,16 @@ export class TokenOffloadCoordinator {
                 if (substitute) return substitute.read(offset, length, cancellation)
                 let bytes: Uint8Array
                 try {
-                  bytes = requester
-                    ? await providerWait(
-                        (attempt) => source.read(offset, length, attempt),
-                        cancellation ?? signal
-                      )
-                    : await source.read(offset, length, cancellation)
+                  // A gated source starts the SDK's stall watch after it acquires
+                  // the phone slot. A timer here would include that queue wait.
+                  bytes =
+                    requester && !gated
+                      ? await providerWait(
+                          (attempt) => source.read(offset, length, attempt),
+                          cancellation ?? signal,
+                          opaqueReadDeadline(length)
+                        )
+                      : await source.read(offset, length, cancellation)
                 } catch (error) {
                   if (!requester) throw error
                   cancellation?.throwIfAborted()
@@ -407,7 +418,7 @@ export class TokenOffloadCoordinator {
                 else await source.close()
               },
             },
-            { [MOBILE_LARGE_SOURCE]: Reflect.get(source, MOBILE_LARGE_SOURCE) }
+            { [MOBILE_LARGE_SOURCE]: gated }
           )
         } catch (error) {
           await source.close()
