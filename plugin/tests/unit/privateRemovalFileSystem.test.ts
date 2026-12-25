@@ -50,6 +50,20 @@ it('isolates durable removal summaries per connection while mapping public sourc
   ).rejects.toThrow()
 })
 
+it('stores the recent removal index in its connection namespace', async () => {
+  const app = buildFakeVault([])
+  const raw = new ObsidianFileSystem(app as never, { journalOwner: 'sample-owner' })
+  const fs = raw[PRIVATE_REMOVAL_FILES]()
+  const path = '.abele-sync/retained-removals/recent.json'
+  const bytes = new TextEncoder().encode('{}')
+  await fs.writeAtomic(path, bytes, 1000)
+  expect(await fs.read(path)).toEqual(bytes)
+  expect(await app.vault.adapter.exists(path)).toBe(false)
+  expect(await new WriteJournal(app as never, undefined, 'sample-owner').currentEntries()).toEqual(
+    []
+  )
+})
+
 it('keeps a captured removal through the minimum age and preserves changed bytes at reclamation', async () => {
   const raw = new MemoryFileSystem()
   const fs = privateRemovalFileSystem(raw, '.obsidian/plugins/sample/connections/retained')

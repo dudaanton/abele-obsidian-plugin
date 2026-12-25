@@ -1,5 +1,9 @@
 import { invalidateIndexedPathCandidates } from './indexedPathCandidates'
-import { PRIVATE_REMOVAL_FILES, privateRemovalFileSystem } from './privateRemovalFileSystem'
+import {
+  PRIVATE_REMOVAL_FILES,
+  isPrivateRemovalMetadata,
+  privateRemovalFileSystem,
+} from './privateRemovalFileSystem'
 import { inspectedAbsent, invalidateInspectedAbsence } from './inspectionDirectories'
 import { SyncTaskBudget, waitForSyncRead, yieldSyncTask } from './syncTaskBudget'
 import { directEntryDurability } from './directEntryDurability'
@@ -1285,12 +1289,10 @@ export class ObsidianFileSystem implements FileSystem {
         return false
       // Private retention metadata has no server row to ACK an anonymous install.
       // Keep it on the self-settling conditional journal, including first creation.
-      const privateSummary =
-        (this.privateRemovalRoot ?? '.abele-sync') + '/retained-removals/summary.json'
       if (
         operation.expected === null &&
         operation.effect.kind === 'write' &&
-        operation.path !== privateSummary &&
+        !isPrivateRemovalMetadata(operation.path, this.privateRemovalRoot) &&
         storageOf(this.app)
       ) {
         this.runtimeFence?.assertReady()

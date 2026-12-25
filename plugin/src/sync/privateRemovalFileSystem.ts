@@ -3,6 +3,13 @@ import { EngineError, type FileSystem, type ConditionalFileOperation } from '@ab
 export const PRIVATE_REMOVAL_FILES = Symbol.for('abele.sync.private-removal-files-v1')
 const prefix = '.abele-sync/retained-removals'
 const privatePath = (path: string) => path === prefix || path.startsWith(prefix + '/')
+const retentionMetadataNames = new Set(['/summary.json', '/recent.json'])
+
+export function isPrivateRemovalMetadata(path: string, root = '.abele-sync'): boolean {
+  const directory = root + '/retained-removals'
+  return path.startsWith(directory) && retentionMetadataNames.has(path.slice(directory.length))
+}
+
 /** A narrow local-only namespace, never part of server path admission. */
 export function privateRemovalFileSystem(
   raw: FileSystem,
@@ -12,7 +19,11 @@ export function privateRemovalFileSystem(
   const mapped = (path: string) => {
     if (!privatePath(path)) return toLocal(path)
     const tail = path.slice(prefix.length)
-    if (tail !== '' && tail !== '/summary.json' && !/^\/[a-f0-9-]{36}(?:\/victim)?$/.test(tail))
+    if (
+      tail !== '' &&
+      !retentionMetadataNames.has(tail) &&
+      !/^\/[a-f0-9-]{36}(?:\/victim)?$/.test(tail)
+    )
       throw new EngineError('protocol', 'Invalid retained removal path')
     return (root ?? '.abele-sync') + '/retained-removals' + tail
   }

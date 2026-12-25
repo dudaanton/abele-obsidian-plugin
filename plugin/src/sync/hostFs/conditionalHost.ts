@@ -1,3 +1,4 @@
+import { isPrivateRemovalMetadata } from '../privateRemovalFileSystem'
 import type { App, DataAdapter, Stat } from 'obsidian'
 import { EngineError, MAX_CHUNK_BYTES } from '@abele/sync-sdk/core'
 import { BoundedVaultIo } from '../boundedVaultIo'
@@ -96,8 +97,7 @@ export function createConditionalHost(host: ConditionalHostPorts): ConditionalFi
   // Recovery must not initialize a capability through the not-yet-ready public port.
   const conditionalHost: ConditionalFileHost = {
     retention,
-    replaceableMetadata: (path) =>
-      path === (host.privateRemovalRoot ?? '.abele-sync') + '/retained-removals/summary.json',
+    replaceableMetadata: (path) => isPrivateRemovalMetadata(path, host.privateRemovalRoot),
     ...(!host.native()
       ? {
           checked: {
