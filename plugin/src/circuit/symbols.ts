@@ -181,20 +181,27 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
 
 export function fixedSymbol(
   kind: keyof typeof fixedPins,
-  direction: 'LR' | 'TB'
+  direction: 'LR' | 'TB' | 'BT'
 ): Drawing & { anchors: Anchor[] } {
   const shape = passive[kind]
   if (!shape) {
     const { terminals, ...drawing } = active(kind)
     return { ...drawing, anchors: fixedPins[kind].map((name, i) => ({ name, ...terminals[i] })) }
   }
-  const terminals = direction === 'LR' ? [left(-32, 0), right(32, 0)] : [top(0, -32), bottom(0, 32)]
+  const vertical = [top(0, -32), bottom(0, 32)]
+  const terminals =
+    direction === 'LR'
+      ? [left(-32, 0), right(32, 0)]
+      : direction === 'BT'
+        ? vertical.reverse()
+        : vertical
   const anchors = fixedPins[kind].map((name, i) => ({ name, ...terminals[i] }))
   if (direction === 'LR') return { ...shape, anchors }
+  const sign = direction === 'BT' ? -1 : 1
   return {
     anchors,
-    lines: shape.lines.map(([x1, y1, x2, y2]) => [y1, x1, y2, x2]),
-    circles: shape.circles.map(([x, y, radius]) => [y, x, radius]),
-    marks: shape.marks.map(([x, y, mark]) => [y, x, mark]),
+    lines: shape.lines.map(([x1, y1, x2, y2]) => [y1, sign * x1, y2, sign * x2]),
+    circles: shape.circles.map(([x, y, radius]) => [y, sign * x, radius]),
+    marks: shape.marks.map(([x, y, mark]) => [y, sign * x, mark]),
   }
 }

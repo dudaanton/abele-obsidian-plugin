@@ -179,7 +179,17 @@ export function placeCircuit(model: Circuit): Placement {
     const caption = wrapCaption(part.value)
     const labelWidth = Math.max(textWidth(part.ref), ...caption.map(textWidth)) + 32
     if (part.kind !== 'block' && part.kind !== 'connector') {
-      const symbol = fixedSymbol(part.kind, pullupIds.has(id) ? 'TB' : model.direction)
+      const [first, second] = part.pins.map((pin) => {
+        const net = model.pins[pin].net
+        return net === undefined ? undefined : model.nets[net].role
+      })
+      const orientation =
+        first === 'ground' || second === 'power'
+          ? 'BT'
+          : first === 'power' || second === 'ground'
+            ? 'TB'
+            : model.direction
+      const symbol = fixedSymbol(part.kind, orientation)
       const terminalNumbers = part.pins.flatMap((id) => {
         const { name, number } = model.pins[id]
         return number === undefined ? [] : wrapCaption(name + ' ' + number)
