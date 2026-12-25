@@ -34,7 +34,7 @@ export function rankSignalGraph(edges: ReadonlyArray<ReadonlySet<number>>): numb
   }
 
   const ranks = new Array<number>(groups).fill(0)
-  const members: number[][] = Array.from({ length: groups }, () => [])
+  const members: number[][] = Array.from({ length: groups }, (): number[] => [])
   for (const [id, component] of group.entries()) members[component].push(id)
   // Tarjan emits a component after everything reachable from it.
   for (let component = groups - 1; component >= 0; component--) {

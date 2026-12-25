@@ -37,7 +37,10 @@ export function renderCircuit(source: string, options: Options) {
   const model = parsed.model
   const placement = placeCircuit(model)
   const route = routeCircuit(model, placement)
-  const diagnostics = [...parsed.diagnostics, ...route.diagnostics]
+  const diagnostics = [...parsed.diagnostics, ...route.diagnostics].sort(
+    (a, b) =>
+      a.line - b.line || a.column - b.column || (a.code < b.code ? -1 : Number(a.code > b.code))
+  )
   if (diagnostics.some(({ severity }) => severity === 'error'))
     return { ok: false as const, diagnostics }
 
@@ -45,20 +48,13 @@ export function renderCircuit(source: string, options: Options) {
   const background =
     'var(--pele-surface, ' + (options.theme === 'dark' ? '#262626' : '#fafafa') + ')'
   const links: { id: string; href: string; internal: true }[] = []
-  const text = (x: number, y: number, value: string, anchor = 'start', size = 14) =>
-    '<text xml:space="preserve" x="' +
-    x +
-    '" y="' +
-    y +
-    '" text-anchor="' +
-    anchor +
-    '" font-size="' +
-    size +
-    '" fill="' +
-    foreground +
-    '" stroke="none">' +
-    escape(value) +
-    '</text>'
+  const text = (x: number, y: number, value: string, anchor = 'start', size = 14) => {
+    const fit =
+      value.length > 16
+        ? ` textLength="${Math.floor((textWidth(value) * size) / 14)}" lengthAdjust="spacingAndGlyphs"`
+        : ''
+    return `<text xml:space="preserve" x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${foreground}" stroke="none"${fit}>${escape(value)}</text>`
+  }
   const drawing: string[] = []
   for (const [id, part] of placement.parts.entries()) {
     const { x, y, width, height, symbol } = part
@@ -75,6 +71,9 @@ export function renderCircuit(source: string, options: Options) {
         content.push(text(left + tx, top + ty, mark, 'middle', 12))
       content.push(text(x + 96, y + 20, component.ref))
       content.push(text(x + 96, y + 36, component.value))
+      for (const [row, number] of (part.terminalNumbers ?? []).entries()) {
+        content.push(text(x + 96, y + 80 + row * 16, number, 'start', 12))
+      }
     } else {
       content.push(
         '<rect x="' +
@@ -100,6 +99,11 @@ export function renderCircuit(source: string, options: Options) {
         const { side } = terminal
         const tx = terminal.x + (side === 'left' ? 8 : side === 'right' ? -8 : 0)
         const ty = terminal.y + (side === 'top' ? 18 : side === 'bottom' ? -10 : 4)
+        if (component.kind === 'connector') {
+          const cx = terminal.x + (side === 'left' ? 4 : side === 'right' ? -4 : 0)
+          const cy = terminal.y + (side === 'top' ? 4 : side === 'bottom' ? -4 : 0)
+          content.push(circle(cx, cy, 2, foreground))
+        }
         content.push(
           text(tx, ty, caption, side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle', 12)
         )
@@ -127,6 +131,11 @@ export function renderCircuit(source: string, options: Options) {
   for (const dot of route.junctions) drawing.push(circle(dot.x, dot.y, 3, foreground))
   for (const label of route.labels) {
     const net = model.nets[label.net]
+    const warning = diagnostics.find(
+      ({ code, line, column }) =>
+        code === 'unroutable' && line === net.span.line && column === net.span.column
+    )
+    if (warning) drawing.push('<g><title>' + escape(warning.message) + '</title>')
     if (net.role === 'ground') {
       drawing.push(
         line(label.x - 8, label.y, label.x + 8, label.y),
@@ -143,6 +152,7 @@ export function renderCircuit(source: string, options: Options) {
       drawing.push(circle(label.x, label.y, 2, 'none'))
     }
     drawing.push(text(label.box.x + 4, label.box.y + 12, net.name))
+    if (warning) drawing.push('</g>')
   }
   for (const [id, pin] of model.pins.entries()) {
     if (!pin.nc) continue

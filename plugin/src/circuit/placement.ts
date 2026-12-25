@@ -9,29 +9,39 @@ export function grid(value: number): number {
   return Math.ceil(value / 4) * 4
 }
 
+function glyphWidth(char: string): number {
+  const code = char.charCodeAt(0)
+  if (code >= 32 && code <= 126) {
+    if ("ilI.,' ".includes(char)) return 5
+    return 'MWmw@%&'.includes(char) ? 15 : 10
+  }
+  return /\p{Mark}/u.test(char) ? 0 : 16
+}
+
 export function textWidth(text: string): number {
   let width = 0
-  for (const char of text) {
-    if (/\p{Mark}/u.test(char)) continue
-    width += /^[ilI.,' ]$/.test(char) ? 5 : /^[\x20-\x7e]$/.test(char) ? 10 : 16
-  }
+  for (const char of text) width += glyphWidth(char)
   return grid(width * 1.15)
 }
 
 function wrapCaption(text: string): string[] {
   const lines: string[] = []
+  const limit = Math.floor(280 / 1.15)
   let line = ''
-  for (const word of text.split(/(?<=[ \/-])/u)) {
-    if (line && textWidth(line + word) > 280) {
-      lines.push(line.trimEnd())
-      line = ''
-    }
-    for (const char of word) {
-      if (textWidth(line + char) > 280 && !/\p{Mark}/u.test(char)) {
-        lines.push(line.trimEnd())
-        line = ''
-      }
-      line += char
+  let width = 0
+  function wrap(): void {
+    lines.push(line.trimEnd())
+    line = ''
+    width = 0
+  }
+  for (const word of text.match(/[^\s/-]+[\s/-]*|[\s/-]+/gu) ?? []) {
+    const glyphs = Array.from(word, (char) => ({ char, width: glyphWidth(char) }))
+    const wordWidth = glyphs.reduce((sum, glyph) => sum + glyph.width, 0)
+    if (line && width + wordWidth > limit) wrap()
+    for (const glyph of glyphs) {
+      if (width + glyph.width > limit && glyph.width) wrap()
+      line += glyph.char
+      width += glyph.width
     }
   }
   if (line) lines.push(line.trimEnd())
@@ -47,6 +57,7 @@ export interface Rect {
 
 export interface PlacedPart extends Rect {
   caption?: string[]
+  terminalNumbers?: string[]
   symbol?: ReturnType<typeof fixedSymbol>
 }
 
@@ -55,7 +66,7 @@ export interface Placement {
   terminals: Anchor[]
 }
 
-function signalRanks(model: Circuit): number[] {
+function signalRanks(model: Circuit): { ranks: number[]; busRanks: Set<number> } {
   const stack = new Map<number, number>()
   const groups = new Map<string, number>()
   const peers = model.nets.map((net) =>
@@ -82,6 +93,9 @@ function signalRanks(model: Circuit): number[] {
     if (/^(IN|RX)$/i.test(pin.name)) return -2
     const part = model.components[pin.component]
     if (part.kind === 'block' || part.kind === 'connector') return 0
+    if (model.direction === 'TB' && part.kind === 'R') {
+      return pin.name === '2' ? 1 : -1
+    }
     return part.pins.some((id) => {
       const net = model.pins[id].net
       return net !== undefined && model.nets[net].role !== 'signal'
@@ -90,7 +104,25 @@ function signalRanks(model: Circuit): number[] {
       : 0
   }
   for (const [id, net] of model.nets.entries()) {
-    if (net.role !== 'signal' || peers[id].length < 2) continue
+    if (peers[id].length < 2) continue
+    if (net.role !== 'signal') {
+      if (net.role === 'power' && net.style === 'wire') {
+        const input = net.pins.find((pin) => model.pins[pin].side === 'left')
+        const output = net.pins.find((pin) => model.pins[pin].side === 'right')
+        if (output !== undefined) {
+          const driver = model.pins[output].component
+          for (const peer of peers[id]) if (peer !== driver) edges[driver].add(peer)
+        } else if (input !== undefined) {
+          const receiver = model.pins[input].component
+          const driver = peers[id].find(
+            (peer) => peer !== receiver && model.components[peer].kind === 'connector'
+          )
+          if (driver !== undefined)
+            for (const peer of peers[id]) if (peer !== driver) edges[driver].add(peer)
+        }
+      }
+      continue
+    }
     const first = [...net.pins].sort(
       (a, b) => preference(b) - preference(a) || model.pins[a].component - model.pins[b].component
     )[0]
@@ -102,7 +134,7 @@ function signalRanks(model: Circuit): number[] {
   const ranks = rankSignalGraph(edges)
   for (const [id, head] of stack) ranks[id] = ranks[head] + 1
 
-  return ranks
+  return { ranks, busRanks: new Set([...stack.keys()].map((id) => ranks[id])) }
 }
 
 function terminalSide(model: Circuit, id: number, ranks: number[]): Side {
@@ -121,13 +153,18 @@ function terminalSide(model: Circuit, id: number, ranks: number[]): Side {
 }
 
 export function placeCircuit(model: Circuit): Placement {
-  const ranks = signalRanks(model)
+  const { ranks, busRanks } = signalRanks(model)
   const labelWidths = model.nets.map((net) => textWidth(net.name) + 8)
   const netLabelWidth = (pin: number) => {
     const net = model.pins[pin].net
     return net === undefined ? 0 : labelWidths[net]
   }
-  const laneGap = Math.max(144, 64 + 2 * Math.max(0, ...labelWidths))
+  const busy = model.nets.length >= 24
+  const laneGap = Math.max(
+    144,
+    64 + 2 * Math.max(0, ...labelWidths),
+    busy ? 24 * model.nets.length + 96 : 0
+  )
   const pullups = model.components.flatMap((part, id) => {
     if (model.direction !== 'LR' || part.kind !== 'R') return []
     const [high, low] = part.pins.map((pin) => {
@@ -143,13 +180,23 @@ export function placeCircuit(model: Circuit): Placement {
     const labelWidth = Math.max(textWidth(part.ref), ...caption.map(textWidth)) + 32
     if (part.kind !== 'block' && part.kind !== 'connector') {
       const symbol = fixedSymbol(part.kind, pullupIds.has(id) ? 'TB' : model.direction)
-      const width = 96 + Math.max(labelWidth, textWidth(part.value) + 32)
-      const height = 112
+      const terminalNumbers = part.pins.flatMap((id) => {
+        const { name, number } = model.pins[id]
+        return number === undefined ? [] : wrapCaption(name + ' ' + number)
+      })
+      const width =
+        96 +
+        Math.max(
+          labelWidth,
+          textWidth(part.value) + 32,
+          ...terminalNumbers.map((text) => textWidth(text) + 16)
+        )
+      const height = Math.max(112, 80 + 16 * terminalNumbers.length)
       for (const [index, id] of part.pins.entries()) {
         const anchor = symbol.anchors[index]
         terminals[id] = { ...anchor, x: anchor.x + 44, y: anchor.y + 44 }
       }
-      return { x: 0, y: 0, width, height, symbol }
+      return { x: 0, y: 0, width, height, symbol, terminalNumbers }
     }
     const bySide = {
       left: [] as number[],
@@ -203,10 +250,69 @@ export function placeCircuit(model: Circuit): Placement {
   let primary = 24
   const horizontal = model.direction === 'LR'
   const ranksInOrder = [...new Set(ranks)].sort((a, b) => a - b)
+  function priority(id: number): number {
+    const part = model.components[id]
+    if (!horizontal && part.kind === 'R') return -1
+    if (
+      horizontal &&
+      ['C', 'CP'].includes(part.kind) &&
+      part.pins.some((pin) => {
+        const net = model.pins[pin].net
+        return net !== undefined && model.nets[net].role === 'ground'
+      })
+    )
+      return 1
+    return 0
+  }
+  const order = parts.map((_part, id) => id).sort((a, b) => priority(a) - priority(b) || a - b)
+  const byRank = new Map(
+    ranksInOrder.map((rank) => [rank, order.filter((id) => ranks[id] === rank)])
+  )
+  const positions = model.components.map(() => 0)
+  const incident = model.components.map(() => new Set<number>())
+  const participants = model.nets.map((net, id) => {
+    if (net.role !== 'signal') return []
+    const members = [...new Set(net.pins.map((pin) => model.pins[pin].component))]
+    for (const member of members) incident[member].add(id)
+    return members
+  })
+  for (const bucket of byRank.values())
+    bucket.forEach((id, i) => {
+      positions[id] = i
+    })
+  for (let sweep = 0; sweep < 4; sweep++) {
+    const sequence = sweep % 2 === 0 ? ranksInOrder : [...ranksInOrder].reverse()
+    for (const rank of sequence) {
+      const bucket = byRank.get(rank)
+      if (!bucket || busRanks.has(rank) || bucket.length < 2) continue
+      const barycenter = new Map(
+        bucket.map((id) => {
+          const peers = [...incident[id]].flatMap((net) =>
+            participants[net].filter((peer) =>
+              sweep % 2 === 0 ? ranks[peer] < rank : ranks[peer] > rank
+            )
+          )
+          const center = peers.length
+            ? peers.reduce((sum, peer) => sum + positions[peer], 0) / peers.length
+            : positions[id]
+          return [id, center]
+        })
+      )
+      bucket.sort(
+        (a, b) =>
+          priority(a) - priority(b) || (barycenter.get(a) ?? 0) - (barycenter.get(b) ?? 0) || a - b
+      )
+      bucket.forEach((id, i) => {
+        positions[id] = i
+      })
+    }
+  }
+
   for (const rank of ranksInOrder) {
     let secondary = 48
     let extent = 0
-    for (const [id, part] of parts.entries()) {
+    for (const id of byRank.get(rank) ?? []) {
+      const part = parts[id]
       if (ranks[id] !== rank || pullupIds.has(id)) continue
       part.x = horizontal ? primary : secondary
       part.y = horizontal ? secondary : primary
@@ -230,7 +336,7 @@ export function placeCircuit(model: Circuit): Placement {
         x += part.width + 48
       }
       primary = x + 72
-    } else primary += extent + (horizontal ? laneGap : 144)
+    } else primary += extent + (horizontal || busy ? laneGap : 144)
   }
   return { parts, terminals }
 }

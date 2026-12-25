@@ -10,26 +10,49 @@ const contains = ({ a, b }: Wire, p: Point): boolean =>
 
 const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y
 
-it.each([1, 257, 513, 769])(
+it.each([1, 257, 513, 769, 1025, 1281, 1537, 1793])(
   'preserves geometry for generated circuits starting at seed %i',
   (start) => {
     for (let seed = start; seed < start + 256; seed++) {
-      const random = (offset: number) =>
-        ((Math.imul(seed + offset, 1664525) + 1013904223) >>> 15) % 4
-      const count = 2 + random(3)
+      const random = (offset: number) => {
+        const mixed = Math.imul(seed ^ (offset * 65537), 1597334677)
+        return (mixed ^ (mixed >>> 16)) & 3
+      }
+      const variant = seed % 8
+      const count = 3 + random(3)
+      const components = Array.from(
+        { length: count },
+        (_, id) => 'U' + id + ': Sample ' + 'measurement module '.repeat(random(id) + 1)
+      )
+      const endpoints = (pin: string) =>
+        components.map((_part, id) => 'U' + id + '.' + pin).join(' ')
+      const signals =
+        variant < 2
+          ? ['net SDA: ' + endpoints('SDA'), 'net SCL: ' + endpoints('SCL')]
+          : Array.from(
+              { length: count - 1 },
+              (_, id) => 'net bus' + id + ': U' + id + '.OUT U' + (id + 1) + '.IN'
+            )
+      const extras = [
+        [],
+        [],
+        ['R8: R 1k', 'nc R8.1 R8.2'],
+        ['pin U0.OUT right order 2 number A8'],
+        ['net FEEDBACK draw label: U' + (count - 1) + '.RETURN U0.RX'],
+        ['pin U0.OUT bottom order 1'],
+        [
+          'net "Filtered measurement reference with isolated remote return" draw label: U0.REF U1.REF',
+        ],
+        ['R8: R 1k', 'nc R8.1 R8.2'],
+      ][variant]
       const source = [
         'circuit',
-        'direction ' + (seed % 2 ? 'LR' : 'TB'),
-        ...Array.from(
-          { length: count },
-          (_, id) => 'U' + id + ': Sample ' + 'part '.repeat(random(id) + 1)
-        ),
-        ...Array.from(
-          { length: count - 1 },
-          (_, id) => 'net bus' + id + ': U' + id + '.OUT U' + (id + 1) + '.IN'
-        ),
-        'net GND: ' + Array.from({ length: count }, (_, id) => 'U' + id + '.GND').join(' '),
+        'direction ' + (variant < 2 || seed % 2 ? 'LR' : 'TB'),
+        ...components,
+        ...signals,
+        'net GND: ' + endpoints('GND'),
         'nc U0.NC',
+        ...extras,
       ].join('\n')
       const { model } = parseCircuit(source)
       if (!model) throw new Error('Invalid generated fixture')
@@ -88,6 +111,15 @@ it.each([1, 257, 513, 769])(
             }
           }
           expect(reached.size).toBe(wires.length)
+          const vertices = new Map(
+            wires.flatMap(({ a, b }) => [a, b]).map((point) => [point.x + ',' + point.y, point])
+          )
+          const edges = wires.reduce(
+            (sum, wire) =>
+              sum + [...vertices.values()].filter((point) => contains(wire, point)).length - 1,
+            0
+          )
+          expect(edges).toBe(vertices.size - 1)
         }
       }
     }

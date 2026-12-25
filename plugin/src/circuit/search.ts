@@ -1,5 +1,5 @@
 import type { Point } from './symbols'
-import type { Wire } from './routing'
+import type { Wire } from './geometry'
 
 const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y
 const length = ({ a, b }: Wire) => distance(a, b)
@@ -75,6 +75,37 @@ function path(points: Point[], net: number): Wire[] {
     if (!equal(shape.at(-1) ?? { x: Infinity, y: Infinity }, point)) shape.push(point)
   }
   return shape.slice(1).map((b, i) => ({ a: shape[i], b, net }))
+}
+
+export function dedicatedLane(
+  a: Point,
+  b: Point,
+  net: number,
+  x: number,
+  y: number,
+  start: Point,
+  end: Point
+): Wire[] {
+  const offset = 24 + 12 * net
+  if (start.x && end.x) {
+    const ax = a.x + start.x * offset
+    const bx = b.x + end.x * offset
+    const row = y - offset
+    return path(
+      [a, { x: ax, y: a.y }, { x: ax, y: row }, { x: bx, y: row }, { x: bx, y: b.y }, b],
+      net
+    )
+  }
+  if (start.y && end.y) {
+    const ay = a.y + start.y * offset
+    const by = b.y + end.y * offset
+    const column = x - offset
+    return path(
+      [a, { x: a.x, y: ay }, { x: column, y: ay }, { x: column, y: by }, { x: b.x, y: by }, b],
+      net
+    )
+  }
+  return []
 }
 
 export function* candidates(

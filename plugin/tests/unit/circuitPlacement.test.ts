@@ -28,3 +28,21 @@ net GND: U1.GND U2.GND U3.GND`)
     'bottom',
   ])
 })
+
+it('places divider resistors on the same vertical axis', () => {
+  const { model } = parseCircuit(`circuit
+direction TB
+J1: connector Supply
+R1: R 10k
+R2: R 10k
+J2: connector Output
+net 5V: J1.1 R1.1
+net OUT: R1.2 R2.1 J2.1
+net GND: J1.2 R2.2 J2.2`)
+  if (!model) throw new Error('Invalid divider fixture')
+  const { parts, terminals } = placeCircuit(model)
+  const [upper, lower] = [parts[1], parts[2]]
+  expect(upper.x).toBe(lower.x)
+  expect(upper.y).toBeLessThan(lower.y)
+  expect(terminals[model.components[1].pins[1]].x).toBe(terminals[model.components[2].pins[0]].x)
+})

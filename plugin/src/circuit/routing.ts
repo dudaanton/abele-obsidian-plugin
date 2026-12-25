@@ -1,55 +1,24 @@
-import { candidates, searchChannels } from './search'
+import {
+  between,
+  clearCrossing,
+  equal,
+  horizontal,
+  intersection,
+  touches,
+  type Wire,
+} from './geometry'
+import { verifyWires } from './verify'
+import { candidates, dedicatedLane, searchChannels } from './search'
 import type { Point } from './symbols'
 import { textWidth, type Placement, type Rect } from './placement'
 import type { Circuit, Diagnostic } from './types'
 
-export interface Wire {
-  a: Point
-  b: Point
-  net: number
-}
+export type { Wire } from './geometry'
 
 interface Label extends Point {
   pin: number
   net: number
   box: Rect
-}
-
-const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y
-const horizontal = (wire: Wire) => wire.a.y === wire.b.y
-const between = (value: number, a: number, b: number) =>
-  value >= Math.min(a, b) && value <= Math.max(a, b)
-
-function intersection(a: Wire, b: Wire): Point | 'overlap' | undefined {
-  if (horizontal(a) !== horizontal(b)) {
-    const [h, v] = horizontal(a) ? [a, b] : [b, a]
-    const point = { x: v.a.x, y: h.a.y }
-    if (between(point.x, h.a.x, h.b.x) && between(point.y, v.a.y, v.b.y)) return point
-    return
-  }
-  const along = horizontal(a) ? 'x' : 'y'
-  const across = horizontal(a) ? 'y' : 'x'
-  if (a.a[across] !== b.a[across]) return
-  const lo = Math.max(Math.min(a.a[along], a.b[along]), Math.min(b.a[along], b.b[along]))
-  const hi = Math.min(Math.max(a.a[along], a.b[along]), Math.max(b.a[along], b.b[along]))
-  if (lo < hi) return 'overlap'
-  if (lo === hi) return horizontal(a) ? { x: lo, y: a.a.y } : { x: a.a.x, y: lo }
-}
-
-function touches(wire: Wire, box: Rect): boolean {
-  return (
-    Math.min(wire.a.x, wire.b.x) <= box.x + box.width &&
-    Math.max(wire.a.x, wire.b.x) >= box.x &&
-    Math.min(wire.a.y, wire.b.y) <= box.y + box.height &&
-    Math.max(wire.a.y, wire.b.y) >= box.y
-  )
-}
-
-function clearCrossing(a: Wire, b: Wire, point: Point): boolean {
-  return (
-    horizontal(a) !== horizontal(b) &&
-    [a.a, a.b, b.a, b.b].every((end) => Math.abs(end.x - point.x) + Math.abs(end.y - point.y) >= 8)
-  )
 }
 
 interface Routing {
@@ -73,7 +42,30 @@ function routeWithLabels(
   const diagnostics: Diagnostic[] = []
   const labels: Label[] = []
   const wires: Wire[] = []
-  const junctions: (Point & { net: number })[] = []
+  const occupied =
+    model.nets.length >= 24
+      ? { x: new Map<number, Wire[]>(), y: new Map<number, Wire[]>() }
+      : undefined
+  const band = (position: number) => Math.floor(position / 512)
+  function reserveWire(wire: Wire): void {
+    wires.push(wire)
+    if (!occupied) return
+    for (const axis of ['x', 'y'] as const) {
+      const first = band(Math.min(wire.a[axis], wire.b[axis]))
+      const last = band(Math.max(wire.a[axis], wire.b[axis]))
+      for (let lane = first; lane <= last; lane++) {
+        const bucket = occupied[axis].get(lane) ?? []
+        bucket.push(wire)
+        occupied[axis].set(lane, bucket)
+      }
+    }
+  }
+  function occupiedAlong(wire: Wire): Wire[] {
+    if (!occupied) return wires
+    const axis = horizontal(wire) ? 'y' : 'x'
+    return occupied[axis].get(band(wire.a[axis])) ?? []
+  }
+
   const escapes = terminals.map((anchor, id) => {
     const part = parts[model.pins[id].component]
     const point = { x: anchor.x, y: anchor.y }
@@ -138,6 +130,16 @@ function routeWithLabels(
       reserve(net.pins)
   }
 
+  function obstaclesForLabels(net: number): Rect[] {
+    const ids = fixedLabels.size
+      ? model.nets.flatMap((other, id) => (id === net ? [] : other.pins))
+      : [...activeLabels]
+    return ids.flatMap((id) => {
+      const label = reservedLabels[id]
+      return label ? labelObstacles(label) : []
+    })
+  }
+
   const tracks = {
     x: [
       ...new Set(
@@ -195,6 +197,7 @@ function routeWithLabels(
     const low = Math.min(...ys)
     const high = Math.max(...ys)
     if (to - from < 48 || low === high || new Set(ys).size < ys.length - 1) return
+    const labelBoxes = obstaclesForLabels(net)
     for (let x = from + 24; x <= to - 24; x += 12) {
       const trunk: Wire = { a: { x, y: low }, b: { x, y: high }, net }
       const taps = pins.map((pin): Wire => ({ a: escapes[pin], b: { x, y: escapes[pin].y }, net }))
@@ -209,10 +212,8 @@ function routeWithLabels(
         tree.every(
           (wire, i) =>
             !obstacles(wire).some((part) => touches(wire, part)) &&
-            ![...activeLabels].some((id) =>
-              labelObstacles(reservedLabels[id]!).some((box) => touches(wire, box))
-            ) &&
-            !wires.some((other) => {
+            !labelBoxes.some((box) => touches(wire, box)) &&
+            !occupiedAlong(wire).some((other) => {
               const contact = intersection(wire, other)
               return (
                 contact === 'overlap' ||
@@ -237,9 +238,43 @@ function routeWithLabels(
     }
   }
 
-  function routeNet(pins: number[], net: number): Wire[] | undefined {
+  function terminalOrder(pins: number[]): number[] {
+    if (pins.length < 5) return pins
+    let pair = [pins[0], pins[1]]
+    let span = 0
+    for (const sign of [-1, 1]) {
+      const projection = (id: number) => escapes[id].x + sign * escapes[id].y
+      let min = pins[0]
+      let max = pins[0]
+      for (const id of pins) {
+        if (projection(id) < projection(min)) min = id
+        if (projection(id) > projection(max)) max = id
+      }
+      const distance = projection(max) - projection(min)
+      if (distance > span) {
+        span = distance
+        pair = min < max ? [min, max] : [max, min]
+      }
+    }
+    const distanceToPair = (id: number) =>
+      Math.min(
+        ...pair.map(
+          (end) =>
+            Math.abs(escapes[id].x - escapes[end].x) + Math.abs(escapes[id].y - escapes[end].y)
+        )
+      )
+    return [
+      ...pair,
+      ...pins
+        .filter((id) => !pair.includes(id))
+        .sort((a, b) => distanceToPair(a) - distanceToPair(b) || a - b),
+    ]
+  }
+
+  function routeNet(endpoints: number[], net: number): Wire[] | undefined {
+    const pins = terminalOrder(endpoints)
     const tree: Wire[] = []
-    const labelBoxes = [...activeLabels].flatMap((id) => labelObstacles(reservedLabels[id]!))
+    const labelBoxes = obstaclesForLabels(net)
     for (const [index, pin] of pins.entries()) {
       if (index === 0) continue
       const origin = escapes[pin]
@@ -276,7 +311,7 @@ function routeWithLabels(
             )
               return false
             if (
-              wires.some((other) => {
+              occupiedAlong(wire).some((other) => {
                 const contact = intersection(wire, other)
                 return (
                   contact === 'overlap' ||
@@ -326,6 +361,21 @@ function routeWithLabels(
                 end: { x: Math.sign(target.x - other.x), y: Math.sign(target.y - other.y) },
               }
             : undefined
+        if (outer && model.nets.length >= 24) {
+          const dedicated = dedicatedLane(
+            origin,
+            target,
+            net,
+            outer.x,
+            outer.y,
+            outer.start,
+            outer.end
+          )
+          if (dedicated.length && accepts(dedicated)) {
+            found = dedicated
+            break
+          }
+        }
         for (const route of candidates(origin, target, tracks, net, outer)) {
           if (checks >= 20000) return
           if (route.length && accepts(route)) {
@@ -333,7 +383,7 @@ function routeWithLabels(
             break
           }
         }
-        if (!found && index === 1) {
+        if (!found) {
           found = searchChannels(
             origin,
             target,
@@ -364,7 +414,8 @@ function routeWithLabels(
       warnFallback(id)
       continue
     }
-    wires.push(...tree, ...net.pins.map((pin) => stubs[pin]))
+    for (const wire of tree) reserveWire(wire)
+    for (const pin of net.pins) reserveWire(stubs[pin])
   }
 
   function overlapping(a: Rect, b: Rect): boolean {
@@ -400,69 +451,6 @@ function routeWithLabels(
     labels.push(label)
     wires.push(stubs[pin])
   }
-  const crossingGaps = new Map<number, number[]>()
-  for (const [i, wire] of wires.entries()) {
-    const contacts = new Map<string, { point: Point; degree: number }>()
-    for (const [j, other] of wires.entries()) {
-      if (i === j) continue
-      const point = intersection(wire, other)
-      if (point === 'overlap') {
-        if (j > i)
-          diagnostics.push({
-            ...model.nets[wire.net].span,
-            severity: 'error',
-            code: 'overlap',
-            message: 'Wire segments overlap. Use draw label to separate them.',
-          })
-        continue
-      }
-      if (!point) continue
-      if (wire.net !== other.net) {
-        if (!horizontal(wire) && clearCrossing(wire, other, point)) {
-          const gaps = crossingGaps.get(i) ?? []
-          gaps.push(point.y)
-          crossingGaps.set(i, gaps)
-        } else if (!clearCrossing(wire, other, point)) {
-          diagnostics.push({
-            ...model.nets[wire.net].span,
-            severity: 'error',
-            code: 'wire-contact',
-            message: 'Two nets would touch. Use named labels to separate them.',
-          })
-        }
-        continue
-      }
-      const key = point.x + ',' + point.y
-      const own = equal(wire.a, point) || equal(wire.b, point) ? 1 : 2
-      const degree = equal(other.a, point) || equal(other.b, point) ? 1 : 2
-      const contact = contacts.get(key) ?? { point, degree: own }
-      contact.degree += degree
-      contacts.set(key, contact)
-    }
-    for (const { point, degree } of contacts.values()) {
-      if (
-        degree >= 3 &&
-        !junctions.some((junction) => junction.net === wire.net && equal(junction, point))
-      ) {
-        junctions.push({ ...point, net: wire.net })
-      }
-    }
-  }
-  for (const [id, gaps] of crossingGaps) {
-    const wire = wires[id]
-    for (const [index, y] of gaps.entries()) {
-      if (
-        gaps.slice(0, index).some((other) => Math.abs(y - other) < 8) ||
-        junctions.some((dot) => Math.abs(dot.x - wire.a.x) + Math.abs(dot.y - y) < 8)
-      ) {
-        diagnostics.push({
-          ...model.nets[wire.net].span,
-          severity: 'error',
-          code: 'crossing-clearance',
-          message: 'Wire crossings are too close to distinguish. Use draw label on this net.',
-        })
-      }
-    }
-  }
-  return { wires, junctions, labels, crossingGaps, diagnostics }
+  const verified = verifyWires(model, wires)
+  return { wires, labels, ...verified, diagnostics: [...diagnostics, ...verified.diagnostics] }
 }
