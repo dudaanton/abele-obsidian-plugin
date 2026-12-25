@@ -919,3 +919,18 @@ it('gives two tabs of a chat separate files of their own', async () => {
   expect(texts.join()).toContain('said there')
   expect(session.currentChatFile.value?.path).not.toBe(other.currentChatFile.value?.path)
 })
+
+it('keeps a highlight that reached the disk though its write reported an error', async () => {
+  const { session } = await open(serializeChat(conversation(2)))
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementationOnce(async (target, update) => {
+    await process(target, update)
+    throw new Error('Sample interruption')
+  })
+  await session.highlightReply('a2', 'answer', 0, 'green').catch(() => {})
+  await session.save()
+  const again = await afterReload(session)
+  expect(again.allMessages.value.find((m) => m.id === 'a2')?.highlights).toMatchObject([
+    { quote: 'answer', start: 0, color: 'green' },
+  ])
+})

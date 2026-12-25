@@ -543,6 +543,15 @@ export class ChatReplyEdits {
         // prefix with missing records needs a full save from the live session.
         this.host.dirty = true
         const recovered = await inspectMainChat(app, file).catch((): null => null)
+        // It may have landed all the same. Whoever asked publishes it then, or the next save would
+        // write the chat as it is held here over it. A link has its own way to find that out.
+        if (recovered && !onAttempt && this.landed(snapshot, recovered)) {
+          console.warn('[Abele] A reply change reached the file though its write failed', err)
+          this.host.log.adopt(parseChat(written))
+          this.host.log.interrupted()
+          this.host.markDirty()
+          return
+        }
         if (
           recovered &&
           recovered.messages.length >= before.messages.length &&
@@ -558,6 +567,17 @@ export class ChatReplyEdits {
       this.host.localRevision++
     }
     this.host.log.adopt(parseChat(written))
+  }
+
+  /** Whether a file has everything a rewrite was to change in the conversation held here. */
+  private landed(snapshot: ChatSnapshot, disk: ParsedChat): boolean {
+    if (disk.metadata?.chatId !== snapshot.metadata.chatId) return false
+    const held = new Set(this.transcript.allChatMessages)
+    const there = new Map(disk.messages.map((message) => [message.id, message]))
+    return snapshot.messages.every(
+      (message) =>
+        held.has(message) || JSON.stringify(there.get(message.id)) === JSON.stringify(message)
+    )
   }
 
   async highlightReply(
