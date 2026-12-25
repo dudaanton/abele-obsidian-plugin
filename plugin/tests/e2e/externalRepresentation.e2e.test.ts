@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -118,8 +118,10 @@ describe.skipIf(!available)('external representation and durable jobs on live ho
         await c.runtime.detach(c.base.fileId)
         const detached=(await c.state.snapshot()).files[0].availability
         await c.runtime.accept(await c.change({op:'restore',path:next,version_id:'sample-restored'}))
-        const file=(await c.state.snapshot()).files[0],decision=await c.runtime.classify(c.path)
-        return{detached,availability:file.availability,identity:file.fileId,preference:file.preference,localBase:file.lastProvenLocalBase.versionId,dirty:decision.dirty,bytes:await adapter.read(c.path),operations:(await c.state.snapshot()).operations.length}
+        const file=(await c.state.snapshot()).files[0]
+        const fs=c.runtime.fileSystem(),scan=await ports.scan(fs,c.runtime.stateStore(),{excluded:()=>false})
+        const head=await c.store.byFileId(c.base.fileId)
+        return{detached,availability:file.availability,identity:file.fileId,preference:file.preference,localBase:file.lastProvenLocalBase.versionId,dirty:scan.dirty.has(c.path),uploads:scan.ops.map(({op,path,sha})=>({op,path,sha})),head:{path:head.path,version:head.versionId},restoredPresent:await adapter.exists(next),bytes:decode(await fs.read(c.path)),operations:(await c.state.snapshot()).operations.length}
       }finally{await c.close()}
     `)
     expect(out).toEqual({
@@ -129,6 +131,15 @@ describe.skipIf(!available)('external representation and durable jobs on live ho
       preference: 'on-demand',
       localBase: 'sample-v1',
       dirty: true,
+      uploads: [
+        {
+          op: 'create',
+          path: root + '/sample-transitions/sample.bin',
+          sha: createHash('sha256').update('sample unexpected edit').digest('hex'),
+        },
+      ],
+      head: { path: root + '/sample-transitions/sample-new.bin', version: 'sample-restored' },
+      restoredPresent: false,
       bytes: 'sample unexpected edit',
       operations: 4,
     })

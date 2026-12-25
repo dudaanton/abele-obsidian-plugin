@@ -689,6 +689,74 @@ describe('common external representation and durable remote projection work', ()
     expect((await s.state.snapshot()).operations.length).toBe(4)
   })
 
+  it('publishes an edit at the vacated path as a new file across rename, delete, detach and restore', async () => {
+    const s = await setup()
+    const next = 'Media/sample-renamed.bin'
+    const edit = new TextEncoder().encode('sample unexpected edit')
+    let store = s.store
+    let runtime = s.runtime
+    const restart = async () => {
+      store.close()
+      const reopened = await IndexedDbStateStore.open(s.factory, s.name)
+      cleanups.push(() => reopened.close())
+      store = reopened
+      runtime = await ExternalRepresentation.open({
+        state: await ExternalState.open(store, 'sample-ledger', binding),
+        ledger: store,
+        fs: s.fs,
+        verify: s.verify,
+        assertOwned: () => {},
+        scriptsFolder: () => 'Scripts',
+        installProjection: async () => 'cleanup-pending',
+      })
+      await runtime.recoverJobs()
+    }
+
+    await runtime.accept(event({ op: 'move', path: next, prev_path: path }) as never)
+    await restart()
+    await s.fs.writeAtomic(path, edit, 3000)
+    await runtime.accept(
+      event({
+        op: 'delete',
+        path: next,
+        seq: 3,
+        version_id: 'sample-deleted',
+        sha: null,
+        size: null,
+        mtime: null,
+      }) as never
+    )
+    await restart()
+    expect(await runtime.detach(id)).toBe(true)
+    await restart()
+    await runtime.accept(
+      event({ op: 'restore', path: next, seq: 4, version_id: 'sample-restored' }) as never
+    )
+    await restart()
+
+    const fs = runtime.fileSystem()
+    const { ops, dirty } = await scan(fs, runtime.stateStore(), filter)
+    expect([...dirty]).toContain(path)
+    expect(ops).toEqual([
+      { op: 'create', path, sha: await sha256(edit), size: edit.length, mtime: 3000 },
+    ])
+    expect(await fs.read(path)).toEqual(edit)
+    expect(await fs.stat(next)).toBeNull()
+    await expect(fs.writeAtomic(next, bytes, 4000)).rejects.toMatchObject({ code: 'EBUSY' })
+
+    const commitRaw = vi.fn()
+    await runtime.engineClient({ commitRaw } as never).commitRaw(ops, 'sample-publication')
+    expect(commitRaw).toHaveBeenCalledExactlyOnceWith(ops, 'sample-publication')
+    expect(await store.byFileId(id)).toMatchObject({ path: next, versionId: 'sample-restored' })
+    const state = await ExternalState.open(store, 'sample-ledger', binding)
+    expect((await state.snapshot()).files[0]).toMatchObject({
+      fileId: id,
+      availability: 'active',
+      preference: 'on-demand',
+      lastProvenLocalBase: { versionId: 'sample-v1' },
+    })
+  })
+
   it('an unexpected original keeps its earlier proven base and dirty hold after new metadata', async () => {
     const s = await setup()
     await s.fake.vault.adapter.writeBinary(
