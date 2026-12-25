@@ -113,6 +113,50 @@ and copying as source, SVG or a picture. Turn this off in **Settings → Abele �
 the source as ordinary code. Pele draws diagrams in the current theme, including sequence,
 Gantt, Sankey, XY, radar and treemap charts. Errors show their line, column and caret snippet.
 
+
+### Circuit schematics
+
+Use a `pele` or `mermaid` fence with `circuit` as its first meaningful line.
+Declare each component as `Reference: kind value` or use a model name for a block.
+List endpoints as `Reference.pin` on a single `net Name: ...` line. Use quotes
+around pin names containing spaces or periods. `pin U1.IN left order 1 number A4`
+adds display metadata. `nc U1.INT` marks a terminal intentionally unconnected.
+Use `#` or `%%` for line comments. Built-in kinds include `block`, `connector`,
+`R`, `C`, `CP`, `L`, `D`, `LED`, `Zener`, `NPN`, `PNP`, `NMOS`, `PMOS`,
+`SW`, `X`, `BAT`, `OP` and `F`. Fixed symbols have canonical terminals, such
+as `R1.1`, `R1.2`, `D1.A` and `D1.K`.
+
+```pele
+circuit
+U1: Controller
+U2: Sensor
+net 3V3: U1.VDD U2.VDD
+net GND: U1.GND U2.GND
+net SDA: U1.DATA U2.SDA
+nc U2.INT
+```
+
+```mermaid
+circuit
+title Status LED
+B1: BAT 3V
+R1: R 330Ω
+D1: LED green
+net 3V: B1.+ R1.1
+net drive: R1.2 D1.A
+net GND: D1.K B1.-
+```
+
+Use `direction TB` for top-to-bottom placement. A net can specify its role with
+`as signal`, `as power` or `as ground`, and its drawing style with `draw auto`,
+`draw wire` or `draw label`. Identical labels denote the same net. A filled
+junction dot denotes a branch. A gap at a crossing keeps the nets separate.
+`link U1 "Components/Controller"` opens an internal note from a component.
+Run `check_diagram` before writing generated diagrams. It reports syntax and
+connectivity diagnostics. Circuit diagrams do not check electrical ratings or
+manufacturer pinouts.
+
+
 ## Properties
 
 The properties at the top of a note are drawn by the plugin in a few places:
