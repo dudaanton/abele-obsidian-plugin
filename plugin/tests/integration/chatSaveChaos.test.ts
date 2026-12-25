@@ -1,7 +1,7 @@
 /**
  * A chat never loses what was said in it, whatever happens to its file and in whatever order.
  *
- * `CHAT_CHAOS_SEEDS=2000 CHAT_CHAOS_FROM=1` runs more seeds than the suite does; a failing one is
+ * `ABELE_CHAT_CHAOS_SEEDS=400 ABELE_CHAT_CHAOS_FROM=1` runs more seeds than the suite does; a failing one is
  * reported with the fewest steps that still go wrong.
  */
 import 'fake-indexeddb/auto'
@@ -23,7 +23,9 @@ vi.mock('@/ai/chatReadPolicy', async (original) => {
 
 /** Also read with `VITEST_` before it, which is passed on where the tests run somewhere else. */
 const setting = (name: string, otherwise: number) =>
-  Number(process.env[name] ?? process.env[`VITEST_${name}`] ?? otherwise)
+  Number(
+    process.env[name] ?? process.env[`VITEST_${name}`] ?? process.env[`ABELE_${name}`] ?? otherwise
+  )
 const from = setting('CHAT_CHAOS_FROM', 1)
 const count = setting('CHAT_CHAOS_SEEDS', 30)
 
@@ -106,6 +108,17 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ ...phone, steps })).toBeNull()
   })
 
+  it('writes one row once when a long phone chat is renamed during a save', async () => {
+    const steps: Run['steps'] = [
+      ['slow', 323291],
+      ['ask', 494427],
+      ['rename', 952582],
+      ['tool', 444724],
+      ['close', 101172],
+    ]
+    expect(await attempt({ ...phone, steps })).toBeNull()
+  })
+
   it('sends a waiting message once when a closed tab kept the chat in a separate file', async () => {
     const steps: Run['steps'] = [
       ['open', 622401],
@@ -115,6 +128,61 @@ describe('a chat and its file, through anything', () => {
       ['queue', 574887],
     ]
     expect(await attempt({ ...phone, padding: 60_000, steps })).toBeNull()
+  })
+
+  it('takes an append back while another tab is rewriting the same file', async () => {
+    const steps: Run['steps'] = [
+      ['slow', 847900],
+      ['edit', 281581],
+      ['tool', 194262],
+      ['remade', 472960],
+      ['open', 763458],
+      ['open', 487741],
+      ['mark', 464960],
+      ['truncated', 600660],
+      ['foreign', 441888],
+    ]
+    expect(await attempt({ steps })).toBeNull()
+  })
+
+  it('writes what was still to be written once a file that went away is back', async () => {
+    const steps: Run['steps'] = [
+      ['refuse', 842133],
+      ['ask', 452470],
+      ['removed', 420359],
+      ['back', 535801],
+    ]
+    expect(await attempt({ steps })).toBeNull()
+  })
+
+  it('does not keep its pages for a version that took the place of its write', async () => {
+    const steps: Run['steps'] = [
+      ['mark', 427619],
+      ['same', 384435],
+      ['killed', 976703],
+      ['ask', 729501],
+    ]
+    expect(await attempt({ steps, padding: 80_000 })).toBeNull()
+  })
+
+  it('settles a write that was cut short before showing a chat from its pages', async () => {
+    const steps: Run['steps'] = [
+      ['ask', 295691],
+      ['killed', 997868],
+      ['tool', 859606],
+      ['cut', 605413],
+    ]
+    expect(await attempt({ steps, padding: 80_000 })).toBeNull()
+  })
+
+  it('looks at a separate file that was replaced while it was being made', async () => {
+    const steps: Run['steps'] = [
+      ['remade', 947082],
+      ['send', 912989],
+      ['same', 469537],
+      ['send', 468003],
+    ]
+    expect(await attempt({ steps })).toBeNull()
   })
 
   it(`loses, doubles and reorders nothing (seeds ${from} to ${from + count - 1})`, async () => {

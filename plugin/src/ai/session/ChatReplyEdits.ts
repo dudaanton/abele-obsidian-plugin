@@ -140,6 +140,7 @@ export class ChatReplyEdits {
       if (!this.host.log.matches(parseChat(await this.host.readChatFile(file))))
         throw new UiError(uiMessage('streamBError.c85c1160fb'))
       await this.host.flush()
+      while (this.host.persistence.writing) await this.host.persistence.writing
       const before = this.transcript.allChatMessages.find((m) => m.id === id)
       if (!before) throw new UiError(uiMessage('streamBError.3865c0186d'))
       const after = change(before)
@@ -426,6 +427,8 @@ export class ChatReplyEdits {
   async ensureDelegationParentId(): Promise<string> {
     while (this.host.persistence.writing) await this.host.persistence.writing
     if (this.transcript.displayPages) await this.host.ensureModelHistory(false)
+    // Another save may have begun while that was loading.
+    while (this.host.persistence.writing) await this.host.persistence.writing
     if (this.host.delegationParentId) {
       this.host.bindLocalNodeActionModes(this.host.delegationParentId)
       return this.host.delegationParentId

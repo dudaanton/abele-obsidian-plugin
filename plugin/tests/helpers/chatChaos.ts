@@ -89,18 +89,20 @@ function startsWith(whole: Uint8Array, start: Uint8Array): boolean {
 interface Said {
   text: string
   result?: string
-  marks: number
+  marks: string[]
 }
 const saidIn = (message: ChatMessage): Said => ({
   text: message.content,
   result: message.toolResult,
-  marks: message.highlights?.length ?? 0,
+  marks: (message.highlights ?? []).map(({ quote, start, color }) =>
+    JSON.stringify([quote, start, color])
+  ),
 })
 const covers = (saved: Said, found: Said | undefined) =>
   !!found &&
   saved.text === found.text &&
   (saved.result === undefined || saved.result === found.result) &&
-  (found.marks >= saved.marks || marksMayGo.has(found))
+  (saved.marks.every((mark) => found.marks.includes(mark)) || marksMayGo.has(found))
 
 /** A row of the model's history, as it is told from every other one. */
 function rowKey(row: Message): string {
@@ -161,6 +163,16 @@ interface Fault {
   times: number
   /** How much of the write lands. */
   cut: number
+  /** Only a new file is hit. */
+  creating?: boolean
+}
+
+/** Another version of a chat put in place while this app is in the middle of a write of it. */
+interface Swap {
+  /** Right before an append reaches the file, or this many calls to the disk after a write did. */
+  after: number | null
+  counting?: string
+  make: (text: string, path: string) => string | null
 }
 
 interface Tab {
@@ -210,6 +222,10 @@ const SAFE_ACTIONS: ReadonlySet<string> = new Set([
   'refuse',
   'slow',
   'killed',
+  'longer',
+  'same',
+  'unended',
+  'remade',
 ])
 
 export class ChatChaos {
@@ -228,6 +244,7 @@ export class ChatChaos {
   private readonly files = new Map<string, TFile>()
   private life = { dead: false }
   private fault: Fault | null = null
+  private swap: Swap | null = null
   private killed = false
   private clock = 1_000
   private made = 0
@@ -258,7 +275,16 @@ export class ChatChaos {
   /** Bytes land. What the plugin itself writes may never take away the only copy of a message. */
   private put(path: string, bytes: Uint8Array, own: boolean): void {
     const before = this.ids.get(path)
-    const ids = idsIn(decoder.decode(bytes))
+    const text = decoder.decode(bytes)
+    const ids = idsIn(text)
+    // Somebody else's version may be from before a mark, and nothing in it says so.
+    const watched = own && !this.foreign && path.startsWith('Samples/')
+    if (watched && this.text(path).includes('"highlights"')) {
+      const marks = this.marksIn(text)
+      for (const mark of (marks && this.marksIn(this.text(path))) ?? [])
+        if (ids.has(mark.split(' ')[0]) && !marks!.includes(mark))
+          this.broken ??= `a write to ${path} took away the mark ${mark}`
+    }
     this.disk.set(path, { bytes, mtime: ++this.clock })
     this.ids.set(path, ids)
     if (own && before) this.checkKept(before, path)
@@ -287,9 +313,31 @@ export class ChatChaos {
         this.broken ??= `a write to ${path} took away the only copy of ${id}`
   }
 
-  private takeFault(): Fault | null {
+  /** The marks on the messages of a text, which nothing here ever takes off again. Only the same
+   * words marked once more get another mark in its place. */
+  private marksIn(text: string): string[] | null {
+    const { torn, damaged, messages } = parseChat(text)
+    // A write cut short is undone, and whoever marked something in it is told so.
+    if (torn || damaged) return null
+    return messages.flatMap(({ id, highlights }) =>
+      (highlights ?? []).map((mark) => `${id} ${mark.start} ${mark.quote}`)
+    )
+  }
+
+  /** The app hears of it as it does of any change, in its own time. */
+  private async swapNow(path: string): Promise<void> {
+    const make = this.swap?.make
+    this.swap = null
+    const next = make && this.disk.has(path) ? make(this.text(path), path) : null
+    if (next === null) return
+    this.story.push('(swapped)')
+    this.foreign = true
+    await this.outside(path, encoder.encode(next))
+  }
+
+  private takeFault(creating = false): Fault | null {
     const { fault } = this
-    if (!fault || fault.skip-- > 0) return null
+    if (!fault || (fault.creating && !creating) || fault.skip-- > 0) return null
     if (--fault.times <= 0) this.fault = null
     return fault
   }
@@ -320,6 +368,9 @@ export class ChatChaos {
     const alive = async () => {
       await Promise.resolve()
       if (life.dead) await never()
+      const { swap } = this
+      if (swap?.counting && swap.after !== null && --swap.after < 0)
+        await this.swapNow(swap.counting)
     }
     const has = (path: string) => this.disk.has(path) || this.folders.has(path)
     const entryAt = (path: string): Entry => {
@@ -359,15 +410,16 @@ export class ChatChaos {
 
     const land = async (path: string, bytes: Uint8Array) => {
       this.put(path, bytes, true)
+      if (this.swap?.after != null && path.startsWith('Samples/')) this.swap.counting ??= path
       await notice(path, this.phone && this.clock % 3 === 0)
     }
     /** One write to the disk, and what may go wrong with it. */
-    const write = async (path: string, make: () => Uint8Array) => {
+    const write = async (path: string, make: () => Uint8Array, creating = false) => {
       await alive()
       const parent = path.slice(0, Math.max(path.lastIndexOf('/'), 0))
       if (!this.folders.has(parent)) throw new Error(`Sample missing folder: ${parent}`)
       this.writes++
-      const fault = this.takeFault()
+      const fault = this.takeFault(creating)
       if (fault?.mode === 'slow') {
         await new Promise<void>((resolve) => this.slow.add(resolve))
         await alive()
@@ -439,13 +491,16 @@ export class ChatChaos {
         queue(async () => {
           await alive()
           if (this.disk.has(path)) throw new Error('File already exists.')
-          await write(path, () => encoder.encode(content))
+          await write(path, () => encoder.encode(content), true)
           return this.files.get(path)!
         }),
       modify: (file: TFile, content: string) =>
         queue(() => write(file.path, () => (entryAt(file.path), encoder.encode(content)))),
       append: (file: TFile, data: string) =>
-        queue(() => write(file.path, () => join(entryAt(file.path).bytes, encoder.encode(data)))),
+        queue(async () => {
+          if (this.swap?.after === null) await this.swapNow(file.path)
+          await write(file.path, () => join(entryAt(file.path).bytes, encoder.encode(data)))
+        }),
       process: (file: TFile, update: (data: string) => string) =>
         queue(async () => {
           let next = ''
@@ -562,7 +617,7 @@ export class ChatChaos {
       page: this.phone ? 96 * 1024 : 16 * 1024 * 1024,
     })
     for (const name of ['debug', 'warn', 'error', 'log'] as const)
-      if (!process.env.CHAT_CHAOS_LOG) vi.spyOn(console, name).mockImplementation(noop)
+      if (!process.env.ABELE_CHAT_CHAOS_LOG) vi.spyOn(console, name).mockImplementation(noop)
     AgentRegistry.destroy()
     AbeleConfig.getInstance().ai = {
       ...DEFAULT_AI_SETTINGS,
@@ -848,6 +903,7 @@ export class ChatChaos {
     this.life.dead = true
     this.killed = false
     this.fault = null
+    this.swap = null
     this.slow.clear()
     model.held.clear()
     this.answers = []
@@ -957,26 +1013,11 @@ export class ChatChaos {
         // Another tab has just written it: this one looks at it in a moment.
         if ((session.persistence as unknown as { fileCheck: number | null }).fileCheck !== null)
           continue
-        // A phone does not read a long file again to see what it is now: the next save does.
-        if (
-          this.phone &&
-          file.stat.size > phoneLimits.defer &&
-          this.lastWritten(session) !== file.path
-        )
-          continue
         tab.saved = this.held(tab)
         this.checkHolds(tab.saved, file.path, `though it shows as saved, ${when}`)
       } else if (unsaved.value.copy)
         this.checkHolds(this.held(tab), unsaved.value.copy, `though it is named, ${when}`)
     }
-  }
-
-  /** The file, when this session was the last to write it. */
-  private lastWritten(session: ChatSession): string | undefined {
-    const { ownRevision } = session.persistence as unknown as { ownRevision: string }
-    const path = session.currentChatFile.value?.path
-    const entry = path && this.disk.get(path)
-    return entry && ownRevision === `${entry.mtime}:${entry.bytes.length}` ? path : undefined
   }
 
   /** Nothing twice, nothing before what it answers, nothing of another chat. */
@@ -1105,6 +1146,7 @@ export class ChatChaos {
     this.story.push('recover')
     this.fault = null
     this.unread = 0
+    this.swap = null
     this.wake()
     model.letGo()
     await this.settle()
@@ -1209,6 +1251,29 @@ export class ChatChaos {
     log.adopt(parsed)
     const plan = log.plan(next)
     return plan.kind === 'append' ? text + plan.data : serializeChat(next)
+  }
+
+  /**
+   * One message of another device put into an older version of a file, drawn out to a length of
+   * bytes. Null when that version is too long for it.
+   */
+  private stretched(text: string, size: number): string | null {
+    const parsed = parseChat(text)
+    const tag = /^([A-Z])\|/.exec(parsed.messages[0]?.content ?? '')?.[1]
+    if (!parsed.metadata || parsed.damaged || !tag || parsed.version !== 2) return null
+    const n = ++this.made
+    const row = (padding: number) =>
+      JSON.stringify({
+        k: 'msg',
+        id: `s${n}-u`,
+        parentId: parsed.messages.findLast(({ role }) => role === 'assistant')?.id,
+        role: 'user',
+        content: `${tag}|stretched ${n} ${'z'.repeat(padding)}`,
+        timestamp: n,
+      }) + '\n'
+    const start = parsed.torn ? text + '\n' : text
+    const left = size - encoder.encode(start + row(0)).length
+    return left < 0 ? null : start + row(left)
   }
 
   private readonly say = (tag: string, what: string) => `${tag}|${what} ${++this.made}`
@@ -1350,7 +1415,13 @@ export class ChatChaos {
       )
       if (!replies.length) return
       const reply = rng.pick(replies)
-      this.act(tab, () => tab.session.highlightReply(reply.id, reply.content.slice(2, 6), 2))
+      // Marked again, the same words have only the later colour.
+      for (const { saved } of this.tabs) {
+        const said = saved.messages.get(reply.id)
+        if (said) saved.messages.set(reply.id, { ...said, marks: [] })
+      }
+      const color = rng.pick(['yellow', 'green'] as const)
+      this.act(tab, () => tab.session.highlightReply(reply.id, reply.content.slice(2, 6), 2, color))
     },
     async rename(this: ChatChaos, rng: Random, tab: Tab) {
       const title = `Sample name ${++this.made}`
@@ -1447,6 +1518,57 @@ export class ChatChaos {
       this.foreign = true
       if (next) await this.outside(path, encoder.encode(next))
     },
+    /** Gone on with elsewhere from an older version, and longer than this one all the same. */
+    async longer(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      if (!path) return
+      const older = decoder.decode(
+        rng.pick(this.versions.get(path) ?? [this.disk.get(path)!.bytes])
+      )
+      const { length } = this.disk.get(path)!.bytes
+      const next = this.stretched(older, length + 1 + rng.int(4_000))
+      this.foreign = true
+      if (next) await this.outside(path, encoder.encode(next))
+    },
+    /** Another version as long as this one, right after a write of this app. */
+    async same(this: ChatChaos, rng: Random) {
+      const [after, which] = [rng.int(12), rng.next()]
+      this.swap = {
+        after,
+        make: (now, path) => {
+          const known = this.versions.get(path) ?? []
+          const older = known[Math.floor(which * known.length)]
+          return older ? this.stretched(decoder.decode(older), encoder.encode(now).length) : null
+        },
+      }
+    },
+    /** The last line of another device without its line break, at rest or under an append. */
+    async unended(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const make = (text: string) =>
+        this.elsewhere(rng, text, rng.chance(0.3))?.slice(0, -1) ?? null
+      if (rng.chance(0.6)) {
+        this.swap = { after: null, make }
+        return
+      }
+      const path = this.anyPath(rng, tab)
+      const next = path && make(this.text(path))
+      this.foreign = true
+      if (next) await this.outside(path, encoder.encode(next))
+    },
+    /** The file goes, and the one made in its place is there though it is said to have failed. */
+    async remade(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      if (!path) return
+      this.removed.set(path, this.disk.get(path)!.bytes)
+      await this.outside(path, null)
+      const mode = rng.chance(0.8) ? 'after' : 'middle'
+      this.fault = { mode, skip: 0, times: 1, cut: rng.next(), creating: true }
+    },
+    /** A mark whose write reaches the disk and is said to have failed. */
+    async markFailed(this: ChatChaos, rng: Random, tab: Tab) {
+      this.fault = { mode: 'after', skip: 1, times: 1, cut: 0 }
+      await ChatChaos.steps.mark.call(this, rng, tab)
+    },
     async truncated(this: ChatChaos, rng: Random, tab: Tab | null) {
       const path = this.anyPath(rng, tab)
       if (!path) return
@@ -1532,6 +1654,7 @@ const TROUBLE: StepName[] = [
     'leftover',
     'unread',
   ] as const),
+  ...(['longer', 'same', 'unended', 'remade', 'markFailed'] as const),
 ]
 
 /** What a seed means. Every kind of chat gets its share of them. */
@@ -1556,7 +1679,7 @@ export async function attempt(run: Run): Promise<string | null> {
     return null
   } catch (error) {
     const what = error instanceof Broken ? error.message : String((error as Error).stack)
-    return `${what}\n  ${chaos.story.join(', ')}${process.env.CHAT_CHAOS_DUMP ? `\n${chaos.dump()}` : ''}`
+    return `${what}\n  ${chaos.story.join(', ')}${process.env.ABELE_CHAT_CHAOS_DUMP ? `\n${chaos.dump()}` : ''}`
   }
 }
 
