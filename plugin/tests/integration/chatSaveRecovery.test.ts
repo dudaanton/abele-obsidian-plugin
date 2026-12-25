@@ -1085,3 +1085,29 @@ it('rejoins a second replacement before publishing a recovered append', async ()
   expect(saved.messages.map(({ id }) => id)).toContain('u4')
   expect(saved.metadata?.comments?.map(({ id }) => id)).toEqual(['sample-recovered'])
 })
+
+it('keeps a peer override when the local session clears a different key', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { modelId: 'sample-old', reasoningEffort: 'low' } },
+    })
+  )
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({
+      ...start,
+      metadata: {
+        ...start.metadata,
+        overrides: { modelId: 'sample-peer', reasoningEffort: 'low' },
+      },
+    })
+  )
+  session.clearOverride('reasoningEffort')
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata?.overrides).toEqual({
+    modelId: 'sample-peer',
+  })
+})

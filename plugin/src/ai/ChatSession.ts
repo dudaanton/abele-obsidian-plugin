@@ -777,7 +777,12 @@ export class ChatSession
   }
 
   private setOverride<K extends OverrideKey>(key: K, value: SessionOverrides[K]): void {
-    this.overrides.value = { ...this.overrides.value, [key]: value }
+    this.editOverrides({ ...this.overrides.value, [key]: value })
+  }
+
+  private editOverrides(overrides: SessionOverrides): void {
+    this.persistence.metadataIntent.noteOverrides(this.overrides.value, overrides)
+    this.overrides.value = overrides
   }
 
   isOverridden(key: OverrideKey): boolean {
@@ -794,7 +799,7 @@ export class ChatSession
     if (key === 'nodeScope') next.nodeScope = []
     if (key === 'toolModes')
       saveLocalNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value, {})
-    this.overrides.value = next
+    this.editOverrides(next)
 
     if (key === 'scope') this.syncScopeFromAgent()
   }
@@ -817,10 +822,11 @@ export class ChatSession
     if (agentId === this.agentId.value) return false
 
     this.agentId.value = agentId
-    this.overrides.value =
+    this.editOverrides(
       (options.keepNodeScope && hasNodeScope(this)) || this.overrides.value.nodeScope?.length === 0
         ? { nodeScope: this.overrides.value.nodeScope }
         : {}
+    )
     this.syncScopeFromAgent()
     return true
   }
@@ -836,6 +842,11 @@ export class ChatSession
   restoreOverrides(overrides: SessionOverrides): void {
     this.overrides.value = { ...overrides }
     this.syncScopeFromAgent()
+  }
+
+  recoveredOverrides(metadata: ChatMetadata): SessionOverrides {
+    const saved = metadata.overrides ?? this.legacyOverrides(metadata, AbeleConfig.getInstance().ai)
+    return this.persistence.metadataIntent.applyOverrides(saved, this.overrides.value)
   }
 
   /**
@@ -898,11 +909,11 @@ export class ChatSession
           this.scopeResolver.entries.value,
           this.scopeResolver.fullVaultAccess.value
         )
-        this.overrides.value = {
+        this.editOverrides({
           ...this.overrides.value,
           scope: [...this.scopeResolver.entries.value],
           fullVaultAccess: this.scopeResolver.fullVaultAccess.value,
-        }
+        })
       },
       { deep: true, flush: 'sync' }
     )

@@ -186,6 +186,7 @@ export interface PersistenceHost {
 export class ChatPersistence {
   readonly metadataIntent = new ChatMetadataIntent()
   private joinedContent?: string
+  private recoverOverrides = false
   readonly chatTitle = ref('')
   readonly manualTitle = ref(false)
   /** What the chat's file already holds, so a save writes only the difference. */
@@ -764,6 +765,7 @@ export class ChatPersistence {
   /** A new conversation starts here: what was refused of the one before says nothing about it. */
   startAnew(): void {
     this.metadataIntent.clear()
+    this.recoverOverrides = false
     this.clearSaveRetry()
     this.saveRetries = 0
     this.persistFailed = false
@@ -912,6 +914,11 @@ export class ChatPersistence {
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
     this.host.chat.messageComments.value = this.metadataIntent.applyComments(theirs.comments)
+    this.recoverOverrides = true
+    if (!this.host.isMidTurn) {
+      this.host.chat.restoreOverrides(this.host.chat.recoveredOverrides(theirs))
+      this.recoverOverrides = false
+    }
     this.log = next
     this.line = ChatStorage.getInstance().lineRead(disk)
     const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
@@ -1363,7 +1370,7 @@ export class ChatPersistence {
       await this.host.ensureCompleteHistory()
     const phone = this.transcript.displayPages?.phone
     let confirmMetadata = this.metadataIntent.capture()
-    let snapshot = this.host.snapshot()
+    let snapshot = this.snapshotForWrite()
     let plan =
       this.transcript.displayPages && !phone
         ? this.log.plan(snapshot)
@@ -1373,7 +1380,7 @@ export class ChatPersistence {
     if (this.transcript.displayPages && (!phone || phone.prepare)) {
       await this.host.ensureModelHistory(false)
       confirmMetadata = this.metadataIntent.capture()
-      snapshot = this.host.snapshot()
+      snapshot = this.snapshotForWrite()
       plan = await this.log.planCooperatively(snapshot)
       if (plan.kind === 'noop') return
     }
@@ -1412,6 +1419,20 @@ export class ChatPersistence {
 
     // Update tab state so new chats get persisted
     this.host.chatService.saveTabs()
+  }
+
+  private snapshotForWrite(): ChatSnapshot {
+    const snapshot = this.host.snapshot()
+    const saved = this.recoverOverrides && this.log.committedMetadata()
+    if (saved) {
+      const overrides = this.host.chat.recoveredOverrides(saved)
+      snapshot.metadata.overrides = Object.keys(overrides).length ? overrides : undefined
+      if (!this.host.isMidTurn) {
+        this.host.chat.restoreOverrides(overrides)
+        this.recoverOverrides = false
+      }
+    }
+    return snapshot
   }
 
   /** One planned write to the chat's own file, and the writer told how it went. */
