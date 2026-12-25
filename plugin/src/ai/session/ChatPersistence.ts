@@ -28,7 +28,6 @@ import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { pageOpenChat } from '../chatReadPolicy'
-import { applyMetadataRecord } from '../chatMetadataRecord'
 import { readableId } from '../chatAppendEvidence'
 import { CommentService } from '../CommentService'
 import type { ChatApprovals } from './ChatApprovals'
@@ -141,7 +140,7 @@ export interface PersistenceHost {
   readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
   readonly sending: Pick<
     ChatSending,
-    'partQueue' | 'noteWritten' | 'queued' | 'settleQueueFromDisk' | 'restoreQueue'
+    'partQueue' | 'noteWritten' | 'queued' | 'settleQueueFromDisk'
   >
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
@@ -203,7 +202,7 @@ export class ChatPersistence {
   /** The file as this session last wrote it: news of that write is not somebody else's. */
   private ownRevision = ''
   private queueRevision?: { file: TFile; revision: string }
-  private queueCheck?: Promise<boolean>
+  private queueCheck?: Promise<void>
   /** The line the file was on when this session last knew it: see `ChatStorage.lineOf`. */
   private line: object | undefined
   /** Somebody else has written the file since, and it was not looked at yet. */
@@ -310,11 +309,11 @@ export class ChatPersistence {
   }
 
   /** A queued send needs to know whether a replacement already contains its bubble. */
-  checkQueueOnDisk(): Promise<boolean> | undefined {
+  checkQueueOnDisk(): Promise<void> | undefined {
     if (this.queueCheck) return this.queueCheck
     const queued = this.host.sending.queued
     const held = toRaw(this.host.currentChatFile.value)
-    if (!held || (!queued.length && !this.log.committedMetadata()?.queuedMessages?.length)) return
+    if (!held || !queued.length) return
     const { vault } = GlobalStore.getInstance().app
     const file = toRaw(vault.getAbstractFileByPath(held.path))
     if (
@@ -325,6 +324,7 @@ export class ChatPersistence {
     )
       return
     const pending = new Set(queued.filter((q) => !q.delegationWake).map((q) => q.id))
+    if (!pending.size) return
     const check = this.checkQueueRevision(file, held, pending).finally(() => {
       if (this.queueCheck === check) this.queueCheck = undefined
     })
@@ -332,32 +332,24 @@ export class ChatPersistence {
     return check
   }
 
-  private async checkQueueRevision(
-    file: TFile,
-    held: TFile,
-    pending: Set<string>
-  ): Promise<boolean> {
+  private async checkQueueRevision(file: TFile, held: TFile, pending: Set<string>): Promise<void> {
     const revision = revisionOf(file)
     const { vault } = GlobalStore.getInstance().app
     const sent = new Set<string>()
-    let metadata: ChatMetadata | null = null
     try {
       if (this.transcript.displayPages?.phone || deferChat(file)) {
         for await (const row of phoneChatRows(vault, file.path)) {
-          if (row?.startsWith('{"v":2,"k":"meta'))
-            metadata = applyMetadataRecord(JSON.parse(row), metadata)
           const id = row && readableId(row)
-          if (id) sent.add(id)
+          if (id && pending.has(id)) sent.add(id)
         }
       } else {
         const parsed = await parseChatCooperatively(await this.host.readChatFile(file))
-        metadata = parsed.metadata
-        for (const { id } of parsed.messages) sent.add(id)
+        for (const { id } of parsed.messages) if (pending.has(id)) sent.add(id)
       }
     } catch (error) {
-      // Without range access, leave the queue pending rather than reading the whole phone log.
+      // Without range access, skip the check instead of reading the whole phone log.
       console.warn('[Abele] Could not check waiting messages against the chat file', error)
-      return false
+      return
     }
     if (
       this.host.destroyed ||
@@ -365,22 +357,9 @@ export class ChatPersistence {
       toRaw(vault.getAbstractFileByPath(file.path)) !== file ||
       revisionOf(file) !== revision
     )
-      return false
-    if (!metadata) return false
+      return
     this.queueRevision = { file, revision }
-    // The disk decides previously published entries. Keep new local entries until they are saved.
-    const previous = new Set(this.log.committedMetadata()?.queuedMessages?.map(({ id }) => id))
-    const disk = metadata.queuedMessages ?? []
-    const waiting = new Set(disk.map(({ id }) => id))
-    const settled = new Set([...pending, ...waiting].filter((id) => sent.has(id)))
-    for (const id of previous) if (!waiting.has(id)) settled.add(id)
-    this.host.sending.settleQueueFromDisk(settled)
-    this.host.sending.restoreQueue([
-      ...disk,
-      ...this.host.sending.queued.filter(({ id }) => !previous.has(id) && !waiting.has(id)),
-    ])
-    this.log.adoptQueue(metadata.queuedMessages)
-    return true
+    this.host.sending.settleQueueFromDisk(sent)
   }
 
   /** Whether the file was changed elsewhere and no longer holds what this session knows it held. */
@@ -534,9 +513,6 @@ export class ChatPersistence {
       this.conflict.revision === revisionOf(present)
     // An unload does not wait: with nothing to look at, the write starts at once.
     if (this.changedElsewhere) {
-      const checkQueue = this.checkQueueOnDisk()
-      if (checkQueue !== undefined && !(await checkQueue) && changed && !this.host.destroyed)
-        throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (await this.fileLostOurs(changed)) this.fileLacksOurs = true
       if (this.host.destroyed) return this.writeClosing()
     }

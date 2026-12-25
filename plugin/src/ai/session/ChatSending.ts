@@ -377,8 +377,8 @@ export class ChatSending implements QueueHolder {
 
     if (queuedId) {
       const check = this.host.persistence.checkQueueOnDisk()
-      if (check && (!(await check) || this.host.generation !== conversation || this.host.isBusy))
-        return
+      if (check !== undefined) await check
+      if (this.host.generation !== conversation || this.host.isBusy) return
       if (!this.takeOut(queuedId)) return
       this.startingQueued = null
     }
@@ -844,7 +844,7 @@ export class ChatSending implements QueueHolder {
         prepared.push({ q, bubble, message })
       }
       const check = this.host.persistence.checkQueueOnDisk()
-      if (check && !(await abortable(check, signal))) return []
+      if (check !== undefined) await abortable(check, signal)
       signal.throwIfAborted()
       if (this.host.destroyed || generation !== this.host.generation) return []
       const current = new Set(this.currentQueuedMessages().map((q) => q.id))

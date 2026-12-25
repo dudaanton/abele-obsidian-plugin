@@ -1164,11 +1164,6 @@ export class ChatLogWriter {
       })
   }
 
-  adoptQueue(queuedMessages: ChatMetadata['queuedMessages']): void {
-    const metadata = this.committedMetadata()
-    if (metadata) this.metaLine = metaLine({ ...metadata, queuedMessages })
-  }
-
   /** Whether a file lost something this session wrote to it or read from it. */
   lostFrom(parsed: ParsedChat): boolean {
     if (this.records === 0 || parsed.version !== 2) return false

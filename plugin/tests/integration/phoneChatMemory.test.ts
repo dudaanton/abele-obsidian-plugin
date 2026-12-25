@@ -2306,7 +2306,7 @@ it('checks a replaced queue in ranges below the phone paging limit', async () =>
     disk.notify()
     await session.flush()
     expect(read).not.toHaveBeenCalled()
-    expect(session.queuedMessages.value).toEqual([])
+    expect(session.queuedMessages.value.map(({ id }) => id)).toEqual(['waiting'])
   } finally {
     session.destroy()
   }

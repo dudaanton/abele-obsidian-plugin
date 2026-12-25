@@ -1520,7 +1520,10 @@ export class ChatChaos {
       this.foreign = true
       if (path && known) await this.outside(path, rng.pick(known))
     },
-    /** A replacement with the same transcript may remove a previously saved queue entry. */
+    /**
+     * As at cb6d1fb0e, replacements may change the saved queue without reconciling it into
+     * an open tab. Only an observed matching bubble is evidence of a send elsewhere.
+     */
     async olderQueue(this: ChatChaos, rng: Random, tab: Tab) {
       const path = tab.session.currentChatFile.value?.path
       if (!path || !this.disk.has(path)) return
