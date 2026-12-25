@@ -275,14 +275,17 @@ it('is not shown as waiting by a file read after it was sent', async () => {
   expect(sent.id).toBe(listed[0].id)
   typed.destroy()
   const saved = await onDisk()
-  await app.vault.modify(
-    file(),
-    serializeChat({
-      metadata: { ...saved.metadata!, queuedMessages: listed },
-      messages: saved.messages,
-      internalMessages: saved.internalMessages,
-    })
-  )
+  ChatStorage.destroy()
+  app = useVault([
+    {
+      path: PATH,
+      content: serializeChat({
+        metadata: { ...saved.metadata!, queuedMessages: listed },
+        messages: saved.messages,
+        internalMessages: saved.internalMessages,
+      }),
+    },
+  ])
   const reopened = await open()
   expect(waiting(reopened)).toEqual([])
   expect(texts(reopened)).toEqual(['first', 'waits'])
