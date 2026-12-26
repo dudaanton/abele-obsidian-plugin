@@ -100,26 +100,33 @@ async function serializeRequest(
   body: Record<string, unknown>,
   signal: AbortSignal
 ): Promise<string> {
-  const members: string[] = []
+  const fragments = ['{']
   let started = performance.now()
   for (const [key, value] of Object.entries(body)) {
     if ((key === 'messages' || key === 'input') && Array.isArray(value)) {
-      const rows: string[] = []
+      if (fragments.length > 1) fragments.push(',')
+      fragments.push(JSON.stringify(key), ':[')
+      let first = true
       for (const row of value) {
-        rows.push(JSON.stringify(row) ?? 'null')
+        if (!first) fragments.push(',')
+        first = false
+        fragments.push(JSON.stringify(row) ?? 'null')
         if (performance.now() - started >= 8) {
           await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
           signal.throwIfAborted()
           started = performance.now()
         }
       }
-      members.push(JSON.stringify(key) + ':[' + rows.join(',') + ']')
+      fragments.push(']')
     } else {
       const serialized = JSON.stringify(value)
-      if (serialized !== undefined) members.push(JSON.stringify(key) + ':' + serialized)
+      if (serialized === undefined) continue
+      if (fragments.length > 1) fragments.push(',')
+      fragments.push(JSON.stringify(key), ':', serialized)
     }
   }
-  return '{' + members.join(',') + '}'
+  fragments.push('}')
+  return fragments.join('')
 }
 
 /** Text that is not an event is skipped; an event that cannot be read fails the request. */
@@ -245,34 +252,15 @@ export class OpenAIClient {
         output.waitingKey = model.waitingKey
         throw new Error(model.keyError)
       }
-      const resolved = await OpenAIClient.resolveVaultImages(messages, signal)
-      const body = this.buildRequestBody(model, systemPrompt, resolved, tools, options)
-      const serialized = await serializeRequest(body, signal)
-      signal.throwIfAborted()
-      const headers = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${model.apiKey}`,
-        ...clientHeaders(model.clientName),
-      }
-      checkRequest({ url: this.getUrl(model), headers }, SERVICE_REQUEST)
-      // Both transports stream the answer and accept Stop's abort signal.
-      const response = await withDeadline(
-        modelFetch(
-          this.getUrl(model),
-          {
-            method: 'POST',
-            headers,
-            body: serialized,
-            signal,
-          },
-          model.clientName
-        ),
-        timeoutMs,
-        () => {
-          console.debug('[Abele model] close: response headers timeout')
-          connection.abort()
-        },
-        () => mobileBackground.active
+      const response = await this.request(
+        model,
+        systemPrompt,
+        messages,
+        tools,
+        options,
+        signal,
+        connection,
+        timeoutMs
       )
       if (!response.ok) {
         const errorText = await withDeadline(
@@ -506,6 +494,48 @@ export class OpenAIClient {
   }
 
   // ── Internals ─────────────────────────────────────────────
+
+  /** Keep converted history and the outgoing body in the request setup frame. */
+  private async request(
+    model: ModelConfig,
+    systemPrompt: string,
+    messages: Message[],
+    tools: ToolDefinition[],
+    options: StreamOptions,
+    signal: AbortSignal,
+    connection: AbortController,
+    timeoutMs: number
+  ): Promise<Response> {
+    const resolved = await OpenAIClient.resolveVaultImages(messages, signal)
+    const body = this.buildRequestBody(model, systemPrompt, resolved, tools, options)
+    const serialized = await serializeRequest(body, signal)
+    signal.throwIfAborted()
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${model.apiKey}`,
+      ...clientHeaders(model.clientName),
+    }
+    checkRequest({ url: this.getUrl(model), headers }, SERVICE_REQUEST)
+    // Both transports stream the answer and accept Stop's abort signal.
+    return withDeadline(
+      modelFetch(
+        this.getUrl(model),
+        {
+          method: 'POST',
+          headers,
+          body: serialized,
+          signal,
+        },
+        model.clientName
+      ),
+      timeoutMs,
+      () => {
+        console.debug('[Abele model] close: response headers timeout')
+        connection.abort()
+      },
+      () => mobileBackground.active
+    )
+  }
 
   private getUrl(model: ModelConfig): string {
     const base = model.baseUrl.replace(/\/+$/, '')

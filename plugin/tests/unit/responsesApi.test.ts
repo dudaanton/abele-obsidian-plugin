@@ -480,3 +480,72 @@ it('removes aborted image preparations from the queue and releases slots on erro
   expect(prepare).toHaveBeenCalledTimes(5)
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+it.each(['responses', 'chat/completions'] as const)(
+  'sends %s bytes without an intermediate joined history array',
+  async (mode) => {
+    const client = new OpenAIClient()
+    const config = mode === 'responses' ? model : { ...model, apiMode: undefined }
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''))
+    const tools = [{ name: 'inspect', description: 'Inspect', parameters: { type: 'object' } }]
+    const histories: Message[][] = [
+      [],
+      [
+        {
+          ...user,
+          content: [
+            { type: 'text', text: 'sample λ' },
+            { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+          ],
+        },
+      ],
+    ]
+    for (const history of histories) {
+      const expected = client['buildRequestBody'](config, '', history, tools, {})
+      const rows = expected[mode === 'responses' ? 'input' : 'messages'] as unknown[]
+      const first = JSON.stringify(rows[0])
+      const original = Array.prototype.join
+      let historyJoins = 0
+      const join = vi.spyOn(Array.prototype, 'join').mockImplementation(function (
+        this: unknown[],
+        separator?: string
+      ) {
+        if (separator === ',' && first !== undefined && this[0] === first) historyJoins++
+        return original.call(this, separator)
+      })
+      try {
+        for await (const event of client.stream(config, '', history, tools)) {
+          if (event.type === 'done') break
+        }
+      } finally {
+        join.mockRestore()
+      }
+      expect(fetch.mock.calls.at(-1)![1]!.body).toBe(JSON.stringify(expected))
+      expect(historyJoins).toBe(0)
+    }
+  }
+)
+
+it('checks Stop when yielding during request serialization', async () => {
+  const fetch = fake([])
+  const stop = new AbortController()
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 9))
+  const original = window.setTimeout
+  vi.spyOn(window, 'setTimeout').mockImplementation((handler, delay, ...args) =>
+    original.call(
+      window,
+      () => {
+        if (delay === 0) stop.abort()
+        if (typeof handler === 'function') handler(...args)
+      },
+      delay
+    )
+  )
+  expect((await run([user], stop.signal)).at(-1)).toMatchObject({
+    type: 'done',
+    message: { stopReason: 'aborted' },
+  })
+  expect(stop.signal.aborted).toBe(true)
+  expect(fetch).not.toHaveBeenCalled()
+})
