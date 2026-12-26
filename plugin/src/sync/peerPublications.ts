@@ -15,6 +15,8 @@ const rows = 'plugin:peer-publication:row:'
 const paths = 'plugin:peer-publication:path:'
 const metadataPrefix = Symbol.for('abele.sync.metadata-prefix-v1')
 const feedEntries = Symbol.for('abele.sync.feed-entries-v1')
+const feedMetadata = Symbol.for('abele.sync.feed-metadata-v1')
+const publicationPageSize = 128
 const name = (row: PeerPublicationRecord) =>
   row.status === 'published' ? row.entry.path : row.path
 const identity = (row: PeerPublicationRecord) =>
@@ -70,19 +72,25 @@ async function metadataSnapshot(state: StateStore, prefix: string) {
   return entries
 }
 
-async function settledLater(state: StateStore, row: PeerPublicationRecord): Promise<boolean> {
-  const id = identity(row)
-  const raw = await state.getMeta!('pull-applied:' + encodeURIComponent(id))
-  if (raw === null) return false
+const appliedKey = (row: PeerPublicationRecord) =>
+  'pull-applied:' + encodeURIComponent(identity(row))
+
+function laterReceipt(raw: string | null, row: PeerPublicationRecord) {
+  if (raw === null) return null
   const applied = JSON.parse(raw) as {
     generation: string | null
     seq: number
     version: string
     absent: boolean
   }
-  if (applied.generation !== row.generation || !(applied.seq > row.seq)) return false
-  const base = await state.byFileId(id)
-  return applied.absent ? base === null : base?.versionId === applied.version
+  return applied.generation === row.generation && applied.seq > row.seq ? applied : null
+}
+
+function matchesReceipt(
+  receipt: NonNullable<ReturnType<typeof laterReceipt>>,
+  base: StateEntry | null
+) {
+  return receipt.absent ? base === null : base?.versionId === receipt.version
 }
 
 export function peerPublications(
@@ -159,6 +167,11 @@ export function peerPublications(
           const eligible = [...candidates].filter(
             ([, { row: { row } }]) => generation === row.generation && cursor >= row.seq
           )
+          const appliedKeys = eligible.map(([, { row }]) => appliedKey(row.row))
+          const applied = new Map<string, string | null>()
+          let index = 0
+          for await (const value of metadataValues(peer, appliedKeys))
+            applied.set(appliedKeys[index++], value)
           const batchPeer = peer as StateStore & {
             [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
           }
@@ -177,11 +190,12 @@ export function peerPublications(
           ] of eligible) {
             const id = identity(row)
             const base = entries ? (entries.get(id) ?? null) : await peer.byFileId(id)
+            const receipt = laterReceipt(applied.get(appliedKey(row)) ?? null, row)
             if (
               (row.status === 'removed'
                 ? base === null
                 : base?.versionId === row.entry.versionId) ||
-              (await settledLater(peer, row))
+              (receipt !== null && matchesReceipt(receipt, base))
             )
               passed.add(key)
           }
@@ -190,14 +204,20 @@ export function peerPublications(
         const complete = [...candidates].filter(
           ([key]) => caughtUp.length > 0 && caughtUp.every((passed) => passed.has(key))
         )
-        if (!complete.length) return
-        await state.transaction(async (tx) => {
-          for (const [key, { raw, row }] of complete) {
-            if ((await tx.getMeta!(key)) !== raw) continue
-            await tx.setMeta!(key, null)
-            await tx.setMeta!(pathPrefix(row.physical) + key, null)
-          }
-        })
+        for (let offset = 0; offset < complete.length; offset += publicationPageSize) {
+          const page = complete.slice(offset, offset + publicationPageSize)
+          await state.transaction(async (tx) => {
+            const batch = tx as StateStore & {
+              [feedMetadata]?(keys: readonly string[]): Promise<unknown>
+            }
+            await batch[feedMetadata]?.(page.map(([key]) => key))
+            for (const [key, { raw, row }] of page) {
+              if ((await tx.getMeta!(key)) !== raw) continue
+              await tx.setMeta!(key, null)
+              await tx.setMeta!(pathPrefix(row.physical) + key, null)
+            }
+          })
+        }
       } finally {
         pruning = false
       }
@@ -259,7 +279,9 @@ export function peerPublications(
           )
         )
           return none
-        if (await settledLater(options.state, latest.row)) return none
+        const receipt = laterReceipt(await options.state.getMeta!(appliedKey(latest.row)), latest.row)
+        if (receipt && matchesReceipt(receipt, await options.state.byFileId(identity(latest.row))))
+          return none
         const { row, physical: placed, object } = latest
         const path = options.local(placed)
         if (path === undefined) return none

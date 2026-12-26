@@ -2,6 +2,39 @@ import { expect, it, vi } from 'vitest'
 import { MemoryStateStore, type StateEntry } from '@abele/sync-sdk/core'
 import { peerPublications } from '@/sync/peerPublications'
 
+it('retires caught-up publications in bounded transactions', async () => {
+  const state = new MemoryStateStore()
+  const peer = new MemoryStateStore()
+  const publications = peerPublications({
+    state,
+    physical: (path) => path,
+    local: (path) => path,
+    overlaps: () => true,
+    hasPeers: () => true,
+    indexed: () => undefined,
+    readPeers: async (read) => [await read(peer)],
+  })
+  await peer.setCursor(257)
+  await state.transaction(async (tx) => {
+    for (let seq = 1; seq <= 257; seq++) {
+      const path = `Sample/file-${seq}.bin`
+      await publications.record!(tx, {
+        status: 'removed',
+        path,
+        wirePath: path,
+        fileId: `file-${seq}`,
+        versionId: 'removed',
+        seq,
+        generation: null,
+      })
+    }
+  })
+  const transaction = vi.spyOn(state, 'transaction')
+  await publications.prune()
+  expect(transaction).toHaveBeenCalledTimes(3)
+  expect(await state.metadataKeys('plugin:peer-publication:')).toEqual([])
+})
+
 it('looks up a relocated peer restriction in the peer ledger path space', async () => {
   const peer = new MemoryStateStore()
   await peer.setMeta('reconciliation:v1:path:server%2Fsample.md', JSON.stringify(['sample-id']))
