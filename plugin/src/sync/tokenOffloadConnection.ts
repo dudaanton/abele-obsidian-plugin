@@ -650,7 +650,7 @@ export async function tokenOffloadConnection(input: {
   const publishHydrations = async () => {
     const peers = input.peers?.()
     const withEffectTurn = peers?.withEffectTurn
-    const record = peers?.record
+    const record = peers?.record?.bind(peers)
     const externalState = external
     if (!withEffectTurn || !record || !externalState) return
     for (const key of await state.metadataKeys(HYDRATION_PUBLICATION_PREFIX)) {
