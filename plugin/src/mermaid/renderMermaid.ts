@@ -125,16 +125,71 @@ export function formatDiagramError(
 
 let instances = 0
 
+const ariaReferences = new Set([
+  'aria-activedescendant',
+  'aria-controls',
+  'aria-describedby',
+  'aria-details',
+  'aria-errormessage',
+  'aria-flowto',
+  'aria-labelledby',
+  'aria-owns',
+])
+const urlReferences = new Set([
+  'clip-path',
+  'cursor',
+  'fill',
+  'filter',
+  'marker',
+  'marker-end',
+  'marker-mid',
+  'marker-start',
+  'mask',
+  'stroke',
+  'style',
+])
+
+function namespaceDiagramIds(svg: Element, renderId: string, instanceId: string): void {
+  const elements = [svg, ...Array.from(svg.querySelectorAll('*'))]
+  const ids = new Map<string, string>([[renderId, instanceId]])
+  for (const element of elements) {
+    const id = element.id
+    if (id.startsWith(renderId)) {
+      const replacement = instanceId + id.slice(renderId.length)
+      ids.set(id, replacement)
+      element.id = replacement
+    }
+  }
+  for (const element of elements) {
+    for (const attr of Array.from(element.attributes)) {
+      if (attr.localName === 'href' && attr.value.startsWith('#')) {
+        const replacement = ids.get(attr.value.slice(1))
+        if (replacement) attr.value = '#' + replacement
+      } else if (ariaReferences.has(attr.name)) {
+        attr.value = attr.value.replace(/\S+/g, (id) => ids.get(id) ?? id)
+      } else if (urlReferences.has(attr.name)) {
+        attr.value = attr.value.replace(
+          /url\(\s*(['"]?)#([^\s'")]+)\1\s*\)/gi,
+          (match: string, quote: string, id: string) => {
+            const replacement = ids.get(id)
+            return replacement ? 'url(' + quote + '#' + replacement + quote + ')' : match
+          }
+        )
+      }
+    }
+  }
+}
+
 /** Each mounted copy owns its marker, clip and label ids. */
 export function placeDiagram(
   el: HTMLElement,
   diagram: Extract<DiagramResult, { ok: true }>
 ): SVGSVGElement {
   const id = `abele-pele-view-${++instances}-d`
-  const markup = diagram.svg.split(diagram.renderId).join(id)
-  const parsed = new DOMParser().parseFromString(markup, 'text/html')
+  const parsed = new DOMParser().parseFromString(diagram.svg, 'text/html')
   const svg = parsed.body.querySelector('svg')
   if (!svg) throw new Error('Pele returned no drawing')
+  namespaceDiagramIds(svg, diagram.renderId, id)
   // Pele returns note-link metadata separately from its SVG anchors.
   for (const link of diagram.links) {
     if (!link.internal) continue

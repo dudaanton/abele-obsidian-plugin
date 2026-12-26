@@ -36,3 +36,28 @@ nc U1.NC`,
   )
   expect(svgMarkup(first)).toContain('Examples/Sample component')
 })
+
+it.each(['circuit\nA: block', 'flowchart LR\nA --> B'])(
+  'preserves text when remapping %s',
+  async (source) => {
+    const result = await renderDiagram(source, 'light')
+    if (!result.ok) throw new Error(result.error)
+    const original = result.renderId
+    const svg = placeDiagram(document.createElement('div'), {
+      ...result,
+      svg: `<svg aria-labelledby="${original}-name" aria-describedby="${original}-name other">
+        <title id="${original}-name">${original}-name</title>
+        <defs><marker id="${original}-arrow"/></defs>
+        <path marker-end="url(#${original}-arrow)"/>
+        <use href="#${original}-name"/>
+        <text>${original}-name</text>
+      </svg>`,
+    })
+    expect(svg.querySelector('title')?.id).toBe(svg.id + '-name')
+    expect(svg.getAttribute('aria-describedby')).toBe(svg.id + '-name other')
+    expect(svg.querySelector('path')?.getAttribute('marker-end')).toBe('url(#' + svg.id + '-arrow)')
+    expect(svg.querySelector('use')?.getAttribute('href')).toBe('#' + svg.id + '-name')
+    expect(svg.querySelector('title')?.textContent).toBe(original + '-name')
+    expect(svg.querySelector('text')?.textContent).toBe(original + '-name')
+  }
+)
