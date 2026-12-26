@@ -1,4 +1,3 @@
-import { shortenPinCaption } from './metrics'
 import { svgByteLimit } from './workBudget'
 import { symbolLabelOffset } from './symbols'
 import { parseCircuit } from './parser'
@@ -168,7 +167,7 @@ export function renderCircuit(source: string, options: Options) {
           const cy = terminal.y + (side === 'top' ? 4 : side === 'bottom' ? -4 : 0)
           content.push(circle(cx, cy, 2, 'none'))
         }
-        const visible = shortenPinCaption(caption)
+        const visible = placement.pinCaptions[pin]
         const captionSvg = text(
           tx,
           ty,

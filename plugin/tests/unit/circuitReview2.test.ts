@@ -127,3 +127,26 @@ net "Long named connection" draw label: A.OUT B.IN`)
   expect(b.x).toBeGreaterThan(tight)
   expect(route.labels).toHaveLength(2)
 })
+
+it('preserves ordinary pin captions and the ends of long names', () => {
+  const result = renderCircuit(
+    'circuit\nA: block\nnc A.CONTROLLER_INPUT1 A.CONTROLLER_INPUT2 ' +
+      'A.CONTROLLER_INPUT_CHANNEL_SIGNAL_01 A.CONTROLLER_INPUT_CHANNEL_SIGNAL_02',
+    options
+  )
+  if (!result.ok) throw new Error(result.error)
+  expect(result.svg).toContain('>CONTROLLER_INPUT1</text>')
+  expect(result.svg).toContain('>CONTROLLER_INPUT2</text>')
+  expect(result.svg).toMatch(/>CONTROLLER[^<]*…[^<]*01<\/text>/)
+  expect(result.svg).toMatch(/>CONTROLLER[^<]*…[^<]*02<\/text>/)
+})
+
+it('draws full pin names when middle ellipses would make captions identical', () => {
+  const names = ['CONTROLLER_INPUT_A_CHANNEL_SIGNAL', 'CONTROLLER_INPUT_B_CHANNEL_SIGNAL']
+  const result = renderCircuit(
+    'circuit\nA: block\nnc ' + names.map((name) => 'A.' + name).join(' '),
+    options
+  )
+  if (!result.ok) throw new Error(result.error)
+  for (const name of names) expect(result.svg).toContain('>' + name + '</text>')
+})

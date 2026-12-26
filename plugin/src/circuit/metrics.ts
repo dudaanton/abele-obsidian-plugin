@@ -17,14 +17,22 @@ export function textWidth(text: string): number {
   return grid(width * 1.15)
 }
 
-export function shortenPinCaption(caption: string): string {
-  const capacity = Math.floor(128 / 1.15)
-  let width = 0
-  let prefix = ''
-  for (const char of caption) {
-    width += glyphWidth(char)
-    if (width > capacity) return prefix.trimEnd() + '…'
-    if (width <= capacity - glyphWidth('…')) prefix += char
+export function visiblePinCaptions(pins: { name: string; number?: string }[]): string[] {
+  const visible = pins.map(({ name }) => {
+    const chars = Array.from(name)
+    if (chars.length <= 28) return name
+    return chars.slice(0, 13).join('') + '…' + chars.slice(-14).join('')
+  })
+  const originals = new Map(pins.map(({ name }) => [name, name]))
+  const ambiguous = new Set<string>()
+  for (const [id, label] of visible.entries()) {
+    const name = pins[id].name
+    const previous = originals.get(label)
+    if (previous !== undefined && previous !== name) ambiguous.add(label)
+    originals.set(label, name)
   }
-  return caption
+  return visible.map((label, id) => {
+    const { name, number } = pins[id]
+    return (ambiguous.has(label) ? name : label) + (number ? ' ' + number : '')
+  })
 }
