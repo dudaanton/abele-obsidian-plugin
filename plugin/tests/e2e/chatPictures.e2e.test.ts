@@ -369,7 +369,11 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
         const name = onPhone() ? '.png' : '.heic'
         expect(result.paths.some((p: string) => p.endsWith('sample-' + scenario + name))).toBe(true)
         expect(result.sends).toBe(1)
-        if (scenario === 'run-text') expect(result.sentText).toBe('Incoming sample passage')
+        // Only the phone turns the HEIC into a picture, and a picture brings its link into the text.
+        if (scenario === 'run-text') {
+          const link = onPhone() ? '[[sample-run-text.png]] ' : ''
+          expect(result.sentText).toBe(link + 'Incoming sample passage')
+        }
         if (scenario === 'panel') {
           const [beforeDetach, afterDetach] = result.observations
           expect(beforeDetach.panes.map((pane: { connected: boolean }) => pane.connected)).toEqual([
