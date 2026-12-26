@@ -9,6 +9,7 @@ import { drawingSvg } from '../../src/drawing/drawingFile'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { sampleDocx } from '../fixtures/docx/sampleDocx'
+import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 
 const available = isObsidianRunning() && hasTestApi()
 const FOLDER = 'Sample PDF export'
@@ -17,6 +18,11 @@ const SHOTS = shotDir('pdf-export')
 const EMBED_PDF = Array.from(buildLongPdf(3))
 const EMBED_WORD = Array.from(
   sampleDocx('<w:p><w:r><w:t>Sample embedded Word body</w:t></w:r></w:p>')
+)
+const EMBED_WORKBOOK = Array.from(
+  sampleXlsx(
+    '<row r="200"><c r="H200" t="inlineStr"><is><t>Sample workbook cell</t></is></c></row>'
+  )
 )
 let owned = false
 const DRAWING = drawingSvg({
@@ -116,6 +122,8 @@ const BODY = [
   '![[sample-pages.pdf#page=2]]',
   '## Embedded Word',
   '![[sample-document.docx]]',
+  '## Embedded workbook',
+  '![[sample-workbook.xlsx]]',
   '## Slides',
   '![[sample-slides.md]]',
   '## HTML view',
@@ -177,6 +185,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.createBinary(folder + '/sample-attachment.bin', Uint8Array.of(1, 2, 3).buffer)
       await app.vault.createBinary(folder + '/sample-pages.pdf', Uint8Array.from(${JSON.stringify(EMBED_PDF)}).buffer)
       await app.vault.createBinary(folder + '/sample-document.docx', Uint8Array.from(${JSON.stringify(EMBED_WORD)}).buffer)
+      await app.vault.createBinary(folder + '/sample-workbook.xlsx', Uint8Array.from(${JSON.stringify(EMBED_WORKBOOK)}).buffer)
       await app.vault.create(folder + '/sample-embedded-diagram.md', ${JSON.stringify(EMBEDDED_DIAGRAM)})
       await app.vault.create(folder + '/sample-slides.md', '---\ntype: presentation\n---\n::slide{layout=title}::\n\nSample first slide body\n\n---\n\n::slide{layout=content}::\n\nSample second slide body\n\n' + ${JSON.stringify(SLIDE_DIAGRAM)})
       await app.vault.create(folder + '/Sample backlink.md', '---\ndescription: Sample backlink description\n---\n[[Sample export]]')
@@ -365,6 +374,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         'sample-model.stl',
         'sample-attachment.bin',
         'Sample embedded Word body',
+        'Sample workbook cell',
         'Sample chart',
         'First picture',
         'Last picture',

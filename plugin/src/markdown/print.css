@@ -132,6 +132,24 @@
   object-fit: contain;
   break-inside: avoid;
 }
+.print .abele-print-workbook table {
+  width: 100%;
+  table-layout: fixed;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.print .abele-print-workbook thead {
+  display: table-header-group;
+}
+.print .abele-print-workbook tr {
+  break-inside: avoid;
+}
+.print .abele-print-workbook .abele-print-cell-bold {
+  font-weight: bold;
+}
+.print .abele-print-workbook .abele-print-cell-italic {
+  font-style: italic;
+}
 .print .abele-print-gallery[data-layout='slider'] img,
 .print .abele-canvas-embed-picture {
   max-height: none;

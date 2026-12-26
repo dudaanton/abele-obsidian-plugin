@@ -60,7 +60,7 @@ export async function printDocumentEmbeds(
     async (embed) => {
       const raw = embedLink(embed)
       const [path, fragment] = raw.split('#', 2)
-      const format = /[.](pdf|docx)$/i.exec(path)?.[1].toLowerCase()
+      const format = /[.](pdf|docx|xlsx|xlsm)$/i.exec(path)?.[1].toLowerCase()
       if (!format || !root.contains(embed)) return
       const file = resolve(path, attachmentSource(root, embed, ctx.sourcePath, resolve))
       const pageMatch = fragment?.match(/^page=([0-9]+)$/)
@@ -77,6 +77,22 @@ export async function printDocumentEmbeds(
       if (!file || file.extension.toLowerCase() !== format) return
       if (format === 'docx') {
         if (!fragment) await renderWord(app, file, output, ctx, controller.signal)
+        return
+      }
+      if (format === 'xlsx' || format === 'xlsm') {
+        if (fragment) return
+        const [{ readOfficeBytes }, { loadWorkbookBytes }, { printWorkbook }] = await Promise.all([
+          import('@/ooxml/vaultAdapter'),
+          import('@/spreadsheet/vaultAdapter'),
+          import('./printWorkbook'),
+        ])
+        controller.signal.throwIfAborted()
+        const bytes = await readOfficeBytes(app, file)
+        controller.signal.throwIfAborted()
+        const book = await loadWorkbookBytes(bytes, true)
+        const sheets = root.ownerDocument.win.createDiv('abele-print-workbook')
+        await printWorkbook(sheets, book, controller.signal)
+        if (!controller.signal.aborted && sheets.childElementCount) output.append(sheets)
         return
       }
       if (fragment && !pageMatch) return
