@@ -1,4 +1,4 @@
-import type { Circuit } from './types'
+import type { Circuit, Diagnostic } from './types'
 
 export const sourceByteLimit = 6144
 export const wireCheckLimit = 20_000
@@ -41,4 +41,28 @@ export function preflightLabels(model: Circuit): Set<number> {
     if (model.nets[id].pins.length > 32 || (!labels.has(id) && --remaining < 0)) labels.add(id)
   }
   return labels
+}
+
+export function describeBudgetLabels(model: Circuit, labels: ReadonlySet<number>): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+  const named = [...labels].filter((id) => model.nets[id].style !== 'wire')
+  if (named.length) {
+    diagnostics.push({
+      ...model.nets[named[0]].span,
+      severity: 'warning',
+      code: 'dense-labels',
+      message: `Showing ${named.length} nets by name to keep this schematic responsive.`,
+    })
+  }
+  for (const id of labels) {
+    const net = model.nets[id]
+    if (net.style !== 'wire') continue
+    diagnostics.push({
+      ...net.span,
+      severity: 'error',
+      code: 'wire-limit',
+      message: `Routing ${net.name} would exceed the work limit. Use draw label or split the schematic.`,
+    })
+  }
+  return diagnostics
 }

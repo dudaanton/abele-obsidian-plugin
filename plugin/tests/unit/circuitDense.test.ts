@@ -19,6 +19,7 @@ it('uses labels instead of constructing a quadratic crossover field', () => {
   expect(route.crossingGaps.size).toBe(0)
   const result = renderCircuit(source, { idPrefix: 'dense', theme: 'light' })
   if (!result.ok) throw new Error(result.diagnostics.map(({ code }) => code).join(', '))
+  expect(result.warnings).toMatchObject([{ code: 'dense-labels' }])
   expect(result.svg.match(/<line /g)?.length).toBeLessThanOrEqual(512)
   expect(result.svg.length).toBeLessThan(400_000)
 })

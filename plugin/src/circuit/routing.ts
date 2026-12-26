@@ -1,5 +1,5 @@
 import { appendLabels, type Label } from './labels'
-import { preflightLabels, routeCheckBudget } from './workBudget'
+import { describeBudgetLabels, preflightLabels, routeCheckBudget } from './workBudget'
 import {
   between,
   clearCrossing,
@@ -27,16 +27,17 @@ interface Routing {
 }
 
 export function routeCircuit(model: Circuit, placement: Placement): Routing {
-  return routeWithLabels(model, placement, preflightLabels(model))
+  return routeWithLabels(model, placement, preflightLabels(model), true)
 }
 
 function routeWithLabels(
   model: Circuit,
   placement: Placement,
-  fixedLabels: ReadonlySet<number>
+  fixedLabels: ReadonlySet<number>,
+  preflight = false
 ): Routing {
   const { parts, terminals } = placement
-  const diagnostics: Diagnostic[] = []
+  const diagnostics: Diagnostic[] = preflight ? describeBudgetLabels(model, fixedLabels) : []
   const labels: Label[] = []
   const wires: Wire[] = []
   const occupied =
@@ -113,7 +114,7 @@ function routeWithLabels(
           : net.name + ' uses named labels because no safe wire route was found.',
     })
   }
-  for (const id of fixedLabels) warnFallback(id)
+  if (!preflight) for (const id of fixedLabels) warnFallback(id)
   const reserve = (pins: number[]) => {
     for (const pin of pins) activeLabels.add(pin)
   }
