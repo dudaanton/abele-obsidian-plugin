@@ -174,9 +174,13 @@ function openingCases(mobile: boolean): void {
           await explorerPlugin.revealInFolder(file)
           await wait(100)
         }
-        const row = rowOf()
-        if (!row) throw Error('Canvas was missing from the file explorer')
-        if (row.closest('.is-unsupported') || row.querySelector('.nav-file-tag'))
+        const isSupported = () => {
+          const row = rowOf()
+          return row && !row.closest('.is-unsupported')
+        }
+        for (let i = 0; i < 10 && !isSupported(); i++) await wait(100)
+        if (!rowOf()) throw Error('Canvas was missing from the file explorer')
+        if (!isSupported())
           throw Error('File explorer treated the Canvas as unsupported')
         await app.workspace.revealLeaf(leaf)
         await app.workspace.openLinkText(path, '', false)

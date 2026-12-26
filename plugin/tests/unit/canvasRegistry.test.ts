@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { installCanvasFallback, hasNativeCanvas } from '@/canvas/registry'
 
 it.each([false, true])('preserves host registration (native initially %s)', (initial) => {
@@ -16,7 +16,20 @@ it.each([false, true])('preserves host registration (native initially %s)', (ini
     expect('canvas' in map).toBe(false)
     expect(Object.keys(map)).toEqual([])
   }
+  let failUnregister = false
+  const listeners: Array<() => void> = []
   const viewRegistry = {
+    on(event: string, listener: () => void) {
+      expect(event).toBe('extensions-updated')
+      listeners.push(listener)
+    },
+    trigger(event: string) {
+      expect(event).toBe('extensions-updated')
+      for (const listener of listeners) listener()
+    },
+    isExtensionRegistered(extension: string) {
+      return Object.hasOwn(this.typeByExtension, extension)
+    },
     typeByExtension: {} as Record<string, string>,
     viewByType: {} as Record<string, () => string>,
     registerView() {
@@ -27,9 +40,12 @@ it.each([false, true])('preserves host registration (native initially %s)', (ini
     },
     unregisterExtensions() {
       release(this.typeByExtension)
+      this.trigger('extensions-updated')
+      if (failUnregister) throw new Error('Unregister failed after notifying')
     },
     registerExtensions() {
       claim(this.typeByExtension, 'canvas')
+      this.trigger('extensions-updated')
     },
   }
   const embedRegistry = {
@@ -41,9 +57,11 @@ it.each([false, true])('preserves host registration (native initially %s)', (ini
       claim(this.embedByExtension, native)
     },
   }
-  const snapshots: string[][] = []
-  const trigger = vi.fn(() => snapshots.push(Object.keys(viewRegistry.typeByExtension)))
-  const app = { viewRegistry, embedRegistry, workspace: { trigger } }
+  const seen: boolean[] = []
+  viewRegistry.on('extensions-updated', () =>
+    seen.push(viewRegistry.isExtensionRegistered('canvas'))
+  )
+  const app = { viewRegistry, embedRegistry }
   const enable = () => {
     viewRegistry.registerView()
     viewRegistry.registerExtensions()
@@ -51,8 +69,8 @@ it.each([false, true])('preserves host registration (native initially %s)', (ini
   }
   const disable = () => {
     viewRegistry.unregisterView()
-    viewRegistry.unregisterExtensions()
     embedRegistry.unregisterExtension()
+    viewRegistry.unregisterExtensions()
   }
   const original = viewRegistry.viewByType
   if (initial) enable()
@@ -74,20 +92,20 @@ it.each([false, true])('preserves host registration (native initially %s)', (ini
     expect(embedRegistry.embedByExtension.canvas).toBe(on ? native : embed)
   }
   check(initial)
-  expect(trigger).toHaveBeenLastCalledWith('extensions-updated')
-  expect(snapshots[0]).toEqual(['canvas'])
+  expect(seen.at(-1)).toBe(true)
   if (initial) disable()
   check(false)
+  expect(seen.at(-1)).toBe(true)
   enable()
   check(true)
   expect(enable).toThrow('Already registered')
-  disable()
+  failUnregister = true
+  expect(disable).toThrow('Unregister failed after notifying')
   check(false)
+  expect(seen.slice(-2)).toEqual([false, true])
   if (!initial) enable()
   dispose()
-  expect(trigger).toHaveBeenLastCalledWith('extensions-updated')
-  expect(trigger).toHaveBeenCalledTimes(2)
-  expect(snapshots.at(-1)).toEqual(initial ? [] : ['canvas'])
+  expect(seen.at(-1)).toBe(!initial)
   expect(viewRegistry.viewByType).toBe(original)
   expect(viewRegistry.viewByType.canvas).toBe(initial ? undefined : native)
   expect(viewRegistry.typeByExtension.canvas).toBe(initial ? undefined : 'canvas')
