@@ -1079,15 +1079,39 @@ it('keeps peer comment additions and deletions when a stale tab adds a comment',
 
 it('rejoins a second replacement before publishing a recovered append', async () => {
   const start = conversation(2)
+  start.metadata.manualTitle = true
   const { session, file } = await open(serializeChat(start))
+  const folders = session.chatService.folders
+  await folders.create('', 'Sample peer folder')
+  const member = await app.vault.create(
+    'Samples/Sample folder member.abchat',
+    serializeChat({ ...start, metadata: { ...start.metadata, chatId: 'sample-folder-member' } })
+  )
+  await folders.move(member.path, 'Sample peer folder')
+  await folders.setNodeScope('Sample peer folder', [
+    { kind: 'node', node_id: 'sample-peer-node', access: 'read' },
+  ])
+  const peerFolder = folders.membershipOf(member.path)!
+  const peer = (turns: number) => {
+    const snapshot = conversation(turns)
+    return serializeChat({
+      ...snapshot,
+      metadata: {
+        ...snapshot.metadata,
+        title: 'Sample peer title',
+        manualTitle: true,
+        treeFolderId: peerFolder,
+      },
+    })
+  }
   await app.vault.delete(file)
-  const replacement = await app.vault.create(PATH, serializeChat(conversation(3)))
+  const replacement = await app.vault.create(PATH, peer(3))
   const storage = ChatStorage.getInstance()
   const load = vi.spyOn(storage, 'loadChat')
   const save = storage.saveChat.bind(storage)
   let attempts = 0
   vi.spyOn(storage, 'saveChat').mockImplementation(async (...args) => {
-    if (++attempts === 2) await replaced(replacement, serializeChat(conversation(4)))
+    if (++attempts === 2) await replaced(replacement, peer(4))
     return save(...args)
   })
   await session.addMessageComment({ id: 'sample-recovered', message: 'a1' })
@@ -1095,6 +1119,12 @@ it('rejoins a second replacement before publishing a recovered append', async ()
   const saved = parseChat(await app.vault.read(replacement))
   expect(saved.messages.map(({ id }) => id)).toContain('u4')
   expect(saved.metadata?.comments?.map(({ id }) => id)).toEqual(['sample-recovered'])
+  expect(saved.metadata?.title).toBe('Sample peer title')
+  expect(saved.metadata?.treeFolderId).toBe(peerFolder)
+  // The folder index can refresh independently of the session's transcript.
+  folders.noteFile(replacement, peerFolder)
+  expect(folders.nodeScopesFor(replacement.path)[0]?.entries[0].node_id).toBe('sample-peer-node')
+  expect(session.effectiveNodeScope).toEqual([])
 })
 
 it('keeps joined access on disk across later saves without giving it to the running session', async () => {

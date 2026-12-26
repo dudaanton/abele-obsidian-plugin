@@ -298,12 +298,12 @@ function setPromptMode(m: PromptMode) {
   if (!s) return
   promptMode.value = m
   if (m === 'default') {
-    s.customSystemPrompt.value = ''
-    s.customSystemPromptNotePath.value = ''
+    s.setPromptField('customSystemPrompt', '')
+    s.setPromptField('customSystemPromptNotePath', '')
   } else if (m === 'note') {
-    s.customSystemPrompt.value = ''
+    s.setPromptField('customSystemPrompt', '')
   } else if (m === 'custom') {
-    s.customSystemPromptNotePath.value = ''
+    s.setPromptField('customSystemPromptNotePath', '')
   }
   s.save()
 }
@@ -312,7 +312,7 @@ function updateNotePath(value: string) {
   const s = session.value
   if (!s) return
   notePath.value = value
-  s.customSystemPromptNotePath.value = value
+  s.setPromptField('customSystemPromptNotePath', value)
   s.save()
 }
 
@@ -320,7 +320,7 @@ function updateCustomText(value: string) {
   const s = session.value
   if (!s) return
   customText.value = value
-  s.customSystemPrompt.value = value
+  s.setPromptField('customSystemPrompt', value)
   s.save()
 }
 </script>

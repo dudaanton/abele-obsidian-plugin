@@ -25,7 +25,6 @@ import type { Message, ToolCallContent } from '../client'
 import type { LocalAttention } from '@/agents/attention'
 import { phoneChatRows, type PhoneHistory } from '../phoneChatPages'
 import { renameDelegationIdentity } from '../delegationIdentity'
-import type { OpenChatPages } from '../chatPages'
 import type { ChatMetadata, QueuedMessage } from '../types'
 import type { nodeScopeEntries } from '../nodeScope'
 import type { ReadGuard } from '../readGuard'
@@ -44,6 +43,8 @@ import type { ChatTranscript } from './ChatTranscript'
 import type { ChatSending } from './ChatSending'
 import { ChatMetadataIntent, canPublishIntentFields } from './ChatMetadataIntent'
 import { ChatAppendRevisionChanged } from '../chatTailAppend'
+import { CHAT_SETTINGS } from './joinChatSettings'
+import { legacyFields } from '../interceptor/entries'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -52,29 +53,6 @@ import { ChatAppendRevisionChanged } from '../chatTailAppend'
 const PERSIST_INTERVAL_MS = 300
 
 const FALLBACK_TITLE_LENGTH = 50
-
-// These fields are published from the session snapshot and have no metadata intent.
-const CHAT_SETUP_FIELDS = [
-  'treeFolderId',
-  'chatId',
-  'bindingRecovery',
-  'openToolSections',
-  'kind',
-  'anchor',
-  'touched',
-  'recap',
-  'pendingAutomaticTurn',
-  'pendingToolCalls',
-  'customSystemPrompt',
-  'customSystemPromptNotePath',
-  'interceptors',
-  'interceptorAgentId',
-  'interceptorContextDepth',
-  'interceptorReplyOnly',
-  'interceptorChecks',
-  'interceptorScript',
-  'interceptorPattern',
-] as const satisfies readonly (keyof ChatMetadata)[]
 
 interface SeparateCopy {
   file: TFile
@@ -127,11 +105,7 @@ export interface PersistenceHost {
   /** Set once the chat is torn down; nothing may be published after it. */
   readonly destroyed: boolean
   /** Adopts a parsed file into every part of the chat. */
-  restoreLoadedChat(
-    file: TFile,
-    result: ParsedChat,
-    options?: { keepLeaf?: string | null; readOnly?: boolean; pages?: OpenChatPages | null }
-  ): Promise<void>
+  restoreLoadedChat: ChatSession['restoreLoadedChat']
   ensureCompleteHistory(): Promise<void>
   /** Everything the file holds, as of now. */
   captureSnapshot(): ChatSnapshot
@@ -926,21 +900,10 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
     if (joined.reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
-    if (
-      before &&
-      !this.metadataIntent.hasTitleEdit &&
-      (this.chatTitle.value !== (before.title ?? '') ||
-        this.manualTitle.value !== (before.manualTitle === true))
-    )
-      this.metadataIntent.noteTitle(this.manualTitle.value, before.title)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const attention = this.host.attentionState
     const adds =
       this.metadataIntent.hasEdits ||
-      (before &&
-        CHAT_SETUP_FIELDS.some(
-          (key) => JSON.stringify(snapshot.metadata[key]) !== JSON.stringify(before[key])
-        )) ||
       attention.attentionAcks.size ||
       Object.values(this.host.attention.value.tools ?? {}).includes('executing') ||
       (this.host.attention.value.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0) ||
@@ -1259,14 +1222,29 @@ export class ChatPersistence {
       const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.host.currentChatFile.value = renamed
     }
-    if (manual) this.manualTitle.value = true
     // The title can reach disk even if the save throws before confirming it.
     // Leave the move pending so recovery can finish it without another write.
     this.pendingAutomaticRename = file && !manual ? title : undefined
-    this.metadataIntent.noteTitle(manual, previous)
-    this.chatTitle.value = title
+    this.setTitle(title, manual, previous, !manual)
     this.host.markDirty()
     this.host.chatService.saveTabs()
+  }
+
+  setTitle(
+    title: string,
+    manual = false,
+    previous = this.chatTitle.value,
+    automatic = false
+  ): void {
+    this.metadataIntent.noteTitle(
+      previous || undefined,
+      title,
+      manual,
+      this.manualTitle.value,
+      automatic
+    )
+    if (manual) this.manualTitle.value = true
+    this.chatTitle.value = title
   }
 
   /** Marks the chat changed and writes it immediately. */
@@ -1341,10 +1319,10 @@ export class ChatPersistence {
     const restoring = this.host.attentionState.restoringAttention
     this.host.attentionState.restoringAttention = true
     try {
-      this.host.kind = metadata.kind === 'chat' ? 'chat' : 'comment'
       await this.host.restoreLoadedChat(file, saved, {
         keepLeaf: this.transcript.activeLeafId,
         readOnly: true,
+        fallbackKind: 'comment',
       })
     } finally {
       this.host.attentionState.restoringAttention = restoring
@@ -1510,19 +1488,33 @@ export class ChatPersistence {
     const snapshot = this.host.captureSnapshot()
     const saved = this.log.committedMetadata()
     if (!saved) return snapshot
-    if (this.joinedContent !== undefined) {
-      const comments = this.metadataIntent.applyComments(saved.comments)
-      snapshot.metadata.comments = comments.length ? comments : undefined
-      if (!this.metadataIntent.summary) snapshot.metadata.summary = saved.summary
-      if (!this.metadataIntent.keepsLocalTitle(saved)) {
-        snapshot.metadata.title = saved.title
-        snapshot.metadata.manualTitle = saved.manualTitle
-      }
-    }
     if (this.recoverOverrides) {
+      const settings = this.metadataIntent.applySettings(
+        {
+          ...saved,
+          openToolSections: saved.openToolSections ?? saved.revealedToolGroups,
+          interceptors: this.host.chat.savedInterceptors(saved),
+        },
+        { interceptors: this.host.chat.defaultInterceptors() }
+      )
+      for (const key of CHAT_SETTINGS) Object.assign(snapshot.metadata, { [key]: settings[key] })
+      const mirrors = legacyFields(settings.interceptors ?? [])
+      Object.assign(snapshot.metadata, {
+        interceptorAgentId: settings.interceptors && mirrors.interceptorAgentId,
+        interceptorContextDepth: settings.interceptors && mirrors.interceptorContextDepth,
+        interceptorReplyOnly: settings.interceptors && mirrors.interceptorReplyOnly,
+        interceptorChecks:
+          settings.interceptors && mirrors.interceptorChecks !== 'message'
+            ? mirrors.interceptorChecks
+            : undefined,
+        interceptorScript: settings.interceptors && (mirrors.interceptorScript || undefined),
+        interceptorPattern: settings.interceptors && (mirrors.interceptorPattern || undefined),
+      })
       const overrides = this.host.chat.recoveredOverrides(saved)
       snapshot.metadata.agentId = this.host.chat.recoveredAgentId(saved)
       snapshot.metadata.overrides = overrides
+      snapshot.metadata.providerId = overrides.providerId ?? snapshot.metadata.providerId
+      snapshot.metadata.modelId = overrides.modelId ?? snapshot.metadata.modelId
       if (!this.metadataIntent.replacesScope) snapshot.metadata.scopeMarks = saved.scopeMarks
       if (!this.metadataIntent.replacesAgentOverrides && !this.host.chat.matchesSavedAgent(saved)) {
         snapshot.metadata.scopeMarks = saved.scopeMarks
@@ -1539,12 +1531,11 @@ export class ChatPersistence {
 
   private adoptSavedMetadata(saved: ChatMetadata | null): void {
     if (!saved || this.host.destroyed) return
-    this.host.chat.messageComments.value = this.metadataIntent.applyComments(saved.comments)
-    if (!this.metadataIntent.summary) this.host.chat.summary.value = saved.summary ?? ''
-    if (!this.metadataIntent.hasTitleEdit) {
-      this.chatTitle.value = saved.title ?? ''
-      this.manualTitle.value = saved.manualTitle === true
-    }
+    const settings = this.metadataIntent.applySettings(saved)
+    this.host.chat.messageComments.value = settings.comments ?? []
+    this.host.chat.summary.value = settings.summary ?? ''
+    this.chatTitle.value = settings.title ?? ''
+    this.manualTitle.value = settings.manualTitle === true
     if (this.recoverOverrides && !this.host.isMidTurn) {
       this.host.chat.adoptJoinedOverrides(saved)
     }

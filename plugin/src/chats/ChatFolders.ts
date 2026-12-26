@@ -103,6 +103,10 @@ export class ChatFolders {
     const parent = this.folderPath(folder.parent, seen)
     return parent ? `${parent}/${folder.name}` : folder.name
   }
+  pathForMembership(id: string | null | undefined): string {
+    void this.revision.value
+    return this.folderPath(id)
+  }
   get paths(): string[] {
     void this.revision.value
     return [...this.catalog.folders]
@@ -298,7 +302,12 @@ export class ChatFolders {
     return record ? JSON.stringify(['chat-folder', this.root.value, record.id]) : undefined
   }
   nodeScopesFor(key: string): { identity: string; entries: NodeScopeEntry[]; folder: string }[] {
-    const parts = this.folderOf(key).split('/').filter(Boolean)
+    return this.nodeScopesForFolder(this.folderOf(key))
+  }
+  nodeScopesForFolder(
+    path: string
+  ): { identity: string; entries: NodeScopeEntry[]; folder: string }[] {
+    const parts = path.split('/').filter(Boolean)
     return parts.flatMap((_, index) => {
       const folder = parts.slice(0, index + 1).join('/')
       const identity = this.nodeScopeIdentity(folder)
@@ -413,7 +422,15 @@ export class ChatFolders {
         if (session) {
           const file = session.currentChatFile.value
           if (file) await this.assignFile(file, id)
-          else this.membership.set(source.id, id)
+          else {
+            session.persistence.metadataIntent.noteSetting(
+              'treeFolderId',
+              this.membershipOf(source.id),
+              id
+            )
+            this.membership.set(source.id, id)
+            session.setAccessFolder(id)
+          }
         } else {
           const file = this.app.vault.getAbstractFileByPath(source.id)
           if (file instanceof TFile && file.extension === 'abchat') await this.assignFile(file, id)
@@ -439,7 +456,13 @@ export class ChatFolders {
     if (session && !session.isDestroyed) {
       // An open chat writes its own placement, so its saved state stays in step with the file
       // instead of meeting an outside edit on its next save.
+      session.persistence.metadataIntent.noteSetting(
+        'treeFolderId',
+        this.membershipOf(file.path),
+        id
+      )
       this.membership.set(file.path, id)
+      session.setAccessFolder(id)
       await session.saveForRelease()
       return
     }

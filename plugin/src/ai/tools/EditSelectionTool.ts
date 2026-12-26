@@ -71,7 +71,7 @@ export function createEditSelectionTool(session: ChatSession): AgentTool {
 
       const old = anchor.quote ?? ''
       // The quote moves with the text, or the card would come unstuck from its own edit.
-      session.anchor.value = { ...anchor, quote: text }
+      session.setAnchor({ ...anchor, quote: text })
       await session.save()
 
       return {

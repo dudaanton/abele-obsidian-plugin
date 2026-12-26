@@ -34,6 +34,7 @@ export interface SummarizerHost {
   pendingToolCalls: Ref<ToolCallContent[]>
   /** One sentence on what the chat did, shown on the card under a note it changed. */
   recap: Ref<string>
+  setGeneratedRecap?(recap: string): void
   /** A sentence or two on what the chat is about, shown under its title in the history. */
   summary: Ref<string>
   setGeneratedSummary?(summary: string): void
@@ -207,7 +208,8 @@ export class ChatSummarizer {
       this.lastRecapNotes = key
       if (!recap || recap === this.host.recap.value) return
 
-      this.host.recap.value = recap
+      if (this.host.setGeneratedRecap) this.host.setGeneratedRecap(recap)
+      else this.host.recap.value = recap
       await this.host.save()
     } catch {
       // Silently fail — a recap is best-effort, and never the chat's problem to report.

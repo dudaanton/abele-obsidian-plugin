@@ -69,7 +69,7 @@ async function rewriteLinks(
   if (session) {
     const next = change(session.touched.value)
     if (sameLinks(next, session.touched.value)) return false
-    session.touched.value = next
+    session.setTouchedNotes(next)
     await session.save()
     // `mirrorNoteLinks` skips a chat that names no notes, and one whose last link was just
     // taken away is exactly that — so the index is told here, either way.

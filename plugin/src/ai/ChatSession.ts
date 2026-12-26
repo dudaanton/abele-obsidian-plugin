@@ -480,9 +480,11 @@ export class ChatSession
     this.wroteThisTurn = true
     const at = new Date().toISOString()
     const existing = this.touched.value.find((note) => note.path === clean)
-    this.touched.value = existing
-      ? this.touched.value.map((note) => (note.path === clean ? { path: clean, at } : note))
-      : [...this.touched.value, { path: clean, at }]
+    this.setTouchedNotes(
+      existing
+        ? this.touched.value.map((note) => (note.path === clean ? { path: clean, at } : note))
+        : [...this.touched.value, { path: clean, at }]
+    )
     // A note can already be open while its creator is still running. Publish the link
     // without waiting for the coalesced log write; that write persists the same record.
     this.mirrorNoteLinks()
@@ -556,9 +558,24 @@ export class ChatSession
     },
   })
 
+  private readonly accessFolder = shallowRef<{ id: string | null | undefined } | null>(null)
+
+  /** Opening or explicitly moving a chat selects the folder whose grants this session uses. */
+  setAccessFolder(id: string | null | undefined): void {
+    this.accessFolder.value = { id }
+  }
+
+  private get accessFolderPath(): string {
+    const folders = this.chatService.folders
+    const saved = this.accessFolder.value
+    return saved
+      ? folders.pathForMembership(saved.id)
+      : folders.folderOf(this.chatService.folderLocation(this))
+  }
+
   public readonly folderToolAccess = computed(() => {
-    const access = this.chatService.folders.accessFor(
-      this.chatService.folderLocation(this),
+    const access = this.chatService.folders.accessForFolder(
+      this.accessFolderPath,
       this.ownToolModes.value
     )
     access.modes = nodeActionModes(
@@ -577,16 +594,13 @@ export class ChatSession
     )
   )
   get inheritedNodeScopes() {
-    return this.chatService.folders.nodeScopesFor(this.chatService.folderLocation(this))
+    return this.chatService.folders.nodeScopesForFolder(this.accessFolderPath)
   }
   get effectiveNodeScope() {
     return nodeScopeEntries(this)
   }
   public readonly folderToolFloor = computed(() => {
-    const modes = this.chatService.folders.accessFor(
-      this.chatService.folderLocation(this),
-      {}
-    ).modes
+    const modes = this.chatService.folders.accessForFolder(this.accessFolderPath, {}).modes
     for (const name of NODE_ACTION_TOOLS) delete modes[name]
     return Object.keys(modes).length ? modes : undefined
   })
@@ -631,10 +645,33 @@ export class ChatSession
   }
 
   set kind(value: SessionKind) {
+    if (this.anchor.value)
+      this.persistence.metadataIntent.noteSetting(
+        'kind',
+        this.kind === 'comment' ? 'comment' : 'chat',
+        value === 'comment' ? 'comment' : 'chat'
+      )
     this.kindRef.value = value
   }
   /** Where this session is anchored, for a comment and for a chat expanded from one. */
   public readonly anchor = shallowRef<CommentAnchor | null>(null)
+
+  setAnchor(anchor: CommentAnchor | null): void {
+    const intent = this.persistence.metadataIntent
+    intent.noteSetting('anchor', this.anchor.value ?? undefined, anchor ?? undefined)
+    const kind = this.kind === 'comment' ? 'comment' : 'chat'
+    intent.noteSetting('kind', this.anchor.value ? kind : undefined, anchor ? kind : undefined)
+    this.anchor.value = anchor
+  }
+
+  setPromptField(field: 'customSystemPrompt' | 'customSystemPromptNotePath', value: string): void {
+    this.persistence.metadataIntent.noteSetting(
+      field,
+      this[field].value || undefined,
+      value || undefined
+    )
+    this[field].value = value
+  }
 
   /**
    * The notes this chat wrote to, oldest first write first.
@@ -644,6 +681,15 @@ export class ChatSession
    */
   public readonly touched = shallowRef<TouchedNote[]>([])
 
+  setTouchedNotes(notes: TouchedNote[]): void {
+    this.persistence.metadataIntent.noteSetting(
+      'touched',
+      this.touched.value.length ? this.touched.value : undefined,
+      notes.length ? notes : undefined
+    )
+    this.touched.value = notes
+  }
+
   /**
    * Comments asked about passages of this chat's answers, kept in its metadata because an
    * answer has no text of ours to carry a marker in. Replaced, never pushed into.
@@ -652,8 +698,13 @@ export class ChatSession
 
   /** Files a comment on one of this chat's answers and writes the chat, so the file has it. */
   async addMessageComment(comment: MessageComment): Promise<void> {
-    this.persistence.metadataIntent.setComment(comment.id, comment)
-    this.messageComments.value = [...this.messageComments.value, comment]
+    const next = [...this.messageComments.value, comment]
+    this.persistence.metadataIntent.noteSetting(
+      'comments',
+      this.messageComments.value.length ? this.messageComments.value : undefined,
+      next
+    )
+    this.messageComments.value = next
     await this.save()
   }
 
@@ -661,7 +712,11 @@ export class ChatSession
   async removeMessageComment(id: string): Promise<boolean> {
     const kept = this.messageComments.value.filter((comment) => comment.id !== id)
     if (kept.length === this.messageComments.value.length) return false
-    this.persistence.metadataIntent.setComment(id)
+    this.persistence.metadataIntent.noteSetting(
+      'comments',
+      this.messageComments.value,
+      kept.length ? kept : undefined
+    )
     this.messageComments.value = kept
     await this.save()
     return true
@@ -670,11 +725,32 @@ export class ChatSession
   /** One sentence on what this chat did, for the card under a note it changed. */
   public readonly recap = ref('')
 
+  setGeneratedRecap(recap: string): void {
+    this.persistence.metadataIntent.noteSetting(
+      'recap',
+      this.recap.value || undefined,
+      recap || undefined
+    )
+    this.recap.value = recap
+  }
+
+  noteInterceptorEdit(before: InterceptorEntry[] | null, after: InterceptorEntry[] | null): void {
+    this.persistence.metadataIntent.noteSetting(
+      'interceptors',
+      before ?? undefined,
+      after ?? undefined
+    )
+  }
+
   /** What the chat is about, for its card in the history. */
   public readonly summary = ref('')
 
   setGeneratedSummary(summary: string): void {
-    this.persistence.metadataIntent.noteSummary()
+    this.persistence.metadataIntent.noteSetting(
+      'summary',
+      this.summary.value || undefined,
+      summary || undefined
+    )
     this.summary.value = summary
   }
 
@@ -787,11 +863,7 @@ export class ChatSession
 
   /** Replaces the per-chat overrides and records the changed fields for a joined save. */
   editOverrides(overrides: SessionOverrides): void {
-    this.persistence.metadataIntent.noteOverrides(
-      this.overrides.value,
-      overrides,
-      this.agent.value ?? {}
-    )
+    this.persistence.metadataIntent.noteOverrides(this.overrides.value, overrides)
     this.overrides.value = overrides
   }
 
@@ -811,7 +883,10 @@ export class ChatSession
       saveLocalNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value, {})
     this.editOverrides(next)
 
-    if (key === 'scope') this.syncScopeFromAgent()
+    if (key === 'scope') {
+      this.persistence.metadataIntent.noteScopeReset(this.agent.value?.fullVaultAccess ?? false)
+      this.syncScopeFromAgent()
+    }
   }
 
   /**
@@ -870,7 +945,6 @@ export class ChatSession
     const { vault } = GlobalStore.getInstance().app
     const overrides = intent.applyOverrides(
       saved,
-      this.overrides.value,
       (path) => !!vault.getAbstractFileByPath(path),
       this.agent.value ?? {}
     )
@@ -1671,6 +1745,7 @@ export class ChatSession
     for (const agent of this.pendingNodeActionAgents) saveLocalNodeActionModes(this.id, agent, {})
     this.pendingNodeActionAgents.clear()
     this.currentChatFile.value = null
+    this.accessFolder.value = null
     this.errorPresentation.value = null
     this.error.value = null
     this.attention.value = {}
@@ -1687,7 +1762,7 @@ export class ChatSession
     this.customSystemPrompt.value = ''
     this.customSystemPromptNotePath.value = ''
     this.interceptor.abort()
-    this.interceptor.followAgent()
+    this.interceptor.override.value = null
     this.interceptor.error.value = null
     this.agentId.value = AgentRegistry.getInstance().defaultAgent()?.id ?? ''
     this.overrides.value = {}
@@ -1786,16 +1861,18 @@ export class ChatSession
    * own id as its agent id, so the old value maps across unchanged.
    */
   private restoreInterceptor(metadata: ChatMetadata | null | undefined): void {
+    this.interceptor.override.value = this.savedInterceptors(metadata) ?? null
+  }
+
+  savedInterceptors(metadata: ChatMetadata | null | undefined): InterceptorEntry[] | undefined {
     // A chat saved with a list of its own runs that list.
     if (metadata && metadata.interceptors !== undefined) {
-      this.interceptor.override.value = normaliseEntries(metadata.interceptors).entries
-      return
+      return normaliseEntries(metadata.interceptors).entries
     }
     const stored = metadata?.interceptorAgentId ?? (metadata?.activeInterceptorId || undefined)
     const script = metadata?.interceptorScript
     if (typeof stored !== 'string' && typeof script !== 'string') {
-      this.interceptor.followAgent()
-      return
+      return undefined
     }
     // The single interceptor of before lists, as a list of one; naming nobody, it was Off.
     const single = withLegacyPatch([], {
@@ -1807,7 +1884,7 @@ export class ChatSession
       interceptorPattern:
         typeof metadata?.interceptorPattern === 'string' ? metadata.interceptorPattern : '',
     }).map((e) => ({ ...e, id: SINGLE_ENTRY_ID }))
-    this.interceptor.override.value = single.filter((e) => e.agentId || e.script)
+    return single.filter((e) => e.agentId || e.script)
   }
 
   /** Converts a pre-agent chat's stored snapshot into overrides. */
@@ -2063,7 +2140,12 @@ export class ChatSession
   async restoreLoadedChat(
     file: TFile,
     result: ParsedChat,
-    options: { keepLeaf?: string | null; readOnly?: boolean; pages?: OpenChatPages | null } = {}
+    options: {
+      keepLeaf?: string | null
+      readOnly?: boolean
+      pages?: OpenChatPages | null
+      fallbackKind?: SessionKind
+    } = {}
   ): Promise<void> {
     if (this.destroyed) return
     this.persistence.conflict = null
@@ -2128,8 +2210,11 @@ export class ChatSession
     }
     // Before `restoreAgentBinding`, which rebuilds the scope: the anchor has to be in place
     // by then or the note is left out until the next agent change.
-    if (result.metadata?.kind) this.kind = result.metadata.kind
+    this.kindRef.value = result.metadata?.kind ?? options.fallbackKind ?? this.kindRef.value
     this.anchor.value = result.metadata?.anchor ?? null
+    this.setAccessFolder(
+      this.chatService.folders.membershipOf(this.chatService.folderLocation(this))
+    )
     this.touched.value = result.metadata?.touched ?? []
     this.messageComments.value = result.metadata?.comments ?? []
     this.recap.value = result.metadata?.recap ?? ''
@@ -2885,7 +2970,14 @@ export class ChatSession
     return this.toolset.openToolSections()
   }
   inheritToolSections(ids: readonly string[]): void {
-    return this.toolset.inheritToolSections(ids)
+    const before = this.toolset.initialSections
+    this.toolset.inheritToolSections(ids)
+    const after = this.toolset.initialSections
+    this.persistence.metadataIntent.noteSetting(
+      'openToolSections',
+      before.length ? before : undefined,
+      after.length ? after : undefined
+    )
   }
   hiddenTool(name: string): AgentTool | undefined {
     return this.toolset.hiddenTool(name)

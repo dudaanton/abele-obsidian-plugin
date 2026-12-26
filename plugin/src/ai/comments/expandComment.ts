@@ -68,7 +68,7 @@ export async function expandComment(
     // Named before it is saved, not after: `saveChat` pushes the snapshot's title back over
     // the history entry, and an unnamed chat falls back to "<date> Chat" — which tells a
     // person browsing the list rather less than the question they asked does.
-    if (file) session.chatTitle.value = title
+    if (file) session.persistence.setTitle(title)
 
     try {
       await session.saveForRelease()
@@ -83,7 +83,7 @@ export async function expandComment(
         // back. Restore the requested binding in memory, but leave the writer's pending
         // state alone; only an explicit new action may attempt another write.
         session.kind = previousKind
-        session.chatTitle.value = previousTitle
+        session.persistence.setTitle(previousTitle)
         session.bindAgent(previousAgentId, { keepNodeScope: true })
         session.restoreOverrides(previousOverrides)
         throw new Error(
@@ -94,7 +94,7 @@ export async function expandComment(
       if (recovered.metadata.kind !== 'chat') {
         if (recovered.unchanged) {
           session.kind = previousKind
-          session.chatTitle.value = previousTitle
+          session.persistence.setTitle(previousTitle)
           session.bindAgent(previousAgentId, { keepNodeScope: true })
           session.restoreOverrides(previousOverrides)
         }

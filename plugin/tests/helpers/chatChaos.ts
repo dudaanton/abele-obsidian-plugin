@@ -28,8 +28,11 @@ import { ChatLogWriter, parseChat, serializeChat, type ChatSnapshot } from '@/ai
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
+import { DEFAULT_AI_SETTINGS, type ChatMessage, type ChatMetadata } from '@/ai/types'
 import type { SessionOverrides } from '@/ai/agents/types'
+import { chatSettingCases } from './chatSettingCases'
+import { CHAT_SETTINGS } from '@/ai/session/joinChatSettings'
+import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import * as dialogs from '@/components/obsidian/dialogs'
@@ -1307,7 +1310,12 @@ export class ChatChaos {
         scope: metadata?.overrides?.scope,
       }
       const live = sessions.map(accessOf)
-      if (JSON.stringify(actual) !== JSON.stringify(savedAccess))
+      const effective = (access: typeof actual) => ({
+        ...access,
+        fullVaultAccess: access.fullVaultAccess ?? false,
+        scope: access.scope ?? [],
+      })
+      if (JSON.stringify(effective(actual)) !== JSON.stringify(effective(savedAccess)))
         throw new Broken(
           `saved access diverged at seed ${seed}, step ${step}: ${JSON.stringify({
             actual,
@@ -1324,6 +1332,25 @@ export class ChatChaos {
   }
 
   async accessIntentStory(seed: number): Promise<void> {
+    for (let offset = 0; offset < chatSettingCases.length; offset++) {
+      const { field, situation, base, local, file, expected } =
+        chatSettingCases[(seed + offset) % chatSettingCases.length]
+      const intent = new ChatMetadataIntent()
+      const setup = CHAT_SETTINGS.find((key) => key === field)
+      let actual: unknown
+      if (setup) {
+        const before = { [setup]: base } as ChatMetadata
+        const edited = { [setup]: local } as ChatMetadata
+        intent.noteSetting(setup, before[setup], edited[setup])
+        actual = intent.applySettings({ type: 'abele-chat', [setup]: file })[setup]
+      } else {
+        const key = field as keyof SessionOverrides
+        intent.noteOverrides({ [key]: base }, { [key]: local })
+        actual = intent.applyOverrides({ [key]: file }, () => false)[key]
+      }
+      if (JSON.stringify(actual) !== JSON.stringify(expected))
+        throw new Broken(`setting diverged at seed ${seed}: ${field}, ${situation}`)
+    }
     const node = (project_id: string) => ({
       kind: 'project' as const,
       node_id: 'sample-node',
@@ -1367,6 +1394,23 @@ export class ChatChaos {
         peer,
         edit: { nodeTarget, permissionMode: 'confirm-all' },
         expected: { ...peer, nodeTarget, permissionMode: 'confirm-all' },
+      },
+      {
+        before: { toolModes: { fetch: 'ask' } },
+        peer: { toolModes: { fetch: 'off' } },
+        edit: { toolModes: { fetch: 'auto' } },
+        expected: { toolModes: { fetch: 'off' } },
+      },
+      {
+        before: { scope: [{ type: 'pattern', path: 'Sample/**' }], fullVaultAccess: false },
+        peer: { scope: [], fullVaultAccess: false },
+        edit: {
+          scope: [
+            { type: 'pattern', path: 'Sample/**' },
+            { type: 'pattern', path: 'Other/**' },
+          ],
+        },
+        expected: { scope: [{ type: 'pattern', path: 'Other/**' }], fullVaultAccess: false },
       },
       {
         before: initial,
@@ -1465,7 +1509,17 @@ export class ChatChaos {
 
     for (const convert of [seed % 2 === 0, seed % 2 !== 0]) {
       const anchor = { note: 'Sample note.md', quote: 'Sample passage' }
-      const publish = (overrides: SessionOverrides) =>
+      const reviewer = {
+        id: 'sample-review',
+        agentId,
+        script: '',
+        checks: 'message' as const,
+        pattern: '',
+        replyOnly: false,
+        contextDepth: 0,
+        enabled: true,
+      }
+      const publish = (overrides: SessionOverrides, peerReview = false) =>
         this.outside(
           OTHER,
           encoder.encode(
@@ -1484,6 +1538,7 @@ export class ChatChaos {
                     }
                   : {}),
                 overrides,
+                ...(peerReview ? { interceptors: [reviewer] } : {}),
               },
             })
           )
@@ -1492,12 +1547,12 @@ export class ChatChaos {
       const { session } = (await this.open(OTHER, 'P'))!
       if (convert) {
         session.kind = 'chat'
-        session.chatTitle.value = 'Sample expanded title'
+        session.persistence.setTitle('Sample expanded title')
       } else {
-        session.customSystemPrompt.value = 'Sample prompt'
-        session.customSystemPromptNotePath.value = 'Sample prompt.md'
+        session.setPromptField('customSystemPrompt', 'Sample prompt')
+        session.setPromptField('customSystemPromptNotePath', 'Sample prompt.md')
       }
-      await publish(peer)
+      await publish(peer, !convert)
       if (convert) await session.saveForRelease()
       else await session.save()
       const saved = parseChat(this.text(OTHER)).metadata
@@ -1507,7 +1562,8 @@ export class ChatChaos {
             saved.title !== 'Sample expanded title' ||
             saved.anchor?.note !== anchor.note
           : saved?.customSystemPrompt !== 'Sample prompt' ||
-            saved.customSystemPromptNotePath !== 'Sample prompt.md'
+            saved.customSystemPromptNotePath !== 'Sample prompt.md' ||
+            saved.interceptors?.[0]?.id !== reviewer.id
       )
         throw new Broken(
           `setup edit lost in join at seed ${seed}, conversion ${convert}: ${JSON.stringify({

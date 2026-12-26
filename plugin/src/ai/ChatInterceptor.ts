@@ -83,6 +83,7 @@ export interface InterceptorHost {
    * or editing it reaches the chat. Absent, or answering none, means no default.
    */
   defaultInterceptors?(): InterceptorEntry[]
+  noteInterceptorEdit?(before: InterceptorEntry[] | null, after: InterceptorEntry[] | null): void
 }
 
 /**
@@ -130,12 +131,17 @@ export class ChatInterceptor {
 
   /** Records this chat's own list. */
   setEntries(entries: InterceptorEntry[]): void {
-    this.override.value = copyEntries(entries)
+    this.editOverride(copyEntries(entries))
+  }
+
+  private editOverride(entries: InterceptorEntry[] | null): void {
+    this.host.noteInterceptorEdit?.(this.override.value, entries)
+    this.override.value = entries
   }
 
   /** Records `patch` over the first entry of the list in force as this chat's own list. */
   private choose(patch: LegacyInterceptorFields): void {
-    this.override.value = withLegacyPatch(copyEntries(this.entries.value), patch)
+    this.editOverride(withLegacyPatch(copyEntries(this.entries.value), patch))
   }
 
   /**
@@ -216,7 +222,7 @@ export class ChatInterceptor {
 
   /** Drops this chat's choice, so review follows the agent again. */
   followAgent(): void {
-    this.override.value = null
+    this.editOverride(null)
   }
 
   public readonly streaming = ref(false)

@@ -2267,7 +2267,7 @@ export class ChatStorage {
     // chat log is — the last meta record wins.
     const session = ChatService.getInstance().getSessionByFile(path)
     if (session) {
-      session.touched.value = ChatStorage.renamedNotes(session.touched.value, renames)
+      session.setTouchedNotes(ChatStorage.renamedNotes(session.touched.value, renames))
       await session.save()
       return
     }

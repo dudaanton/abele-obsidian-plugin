@@ -43,9 +43,9 @@ export async function followNoteRenames(
       const wrote = loaded.touched.value.some((note) => left.has(note.path))
       const proposed = loaded.followReplyProposalRenames(renames)
       if (!anchored && !wrote && !proposed) continue
-      if (anchored) loaded.anchor.value = { ...anchor, note: movedPath(anchor.note, renames) }
+      if (anchored) loaded.setAnchor({ ...anchor, note: movedPath(anchor.note, renames) })
       if (wrote) {
-        loaded.touched.value = ChatStorage.renamedNotes(loaded.touched.value, renames)
+        loaded.setTouchedNotes(ChatStorage.renamedNotes(loaded.touched.value, renames))
       }
       // The session owns this file; letting it write keeps its log writer in step.
       await loaded.save().catch(passOver(child))

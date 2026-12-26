@@ -1,16 +1,18 @@
-import type { ChatMetadata, MessageComment, ToolMode } from '../types'
+import type { ChatMetadata } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
-import { nodeScopeResourceKey, type NodeScopeEntry } from '../nodeScope'
 import { renamedPath } from '../scopeEntries'
-
-const INTENT_FIELDS = ['comments', 'summary'] as const
-const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
-type Change<Value> = { before: Value; after: Value }
+import {
+  CHAT_SETTINGS,
+  joinChatSettings,
+  sameSetting,
+  type ChatSetting,
+  type SettingEdit,
+} from './joinChatSettings'
 
 class PendingChanges<Key, Value> {
-  private readonly changes = new Map<Key, Change<Value>>()
+  private changes = new Map<Key, SettingEdit<Value>>()
 
-  constructor(private readonly same: (before: Value, after: Value) => boolean = equal) {}
+  constructor(private readonly same: (before: Value, after: Value) => boolean = sameSetting) {}
 
   note(key: Key, before: Value, after: Value): void {
     if (this.same(before, after)) return
@@ -23,59 +25,30 @@ class PendingChanges<Key, Value> {
     return !!change && !this.same(change.before, change.after)
   }
 
-  beganAt(key: Key, value: Value): boolean {
-    const change = this.changes.get(key)
-    return !!change && this.same(change.before, value)
-  }
-
-  edits(): Map<Key, Change<Value>> {
-    const edits = new Map<Key, Change<Value>>()
+  edits(): Map<Key, SettingEdit<Value>> {
+    const edits = new Map<Key, SettingEdit<Value>>()
     for (const [key, change] of this.changes)
       if (!this.same(change.before, change.after)) edits.set(key, change)
     return edits
   }
 
   capture(): () => void {
-    const captured = new Map(this.changes)
+    const changes = this.changes
+    const captured = new Map(changes)
     return () => {
       for (const [key, sent] of captured) {
-        const current = this.changes.get(key)
+        const current = changes.get(key)
         if (!current) continue
-        if (this.same(current.after, sent.after)) this.changes.delete(key)
-        else this.changes.set(key, { before: sent.after, after: current.after })
+        if (this.same(current.after, sent.after)) changes.delete(key)
+        else changes.set(key, { before: sent.after, after: current.after })
       }
     }
   }
 
   clear(): void {
-    this.changes.clear()
+    this.changes = new Map()
   }
 }
-
-function noteEntries<Value>(
-  changes: PendingChanges<string, Value | undefined>,
-  before: Map<string, Value>,
-  after: Map<string, Value>
-): void {
-  for (const key of new Set([...before.keys(), ...after.keys()]))
-    changes.note(key, before.get(key), after.get(key))
-}
-
-function mergeEntries<Value>(
-  saved: Map<string, Value>,
-  edits: Map<string, Change<Value | undefined>>
-) {
-  for (const [key, { before, after }] of edits) {
-    if (after === undefined) saved.delete(key)
-    // A level change cannot restore an entry that the file removed.
-    else if (before === undefined || saved.has(key)) saved.set(key, after)
-  }
-  return saved
-}
-
-const nodeEntries = (scope?: NodeScopeEntry[]) =>
-  new Map(scope?.map((entry) => [nodeScopeResourceKey(entry), entry]))
-const toolEntries = (modes?: Record<string, ToolMode>) => new Map(Object.entries(modes ?? {}))
 
 export function canPublishIntentFields(
   baseline: ChatMetadata,
@@ -83,14 +56,11 @@ export function canPublishIntentFields(
   disk: ChatMetadata,
   rewrite: boolean
 ): boolean {
-  const title = (metadata: ChatMetadata) =>
-    JSON.stringify([metadata.title, metadata.manualTitle === true])
   const canPublish = (
     before: string | undefined,
     proposed: string | undefined,
     saved: string | undefined
   ) => saved === before || saved === proposed || (!rewrite && before === proposed)
-  if (!canPublish(title(baseline), title(candidate), title(disk))) return false
   const settings = (metadata: ChatMetadata) =>
     JSON.stringify([metadata.agentId, metadata.overrides, metadata.scopeMarks])
   // An append can preserve unrelated metadata on disk. Access must go through the join
@@ -98,26 +68,28 @@ export function canPublishIntentFields(
   const savedSettings = settings(disk)
   if (savedSettings !== settings(baseline) && savedSettings !== settings(candidate)) return false
 
-  const fields = rewrite
-    ? ([...INTENT_FIELDS, 'activeLeafId', 'pendingBranchCut'] as const)
-    : INTENT_FIELDS
-  return fields.every((field) => {
-    const before = JSON.stringify(baseline[field])
-    const proposed = JSON.stringify(candidate[field])
-    const saved = JSON.stringify(disk[field])
-    return canPublish(before, proposed, saved)
-  })
+  if (
+    CHAT_SETTINGS.some(
+      (key) => !sameSetting(disk[key], baseline[key]) && !sameSetting(disk[key], candidate[key])
+    )
+  )
+    return false
+  return (
+    !rewrite ||
+    (['activeLeafId', 'pendingBranchCut'] as const).every((key) =>
+      canPublish(
+        JSON.stringify(baseline[key]),
+        JSON.stringify(candidate[key]),
+        JSON.stringify(disk[key])
+      )
+    )
+  )
 }
 
 /** Unconfirmed edits, kept until the save that includes them succeeds. */
 export class ChatMetadataIntent {
-  private readonly comments = new Map<string, { comment?: MessageComment }>()
+  private readonly settings = new PendingChanges<ChatSetting, unknown>()
   private readonly overrideKeys = new PendingChanges<OverrideKey, unknown>()
-  private readonly nodeEntries = new PendingChanges<string, NodeScopeEntry | undefined>(
-    (before, after) => before?.access === after?.access
-  )
-  private readonly toolEntries = new PendingChanges<string, ToolMode | undefined>()
-  private overrideGeneration = 0
   private agentSwitch?: symbol
   /** Delayed revisions can still name an old path after the rename has been saved. */
   private readonly scopeRenames: {
@@ -126,42 +98,51 @@ export class ChatMetadataIntent {
     explicit: Set<string>
     confirmed?: true
   }[] = []
-  private title?: { manual: boolean; previous?: string }
+  private automaticTitle?: symbol
   branch?: symbol
-  summary?: symbol
 
   noteBranch(): void {
     this.branch = Symbol()
   }
 
-  noteSummary(): void {
-    this.summary = Symbol()
+  noteSetting<Key extends ChatSetting>(
+    key: Key,
+    before: ChatMetadata[Key],
+    after: ChatMetadata[Key]
+  ): void {
+    this.settings.note(key, before, after)
   }
 
-  noteTitle(manual: boolean, previous?: string): void {
-    this.title = { manual, previous }
-  }
-
-  get hasTitleEdit(): boolean {
-    return this.title !== undefined
+  noteTitle(
+    before: string | undefined,
+    after: string,
+    manual: boolean,
+    wasManual: boolean,
+    automatic: boolean
+  ): void {
+    this.noteSetting('title', before, after || undefined)
+    this.noteSetting('manualTitle', wasManual || undefined, manual || wasManual || undefined)
+    this.automaticTitle = automatic ? Symbol() : undefined
   }
 
   get hasAutomaticTitleEdit(): boolean {
-    return this.title?.manual === false
+    return !!this.automaticTitle && this.settings.has('title')
   }
 
-  keepsLocalTitle(saved: ChatMetadata): boolean {
-    if (this.title?.manual) return true
-    return (
-      !saved.manualTitle && (!saved.title || (!!this.title && saved.title === this.title.previous))
+  applySettings(saved: ChatMetadata, inherited?: Pick<ChatMetadata, 'interceptors'>): ChatMetadata {
+    const edits = this.settings.edits()
+    // A background suggestion is conditional on the title it was generated for.
+    const title = edits.get('title')
+    if (
+      this.automaticTitle &&
+      title &&
+      (saved.manualTitle || (saved.title && saved.title !== title.before))
     )
+      edits.delete('title')
+    return joinChatSettings(saved, edits, inherited)
   }
 
-  noteOverrides(
-    before: SessionOverrides,
-    after: SessionOverrides,
-    inherited: SessionOverrides = {}
-  ): void {
+  noteOverrides(before: SessionOverrides, after: SessionOverrides): void {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)] as OverrideKey[])
     if (after.scope !== before.scope && this.scopeRenames.length) {
       for (const entry of after.scope ?? []) {
@@ -175,42 +156,12 @@ export class ChatMetadataIntent {
         for (const rename of this.scopeRenames) rename.explicit.add(entry.path)
       }
     }
-    this.overrideKeys.note(
-      'scope',
-      [before.scope, before.fullVaultAccess],
-      [after.scope, after.fullVaultAccess]
-    )
-    for (const key of ['scope', 'fullVaultAccess', 'nodeScope', 'toolModes'] as const)
-      keys.delete(key)
     for (const key of keys) this.overrideKeys.note(key, before[key], after[key])
-    this.overrideKeys.note(
-      'nodeScope',
-      before.nodeScope !== undefined,
-      after.nodeScope !== undefined
-    )
-    this.overrideKeys.note(
-      'toolModes',
-      before.toolModes !== undefined,
-      after.toolModes !== undefined
-    )
-    if (before.nodeScope !== after.nodeScope)
-      noteEntries(
-        this.nodeEntries,
-        nodeEntries(before.nodeScope ?? inherited.nodeScope),
-        nodeEntries(
-          after.nodeScope ??
-            (this.overrideKeys.beganAt('nodeScope', false) ? inherited.nodeScope : undefined)
-        )
-      )
-    if (before.toolModes !== after.toolModes)
-      noteEntries(
-        this.toolEntries,
-        toolEntries(before.toolModes ?? inherited.toolModes),
-        toolEntries(
-          after.toolModes ??
-            (this.overrideKeys.beganAt('toolModes', false) ? inherited.toolModes : undefined)
-        )
-      )
+  }
+
+  noteScopeReset(inheritedFullVaultAccess: boolean): void {
+    // Reset explicitly selects the agent's effective default even when the flag was absent.
+    this.overrideKeys.note('fullVaultAccess', inheritedFullVaultAccess, undefined)
   }
 
   noteAgentSwitch(): void {
@@ -224,26 +175,25 @@ export class ChatMetadataIntent {
   }
 
   get replacesScope(): boolean {
-    return this.replacesAgentOverrides || this.overrideKeys.has('scope')
+    return (
+      this.replacesAgentOverrides ||
+      this.overrideKeys.has('scope') ||
+      this.overrideKeys.has('fullVaultAccess')
+    )
   }
 
   get hasEdits(): boolean {
     return !!(
       this.agentSwitch ||
-      this.title ||
       this.branch ||
-      this.summary ||
-      this.comments.size ||
+      this.settings.edits().size ||
       this.overrideKeys.edits().size ||
-      this.nodeEntries.edits().size ||
-      this.toolEntries.edits().size ||
       this.scopeRenames.some((rename) => !rename.confirmed)
     )
   }
 
   applyOverrides(
     saved: SessionOverrides,
-    local: SessionOverrides,
     pathExists: (path: string) => boolean,
     inherited: SessionOverrides = {}
   ): SessionOverrides {
@@ -264,97 +214,40 @@ export class ChatMetadataIntent {
       }
       overrides.scope = scope
     }
-    const fields = new Set(this.overrideKeys.edits().keys())
-    if (fields.has('scope')) fields.add('fullVaultAccess')
-    for (const key of fields) {
-      if (key === 'nodeScope' || key === 'nodeAccessVersion' || key === 'toolModes') continue
-      if (local[key] === undefined) delete overrides[key]
-      else Object.assign(overrides, { [key]: local[key] })
-    }
-    const nodes = this.nodeEntries.edits()
-    if (nodes.size || fields.has('nodeScope') || fields.has('nodeAccessVersion')) {
-      const merged = mergeEntries(
-        nodeEntries(saved.nodeScope ?? (local.nodeScope && inherited.nodeScope)),
-        nodes
-      )
-      overrides.nodeScope =
-        merged.size || local.nodeScope !== undefined ? [...merged.values()] : undefined
-      overrides.nodeAccessVersion =
-        overrides.nodeScope === undefined
-          ? local.nodeAccessVersion
-          : (local.nodeAccessVersion ?? saved.nodeAccessVersion)
-    }
-    const tools = this.toolEntries.edits()
-    if (tools.size || fields.has('toolModes')) {
-      const merged = mergeEntries(
-        toolEntries(saved.toolModes ?? (local.toolModes && inherited.toolModes)),
-        tools
-      )
-      overrides.toolModes =
-        merged.size || local.toolModes !== undefined ? Object.fromEntries(merged) : undefined
-    }
-    return overrides
+    return joinChatSettings(overrides, this.overrideKeys.edits(), inherited)
   }
 
   noteScopeRename(from: string, to: string): void {
     this.scopeRenames.push({ from, to, explicit: new Set() })
   }
 
-  setComment(id: string, comment?: MessageComment): void {
-    this.comments.set(id, { comment })
-  }
-
-  applyComments(saved: MessageComment[] = []): MessageComment[] {
-    const comments = new Map(saved.map((comment) => [comment.id, comment]))
-    for (const [id, edit] of this.comments) {
-      if (edit.comment) comments.set(id, edit.comment)
-      else comments.delete(id)
-    }
-    return [...comments.values()]
-  }
-
   capture(): () => void {
     const renames = this.scopeRenames.slice()
-    const pending = new Map(this.comments)
+    const settleSettings = this.settings.capture()
     const settleOverrides = this.overrideKeys.capture()
-    const settleNodes = this.nodeEntries.capture()
-    const settleTools = this.toolEntries.capture()
-    const generation = this.overrideGeneration
     const agentSwitch = this.agentSwitch
-    const title = this.title
+    const automaticTitle = this.automaticTitle
     const branch = this.branch
-    const summary = this.summary
     return () => {
       for (const rename of renames) rename.confirmed = true
-      if (this.title === title) this.title = undefined
+      if (this.automaticTitle === automaticTitle) this.automaticTitle = undefined
       if (this.branch === branch) this.branch = undefined
-      if (this.summary === summary) this.summary = undefined
       if (this.agentSwitch === agentSwitch) this.agentSwitch = undefined
-      for (const [id, edit] of pending) {
-        if (this.comments.get(id) === edit) this.comments.delete(id)
-      }
-      if (generation === this.overrideGeneration) {
-        settleOverrides()
-        settleNodes()
-        settleTools()
-      }
+      settleSettings()
+      settleOverrides()
     }
   }
 
   private clearOverrideChanges(): void {
-    this.overrideGeneration++
     this.overrideKeys.clear()
-    this.nodeEntries.clear()
-    this.toolEntries.clear()
   }
 
   clear(): void {
-    this.comments.clear()
+    this.settings.clear()
     this.clearOverrideChanges()
     this.agentSwitch = undefined
     this.scopeRenames.length = 0
-    this.title = undefined
+    this.automaticTitle = undefined
     this.branch = undefined
-    this.summary = undefined
   }
 }
