@@ -12,11 +12,12 @@ export async function printWorkbook(
   signal: AbortSignal,
   budget = { remaining: Infinity }
 ): Promise<void> {
-  let omitted = 0
+  let omittedSheets = 0
+  let omittedSections = 0
   for (const info of book.sheets.filter((sheet) => !sheet.hidden)) {
     signal.throwIfAborted()
     if (budget.remaining <= 0) {
-      omitted++
+      omittedSheets++
       continue
     }
     const sheet = await book.sheet(info.name).catch((): WorkbookSheet | undefined => undefined)
@@ -61,7 +62,7 @@ export async function printWorkbook(
       const rowsPerPreview = 40
       for (let offset = 0; offset < sorted.length; offset += rowsPerPreview) {
         if (budget.remaining <= 0) {
-          omitted += Math.ceil((sorted.length - offset) / rowsPerPreview)
+          omittedSections += Math.ceil((sorted.length - offset) / rowsPerPreview)
           break
         }
         budget.remaining--
@@ -93,5 +94,8 @@ export async function printWorkbook(
       }
     }
   }
-  if (omitted) output.createEl('p', { text: t('pdf.pagesOmitted', { count: omitted }) })
+  if (omittedSections)
+    output.createEl('p', { text: t('pdf.workbookSectionsOmitted', { count: omittedSections }) })
+  if (omittedSheets)
+    output.createEl('p', { text: t('pdf.worksheetsOmitted', { count: omittedSheets }) })
 }

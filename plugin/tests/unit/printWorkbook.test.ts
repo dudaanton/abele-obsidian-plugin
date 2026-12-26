@@ -23,3 +23,17 @@ it('omits hidden worksheet rows, columns and sheets', async () => {
   expect(root.textContent).not.toContain('Sample hidden')
   expect(root.querySelectorAll('caption')).toHaveLength(1)
 })
+
+it('counts skipped table sections and untouched worksheets separately', async () => {
+  const rows = Array.from({ length: 81 }, (_, index) => {
+    const row = index + 1
+    return `<row r="${row}"><c r="A${row}"><v>${row}</v></c></row>`
+  }).join('')
+  const root = document.createElement('div')
+  const book = await openXlsx(zipSync(sampleParts(rows, '')), true)
+  const budget = { remaining: 1 }
+  await printWorkbook(root, book, new AbortController().signal, budget)
+  expect(root.querySelectorAll('tbody tr')).toHaveLength(40)
+  expect(root.textContent).toContain('Table sections omitted: 2')
+  expect(root.textContent).toContain('Worksheets omitted: 1')
+})

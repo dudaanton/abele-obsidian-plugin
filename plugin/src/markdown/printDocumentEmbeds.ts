@@ -119,7 +119,7 @@ export async function printDocumentEmbeds(
         if (!fragment && budget.remaining > 0) {
           budget.remaining--
           await renderWord(app, file, output, ctx, controller.signal)
-        } else if (!fragment) output.createEl('p', { text: t('pdf.pagesOmitted', { count: 1 }) })
+        } else if (!fragment) output.createEl('p', { text: t('pdf.documentPreviewOmitted') })
         return
       }
       if (format === 'xlsx' || format === 'xlsm') {

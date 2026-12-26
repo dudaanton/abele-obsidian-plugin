@@ -3,6 +3,9 @@ export const extra = {
     'Intervalo x no válido: usa números finitos y un paso distinto de cero hacia el extremo final.',
   'chart.sampleLimit':
     'Se alcanzó el límite de muestreo del gráfico ({limit} puntos). Aumenta el paso o acorta el intervalo.',
+  'pdf.workbookSectionsOmitted': 'Secciones de tabla omitidas: {count}',
+  'pdf.worksheetsOmitted': 'Hojas de cálculo omitidas: {count}',
+  'pdf.documentPreviewOmitted': 'Vista previa del documento omitida',
   'pdf.pagesOmitted': 'Páginas omitidas: {count}',
   'pdf.previewIncomplete': 'Vista previa incompleta: {part}',
   'pdf.rowsFallback': 'Todas las filas coincidentes',

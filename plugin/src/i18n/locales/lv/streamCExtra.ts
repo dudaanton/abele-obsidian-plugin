@@ -3,6 +3,9 @@ export const extra = {
     'Nederīgs x diapazons: izmantojiet galīgus skaitļus un nenulles soli diapazona beigu virzienā.',
   'chart.sampleLimit':
     'Sasniegts diagrammas aprēķinu limits (punkti: {limit}). Palieliniet soli vai saīsiniet diapazonu.',
+  'pdf.workbookSectionsOmitted': 'Izlaistās tabulas sadaļas: {count}',
+  'pdf.worksheetsOmitted': 'Izlaistās darblapas: {count}',
+  'pdf.documentPreviewOmitted': 'Dokumenta priekšskatījums izlaists',
   'pdf.pagesOmitted': 'Izlaistās lappuses: {count}',
   'pdf.previewIncomplete': 'Nepilnīgs priekšskatījums: {part}',
   'pdf.rowsFallback': 'Visas atbilstošās rindas',

@@ -7819,6 +7819,21 @@
     "context": "PDF export setting and static map fallback caption",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "pdf.workbookSectionsOmitted": {
+    "englishHash": "0c6facbfe0aa216f420c9a895752c009008463dff282b22bac51bc4692e2d7e2",
+    "context": "PDF export Office preview omission status",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "pdf.worksheetsOmitted": {
+    "englishHash": "66becf5f4ffe078a430fbdf1306d8fd8f0eec32a5151132a5cce5879dd4c0c01",
+    "context": "PDF export Office preview omission status",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "pdf.documentPreviewOmitted": {
+    "englishHash": "d4be9859b42eb3b16e4c0709e99fdee26de898503199b9939b04a26f046a4ae3",
+    "context": "PDF export Office preview omission status",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "pdf.pagesOmitted": {
     "englishHash": "11ec3cd23b5ef43482f429b7f3f675a6032427712814ffba5320d941028cf5c3",
     "context": "Status line for skipped PDF attachment content",

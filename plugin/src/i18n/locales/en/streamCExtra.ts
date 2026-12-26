@@ -3,6 +3,9 @@ export const extra = {
     'Invalid x range: use finite numbers and a non-zero step towards the endpoint.',
   'chart.sampleLimit':
     'Chart sampling limit reached ({limit} points). Increase the step or shorten the range.',
+  'pdf.workbookSectionsOmitted': 'Table sections omitted: {count}',
+  'pdf.worksheetsOmitted': 'Worksheets omitted: {count}',
+  'pdf.documentPreviewOmitted': 'Document preview omitted',
   'pdf.pagesOmitted': 'Pages omitted: {count}',
   'pdf.previewIncomplete': 'Preview incomplete: {part}',
   'pdf.rowsFallback': 'All matching rows',

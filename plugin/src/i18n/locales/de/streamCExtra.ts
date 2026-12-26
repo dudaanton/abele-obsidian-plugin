@@ -3,6 +3,9 @@ export const extra = {
     'Ungültiger x-Bereich: Verwenden Sie endliche Zahlen und eine Schrittweite ungleich null in Richtung des Endpunkts.',
   'chart.sampleLimit':
     'Abtastgrenze des Diagramms erreicht ({limit} Punkte). Vergrößern Sie die Schrittweite oder verkürzen Sie den Bereich.',
+  'pdf.workbookSectionsOmitted': 'Ausgelassene Tabellenabschnitte: {count}',
+  'pdf.worksheetsOmitted': 'Ausgelassene Arbeitsblätter: {count}',
+  'pdf.documentPreviewOmitted': 'Dokumentvorschau ausgelassen',
   'pdf.pagesOmitted': 'Ausgelassene Seiten: {count}',
   'pdf.previewIncomplete': 'Unvollständige Vorschau: {part}',
   'pdf.rowsFallback': 'Alle passenden Zeilen',

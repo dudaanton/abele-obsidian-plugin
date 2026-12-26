@@ -3,6 +3,9 @@ export const extra = {
     'Неверный диапазон x: укажите конечные числа и ненулевой шаг в сторону конца диапазона.',
   'chart.sampleLimit':
     'Достигнут предел расчёта графика ({limit} точек). Увеличьте шаг или сократите диапазон.',
+  'pdf.workbookSectionsOmitted': 'Пропущено частей таблицы: {count}',
+  'pdf.worksheetsOmitted': 'Пропущено листов: {count}',
+  'pdf.documentPreviewOmitted': 'Предпросмотр документа пропущен',
   'pdf.pagesOmitted': 'Пропущено страниц: {count}',
   'pdf.previewIncomplete': 'Предпросмотр неполный: {part}',
   'pdf.rowsFallback': 'Все подходящие строки',
