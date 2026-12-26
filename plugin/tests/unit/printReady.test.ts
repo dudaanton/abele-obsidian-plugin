@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { printReady, trackPrintTask } from '@/markdown/printReady'
 import { useVault } from '../helpers/testEnv'
 
@@ -55,4 +55,36 @@ it('prints an explicit image fallback when decoding fails', async () => {
   expect(root.querySelector('img')).toBeNull()
   expect(root.textContent).toContain('Sample missing picture')
   root.remove()
+})
+
+it('continues decoding after a render task rejects', async () => {
+  const root = document.body.appendChild(document.createElement('div'))
+  root.className = 'print'
+  const image = root.appendChild(document.createElement('img'))
+  image.decode = async () => {}
+  trackPrintTask(root, Promise.reject(new Error('Sample render failed')))
+  try {
+    await printReady(root)
+    expect(image.loading).toBe('eager')
+  } finally {
+    root.remove()
+  }
+})
+
+it('continues decoding when a render task never settles', async () => {
+  vi.useFakeTimers()
+  const root = document.body.appendChild(document.createElement('div'))
+  root.className = 'print'
+  const image = root.appendChild(document.createElement('img'))
+  image.decode = async () => {}
+  trackPrintTask(root, new Promise(() => {}))
+  try {
+    const ready = printReady(root)
+    await vi.advanceTimersByTimeAsync(15_000)
+    await ready
+    expect(image.loading).toBe('eager')
+  } finally {
+    root.remove()
+    vi.useRealTimers()
+  }
 })

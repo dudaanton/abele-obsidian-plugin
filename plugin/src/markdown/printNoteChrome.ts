@@ -3,7 +3,7 @@ import { h, nextTick, provide, reactive } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { mountKit } from '@/components/obsidian/mount'
 import { isPrintMode, PRINT_MODE, PRINT_TASKS } from './printMode'
-import { printReady, trackPrintTask } from './printReady'
+import { printReady, trackPrintTask, waitForPrintWork } from './printReady'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { renderPrintBases } from '@/bases/PrintView'
 
@@ -22,13 +22,15 @@ export async function printNoteChrome(
   )
     return
   handled.add(el)
+  // The host can render the export under a dark workspace. Scope light theme variables to it.
+  el.parentElement.classList.add('theme-light')
   // The host appends our returned promise only after this function returns. Snapshot its
   // existing processor promises now, so the final pass never waits on itself.
   const pending =
     (ctx as MarkdownPostProcessorContext & { promises?: Promise<unknown>[] }).promises?.slice() ??
     []
-  await Promise.all(pending)
-  await renderPrintBases(el)
+  await waitForPrintWork(el, Promise.allSettled(pending))
+  await Promise.allSettled([renderPrintBases(el)])
   if (AbeleConfig.getInstance().pdfIncludeHeaderFooter) {
     const [{ Header }, { Footer }, { default: HeaderView }, { default: FooterView }] =
       await Promise.all([

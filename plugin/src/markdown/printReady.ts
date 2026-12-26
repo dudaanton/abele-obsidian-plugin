@@ -2,25 +2,48 @@ import { isPrintMode } from './printMode'
 import { t } from '@/i18n'
 
 const jobs = new WeakMap<Document, Set<Promise<unknown>>>()
+const PRINT_TIMEOUT_MS = 15_000
+
+/** Give each export phase a finite wait, even when a renderer never settles. */
+export async function waitForPrintWork(
+  el: HTMLElement,
+  work: Promise<unknown>,
+  timeout = PRINT_TIMEOUT_MS
+): Promise<void> {
+  const win = el.ownerDocument.defaultView ?? window
+  let timer: number | undefined
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = win.setTimeout(resolve, timeout)
+      }),
+    ])
+  } finally {
+    win.clearTimeout(timer)
+  }
+}
 
 /** Work started by a render child must finish before the host's PDF promise resolves. */
 export function trackPrintTask(el: HTMLElement, task: Promise<unknown>): void {
   if (!isPrintMode(el)) return
   let pending = jobs.get(el.ownerDocument)
   if (!pending) jobs.set(el.ownerDocument, (pending = new Set()))
-  pending.add(task)
+  pending.add(Promise.allSettled([task]))
 }
 
 export async function printReady(el: HTMLElement): Promise<void> {
   // Markdown children start their first render in a mount microtask.
   await Promise.resolve()
   const pending = jobs.get(el.ownerDocument)
-  while (pending?.size) {
+  const deadline = Date.now() + PRINT_TIMEOUT_MS
+  while (pending?.size && Date.now() < deadline) {
     const batch = Array.from(pending)
     batch.forEach((task) => pending.delete(task))
-    await Promise.all(batch)
+    await waitForPrintWork(el, Promise.all(batch), Math.max(0, deadline - Date.now()))
   }
-  await el.ownerDocument.fonts?.ready
+  const fonts = el.ownerDocument.fonts
+  if (fonts) await waitForPrintWork(el, Promise.allSettled([fonts.ready]))
   await Promise.all(
     Array.from(el.querySelectorAll('img')).map(async (image) => {
       image.loading = 'eager'
