@@ -6909,6 +6909,166 @@
       "de"
     ]
   },
+  "settings.desktopIncidents.title": {
+    "englishHash": "a6d7ae98aa3e5b1c92ffe3373d21da7d65414e5f4701eb86e80f4cb83434b020",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.copy": {
+    "englishHash": "5928438cd886185a522362b211ee0d3c34fa4e538ab4ad001a9b2ab2d76658d7",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.crashed": {
+    "englishHash": "00884c091e54bb1f3c2a6e8188d62bf236d7974ee382f8de4804ae435e26993e",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.oom": {
+    "englishHash": "f45224f1dfc4a056076e0f16d6c35948e52c1b14bc3c73689056b790cb1eeb4b",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.abnormal": {
+    "englishHash": "1820b953ce870624536e933fd7ca3e06f90883a3e94b6432fda26b9ed6b9d1e4",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.evicted": {
+    "englishHash": "f07611fdf88e3e1db315dfc9c2dc9e687ed0588562f3a2f7cf060776d6bb9684",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.killed": {
+    "englishHash": "9429abf34758b69eb88df42e79b7389e1163082b3c9bbd79da0d9e72129ea1c2",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.gpu": {
+    "englishHash": "022cd946d6078bfdf8838325331dbd9374fb7f690cab8c8157c3459782756e0c",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.when": {
+    "englishHash": "92b473e5b122ac958bb171de9752820dd03d832ffc0d18b9dbc3e12e27a3dd46",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.sample": {
+    "englishHash": "90b96ee4fa05a4be4b065984187c7b000e140ec1d96b70d836064dac15945499",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.noSample": {
+    "englishHash": "d72e66a061463e1775716a6ce474c527c00f2ea66a9b27a354634bbb109d1134",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.recovered": {
+    "englishHash": "ec4dd40384def9b328fbf8f15075c9f63b2a256bb8d584ab00ad2aa0213dc795",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.unconfirmed": {
+    "englishHash": "ebc4f655864d50a2d771bb1d75c9d74083030eb272b34361eb0a1b2d73bd8275",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.mib": {
+    "englishHash": "fe337b19ef90554b886c85964b2418f04a7d2f295013e663d210ec69276d8cdd",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.unavailable": {
+    "englishHash": "178bbf00649fb61f2148e928be3a11fdd2f4453b0794b4937b878d6d416e6712",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.desktopIncidents.details": {
+    "englishHash": "ec0ba87d3e582e5e4f35970459ef5f8083b5c3492e10a6f189633d2516368323",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "settings.LogsSettings.logs_note_types.0793e6f2": {
     "englishHash": "16109be82bbc8a4bac24b49dd21b5216e3c90befe04959f344e4bd717fb7229d",
     "context": "Settings control, explanatory text, or display-only metadata",

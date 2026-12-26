@@ -1,3 +1,4 @@
+import { markHealthAction } from '@/diagnostics/healthActivity'
 import { mergeQueueWithdrawals } from './queueWithdrawals'
 import { pauseBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
@@ -2182,6 +2183,7 @@ export class ChatSession
     recent?: OpenChatPages | null,
     interactive = true
   ): Promise<void> {
+    markHealthAction('open-chat')
     this.attentionState.restoringAttention = true
     try {
       await this.reset()
@@ -3225,6 +3227,7 @@ export class ChatSession
     causalChain?: readonly string[],
     queuedId?: string
   ): Promise<void> {
+    if (this.kind !== 'run') markHealthAction('send')
     return this.sending.sendMessage(
       content,
       attachments,

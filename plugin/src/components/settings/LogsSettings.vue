@@ -14,11 +14,17 @@
         @update:model-value="logsNotesTypesChanged"
       />
     </Setting>
+    <DesktopIncidents :incidents="incidents" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { onMounted, shallowRef } from 'vue'
+import { Platform } from 'obsidian'
+import { readDesktopIncidents } from '@/diagnostics/desktopHealth'
+import type { DesktopIncident } from '@/diagnostics/healthRecords'
+import DesktopIncidents from './DesktopIncidents.vue'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -27,6 +33,10 @@ import { parseCommaList } from '@/helpers/displayFormat'
 
 const config = AbeleConfig.getInstance()
 const { field } = useSettingsFields()
+const incidents = shallowRef<DesktopIncident[]>([])
+onMounted(async () => {
+  if (Platform.isDesktopApp) incidents.value = await readDesktopIncidents()
+})
 
 const { shown: logsNotesTypes, set: logsNotesTypesChanged } = field(
   () => config.logsNotesTypes.join(','),

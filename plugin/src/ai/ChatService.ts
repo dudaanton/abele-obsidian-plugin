@@ -195,6 +195,26 @@ export class ChatService {
     return ChatService.instance
   }
 
+  static desktopHealthCounts() {
+    const service = ChatService.instance
+    let working = 0
+    let largestBytes = 0
+    for (const session of service?.sessions.values() ?? []) {
+      if (
+        session.isStreaming.value ||
+        session.isExecutingTool.value ||
+        session.isCompacting.value
+      ) {
+        working++
+      }
+      largestBytes = Math.max(largestBytes, session.currentChatFile.value?.stat.size ?? 0)
+    }
+    for (const session of service?.nodeSessions.values() ?? []) {
+      if (session.isStreaming.value) working++
+    }
+    return { tabs: service?.tabOrder.value.length ?? 0, working, largestBytes }
+  }
+
   private constructor() {
     // Will be initialized by restoreTabs() or fallback to createTab()
   }

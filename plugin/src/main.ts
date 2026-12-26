@@ -47,6 +47,7 @@ import { registerWorkbooks } from './spreadsheet/XlsxView'
 import { registerPropertyWidgets } from './properties/register'
 import { registerLinter } from './linter/register'
 import { ChatService } from './ai/ChatService'
+import { startDesktopHealth } from './diagnostics/desktopHealth'
 import { NodeService } from './node/NodeService'
 import { AgentsService } from './agents/AgentsService'
 import { closeAgents } from './agents/openAgents'
@@ -138,6 +139,7 @@ export default class AbelePlugin extends Plugin {
     state: 'starting',
   }
   private unloaded = false
+  private stopDesktopHealth?: () => void
   private syncStarted = false
   private vueApp: VueApp | null = null
   private workspaceUi: ReturnType<typeof deferredWorkspaceUi> | null = null
@@ -304,6 +306,9 @@ export default class AbelePlugin extends Plugin {
     markLoad('onloadStart')
     this.syncTimeline.mark('onload')
     try {
+      if (Platform.isDesktopApp) {
+        this.stopDesktopHealth = startDesktopHealth(() => ChatService.desktopHealthCounts())
+      }
       primeVaultMutationEvents(this.app.vault)
       // Every step below runs on its own: one that throws is named in the console and the rest of
       // the start goes on, instead of leaving the sidebars and everything after it unregistered.
@@ -901,6 +906,7 @@ export default class AbelePlugin extends Plugin {
     markLoad('unloadStart')
     try {
       this.unloaded = true
+      this.stopDesktopHealth?.()
       uninstallUntrustedGuard()
       setRequestGuard(undefined)
       setSecrets(null)

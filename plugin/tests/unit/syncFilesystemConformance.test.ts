@@ -81,6 +81,7 @@ const nonSyncFilesystem = new Set([
   'src/composables/useListSearch.ts',
   'src/composables/useReplacementPreview.ts',
   'src/debugger/trace/notesFolder.ts',
+  'src/diagnostics/deviceFile.ts', // Fixed desktop userData files, outside the vault.
   'src/drawing/DrawingView.ts',
   'src/drawing/ImageInkView.ts',
   'src/drawing/askAgent.ts',

@@ -4565,6 +4565,10 @@ mean there are no local edits; counting asks the server nothing and acknowledges
 
 ## Durable device intent and recovery evidence
 
+Desktop crash diagnostics and periodic health samples live in the application's device-data
+directory, outside the vault. The files rotate locally and are excluded from vault sync and
+settings transfers.
+
 The vault-scoped IndexedDB database `abele-device-intent:<appId>` holds session owner
 modes, slide network choices, and retired script provenance descriptors. These are durable
 intent/evidence, not evictable caches. Startup imports all three legacy localStorage key

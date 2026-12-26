@@ -1,0 +1,61 @@
+import { mount } from '@vue/test-utils'
+import { expect, it, vi } from 'vitest'
+import DesktopIncidents from '@/components/settings/DesktopIncidents.vue'
+import { parseIncidents } from '@/diagnostics/healthRecords'
+
+const sample = JSON.stringify({
+  kind: 'sample',
+  at: 100,
+  heapUsed: 104857600,
+  heapLimit: 2147483648,
+  privateKiB: null,
+  tabs: 3,
+  working: 2,
+  branches: 1,
+  largestBytes: 1200,
+  action: 'send',
+  ageMs: 200,
+})
+const crash = '{"kind":"incident","at":200,"reason":"oom"}'
+const recovered = '{"kind":"recovered","at":200}'
+const gpu = '{"kind":"incident","at":50,"reason":"gpu"}'
+
+it('hides the section when there are no incidents', () => {
+  const view = mount(DesktopIncidents, { props: { incidents: parseIncidents([[sample]]) } })
+  expect(view.find('section').exists()).toBe(false)
+})
+
+it('shows a matched sample and copies plain-text details', async () => {
+  const copy = vi.fn().mockResolvedValue(undefined)
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
+  const view = mount(DesktopIncidents, {
+    props: { incidents: parseIncidents([[crash, recovered], [sample]]) },
+  })
+  try {
+    expect(view.text()).toContain('Out of memory')
+    expect(view.text()).toContain('100 MiB')
+    expect(view.text()).toContain('Working chats 2')
+    expect(view.text()).toContain('Recovered automatically')
+    await view.get('button').trigger('click')
+    expect(copy).toHaveBeenCalledWith(expect.stringContaining('Working chats 2'))
+    expect(copy).toHaveBeenCalledWith(expect.stringContaining('Delegate branches 1'))
+  } finally {
+    view.unmount()
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+it('lists recent incidents and ignores future samples, torn lines and unknown values', () => {
+  const incidents = parseIncidents([
+    [gpu, crash, '{"kind":', '{"kind":"incident","at":300,"reason":"unexpected"}'],
+    [sample],
+  ])
+  const view = mount(DesktopIncidents, { props: { incidents } })
+  expect(view.findAll('.setting-item')).toHaveLength(2)
+  expect(view.text()).toContain('Graphics process stopped')
+  expect(view.text()).toContain('No earlier health sample')
+  expect(view.text()).toContain('Automatic recovery not confirmed')
+  expect(view.text()).not.toContain('unexpected')
+})

@@ -1,3 +1,4 @@
+import { countDelegateBranch } from '@/diagnostics/healthActivity'
 import { ANSWER_FORM_TOOL, answerFormMode } from './scriptAnswers'
 import { newFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { AgentLoop } from './client/AgentLoop'
@@ -183,11 +184,16 @@ export async function runSubAgent(
           imageFailure = event.event.error
       })
     : () => {}
+  const tools = withResultStore(
+    withReadGuard(bound, guard),
+    new ResultStore({ messages: () => [] })
+  )
+  countDelegateBranch(1)
   const result = await loop
     .run({
       model: task.model,
       systemPrompt: task.systemPrompt,
-      tools: withResultStore(withReadGuard(bound, guard), new ResultStore({ messages: () => [] })),
+      tools,
       messages,
       streamOptions: { signal: task.signal },
       beforeToolCall: async (name, _id, args) => {
@@ -203,6 +209,7 @@ export async function runSubAgent(
       },
     })
     .finally(() => {
+      countDelegateBranch(-1)
       unsubscribe()
       untrackScope()
       waitingForms.abandon(owner, task.signal?.aborted ? 'chat-stopped' : 'chat-closed')

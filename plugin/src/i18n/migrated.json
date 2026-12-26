@@ -146,6 +146,7 @@
     "components/settings/LintRuleModal.vue",
     "components/settings/LinterSettings.vue",
     "components/settings/LogsSettings.vue",
+    "components/settings/DesktopIncidents.vue",
     "components/settings/MapBackgroundEditor.vue",
     "components/settings/MapBackgroundSettings.vue",
     "components/settings/MapBackgrounds.vue",

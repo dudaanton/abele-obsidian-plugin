@@ -1,3 +1,4 @@
+import { countDelegateBranch } from '@/diagnostics/healthActivity'
 import { nanoid } from 'nanoid'
 import dayjs from 'dayjs'
 import { ChatSession } from './ChatSession'
@@ -134,6 +135,7 @@ export class DelegateRun {
 
     const abort = () => session.abort()
     signal?.addEventListener('abort', abort, { once: true })
+    countDelegateBranch(1)
     try {
       if (signal?.aborted) {
         branch.status = 'aborted'
@@ -150,6 +152,7 @@ export class DelegateRun {
       branch.status = signal?.aborted ? 'aborted' : 'error'
       branch.error = err instanceof Error ? err.message : String(err)
     } finally {
+      countDelegateBranch(-1)
       signal?.removeEventListener('abort', abort)
       this.working.delete(branch)
       this.schedulePersist()

@@ -101,6 +101,10 @@ from (`labels` unless changed), and `taskLabelColors` gives a label a colour —
 `{ value, color }`, `color` one of `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 `purple`, `pink`. A label with no entry is grey.
 
+On supported desktop installations, **Settings → Logs** shows recent window failures and
+graphics process failures. Each entry can include the last health sample and show whether the
+window reopened automatically. **Copy details** copies the recent entries as plain text.
+
 ## Finance and time
 
 `accountsFolder`, `financeCategoriesFolder`, `transactionPathTemplate` and
