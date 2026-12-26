@@ -481,6 +481,65 @@ it('removes aborted image preparations from the queue and releases slots on erro
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
+const vaultPicture = (name: string): Message[] => [
+  { ...user, content: [{ type: 'image_url', image_url: { url: `vault:${name}.png` } }] },
+]
+
+it('hands back a stopped preparation without waiting for either stalled chat', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''))
+  const releases: (() => void)[] = []
+  const prepare = vi.spyOn(imagePrep, 'prepareImageForApi')
+  const hold = () => new Promise<null>((resolve) => releases.push(() => resolve(null)))
+  prepare.mockImplementationOnce(hold).mockImplementationOnce(hold).mockResolvedValue(null)
+  const stop = new AbortController()
+  const first = run(vaultPicture('sample-first'), stop.signal)
+  const second = run(vaultPicture('sample-second'))
+  const third = run(vaultPicture('sample-third'))
+  try {
+    stop.abort()
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(3))
+    await Promise.all([first, third])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } finally {
+    releases.forEach((release) => release())
+    await Promise.all([first, second, third])
+  }
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('hands back a slot after 15 seconds and ignores the eventual settlement for capacity', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''))
+  const releases = new Map<string, () => void>()
+  const data = 'data:image/png;base64,AAAA'
+  const prepare = vi
+    .spyOn(imagePrep, 'prepareImageForApi')
+    .mockImplementation((path) => new Promise((resolve) => releases.set(path, () => resolve(data))))
+  const pending = [run(vaultPicture('sample-first'))]
+  try {
+    await vi.advanceTimersByTimeAsync(1)
+    pending.push(run(vaultPicture('sample-second')), run(vaultPicture('sample-third')))
+    await vi.advanceTimersByTimeAsync(14998)
+    expect(prepare).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(prepare).toHaveBeenCalledTimes(3)
+    expect(fetch).not.toHaveBeenCalled()
+    pending.push(run(vaultPicture('sample-fourth')))
+    releases.get('sample-first.png')!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepare).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[0]?.[1]?.body).toContain(data)
+    releases.get('sample-third.png')!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepare).toHaveBeenCalledTimes(4)
+  } finally {
+    prepare.mockResolvedValue(null)
+    releases.forEach((release) => release())
+    vi.useRealTimers()
+    await Promise.all(pending)
+  }
+})
+
 it.each(['responses', 'chat/completions'] as const)(
   'sends %s bytes without an intermediate joined history array',
   async (mode) => {

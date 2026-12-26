@@ -143,6 +143,7 @@ function eventChunks(json: string, adapter?: ResponsesStreamAdapter): StreamChun
 
 // Shared across clients in the renderer. Queued work has not read or decoded the image yet.
 const waitingImages = new Set<() => void>()
+const IMAGE_SLOT_MS = 15_000
 let preparingImages = 0
 
 async function prepareVaultImage(path: string, signal: AbortSignal): Promise<string | null> {
@@ -165,13 +166,32 @@ async function prepareVaultImage(path: string, signal: AbortSignal): Promise<str
       signal.addEventListener('abort', abort, { once: true })
     })
   }
-  try {
-    signal.throwIfAborted()
-    return await prepareImageForApi(path)
-  } finally {
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
     const next = waitingImages.values().next()
     if (next.done) preparingImages--
     else next.value()
+  }
+  let timer: number | undefined
+  let abort: (() => void) | undefined
+  try {
+    signal.throwIfAborted()
+    return await new Promise<string | null>((resolve, reject) => {
+      abort = () => {
+        release()
+        reject(signal.reason as Error)
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      // The slot bounds new work. A slow preparation can still deliver its image later.
+      timer = window.setTimeout(release, IMAGE_SLOT_MS)
+      void prepareImageForApi(path).then(resolve, reject)
+    })
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort)
+    if (timer !== undefined) window.clearTimeout(timer)
+    release()
   }
 }
 
