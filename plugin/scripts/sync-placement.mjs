@@ -2011,12 +2011,47 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
       } else if (file.endsWith('/pullRecovery.js')) {
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
+        code = replaceOnce(
+          code,
+          '            if (intent.rollback ||\n                touchesDeferred',
+          `            // The portable journal still owns an excluded private stage.
+            if (opts.filter?.excluded(intent.wirePath, intent.size) ||
+                opts.filter?.excluded(intent.target, intent.size)) continue;
+            if (intent.rollback ||
+                touchesDeferred`
+        )
         // A recovery proof may use a receipt or a bounded read. Keep large
         // eager-only reads out of the recovery turn.
         code = replaceOnce(
           code,
           "let adopted = move && (await placer.adopt(change, entry, true));",
-          `// Withdraw a move that has made no file effect. A case-insensitive
+          `// Retire a rollback written by the previous host only after proving its source.
+            const rollback = intent.rollbackProof;
+            if (rollback && move) {
+                const recovered = await coordinatePlacement(fs, [intent.from, intent.target], async () => {
+                    if (await placer.pending.matching(change, entry) === null ||
+                        await fs.stat(intent.target) !== null) return false;
+                    const source = await fs.stat(intent.from);
+                    if (!source) return false;
+                    const verified = fs.fileIdentity
+                        ? rollback.identity != null && rollback.identity === intent.sourceIdentity &&
+                            await fs.fileIdentity(intent.from) === rollback.identity
+                        : intent.moveCompleted === true && source.size === rollback.size &&
+                            source.mtime === rollback.mtime &&
+                            (await freshFingerprintFile(fs, intent.from, sha256, opts.signal)).sha === rollback.sha;
+                    if (!verified) return false;
+                    await placer.pending.retireDecision(change);
+                    return true;
+                }, false);
+                if (recovered) {
+                    for (const name of [...protectedPaths, 'pull-write:' + fileId])
+                        await opts.retries?.succeeded(name, 'recovery');
+                    continue;
+                }
+                if (await fs.stat(intent.from) !== null && await fs.stat(intent.target) === null)
+                    throw new ExternalStateError('recovery-required');
+            }
+            // Withdraw a move that has made no file effect. A case-insensitive
             // stat can see the source at both names, so check the disk spelling.
             if (client && move && !intent.moveCompleted && intent.stageId === undefined &&
                 intent.receiptId === undefined && entry?.path === intent.from) {
