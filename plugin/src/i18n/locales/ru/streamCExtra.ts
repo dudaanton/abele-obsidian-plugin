@@ -1,4 +1,10 @@
 export const extra = {
+  'scene.drawing': 'Чертёж к лекции',
+  'scene.activate': 'Вращать сцену',
+  'scene.reset': 'Сбросить вид',
+  'scene.exit': 'Выйти из вращения',
+  'scene.unavailable': 'Не удалось отобразить трёхмерную сцену.',
+  'chart.logPointsOmitted': 'Точек вне логарифмической области: {count}',
   'chart.invalidRange':
     'Неверный диапазон x: укажите конечные числа и ненулевой шаг в сторону конца диапазона.',
   'chart.sampleLimit':

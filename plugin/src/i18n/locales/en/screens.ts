@@ -1,5 +1,15 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.circuit.path':
+    'Use horizontal and vertical via segments that clear other components, or remove via.',
+  'screens.circuit.annotationTarget':
+    'Use a two-terminal component for across, or a two-terminal component or visible net for along.',
+  'screens.circuit.annotationOverlap':
+    'Move the annotation with above, below, left or right, or leave more space beside its target.',
+  'screens.circuit.partOverlap':
+    'Move this component with at x,y to leave space around both symbols.',
+  'screens.circuit.captionOverlap':
+    'Move this component or change the via path to clear its label.',
   'screens.removeCopy.title': 'Remove your copy of {name}?',
   'screens.removeCopy.filesHere': 'Files here',
   'screens.removeCopy.changedHere': 'Changed here',

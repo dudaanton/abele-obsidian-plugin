@@ -1,5 +1,15 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.circuit.path':
+    'Укажите в via горизонтальные и вертикальные отрезки в обход компонентов или удалите via.',
+  'screens.circuit.annotationTarget':
+    'После across укажите двухполюсник, после along — двухполюсник или видимую цепь.',
+  'screens.circuit.annotationOverlap':
+    'Переместите стрелку с помощью above, below, left или right либо оставьте больше места рядом с ней.',
+  'screens.circuit.partOverlap':
+    'Переместите компонент с помощью at x,y, чтобы освободить место вокруг обоих символов.',
+  'screens.circuit.captionOverlap':
+    'Переместите компонент или измените путь via, чтобы провод не задевал подпись.',
   'screens.removeCopy.title': 'Удалить вашу копию «{name}»?',
   'screens.removeCopy.filesHere': 'Файлов здесь',
   'screens.removeCopy.changedHere': 'Изменено здесь',

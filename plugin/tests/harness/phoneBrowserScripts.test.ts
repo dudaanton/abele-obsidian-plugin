@@ -75,6 +75,7 @@ const files = [
   'chatSidebarPhone',
   'helpers/listenerFixture',
   'pdfExport',
+  'physicsPlots',
   'galleryPdfPhone',
   'canvasEmbedPhone',
   'canvasRecovery',
@@ -86,6 +87,7 @@ const cases = files.flatMap((file) =>
     'bookCommentMarkerPlacement',
     'stlViewer',
     'pdfExport',
+    'physicsPlots',
     'galleryPdfPhone',
     'helpers/listenerFixture',
   ].includes(file)
@@ -97,8 +99,9 @@ const cases = files.flatMap((file) =>
 )
 
 /** Files whose scripts are also held to naming nothing the page does not have. */
-const selfContained = new Set(['scriptReviewSwitch'])
-const pageGlobals = 'app window document require console setTimeout Event KeyboardEvent indexedDB'
+const selfContained = new Set(['scriptReviewSwitch', 'physicsPlots'])
+const pageGlobals =
+  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand'
 
 const unresolved = (script: string) =>
   new Linter()
@@ -188,7 +191,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     section: 'markdown',
     kind: 'blob',
     size: [390, 844],
-    mobile: true,
+    mobile: file === 'physicsPlots' ? phone : true,
+    count: 5,
     native: false,
     visible: false,
     pick: { owner: 'sample-owner' },
@@ -224,7 +228,11 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         ts.isNoSubstitutionTemplateLiteral(node.initializer))
     ) {
       const name = node.name.getText(tree)
-      if (['PRELUDE', 'PANEL', 'REMOVE_TIMELINE_FIXTURE'].includes(name))
+      if (
+        ['PRELUDE', 'PANEL', 'REMOVE_TIMELINE_FIXTURE', 'renderProbe', 'inputCleanup'].includes(
+          name
+        )
+      )
         scope[name] = emit(node.initializer.getText(tree))
     }
     if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) {

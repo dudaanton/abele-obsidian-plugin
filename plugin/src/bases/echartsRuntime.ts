@@ -7,6 +7,9 @@ import {
   LegendComponent,
   TitleComponent,
   VisualMapComponent,
+  MarkLineComponent,
+  MarkAreaComponent,
+  DataZoomInsideComponent,
 } from 'echarts/components'
 import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
 
@@ -27,6 +30,9 @@ export function chartLibrary() {
       LegendComponent,
       TitleComponent,
       VisualMapComponent,
+      MarkLineComponent,
+      MarkAreaComponent,
+      DataZoomInsideComponent,
       CanvasRenderer,
       SVGRenderer,
     ])

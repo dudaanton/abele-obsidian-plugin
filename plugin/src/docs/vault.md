@@ -1626,6 +1626,75 @@ net SDA: U1.DATA U2.SDA
 nc U2.INT
 ```
 
+#### Textbook circuits
+
+Use the same component and net declarations for textbook circuits. `style iec`
+selects rectangular resistors and `style ansi` selects zigzags. Earlier blocks
+without a style keep their existing appearance. Sources `emf`, `current-source`
+and `ac-source`, the `network` cloud, `ammeter`, `voltmeter` and `lamp` use
+terminals `a` and `b`. The source arrow points from `a` to `b`. The current source
+has two rings. An open `terminal` has only `a`. The `transformer` and
+`coupled-inductors` have `p1`, `p2`, `s1` and `s2`. A `potentiometer` adds
+wiper `w` to the two end terminals `a` and `b`.
+
+Let the renderer place components and route nets by default. A small simple
+series loop with one source gets a rectangular layout, including a voltmeter
+across the last load. Narrow views stack panels when the labels would otherwise become too small. For a specific drawing,
+append `at x,y right|down|left|up` to a component, quoting its value if it has
+one. The grid is shared across panels. `net name: A.a B.b via x,y x,y` overrides
+a two-terminal wire with horizontal and vertical segments through the listed
+points in endpoint order. Use positions and waypoints only where the automatic
+drawing does not give the geometry you need.
+
+`panel name` starts a named subcircuit. Add `between "≡"` after the left panel and
+before the next one to print a separator. Reference and net names are unique
+throughout the block. Name a component after `along` for an arrow beside the
+part, or name a visible net to follow its wire. `current "I_R" along lower curved`
+follows an available right-angle corner on the inside of the loop.
+`voltage "U_R" across RL right reverse` draws a voltage arrow beside a two-terminal
+component. Side, `curved` and `reverse` are optional. These arrows do not connect
+pins. Labels accept Greek and Cyrillic directly, `_н` and `^2` for one-character
+indices, and `_{вх}` or `^{-3}` for grouped indices. In a quoted label use
+`R\\_load` to show a literal underscore.
+
+A voltmeter reads the open-circuit voltage across A and B. The Norton model
+predicts the same reading: its current source drives the parallel resistance.
+
+```pele
+circuit
+style iec
+panel network
+N: network "K" at 3,6 right
+V: voltmeter at 8,6 down
+A: terminal "A" at 11,4 right
+B: terminal "B" at 11,8 right
+net high: N.a V.a A.a
+net low: N.b V.b B.a
+between "≡"
+panel norton
+J: current-source "I_N" at 19,6 up
+R: R "R_N" at 23,6 down
+net upper: J.b R.1 via 19,3 23,3
+net lower: R.2 J.a via 23,9 19,9
+current "I_R" along lower curved
+```
+
+A switched RL loop can leave placement and routing to the renderer.
+
+```pele
+circuit
+style iec
+E: emf "E"
+S: SW "S"
+L: L "L"
+R: R "R"
+net supply: E.b S.1
+net switched: S.2 L.1
+net load: L.2 R.1
+net return: R.2 E.a
+current "I" along R left
+```
+
 ```mermaid
 circuit
 title Status LED
@@ -4543,3 +4612,16 @@ limited to 128 characters and details to 1,200 characters, including redraw meta
 A flag from an earlier page load cannot enable recording, so relaunch preserves the last
 saved trace for inspection. A same-page `storage` event applies a changed flag; removing
 the flag and sending that event stops recording. Neither key is synced or transferred.
+
+## Physics chart blocks
+
+Physics plots are stored in notes as YAML inside `abele-chart` fences. The source
+contains parameters, formulas and annotations. Samples are computed when the
+block renders. See `chart_docs` for examples.
+
+Three-dimensional geometry is stored as source YAML in `abele-3d` fences. Camera changes
+while rotating are temporary. The axes, declared view, parameters and object specifications
+in the fence define the still picture used in the note and in PDF.
+
+An `abele-3d` block with `look: drawing` also stores named points, linework and formula notes
+in its YAML. The block projects the drawing into SVG when rendered.

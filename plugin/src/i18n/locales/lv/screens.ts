@@ -1,5 +1,15 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.circuit.path':
+    'Norādiet via horizontālus un vertikālus posmus, kas apiet komponentus, vai noņemiet via.',
+  'screens.circuit.annotationTarget':
+    'Pēc across norādiet divizvadu komponentu, bet pēc along — divizvadu komponentu vai redzamu tīklu.',
+  'screens.circuit.annotationOverlap':
+    'Pārvietojiet bultu ar above, below, left vai right vai atstājiet tai vairāk vietas.',
+  'screens.circuit.partOverlap':
+    'Pārvietojiet komponentu ar at x,y, lai ap abiem simboliem būtu vairāk vietas.',
+  'screens.circuit.captionOverlap':
+    'Pārvietojiet komponentu vai mainiet via ceļu, lai vads neskartu uzrakstu.',
   'screens.removeCopy.title': 'Vai noņemt jūsu “{name}” kopiju?',
   'screens.removeCopy.filesHere': 'Faili šeit',
   'screens.removeCopy.changedHere': 'Mainīti šeit',

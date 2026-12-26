@@ -167,7 +167,22 @@ Pele draws every diagram using the current Obsidian theme. Call `check_diagram({
 before writing one; an invalid block shows the message, line, column and caret snippet.
 When **Draw diagrams** is off the source appears as ordinary code.
 
+## Interactive 3D
+
+An `abele-3d` code fence contains YAML axes, view and objects. It displays a still picture when
+the note opens and in PDF. Use **Rotate scene** to activate dragging and pinching. The examples
+in `chart_docs` include surfaces and the magnetic field of a coil.
+
+Set `look: drawing` in an `abele-3d` block for vector linework with named points,
+arrows, angles, and formula labels. On narrow panes, formulas beside the drawing flow below it.
+The PDF includes the still drawing and its formulas. Select the `lecture` topic in `chart_docs`
+for the complete charged-plane example.
+
 ## Charts
+
+Physics plots can use named parameters, units in axis titles and several panels with a common
+horizontal axis. Parametric and polar series preserve the order of the samples. For logarithmic
+axes, use positive bounds. See the worked examples in `chart_docs`.
 
 An ```` ```abele-chart ```` block draws a line, bar, scatter or pie chart from numbers or
 formulas in YAML. `chart_docs` is the full reference; the smallest one:

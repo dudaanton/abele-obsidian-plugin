@@ -1,3 +1,5 @@
+import textbook from '../../fixtures/circuitTextbook.json'
+import { currentLoopDrawing } from '../../../src/scene3d/drawingExamples'
 import { drawingSvg } from '../../../src/drawing/drawingFile'
 
 export const DRAWING = drawingSvg({
@@ -55,10 +57,7 @@ export const BODY = [
   '# Sample export',
   '## Diagram',
   fence('mermaid', 'graph LR\nA[Sample start] --> B[Sample finish]'),
-  fence(
-    'pele',
-    'circuit\ntitle Sample circuit\nR1: R 120\nR2: R 240\nnet rail: R1.1 R2.1\nnet return: R1.2 R2.2'
-  ),
+  fence('pele', textbook.norton.replace('circuit\n', 'circuit\ntitle Norton equivalent\n')),
   '## Tall diagram',
   TALL_DIAGRAM,
   '## Chart',
@@ -66,6 +65,28 @@ export const BODY = [
     'abele-chart',
     'title: Sample chart\nxLabels: [First, Middle, Last]\nseries:\n  - name: Sample values\n    data: [2, 7, 4]'
   ),
+  fence(
+    'abele-chart',
+    `title: Sample transient
+params: { tau: 0.02 }
+x: { variable: t, min: 0, max: 0.1 }
+panels:
+  - series: [{ formula: "1 - exp(-t / tau)" }]
+  - series: [{ formula: "exp(-t / tau)" }]`
+  ),
+  fence(
+    'abele-3d',
+    `title: Sample wave surface
+axes:
+  x: { min: -3, max: 3 }
+  y: { min: -3, max: 3 }
+  z: { min: -1, max: 1 }
+objects:
+  - type: surface
+    z: sin(x) * cos(y)
+    samples: [21, 21]`
+  ),
+  fence('abele-3d', currentLoopDrawing),
   '## Gallery',
   ...['grid', 'masonry', 'column', 'slider'].flatMap((layout) => [
     `::abele-gallery{layout=${layout} height=120}::`,

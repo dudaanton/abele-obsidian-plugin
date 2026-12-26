@@ -1,5 +1,15 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.circuit.path':
+    'Use segmentos via horizontales y verticales que eviten los componentes o quite via.',
+  'screens.circuit.annotationTarget':
+    'Use un componente de dos terminales tras across y un componente de dos terminales o una red visible tras along.',
+  'screens.circuit.annotationOverlap':
+    'Mueva la flecha con above, below, left o right, o deje más espacio junto al elemento señalado.',
+  'screens.circuit.partOverlap':
+    'Mueva este componente con at x,y para dejar espacio alrededor de ambos símbolos.',
+  'screens.circuit.captionOverlap':
+    'Mueva este componente o cambie la ruta via para que el cable no toque la etiqueta.',
   'screens.removeCopy.title': '¿Eliminar tu copia de {name}?',
   'screens.removeCopy.filesHere': 'Archivos aquí',
   'screens.removeCopy.changedHere': 'Modificados aquí',

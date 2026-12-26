@@ -66,6 +66,9 @@ function buildTheme(doc: Document, scope?: Element): Record<string, any> {
       extraCssText: `border-radius: ${css('--radius-s')}; box-shadow: ${css('--shadow-s')};`,
     },
 
+    markLine: { label: { color: textColor } },
+    markArea: { label: { color: textColor } },
+
     // Category axis (x when horizontal, y when vertical)
     categoryAxis: {
       axisLine: { show: true, lineStyle: { color: border } },

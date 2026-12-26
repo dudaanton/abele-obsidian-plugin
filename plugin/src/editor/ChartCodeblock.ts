@@ -1,3 +1,4 @@
+import { physicsChartHeight } from './physicsPlot'
 import { t } from '@/i18n'
 import { MarkdownPostProcessorContext, MarkdownRenderChild, parseYaml } from 'obsidian'
 import ChartBlock from '@/components/ChartBlock.vue'
@@ -35,7 +36,12 @@ function mountChart(
   if (isPrintMode(el)) {
     try {
       if (props.error || !props.config) el.textContent = props.error ?? t('screens.chart.noSeries')
-      else printChart(el, buildEchartsOption(props.config), props.config.height || 300)
+      else
+        printChart(
+          el,
+          buildEchartsOption(props.config, Math.min(el.clientWidth || 720, 720)),
+          physicsChartHeight(props.config)
+        )
     } catch (error) {
       el.textContent = t('screens.chart.error', { error: String(error) })
     }
@@ -74,7 +80,7 @@ export function registerChartCodeblock(
       return mountChart(el, ctx, { error: t('screens.chart.yaml', { error: String(e) }) })
     }
 
-    if (!config || !config.series?.length)
+    if (!config || (!config.series?.length && !config.panels?.length))
       return mountChart(el, ctx, { error: t('screens.chart.noSeries') })
     mountChart(el, ctx, { config })
   })

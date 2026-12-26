@@ -21,11 +21,13 @@ const FOLDER = 'Sample PDF export'
 const CONTRAST_LABELS = [
   'Sample export',
   'Sample start',
-  'Sample circuit',
+  'Norton equivalent',
   'Sample stop',
   'sampleValue79',
   'Sample embedded Word body',
   'Sample chart',
+  'Sample transient',
+  'Sample wave surface',
   'Sample left column',
   'Sample row',
   'Sample static view',
@@ -145,6 +147,8 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         tables: number[]
         drawing: boolean
         model: boolean
+        physicsScene: boolean
+        lectureDrawing: boolean
         pdfImagesDistinct: boolean
         attachmentLink: boolean
         embeddedPdfPages: string[][]
@@ -190,7 +194,10 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         await new Promise(resolve => setTimeout(resolve, 200))
         const diagrams = content.querySelectorAll('svg').length
         const circuitSvg = [...content.querySelectorAll('.abele-mermaid-host > svg')].some(svg =>
-          [...svg.querySelectorAll('text')].some(label => label.textContent.includes('Sample circuit')))
+          [...svg.querySelectorAll('text')].some(label => label.textContent.includes('Norton equivalent')) &&
+          [...svg.querySelectorAll('text')].some(label => label.textContent === '≡') &&
+          [...svg.querySelectorAll('text')].some(label => label.textContent === 'N' &&
+            Number(label.getAttribute('font-size')) === 15.12))
         if (content.querySelector('parsererror')) throw new Error('A chart contains invalid serialized SVG')
         const gallery = content.querySelectorAll('.abele-print-gallery img').length
         const chrome = content.querySelectorAll('.abele-print-chrome').length
@@ -204,6 +211,14 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         const picture = content.querySelector('.abele-drawing-embed img')
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
         const modelPicture = content.querySelector(".abele-print-model img")
+        const scenePicture = content.querySelector(".abele-scene-picture")
+        const physicsScene = !!scenePicture?.complete && scenePicture.naturalWidth > 200 &&
+          content.querySelectorAll(".abele-scene-labels text").length >= 6
+        const lecture = content.querySelector(".abele-lecture")
+        const lectureDrawing = !!lecture &&
+          lecture.querySelectorAll(".abele-lecture-plot svg path").length > 15 &&
+          lecture.querySelectorAll(".abele-lecture-notes mjx-container").length === 5 &&
+          !lecture.querySelector(".abele-scene-controls")
         const pdfPicture = content.querySelector(".abele-print-pdf-embed img")
         const aspect = (image) => image?.naturalWidth / image?.naturalHeight
         const modelAspect = aspect(modelPicture)
@@ -331,7 +346,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             contrast, samples: contrastSamples, pages: pageTextRuns
           }, null, 2))
           const pdfImagesDistinct = (${distinctEmbeddedPages})(pdfPixels)
-          return {pdfImagesDistinct,pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
+          return {pdfImagesDistinct,pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,physicsScene,lectureDrawing,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -351,6 +366,8 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.tables).toEqual([65, 65, 65, 65])
       expect(result.drawing).toBe(true)
       expect(result.model).toBe(true)
+      expect(result.physicsScene).toBe(true)
+      expect(result.lectureDrawing).toBe(true)
       expect(result.pdfImagesDistinct).toBe(true)
       expect(result.attachmentLink).toBe(true)
       expect(result.embeddedPdfPages).toEqual([
@@ -365,7 +382,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       for (const text of [
         'Sample start',
         'Sample finish',
-        'Sample circuit',
+        'Norton equivalent',
         'Sample column node',
         'Sample embedded node',
         'Sample slide node',
@@ -374,6 +391,9 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         'Sample embedded Word body',
         'Sample workbook cell',
         'Sample chart',
+        'Sample transient',
+        'Sample wave surface',
+        'Magnetic field on the axis of a current loop',
         'First picture',
         'Last picture',
         'Sample stop',

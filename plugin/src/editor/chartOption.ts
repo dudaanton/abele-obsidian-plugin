@@ -1,3 +1,5 @@
+import { buildPhysicsPlot, type PlotAxis, type PlotPanel } from './physicsPlot'
+import { preprocessFormula, type Scalar } from './physicsExpression'
 import Formula from 'fparser'
 import { t } from '@/i18n'
 
@@ -9,6 +11,8 @@ export interface SeriesConfig {
   name?: string
   data?: Array<[string | number, number]> | number[]
   formula?: string
+  parametric?: PlotAxis & { x: Scalar; y: Scalar }
+  polar?: PlotAxis & { r: Scalar }
   type?: 'line' | 'bar' | 'scatter'
   smooth?: boolean
 }
@@ -17,7 +21,7 @@ export interface ChartConfig {
   type?: 'line' | 'bar' | 'scatter' | 'pie'
   height?: number
   title?: string
-  x?: [number, number, number?] // [from, to, step?]
+  x?: [number, number, number?] | PlotAxis // [from, to, step?]
   xLabels?: string[]
   xAxis?: string
   yAxis?: string
@@ -25,29 +29,13 @@ export interface ChartConfig {
   showDots?: boolean
   legend?: boolean
   precision?: number
-  series: SeriesConfig[]
-}
-
-/**
- * Preprocess formula:
- * - ln → log
- * - Ternary `cond ? a : b` → `ifElse(cond, a, b)` (fparser built-in)
- * - `==` → `=` (fparser comparison operator)
- */
-function preprocess(expr: string): string {
-  let s = String(expr)
-  s = s.replace(/\bln\b/g, 'log')
-  // Ternary → ifElse (handle innermost first)
-  while (/\?/.test(s)) {
-    const replaced = s.replace(
-      /([^?,]+?)\s*\?\s*([^?,]+?)\s*:\s*([^?,]+)/,
-      (_, cond, then, els) => `ifElse(${cond.trim()}, ${then.trim()}, ${els.trim()})`
-    )
-    if (replaced === s) break
-    s = replaced
-  }
-  s = s.replace(/==/g, '=')
-  return s
+  series?: SeriesConfig[]
+  panels?: PlotPanel[]
+  params?: Record<string, Scalar>
+  y?: PlotAxis
+  markers?: PlotPanel['markers']
+  shade?: PlotPanel['shade']
+  aspect?: 'equal'
 }
 
 function evaluateFormula(
@@ -56,10 +44,12 @@ function evaluateFormula(
   to: number,
   step: number,
   budget: { remaining: number }
-): Array<[number, number]> {
-  const processed = preprocess(expr)
+): Array<[number, number | null]> {
+  const processed = preprocessFormula(expr)
   const formula = new Formula(processed)
-  const points: Array<[number, number]> = []
+  const points: Array<[number, number | null]> = []
+  const mayHavePole = /\/|\btan\s*\(/.test(processed)
+  let previous: { x: number; y: number } | undefined
 
   for (let x = from; step > 0 ? x <= to : x >= to; x += step) {
     // Count attempts, including undefined points and steps too small to advance a float.
@@ -68,24 +58,52 @@ function evaluateFormula(
       throw new Error(t('chart.sampleLimit', { limit: MAX_FORMULA_SAMPLES }))
     try {
       const y = formula.evaluate({ x })
-      if (typeof y === 'number' && isFinite(y)) {
+      if (typeof y === 'number' && Number.isFinite(y)) {
+        if (mayHavePole && previous && Math.sign(previous.y) * Math.sign(y) === -1) {
+          const weight = Math.abs(y) / (Math.abs(previous.y) + Math.abs(y))
+          const middle = previous.x * (1 - weight) + x * weight
+          const midValue = formula.evaluate({ x: middle })
+          if (
+            !Number.isFinite(midValue) ||
+            Math.abs(midValue) > 2 * Math.max(Math.abs(previous.y), Math.abs(y))
+          ) {
+            points.push([middle, null])
+          }
+        }
+        previous = { x, y }
         points.push([Math.round(x * 1e10) / 1e10, y])
+        continue
       }
     } catch {
-      // Skip undefined points
+      // An undefined result is a gap on the continuous axis.
     }
+    points.push([Math.round(x * 1e10) / 1e10, null])
+    previous = undefined
   }
 
   return points
 }
 
-export function buildEchartsOption(config: ChartConfig): Record<string, any> {
+export function buildEchartsOption(config: ChartConfig, width?: number): Record<string, any> {
+  if (
+    config.panels ||
+    config.params ||
+    config.y ||
+    config.markers ||
+    config.shade ||
+    config.aspect ||
+    (config.x && typeof config.x === 'object' && !Array.isArray(config.x)) ||
+    config.series?.some((series) => series.parametric || series.polar)
+  ) {
+    return buildPhysicsPlot(config, width)
+  }
+  const series = config.series ?? []
   const chartType = config.type || 'line'
-  const showLegend = config.legend !== false && config.series.length > 1
+  const showLegend = config.legend !== false && series.length > 1
 
   // Determine if we're using formulas (continuous x) or data points (category x)
-  const hasFormula = config.series.some((s) => s.formula)
-  const xRange = config.x || [0, 10]
+  const hasFormula = series.some((s) => s.formula)
+  const xRange = (config.x || [0, 10]) as [number, number, number?]
   const step = xRange[2] ?? (xRange[1] - xRange[0]) / 200
   if (
     hasFormula &&
@@ -103,7 +121,7 @@ export function buildEchartsOption(config: ChartConfig): Record<string, any> {
   const seriesList: any[] = []
   const budget = { remaining: MAX_FORMULA_SAMPLES }
 
-  for (const s of config.series) {
+  for (const s of series) {
     const seriesType = s.type || chartType
     const name =
       s.name || (s.formula != null ? String(s.formula) : '') || `Series ${seriesList.length + 1}`

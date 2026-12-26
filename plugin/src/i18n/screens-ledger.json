@@ -1,4 +1,29 @@
 {
+  "screens.circuit.path": {
+    "englishHash": "792a441c02ffd501056fa7d237ab4b25586bb4949055623783832284171df674",
+    "context": "Correction shown when a textbook circuit cannot be drawn",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.circuit.annotationTarget": {
+    "englishHash": "f340da1900eef9a8ca3c08301705a929f23dd1b569652e078d59e7100ebae5b7",
+    "context": "Correction shown when a textbook circuit cannot be drawn",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.circuit.annotationOverlap": {
+    "englishHash": "c3687bb04112b573b7cae68232e359f49f64f36fc95b93d880bce0ceb9c3f0eb",
+    "context": "Correction shown when a textbook circuit cannot be drawn",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.circuit.partOverlap": {
+    "englishHash": "a49a3eb6a5ffa1530ccb6a561affe2dc018bbde2d0e2683af0a795942818ccd4",
+    "context": "Correction shown when a textbook circuit cannot be drawn",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.circuit.captionOverlap": {
+    "englishHash": "bca6452f3bd195bf203a352035d024894644fc7a7e5727cfd0e799da5591effc",
+    "context": "Correction shown when a textbook circuit cannot be drawn",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.removeCopy.title": {
     "englishHash": "52cab0dfaaad81e7e54e072dde3dfb347aea574ac61946751d2c020b504aaabe",
     "context": "Sync dialog that removes the unchanged local files of an item no longer shared",

@@ -1,5 +1,15 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.circuit.path':
+    'Verwenden Sie waagerechte und senkrechte via-Abschnitte, die Bauteile umgehen, oder entfernen Sie via.',
+  'screens.circuit.annotationTarget':
+    'Geben Sie nach across ein Bauteil mit zwei Anschlüssen und nach along ein solches Bauteil oder ein sichtbares Netz an.',
+  'screens.circuit.annotationOverlap':
+    'Verschieben Sie den Pfeil mit above, below, left oder right oder lassen Sie mehr Platz neben dem Ziel.',
+  'screens.circuit.partOverlap':
+    'Verschieben Sie dieses Bauteil mit at x,y, damit um beide Symbole genug Platz bleibt.',
+  'screens.circuit.captionOverlap':
+    'Verschieben Sie dieses Bauteil oder ändern Sie die via-Route, damit die Leitung die Beschriftung nicht berührt.',
   'screens.removeCopy.title': 'Ihre Kopie von {name} entfernen?',
   'screens.removeCopy.filesHere': 'Dateien hier',
   'screens.removeCopy.changedHere': 'Hier geändert',

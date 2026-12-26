@@ -125,6 +125,7 @@ export const PLAIN_LANGUAGES = new Set(
 /** Abele's declarative visual blocks remain available in chat and script output. */
 export const ABELE_LANGUAGES = new Set([
   'abele-chart',
+  'abele-3d',
   'abele-map',
   'abele-view',
   'abele-message',

@@ -16,6 +16,7 @@ export type UnfinishedKind = 'chart' | 'map' | 'diagram' | 'gallery' | 'view'
 /** The fenced languages that draw something rather than show code. */
 const DRAWN: Record<string, UnfinishedKind> = {
   'abele-chart': 'chart',
+  'abele-3d': 'chart',
   'abele-map': 'map',
   'abele-view': 'view',
   mermaid: 'diagram',

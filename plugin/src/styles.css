@@ -444,6 +444,163 @@ body.is-mobile .abele-footnote-ref-link {
   width: 100%;
 }
 
+.abele-scene {
+  break-inside: avoid;
+}
+
+.abele-scene-title {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+  text-align: center;
+}
+
+.abele-scene-view {
+  position: relative;
+  height: 320px;
+  max-width: 960px;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+}
+
+.abele-scene-view > canvas,
+.abele-scene-picture,
+.abele-scene-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.abele-scene-labels {
+  pointer-events: none;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
+}
+
+.abele-scene-view.is-active > canvas {
+  touch-action: none;
+}
+
+.abele-scene-controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.print .abele-scene-controls {
+  display: none;
+}
+
+.abele-lecture-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text-normal);
+}
+
+.abele-lecture:not(.is-narrow) .abele-lecture-frame.has-notes {
+  grid-template-columns: minmax(0, 1fr) minmax(13em, 30%);
+  gap: var(--size-4-4);
+}
+
+.abele-lecture-plot {
+  position: relative;
+  align-self: start;
+  min-width: 0;
+}
+
+.abele-lecture-plot > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.abele-lecture-plot > svg > path {
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.abele-lecture-plot > svg > circle {
+  fill: currentColor;
+}
+
+.abele-lecture-plot.is-active {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.abele-lecture-plot.is-active:active {
+  cursor: grabbing;
+}
+
+.abele-lecture-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: max(11px, var(--font-ui-small));
+  line-height: 1.2;
+}
+
+.abele-lecture-label sub,
+.abele-lecture-label sup {
+  font-size: max(11px, 0.8em);
+}
+
+.abele-lecture-label > span {
+  display: inline-block;
+  background: var(--background-primary);
+}
+
+.abele-lecture.is-print .abele-lecture-label {
+  font-size: 11px;
+}
+
+.abele-lecture.is-print .abele-lecture-label > span {
+  background: transparent;
+}
+
+.abele-lecture-notes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  gap: var(--size-4-3);
+  min-width: 0;
+  padding: var(--size-4-2);
+  font-size: max(11px, var(--font-ui-medium));
+}
+
+.abele-lecture-note[data-corner$="right"] {
+  align-self: end;
+}
+
+.abele-lecture-note[data-corner^="bottom"] {
+  margin-block-start: auto;
+}
+
+.abele-lecture-notes.has-corners {
+  justify-content: start;
+}
+
+.abele-lecture-note.is-positioned {
+  position: absolute;
+}
+
+.abele-lecture.is-narrow .abele-lecture-notes {
+  align-items: start;
+}
+
+.abele-lecture.is-narrow .abele-lecture-note {
+  align-self: start;
+  margin-block-start: 0;
+}
+
 .abele-chart-error {
   padding: var(--size-4-3);
   color: var(--text-error);

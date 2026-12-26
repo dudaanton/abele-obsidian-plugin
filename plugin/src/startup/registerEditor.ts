@@ -14,6 +14,7 @@ import { coloredHighlightPostProcessor } from '@/editor/highlightPostProcessor'
 import { commentExtensions } from '@/editor/CommentPlugin'
 import { registerTextComments } from '@/comments/register'
 import { createHeaderExtension } from '@/editor/HeaderExtension'
+import { registerScene3dCodeblock } from '@/editor/Scene3dCodeblock'
 import { registerChartCodeblock } from '@/editor/ChartCodeblock'
 import { registerMapCodeblock } from '@/editor/MapCodeblock'
 import { registerViewCodeblock } from '@/editor/ViewCodeblock'
@@ -87,6 +88,10 @@ export function registerEditor(plugin: Plugin) {
   // )
 
   registerChartCodeblock((lang, handler) =>
+    plugin.registerMarkdownCodeBlockProcessor(lang, handler)
+  )
+
+  registerScene3dCodeblock((lang, handler) =>
     plugin.registerMarkdownCodeBlockProcessor(lang, handler)
   )
 

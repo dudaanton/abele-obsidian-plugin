@@ -3,6 +3,7 @@ import { createCheckDiagramTool } from '@/ai/tools/CheckDiagramTool'
 import { createAgent } from '@/ai/agents/types'
 import { migrateAgents } from '@/ai/agents/migration'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
+import textbook from '../fixtures/circuitTextbook.json'
 
 describe('check_diagram', () => {
   it('is automatic for new and saved agents and preserves an explicit mode', () => {
@@ -31,5 +32,23 @@ describe('check_diagram', () => {
     expect(value.line).toBeGreaterThan(0)
     expect(value.column).toBeGreaterThan(0)
     expect(value.snippet).toContain('^')
+  })
+})
+
+it('validates the Norton pair and gives a correction for an invalid path', async () => {
+  const tool = createCheckDiagramTool()
+  const valid = await tool.execute('test', { source: textbook.norton })
+  expect(JSON.parse((valid.content[0] as { text: string }).text)).toMatchObject({
+    ok: true,
+    type: 'circuit',
+    warnings: [],
+  })
+  const invalid = await tool.execute('test', {
+    source: textbook.norton.replace('via 19,3', 'via 20,3'),
+  })
+  expect(JSON.parse((invalid.content[0] as { text: string }).text)).toMatchObject({
+    ok: false,
+    line: 14,
+    error: expect.stringContaining('horizontal and vertical'),
   })
 })

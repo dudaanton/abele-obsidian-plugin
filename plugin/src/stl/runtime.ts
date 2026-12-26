@@ -1,4 +1,7 @@
 import {
+  Color,
+  LineSegments,
+  LineBasicMaterial,
   Box3,
   Group,
   BufferAttribute,
@@ -9,8 +12,10 @@ import {
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
+  MeshBasicMaterial,
   MOUSE,
   PerspectiveCamera,
+  OrthographicCamera,
   Scene,
   SRGBColorSpace,
   Vector3,
@@ -21,6 +26,9 @@ import { parseThreeMf } from './parse3mf'
 
 /** Initialized by the deferred bundle only when a model is shown. */
 const THREE = {
+  Color,
+  LineSegments,
+  LineBasicMaterial,
   Box3,
   Group,
   BufferAttribute,
@@ -31,8 +39,10 @@ const THREE = {
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
+  MeshBasicMaterial,
   MOUSE,
   PerspectiveCamera,
+  OrthographicCamera,
   Scene,
   SRGBColorSpace,
   Vector3,

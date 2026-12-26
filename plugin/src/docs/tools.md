@@ -1068,7 +1068,7 @@ step picture. A single click or tap opens the image viewer; a double click or ta
 
 ## Diagram validation
 
-- `check_diagram({source})`: read-only validation of Mermaid and circuit diagrams with the same renderer used by notes.
+- `check_diagram({source})`: read-only validation of Mermaid and circuit diagrams with the same renderer used by notes. Circuit checks include textbook symbols, grid positions and waypoints, and current and voltage arrow placement.
   Pass Mermaid or circuit source without fences. Returns `{ok:true,type,width,height}` or
   a successful circuit result with a `warnings` array of source diagnostics. On failure it returns
   `{ok:false,error,line,column,snippet}`; positions are 1-based when available (0 otherwise).
@@ -1808,3 +1808,9 @@ tool definitions; completed calls and their results are not replayed. A request 
 text, thinking or tool-call output is not blindly retried. Transport failures get two retries
 by default; configured retry counts and exponential delays still apply. Stop and chat close
 cancel the countdown. Branch navigation remains blocked while the turn or retry is active.
+
+Use `chart_docs` for chart syntax, including named parameters, parametric and polar curves,
+and panels for comparing quantities on a common time axis.
+
+For physics blocks, pass `format: abele-chart` or `format: abele-3d` to `check_diagram`
+with the YAML as `source`. Use `chart_docs` for scene grammar and examples.

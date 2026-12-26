@@ -213,9 +213,9 @@ export const TOOL_SECTIONS: readonly ToolSectionDefinition[] = [
     id: 'docs',
     group: 'Docs',
     description:
-      'Reference for writing special blocks: chart code blocks, template syntax and the script API. Open this before writing a chart, a template or a script.',
+      'Reference for writing special blocks: charts and function plots, 3D scenes and textbook drawings, circuits and diagrams, template syntax and the script API. Open this before drawing a chart, a plot, a circuit or a physics or geometry figure, or writing a template or a script.',
     howTo:
-      '`check_diagram` validates diagram source with pele; `chart_docs` explains abele-chart blocks; `template_docs` explains templates; `script_api_docs` explains the script API. For anything else about this vault use `query_docs`, which is always available.',
+      '`check_diagram` validates a diagram, circuit, plot or 3D block before you write it; `chart_docs` explains abele-chart blocks (charts and plots) and abele-3d blocks (scenes and drawings in space); circuits in a `pele` fence are described by `query_docs`; `template_docs` explains templates; `script_api_docs` explains the script API. For anything else about this vault use `query_docs`, which is always available.',
   },
   {
     id: 'scripts',

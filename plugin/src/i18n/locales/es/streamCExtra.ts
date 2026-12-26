@@ -1,4 +1,10 @@
 export const extra = {
+  'scene.drawing': 'Dibujo de clase',
+  'scene.activate': 'Girar escena',
+  'scene.reset': 'Restablecer vista',
+  'scene.exit': 'Salir de la rotación',
+  'scene.unavailable': 'No se pudo representar la escena 3D.',
+  'chart.logPointsOmitted': 'Puntos fuera del dominio logarítmico: {count}',
   'chart.invalidRange':
     'Intervalo x no válido: usa números finitos y un paso distinto de cero hacia el extremo final.',
   'chart.sampleLimit':

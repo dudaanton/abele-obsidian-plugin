@@ -1,4 +1,10 @@
 export const extra = {
+  'scene.drawing': 'Lekcijas zīmējums',
+  'scene.activate': 'Pagriezt ainu',
+  'scene.reset': 'Atiestatīt skatu',
+  'scene.exit': 'Iziet no pagriešanas',
+  'scene.unavailable': 'Neizdevās attēlot 3D ainu.',
+  'chart.logPointsOmitted': 'Punkti ārpus logaritmiskā apgabala: {count}',
   'chart.invalidRange':
     'Nederīgs x diapazons: izmantojiet galīgus skaitļus un nenulles soli diapazona beigu virzienā.',
   'chart.sampleLimit':

@@ -38,7 +38,7 @@ export const interactive = (target: EventTarget | null): boolean => {
     element?.nodeType === 1 &&
     typeof element.closest === 'function' &&
     !!element.closest(
-      'input, textarea, select, button, a, video, audio, iframe, [contenteditable="true"], .abele-map, .abele-chart-container, .abele-gallery-widget-container'
+      'input, textarea, select, button, a, video, audio, iframe, [contenteditable="true"], .abele-map, .abele-chart-container, .abele-scene-view.is-active, .abele-lecture-plot.is-active, .abele-gallery-widget-container'
     )
   )
 }

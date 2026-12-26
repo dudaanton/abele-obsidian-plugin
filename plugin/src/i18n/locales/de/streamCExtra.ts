@@ -1,4 +1,10 @@
 export const extra = {
+  'scene.drawing': 'Vorlesungszeichnung',
+  'scene.activate': 'Szene drehen',
+  'scene.reset': 'Ansicht zurücksetzen',
+  'scene.exit': 'Drehmodus verlassen',
+  'scene.unavailable': 'Die 3D-Szene konnte nicht dargestellt werden.',
+  'chart.logPointsOmitted': 'Punkte außerhalb des logarithmischen Bereichs: {count}',
   'chart.invalidRange':
     'Ungültiger x-Bereich: Verwenden Sie endliche Zahlen und eine Schrittweite ungleich null in Richtung des Endpunkts.',
   'chart.sampleLimit':

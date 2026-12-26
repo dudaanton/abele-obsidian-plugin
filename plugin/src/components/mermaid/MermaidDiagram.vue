@@ -189,6 +189,9 @@ const fullOpen = ref(false)
 const dragging = ref(false)
 const svgEl = shallowRef<SVGSVGElement | null>(null)
 
+let minimumScale = 0
+let drawnWidth = 0
+const availableWidth = () => Math.floor((root.value?.clientWidth ?? 0) / 16) * 16
 let natural: Size = { width: 0, height: 0 }
 let view: View = { scale: 1, x: 0, y: 0 }
 /** Still showing the whole diagram: a resize refits it. Any zoom or drag ends that. */
@@ -229,7 +232,10 @@ const frameSize = (): Size => {
 
 const layout = () => {
   const size = frameSize()
-  if (fitted) setView(fitView(size, natural, props.full ? FULL_MAX_SCALE : 1))
+  if (fitted) {
+    const fit = fitView(size, natural, props.full ? FULL_MAX_SCALE : 1)
+    setView(!props.full && fit.scale < minimumScale ? { scale: minimumScale, x: 0, y: 0 } : fit)
+  }
 }
 
 async function draw(): Promise<void> {
@@ -237,7 +243,9 @@ async function draw(): Promise<void> {
   const scope = root.value && printStyleScope(root.value)
   const styleTarget = scope || root.value
   const style = styleTarget ? win().getComputedStyle(styleTarget) : null
+  drawnWidth = availableWidth()
   const result = await renderDiagram(props.source, scope ? 'light' : currentTheme(), {
+    availableWidth: drawnWidth || undefined,
     fontFamily: style?.getPropertyValue('--font-text').trim() || style?.fontFamily || undefined,
     fontFamilyMono: style?.getPropertyValue('--font-monospace').trim() || undefined,
     fontSize: parseFloat(style?.fontSize ?? '') || undefined,
@@ -253,6 +261,7 @@ async function draw(): Promise<void> {
   if (mine !== generation || gone || !canvas.value) return
   canvas.value.empty()
   svgEl.value = placeDiagram(canvas.value, result)
+  minimumScale = result.minimumScale ?? 0
   natural = { width: result.width, height: result.height }
   layout()
   observeSize()
@@ -260,7 +269,10 @@ async function draw(): Promise<void> {
 
 const observeSize = () => {
   if (resize || !root.value) return
-  resize = new ResizeObserver(() => layout())
+  resize = new ResizeObserver(() => {
+    if (minimumScale && drawnWidth !== availableWidth()) void draw()
+    else layout()
+  })
   resize.observe(props.full && frame.value ? frame.value : root.value)
 }
 

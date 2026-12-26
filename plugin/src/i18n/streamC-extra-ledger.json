@@ -1,4 +1,34 @@
 {
+  "scene.drawing": {
+    "englishHash": "c9f8e85a34eacfc2fe58caa0dedf35fdb614ebd8c2980d580fb16822cf56d048",
+    "context": "Accessible name for an untitled lecture drawing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "scene.activate": {
+    "englishHash": "93df9b6d1f6f5692d602e7e4fe51f681831ed75b8be360cd09615dc55401ee03",
+    "context": "3D scene interaction and rendering feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "scene.reset": {
+    "englishHash": "3a786119d2000d62f9d6ea797e54b5154e0fc852d7acc89f9a0ea566f63ad8ce",
+    "context": "3D scene interaction and rendering feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "scene.exit": {
+    "englishHash": "54cd40124d1de59ada76d230994f1bd4db5c2d835aa4e35dfce1aeb9020d7476",
+    "context": "3D scene interaction and rendering feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "scene.unavailable": {
+    "englishHash": "2d5641f050e7253f9d1c4fe9e620871c3a57d4c83c78bf69a308a4c709f6163d",
+    "context": "3D scene interaction and rendering feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "chart.logPointsOmitted": {
+    "englishHash": "15806f772ba033e283054d3399e1e2b5d4ab8cde94de153192c0c6b38e082fbb",
+    "context": "Chart subtitle counting omitted nonpositive samples",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "chart.invalidRange": {
     "englishHash": "ae04fd4be3565634f10413e6a340adddbd9bf671b3d0622fb39b071e5e2ecb5e",
     "context": "Formula chart range validation and sampling budget error",
