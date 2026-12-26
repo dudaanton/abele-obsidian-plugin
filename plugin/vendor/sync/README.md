@@ -43,6 +43,12 @@ sparse corruption index and inode checks. The node metadata patch retains the
 bounded safety query. The node reader patch reuses SQLite handles and prepared
 statements while reading fresh evidence on each guard.
 
+The core's staged case-alias handoff requires a client that can resolve the
+current head. A receipt-only recovery client keeps using the existing recovery
+path. The core can also release an untouched attachment move after verifying
+its source. The plugin applies that shortcut only when the source fits in one
+chunk or the host can read it in ranges.
+
 ## Burst.5 baseline
 
 The 0.3.18-burst.5 archive advances core from 23e305a5 to 7c59c655.

@@ -2045,6 +2045,27 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
         code = replaceOnce(
           code,
+          `                    if (source &&
+                        unprovenStageSource &&
+                        !intent.moveCompleted &&`,
+          `                    if (source &&
+                        unprovenStageSource &&
+                        (source.size <= MAX_CHUNK_BYTES ||
+                            (await fs.boundedReadAvailable?.(intent.from)) !== false) &&
+                        !intent.moveCompleted &&`
+        )
+        code = replaceOnce(
+          code,
+          `                    if (intent.stageId &&
+                        intent.seq !== undefined &&
+                        intent.heldOrder === undefined &&`,
+          `                    if (client?.state && client.manifest &&
+                        intent.stageId &&
+                        intent.seq !== undefined &&
+                        intent.heldOrder === undefined &&`
+        )
+        code = replaceOnce(
+          code,
           '                if ((await fs.stat(intent.target)) !== null) {',
           `                const destination = await fs.stat(intent.target);
                 if (destination !== null && (destination.size <= MAX_CHUNK_BYTES ||
