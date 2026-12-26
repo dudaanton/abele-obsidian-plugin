@@ -37,20 +37,42 @@ export function refinePlacement(
           )
         )
           continue
-        part.y += delta
-        for (const pin of model.components[id].pins) terminals[pin].y += delta
-        aligned.add(id)
+        if (move(id, part.x, part.y + delta)) aligned.add(id)
       }
     }
   }
-  function move(id: number, x: number, y: number): void {
-    const part = parts[id]
-    for (const pin of model.components[id].pins) {
-      terminals[pin].x += x - part.x
-      terminals[pin].y += y - part.y
+  function moveAll(moves: { id: number; x: number; y: number }[]): boolean {
+    const proposed = new Map(moves.map(({ id, x, y }) => [id, { ...parts[id], x, y }]))
+    for (const [id, next] of proposed) {
+      // Component bounds reserve caption and pin-label space. Leave room for terminal marks.
+      if (
+        parts.some((part, other) => {
+          if (id === other) return false
+          const occupied = proposed.get(other) ?? part
+          return (
+            next.x < occupied.x + occupied.width + 8 &&
+            occupied.x < next.x + next.width + 8 &&
+            next.y < occupied.y + occupied.height + 8 &&
+            occupied.y < next.y + next.height + 8
+          )
+        })
+      )
+        return false
     }
-    part.x = x
-    part.y = y
+    for (const { id, x, y } of moves) {
+      const part = parts[id]
+      for (const pin of model.components[id].pins) {
+        terminals[pin].x += x - part.x
+        terminals[pin].y += y - part.y
+      }
+      part.x = x
+      part.y = y
+    }
+    return true
+  }
+
+  function move(id: number, x: number, y: number): boolean {
+    return moveAll([{ id, x, y }])
   }
 
   if (horizontal && compact) {
@@ -120,8 +142,10 @@ export function refinePlacement(
           )
         )
           continue
-        move(id, x, y)
-        move(targetId, target.x, y)
+        moveAll([
+          { id, x, y },
+          { id: targetId, x: target.x, y },
+        ])
       }
     }
   }
@@ -228,8 +252,7 @@ export function refinePlacement(
         )
       )
         continue
-      for (const { id, part, y } of targets) move(id, part.x, y)
-      origin.side = 'right'
+      if (moveAll(targets.map(({ id, part, y }) => ({ id, x: part.x, y })))) origin.side = 'right'
     }
   }
 
@@ -300,12 +323,14 @@ export function refinePlacement(
     const columns = Math.ceil(Math.sqrt(parts.length))
     const cellWidth = Math.max(...parts.map((part) => part.width)) + 64
     const cellHeight = Math.max(...parts.map((part) => part.height)) + 92
-    for (const [index, rank] of ranksInOrder.entries()) {
+    const folded = ranksInOrder.map((rank, index) => {
       const row = Math.floor(index / columns)
       const slot = index % columns
-      const id = byRank.get(rank)[0]
       const column = row % 2 ? columns - 1 - slot : slot
-      move(id, 24 + column * cellWidth, 48 + row * cellHeight)
+      return { id: byRank.get(rank)[0], x: 24 + column * cellWidth, y: 48 + row * cellHeight, row }
+    })
+    if (!moveAll(folded)) return
+    for (const { id, row } of folded) {
       if (row % 2) {
         for (const pin of model.components[id].pins) {
           const anchor = terminals[pin]
