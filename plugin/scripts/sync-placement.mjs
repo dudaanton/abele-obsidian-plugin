@@ -2154,6 +2154,20 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          '                    if (intent.sourceIdentity !== undefined &&',
+          `                    if (!intent.moveCompleted && intent.from !== null &&
+                        caseKey(intent.from) !== caseKey(intent.target) &&
+                        content.sha !== intent.sha && content.sha !== intent.base.sha &&
+                        (await fs.stat(intent.from)) !== null) {
+                        if (intent.stageId === undefined)
+                            throw new ExternalStateError('recovery-required');
+                        await retainHeld();
+                        continue;
+                    }
+                    if (intent.sourceIdentity !== undefined &&`
+        )
+        code = replaceOnce(
+          code,
           '                    if ((renamedAlias ||',
           `                    // A portable move may reach its destination before the
                     // completion marker. Keep an edited destination as a copy,
