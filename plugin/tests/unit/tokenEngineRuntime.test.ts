@@ -512,6 +512,33 @@ it.each(['item', 'connection'] as const)(
   }
 )
 
+it('keeps offload effects behind publication pruning', async () => {
+  const wire = await server('Notes/sample.md', '')
+  const entered = deferred<void>()
+  const release = deferred<void>()
+  const one = runtime(wire, new MemoryFileSystem(), undefined, undefined, null, {
+    prunePeerPublications: async (commit) =>
+      commit(async () => {
+        entered.resolve()
+        await release.promise
+      }),
+  })
+  const effect = vi.fn(async () => {})
+  try {
+    await one.runtime.sync()
+    await entered.promise
+    const queued = one.runtime.engine.runExclusive(effect)
+    await Promise.race([queued, new Promise((resolve) => setTimeout(resolve, 0))])
+    expect(effect).not.toHaveBeenCalled()
+    release.resolve()
+    await queued
+    expect(effect).toHaveBeenCalledOnce()
+  } finally {
+    release.resolve()
+    await one.runtime.close()
+  }
+})
+
 it('bounds a stuck pause waiter without releasing the engine slot or acknowledging paused', async () => {
   const wire = await server('Notes/sample.md', '')
   const entered = deferred<void>(),

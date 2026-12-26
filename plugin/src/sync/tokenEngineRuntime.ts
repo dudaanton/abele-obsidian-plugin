@@ -108,7 +108,7 @@ export interface TokenEngineOptions {
   indexWaitRunSignal?(signal?: AbortSignal): void
   state: StateStore
   peerPublications?(): PeerPublications | undefined
-  prunePeerPublications?(): Promise<void>
+  prunePeerPublications?(commit: (work: () => Promise<void>) => Promise<void>): Promise<void>
   reviews: DeviceReviews
   fetch: typeof fetch
   startupMark?(phase: SyncStartupPhase): void
@@ -2214,8 +2214,14 @@ export class TokenEngineRuntime
         )
       },
       onSync: (report) => {
+        // Peer reads can run alongside sync. Retiring a page writes to the
+        // same ledger as attachment effects and must take the engine slot.
         void options
-          .prunePeerPublications?.()
+          .prunePeerPublications?.((work) =>
+            this.engine.runExclusive(async () => {
+              if (this.active) await work()
+            })
+          )
           .catch((error: unknown) =>
             console.debug('[abele-sync] retained peer publications for later pruning', error)
           )

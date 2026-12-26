@@ -95,7 +95,9 @@ function matchesReceipt(
 
 export function peerPublications(
   options: Options
-): Omit<PeerPublications, 'withEffectTurn'> & { prune(): Promise<void> } {
+): Omit<PeerPublications, 'withEffectTurn'> & {
+  prune(commit?: (work: () => Promise<void>) => Promise<void>): Promise<void>
+} {
   const none: PeerPublication = { status: 'none' }
   const unavailable: PeerPublication = { status: 'unavailable' }
   let pruning = false
@@ -151,7 +153,7 @@ export function peerPublications(
         return true
       }
     },
-    async prune() {
+    async prune(commit = (work) => work()) {
       if (pruning || !options.hasPeers()) return
       pruning = true
       try {
@@ -216,17 +218,19 @@ export function peerPublications(
         )
         for (let offset = 0; offset < complete.length; offset += publicationPageSize) {
           const page = complete.slice(offset, offset + publicationPageSize)
-          await state.transaction(async (tx) => {
-            const batch = tx as StateStore & {
-              [feedMetadata]?(keys: readonly string[]): Promise<unknown>
-            }
-            await batch[feedMetadata]?.(page.map(([key]) => key))
-            for (const [key, { raw, row }] of page) {
-              if ((await tx.getMeta!(key)) !== raw) continue
-              await tx.setMeta!(key, null)
-              await tx.setMeta!(pathPrefix(row.physical) + key, null)
-            }
-          })
+          await commit(() =>
+            state.transaction(async (tx) => {
+              const batch = tx as StateStore & {
+                [feedMetadata]?(keys: readonly string[]): Promise<unknown>
+              }
+              await batch[feedMetadata]?.(page.map(([key]) => key))
+              for (const [key, { raw, row }] of page) {
+                if ((await tx.getMeta!(key)) !== raw) continue
+                await tx.setMeta!(key, null)
+                await tx.setMeta!(pathPrefix(row.physical) + key, null)
+              }
+            })
+          )
         }
       } finally {
         pruning = false

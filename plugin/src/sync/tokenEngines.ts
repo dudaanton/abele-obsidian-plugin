@@ -1580,7 +1580,7 @@ export class TokenEngines {
         }
         runtime = new TokenEngineRuntime({
           peerPublications: () => (hasPeers() ? peerPort : undefined),
-          prunePeerPublications: () => publications.prune(),
+          prunePeerPublications: (commit) => publications.prune(commit),
           startupMark: (phase) => this.deps.startupTimeline?.mark(phase),
           transferBudget: transferBudgetOf(this.app.vault),
           mobile: Platform.isMobile,
