@@ -164,3 +164,38 @@ describe('the index across chats', () => {
     expect(index.size).toBe(cachedRead.mock.calls.length)
   })
 })
+
+it('drains large history reads before starting another and checks cancellation', async () => {
+  const files = ['A.abchat', 'B.abchat'].map(
+    (path) =>
+      ({
+        path,
+        stat: { size: 16 * 1024 * 1024, mtime: 1 },
+      }) as TFile
+  )
+  const source = chat([m('u1', 'user', 'pond')])
+  let release!: () => void
+  const cachedRead = vi.fn(async (_file: TFile) => {
+    await new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return source
+  })
+  const index = new ChatSearchIndex()
+  const baseline = new ChatSearchIndex()
+  const app = { vault: { cachedRead } } as unknown as App
+  await baseline.prepare({ vault: { cachedRead: async () => source } } as unknown as App, [
+    files[0],
+  ])
+  let stopped = false
+  const pending = index.prepare(app, files, undefined, () => stopped)
+  const started = cachedRead.mock.calls.map(([file]) => file.path)
+  stopped = true
+  release()
+  expect(started).toEqual(['A.abchat'])
+  await pending
+  expect(cachedRead).toHaveBeenCalledTimes(1)
+  expect(JSON.stringify([...index.search('pond')])).toBe(
+    JSON.stringify([...baseline.search('pond')])
+  )
+})

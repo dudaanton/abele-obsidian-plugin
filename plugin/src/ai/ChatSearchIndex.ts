@@ -175,9 +175,18 @@ export class ChatSearchIndex {
     let done = files.length - stale.length
     onProgress?.({ done, total: files.length })
 
-    for (let i = 0; i < stale.length; i += READ_BATCH) {
+    const byteBudget = 16 * 1024 * 1024
+    for (let i = 0; i < stale.length; ) {
       if (stopped()) return
-      const batch = stale.slice(i, i + READ_BATCH)
+      const start = i
+      let bytes = stale[i++].stat.size ?? 0
+      while (i < stale.length && i - start < READ_BATCH && bytes < byteBudget) {
+        const nextBytes = stale[i].stat.size ?? 0
+        if (nextBytes >= byteBudget || bytes + nextBytes > byteBudget) break
+        bytes += nextBytes
+        i++
+      }
+      const batch = stale.slice(start, i)
       await Promise.all(
         batch.map(async (file) => {
           const mtime = file.stat.mtime
