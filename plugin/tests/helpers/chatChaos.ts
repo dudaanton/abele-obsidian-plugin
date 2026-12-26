@@ -29,6 +29,7 @@ import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
+import type { SessionOverrides } from '@/ai/agents/types'
 import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import * as dialogs from '@/components/obsidian/dialogs'
@@ -1319,6 +1320,139 @@ export class ChatChaos {
         throw new Broken(
           `running access diverged at seed ${seed}, step ${step}: ${JSON.stringify({ live, expected })}`
         )
+    }
+  }
+
+  async accessIntentStory(seed: number): Promise<void> {
+    const node = (node_id: string) => ({ kind: 'node' as const, node_id, access: 'read' as const })
+    const [first, removed, added] = ['sample-first', 'sample-removed', 'sample-added'].map(node)
+    const nodeTarget = {
+      node_id: first.node_id,
+      project_id: 'sample-project',
+      target: { kind: 'worktree' as const, worktree_id: 'sample-worktree' },
+    }
+    const initial: SessionOverrides = {
+      nodeScope: [first, removed],
+      nodeAccessVersion: 1,
+      toolModes: { fetch: 'auto', open: 'ask' },
+      permissionMode: 'allow-all',
+    }
+    const peer: SessionOverrides = {
+      nodeScope: [first],
+      nodeAccessVersion: 1,
+      toolModes: { open: 'ask' },
+      permissionMode: 'allow-all',
+    }
+    const agentId = this.tabs[0].session.agentId.value
+    AgentRegistry.getInstance().update(agentId, {
+      permissionMode: 'allow-all',
+      toolModes: { fetch: 'auto', open: 'ask' },
+      nodeScope: [first, removed],
+    })
+    const cases: {
+      before?: SessionOverrides
+      peer: SessionOverrides
+      edit: SessionOverrides
+      expected: SessionOverrides
+      undo?: boolean
+      noop?: boolean
+    }[] = [
+      {
+        before: initial,
+        peer,
+        edit: { nodeTarget, permissionMode: 'confirm-all' },
+        expected: { ...peer, nodeTarget, permissionMode: 'confirm-all' },
+      },
+      {
+        before: initial,
+        peer,
+        edit: { nodeScope: [first, removed, added], toolModes: { fetch: 'auto', open: 'off' } },
+        expected: { ...peer, nodeScope: [first, added], toolModes: { open: 'off' } },
+      },
+      {
+        peer,
+        edit: {
+          nodeScope: [first, removed, added],
+          nodeAccessVersion: 1,
+          toolModes: { fetch: 'auto', open: 'off' },
+        },
+        expected: { ...peer, nodeScope: [first, added], toolModes: { open: 'off' } },
+      },
+      {
+        peer: { modelId: 'sample-peer-model' },
+        edit: { permissionMode: 'confirm-all' },
+        expected: { modelId: 'sample-peer-model', permissionMode: 'confirm-all' },
+      },
+      {
+        before: { permissionMode: 'allow-all' },
+        peer: { permissionMode: 'confirm-all' },
+        edit: { permissionMode: 'allow-edit' },
+        expected: { permissionMode: 'confirm-all' },
+        undo: true,
+      },
+      {
+        before: { permissionMode: 'allow-all' },
+        peer: { permissionMode: 'allow-edit' },
+        edit: { permissionMode: 'confirm-all' },
+        expected: { permissionMode: 'allow-edit' },
+        noop: true,
+      },
+    ]
+    const start = parseChat(this.text(OTHER))
+    for (let offset = 0; offset < cases.length; offset++) {
+      const index = (seed + offset) % cases.length
+      const scenario = cases[index]
+      const publish = (overrides?: SessionOverrides) =>
+        this.outside(
+          OTHER,
+          encoder.encode(
+            serializeChat({
+              ...start,
+              metadata: {
+                ...start.metadata!,
+                agentId,
+                overrides,
+              },
+            })
+          )
+        )
+      await publish(scenario.before)
+      const { session } = (await this.open(OTHER, 'P'))!
+      if (scenario.undo) await session.save()
+      if (scenario.noop) {
+        await publish(scenario.edit)
+        await session.addMessageComment({ id: 'sample-initial-join', message: 'B-a1' })
+      }
+      session.editOverrides({ ...session.overrides.value, ...scenario.edit })
+      if (scenario.undo) {
+        session.editOverrides(scenario.before!)
+        if (seed % 2 === 0) await session.save()
+      }
+      if (scenario.noop) {
+        const content = this.text(OTHER)
+        await session.save()
+        if (this.text(OTHER) !== content) throw new Broken('the intended no-op wrote to disk')
+      }
+      const localPermission = session.permissionMode.value
+      const localScope = session.overrides.value.nodeScope
+      const localToolModes = session.overrides.value.toolModes
+      await publish(scenario.peer)
+      if (scenario.undo || scenario.noop)
+        await session.addMessageComment({ id: 'sample-after-undo', message: 'B-a1' })
+      else await session.save()
+      const actual = parseChat(this.text(OTHER)).metadata?.overrides
+      const ordered = (value?: SessionOverrides) =>
+        JSON.stringify(Object.entries(value ?? {}).sort())
+      if (ordered(actual) !== ordered(scenario.expected))
+        throw new Broken(
+          `access intent diverged at seed ${seed}, case ${index}: ${ordered(actual)}`
+        )
+      if (
+        session.permissionMode.value !== localPermission ||
+        session.overrides.value.nodeScope !== localScope ||
+        session.overrides.value.toolModes !== localToolModes
+      )
+        throw new Broken(`running access changed during the join at seed ${seed}, case ${index}`)
     }
   }
 

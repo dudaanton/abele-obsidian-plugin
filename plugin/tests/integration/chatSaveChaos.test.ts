@@ -255,6 +255,7 @@ describe('metadata edited in two sessions', () => {
         try {
           await harness.start()
           await harness.metadataStory(seed)
+          await harness.accessIntentStory(seed)
         } finally {
           await harness.end()
         }

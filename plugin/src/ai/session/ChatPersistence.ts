@@ -53,18 +53,6 @@ const PERSIST_INTERVAL_MS = 300
 
 const FALLBACK_TITLE_LENGTH = 50
 
-/** Settings of a chat that a session supplies for a file saved without them. */
-const FILLED_ON_OPEN: ReadonlySet<string> = new Set([
-  'title',
-  'created',
-  'providerId',
-  'modelId',
-  'agentId',
-  'activeLeafId',
-  'treeFolderId',
-  'overrides',
-])
-
 interface SeparateCopy {
   file: TFile
   log: ChatLogWriter
@@ -205,7 +193,7 @@ export class ChatPersistence {
   readonly unsaved = shallowRef<{ reason: string; copy?: string } | null>(null)
   private saveRetry: number | null = null
   /** What the last write tried to put down: a session closed meanwhile holds nothing itself. */
-  private attemptedSnapshot: ChatSnapshot | null = null
+  private attemptedSnapshot: { snapshot: ChatSnapshot; settleIntent: () => void } | null = null
   /** Everything held when the session was closed with something still to write. */
   private closing: {
     snapshot: ChatSnapshot
@@ -668,7 +656,7 @@ export class ChatPersistence {
     if (version !== this.host.conversationVersion.value) {
       if (lost) return
       if (!this.attemptedSnapshot || !vault.getAbstractFileByPath(file.path)) throw failure
-      await this.saveBeside(this.attemptedSnapshot, file)
+      await this.saveBeside(this.attemptedSnapshot.snapshot, file)
       return
     }
     let current = toRaw(vault.getAbstractFileByPath(file.path))
@@ -693,6 +681,7 @@ export class ChatPersistence {
               throw failure
             if (joined !== 'theirs') await this.host.writeNow()
             else {
+              this.metadataIntent.capture()()
               this.adoptSavedMetadata(this.log.committedMetadata())
               this.joinedContent = undefined
             }
@@ -726,7 +715,7 @@ export class ChatPersistence {
     if (this.host.destroyed) return this.writeClosing()
     if (version !== this.host.conversationVersion.value) {
       if (!this.attemptedSnapshot || !vault.getAbstractFileByPath(file.path)) throw failure
-      await this.saveBeside(this.attemptedSnapshot, file)
+      await this.saveBeside(this.attemptedSnapshot.snapshot, file)
       return
     }
     if (!refused) throw failure
@@ -913,17 +902,13 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
     if (joined.reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
-    // Preserve a title already in the local snapshot when the underlying revision changes.
-    if (
-      before &&
-      !this.metadataIntent.hasTitleEdit &&
-      this.chatTitle.value !== (before.title ?? '')
-    )
-      this.metadataIntent.noteTitle(this.manualTitle.value, before.title)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
+    const attention = this.host.attentionState
     const adds =
-      this.metadataIntent.replacesAgentOverrides ||
-      this.setupChanged(before) ||
+      this.metadataIntent.hasEdits ||
+      attention.attentionAcks.size ||
+      Object.values(this.host.attention.value.tools ?? {}).includes('executing') ||
+      (this.host.attention.value.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0) ||
       this.lacksOwnedQueue(theirs) ||
       JSON.stringify(this.host.sending.withdrawals.value) !==
         JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
@@ -970,26 +955,6 @@ export class ChatPersistence {
     return same ? 'same' : adds ? 'joined' : 'theirs'
   }
 
-  /** Whether this session changed anything about the chat that its file did not yet say. */
-  private setupChanged(before: ChatMetadata | null): boolean {
-    // Where a discussion lives is taken from its file, never given to it here.
-    const { attention, commentId, commentLocation, ...now } = this.snapshotForWrite().metadata
-    void [commentId, commentLocation]
-    if (
-      this.host.attentionState.attentionAcks.size ||
-      Object.values(attention?.tools ?? {}).includes('executing') ||
-      (attention?.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0)
-    )
-      return true
-    if (!before) return false
-    return Object.keys(now).some((key) => {
-      const field = key as keyof typeof now
-      // What opening a chat fills in by itself is nobody's change.
-      if (!before[field] && FILLED_ON_OPEN.has(field)) return false
-      return JSON.stringify(now[field]) !== JSON.stringify(before[field])
-    })
-  }
-
   /**
    * Writes the conversation to a file of its own beside the one that refuses it, and goes on
    * there. A discussion stays with its file, which a marker in a note leads to, and so does a
@@ -1006,6 +971,10 @@ export class ChatPersistence {
   ): Promise<string> {
     const storage = ChatStorage.getInstance()
     const version = this.host.conversationVersion.value
+    const settleIntent =
+      this.attemptedSnapshot?.snapshot === snapshot
+        ? this.attemptedSnapshot.settleIntent
+        : this.metadataIntent.capture()
     const moves =
       !this.host.destroyed &&
       !this.transcript.displayPages &&
@@ -1073,6 +1042,7 @@ export class ChatPersistence {
       return saved.path
     }
     if (this.host.destroyed || version !== this.host.conversationVersion.value) return saved.path
+    settleIntent()
     // Results still to come from a node, and file triggers, belong to the chat that goes on.
     if (file) renameDelegationIdentity(file.path, saved.path)
     this.log = log
@@ -1351,6 +1321,7 @@ export class ChatPersistence {
   async createInDirectory(directory: string): Promise<void> {
     if (this.transcript.displayPages) await this.host.ensureCompleteHistory()
     if (this.host.currentChatFile.value) return
+    const settleIntent = this.metadataIntent.capture()
     const snapshot = this.snapshotForWrite()
     const plan = this.log.plan(snapshot)
     const file = await ChatStorage.getInstance().saveChat(
@@ -1364,6 +1335,7 @@ export class ChatPersistence {
       this
     )
     if (!file) throw new UiError(uiMessage('chatTree.createFailed'))
+    settleIntent()
     this.host.commentIdentity = snapshot.metadata.commentId
     this.log.commit(snapshot, plan)
     this.host.currentChatFile.value = file
@@ -1402,9 +1374,15 @@ export class ChatPersistence {
       this.transcript.displayPages && !phone
         ? this.log.plan(snapshot)
         : await this.log.planCooperatively(snapshot)
+    if (plan.kind !== 'noop' && this.transcript.displayPages && (!phone || phone.prepare)) {
+      await this.host.ensureModelHistory(false)
+      confirmMetadata = this.metadataIntent.capture()
+      snapshot = this.snapshotForWrite()
+      plan = await this.log.planCooperatively(snapshot)
+    }
     if (plan.kind === 'noop') {
+      confirmMetadata()
       if (this.joinedContent !== undefined) {
-        confirmMetadata()
         this.adoptSavedMetadata(this.log.committedMetadata())
         this.joinedContent = undefined
       }
@@ -1412,18 +1390,7 @@ export class ChatPersistence {
       return
     }
 
-    if (this.transcript.displayPages && (!phone || phone.prepare)) {
-      await this.host.ensureModelHistory(false)
-      confirmMetadata = this.metadataIntent.capture()
-      snapshot = this.snapshotForWrite()
-      plan = await this.log.planCooperatively(snapshot)
-      if (plan.kind === 'noop') {
-        if (target) await this.finishAutomaticRename(target)
-        return
-      }
-    }
-
-    this.attemptedSnapshot = snapshot
+    this.attemptedSnapshot = { snapshot, settleIntent: confirmMetadata }
     this.lastWriteRevision = this.host.localRevision
     let file: TFile | null
     const planned = performance.now()

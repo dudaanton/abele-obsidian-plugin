@@ -787,7 +787,11 @@ export class ChatSession
 
   /** Replaces the per-chat overrides and records the changed fields for a joined save. */
   editOverrides(overrides: SessionOverrides): void {
-    this.persistence.metadataIntent.noteOverrides(this.overrides.value, overrides)
+    this.persistence.metadataIntent.noteOverrides(
+      this.overrides.value,
+      overrides,
+      this.agent.value ?? {}
+    )
     this.overrides.value = overrides
   }
 
@@ -867,7 +871,8 @@ export class ChatSession
     const overrides = intent.applyOverrides(
       saved,
       this.overrides.value,
-      (path) => !!vault.getAbstractFileByPath(path)
+      (path) => !!vault.getAbstractFileByPath(path),
+      this.agent.value ?? {}
     )
     this.normalizeOverrides(overrides, agentId)
     return overrides

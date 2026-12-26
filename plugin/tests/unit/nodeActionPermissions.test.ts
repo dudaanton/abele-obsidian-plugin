@@ -248,6 +248,7 @@ it('ignores imported chat and folder grants, and persists a local choice per age
 it('keeps an explicit scope removal across agent switches and clearing', () => {
   const session = {
     agentId: ref('first'),
+    agent: ref(null),
     overrides: ref({ nodeScope: [] }),
     syncScopeFromAgent() {},
     isOverridden: () => true,
