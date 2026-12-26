@@ -258,8 +258,7 @@ export function placeCircuit(model: Circuit): Placement {
       bySide[side].sort((a, b) => {
         const left = model.pins[a]
         const right = model.pins[b]
-        return (left.order ?? Infinity) - (right.order ?? Infinity) || (left.net ?? Infinity) - (right.net ?? Infinity) ||
-          a - b
+        return (left.order ?? Infinity) - (right.order ?? Infinity) || a - b
       })
       const vertical = side === 'top' || side === 'bottom'
       for (const [index, id] of bySide[side].entries()) {
