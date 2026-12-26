@@ -9,7 +9,8 @@ import { mountKit } from '@/components/obsidian/mount'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { mermaidViewerActive } from './mermaidGate'
 import { isPrintMode } from '@/markdown/printMode'
-import { renderDiagram, placeDiagram } from './renderMermaid'
+import { renderDiagram } from './renderMermaid'
+import { printDiagram } from './printDiagram'
 
 /** Before Obsidian's own processors, which all run at the default order of 0. */
 export const MERMAID_PROCESSOR_ORDER = -100
@@ -67,12 +68,8 @@ export async function mermaidPostProcessor(
         fontFamilyMono: style.getPropertyValue('--font-monospace').trim() || undefined,
         fontSize: parseFloat(style.fontSize) || undefined,
       })
-      if (diagram.ok === true) {
-        const svg = placeDiagram(host, diagram)
-        svg.style.removeProperty('text-transform')
-        svg.style.setProperty('--abele-diagram-ratio', String(diagram.width / diagram.height))
-        svg.style.width = `${diagram.width}px`
-      } else host.textContent = diagram.error
+      if (diagram.ok === true) printDiagram(host, diagram)
+      else host.textContent = diagram.error
       continue
     }
     const dispose = mountMermaid(host, { source: codeText(code), sourcePath: ctx.sourcePath })

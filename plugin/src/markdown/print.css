@@ -1,4 +1,58 @@
 /* The hidden PDF window uses this class before Chromium enters print media. */
+body > .print {
+  color-scheme: only light;
+  --background-primary: #fff !important;
+  --background-primary-alt: #fff !important;
+  --background-secondary: #f4f4f4 !important;
+  --background-secondary-alt: #eee !important;
+  --background-modifier-border: #b6b6b6 !important;
+  --text-normal: #171717 !important;
+  --text-muted: #414141 !important;
+  --text-faint: #515151 !important;
+  --text-success: #216143 !important;
+  --text-error: #912b26 !important;
+  --link-color: #174e96 !important;
+  --link-external-color: #174e96 !important;
+  --interactive-accent: #2863a5 !important;
+  --code-background: #f4f4f4 !important;
+  --table-background: #fff !important;
+  --table-header-background: #f4f4f4 !important;
+  --table-header-color: #171717 !important;
+  --table-text-color: #171717 !important;
+  background: #fff !important;
+  color: #171717 !important;
+}
+.print .abele-mermaid-host svg {
+  --pele-bg: #fff !important;
+  --pele-fg: #171717 !important;
+  --pele-muted: #414141 !important;
+  --pele-line: #515151 !important;
+  --pele-border: #8a8a8a !important;
+  --pele-surface: #f4f4f4 !important;
+  --pele-surface-alt: #e8eef5 !important;
+  --pele-accent: #2863a5 !important;
+}
+.print .markdown-rendered,
+.print .markdown-rendered :is(h1, h2, h3, h4, h5, h6, th, td),
+.print .callout,
+.print .callout-content,
+.print table,
+.print pre,
+.print code {
+  background: #fff !important;
+  color: #171717 !important;
+}
+.print pre,
+.print code {
+  background: #f4f4f4 !important;
+}
+.print a {
+  color: #174e96 !important;
+  text-decoration: underline;
+}
+.print :is(pre, code) span {
+  color: #171717 !important;
+}
 .print .abele-print-gallery figure {
   margin: 0;
   aspect-ratio: auto;
@@ -32,9 +86,30 @@
 .print .abele-chart-container,
 .print .abele-drawing-embed,
 .print .abele-canvas-embed,
-.print .abele-print-map {
+.print .abele-print-map > :is(svg, img) {
   max-width: 100%;
   break-inside: avoid;
+}
+.print .abele-print-map {
+  break-inside: auto;
+}
+.print .abele-print-map figcaption {
+  break-after: avoid;
+}
+.print table caption,
+.print :is(h1, h2, h3, h4, h5, h6),
+.print .markdown-rendered > div:has(> :is(h1, h2, h3, h4, h5, h6):last-child),
+.print thead,
+.print thead tr {
+  break-after: avoid;
+}
+.print thead {
+  display: table-header-group;
+  break-inside: avoid;
+}
+.print thead + tbody,
+.print tbody > tr:first-child {
+  break-before: avoid;
 }
 .print .abele-print-view *,
 .print .abele-log__file-content--collapsed,
@@ -188,12 +263,23 @@
   content: '☑';
 }
 @media print {
-  .print .abele-mermaid-host > svg {
+  body:has(> .print) {
+    background: #fff !important;
+  }
+  .print .abele-mermaid-host:not(.abele-print-diagram-paged) > svg {
     /* Limit both dimensions through the width so the SVG keeps its aspect ratio. */
     max-width: min(
       100%,
       calc(var(--abele-print-picture-height, 240mm) * var(--abele-diagram-ratio, 1))
     );
+  }
+  .print .abele-print-diagram-paged {
+    break-inside: auto;
+  }
+  .print .abele-print-diagram-paged > svg {
+    break-inside: avoid;
+    max-height: var(--abele-print-picture-height, 240mm);
+    overflow: hidden;
   }
   .print .abele-print-gallery img,
   .print .abele-print-gallery[data-layout='slider'] img,

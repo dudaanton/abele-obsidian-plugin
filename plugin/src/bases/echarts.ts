@@ -4,14 +4,14 @@ import { chartLibrary } from '@/bases/echartsRuntime'
 
 const THEME_NAME = 'obsidian-abele'
 
-function themeReader(doc: Document) {
-  const style = (doc.defaultView ?? window).getComputedStyle(doc.body)
+function themeReader(doc: Document, scope: Element = doc.body) {
+  const style = (doc.defaultView ?? window).getComputedStyle(scope)
   return (name: string) => style.getPropertyValue(name).trim()
 }
 
 /** The colours series are drawn in, in order: the theme's accent first, then its named ones. */
-export function themePalette(doc: Document): string[] {
-  const css = themeReader(doc)
+export function themePalette(doc: Document, scope?: Element): string[] {
+  const css = themeReader(doc, scope)
   return [
     css('--interactive-accent'),
     css('--text-success') || css('--color-green'),
@@ -20,8 +20,8 @@ export function themePalette(doc: Document): string[] {
   ]
 }
 
-function buildTheme(doc: Document): Record<string, any> {
-  const css = themeReader(doc)
+function buildTheme(doc: Document, scope?: Element): Record<string, any> {
+  const css = themeReader(doc, scope)
   const textColor = css('--text-normal')
   const textMuted = css('--text-muted')
   const textFaint = css('--text-faint')
@@ -132,7 +132,7 @@ export function echartsInit(el: HTMLElement): EChartsType {
   if (isPrintMode(el)) {
     const chart = init(
       el,
-      { ...buildTheme(el.ownerDocument), animation: false },
+      { ...buildTheme(el.ownerDocument, el), animation: false },
       {
         renderer: 'svg',
         width: Math.min(el.clientWidth || 720, 720),
@@ -168,7 +168,7 @@ export function printChartWith(
   const width = Math.min(el.clientWidth || 720, 720)
   const chart = init(
     el,
-    { ...buildTheme(el.ownerDocument), animation: false },
+    { ...buildTheme(el.ownerDocument, el), animation: false },
     {
       renderer: 'svg',
       width,
@@ -192,7 +192,7 @@ export function printChartWith(
 
 /** Get current resolved Obsidian CSS color values for use in chart options */
 export function getThemeColors(el?: HTMLElement) {
-  const css = themeReader(el?.ownerDocument ?? document)
+  const css = themeReader(el?.ownerDocument ?? document, el && isPrintMode(el) ? el : undefined)
   return {
     income: css('--text-success') || css('--color-green'),
     expense: css('--text-error') || css('--color-red'),

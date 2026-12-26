@@ -5,7 +5,7 @@ import { evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
-import { drawingSvg } from '../../src/drawing/drawingFile'
+import { BODY, DRAWING, EMBEDDED_DIAGRAM, MODEL, SLIDE_DIAGRAM } from './helpers/pdfExportFixture'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { sampleDocx } from '../fixtures/docx/sampleDocx'
@@ -25,138 +25,6 @@ const EMBED_WORKBOOK = Array.from(
   )
 )
 let owned = false
-const DRAWING = drawingSvg({
-  items: [
-    {
-      id: 'sample-frame',
-      type: 'shape',
-      kind: 'rect',
-      x1: 0,
-      y1: 0,
-      x2: 220,
-      y2: 100,
-      color: 'blue',
-      size: 3,
-    },
-    {
-      id: 'sample-label',
-      type: 'text',
-      x: 15,
-      y: 20,
-      text: 'Sample drawing',
-      size: 20,
-      color: 'black',
-    },
-  ],
-})
-const fence = (language: string, source: string) => `\`\`\`${language}\n${source}\n\`\`\``
-const MODEL = [
-  'solid sample',
-  'facet normal 0 0 1',
-  'outer loop',
-  'vertex 0 0 0',
-  'vertex 10 0 0',
-  'vertex 0 10 0',
-  'endloop',
-  'endfacet',
-  'endsolid sample',
-].join('\n')
-const COLUMN_DIAGRAM = fence('mermaid', 'graph LR\nA[Sample column node] --> B[End]')
-  .split('\n')
-  .map((line) => '> > ' + line)
-  .join('\n')
-const EMBEDDED_DIAGRAM = fence('pele', 'graph LR\nA[Sample embedded node] --> B[End]')
-const SLIDE_DIAGRAM = fence('mermaid', 'graph LR\nA[Sample slide node] --> B[End]')
-const TALL_DIAGRAM = fence(
-  'pele',
-  [
-    'graph TD',
-    'A0[Sample tall start] --> A1',
-    ...Array.from({ length: 42 }, (_, index) => `A${index + 1} --> A${index + 2}`),
-    'A43 --> A44[Sample tall finish]',
-  ].join('\n')
-)
-const BODY = [
-  '# Sample export',
-  '## Diagram',
-  fence('mermaid', 'graph LR\nA[Sample start] --> B[Sample finish]'),
-  fence(
-    'pele',
-    'circuit\ntitle Sample circuit\nR1: R 120\nR2: R 240\nnet rail: R1.1 R2.1\nnet return: R1.2 R2.2'
-  ),
-  '## Tall diagram',
-  TALL_DIAGRAM,
-  '## Chart',
-  fence(
-    'abele-chart',
-    'title: Sample chart\nxLabels: [First, Middle, Last]\nseries:\n  - name: Sample values\n    data: [2, 7, 4]'
-  ),
-  '## Gallery',
-  ...['grid', 'masonry', 'column', 'slider'].flatMap((layout) => [
-    `::abele-gallery{layout=${layout} height=120}::`,
-    '![[sample-first.png|First picture]]\n![[sample-last.png|Last picture]]\n![[sample-first.png|Third picture]]',
-  ]),
-  '## Map',
-  fence(
-    'abele-map',
-    'points:\n  - lat: 10\n    lon: 20\n    label: Sample stop\n  - lat: 11\n    lon: 22\n    label: Sample destination\nlines:\n  - points: [[10, 20], [11, 22]]'
-  ),
-  '## Columns',
-  '> [!abele-columns]\n> > [!abele-column] Left\n> > Sample left column\n> >\n' +
-    COLUMN_DIAGRAM +
-    '\n>\n> > [!abele-column] Right\n> > Sample right column',
-  '> [!note]\n> ![[sample-embedded-diagram.md]]',
-  '## Table and highlights',
-  '| Item | Value |\n| --- | --- |\n| Sample row | 42 |',
-  '=={red} Sample highlight==\n\n- [x] Sample checked item\n- [ ] Sample unchecked item',
-  '## Canvas',
-  '![[sample-diagram.canvas]]',
-  '## Drawing',
-  '![[sample-drawing.svg]]',
-  '## Model',
-  '![[sample-model.stl]]',
-  '## Attachment',
-  '![[sample-attachment.bin]]',
-  '## Embedded PDF',
-  '![[sample-pages.pdf]]',
-  '![[sample-pages.pdf#page=2]]',
-  '## Embedded Word',
-  '![[sample-document.docx]]',
-  '## Embedded workbook',
-  '![[sample-workbook.xlsx]]',
-  '## Slides',
-  '![[sample-slides.md]]',
-  '## HTML view',
-  fence(
-    'abele-view',
-    '<article><h3>Sample static view</h3><p>Sample view content</p><table><tr><td>Sample cell</td></tr></table></article>'
-  ),
-  '## Message card',
-  fence(
-    'abele-message',
-    'chat: Sample chat.abchat\nmessage: sample-message\ntitle: Sample message\n---\nSample message body'
-  ),
-  '## Code card',
-  fence(
-    'abele-github',
-    'url: https://github.com/example/sample/blob/main/sample.ts\nlabel: Sample code\nlang: ts\n---\n' +
-      Array.from({ length: 80 }, (_, i) => `const sampleValue${i} = ${i}`).join('\n')
-  ),
-  ...[
-    'abele-chart',
-    'abele-map',
-    'abele-calendar',
-    'abele-timeline',
-    'abele-find-and-replace',
-  ].flatMap((type) => [
-    `## Base ${type}`,
-    fence(
-      'base',
-      `filters: 'file.inFolder("Sample PDF export/Rows")'\nviews:\n  - type: ${type}\n    name: Sample data\n    order: [file.name, note.value, note.date, note.coordinates]\n    dateProperty: note.date\n    coordinates: note.coordinates`
-    ),
-  ]),
-].join('\n\n')
-
 describe.skipIf(!available)('PDF export of rendered note content', () => {
   beforeAll(() => {
     evalAsync(String.raw`(async () => {
@@ -228,9 +96,14 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
     owned = false
   })
 
-  it.each([false, true])(
-    'exports all body blocks with header/footer=%s and rasterizes every PDF page',
-    (include) => {
+  it.each([
+    [false, false, false],
+    [true, true, false],
+    [true, true, true],
+    [false, true, true],
+  ] as const)(
+    'exports all body blocks with header/footer=%s dark workspace=%s custom theme=%s',
+    (include, darkWorkspace, customTheme) => {
       const result = evalAsync<{
         pages: number
         text: string
@@ -238,8 +111,12 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         circuitSvg: boolean
         gallery: number
         chrome: number
-        light: boolean
         ink: number[]
+        whitePaper: boolean[]
+        contrast: Record<string, number>
+        headingAndMap: boolean
+        headerAndRow: boolean
+        baseHeadersWithRows: boolean[]
         controls: number
         colors: boolean[]
         tables: number[]
@@ -255,9 +132,10 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       const obsidian = window.__abeleTest.rendering, remote = require('@electron/remote'), fs = require('fs')
       const config = window.__abeleTest.AbeleConfig.getInstance()
       const before = config.pdfIncludeHeaderFooter, dark = document.body.classList.contains('theme-dark')
+      const lightWorkspace = document.body.classList.contains('theme-light')
       config.pdfIncludeHeaderFooter = ${include}
-      document.body.toggleClass('theme-dark', ${include})
-      document.body.toggleClass('theme-light', ${!include})
+      document.body.toggleClass("theme-dark", ${darkWorkspace === true})
+      document.body.toggleClass("theme-light", ${!darkWorkspace})
       let modal, owner, root, style
       try {
       const originalOpen = obsidian.Modal.prototype.open
@@ -271,7 +149,18 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       owner = new obsidian.Component(); owner.load()
       root = document.body.createDiv('print')
       style = document.head.createEl('style')
-      style.textContent = '.print h2 { break-before: page; }'
+      style.textContent = ${
+        customTheme
+          ? JSON.stringify(
+              'body.theme-light, body.theme-dark { --background-primary:#20202a; --background-secondary:#24242d; --text-normal:#171717; --text-muted:#111; --text-faint:#222; --link-color:#222; --code-background:#222; }'
+            )
+          : JSON.stringify('')
+      }
+      // Exercise both export-root states, including the light print document from a dark workspace.
+      if (${customTheme === true && include === true}) {
+        document.body.classList.remove("theme-dark")
+        document.body.classList.add("theme-light")
+      }
         const content = await modal.print(root, owner, false)
         // The host waits one additional layout interval before its native PDF call.
         await new Promise(resolve => setTimeout(resolve, 200))
@@ -281,7 +170,6 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         if (content.querySelector('parsererror')) throw new Error('A chart contains invalid serialized SVG')
         const gallery = content.querySelectorAll('.abele-print-gallery img').length
         const chrome = content.querySelectorAll('.abele-print-chrome').length
-        const light = root.classList.contains('theme-light')
         const tables = [...content.querySelectorAll('.abele-print-base')].map(table => table.querySelectorAll('tbody tr').length)
         const picture = content.querySelector('.abele-drawing-embed img')
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
@@ -296,18 +184,28 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         const baseChart = !!plot && plot.width > 200 && plot.height > 100
         const controls = [...content.querySelectorAll('button:not(.abele-image-thumbnail),input:not([type="checkbox"]),select,textarea')].filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0).length
         const pdf = await remote.getCurrentWebContents().printToPDF({pageSize:'A4', printBackground:true})
-        const prefix = ${JSON.stringify(SHOTS)} + '/chrome-${include ? 'on' : 'off'}'
+        const prefix = ${JSON.stringify(SHOTS)} + '/chrome-${include ? 'on' : 'off'}${customTheme ? '-custom' : ''}'
         fs.mkdirSync(${JSON.stringify(SHOTS)}, {recursive:true}); fs.writeFileSync(prefix + '.pdf', pdf)
         fs.writeFileSync(prefix + '.html', content.outerHTML)
         const lib = await obsidian.loadPdfJs()
         const book = await lib.getDocument({data:new Uint8Array(pdf)}).promise
         let text = ''; let attachmentLink = false
-        const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
+        let headingAndMap = false; let headerAndRow = false
+        const baseHeadersWithRows = []
+        const whitePaper = []; const contrast = {}; const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
         try {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
-            const pageText = (await page.getTextContent()).items.map(item => item.str || '').join(' ')
+            const items = (await page.getTextContent()).items
+            const pageText = items.map(item => item.str || "").join(" ")
             text += pageText + '\n'
+            const normalized = pageText.replace(/\s/g, "")
+            const texts = items.map(item => item.str?.trim())
+            headingAndMap ||= texts.includes("Base abele-map") && normalized.includes("Samplerow1:")
+            headerAndRow ||= normalized.includes("ItemValueSamplerow42")
+            for (const match of normalized.matchAll(/namevaluedatecoordinates/g))
+              baseHeadersWithRows.push(normalized.slice(match.index + match[0].length).startsWith("Samplerow"))
+
             if (attachment && pageText.replace(/\s/g, '').includes('sample-attachment.bin')) {
               const annotations = await page.getAnnotations()
               attachmentLink ||= annotations.some(annotation =>
@@ -323,6 +221,32 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             const ctx = canvas.getContext('2d')
             await page.render({canvasContext:ctx,canvas,viewport}).promise
             fs.writeFileSync(prefix + '-page-' + i + '.png', Buffer.from(canvas.toDataURL().split(',')[1], 'base64'))
+            const rgb = (x,y,w,h) => ctx.getImageData(x,y,w,h).data
+            whitePaper.push([0.075,0.925].every(x => [0.2,0.5,0.8].every(y =>
+              rgb(Math.floor(canvas.width*x),Math.floor(canvas.height*y),3,3)
+                .every((v,k) => k%4===3 || v>=250))))
+            const targets = ["Sample export","Sample start","Sample circuit","Sample chart",
+              "Sample stop","Sample left column","Sample row","Sample static view",
+              "sampleValue79","sample-attachment.bin","Sample workbook cell","Sample embedded Word body"]
+            const luma = (v) => { const s=v/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
+            for (const item of items) {
+              const sample = targets.find(label => item.str?.includes(label))
+              if (!sample) continue
+              const [x,y] = viewport.convertToViewportPoint(item.transform[4],item.transform[5])
+              const left = Math.max(0, Math.floor(x))
+              const top = Math.max(0, Math.floor(y-item.height*viewport.scale))
+              const w = Math.min(canvas.width-left, Math.ceil(item.width*viewport.scale))
+              const h = Math.min(canvas.height-top, Math.ceil(item.height*viewport.scale)+2)
+              if (w<1 || h<1) continue
+              const area = rgb(left,top,w,h)
+              const values = []
+              for(let j=0;j<area.length;j+=4)
+                values.push(0.2126*luma(area[j])+0.7152*luma(area[j+1])+0.0722*luma(area[j+2]))
+              values.sort((a,b)=>a-b)
+              const background = values[Math.floor(values.length*.8)]
+              const ratio = background < .72 ? 0 : (background+.05)/(values[Math.floor(values.length*.02)]+.05)
+              contrast[sample] = Math.min(contrast[sample] ?? Infinity, ratio)
+            }
             const pixels = ctx.getImageData(0, Math.min(200, canvas.height-1), canvas.width, Math.max(1, canvas.height-200)).data
             let count = 0
             for (let p=0; p<pixels.length; p+=4) {
@@ -333,12 +257,12 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             ink.push(count)
             canvas.width = canvas.height = 0
           }
-          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
+          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
         config.pdfIncludeHeaderFooter = before
-        document.body.toggleClass('theme-dark', dark); document.body.toggleClass('theme-light', !dark)
+        document.body.toggleClass('theme-dark', dark); document.body.toggleClass('theme-light', lightWorkspace)
       }
     })()`,
         150_000
@@ -348,7 +272,6 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.circuitSvg).toBe(true)
       expect(result.gallery).toBe(12)
       expect(result.chrome).toBe(include ? 2 : 0)
-      expect(result.light).toBe(true)
       expect(result.controls).toBe(0)
       expect(result.colors).toEqual([true, true])
       expect(result.tables).toEqual([65, 65, 65, 65])
@@ -363,7 +286,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.slidePages).toHaveLength(2)
       expect(result.slidePages[0]).toBe(result.slidePages[1])
       expect(result.tallDiagramPages).toHaveLength(2)
-      expect(result.tallDiagramPages[0]).toBe(result.tallDiagramPages[1])
+      expect(result.tallDiagramPages[0]).toBeLessThan(result.tallDiagramPages[1])
       for (const text of [
         'Sample start',
         'Sample finish',
@@ -380,6 +303,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         'Last picture',
         'Sample stop',
         'Sample destination',
+        'Sample map point 60',
         'Sample left column',
         'Sample right column',
         'Sample row',
@@ -398,6 +322,27 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         expect(result.text).toContain('Sample task title')
         expect(result.text).toContain('Sample log excerpt')
       } else expect(result.text).not.toContain('Sample backlink')
+      expect(result.headingAndMap).toBe(true)
+      expect(result.headerAndRow).toBe(true)
+      expect(result.baseHeadersWithRows.length).toBeGreaterThan(0)
+      expect(result.baseHeadersWithRows.every(Boolean)).toBe(true)
+      expect(result.whitePaper).toHaveLength(result.pages)
+      expect(result.whitePaper.every(Boolean)).toBe(true)
+      for (const label of [
+        'Sample export',
+        'Sample start',
+        'Sample circuit',
+        'Sample stop',
+        'sampleValue79',
+        'Sample embedded Word body',
+        'Sample chart',
+        'Sample left column',
+        'Sample row',
+        'Sample static view',
+        'sample-attachment.bin',
+        'Sample workbook cell',
+      ])
+        expect(result.contrast[label], label).toBeGreaterThanOrEqual(4.5)
       expect(result.ink.filter((count) => count > 100).length).toBeGreaterThanOrEqual(10)
     }
   )

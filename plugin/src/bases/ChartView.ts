@@ -270,7 +270,10 @@ export class ChartView extends BasesView {
             ? // Each scale in its series' colour, so which numbers belong to which line is
               // read off the side they stand on.
               seriesList.map((_, i) => {
-                const palette = themePalette(this.containerEl.ownerDocument)
+                const palette = themePalette(
+                  this.containerEl.ownerDocument,
+                  isPrintMode(this.containerEl) ? this.containerEl : undefined
+                )
                 const color = palette[i % palette.length]
                 return {
                   type: logScale ? 'log' : 'value',
