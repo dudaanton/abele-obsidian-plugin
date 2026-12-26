@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { IDBObjectStore } from 'fake-indexeddb'
+import { IDBIndex, IDBObjectStore } from 'fake-indexeddb'
 import { countTransactions } from '../helpers/nativeRestartVault'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -11,10 +11,20 @@ it('counts vault and ledger work added by a second overlapping connection', asyn
     })),
     { startupTimeout: 30000 }
   )
-  const reads = (['get', 'getAll', 'openCursor'] as const).map((method) =>
-    vi.spyOn(IDBObjectStore.prototype, method)
-  )
-  const writes = (['add', 'put', 'delete'] as const).map((method) =>
+  const readMethods = [
+    'get',
+    'getAll',
+    'getKey',
+    'getAllKeys',
+    'openCursor',
+    'openKeyCursor',
+    'count',
+  ] as const
+  const reads = [
+    ...readMethods.map((method) => vi.spyOn(IDBObjectStore.prototype, method)),
+    ...readMethods.map((method) => vi.spyOn(IDBIndex.prototype, method)),
+  ]
+  const writes = (['add', 'put', 'delete', 'clear'] as const).map((method) =>
     vi.spyOn(IDBObjectStore.prototype, method)
   )
   try {
