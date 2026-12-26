@@ -210,6 +210,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         let text = ''; let attachmentLink = false
         let headingAndMap = false; let headerAndRow = false
         const baseHeadersWithRows = []
+        const pageTextRuns = []; const contrastSamples = []
         const whitePaper = []; const contrast = {};
         const luma = (v) => { const s=v/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
         const contrastRatio = (area) => {
@@ -240,6 +241,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
             const items = (await page.getTextContent()).items
+            pageTextRuns.push({page: i, runs: items.filter(item => typeof item.str === "string")})
             const pageText = items.map(item => item.str || "").join(" ")
             text += pageText + '\n'
             const normalized = pageText.replace(/\s/g, "")
@@ -289,6 +291,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
               const h = Math.min(canvas.height-top, Math.ceil(item.height*viewport.scale)+2)
               if (w<1 || h<1) continue
               const ratio = contrastRatio(rgb(left,top,w,h))
+              contrastSamples.push({page: i, label: sample, text: item.str, left, top, width: w, height: h, ratio})
               contrast[sample] = Math.min(contrast[sample] ?? Infinity, ratio)
             }
             const pixels = ctx.getImageData(0, Math.min(200, canvas.height-1), canvas.width, Math.max(1, canvas.height-200)).data
@@ -301,6 +304,11 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             ink.push(count)
             canvas.width = canvas.height = 0
           }
+          fs.writeFileSync(prefix + "-contrast.json", JSON.stringify({
+            missing: [...${JSON.stringify(CONTRAST_LABELS)}, ...${JSON.stringify(CANVAS_LABELS)}]
+              .filter(label => contrast[label] === undefined),
+            contrast, samples: contrastSamples, pages: pageTextRuns
+          }, null, 2))
           return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
