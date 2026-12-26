@@ -331,7 +331,7 @@ export function refinePlacement(
     })
     if (!moveAll(folded)) return
     for (const { id, row } of folded) {
-      if (row % 2) {
+      if (row % 2 && !model.components[id].pins.some((pin) => model.pins[pin].side)) {
         for (const pin of model.components[id].pins) {
           const anchor = terminals[pin]
           if (anchor.side !== 'left' && anchor.side !== 'right') continue
