@@ -58,7 +58,7 @@ export async function printReady(el: HTMLElement): Promise<void> {
           }),
         ])
       } catch {
-        const fallback = el.ownerDocument.win.createSpan()
+        const fallback = el.ownerDocument.win.createSpan({ cls: 'abele-print-missing-image' })
         fallback.textContent = `${t('kit.imageMissing')}: ${image.alt || image.getAttribute('src') || ''}`
         image.replaceWith(fallback)
       } finally {

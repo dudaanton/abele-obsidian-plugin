@@ -23,7 +23,8 @@ import { collectEntries, buildPayload, applyEntries } from '@/transfer/entries'
 import { configureAbele, useVault } from '../helpers/testEnv'
 
 beforeEach(() => {
-  useVault([{ path: 'Sample.md', frontmatter: {} }])
+  const { vault } = useVault([{ path: 'Sample.md', frontmatter: {} }])
+  Object.assign(vault, { getName: () => 'Sample vault' })
   configureAbele()
   AbeleConfig.getInstance().headerButtons = []
   AbeleConfig.getInstance().timeTrackableNoteTypes = []
@@ -35,7 +36,8 @@ it('omits note chrome by default and includes it only when requested', async () 
   expect(DEFAULT_SETTINGS.pdfIncludeHeaderFooter).toBe(false)
   const root = document.body.appendChild(document.createElement('div'))
   root.className = 'print'
-  root.innerHTML = '<div class="markdown-rendered"><p>Body</p></div>'
+  root.innerHTML =
+    '<div class="markdown-rendered"><p>Body</p><span class="internal-embed" src="sample.bin"></span></div>'
   const el = root.firstElementChild as HTMLElement
   const children: { unload(): void }[] = []
   const ctx = {
@@ -48,6 +50,7 @@ it('omits note chrome by default and includes it only when requested', async () 
   AbeleConfig.getInstance().pdfIncludeHeaderFooter = false
   await printNoteChrome(el, ctx)
   expect(el.querySelector('.abele-print-chrome')).toBeNull()
+  expect(el.querySelector('a.abele-print-attachment')?.textContent).toBe('sample.bin')
   const included = root.appendChild(document.createElement('div'))
   included.className = 'markdown-rendered'
   included.textContent = 'Body'
@@ -81,12 +84,13 @@ it('prints all footer rows without restoring folds or waiting for visibility', (
 })
 
 it('includes task metadata as static text using configured property names', async () => {
-  useVault([
+  const { vault } = useVault([
     {
       path: 'Sample.md',
       frontmatter: { type: 'task', date: '2025-01-02', rank: 'high', tags: ['sample'] },
     },
   ])
+  Object.assign(vault, { getName: () => 'Sample vault' })
   const config = AbeleConfig.getInstance()
   config.pdfIncludeHeaderFooter = true
   config.taskPriorityProperty = 'rank'

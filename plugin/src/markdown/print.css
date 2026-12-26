@@ -88,6 +88,9 @@
   table-layout: auto;
   overflow-wrap: anywhere;
 }
+.print .abele-print-attachment {
+  overflow-wrap: anywhere;
+}
 .print .abele-print-gallery[data-layout='slider'] img,
 .print .abele-canvas-embed-picture {
   max-height: none;

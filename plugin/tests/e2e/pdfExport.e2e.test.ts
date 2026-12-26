@@ -103,6 +103,8 @@ const BODY = [
   '![[sample-drawing.svg]]',
   '## Model',
   '![[sample-model.stl]]',
+  '## Attachment',
+  '![[sample-attachment.bin]]',
   '## Slides',
   '![[sample-slides.md]]',
   '## HTML view',
@@ -161,6 +163,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.create(${JSON.stringify(NOTE)}, ${JSON.stringify(BODY)})
       await app.vault.create(folder + '/sample-drawing.svg', ${JSON.stringify(DRAWING)})
       await app.vault.create(folder + '/sample-model.stl', ${JSON.stringify(MODEL)})
+      await app.vault.createBinary(folder + '/sample-attachment.bin', Uint8Array.of(1, 2, 3).buffer)
       await app.vault.create(folder + '/sample-embedded-diagram.md', ${JSON.stringify(EMBEDDED_DIAGRAM)})
       await app.vault.create(folder + '/sample-slides.md', '---\ntype: presentation\n---\n::slide{layout=title}::\n\nSample first slide body\n\n---\n\n::slide{layout=content}::\n\nSample second slide body\n\n' + ${JSON.stringify(SLIDE_DIAGRAM)})
       await app.vault.create(folder + '/Sample backlink.md', '---\ndescription: Sample backlink description\n---\n[[Sample export]]')
@@ -220,6 +223,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         tables: number[]
         drawing: boolean
         model: boolean
+        attachmentLink: boolean
         baseChart: boolean
         slidePages: number[]
         tallDiagramPages: number[]
@@ -260,6 +264,9 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
         const modelPicture = content.querySelector('.abele-print-model img')
         const model = !!modelPicture && modelPicture.complete && modelPicture.naturalWidth > 0
+        const attachment = [...content.querySelectorAll('a.abele-print-attachment')].find(link =>
+          link.textContent === 'sample-attachment.bin' &&
+          link.getAttribute('href')?.endsWith('%2Fsample-attachment.bin'))
         const plot = content.querySelector('.abele-bases-echart')?.getBoundingClientRect()
         const baseChart = !!plot && plot.width > 200 && plot.height > 100
         const controls = [...content.querySelectorAll('button:not(.abele-image-thumbnail),input:not([type="checkbox"]),select,textarea')].filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0).length
@@ -269,12 +276,18 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         fs.writeFileSync(prefix + '.html', content.outerHTML)
         const lib = await obsidian.loadPdfJs()
         const book = await lib.getDocument({data:new Uint8Array(pdf)}).promise
-        let text = ''; const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
+        let text = ''; let attachmentLink = false
+        const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
         try {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
             const pageText = (await page.getTextContent()).items.map(item => item.str || '').join(' ')
             text += pageText + '\n'
+            if (attachment && pageText.replace(/\s/g, '').includes('sample-attachment.bin')) {
+              const annotations = await page.getAnnotations()
+              attachmentLink ||= annotations.some(annotation =>
+                (annotation.unsafeUrl || annotation.url) === attachment.href)
+            }
             for (const body of ['Sample first slide body', 'Sample second slide body']) {
               if (pageText.replace(/\s/g, '').includes(body.replace(/\s/g, ''))) slidePages.push(i)
             }
@@ -295,7 +308,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             ink.push(count)
             canvas.width = canvas.height = 0
           }
-          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,baseChart,slidePages,tallDiagramPages}
+          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,attachmentLink,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -316,6 +329,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.tables).toEqual([65, 65, 65, 65])
       expect(result.drawing).toBe(true)
       expect(result.model).toBe(true)
+      expect(result.attachmentLink).toBe(true)
       expect(result.baseChart).toBe(true)
       expect(result.slidePages).toHaveLength(2)
       expect(result.slidePages[0]).toBe(result.slidePages[1])
@@ -329,6 +343,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         'Sample embedded node',
         'Sample slide node',
         'sample-model.stl',
+        'sample-attachment.bin',
         'Sample chart',
         'First picture',
         'Last picture',
