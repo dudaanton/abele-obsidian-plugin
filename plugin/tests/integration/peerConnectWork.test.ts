@@ -1,12 +1,20 @@
 import { expect, it, vi } from 'vitest'
-import { IDBIndex, IDBObjectStore } from 'fake-indexeddb'
+import { IDBIndex, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
+import { GENERATION_KEY } from '@abele/sync-sdk/core'
 import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
+import { peerPublications } from '@/sync/peerPublications'
 import { countTransactions } from '../helpers/nativeRestartVault'
 import { offloadConnections, SampleServer } from '../helpers/offloadConnections'
 
-it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
-  'counts overlapping connection work for %i equal files',
-  async (size) => {
+const sizes = process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32]
+const hosts =
+  process.env.PEER_CONNECT_DESKTOP === undefined
+    ? [false, true]
+    : [process.env.PEER_CONNECT_DESKTOP === '1']
+
+it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
+  'counts overlapping connection work for $size equal files (desktop: $desktop)',
+  async ({ size, desktop }) => {
     const files = Array.from({ length: size }, (_, index) => ({
       path: `Sample/file-${index}.bin`,
       content: `sample bytes ${index}`,
@@ -17,7 +25,9 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
       path: '/',
     })
     for (const file of files) await server.create(file.path, file.content)
-    const fixture = await offloadConnections(files, { startupTimeout: 240000 })
+    const published = process.env.PEER_CONNECT_PUBLISHED === '1'
+    const fixture = await offloadConnections(files, { startupTimeout: 240000, desktop })
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     const readMethods = [
       'get',
       'getAll',
@@ -29,6 +39,7 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
     ] as const
     const callers = new Map<string, number>()
     const counts = new Map<string, number>()
+    const sampleEvery = size === 32 ? 17 : 97
     let requests = 0
     const observe = <T extends object, K extends keyof T>(target: T, method: K, kind: string) => {
       const descriptor = Object.getOwnPropertyDescriptor(target, method)!
@@ -37,7 +48,7 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
         ...descriptor,
         value: function (this: T, ...args: unknown[]) {
           counts.set(kind, (counts.get(kind) ?? 0) + 1)
-          if (++requests % 17 === 0) {
+          if (++requests % sampleEvery === 0) {
             const frames = new Error().stack
               ?.split('\n')
               .filter((frame) => /(?:src\/sync\/|dist\/internal\/core\/)/.test(frame))
@@ -73,7 +84,7 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
         JSON.stringify({
           size,
           phase,
-          sampleEvery: 17,
+          sampleEvery,
           callers: Object.fromEntries(callers),
         })
       )
@@ -104,11 +115,36 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
       reportCallers('first')
       const downloads = first.server.downloads.length
       const uploads = first.server.commits.filter((operation) => operation.sha).length
+      if (published) {
+        await fixture.withLedger(first.id, async (state) => {
+          // Model committed evidence left by an earlier overlapping run.
+          const port = peerPublications({
+            state,
+            physical: (path) => path,
+            local: (path) => path,
+            hasPeers: () => true,
+            overlaps: () => true,
+            readPeers: async () => [],
+            indexed: () => undefined,
+          })
+          const generation = await state.getMeta(GENERATION_KEY)
+          const seq = await state.getCursor()
+          const entries = []
+          for await (const entry of state.all()) entries.push(entry)
+          expect(entries).toHaveLength(size)
+          await state.transaction(async (tx) => {
+            for (const entry of entries)
+              await port.record!(tx, { status: 'published', entry, seq, generation })
+          })
+        })
+        callers.clear()
+      }
+      const beforeSecond = published ? snapshot() : one
       const second = await fixture.add('sample-folder', 'Sample', first.server)
       const two = snapshot()
       reportCallers('second')
       const added = Object.fromEntries(
-        Object.entries(two).map(([name, count]) => [name, count - one[name]])
+        Object.entries(two).map(([name, count]) => [name, count - beforeSecond[name]])
       )
       await fixture.ui.sync(first.id)
       await fixture.ui.sync(second.id)
@@ -117,21 +153,50 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
       const quiet = Object.fromEntries(
         Object.entries(settled).map(([name, count]) => [name, count - two[name]])
       )
-      console.debug('Overlapping connection work', JSON.stringify({ size, one, added, quiet }))
+      console.debug(
+        'Overlapping connection work',
+        JSON.stringify({ size, desktop, published, one, added, quiet })
+      )
       expect(one.readwrite).toBeGreaterThan(0)
       expect(added.readonly).toBeGreaterThan(0)
       expect(one.readonly / size).toBeLessThan(64)
       expect(added.readonly / size).toBeLessThan(112)
+      const total = (phase: Record<string, number>) => phase.readonly + phase.readwrite
+      // Separate fixed connection setup from the cost of making each ledger row.
+      if (desktop) {
+        expect(total(one)).toBeLessThan(400 + 8 * size)
+        expect(one.readwrite).toBeLessThan(40)
+        if (!published) {
+          expect(total(added)).toBeLessThan(450 + 16 * size)
+          expect(added.readwrite).toBeLessThan(40)
+        }
+      } else {
+        expect(total(one)).toBeLessThan(400 + 45 * size)
+        expect(total(added)).toBeLessThan(600 + 80 * size)
+      }
       expect(quiet.readBinary).toBe(0)
-      expect(quiet.ledgerReads / size).toBeLessThan(12)
-      // The first no-change cycle can still retire publications left by the join.
-      expect(quiet.readonly + quiet.readwrite).toBeLessThan(256 + Math.ceil(size / 128))
+      if (published) {
+        // This profile starts with published evidence. Its first no-change cycle
+        // measures the extra reconciliation and retirement of those records.
+        expect(quiet.ledgerReads).toBeLessThan(256 + 18 * size)
+        expect(total(quiet)).toBeLessThan(256 + 12 * size)
+      } else {
+        expect(quiet.ledgerReads / size).toBeLessThan(12)
+        // The first no-change cycle can still retire publications left by the join.
+        expect(total(quiet)).toBeLessThan(256 + Math.ceil(size / 128))
+      }
       expect(quiet.writeBinary).toBe(0)
+      expect(downloads).toBe(0)
+      expect(uploads).toBe(0)
       expect(first.server.downloads).toHaveLength(downloads)
       expect(first.server.commits.filter((operation) => operation.sha)).toHaveLength(uploads)
     } finally {
       for (const restore of [...reads, ...writes, ...logical]) restore()
-      await fixture.close()
+      try {
+        await fixture.close()
+      } finally {
+        vi.unstubAllGlobals()
+      }
     }
   },
   480000
