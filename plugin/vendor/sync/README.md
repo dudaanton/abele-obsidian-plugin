@@ -3,7 +3,9 @@
 The 0.3.18-peer.6 archive uses core, protocol, and node sources from
 `6df86f67`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
-transform. The node patches continue to apply separately.
+transform. The archive includes the node snapshot, safety metadata and reader
+patches, applied in that order. The scan patch documents equivalent changes
+made by the plugin's placement transform.
 
 The peer core counts directory-driven file deletions against explicit owner
 approval and owns prepared-commit filtering and peer effect sequencing. The
