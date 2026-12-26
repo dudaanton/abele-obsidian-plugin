@@ -41,6 +41,7 @@ import {
   recoverRemovals,
   type FileSystem,
   type ChunkSource,
+  type StateEntry,
   type StateStore,
   type EngineClient,
   type SyncReport,
@@ -1024,10 +1025,25 @@ export class TokenEngineRuntime
             for (const item of page.items) this.manifestIds.add(item.file_id)
             this.nameCandidates(page.items.map((item) => item.path))
             await this.takeOver(page.items.map((item) => [item.file_id, item]))
+            const feedEntries = Symbol.for('abele.sync.feed-entries-v1')
+            const state = options.state as StateStore & {
+              [feedEntries]?(ids: readonly string[], signal?: AbortSignal): Promise<StateEntry[]>
+            }
+            const entries = state[feedEntries]
+              ? new Map(
+                  (
+                    await state[feedEntries](page.items.map((item) => item.file_id), callerSignal)
+                  ).map((entry) => [entry.fileId, entry.versionId])
+                )
+              : undefined
             const incomingPaths: string[] = []
-            for (const item of page.items)
-              if ((await options.state.byFileId(item.file_id))?.versionId !== item.version_id)
+            for (const item of page.items) {
+              const known = entries
+                ? entries.get(item.file_id)
+                : (await state.byFileId(item.file_id))?.versionId
+              if (known !== item.version_id)
                 incomingPaths.push(item.path)
+            }
             const incoming = new Set(incomingPaths)
             for (const item of page.items)
               if (
