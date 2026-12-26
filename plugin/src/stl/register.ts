@@ -276,7 +276,7 @@ function printModel(app: App, embed: HTMLElement, file: TFile, ctx: MarkdownPost
   const status = embed.ownerDocument.win.createDiv()
   const snapshot = createStlViewer(app, file, stage, status, abort.signal).then(async (viewer) => {
     try {
-      if (viewer.texturesReady) await waitForPrintWork(embed, viewer.texturesReady, 3000)
+      if (viewer.texturesReady !== undefined) await waitForPrintWork(embed, viewer.texturesReady, 3000)
       if (abort.signal.aborted || viewer.failed) return
       const picture = viewer.snapshot?.({ width: 640, height: 420 })
       if (picture?.startsWith('data:image/png;base64,'))

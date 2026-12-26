@@ -146,7 +146,7 @@ function renderPrintRows(view: BasesView, container: HTMLElement): void {
     for (const place of rows.places) {
       const key = `${place.lat},${place.lon}`
       if (!positions.has(key)) positions.set(key, positions.size + 1)
-      markers.set(place.path, positions.get(key)!)
+      markers.set(place.path, positions.get(key))
     }
     printMap(
       container,

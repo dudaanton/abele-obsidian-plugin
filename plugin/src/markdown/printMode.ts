@@ -24,8 +24,11 @@ export function printStyleScope(el: Element): Element | undefined {
   if (!scope.classList.contains('abele-print-light-palette')) {
     const win = scope.ownerDocument.defaultView
     if (win) {
-      const swatch = scope.appendChild(scope.ownerDocument.createElement('span'))
-      swatch.style.cssText = 'position:absolute;background-color:var(--background-primary)'
+      const swatch = scope.appendChild(
+        scope.ownerDocument.win.createSpan({
+          cls: 'abele-print-palette-swatch',
+        })
+      )
       const channels = win
         .getComputedStyle(swatch)
         .backgroundColor.match(/[\d.]+/g)

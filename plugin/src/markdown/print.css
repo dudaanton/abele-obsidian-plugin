@@ -1,3 +1,7 @@
+.abele-print-palette-swatch {
+  position: absolute;
+  background-color: var(--background-primary);
+}
 /* The hidden PDF window uses this class before Chromium enters print media. */
 body > .print.abele-print-light-palette {
   color-scheme: only light;
