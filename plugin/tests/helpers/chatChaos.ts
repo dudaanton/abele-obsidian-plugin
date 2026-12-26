@@ -32,6 +32,7 @@ import { DEFAULT_AI_SETTINGS, type ChatMessage, type ChatMetadata } from '@/ai/t
 import type { SessionOverrides } from '@/ai/agents/types'
 import { chatSettingCases } from './chatSettingCases'
 import { CHAT_SETTINGS } from '@/ai/session/joinChatSettings'
+import { nodeScopeResourceKey } from '@/ai/nodeScope'
 import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
@@ -1280,26 +1281,26 @@ export class ChatChaos {
       fullVaultAccess: session.overrides.value.fullVaultAccess,
       scope: session.overrides.value.scope,
     })
-    const expected = sessions.map(accessOf)
-    let savedAccess = { ...expected[0] }
+    let savedAccess = accessOf(local)
     for (let step = 0; step < 8; step++) {
+      const beforeSave = savedAccess
       const index = rng.int(sessions.length)
       const session = sessions[index]
-      const prior = expected[index]
+      const prior = accessOf(session)
       const choice = rng.int(4)
       if (choice === 0) {
         const agentId = agents.find((id) => id !== prior.agentId)!
         session.switchAgent(agentId)
-        expected[index] = { agentId, fullVaultAccess: undefined, scope: undefined }
-        savedAccess = { ...expected[index] }
+        savedAccess = { agentId, fullVaultAccess: undefined, scope: undefined }
       } else if (choice < 3) {
         const fullVaultAccess = choice === 1 ? true : undefined
         const scope = choice === 1 ? [{ type: 'pattern' as const, path: 'Sample/**' }] : undefined
         session.editOverrides({ ...session.overrides.value, scope, fullVaultAccess })
-        expected[index] = { agentId: prior.agentId, fullVaultAccess, scope }
         const changed = JSON.stringify(prior.scope) !== JSON.stringify(scope)
-        if (changed && prior.agentId === savedAccess.agentId) savedAccess = { ...expected[index] }
+        if (changed && prior.agentId === savedAccess.agentId)
+          savedAccess = { agentId: prior.agentId, fullVaultAccess, scope }
       }
+      const before = sessions.map(accessOf)
       await session.addMessageComment({ id: `sample-access-${step}`, message: 'A-a1' })
       await this.settle()
       await session.flush()
@@ -1324,10 +1325,32 @@ export class ChatChaos {
             current: session.currentChatFile.value?.path,
           })}`
         )
-      if (JSON.stringify(live) !== JSON.stringify(expected))
-        throw new Broken(
-          `running access diverged at seed ${seed}, step ${step}: ${JSON.stringify({ live, expected })}`
-        )
+      for (const [tab, after] of live.entries()) {
+        const old = before[tab]
+        const incoming = tab === index ? beforeSave : savedAccess
+        if (after.agentId !== old.agentId)
+          throw new Broken(`running binding changed at seed ${seed}, step ${step}, tab ${tab}`)
+        const check = (entry: string, level: (access: typeof old) => boolean) => {
+          const peer = incoming.agentId === old.agentId ? incoming : old
+          const saved = savedAccess.agentId === old.agentId ? savedAccess : old
+          if (level(after) ? !level(old) : level(old) && (level(peer) || level(saved)))
+            throw new Broken(
+              `running access diverged at seed ${seed}, step ${step}, tab ${tab}, ${entry}`
+            )
+        }
+        check('fullVaultAccess', (access) => access.fullVaultAccess === true)
+        const key = ({ type, path }: NonNullable<SessionOverrides['scope']>[number]) =>
+          JSON.stringify([type, path])
+        for (const entry of new Set(
+          [old, after, incoming, savedAccess].flatMap((access) => access.scope?.map(key) ?? [])
+        ))
+          check(
+            entry,
+            (access) =>
+              (!after.fullVaultAccess && access.fullVaultAccess === true) ||
+              (access.scope?.some((scope) => key(scope) === entry) ?? false)
+          )
+      }
     }
   }
 
@@ -1497,9 +1520,7 @@ export class ChatChaos {
         await session.save()
         if (this.text(OTHER) !== content) throw new Broken('the intended no-op wrote to disk')
       }
-      const localPermission = session.permissionMode.value
-      const localScope = session.overrides.value.nodeScope
-      const localToolModes = session.overrides.value.toolModes
+      const local = JSON.parse(JSON.stringify(session.overrides.value)) as SessionOverrides
       await publish(scenario.peer)
       if (scenario.undo || scenario.noop)
         await session.addMessageComment({ id: 'sample-after-undo', message: 'B-a1' })
@@ -1511,12 +1532,78 @@ export class ChatChaos {
         throw new Broken(
           `access intent diverged at seed ${seed}, case ${index}: ${ordered(actual)}`
         )
-      if (
-        session.permissionMode.value !== localPermission ||
-        session.overrides.value.nodeScope !== localScope ||
-        session.overrides.value.toolModes !== localToolModes
+      const live = session.overrides.value
+      const defaults = session.agent.value!
+      const check = (entry: string, before: number, peer: number, saved: number, after: number) => {
+        // A live grant can shrink only if the peer restricted it and the save did
+        // not preserve the person's grant through that restriction.
+        if (after > before || after < Math.min(before, Math.max(peer, saved)))
+          throw new Broken(
+            `running access diverged at seed ${seed}, case ${index}, ${entry}: ${before} → ${after} (peer ${peer}, saved ${saved})`
+          )
+      }
+      const versions = [local, scenario.peer, scenario.expected, live] as const
+      const [before, incoming, saved, after] = versions.map((value) => ({
+        permission: ['confirm-all', 'allow-edit', 'allow-all'].indexOf(
+          value.permissionMode ?? defaults.permissionMode
+        ),
+        full: Number(value.fullVaultAccess ?? defaults.fullVaultAccess ?? false),
+        scope: new Set(
+          (value.scope ?? defaults.scope ?? []).map(({ type, path }) =>
+            JSON.stringify([type, path])
+          )
+        ),
+        tools: value.toolModes ?? defaults.toolModes,
+        nodes: new Map(
+          (value.nodeScope ?? defaults.nodeScope ?? []).map((entry) => [
+            nodeScopeResourceKey(entry),
+            ['read', 'edit', 'run'].indexOf(entry.access) + 1,
+          ])
+        ),
+      }))
+      check(
+        'permissionMode',
+        before.permission,
+        incoming.permission,
+        saved.permission,
+        after.permission
       )
-        throw new Broken(`running access changed during the join at seed ${seed}, case ${index}`)
+      check('fullVaultAccess', before.full, incoming.full, saved.full, after.full)
+
+      for (const key of new Set(
+        [before, incoming, saved, after].flatMap(({ tools }) => Object.keys(tools))
+      )) {
+        const mode = ({ tools }: typeof before) =>
+          ['off', 'ask', 'auto'].indexOf(
+            tools[key] ??
+              (key === 'rename_chat'
+                ? (defaults.toolModes.rename_chat ?? 'ask')
+                : key === 'edit_selection'
+                  ? 'ask'
+                  : 'off')
+          )
+        check(`tool ${key}`, mode(before), mode(incoming), mode(saved), mode(after))
+      }
+      for (const key of new Set(
+        [before, incoming, saved, after].flatMap(({ scope }) => [...scope])
+      )) {
+        // While dropping full access, a scoped grant can replace the prior unrestricted grant.
+        const grant = (access: typeof before) =>
+          Number((!after.full && access.full) || access.scope.has(key))
+        check(`scope ${key}`, grant(before), grant(incoming), grant(saved), grant(after))
+      }
+      for (const key of new Set(
+        [before, incoming, saved, after].flatMap(({ nodes }) => [...nodes.keys()])
+      )) {
+        const level = (access: typeof before) => access.nodes.get(key) ?? 0
+        check(`node ${key}`, level(before), level(incoming), level(saved), level(after))
+      }
+      if (
+        scenario.edit.nodeTarget &&
+        ordered({ nodeTarget: live.nodeTarget }) !==
+          ordered({ nodeTarget: scenario.edit.nodeTarget })
+      )
+        throw new Broken(`running node selection lost at seed ${seed}, case ${index}`)
     }
 
     for (const convert of [seed % 2 === 0, seed % 2 !== 0]) {
