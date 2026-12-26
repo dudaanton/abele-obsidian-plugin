@@ -1,3 +1,4 @@
+import { shortenPinCaption } from './metrics'
 import { svgByteLimit } from './workBudget'
 import { symbolLabelOffset } from './symbols'
 import { parseCircuit } from './parser'
@@ -50,10 +51,25 @@ export function renderCircuit(source: string, options: Options) {
     (a, b) =>
       a.line - b.line || a.column - b.column || (a.code < b.code ? -1 : Number(a.code > b.code))
   )
+  if (!route.labelsFit && !diagnostics.some(({ severity }) => severity === 'error')) {
+    return {
+      ok: false as const,
+      diagnostics: [
+        {
+          severity: 'error' as const,
+          code: 'placement-limit',
+          line: 1,
+          column: 1,
+          endColumn: 1,
+          message: 'This schematic could not be separated safely within the drawing limits.',
+        },
+      ],
+    }
+  }
   if (diagnostics.some(({ severity }) => severity === 'error'))
     return { ok: false as const, diagnostics }
 
-  const sourceByteLength = new TextEncoder().encode(source).length
+  const sourceByteLength = parsed.sourceBytes ?? 0
   const gaps = [...route.crossingGaps.values()].reduce((sum, entries) => sum + entries.length, 0)
   const primitives =
     route.wires.length +
@@ -152,8 +168,18 @@ export function renderCircuit(source: string, options: Options) {
           const cy = terminal.y + (side === 'top' ? 4 : side === 'bottom' ? -4 : 0)
           content.push(circle(cx, cy, 2, 'none'))
         }
+        const visible = shortenPinCaption(caption)
+        const captionSvg = text(
+          tx,
+          ty,
+          visible,
+          side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle',
+          12
+        )
         content.push(
-          text(tx, ty, caption, side === 'left' ? 'start' : side === 'right' ? 'end' : 'middle', 12)
+          visible === caption
+            ? captionSvg
+            : '<g><title>' + escape(caption) + '</title>' + captionSvg + '</g>'
         )
       }
     }
@@ -251,13 +277,25 @@ export function renderCircuit(source: string, options: Options) {
   const titleY = model.title ? minY - 12 : minY
   const viewTop = model.title ? minY - 36 : minY
   if (model.title) drawing.push(text(minX + 24, titleY, model.title, 'start', 18, 600))
-  const viewWidth = maxX - minX
-  const viewHeight = maxY - viewTop
+  const rawWidth = maxX - minX
+  const rawHeight = maxY - viewTop
+  const viewWidth = Math.max(rawWidth, rawHeight / 16)
+  const viewHeight = Math.max(rawHeight, rawWidth / 16)
   const scale = Number.isFinite(options.fontSize)
     ? Math.min(24, Math.max(10, options.fontSize ?? 14)) / 14
     : 1
-  const width = Math.ceil(viewWidth * scale)
-  const height = Math.ceil(viewHeight * scale)
+  const maxSide = 2048
+  const fittedScale = Math.min(scale, maxSide / Math.max(viewWidth, viewHeight))
+  const width = Math.min(maxSide, Math.ceil(viewWidth * fittedScale))
+  const height = Math.min(maxSide, Math.ceil(viewHeight * fittedScale))
+  const geometryScale = Math.min(1, maxSide / Math.max(viewWidth, viewHeight))
+  const viewBox = [
+    minX * geometryScale,
+    viewTop * geometryScale,
+    Math.min(maxSide, viewWidth * geometryScale),
+    Math.min(maxSide, viewHeight * geometryScale),
+  ]
+  const transform = geometryScale < 1 ? ` transform="scale(${geometryScale})"` : ''
   const id = /^[A-Za-z][A-Za-z0-9_-]*$/.test(options.idPrefix) ? options.idPrefix : 'circuit'
   const description =
     model.components.length +
@@ -289,7 +327,7 @@ export function renderCircuit(source: string, options: Options) {
     '" height="' +
     height +
     '" viewBox="' +
-    [minX, viewTop, viewWidth, viewHeight].join(' ') +
+    viewBox.join(' ') +
     '"><title id="' +
     id +
     '-title">' +
@@ -302,7 +340,9 @@ export function renderCircuit(source: string, options: Options) {
     family +
     '" fill="none" stroke="' +
     foreground +
-    '" stroke-width="1.5" stroke-linecap="round">' +
+    '" stroke-width="1.5" stroke-linecap="round"' +
+    transform +
+    '>' +
     drawing.join('') +
     '</g></svg>'
   return {

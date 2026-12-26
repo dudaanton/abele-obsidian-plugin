@@ -1,3 +1,7 @@
+import { terminalLabelWidth, terminalPlan } from './terminalPlan'
+import { preflightLabels } from './workBudget'
+import { glyphWidth, grid, shortenPinCaption, textWidth } from './metrics'
+export { grid, textWidth } from './metrics'
 import { refinePlacement } from './refinePlacement'
 import { rankSignalGraph } from './graph'
 import { fixedSymbol, symbolLabelOffset, type Anchor } from './symbols'
@@ -5,25 +9,6 @@ import type { Circuit, Side } from './types'
 
 const sides = ['left', 'right', 'top', 'bottom'] as const
 export const pinPitch = 24
-
-export function grid(value: number): number {
-  return Math.ceil(value / 4) * 4
-}
-
-function glyphWidth(char: string): number {
-  const code = char.charCodeAt(0)
-  if (code >= 32 && code <= 126) {
-    if ("ilI.,' ".includes(char)) return 5
-    return 'MWmw@%&'.includes(char) ? 15 : 10
-  }
-  return /\p{Mark}/u.test(char) ? 0 : 16
-}
-
-export function textWidth(text: string): number {
-  let width = 0
-  for (const char of text) width += glyphWidth(char)
-  return grid(width * 1.15)
-}
 
 function wrapCaption(text: string): string[] {
   const lines: string[] = []
@@ -161,13 +146,13 @@ function terminalSide(model: Circuit, id: number, ranks: number[]): Side {
 
 export function placeCircuit(model: Circuit): Placement {
   const { ranks, busRanks } = signalRanks(model)
-  const labelWidths = model.nets.map((net) => textWidth(net.name) + 8)
+  const labelWidths = model.nets.map((net) => terminalLabelWidth(net.name))
   const netLabelWidth = (pin: number) => {
     const net = model.pins[pin].net
     return net === undefined ? 0 : labelWidths[net]
   }
   const busy = model.nets.length >= 24
-  const laneGap = Math.max(
+  let laneGap = Math.max(
     busRanks.size ? 144 : 48,
     busRanks.size
       ? 64 + 2 * Math.max(0, ...labelWidths)
@@ -237,20 +222,23 @@ export function placeCircuit(model: Circuit): Placement {
     for (const id of part.pins) bySide[terminalSide(model, id, ranks)].push(id)
     const label = (id: number) => {
       const pin = model.pins[id]
-      return pin.number ? pin.name + ' ' + pin.number : pin.name
+      return shortenPinCaption(pin.number ? pin.name + ' ' + pin.number : pin.name)
     }
     const room = (side: 'left' | 'right') =>
       Math.max(0, ...bySide[side].map((id) => textWidth(label(id))))
+    const requiredSlot = (id: number) =>
+      grid(Math.max(pinPitch, Math.max(textWidth(label(id)), netLabelWidth(id)) + 12))
     const columns = [...bySide.top, ...bySide.bottom]
-    const slot = Math.max(
-      pinPitch,
-      ...columns.map((id) => Math.max(textWidth(label(id)), netLabelWidth(id)) + 12)
-    )
+    const slot = Math.max(pinPitch, ...columns.map(requiredSlot))
+    const compactSlots = columns.length > 12 || slot > 160
+    const slotFor = (id: number) => (compactSlots ? requiredSlot(id) : slot)
+    const sideWidth = (side: 'top' | 'bottom') =>
+      bySide[side].reduce((sum, id) => sum + slotFor(id), 0)
     const width = Math.max(
       96,
       labelWidth,
       room('left') + room('right') + 32,
-      slot * Math.max(bySide.top.length, bySide.bottom.length) + 24
+      Math.max(sideWidth('top'), sideWidth('bottom')) + 24
     )
     const pinTop = 64 + 16 * Math.max(0, caption.length - 1) + (caption.length > 1 ? 12 : 0)
     const height = pinTop + 24 + pinPitch * Math.max(bySide.left.length, bySide.right.length)
@@ -261,17 +249,26 @@ export function placeCircuit(model: Circuit): Placement {
         return (left.order ?? Infinity) - (right.order ?? Infinity) || a - b
       })
       const vertical = side === 'top' || side === 'bottom'
+      let offset = 12
       for (const [index, id] of bySide[side].entries()) {
         terminals[id] = {
           name: model.pins[id].name,
           side,
-          x: vertical ? 12 + grid(slot / 2) + index * slot : side === 'left' ? 0 : width,
+          x: vertical ? offset + grid(slotFor(id) / 2) : side === 'left' ? 0 : width,
           y: vertical ? (side === 'top' ? 0 : height) : pinTop + index * pinPitch,
         }
+        if (vertical) offset += slotFor(id)
       }
     }
     return { x: 0, y: 0, width, height, caption }
   })
+
+  const planned = preflightLabels(model)
+  for (const [id, terminal] of terminals.entries()) {
+    if (terminal.side !== 'left' && terminal.side !== 'right') continue
+    const plan = terminalPlan(model, id, planned)
+    if (plan && plan.draw !== 'wire') laneGap = Math.max(laneGap, 56 + 2 * plan.width)
+  }
 
   let primary = 24
   const horizontal = model.direction === 'LR'
@@ -364,6 +361,14 @@ export function placeCircuit(model: Circuit): Placement {
       primary = x + 72
     } else primary += extent + (horizontal || busy ? laneGap : 144)
   }
-  refinePlacement(model, { parts, terminals }, ranks, byRank, !busRanks.size && !pullupIds.size)
+  refinePlacement(
+    model,
+    { parts, terminals },
+    ranks,
+    byRank,
+    !busRanks.size && !pullupIds.size,
+    laneGap,
+    planned
+  )
   return { parts, terminals }
 }

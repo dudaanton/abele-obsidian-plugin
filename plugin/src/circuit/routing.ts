@@ -1,4 +1,11 @@
-import { appendLabels, type Label } from './labels'
+import { appendLabels } from './labels'
+import {
+  separateTerminals,
+  terminalEscape,
+  terminalLabel,
+  terminalPlan,
+  type Label,
+} from './terminalPlan'
 import { describeBudgetLabels, preflightLabels, routeCheckBudget } from './workBudget'
 import {
   between,
@@ -12,7 +19,7 @@ import {
 import { verifyWires } from './verify'
 import { candidates, dedicatedLane, searchChannels } from './search'
 import type { Point } from './symbols'
-import { pinPitch, textWidth, type Placement, type Rect } from './placement'
+import { pinPitch, type Placement, type Rect } from './placement'
 import type { Circuit, Diagnostic } from './types'
 
 export type { Wire } from './geometry'
@@ -23,11 +30,27 @@ interface Routing {
   labels: Label[]
   crossingGaps: Map<number, number[]>
   diagnostics: Diagnostic[]
+  labelsFit: boolean
   work: { routeChecks: number; pairChecks: number }
 }
 
 export function routeCircuit(model: Circuit, placement: Placement): Routing {
-  return routeWithLabels(model, placement, preflightLabels(model), true)
+  const planned = preflightLabels(model)
+  const first = routeWithLabels(model, placement, planned, true)
+  if (first.labelsFit) return first
+  const named = new Set([
+    ...planned,
+    ...model.nets.flatMap((net, id) =>
+      net.style === 'auto' && net.role === 'signal' && net.pins.length > 1 ? [id] : []
+    ),
+  ])
+  separateTerminals(model, placement, named)
+  const spaced = routeWithLabels(model, placement, planned, true)
+  const result = spaced.labelsFit ? spaced : routeWithLabels(model, placement, named, true)
+  result.work.routeChecks +=
+    first.work.routeChecks + (spaced === result ? 0 : spaced.work.routeChecks)
+  result.work.pairChecks += first.work.pairChecks + (spaced === result ? 0 : spaced.work.pairChecks)
+  return result
 }
 
 function routeWithLabels(
@@ -64,28 +87,17 @@ function routeWithLabels(
     return occupied[axis].get(band(wire.a[axis])) ?? []
   }
 
-  const escapes = terminals.map((anchor, id) => {
-    const part = parts[model.pins[id].component]
-    const point = { x: anchor.x, y: anchor.y }
-    if (anchor.side === 'left') point.x = part.x - 16
-    if (anchor.side === 'right') point.x = part.x + part.width + 16
-    if (anchor.side === 'top') point.y = part.y - 16
-    if (anchor.side === 'bottom') point.y = part.y + part.height + 16
-    return point
-  })
+  const plans = model.pins.map((_, pin) => terminalPlan(model, pin, fixedLabels))
+  const escapes = terminals.map((anchor, id) =>
+    terminalEscape(anchor, parts[model.pins[id].component])
+  )
   const stubs = terminals.map(
     (a, id): Wire => ({ a, b: escapes[id], net: model.pins[id].net ?? -1 })
   )
-  const reservedLabels = escapes.map((point, pin): Label | undefined => {
-    const net = model.pins[pin].net
-    if (net === undefined) return
-    const width = textWidth(model.nets[net].name) + 8
-    const side = terminals[pin].side
-    const x =
-      side === 'left' ? point.x - width - 8 : side === 'right' ? point.x + 8 : point.x - width / 2
-    const y = side === 'top' ? point.y - 28 : side === 'bottom' ? point.y + 12 : point.y - 8
-    return { ...point, pin, net, box: { x, y, width, height: 16 } }
-  })
+  const reservedLabels = plans.map(
+    (plan, pin) =>
+      plan && terminalLabel(pin, plan.net, plan.width, escapes[pin], terminals[pin].side)
+  )
   function labelObstacles(label: Label): Rect[] {
     const { x, y } = label
     const role = model.nets[label.net].role
@@ -118,14 +130,8 @@ function routeWithLabels(
   const reserve = (pins: number[]) => {
     for (const pin of pins) activeLabels.add(pin)
   }
-  for (const [id, net] of model.nets.entries()) {
-    if (
-      fixedLabels.has(id) ||
-      net.style === 'label' ||
-      net.pins.length === 1 ||
-      (net.style === 'auto' && net.role !== 'signal')
-    )
-      reserve(net.pins)
+  for (const [pin, plan] of plans.entries()) {
+    if (plan && plan.draw !== 'wire') activeLabels.add(pin)
   }
 
   function obstaclesForLabels(net: number): Rect[] {
@@ -468,12 +474,10 @@ function routeWithLabels(
   )
     return routeWithLabels(model, placement, fallback)
 
-  appendLabels(
-    model,
+  const labelsFit = appendLabels(
     parts,
     wires,
     labels,
-    diagnostics,
     [...activeLabels].map((pin) => ({
       label: reservedLabels[pin],
       stub: stubs[pin],
@@ -484,6 +488,7 @@ function routeWithLabels(
   return {
     wires,
     labels,
+    labelsFit,
     ...verified,
     work: { routeChecks: checks, pairChecks: verified.pairChecks },
     diagnostics: [...diagnostics, ...verified.diagnostics],

@@ -1,13 +1,6 @@
 import { touches, type Wire } from './geometry'
 import type { Rect } from './placement'
-import type { Point } from './symbols'
-import type { Circuit, Diagnostic } from './types'
-
-export interface Label extends Point {
-  pin: number
-  net: number
-  box: Rect
-}
+import type { Label } from './terminalPlan'
 
 function overlapping(a: Rect, b: Rect): boolean {
   return (
@@ -37,13 +30,12 @@ function verticalIndex<T>() {
 }
 
 export function appendLabels(
-  model: Circuit,
   parts: Rect[],
   wires: Wire[],
   labels: Label[],
-  diagnostics: Diagnostic[],
   pending: { label: Label; stub: Wire; boxes: Rect[] }[]
-): void {
+): boolean {
+  let fits = true
   const wireIndex = verticalIndex<Wire>()
   const labelIndex = verticalIndex<Rect>()
   const indexWire = (wire: Wire) =>
@@ -61,17 +53,12 @@ export function appendLabels(
         [...wireIndex.near(box.y, box.y + box.height)].some((wire) => touches(wire, box))
       )
     ) {
-      diagnostics.push({
-        ...model.nets[label.net].span,
-        severity: 'error',
-        code: 'label-clearance',
-        message:
-          'A named label would cover a wire. Shorten the net name or use draw label on the affected wires.',
-      })
+      fits = false
     }
     labels.push(label)
     wires.push(stub)
     labelIndex.add(label.box, label.box.y, label.box.y + label.box.height)
     indexWire(stub)
   }
+  return fits
 }

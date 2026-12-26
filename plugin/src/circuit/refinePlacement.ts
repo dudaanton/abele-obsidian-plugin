@@ -1,3 +1,4 @@
+import { terminalBounds } from './terminalPlan'
 import { grid, pinPitch, type Placement } from './placement'
 import type { Circuit } from './types'
 
@@ -6,10 +7,17 @@ export function refinePlacement(
   { parts, terminals }: Placement,
   ranks: number[],
   byRank: ReadonlyMap<number, number[]>,
-  compact: boolean
+  compact: boolean,
+  laneGap: number,
+  planned: ReadonlySet<number>
 ): void {
   const horizontal = model.direction === 'LR'
   const ranksInOrder = [...byRank.keys()]
+  const footprint = terminalBounds(model, { parts, terminals }, planned).map((bounds, id) => ({
+    ...bounds,
+    x: bounds.x - parts[id].x,
+    y: bounds.y - parts[id].y,
+  }))
   if (horizontal && compact) {
     const aligned = new Set<number>()
     for (const rank of ranksInOrder) {
@@ -42,13 +50,17 @@ export function refinePlacement(
     }
   }
   function moveAll(moves: { id: number; x: number; y: number }[]): boolean {
-    const proposed = new Map(moves.map(({ id, x, y }) => [id, { ...parts[id], x, y }]))
+    const boundsAt = (id: number, x: number, y: number) => ({
+      ...footprint[id],
+      x: x + footprint[id].x,
+      y: y + footprint[id].y,
+    })
+    const proposed = new Map(moves.map(({ id, x, y }) => [id, boundsAt(id, x, y)]))
     for (const [id, next] of proposed) {
-      // Component bounds reserve caption and pin-label space. Leave room for terminal marks.
       if (
         parts.some((part, other) => {
           if (id === other) return false
-          const occupied = proposed.get(other) ?? part
+          const occupied = proposed.get(other) ?? boundsAt(other, part.x, part.y)
           return (
             next.x < occupied.x + occupied.width + 8 &&
             occupied.x < next.x + next.width + 8 &&
@@ -324,7 +336,7 @@ export function refinePlacement(
     model.nets.every((net) => net.role === 'signal' && net.pins.length === 2)
   if (horizontal && simpleChain) {
     const columns = Math.ceil(Math.sqrt(parts.length))
-    const cellWidth = Math.max(...parts.map((part) => part.width)) + 64
+    const cellWidth = Math.max(...parts.map((part) => part.width)) + Math.max(64, laneGap)
     const cellHeight = Math.max(...parts.map((part) => part.height)) + 92
     const folded = ranksInOrder.map((rank, index) => {
       const row = Math.floor(index / columns)

@@ -1600,6 +1600,9 @@ graph LR
 ### Circuit schematics
 
 Use a `pele` or `mermaid` fence with `circuit` as its first meaningful line.
+Circuit blocks allow up to 24 KiB of source excluding comments. Names and values
+use normalized spacing. Use distinct visible names for separate nets or pins.
+Long pin captions show their full text on hover.
 Declare each component as `Reference: kind value` or use a model name for a block.
 List endpoints as `Reference.pin` on a single `net Name: ...` line. Use quotes
 around pin names containing spaces or periods. `pin U1.IN left order 1 number A4`
