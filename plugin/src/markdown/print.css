@@ -2,6 +2,24 @@
   position: absolute;
   background-color: var(--background-primary);
 }
+.abele-print-palette-swatch[data-surface='primary-alt'] {
+  background-color: var(--background-primary-alt);
+}
+.abele-print-palette-swatch[data-surface='secondary'] {
+  background-color: var(--background-secondary);
+}
+.abele-print-palette-swatch[data-surface='secondary-alt'] {
+  background-color: var(--background-secondary-alt);
+}
+.abele-print-palette-swatch[data-surface='code'] {
+  background-color: var(--code-background);
+}
+.abele-print-palette-swatch[data-surface='table'] {
+  background-color: var(--table-background);
+}
+.abele-print-palette-swatch[data-surface='table-header'] {
+  background-color: var(--table-header-background);
+}
 /* The hidden PDF window uses this class before Chromium enters print media. */
 body > .print.abele-print-light-palette {
   color-scheme: only light;

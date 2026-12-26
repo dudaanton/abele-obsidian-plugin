@@ -176,7 +176,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       style.textContent = ${
         customTheme
           ? JSON.stringify(
-              'body.theme-light, body.theme-dark { --background-primary:#20202a; --background-secondary:#24242d; --text-normal:#171717; --text-muted:#111; --text-faint:#222; --link-color:#222; --code-background:#222; }'
+              `body.theme-light, body.theme-dark { --background-primary:${include ? '#fff' : '#20202a'}; --background-secondary:#24242d; --text-normal:#171717; --text-muted:#111; --text-faint:#222; --link-color:#222; --code-background:#222; }`
             )
           : JSON.stringify('')
       }

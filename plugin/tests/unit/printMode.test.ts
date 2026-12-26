@@ -1,6 +1,6 @@
 import 'obsidian'
-import { afterEach, expect, it } from 'vitest'
-import { isPrintMode, markPrintRoot } from '@/markdown/printMode'
+import { afterEach, expect, it, vi } from 'vitest'
+import { isPrintMode, markPrintRoot, printStyleScope } from '@/markdown/printMode'
 
 afterEach(() => document.body.replaceChildren())
 
@@ -46,8 +46,7 @@ it.each(['workspace', 'app-container'])(
   }
 )
 
-it('resolves the page palette for detached print content and nested overrides', async () => {
-  const { printStyleScope } = await import('@/markdown/printMode')
+it('resolves the page palette for detached print content and nested overrides', () => {
   const root = document.body.appendChild(document.createElement('div'))
   root.className = 'print'
   const detached = document.createElement('div')
@@ -56,3 +55,30 @@ it('resolves the page palette for detached print content and nested overrides', 
   expect(printStyleScope(root.appendChild(document.createElement('div')))).toBe(root)
   expect(printStyleScope(document.body)).toBeUndefined()
 })
+
+it.each([
+  ['secondary', true],
+  ['code', true],
+  [undefined, false],
+] as const)(
+  'normalizes dark %s print surfaces while preserving an already light theme',
+  (dark, expected) => {
+    const root = document.body.createDiv('print')
+    const compute = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (element) =>
+        ({
+          backgroundColor:
+            dark && (element as HTMLElement).dataset.surface === dark
+              ? 'rgb(24, 24, 24)'
+              : 'rgb(250, 250, 250)',
+        }) as CSSStyleDeclaration
+    )
+    try {
+      expect(printStyleScope(root)).toBe(root)
+      expect(root.classList.contains('abele-print-light-palette')).toBe(expected)
+      expect(root.querySelector('.abele-print-palette-swatch')).toBeNull()
+    } finally {
+      compute.mockRestore()
+    }
+  }
+)
