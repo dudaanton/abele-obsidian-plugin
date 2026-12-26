@@ -127,3 +127,20 @@ it('cancels a stalled PDF render and frees its canvas on abort', async () => {
     root.remove()
   }
 })
+
+it('identifies an out-of-range linked page without starting a render', async () => {
+  const root = document.createElement('div')
+  const getPage = vi.fn()
+  const budget = { remaining: 2 }
+  await printPdfPages(
+    root,
+    { numPages: 3, getPage },
+    'Sample.pdf',
+    4,
+    new AbortController().signal,
+    budget
+  )
+  expect(root.textContent).toContain('Preview incomplete: Sample.pdf #4')
+  expect(getPage).not.toHaveBeenCalled()
+  expect(budget.remaining).toBe(2)
+})

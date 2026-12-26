@@ -45,7 +45,11 @@ export async function printPdfPages(
   budget = { remaining: Infinity },
   saveImage?: (canvas: HTMLCanvasElement) => Promise<string>
 ): Promise<void> {
-  if (page !== undefined && (page < 1 || page > pdf.numPages)) return
+  if (signal.aborted) return
+  if (page !== undefined && (!Number.isInteger(page) || page < 1 || page > pdf.numPages)) {
+    output.createEl('p', { text: t('pdf.previewIncomplete', { part: `${name} #${page}` }) })
+    return
+  }
   const canvas = output.ownerDocument.win.createEl('canvas')
   const canvasContext = canvas.getContext('2d')
   if (!canvasContext) return
