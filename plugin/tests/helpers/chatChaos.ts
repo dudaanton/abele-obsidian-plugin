@@ -1324,11 +1324,16 @@ export class ChatChaos {
   }
 
   async accessIntentStory(seed: number): Promise<void> {
-    const node = (node_id: string) => ({ kind: 'node' as const, node_id, access: 'read' as const })
+    const node = (project_id: string) => ({
+      kind: 'project' as const,
+      node_id: 'sample-node',
+      project_id,
+      access: 'read' as const,
+    })
     const [first, removed, added] = ['sample-first', 'sample-removed', 'sample-added'].map(node)
     const nodeTarget = {
       node_id: first.node_id,
-      project_id: 'sample-project',
+      project_id: first.project_id,
       target: { kind: 'worktree' as const, worktree_id: 'sample-worktree' },
     }
     const initial: SessionOverrides = {
@@ -1366,7 +1371,10 @@ export class ChatChaos {
       {
         before: initial,
         peer,
-        edit: { nodeScope: [first, removed, added], toolModes: { fetch: 'auto', open: 'off' } },
+        edit: {
+          nodeScope: [first, { ...removed, access: 'run' }, added],
+          toolModes: { fetch: 'ask', open: 'off' },
+        },
         expected: { ...peer, nodeScope: [first, added], toolModes: { open: 'off' } },
       },
       {
@@ -1453,6 +1461,63 @@ export class ChatChaos {
         session.overrides.value.toolModes !== localToolModes
       )
         throw new Broken(`running access changed during the join at seed ${seed}, case ${index}`)
+    }
+
+    for (const convert of [seed % 2 === 0, seed % 2 !== 0]) {
+      const anchor = { note: 'Sample note.md', quote: 'Sample passage' }
+      const publish = (overrides: SessionOverrides) =>
+        this.outside(
+          OTHER,
+          encoder.encode(
+            serializeChat({
+              ...start,
+              metadata: {
+                ...start.metadata!,
+                agentId,
+                title: 'Sample original',
+                ...(convert
+                  ? {
+                      kind: 'comment' as const,
+                      anchor,
+                      commentId: 'sample-discussion',
+                      commentLocation: OTHER,
+                    }
+                  : {}),
+                overrides,
+              },
+            })
+          )
+        )
+      await publish(initial)
+      const { session } = (await this.open(OTHER, 'P'))!
+      if (convert) {
+        session.kind = 'chat'
+        session.chatTitle.value = 'Sample expanded title'
+      } else {
+        session.customSystemPrompt.value = 'Sample prompt'
+        session.customSystemPromptNotePath.value = 'Sample prompt.md'
+      }
+      await publish(peer)
+      if (convert) await session.saveForRelease()
+      else await session.save()
+      const saved = parseChat(this.text(OTHER)).metadata
+      if (
+        convert
+          ? saved?.kind !== 'chat' ||
+            saved.title !== 'Sample expanded title' ||
+            saved.anchor?.note !== anchor.note
+          : saved?.customSystemPrompt !== 'Sample prompt' ||
+            saved.customSystemPromptNotePath !== 'Sample prompt.md'
+      )
+        throw new Broken(
+          `setup edit lost in join at seed ${seed}, conversion ${convert}: ${JSON.stringify({
+            kind: saved?.kind,
+            title: saved?.title,
+            anchor: saved?.anchor,
+            prompt: saved?.customSystemPrompt,
+            promptNote: saved?.customSystemPromptNotePath,
+          })}`
+        )
     }
   }
 

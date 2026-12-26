@@ -53,6 +53,29 @@ const PERSIST_INTERVAL_MS = 300
 
 const FALLBACK_TITLE_LENGTH = 50
 
+// These fields are published from the session snapshot and have no metadata intent.
+const CHAT_SETUP_FIELDS = [
+  'treeFolderId',
+  'chatId',
+  'bindingRecovery',
+  'openToolSections',
+  'kind',
+  'anchor',
+  'touched',
+  'recap',
+  'pendingAutomaticTurn',
+  'pendingToolCalls',
+  'customSystemPrompt',
+  'customSystemPromptNotePath',
+  'interceptors',
+  'interceptorAgentId',
+  'interceptorContextDepth',
+  'interceptorReplyOnly',
+  'interceptorChecks',
+  'interceptorScript',
+  'interceptorPattern',
+] as const satisfies readonly (keyof ChatMetadata)[]
+
 interface SeparateCopy {
   file: TFile
   log: ChatLogWriter
@@ -887,12 +910,13 @@ export class ChatPersistence {
     const from = paged ? this.transcript.savedPrivateCount : 0
     const internal = this.transcript.recordedHistory().slice(from)
     const wake = this.transcript.displayPages?.phone?.updatedWake
+    const snapshot = this.snapshotForWrite()
     const joined = this.log.joinFile(
       disk,
       wake ? [wake, ...this.transcript.allChatMessages] : this.transcript.allChatMessages,
       internal,
-      this.snapshotForWrite()
-        .internalMessages.slice(from)
+      snapshot.internalMessages
+        .slice(from)
         .map(
           (row, index) => this.transcript.rowNames.get(internal[index]) ?? evidenceNow(row, lines)
         ),
@@ -902,10 +926,21 @@ export class ChatPersistence {
     if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
     if (joined.reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
+    if (
+      before &&
+      !this.metadataIntent.hasTitleEdit &&
+      (this.chatTitle.value !== (before.title ?? '') ||
+        this.manualTitle.value !== (before.manualTitle === true))
+    )
+      this.metadataIntent.noteTitle(this.manualTitle.value, before.title)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const attention = this.host.attentionState
     const adds =
       this.metadataIntent.hasEdits ||
+      (before &&
+        CHAT_SETUP_FIELDS.some(
+          (key) => JSON.stringify(snapshot.metadata[key]) !== JSON.stringify(before[key])
+        )) ||
       attention.attentionAcks.size ||
       Object.values(this.host.attention.value.tools ?? {}).includes('executing') ||
       (this.host.attention.value.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0) ||

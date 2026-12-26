@@ -5,9 +5,10 @@ import { renamedPath } from '../scopeEntries'
 
 const INTENT_FIELDS = ['comments', 'summary'] as const
 const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+type Change<Value> = { before: Value; after: Value }
 
 class PendingChanges<Key, Value> {
-  private readonly changes = new Map<Key, { before: Value; after: Value }>()
+  private readonly changes = new Map<Key, Change<Value>>()
 
   constructor(private readonly same: (before: Value, after: Value) => boolean = equal) {}
 
@@ -27,10 +28,10 @@ class PendingChanges<Key, Value> {
     return !!change && this.same(change.before, value)
   }
 
-  edits(): Map<Key, Value> {
-    const edits = new Map<Key, Value>()
+  edits(): Map<Key, Change<Value>> {
+    const edits = new Map<Key, Change<Value>>()
     for (const [key, change] of this.changes)
-      if (!this.same(change.before, change.after)) edits.set(key, change.after)
+      if (!this.same(change.before, change.after)) edits.set(key, change)
     return edits
   }
 
@@ -60,10 +61,14 @@ function noteEntries<Value>(
     changes.note(key, before.get(key), after.get(key))
 }
 
-function mergeEntries<Value>(saved: Map<string, Value>, edits: Map<string, Value | undefined>) {
-  for (const [key, value] of edits) {
-    if (value === undefined) saved.delete(key)
-    else saved.set(key, value)
+function mergeEntries<Value>(
+  saved: Map<string, Value>,
+  edits: Map<string, Change<Value | undefined>>
+) {
+  for (const [key, { before, after }] of edits) {
+    if (after === undefined) saved.delete(key)
+    // A level change cannot restore an entry that the file removed.
+    else if (before === undefined || saved.has(key)) saved.set(key, after)
   }
   return saved
 }
@@ -259,9 +264,9 @@ export class ChatMetadataIntent {
       }
       overrides.scope = scope
     }
-    const fields = this.overrideKeys.edits()
-    if (fields.has('scope')) fields.set('fullVaultAccess', local.fullVaultAccess)
-    for (const key of fields.keys()) {
+    const fields = new Set(this.overrideKeys.edits().keys())
+    if (fields.has('scope')) fields.add('fullVaultAccess')
+    for (const key of fields) {
       if (key === 'nodeScope' || key === 'nodeAccessVersion' || key === 'toolModes') continue
       if (local[key] === undefined) delete overrides[key]
       else Object.assign(overrides, { [key]: local[key] })
