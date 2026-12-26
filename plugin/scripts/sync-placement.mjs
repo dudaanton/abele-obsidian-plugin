@@ -1701,6 +1701,11 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          '                    (pending?.stageId !== undefined &&\n                        from !== null &&',
+          '                    (!(recoverHost && pending?.moveCompleted) && pending?.stageId !== undefined &&\n                        from !== null &&'
+        )
+        code = replaceOnce(
+          code,
           `if (from !== null &&
                     beforeFrom !== null &&
                     (entry === null ||`,
@@ -2022,6 +2027,18 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
         code = replaceOnce(
           code,
+          '                if ((await fs.stat(intent.target)) !== null) {',
+          `                const destination = await fs.stat(intent.target);
+                if (destination !== null && (destination.size <= MAX_CHUNK_BYTES ||
+                    (await fs.boundedReadAvailable?.(intent.target)) !== false)) {`
+        )
+        code = replaceOnce(
+          code,
+          'else if (client && (!intent.stageId || canRebindStage) && intent.from !== null) {',
+          'else if (destination === null && client && (!intent.stageId || canRebindStage) && intent.from !== null) {'
+        )
+        code = replaceOnce(
+          code,
           '            if (intent.rollback ||\n                touchesDeferred',
           `            // The portable journal still owns an excluded private stage.
             if (opts.filter?.excluded(intent.wirePath, intent.size) ||
@@ -2156,6 +2173,19 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           code,
           '                            if (!renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha',
           '                            if (movedByPull && !renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha'
+        )
+        code = replaceOnce(
+          code,
+          `                                if (!(await placer.settleVerifiedMove(change, entry, target, false, true)))
+                                    throw new ExternalStateError('recovery-required');
+                                continue;`,
+          `                                if (!(await placer.settleVerifiedMove(change, entry, target, false, true)))
+                                    throw new ExternalStateError('recovery-required');
+                                const retirement = await state.getMeta?.(owner);
+                                if (retirement != null)
+                                    await placer.pending.recoverRetirement(fileId, retirement);
+                                await placer.pending.flushCleanup();
+                                continue;`
         )
         code = replaceOnce(
           code,
