@@ -6,6 +6,39 @@ beforeEach(() => {
   useVault([])
 })
 
+it('waits for a late external preview before decoding images', async () => {
+  const root = document.body.createDiv('print')
+  const card = root.createSpan('abele-external-embed_card')
+  const decoded = vi.fn(async () => {})
+  try {
+    const ready = printReady(root)
+    await Promise.resolve()
+    await Promise.resolve()
+    const image = document.createElement('img')
+    image.decode = decoded
+    card.replaceWith(image)
+    await ready
+    expect(decoded).toHaveBeenCalledOnce()
+  } finally {
+    root.remove()
+  }
+})
+
+it('keeps the external card available for the file-link fallback at the preview deadline', async () => {
+  vi.useFakeTimers()
+  const root = document.body.createDiv('print')
+  const card = root.createSpan('abele-external-embed_card')
+  try {
+    const ready = printReady(root)
+    await vi.advanceTimersByTimeAsync(1000)
+    await ready
+    expect(root.contains(card)).toBe(true)
+  } finally {
+    root.remove()
+    vi.useRealTimers()
+  }
+})
+
 it('waits for mount-microtask work and nested asynchronous render work before decoding images', async () => {
   const root = document.body.appendChild(document.createElement('div'))
   root.className = 'print'
