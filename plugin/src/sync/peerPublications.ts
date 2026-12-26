@@ -12,6 +12,7 @@ import { caseKey } from '@abele/sync-sdk/protocol'
 
 const rows = 'plugin:peer-publication:row:'
 const paths = 'plugin:peer-publication:path:'
+const metadataPrefix = Symbol.for('abele.sync.metadata-prefix-v1')
 const name = (row: PeerPublicationRecord) =>
   row.status === 'published' ? row.entry.path : row.path
 const identity = (row: PeerPublicationRecord) =>
@@ -50,6 +51,21 @@ async function* metadataValues(state: StateStore, keys: readonly string[]) {
     return
   }
   for (const key of keys) yield await state.getMeta!(key)
+}
+
+async function metadataSnapshot(state: StateStore, prefix: string) {
+  const snapshot = (state as StateStore & {
+    [metadataPrefix]?(prefix: string): Promise<ReadonlyMap<string, string>>
+  })[metadataPrefix]
+  if (snapshot) return snapshot.call(state, prefix)
+  const keys = await state.metadataKeys!(prefix)
+  const entries = new Map<string, string>()
+  let index = 0
+  for await (const value of metadataValues(state, keys)) {
+    if (value !== null) entries.set(keys[index], value)
+    index++
+  }
+  return entries
 }
 
 async function settledLater(state: StateStore, row: PeerPublicationRecord): Promise<boolean> {
@@ -131,10 +147,8 @@ export function peerPublications(
       try {
         const { state } = options
         const candidates = new Map<string, { raw: string; row: StoredPublication }>()
-        for (const key of await state.metadataKeys!(rows)) {
-          const raw = await state.getMeta!(key)
-          if (raw !== null) candidates.set(key, { raw, row: JSON.parse(raw) })
-        }
+        for (const [key, raw] of await metadataSnapshot(state, rows))
+          candidates.set(key, { raw, row: JSON.parse(raw) })
         if (!candidates.size) return
         const caughtUp = await options.readPeers(async (peer) => {
           const cursor = await peer.getCursor()
@@ -196,13 +210,9 @@ export function peerPublications(
         const fileKey =
           'fileId' in key ? rows + JSON.stringify([generation, key.fileId]) : undefined
         const collect = async (state: StateStore) => {
-          const ids = fileKey ? [fileKey] : []
-          if (!fileKey)
-            for await (const id of metadataValues(
-              state,
-              await state.metadataKeys!(pathPrefix(physical!))
-            ))
-              if (id !== null) ids.push(id)
+          const ids = fileKey
+            ? [fileKey]
+            : [...(await metadataSnapshot(state, pathPrefix(physical!))).values()]
           const found: StoredPublication[] = []
           for await (const raw of metadataValues(state, ids)) {
             if (raw === null) continue

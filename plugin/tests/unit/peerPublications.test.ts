@@ -111,6 +111,13 @@ it('keeps a replacement visible beside the previous owner’s tombstone', async 
   })
   expect(await consumer.lookup({ path })).toMatchObject({ status: 'published', entry })
   expect(getMetaMany.mock.calls.map(([keys]) => keys.length)).toEqual([2, 2])
+  const snapshot = vi.fn(async (prefix: string) => {
+    const keys = await peer.metadataKeys(prefix)
+    return getMetaMany(keys)
+  })
+  Object.assign(peer, { [Symbol.for('abele.sync.metadata-prefix-v1')]: snapshot })
+  expect(await consumer.lookup({ path })).toMatchObject({ status: 'published', entry })
+  expect(snapshot).toHaveBeenCalledOnce()
   expect(await consumer.lookup({ fileId: 'previous-owner' })).toMatchObject({
     status: 'removed',
     path,
