@@ -240,6 +240,8 @@ function conflictValue(
       permissionOrder
     )
   if (key === 'fullVaultAccess') {
+    // An omitted flag still follows the inherited setting. An explicit false is a restriction.
+    if (file === undefined && base === false && !(inherited ?? false)) return local
     if (!(local ?? inherited)) return local
     return file
   }

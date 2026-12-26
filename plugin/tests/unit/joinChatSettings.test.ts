@@ -8,6 +8,14 @@ import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import { chatSettingCases } from '../helpers/chatSettingCases'
 
 describe('joining chat settings', () => {
+  it('keeps an explicit full-access edit over an omitted disabled flag', () => {
+    const file = { fullVaultAccess: undefined as boolean | undefined }
+    const edits = new Map<'fullVaultAccess', SettingEdit>([
+      ['fullVaultAccess', { before: false, after: true }],
+    ])
+    expect(joinChatSettings(file, edits, { fullVaultAccess: false }).fullVaultAccess).toBe(true)
+  })
+
   const first = { type: 'file' as const, path: 'Sample first.md' }
   const second = { type: 'file' as const, path: 'Sample second.md' }
   it.each([

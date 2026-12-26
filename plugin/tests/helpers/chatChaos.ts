@@ -1321,6 +1321,10 @@ export class ChatChaos {
           `saved access diverged at seed ${seed}, step ${step}: ${JSON.stringify({
             actual,
             expected: savedAccess,
+            beforeSave,
+            prior,
+            choice,
+            index,
             path: sharedPath,
             current: session.currentChatFile.value?.path,
           })}`
