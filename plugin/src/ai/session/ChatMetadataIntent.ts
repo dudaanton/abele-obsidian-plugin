@@ -1,7 +1,8 @@
 import type { ChatMetadata } from '../types'
-import type { OverrideKey, SessionOverrides } from '../agents/types'
+import type { OverrideKey, ScopeEntry, SessionOverrides } from '../agents/types'
 import { renamedPath } from '../scopeEntries'
 import {
+  AGENT_CHAT_SETTINGS,
   CHAT_SETTINGS,
   joinChatSettings,
   sameSetting,
@@ -17,7 +18,18 @@ class PendingChanges<Key, Value> {
   note(key: Key, before: Value, after: Value): void {
     if (this.same(before, after)) return
     const pending = this.changes.get(key)
-    this.changes.set(key, { before: pending ? pending.before : before, after })
+    this.changes.set(key, {
+      before: pending && !this.same(pending.before, pending.after) ? pending.before : before,
+      after,
+    })
+  }
+
+  remember(key: Key, value: Value): void {
+    if (!this.changes.has(key)) this.changes.set(key, { before: value, after: value })
+  }
+
+  get(key: Key): SettingEdit<Value> | undefined {
+    return this.changes.get(key)
   }
 
   has(key: Key): boolean {
@@ -129,8 +141,13 @@ export class ChatMetadataIntent {
     return !!this.automaticTitle && this.settings.has('title')
   }
 
-  applySettings(saved: ChatMetadata, inherited?: Pick<ChatMetadata, 'interceptors'>): ChatMetadata {
+  applySettings(
+    saved: ChatMetadata,
+    inherited?: Pick<ChatMetadata, 'interceptors'>,
+    sameAgent = true
+  ): ChatMetadata {
     const edits = this.settings.edits()
+    if (!sameAgent) for (const key of AGENT_CHAT_SETTINGS) edits.delete(key)
     // A background suggestion is conditional on the title it was generated for.
     const title = edits.get('title')
     if (
@@ -155,6 +172,13 @@ export class ChatMetadataIntent {
           continue
         for (const rename of this.scopeRenames) rename.explicit.add(entry.path)
       }
+    }
+    if (
+      !sameSetting(before.scope, after.scope) ||
+      before.fullVaultAccess !== after.fullVaultAccess
+    ) {
+      this.overrideKeys.remember('scope', before.scope)
+      this.overrideKeys.remember('fullVaultAccess', before.fullVaultAccess)
     }
     for (const key of keys) this.overrideKeys.note(key, before[key], after[key])
   }
@@ -195,15 +219,17 @@ export class ChatMetadataIntent {
   applyOverrides(
     saved: SessionOverrides,
     pathExists: (path: string) => boolean,
-    inherited: SessionOverrides = {}
+    inherited: SessionOverrides = {},
+    local: SessionOverrides = {}
   ): SessionOverrides {
-    const overrides = { ...saved }
-    if (overrides.scope && !this.overrideKeys.has('scope')) {
-      const renames = this.scopeRenames.filter(
-        ({ from, confirmed }) => !confirmed || !pathExists(from)
-      )
-      const scope: NonNullable<SessionOverrides['scope']> = []
-      for (const entry of overrides.scope) {
+    const edits = this.overrideKeys.edits()
+    const renames = this.scopeRenames.filter(
+      ({ from, confirmed }) => edits.has('scope') || !confirmed || !pathExists(from)
+    )
+    const normalize = (entries: ScopeEntry[] | undefined): ScopeEntry[] | undefined => {
+      if (!entries || !renames.length) return entries
+      const scope: ScopeEntry[] = []
+      for (const entry of entries) {
         let path = entry.path
         if (entry.type !== 'pattern') {
           for (const { from, to, explicit } of renames)
@@ -212,13 +238,44 @@ export class ChatMetadataIntent {
         if (!scope.some((existing) => existing.type === entry.type && existing.path === path))
           scope.push(path === entry.path ? entry : { ...entry, path })
       }
-      overrides.scope = scope
+      return scope
     }
-    return joinChatSettings(overrides, this.overrideKeys.edits(), inherited)
+    if (edits.has('scope') || edits.has('fullVaultAccess')) {
+      const scope = this.overrideKeys.get('scope') ?? { before: local.scope, after: local.scope }
+      edits.set('scope', {
+        before: normalize(scope.before as ScopeEntry[] | undefined),
+        after: normalize(scope.after as ScopeEntry[] | undefined),
+      })
+      const full = local.fullVaultAccess
+      edits.set(
+        'fullVaultAccess',
+        this.overrideKeys.get('fullVaultAccess') ?? { before: full, after: full }
+      )
+    }
+    const overrides = { ...saved }
+    if (overrides.scope) overrides.scope = normalize(overrides.scope)
+    return joinChatSettings(overrides, edits, { ...inherited, scope: normalize(inherited.scope) })
   }
 
   noteScopeRename(from: string, to: string): void {
     this.scopeRenames.push({ from, to, explicit: new Set() })
+  }
+
+  scopeEditFollowsRename(from: string, to: string): boolean {
+    const change = this.overrideKeys.get('scope')
+    if (!change || !this.overrideKeys.has('scope')) return false
+    const before = change.before as ScopeEntry[] | undefined
+    return (
+      before?.some(({ type, path }) => {
+        if (type === 'pattern') return false
+        const current = this.scopeRenames.reduce(
+          (name, rename) =>
+            rename.explicit.has(name) ? name : renamedPath(name, rename.from, rename.to),
+          path
+        )
+        return renamedPath(current, from, to) !== current
+      }) ?? false
+    )
   }
 
   capture(): () => void {

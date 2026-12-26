@@ -1,21 +1,67 @@
 import { nodeScopeResourceKey, type NodeScopeEntry } from '../nodeScope'
 import type { ChatMetadata } from '../types'
+import type { SessionOverrides } from '../agents/types'
+
+/** Per-chat choices made for the agent currently bound to the conversation. */
+export const AGENT_CHAT_SETTINGS = [
+  'openToolSections',
+  'customSystemPrompt',
+  'customSystemPromptNotePath',
+  'interceptors',
+] as const satisfies readonly (keyof ChatMetadata)[]
+
+export const AGENT_CHAT_SETTING_MIRRORS = [
+  'revealedToolGroups',
+  'activeInterceptorId',
+  'interceptorAgentId',
+  'interceptorContextDepth',
+  'interceptorReplyOnly',
+  'interceptorChecks',
+  'interceptorScript',
+  'interceptorPattern',
+] as const satisfies readonly (keyof ChatMetadata)[]
+
+/** Binding data that stays with the saved agent, including pre-override inputs. */
+export const AGENT_BINDING_SETTINGS = [
+  'agentId',
+  'providerId',
+  'modelId',
+  'overrides',
+  'scopeMarks',
+  'permissionMode',
+  'toolModes',
+  'scopeEntries',
+  'fullVaultAccess',
+  'allowWebSearch',
+  'allowFetch',
+  'allowDownload',
+  'allowWiseModel',
+  'allowImageGeneration',
+  'allowEvalJs',
+  'allowCreateFiles',
+  'allowDelegate',
+  'allowScripts',
+  'allowedScripts',
+  'allowCreateScript',
+  'allowReadLogs',
+  'allowReadBacklinks',
+  'allowReadTransactions',
+  'allowReadTasks',
+  'allowOpenFile',
+] as const satisfies readonly (keyof ChatMetadata)[]
 
 /** Identity, queue, execution evidence and branch history have their own protocols. */
 export const CHAT_SETTINGS = [
   'title',
   'manualTitle',
   'treeFolderId',
-  'openToolSections',
   'kind',
   'anchor',
   'touched',
   'recap',
   'summary',
   'comments',
-  'customSystemPrompt',
-  'customSystemPromptNotePath',
-  'interceptors',
+  ...AGENT_CHAT_SETTINGS,
 ] as const satisfies readonly (keyof ChatMetadata)[]
 
 export type ChatSetting = (typeof CHAT_SETTINGS)[number]
@@ -152,6 +198,33 @@ export function joinChatSettings<T extends object>(
     )
     if (value === undefined) delete merged[key]
     else Object.assign(merged, { [key]: value })
+  }
+  // Full access would make a concurrent scope edit ineffective. Treat the two
+  // fields as one access decision when either side is widening to full access.
+  const vaultEdits = edits as ReadonlyMap<keyof SessionOverrides, SettingEdit>
+  const scope = vaultEdits.get('scope')
+  const full = vaultEdits.get('fullVaultAccess')
+  const defaults = inherited as SessionOverrides | undefined
+  const saved = file as SessionOverrides
+  const result = merged as SessionOverrides
+  if (
+    (result.fullVaultAccess ?? defaults?.fullVaultAccess) &&
+    scope &&
+    full &&
+    !(full.before ?? defaults?.fullVaultAccess)
+  ) {
+    const localFull = !!(full.after ?? defaults?.fullVaultAccess)
+    const fileFull = !!(saved.fullVaultAccess ?? defaults?.fullVaultAccess)
+    const localScopeChanged = !sameSetting(
+      scope.before ?? defaults?.scope,
+      scope.after ?? defaults?.scope
+    )
+    const fileScopeChanged = !sameSetting(
+      scope.before ?? defaults?.scope,
+      saved.scope ?? defaults?.scope
+    )
+    if (localFull !== fileFull && (localFull ? fileScopeChanged : localScopeChanged))
+      result.fullVaultAccess = false
   }
   return merged
 }

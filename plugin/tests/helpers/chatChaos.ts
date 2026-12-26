@@ -1403,6 +1403,18 @@ export class ChatChaos {
       },
       {
         before: { scope: [{ type: 'pattern', path: 'Sample/**' }], fullVaultAccess: false },
+        peer: { scope: [{ type: 'pattern', path: 'Sample/**' }], fullVaultAccess: true },
+        edit: { scope: [{ type: 'pattern', path: 'Other/**' }] },
+        expected: { scope: [{ type: 'pattern', path: 'Other/**' }], fullVaultAccess: false },
+      },
+      {
+        before: { scope: [{ type: 'pattern', path: 'Sample/**' }], fullVaultAccess: false },
+        peer: { scope: [{ type: 'pattern', path: 'Other/**' }], fullVaultAccess: false },
+        edit: { fullVaultAccess: true },
+        expected: { scope: [{ type: 'pattern', path: 'Other/**' }], fullVaultAccess: false },
+      },
+      {
+        before: { scope: [{ type: 'pattern', path: 'Sample/**' }], fullVaultAccess: false },
         peer: { scope: [], fullVaultAccess: false },
         edit: {
           scope: [

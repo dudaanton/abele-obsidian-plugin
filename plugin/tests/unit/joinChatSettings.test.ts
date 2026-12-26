@@ -1,8 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import { joinChatSettings } from '@/ai/session/joinChatSettings'
+import { joinChatSettings, type SettingEdit } from '@/ai/session/joinChatSettings'
+import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import { chatSettingCases } from '../helpers/chatSettingCases'
 
 describe('joining chat settings', () => {
+  const first = { type: 'file' as const, path: 'Sample first.md' }
+  const second = { type: 'file' as const, path: 'Sample second.md' }
+  it.each([
+    [[first], true, [second], false, [second], false],
+    [[second], false, [first], true, [second], false],
+    [[second], true, [first], true, [second], true],
+    [[first], false, [first], true, [first], true],
+  ] as const)(
+    'joins scope and full access together (%#)',
+    (fileScope, fileFull, localScope, localFull, scope, fullVaultAccess) => {
+      const file = { scope: [...fileScope], fullVaultAccess: fileFull }
+      const edits = new Map<'scope' | 'fullVaultAccess', SettingEdit>([
+        ['scope', { before: [first], after: localScope }],
+        ['fullVaultAccess', { before: false, after: localFull }],
+      ])
+      expect(joinChatSettings(file, edits)).toEqual({ scope, fullVaultAccess })
+    }
+  )
+  it('moves a pending removal and the saved scope into the same path names', () => {
+    const intent = new ChatMetadataIntent()
+    intent.noteScopeRename(first.path, second.path)
+    intent.noteOverrides({ scope: [second] }, { scope: [] })
+    expect(intent.applyOverrides({ scope: [first] }, () => true).scope).toEqual([])
+  })
+
+  it('keeps full access off when clearing the file override would enable the inherited grant', () => {
+    const file = { scope: [first], fullVaultAccess: undefined as boolean | undefined }
+    const edits = new Map<'scope' | 'fullVaultAccess', SettingEdit>([
+      ['scope', { before: [first], after: [second] }],
+      ['fullVaultAccess', { before: false, after: false }],
+    ])
+    expect(joinChatSettings(file, edits, { fullVaultAccess: true })).toEqual({
+      scope: [second],
+      fullVaultAccess: false,
+    })
+  })
+
+  it('does not reinsert a peer removal when a previously edited scope is renamed', () => {
+    const intent = new ChatMetadataIntent()
+    const added = { type: 'file' as const, path: 'Sample added.md' }
+    intent.noteOverrides({ scope: [first] }, { scope: [first, added] })
+    intent.noteScopeRename(first.path, second.path)
+    expect(intent.applyOverrides({ scope: [] }, () => false).scope).toEqual([added])
+  })
   it('does not reinsert an untouched inherited interceptor into the peer list', () => {
     const inherited = { interceptors: [{ id: 'sample-inherited' }, { id: 'sample-kept' }] }
     const file = { interceptors: [{ id: 'sample-kept' }] }

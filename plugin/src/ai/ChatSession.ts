@@ -565,6 +565,13 @@ export class ChatSession
     this.accessFolder.value = { id }
   }
 
+  pinAccessFolderOnFirstSave(id: string | null | undefined): void {
+    if (this.accessFolder.value) return
+    this.setAccessFolder(
+      id ?? this.chatService.folders.membershipOf(this.chatService.folderLocation(this))
+    )
+  }
+
   private get accessFolderPath(): string {
     const folders = this.chatService.folders
     const saved = this.accessFolder.value
@@ -946,7 +953,8 @@ export class ChatSession
     const overrides = intent.applyOverrides(
       saved,
       (path) => !!vault.getAbstractFileByPath(path),
-      this.agent.value ?? {}
+      this.agent.value ?? {},
+      this.overrides.value
     )
     this.normalizeOverrides(overrides, agentId)
     return overrides
@@ -1086,10 +1094,13 @@ export class ChatSession
     this.scopeResolver.followCeilingRename(from, to)
     const own = this.overrides.value.scope
     const scope = own && renamedScope(own, from, to)
-    if (scope === own) return
-    this.persistence.metadataIntent.noteScopeRename(from, to)
-    this.overrides.value = { ...this.overrides.value, scope }
-    this.syncScopeFromAgent()
+    const intent = this.persistence.metadataIntent
+    if (scope === own && !intent.scopeEditFollowsRename(from, to)) return
+    intent.noteScopeRename(from, to)
+    if (scope !== own) {
+      this.overrides.value = { ...this.overrides.value, scope }
+      this.syncScopeFromAgent()
+    }
     if (this.kind === 'run' || this.currentChatFile.value) this.markDirty()
   }
 

@@ -43,7 +43,11 @@ import type { ChatTranscript } from './ChatTranscript'
 import type { ChatSending } from './ChatSending'
 import { ChatMetadataIntent, canPublishIntentFields } from './ChatMetadataIntent'
 import { ChatAppendRevisionChanged } from '../chatTailAppend'
-import { CHAT_SETTINGS } from './joinChatSettings'
+import {
+  AGENT_BINDING_SETTINGS,
+  AGENT_CHAT_SETTING_MIRRORS,
+  CHAT_SETTINGS,
+} from './joinChatSettings'
 import { legacyFields } from '../interceptor/entries'
 
 /**
@@ -1050,6 +1054,7 @@ export class ChatPersistence {
     this.separateCopy = null
     this.host.replyEdits.bindingWriteBlocked = false
     this.host.sending.partQueue()
+    this.host.chat.pinAccessFolderOnFirstSave(separate.metadata.treeFolderId)
     this.host.currentChatFile.value = saved
     this.noteOwnWrite(written, line)
     this.lookIfReplaced(saved)
@@ -1351,6 +1356,7 @@ export class ChatPersistence {
     settleIntent()
     this.host.commentIdentity = snapshot.metadata.commentId
     this.log.commit(snapshot, plan)
+    this.host.chat.pinAccessFolderOnFirstSave(snapshot.metadata.treeFolderId)
     this.host.currentChatFile.value = file
     this.host.chatService.folders.noteFile(file, snapshot.metadata.treeFolderId)
     this.host.chatService.saveTabs()
@@ -1431,6 +1437,7 @@ export class ChatPersistence {
     this.host.commentIdentity = snapshot.metadata.commentId
     this.host.applyAttentionTruth(snapshot.metadata, false)
     this.host.localRevision++
+    this.host.chat.pinAccessFolderOnFirstSave(snapshot.metadata.treeFolderId)
     this.host.currentChatFile.value = file
     if (this.pendingAutomaticRename) {
       const verified = ChatStorage.getInstance().writtenRevision(file) === revisionOf(file)
@@ -1489,37 +1496,46 @@ export class ChatPersistence {
     const saved = this.log.committedMetadata()
     if (!saved) return snapshot
     if (this.recoverOverrides) {
+      const ownsAgentSettings =
+        this.metadataIntent.replacesAgentOverrides || this.host.chat.matchesSavedAgent(saved)
       const settings = this.metadataIntent.applySettings(
-        {
-          ...saved,
-          openToolSections: saved.openToolSections ?? saved.revealedToolGroups,
-          interceptors: this.host.chat.savedInterceptors(saved),
-        },
-        { interceptors: this.host.chat.defaultInterceptors() }
+        ownsAgentSettings
+          ? {
+              ...saved,
+              openToolSections: saved.openToolSections ?? saved.revealedToolGroups,
+              interceptors: this.host.chat.savedInterceptors(saved),
+            }
+          : saved,
+        ownsAgentSettings ? { interceptors: this.host.chat.defaultInterceptors() } : undefined,
+        ownsAgentSettings
       )
       for (const key of CHAT_SETTINGS) Object.assign(snapshot.metadata, { [key]: settings[key] })
-      const mirrors = legacyFields(settings.interceptors ?? [])
-      Object.assign(snapshot.metadata, {
-        interceptorAgentId: settings.interceptors && mirrors.interceptorAgentId,
-        interceptorContextDepth: settings.interceptors && mirrors.interceptorContextDepth,
-        interceptorReplyOnly: settings.interceptors && mirrors.interceptorReplyOnly,
-        interceptorChecks:
-          settings.interceptors && mirrors.interceptorChecks !== 'message'
-            ? mirrors.interceptorChecks
-            : undefined,
-        interceptorScript: settings.interceptors && (mirrors.interceptorScript || undefined),
-        interceptorPattern: settings.interceptors && (mirrors.interceptorPattern || undefined),
-      })
-      const overrides = this.host.chat.recoveredOverrides(saved)
-      snapshot.metadata.agentId = this.host.chat.recoveredAgentId(saved)
-      snapshot.metadata.overrides = overrides
-      snapshot.metadata.providerId = overrides.providerId ?? snapshot.metadata.providerId
-      snapshot.metadata.modelId = overrides.modelId ?? snapshot.metadata.modelId
-      if (!this.metadataIntent.replacesScope) snapshot.metadata.scopeMarks = saved.scopeMarks
-      if (!this.metadataIntent.replacesAgentOverrides && !this.host.chat.matchesSavedAgent(saved)) {
-        snapshot.metadata.scopeMarks = saved.scopeMarks
-        snapshot.metadata.providerId = saved.providerId
-        snapshot.metadata.modelId = saved.modelId
+      if (ownsAgentSettings) {
+        const mirrors = legacyFields(settings.interceptors ?? [])
+        Object.assign(snapshot.metadata, {
+          interceptorAgentId: settings.interceptors && mirrors.interceptorAgentId,
+          interceptorContextDepth: settings.interceptors && mirrors.interceptorContextDepth,
+          interceptorReplyOnly: settings.interceptors && mirrors.interceptorReplyOnly,
+          interceptorChecks:
+            settings.interceptors && mirrors.interceptorChecks !== 'message'
+              ? mirrors.interceptorChecks
+              : undefined,
+          interceptorScript: settings.interceptors && (mirrors.interceptorScript || undefined),
+          interceptorPattern: settings.interceptors && (mirrors.interceptorPattern || undefined),
+        })
+        const overrides = this.host.chat.recoveredOverrides(saved)
+        snapshot.metadata.agentId = this.host.chat.recoveredAgentId(saved)
+        snapshot.metadata.overrides =
+          saved.overrides !== undefined ||
+          Object.values(overrides).some((value) => value !== undefined)
+            ? overrides
+            : undefined
+        snapshot.metadata.providerId = overrides.providerId ?? snapshot.metadata.providerId
+        snapshot.metadata.modelId = overrides.modelId ?? snapshot.metadata.modelId
+        if (!this.metadataIntent.replacesScope) snapshot.metadata.scopeMarks = saved.scopeMarks
+      } else {
+        for (const key of [...AGENT_BINDING_SETTINGS, ...AGENT_CHAT_SETTING_MIRRORS])
+          Object.assign(snapshot.metadata, { [key]: saved[key] })
       }
     }
     if (this.recoverBranch && !this.metadataIntent.branch) {

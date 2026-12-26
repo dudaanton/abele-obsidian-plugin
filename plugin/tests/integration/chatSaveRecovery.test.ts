@@ -101,6 +101,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  ChatService.getInstance().destroy()
   AgentsService.destroyCurrent()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -1150,6 +1151,85 @@ it('keeps joined access on disk across later saves without giving it to the runn
   })
 })
 
+it.each([false, true])(
+  'keeps a new chat at its original access folder (empty creation %s)',
+  async (empty) => {
+    const session = newSession()
+    if (empty) await session.persistence.createInDirectory('Samples')
+    else await session.addUserNote('Sample question')
+    const file = session.currentChatFile.value!
+    const folders = session.chatService.folders
+    await folders.create('', 'Sample peer folder')
+    const member = await app.vault.create(
+      'Samples/Sample folder member.abchat',
+      serializeChat(conversation(1))
+    )
+    await folders.move(member.path, 'Sample peer folder')
+    await folders.setNodeScope('Sample peer folder', [
+      { kind: 'node', node_id: 'sample-peer-node', access: 'read' },
+    ])
+    const folder = folders.membershipOf(member.path)!
+    const original = parseChat(await app.vault.read(file))
+    await replaced(
+      file,
+      serializeChat({ ...original, metadata: { ...original.metadata!, treeFolderId: folder } })
+    )
+    session.setPromptField('customSystemPrompt', 'Sample prompt')
+    await session.save()
+    folders.noteFile(file, folder)
+    expect(parseChat(await app.vault.read(file)).metadata?.treeFolderId).toBe(folder)
+    expect(folders.nodeScopesFor(file.path)[0]?.entries[0].node_id).toBe('sample-peer-node')
+    expect(session.effectiveNodeScope).toEqual([])
+  }
+)
+
+it('keeps new-agent settings when an old tab edits its prompt and title', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const other = AgentRegistry.getInstance().create({ name: 'Sample peer agent' })
+  const reviewer = {
+    id: 'sample-peer-review',
+    agentId: other.id,
+    script: '',
+    checks: 'message' as const,
+    pattern: '',
+    replyOnly: false,
+    contextDepth: 0,
+    enabled: true,
+  }
+  session.interceptor.setEntries([
+    { ...reviewer, id: 'sample-local-review', agentId: session.agentId.value },
+  ])
+  session.setPromptField('customSystemPrompt', 'Sample old-agent prompt')
+  session.inheritToolSections(['notes'])
+  session.persistence.setTitle('Sample local title', true)
+  await replaced(
+    file,
+    serializeChat({
+      ...start,
+      metadata: {
+        ...start.metadata,
+        agentId: other.id,
+        customSystemPrompt: 'Sample peer prompt',
+        interceptors: [reviewer],
+        openToolSections: ['search'],
+        toolModes: { fetch: 'off' },
+      },
+    })
+  )
+  await session.save()
+  const saved = parseChat(await app.vault.read(file)).metadata
+  expect(saved).toMatchObject({
+    agentId: other.id,
+    customSystemPrompt: 'Sample peer prompt',
+    title: 'Sample local title',
+    interceptors: [reviewer],
+    openToolSections: ['search'],
+    toolModes: { fetch: 'off' },
+  })
+  expect(saved?.overrides).toBeUndefined()
+})
+
 it('clears scope and full vault access together when a peer widened access', async () => {
   const start = conversation(2)
   const scope = [{ type: 'file' as const, path: 'Sample selected.md' }]
@@ -1363,6 +1443,32 @@ it('preserves a scope rename when recovering over an older scope', async () => {
     { type: 'file', path: 'Sample new.md' },
   ])
 })
+
+it.each([false, true])(
+  'keeps a renamed scope entry removed (remove first %s)',
+  async (removeFirst) => {
+    const start = conversation(2)
+    const old = { type: 'file' as const, path: 'Sample old.md' }
+    const metadata = { ...start.metadata, overrides: { scope: [old] } }
+    const { session, file } = await open(serializeChat({ ...start, metadata }))
+    if (!removeFirst) session.followScopeRename(old.path, 'Sample new.md')
+    session.editOverrides({ ...session.overrides.value, scope: [] })
+    if (removeFirst) session.followScopeRename(old.path, 'Sample new.md')
+    await replaced(
+      file,
+      serializeChat({
+        ...start,
+        metadata: {
+          ...metadata,
+          overrides: { scope: [removeFirst ? { ...old, path: 'Sample new.md' } : old] },
+          summary: 'Sample peer summary',
+        },
+      })
+    )
+    await session.save()
+    expect(parseChat(await app.vault.read(file)).metadata?.overrides?.scope).toEqual([])
+  }
+)
 
 it('keeps peer comments delivered just before the vault append', async () => {
   const start = conversation(2)
