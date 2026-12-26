@@ -38,10 +38,42 @@ const DRAWING = drawingSvg({
   ],
 })
 const fence = (language: string, source: string) => `\`\`\`${language}\n${source}\n\`\`\``
+const MODEL = [
+  'solid sample',
+  'facet normal 0 0 1',
+  'outer loop',
+  'vertex 0 0 0',
+  'vertex 10 0 0',
+  'vertex 0 10 0',
+  'endloop',
+  'endfacet',
+  'endsolid sample',
+].join('\n')
+const COLUMN_DIAGRAM = fence('mermaid', 'graph LR\nA[Sample column node] --> B[End]')
+  .split('\n')
+  .map((line) => '> > ' + line)
+  .join('\n')
+const EMBEDDED_DIAGRAM = fence('pele', 'graph LR\nA[Sample embedded node] --> B[End]')
+const SLIDE_DIAGRAM = fence('mermaid', 'graph LR\nA[Sample slide node] --> B[End]')
+const TALL_DIAGRAM = fence(
+  'pele',
+  [
+    'graph TD',
+    'A0[Sample tall start] --> A1',
+    ...Array.from({ length: 42 }, (_, index) => `A${index + 1} --> A${index + 2}`),
+    'A43 --> A44[Sample tall finish]',
+  ].join('\n')
+)
 const BODY = [
   '# Sample export',
   '## Diagram',
   fence('mermaid', 'graph LR\nA[Sample start] --> B[Sample finish]'),
+  fence(
+    'pele',
+    'circuit\ntitle Sample circuit\nR1: R 120\nR2: R 240\nnet rail: R1.1 R2.1\nnet return: R1.2 R2.2'
+  ),
+  '## Tall diagram',
+  TALL_DIAGRAM,
   '## Chart',
   fence(
     'abele-chart',
@@ -58,7 +90,10 @@ const BODY = [
     'points:\n  - lat: 10\n    lon: 20\n    label: Sample stop\n  - lat: 11\n    lon: 22\n    label: Sample destination\nlines:\n  - points: [[10, 20], [11, 22]]'
   ),
   '## Columns',
-  '> [!abele-columns]\n> > [!abele-column] Left\n> > Sample left column\n>\n> > [!abele-column] Right\n> > Sample right column',
+  '> [!abele-columns]\n> > [!abele-column] Left\n> > Sample left column\n> >\n' +
+    COLUMN_DIAGRAM +
+    '\n>\n> > [!abele-column] Right\n> > Sample right column',
+  '> [!note]\n> ![[sample-embedded-diagram.md]]',
   '## Table and highlights',
   '| Item | Value |\n| --- | --- |\n| Sample row | 42 |',
   '=={red} Sample highlight==\n\n- [x] Sample checked item\n- [ ] Sample unchecked item',
@@ -66,6 +101,8 @@ const BODY = [
   '![[sample-diagram.canvas]]',
   '## Drawing',
   '![[sample-drawing.svg]]',
+  '## Model',
+  '![[sample-model.stl]]',
   '## Slides',
   '![[sample-slides.md]]',
   '## HTML view',
@@ -123,7 +160,9 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       ], edges:[{id:'sample-edge',fromNode:'sample-a',fromSide:'right',toNode:'sample-b',toSide:'left'}]}))
       await app.vault.create(${JSON.stringify(NOTE)}, ${JSON.stringify(BODY)})
       await app.vault.create(folder + '/sample-drawing.svg', ${JSON.stringify(DRAWING)})
-      await app.vault.create(folder + '/sample-slides.md', '---\ntype: presentation\n---\n::slide{layout=title}::\n\nSample first slide body\n\n---\n\n::slide{layout=content}::\n\nSample second slide body')
+      await app.vault.create(folder + '/sample-model.stl', ${JSON.stringify(MODEL)})
+      await app.vault.create(folder + '/sample-embedded-diagram.md', ${JSON.stringify(EMBEDDED_DIAGRAM)})
+      await app.vault.create(folder + '/sample-slides.md', '---\ntype: presentation\n---\n::slide{layout=title}::\n\nSample first slide body\n\n---\n\n::slide{layout=content}::\n\nSample second slide body\n\n' + ${JSON.stringify(SLIDE_DIAGRAM)})
       await app.vault.create(folder + '/Sample backlink.md', '---\ndescription: Sample backlink description\n---\n[[Sample export]]')
       await app.vault.create(folder + '/Sample task.md', '---\ntype: task\ngroups: ["[[Sample export]]"]\n---\nSample task title\n\nSample task description')
       await app.vault.create(folder + '/Sample log.md', '---\ntype: log\ngroups: ["[[Sample export]]"]\n---\nSample log excerpt')
@@ -171,22 +210,27 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         pages: number
         text: string
         diagrams: number
+        circuitSvg: boolean
         gallery: number
         chrome: number
+        light: boolean
         ink: number[]
         controls: number
         colors: boolean[]
         tables: number[]
         drawing: boolean
+        model: boolean
         baseChart: boolean
         slidePages: number[]
+        tallDiagramPages: number[]
       }>(
         String.raw`(async () => {
       const obsidian = window.__abeleTest.rendering, remote = require('@electron/remote'), fs = require('fs')
       const config = window.__abeleTest.AbeleConfig.getInstance()
       const before = config.pdfIncludeHeaderFooter, dark = document.body.classList.contains('theme-dark')
       config.pdfIncludeHeaderFooter = ${include}
-      document.body.removeClass('theme-dark'); document.body.addClass('theme-light')
+      document.body.toggleClass('theme-dark', ${include})
+      document.body.toggleClass('theme-light', ${!include})
       let modal, owner, root, style
       try {
       const originalOpen = obsidian.Modal.prototype.open
@@ -205,12 +249,17 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         // The host waits one additional layout interval before its native PDF call.
         await new Promise(resolve => setTimeout(resolve, 200))
         const diagrams = content.querySelectorAll('svg').length
+        const circuitSvg = [...content.querySelectorAll('.abele-mermaid-host > svg')].some(svg =>
+          [...svg.querySelectorAll('text')].some(label => label.textContent.includes('Sample circuit')))
         if (content.querySelector('parsererror')) throw new Error('A chart contains invalid serialized SVG')
         const gallery = content.querySelectorAll('.abele-print-gallery img').length
         const chrome = content.querySelectorAll('.abele-print-chrome').length
+        const light = root.classList.contains('theme-light')
         const tables = [...content.querySelectorAll('.abele-print-base')].map(table => table.querySelectorAll('tbody tr').length)
         const picture = content.querySelector('.abele-drawing-embed img')
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
+        const modelPicture = content.querySelector('.abele-print-model img')
+        const model = !!modelPicture && modelPicture.complete && modelPicture.naturalWidth > 0
         const plot = content.querySelector('.abele-bases-echart')?.getBoundingClientRect()
         const baseChart = !!plot && plot.width > 200 && plot.height > 100
         const controls = [...content.querySelectorAll('button:not(.abele-image-thumbnail),input:not([type="checkbox"]),select,textarea')].filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0).length
@@ -220,7 +269,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         fs.writeFileSync(prefix + '.html', content.outerHTML)
         const lib = await obsidian.loadPdfJs()
         const book = await lib.getDocument({data:new Uint8Array(pdf)}).promise
-        let text = ''; const ink = []; const colors = [false, false]; const slidePages = []
+        let text = ''; const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
         try {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
@@ -228,6 +277,9 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             text += pageText + '\n'
             for (const body of ['Sample first slide body', 'Sample second slide body']) {
               if (pageText.replace(/\s/g, '').includes(body.replace(/\s/g, ''))) slidePages.push(i)
+            }
+            for (const label of ['Sample tall start', 'Sample tall finish']) {
+              if (pageText.replace(/\s/g, '').includes(label.replace(/\s/g, ''))) tallDiagramPages.push(i)
             }
             const canvas = document.createElement('canvas'); canvas.width = viewport.width; canvas.height = viewport.height
             const ctx = canvas.getContext('2d')
@@ -243,7 +295,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             ink.push(count)
             canvas.width = canvas.height = 0
           }
-          return {pages:book.numPages,text,diagrams,gallery,chrome,ink,controls,colors,tables,drawing,baseChart,slidePages}
+          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -255,18 +307,28 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       )
       expect(result.pages).toBeGreaterThanOrEqual(10)
       expect(result.diagrams).toBeGreaterThanOrEqual(3)
+      expect(result.circuitSvg).toBe(true)
       expect(result.gallery).toBe(12)
       expect(result.chrome).toBe(include ? 2 : 0)
+      expect(result.light).toBe(true)
       expect(result.controls).toBe(0)
       expect(result.colors).toEqual([true, true])
       expect(result.tables).toEqual([65, 65, 65, 65])
       expect(result.drawing).toBe(true)
+      expect(result.model).toBe(true)
       expect(result.baseChart).toBe(true)
       expect(result.slidePages).toHaveLength(2)
       expect(result.slidePages[0]).toBe(result.slidePages[1])
+      expect(result.tallDiagramPages).toHaveLength(2)
+      expect(result.tallDiagramPages[0]).toBe(result.tallDiagramPages[1])
       for (const text of [
         'Sample start',
         'Sample finish',
+        'Sample circuit',
+        'Sample column node',
+        'Sample embedded node',
+        'Sample slide node',
+        'sample-model.stl',
         'Sample chart',
         'First picture',
         'Last picture',
