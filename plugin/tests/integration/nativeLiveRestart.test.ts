@@ -672,9 +672,10 @@ it('answers post-listing state lookups without one database round trip per file'
     expect(result.afterList.requests).toBeLessThanOrEqual(64)
     expect(result.afterList.readonly).toBeLessThanOrEqual(64)
     expect(result.afterList.metadataGets).toBeLessThanOrEqual(64)
-    expect(result.afterList.metadataBatches).toBeGreaterThan(0)
-    expect(result.afterList.metadataBatches).toBeLessThanOrEqual(256)
-    expect(result.afterList.metadataBatchKeys).toBeGreaterThanOrEqual(33000)
+    // The cycle reads the pending pulls once by their key prefix, so a trusted
+    // ledger row asks the database nothing, not even in a batch.
+    expect(result.afterList.metadataBatches).toBe(0)
+    expect(result.afterList.metadataBatchKeys).toBe(0)
     expect(result.fileList.lstat).toBeLessThanOrEqual(64)
     expect(result.fileList.indexedFileProbes).toBe(0)
   }
