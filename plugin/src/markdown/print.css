@@ -272,7 +272,7 @@ body > .print {
   body:has(> .print) {
     background: #fff !important;
   }
-  .print .abele-mermaid-host:not(.abele-print-diagram-paged) > svg {
+  .print .abele-mermaid-host > svg {
     /* Limit both dimensions through the width so the SVG keeps its aspect ratio. */
     max-width: min(
       100%,

@@ -14,3 +14,7 @@ it('splits a long diagram between nodes instead of intersecting a node at the pa
     expect(nodes.some(([top, bottom]) => cut > top && cut < bottom)).toBe(false)
   }
 })
+
+it("keeps overlapping irregular node and label bounds on an oversized slice", () => {
+  expect(diagramBreaks(0, 1700, [[0, 790], [700, 950], [940, 1010], [1200, 1450]])).toEqual([0, 1010, 1700])
+})

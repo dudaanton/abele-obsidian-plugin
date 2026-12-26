@@ -18,7 +18,11 @@ export function diagramBreaks(
   let start = top
   while (end - start > SLICE_HEIGHT) {
     const limit = start + SLICE_HEIGHT
-    const cut = boundaries.find((y) => y <= limit && y > start + SLICE_HEIGHT / 2) ?? limit
+    let cut = boundaries.find((y) => y <= limit && y > start) ?? limit
+    for (const [a, b] of [...nodes].sort(([a], [b]) => a - b)) {
+      if (a < cut && cut < b) cut = b
+    }
+    if (cut >= end) break
     cuts.push(cut)
     start = cut
   }
@@ -37,7 +41,7 @@ export function printDiagram(host: HTMLElement, diagram: Parameters<typeof place
   if (!box.height || !matrix) return
   const inverse = matrix.inverse()
   const groups = svg.querySelectorAll<SVGGraphicsElement>('.pele-node, g[data-id]:not(.pele-edge)')
-  const nodes = Array.from(groups.length ? groups : svg.querySelectorAll('text')).flatMap(
+  const nodes = [...groups, ...svg.querySelectorAll('text')].flatMap(
     (node): [number, number][] => {
       const transform = node.getCTM()
       if (!transform) return []
@@ -72,6 +76,7 @@ export function printDiagram(host: HTMLElement, diagram: Parameters<typeof place
     const top = cuts[index]
     part.setAttribute('viewBox', `${x} ${top / scale} ${width} ${(bottom - top) / scale}`)
     part.setAttribute('height', String(bottom - top))
+    part.style.setProperty("--abele-diagram-ratio", String(diagram.width / (bottom - top)))
     part.style.width = `${diagram.width}px`
     part.style.removeProperty('text-transform')
     Array.from(part.querySelectorAll('text')).forEach((label, labelIndex) => {
