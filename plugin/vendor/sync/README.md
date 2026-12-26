@@ -1,7 +1,7 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.5 archive uses core, protocol, and node sources from
-`838c1a05`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.6 archive uses core, protocol, and node sources from
+`6df86f67`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The node patches continue to apply separately.
 
@@ -15,6 +15,33 @@ deletion decision.
 Core recovery now validates its own rollback evidence, retains excluded
 intents, and classifies retriable conflicts. The plugin keeps the portable
 stage journal and supplies it to the core when reopening an interrupted pull.
+
+## Peer.6 host boundaries
+
+The core now corroborates current-head and case-alias moves, retains guarded
+deletes while a pull is held, and recovers orphaned departure captures. Pass
+the held-pull set through the delete gate alongside the plugin's own scan
+completeness flag. The latter preserves outstanding delete decisions when the
+host defers content reads. The node reader patch preserves the core's new
+current-head handoff parameter while providing a reusable SQLite reader.
+
+| Placement module | Host integration retained |
+| --- | --- |
+| `engine`, `watchReports` | Run reservation, timer coalescing, idle drain and fresh watcher fingerprints. |
+| `scope`, `cycle`, `scanSnapshot` | Host operation passes, revision-tagged inventories, cancellation, bounded scans, restore decisions and queued work. |
+| `pullWrite`, `pathOccupant`, `deleteGate` | Retirement in the active host transaction, portable spelling candidates and guarded restore bookkeeping. |
+| `pullRun`, `pullPlace`, `pullRecovery` | Path leases, portable publication evidence, read budgets, placement batches, private stages and rollback proof at the filesystem boundary. |
+| `removalRetention`, `reconciliation` | Host-private retention paths and inventory, progress and cancellation hooks. |
+| `scanner`, `localPaths` | Host hint batches, deferred discovery, index candidates and physical spelling fallback. |
+| `pushSources`, `pusher`, `pushRefusal` | Host read budgets, publication leases, upload scheduling and refusal handling. |
+| `v2Directories`, `departureMarks`, `departureSettlement` | Directory leases and host-ledger prefix reads and metadata prefetch. |
+| `v2Client`, `fileRetry`, `stateTransaction` | Host transport, cancellation and transaction boundaries. |
+
+The scan patch retains hint batching, deferred discovery and incomplete-scan
+delete protection. The node snapshot patch retains the fresh config snapshot,
+sparse corruption index and inode checks. The node metadata patch retains the
+bounded safety query. The node reader patch reuses SQLite handles and prepared
+statements while reading fresh evidence on each guard.
 
 ## Burst.5 baseline
 

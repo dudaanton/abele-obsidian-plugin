@@ -4,8 +4,8 @@
          return true;
      return readdirSync(path).some((name) => hasRetainedFiles(join(path, name)));
  }
--export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir) {
-+export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir, openDatabase = file => new SqliteDatabase(file, { readonly: true, fileMustExist: true })) {
+-export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir, allowCurrentHeadHandoff = false) {
++export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir, allowCurrentHeadHandoff = false, openDatabase = file => new SqliteDatabase(file, { readonly: true, fileMustExist: true })) {
      const folder = stateFolder(dir, stateDir);
      try {
          if (existsSync(folder) &&
@@ -16,9 +16,9 @@
 -            const db = new SqliteDatabase(file, { readonly: true, fileMustExist: true });
 +            const db = openDatabase(file);
              try {
-                 for (const row of db.prepare(`SELECT key, value FROM meta
-                     WHERE key IN (
-@@ -259,6 +259,25 @@
+                 for (const row of db.prepare('SELECT key, value FROM meta').all()) {
+                     if (row.key === 'daemon:external-disconnect-ready' && !lifecycle)
+@@ -260,6 +260,25 @@
      instance;
      pending = new Set();
      predecessors;
@@ -44,16 +44,16 @@
      constructor(dir, held, stamp, stateDir) {
          this.dir = dir;
          this.held = held;
-@@ -274,7 +293,7 @@
+@@ -275,7 +294,7 @@
          }
          this.recovery = new RecoveryBarrier(() => {
              this.assertOwner();
 -            assertLocalSafety(dir, false, false, false, !this.held, false, undefined, this.stateDir);
-+            assertLocalSafety(dir, false, false, false, !this.held, false, undefined, this.stateDir, this.openSafetyDatabase);
++            assertLocalSafety(dir, false, false, false, !this.held, false, undefined, this.stateDir, false, this.openSafetyDatabase);
          });
      }
      initialStamp;
-@@ -288,6 +307,7 @@
+@@ -289,6 +308,7 @@
          const stat = lstatSync(file);
          this.fileIdentity = `${stat.dev}:${stat.ino}`;
          this.file = file;
@@ -61,7 +61,7 @@
          this.state = state;
      }
      file;
-@@ -353,6 +373,9 @@
+@@ -354,6 +374,9 @@
      }
      close() {
          this.closed = true;

@@ -428,10 +428,10 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          '        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed);',
+          '        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, await work.set(await work.map(first.held, (change) => change.file_id)));',
           `        if (filed?.decision.kind === 'confirm' && found.complete !== false)
             await this.holds.resetTally();
-        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, found.complete !== false);`
+        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, await work.set(await work.map(first.held, (change) => change.file_id)), found.complete !== false);`
         )
         code = replaceOnce(
           code,
@@ -684,6 +684,16 @@ export function syncPlacementPlugin() {
           }
         }
         // Only the files decided about leave the hold;`
+        )
+        code = replaceOnce(
+          code,
+          '    async judge(ops, confirmed, heldPull = new Set()) {',
+          `    async judge(ops, confirmed, heldPull = new Set(), complete = true) {
+        if (!complete) {
+            const held = await this.ctx.holds.list();
+            this.ctx.onHeld(held.length);
+            return new ScanWork(scanScheduling(this.ctx.state)).collect(ops, (op) => op.op !== 'delete');
+        }`
         )
         // The SDK drives delete judging cooperatively; only skip an empty ledger pass.
         code = replaceOnce(

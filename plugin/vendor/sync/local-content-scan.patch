@@ -1,6 +1,6 @@
 --- a/dist/internal/core/cycle.js
 +++ b/dist/internal/core/cycle.js
-@@ -446,21 +446,11 @@
+@@ -464,21 +464,11 @@
          // Read through the guarded state, and every step it leads to is a guarded write: a daemon
          // whose lock lapsed takes nothing of it (see `stillHeld`).
          const filed = await this.holds.decision();
@@ -23,7 +23,7 @@
          // A batch the last run never finished recording goes first: a scan taken over it would
          // describe a disk the state does not know about yet.
          const replayed = await resumeJournal(client, fs, state, { ...common, onCommitted: tally });
-@@ -584,6 +574,17 @@
+@@ -602,6 +592,17 @@
              verifyPaths,
              pairMoves: !reconciliation || reconciliation.phase === 'complete',
          }));
@@ -41,18 +41,18 @@
          for (const path of seen) {
              const checkpoint = work.step();
              if (checkpoint)
-@@ -645,7 +646,9 @@
+@@ -707,7 +708,9 @@
              if (this.unsettled.has(path) || this.kept.has(path))
                  unsettled.add(path);
          this.unsettled = unsettled;
--        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed);
+-        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, await work.set(await work.map(first.held, (change) => change.file_id)));
 +        if (filed?.decision.kind === 'confirm' && found.complete !== false)
 +            await this.holds.resetTally();
-+        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, found.complete !== false);
++        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, await work.set(await work.map(first.held, (change) => change.file_id)), found.complete !== false);
          this.ctx.set({ pending: judged.length });
          await this.noteCollisions(found.collisions, work);
          this.noteUnsyncable(found.unsyncable ?? []);
-@@ -673,7 +676,7 @@
+@@ -736,7 +739,7 @@
          // Drain acknowledged bookkeeping even if pause arrived during the issued commit.
          work = new ScanWork({ yieldTask: this.ctx.opts.yieldTask });
          // The confirmed deletes have gone out with the rest; the decision is done with.
@@ -67,22 +67,20 @@
       * The scan's ops as the delete guard lets them go: everything, or everything but the deletes
       * it holds, which are filed for a host to list and said once in the log each time they change.
       */
--    judge(ops: CommitOp[], confirmed: ReadonlySet<string>): Promise<CommitOp[]>;
-+    judge(ops: CommitOp[], confirmed: ReadonlySet<string>, complete?: boolean): Promise<CommitOp[]>;
+-    judge(ops: CommitOp[], confirmed: ReadonlySet<string>, heldPull?: ReadonlySet<string>): Promise<CommitOp[]>;
++    judge(ops: CommitOp[], confirmed: ReadonlySet<string>, heldPull?: ReadonlySet<string>, complete?: boolean): Promise<CommitOp[]>;
      /**
       * Held deletes the server's own delete settled (`PullReport.settled`): out of the hold with no
       * decision, since there is nothing left to decide about them.
 --- a/dist/internal/core/deleteGate.js
 +++ b/dist/internal/core/deleteGate.js
-@@ -9,7 +9,14 @@
+@@ -9,7 +9,12 @@
       * The scan's ops as the delete guard lets them go: everything, or everything but the deletes
       * it holds, which are filed for a host to list and said once in the log each time they change.
       */
--    async judge(ops, confirmed) {
-+    async judge(ops, confirmed, complete = true) {
+-    async judge(ops, confirmed, heldPull = new Set()) {
++    async judge(ops, confirmed, heldPull = new Set(), complete = true) {
 +        if (!complete) {
-+            // Preserve the exact durable hold and its notification/decision state.
-+            // A partial operation list proves neither restoration nor approval.
 +            const held = await this.ctx.holds.list();
 +            this.ctx.onHeld(held.length);
 +            return new ScanWork(scanScheduling(this.ctx.state)).collect(ops, (op) => op.op !== 'delete');
