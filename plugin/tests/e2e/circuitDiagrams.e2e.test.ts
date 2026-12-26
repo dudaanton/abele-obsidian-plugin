@@ -54,7 +54,7 @@ function capture(example: string, source: string, layout: string) {
     }
     try {
       config.mermaidViewer = true
-      const note = await app.vault.create(prefix + '.md', markdown)
+      const note = await app.vault.create(prefix + '.md', 'Sample circuit schematic.\\n\\n' + markdown)
       files.push(note)
       leaf = app.workspace.getLeaf(true)
       await leaf.openFile(note)
@@ -68,7 +68,8 @@ function capture(example: string, source: string, layout: string) {
       }
 
       await view('source')
-      await take(() => leaf.view.containerEl, 'editor')
+      leaf.view.editor.setCursor({ line: 0, ch: 0 })
+      await take(() => leaf.view.containerEl.querySelector('.cm-content'), 'editor')
 
       const meta = { v: 2, k: 'meta', type: 'abele-chat', title: 'Sample circuit chat',
         created: '2034-01-01', agentId: '', providerId: '', modelId: '', activeLeafId: 'sample-answer' }
