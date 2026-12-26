@@ -78,6 +78,7 @@ const files = [
   'physicsPlots',
   'galleryPdfPhone',
   'canvasEmbedPhone',
+  'scene3dPhone',
   'canvasRecovery',
   'scriptReviewSwitch',
 ]
@@ -95,11 +96,11 @@ const cases = files.flatMap((file) =>
         { file, phone: false },
         { file, phone: true },
       ]
-    : [{ file, phone: false }]
+    : [{ file, phone: file === 'scene3dPhone' }]
 )
 
 /** Files whose scripts are also held to naming nothing the page does not have. */
-const selfContained = new Set(['scriptReviewSwitch', 'physicsPlots'])
+const selfContained = new Set(['scriptReviewSwitch', 'physicsPlots', 'scene3dPhone'])
 const pageGlobals =
   'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand'
 
@@ -207,6 +208,10 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     settledGeometry,
     openChatSetup,
     SCRIPT_FIXTURE,
+    note: 'sample note',
+    path: 'Sample scenes.md',
+    selector: '.sample',
+    action: 'Rotate scene',
     boundedCapture,
     phoneTapTarget,
     waitForLiveWindow,
@@ -240,7 +245,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         ts.isTaggedTemplateExpression(node.parent) && node.parent.tag.getText(tree) === 'String.raw'
       const text = node.getText(tree)
       const canvasRunBody =
-        ['canvasEmbedPhone', 'canvasRecovery'].includes(file) &&
+        ['canvasEmbedPhone', 'canvasRecovery', 'scene3dPhone'].includes(file) &&
         ts.isCallExpression(node.parent) &&
         node.parent.expression.getText(tree) === 'run'
       // Page-local programs, rather than URL/copy templates or host diagnostics.
@@ -250,8 +255,11 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         text.includes('const probe=window.__abeleSelectionProbe')
       ) {
         const body = emit((raw ? 'String.raw' : '') + text) as string
-        const script =
-          canvasRunBody && file === 'canvasRecovery' ? String(scope.PRELUDE) + body : body
+        let script = body
+        if (canvasRunBody && file === 'canvasRecovery') script = String(scope.PRELUDE) + body
+        if (canvasRunBody && file === 'scene3dPhone') {
+          script = `(async () => {${scope.PRELUDE}${body}})()`
+        }
         expect(
           () => new Function(`return (async () => {${script}})()`),
           `${file}:${tree.getLineAndCharacterOfPosition(node.pos).line + 1}`
