@@ -2,6 +2,7 @@ import { sha256 } from './hash'
 import { HANDLED_MANIFEST_FILES, type HandledManifestPage } from '../manifestDelivery'
 import { INSTALL_BATCH, type InstallItem } from '../nativeInstallBatch'
 import {
+  GENERATION_KEY,
   type FileSystem,
   type AtomicStage,
   type FileInfo,
@@ -117,6 +118,7 @@ class HeldPath extends ExternalRecoveryRequired {
 }
 const key = caseKey
 export const unexpectedKey = (id: string) => 'external-unexpected-original-v1:' + id
+export const HYDRATION_PUBLICATION_PREFIX = 'external-hydration-publication-v1:'
 const terminal = new Set([
   'complete',
   'remote-only',
@@ -1403,7 +1405,31 @@ export class ExternalRepresentation {
       mtime: change.mtime ?? entry.mtime,
     }
     const placed = !taken && (change.op !== 'delete' || !!held)
-    await this.commit(next, operation, placed ? { putEntries: [updated] } : {})
+    await this.commit(
+      next,
+      operation,
+      placed
+        ? {
+            putEntries: [updated],
+            metadata: [
+              {
+                key: HYDRATION_PUBLICATION_PREFIX + file.fileId,
+                value:
+                  change.op !== 'delete' && Number.isSafeInteger(change.seq)
+                    ? JSON.stringify({
+                        versionId: updated.versionId,
+                        wirePath: updated.wirePath,
+                        sha: updated.sha,
+                        size: updated.size,
+                        seq: change.seq,
+                        generation: (await this.options.ledger.getMeta?.(GENERATION_KEY)) ?? null,
+                      })
+                    : null,
+              },
+            ],
+          }
+        : {}
+    )
     if (placed) this.entries.set(file.fileId, updated)
     if (!blocked) await this.process(operation.operationId, change.mtime ?? entry.mtime)
     await this.options.settle?.(file.fileId)

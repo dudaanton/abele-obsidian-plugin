@@ -4,7 +4,9 @@ import { preservePrivateArtifacts, privateArtifactRecovered } from './privateRec
 import type { App } from 'obsidian'
 import {
   fingerprintFile,
+  GENERATION_KEY,
   type FileSystem,
+  type PeerPublications,
   type StateEntry,
   type V2EngineClient,
 } from '@abele/sync-sdk/core'
@@ -17,6 +19,7 @@ import { ExternalFileHost } from './external/ObsidianExternalFileHost'
 import { activateExternalFiles, recoverOrphanPrivateArtifacts } from './external/pluginSafety'
 import { ExternalState } from './external/state'
 import { pluginRepresentation } from './external/pluginRepresentation'
+import { HYDRATION_PUBLICATION_PREFIX } from './external/representation'
 import {
   ConnectionBindingSchema,
   type ConnectionBinding,
@@ -53,6 +56,7 @@ export async function tokenOffloadConnection(input: {
   placement?: LocalFolderPlacement
   manager: TokenOffloadCoordinator
   hasPeers?(): boolean
+  peers?(): PeerPublications | undefined
   scriptsFolder(): string
   client(): V2EngineClient
   sync(): Promise<void>
@@ -641,10 +645,78 @@ export async function tokenOffloadConnection(input: {
       )
   }
   let bringing: Promise<void> | undefined
+  // The representation consumes these feed rows before the SDK can publish them.
+  // A stub cannot prove a peer move. Wait until hydration has installed the original.
+  const publishHydrations = async () => {
+    const peers = input.peers?.()
+    const withEffectTurn = peers?.withEffectTurn
+    const record = peers?.record
+    const externalState = external
+    if (!withEffectTurn || !record || !externalState) return
+    for (const key of await state.metadataKeys(HYDRATION_PUBLICATION_PREFIX)) {
+      const id = key.slice(HYDRATION_PUBLICATION_PREFIX.length)
+      await run(() =>
+        withEffectTurn(async () => {
+          const current = (await externalState.snapshot()).files.find((item) => item.fileId === id)
+          if (
+            current?.representation !== 'hydrated' ||
+            current.pendingOperationId ||
+            current.availability !== 'active' ||
+            current.blockingReason
+          )
+            return
+          const row = await state.byFileId(id)
+          const raw = await state.getMeta(key)
+          if (!row || raw === null) return
+          const proof = JSON.parse(raw) as Pick<
+            StateEntry,
+            'versionId' | 'wirePath' | 'sha' | 'size'
+          > & {
+            seq: number
+            generation: string | null
+          }
+          if (
+            row.versionId !== proof.versionId ||
+            row.wirePath !== proof.wirePath ||
+            row.sha !== proof.sha ||
+            row.size !== proof.size ||
+            !Number.isSafeInteger(proof.seq) ||
+            proof.generation !== (await state.getMeta(GENERATION_KEY))
+          )
+            return
+          const path = toLocal(row.path)
+          const before = await input.fs.stat(path)
+          if (!before || !(await host.matches(row))) return
+          const after = await input.fs.stat(path)
+          if (
+            !after ||
+            after.size !== before.size ||
+            after.mtime !== before.mtime ||
+            after.ctime !== before.ctime
+          )
+            return
+          await state.transaction(async (tx) => {
+            if ((await tx.getMeta?.(key)) !== raw) return
+            await record(tx, {
+              status: 'published',
+              entry: row,
+              seq: proof.seq,
+              generation: proof.generation,
+            })
+            await tx.setMeta?.(key, null)
+          })
+        })
+      )
+    }
+  }
   const bringTaken = async (): Promise<void> => {
     if (returnCancellation.signal.aborted) return
     await settleLater().catch((error: unknown) => {
       console.debug('[abele-sync] offloaded files are settled later', error)
+    })
+    await publishHydrations().catch((error: unknown) => {
+      fence.assertReady()
+      console.debug('[abele-sync] hydrated peer publication is settled later', error)
     })
     if (returnCancellation.signal.aborted || !returning.size) return
     bringing ??= bring()

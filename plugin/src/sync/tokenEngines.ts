@@ -1449,6 +1449,7 @@ export class TokenEngines {
             placement: externalPlacement,
             manager,
             hasPeers: () => hasPeers(),
+            peers: () => (runtime && hasPeers() ? peerPort : undefined),
             scriptsFolder: () => this.scriptsFolder,
             client: () => runtime.client,
             available: () => runtime?.available ?? true,
