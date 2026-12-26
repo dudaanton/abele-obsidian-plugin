@@ -1,4 +1,4 @@
-import { externalImageSize } from '@/media/importImageFile'
+import { externalImageSize, unsupportedHeicNotice } from '@/media/importImageFile'
 import { normalizeImageImport } from '@/media/imageImport'
 /**
  * What comes onto a canvas from outside it or as a copy of itself: the clipboard, a drop, pictures
@@ -232,6 +232,7 @@ export class CanvasInsert {
         const limit = externalImageSize()
         const incoming =
           limit === undefined ? { name, blob: file } : await normalizeImageImport(name, file, limit)
+        if ('unconvertedHeic' in incoming && incoming.unconvertedHeic) unsupportedHeicNotice()
         const data = await incoming.blob.arrayBuffer()
         const path = await this.host.saveAttachment(incoming.name, data)
         if (!path) continue

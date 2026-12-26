@@ -145,30 +145,40 @@ export async function normalizeImageImport(name: string, blob: Blob, largestSide
     return normalizeHeic(name, blob)
   if (/^image\/(heif|heic)-sequence/i.test(blob.type)) return { name, blob }
   const task = pendingImport.then(async (): Promise<Awaited<ReturnType<typeof normalizeHeic>>> => {
-    try {
-      if (isHeicImport(name, blob.type)) {
-        const header = new DataView(await blob.slice(0, 256).arrayBuffer())
-        if (header.byteLength >= 16 && header.getUint32(4) === 0x66747970) {
-          const end = Math.min(header.getUint32(0), header.byteLength)
-          for (let offset = 8; offset + 4 <= end; offset += offset === 8 ? 8 : 4) {
-            // HEIF image sequence brands in the major or compatible brand list.
-            const brand = header.getUint32(offset)
-            if (brand === 0x6d736631 || brand === 0x68657663 || brand === 0x68657678)
-              return { name, blob }
-          }
+    if (isHeicImport(name, blob.type)) {
+      const prefix = await blob
+        .slice(0, 256)
+        .arrayBuffer()
+        .catch((): null => null)
+      const header = prefix && new DataView(prefix)
+      if (header && header.byteLength >= 16 && header.getUint32(4) === 0x66747970) {
+        const end = Math.min(header.getUint32(0), header.byteLength)
+        for (let offset = 8; offset + 4 <= end; offset += offset === 8 ? 8 : 4) {
+          // HEIF image sequence brands in the major or compatible brand list.
+          const brand = header.getUint32(offset)
+          if (brand === 0x6d736631 || brand === 0x68657663 || brand === 0x68657678)
+            return { name, blob }
         }
       }
-      const incoming = await normalizeHeic(name, blob)
-      if (incoming.unconvertedHeic) return { name, blob }
+    }
+    const incoming = await normalizeHeic(name, blob)
+    if (incoming.unconvertedHeic) return incoming
+    const converted = incoming.blob !== blob
+    try {
       const encoded = await compressPicture(incoming.blob, largestSide)
       const extension = encoded && extensions[encoded.type]
-      if (encoded && extension && encoded.size > 0 && encoded.size <= blob.size * 0.9) {
+      if (
+        encoded &&
+        extension &&
+        encoded.size > 0 &&
+        (converted || encoded.size <= blob.size * 0.9)
+      ) {
         return { name: name.replace(/\.[^./]+$/, '') + '.' + extension, blob: encoded }
       }
-      return { name, blob }
     } catch {
-      return { name, blob }
+      return incoming
     }
+    return incoming
   })
   pendingImport = task.then((): undefined => undefined)
   return task

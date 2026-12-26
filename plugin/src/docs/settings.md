@@ -403,6 +403,8 @@ field its `location` needs applies to nothing; notes under no rule keep Obsidian
 `Compress pasted images` is off by default. When enabled, supported external images
 can be scaled to 1280, 2000, or 3000 pixels on the longest side, or kept at their
 original dimensions. A smaller encoding replaces the original at import time.
+HEIC images that the device can decode are saved in a widely readable format even if the result is larger.
+Obsidian’s phone attachment picker handles files internally and shares its byte-saving method with other features, so it follows the host’s normal import behavior.
 
 `headerButtons` are buttons on notes, each `{ id, name, icon, runs, commandId, scriptName, params,
 enabled, iconOnly, allNotes, noteTypes, folders, tags, otherFiles, conditions, conditionMode }`.

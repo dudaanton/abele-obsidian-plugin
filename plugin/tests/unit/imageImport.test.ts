@@ -160,3 +160,21 @@ it.each(['decode', 'dimensions', 'encode'])('keeps the original when %s fails', 
   expect(await normalizeImageImport('sample.jpg', blob, 0)).toEqual({ name: 'sample.jpg', blob })
   expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledTimes(failure === 'encode' ? 1 : 0)
 })
+
+it.each([true, false])(
+  'keeps normalized HEIC when a larger encoding is available=%s',
+  async (encoded) => {
+    const heic = new Blob(['heic'], { type: 'image/heic' })
+    const converted = new Blob(
+      [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), 'synthetic png'],
+      { type: 'image/png' }
+    )
+    const webp = new Blob(['larger webp'], { type: 'image/webp' })
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done, mime) =>
+      done(mime === 'image/png' ? converted : encoded ? webp : null)
+    )
+    expect(await normalizeImageImport('sample.heic', heic, 2000)).toEqual(
+      encoded ? { name: 'sample.webp', blob: webp } : { name: 'sample.png', blob: converted }
+    )
+  }
+)

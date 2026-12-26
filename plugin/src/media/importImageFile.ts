@@ -23,7 +23,7 @@ export async function createImportedBinary(
   return storeIncoming(app, incoming, signal)
 }
 
-function unsupportedHeicNotice(): void {
+export function unsupportedHeicNotice(): void {
   new Notice(t('screens.gallery.heicKept'))
 }
 
@@ -63,4 +63,10 @@ export async function imageFileForImport(app: App, file: TFile): Promise<TFile> 
 export function externalImageSize(): number | undefined {
   const config = AbeleConfig.getInstance()
   return config.compressPastedImages ? config.pastedImageLargestSide : undefined
+}
+
+export async function processImportNote(app: App, note: TFile, change: (text: string) => string) {
+  if (app.vault.getAbstractFileByPath(note.path) !== note)
+    throw new Error('The receiving note is no longer available')
+  await app.vault.process(note, change)
 }
