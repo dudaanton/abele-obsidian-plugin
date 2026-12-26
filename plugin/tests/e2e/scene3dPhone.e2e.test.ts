@@ -79,7 +79,16 @@ const blocks = [
 function inspect(selector: string) {
   return run<number>(`
     const find = () => block(${JSON.stringify(selector)})
-    const frame = await until('Missing reading-view block: ' + ${JSON.stringify(selector)}, find)
+    // Reading view drops blocks far from the screen: walk the note until this one is attached.
+    const scroller = root().querySelector('.markdown-preview-view')
+    let step = 0
+    const frame = await until('Missing reading-view block: ' + ${JSON.stringify(selector)}, () => {
+      const found = find()
+      if (found) return found
+      const height = scroller.clientHeight * 0.6
+      const count = Math.max(1, Math.ceil(scroller.scrollHeight / height))
+      scroller.scrollTop = (step++ % count) * height
+    })
     frame.scrollIntoView({ block: 'center', behavior: 'instant' })
     await until('Block is blank or formulas are missing: ' + ${JSON.stringify(selector)}, async () => {
       const current = find()
