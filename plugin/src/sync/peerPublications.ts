@@ -159,13 +159,13 @@ export function peerPublications(
           const eligible = [...candidates].filter(
             ([, { row: { row } }]) => generation === row.generation && cursor >= row.seq
           )
-          const readEntries = (peer as StateStore & {
+          const batchPeer = peer as StateStore & {
             [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
-          })[feedEntries]
+          }
           const entries =
-            readEntries && eligible.length > 1
+            batchPeer[feedEntries] && eligible.length > 1
               ? new Map(
-                  (await readEntries.call(peer, eligible.map(([, { row }]) => identity(row.row))))
+                  (await batchPeer[feedEntries](eligible.map(([, { row }]) => identity(row.row))))
                     .map((entry) => [entry.fileId, entry])
                 )
               : undefined
