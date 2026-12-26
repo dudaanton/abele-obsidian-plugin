@@ -1,6 +1,50 @@
 import { expect, it, vi } from 'vitest'
-import 'obsidian'
-import { printPdfPages } from '@/markdown/printPdfEmbeds'
+import { loadPdfJs, type App, type TFile } from 'obsidian'
+import { printPdfPages, renderPdf } from '@/markdown/printPdfEmbeds'
+
+vi.mock('obsidian', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('obsidian')>()),
+  loadPdfJs: vi.fn(),
+}))
+vi.mock('@/sync/vaultPathLinks', () => ({
+  vaultDisk: () => ({ readBinary: async () => new ArrayBuffer(0) }),
+}))
+vi.mock('@/reader/pdfBook', () => ({ pdfDataUrls: () => ({}) }))
+
+it.each([false, true])('waits for worker teardown (cancel=%s)', async (cancel) => {
+  let resolveClose: () => void = () => {}
+  const close = new Promise<void>((resolve) => {
+    resolveClose = resolve
+  })
+  const destroy = vi.fn(() => close)
+  vi.mocked(loadPdfJs).mockResolvedValue({
+    getDocument: () => ({ promise: Promise.resolve({ numPages: 0 }), destroy }),
+  } as never)
+  const controller = new AbortController()
+  const settled = vi.fn()
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never)
+  try {
+    const printing = renderPdf(
+      { vault: {} } as App,
+      { name: 'Sample.pdf', path: 'Sample.pdf', stat: { size: 0 } } as TFile,
+      document.createElement('div'),
+      undefined,
+      controller.signal,
+      { remaining: 1 },
+      async () => ''
+    ).then(settled)
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce())
+    expect(settled).not.toHaveBeenCalled()
+    if (cancel) controller.abort()
+    else resolveClose()
+    await printing
+    expect(destroy).toHaveBeenCalledOnce()
+  } finally {
+    resolveClose()
+    controller.abort()
+    context.mockRestore()
+  }
+})
 
 it.each([
   [undefined, [1, 2, 3]],

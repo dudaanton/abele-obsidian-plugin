@@ -123,15 +123,24 @@ export async function renderPdf(
     enableXfa: false,
     enableScripting: false,
   })
-  const destroy = () => {
-    void task.destroy().catch(() => {})
+  let closing: Promise<void> | undefined
+  const destroy = (): Promise<void> =>
+    (closing ??= Promise.resolve()
+      .then(() => task.destroy())
+      .catch(() => {}))
+  const requestDestroy = () => {
+    void destroy()
   }
-  signal.addEventListener('abort', destroy, { once: true })
+  signal.addEventListener('abort', requestDestroy, { once: true })
   try {
     const pdf = await untilAborted<PdfPages>(task.promise, signal)
     await printPdfPages(output, pdf, file.name, page, signal, budget, saveImage)
   } finally {
-    signal.removeEventListener('abort', destroy)
-    if (!signal.aborted) destroy()
+    signal.removeEventListener('abort', requestDestroy)
+    try {
+      await untilAborted(destroy(), signal)
+    } catch (error) {
+      if (!signal.aborted) throw error
+    }
   }
 }
