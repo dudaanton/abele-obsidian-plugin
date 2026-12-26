@@ -12,6 +12,7 @@ exact text, including leading zeros, matters.
 PDF exports omit Abele's note header and footer by default. The `pdfIncludeHeaderFooter`
 boolean in plugin settings includes them when enabled and travels in the Other settings
 section. Note-body blocks are exported regardless of this setting.
+Mermaid and Pele diagrams, including circuits, export as SVG with selectable text.
 
 ## Tasks
 

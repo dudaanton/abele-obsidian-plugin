@@ -13,10 +13,7 @@
 }
 .print .abele-print-gallery .abele-gallery__grid:not(.abele-gallery__grid--column) img {
   aspect-ratio: 1;
-  object-fit: cover;
-}
-.print .abele-print-gallery[data-layout='slider'] img {
-  max-height: none;
+  object-fit: contain;
 }
 .print .abele-print-gallery img,
 .print .abele-print-chart svg,
@@ -32,6 +29,7 @@
 }
 .print .abele-mermaid-host,
 .print .abele-chart-container,
+.print .abele-drawing-embed,
 .print .abele-canvas-embed,
 .print .abele-print-map {
   max-width: 100%;
@@ -90,6 +88,7 @@
   table-layout: auto;
   overflow-wrap: anywhere;
 }
+.print .abele-print-gallery[data-layout='slider'] img,
 .print .abele-canvas-embed-picture {
   max-height: none;
 }
@@ -125,4 +124,25 @@
 }
 .print .abele-print-chrome .task-list-label:has(input:checked)::before {
   content: '☑';
+}
+@media print {
+  .print .abele-mermaid-host > svg {
+    /* Limit both dimensions through the width so the SVG keeps its aspect ratio. */
+    max-width: min(
+      100%,
+      calc(var(--abele-print-picture-height, 240mm) * var(--abele-diagram-ratio, 1))
+    );
+  }
+  .print .abele-print-gallery img,
+  .print .abele-print-gallery[data-layout='slider'] img,
+  .print .abele-canvas-embed-picture {
+    max-width: 100%;
+    max-height: var(--abele-print-picture-height, 240mm);
+    object-fit: contain;
+  }
+}
+@media print and (orientation: landscape) {
+  .print {
+    --abele-print-picture-height: 165mm;
+  }
 }

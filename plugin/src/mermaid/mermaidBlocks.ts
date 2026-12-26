@@ -70,6 +70,8 @@ export async function mermaidPostProcessor(
       if (diagram.ok === true) {
         const svg = placeDiagram(host, diagram)
         svg.style.removeProperty('text-transform')
+        svg.style.setProperty('--abele-diagram-ratio', String(diagram.width / diagram.height))
+        svg.style.width = `${diagram.width}px`
       } else host.textContent = diagram.error
       continue
     }
