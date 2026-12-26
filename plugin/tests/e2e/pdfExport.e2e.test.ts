@@ -53,7 +53,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.createFolder(folder)
       try {
       await app.vault.createFolder(folder + '/Rows')
-      for (let i=1; i<=65; i++) await app.vault.create(folder + '/Rows/Sample row ' + i + '.md', '---\nvalue: ' + i * 3 + '\ndate: ' + new Date(Date.UTC(2025, 0, i)).toISOString().split('T')[0] + '\ncoordinates: "' + (10+i) + ', ' + (20+i) + '"\n---\nSample record')
+      for (let i=1; i<=65; i++) await app.vault.create(folder + '/Rows/Sample row ' + i + '.md', '---\nvalue: ' + i * 3 + '\ndate: ' + new Date(Date.UTC(2025, 0, i)).toISOString().split('T')[0] + '\ncoordinates: "' + (i === 1 ? "invalid" : (10+i) + ", " + (20+i)) + '"\n---\nSample record')
       const c = document.createElement('canvas'); c.width = 180; c.height = 100
       const g = c.getContext('2d')
       for (const [name, color] of [['sample-first.png', '#28784a'], ['sample-last.png', '#c85030']]) {
@@ -189,10 +189,37 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         const gallery = content.querySelectorAll('.abele-print-gallery img').length
         const chrome = content.querySelectorAll('.abele-print-chrome').length
         const tables = [...content.querySelectorAll('.abele-print-base')].map(table => table.querySelectorAll('tbody tr').length)
+        const baseMap = content.querySelector(".abele-print-map:has(+ .abele-print-base)")
+        const markerRows = [...(baseMap?.nextElementSibling?.querySelectorAll("tbody tr") ?? [])]
+        const markerLabels = [...(baseMap?.querySelectorAll("svg text") ?? [])].map(node => node.textContent)
+        const markerNumbers = markerRows.map(row => row.firstElementChild.textContent)
+        if (!markerNumbers.includes("") || markerNumbers.filter(Boolean).join(",") !== markerLabels.join(","))
+          throw new Error("Bases map markers do not identify their table rows")
         const picture = content.querySelector('.abele-drawing-embed img')
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
         const modelPicture = content.querySelector('.abele-print-model img')
-        const model = !!modelPicture && modelPicture.complete && modelPicture.naturalWidth > 0
+        const model = !!modelPicture && modelPicture.complete && modelPicture.naturalWidth > 0 &&
+          (() => {
+            const canvas = document.createElement("canvas")
+            canvas.width = canvas.height = 64
+            const ctx = canvas.getContext("2d")
+            ctx.drawImage(modelPicture, 0, 0, 64, 64)
+            const pixels = ctx.getImageData(0, 0, 64, 64).data
+            let ink = 0
+            for (let i=0; i<pixels.length; i+=4)
+              if (pixels[i+3] > 128 && Math.min(pixels[i],pixels[i+1],pixels[i+2]) < 220) ink++
+            return ink > 32
+          })()
+        const pdfPictures = [...content.querySelectorAll(".abele-print-pdf-embed img")]
+        const pagePixels = (image) => {
+          const canvas = document.createElement("canvas")
+          canvas.width = canvas.height = 128
+          const ctx = canvas.getContext("2d")
+          ctx.drawImage(image, 0, 0, 128, 128)
+          return canvas.toDataURL()
+        }
+        if (pdfPictures.length >= 2 && pagePixels(pdfPictures[0]) === pagePixels(pdfPictures[1]))
+          throw new Error("The embedded PDF pages have identical pixels")
         const attachment = [...content.querySelectorAll('a.abele-print-attachment')].find(link =>
           link.textContent === 'sample-attachment.bin' &&
           link.getAttribute('href')?.endsWith('%2Fsample-attachment.bin'))
@@ -249,7 +276,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             headingAndMap ||= texts.includes("Base abele-map") && normalized.includes("Mapschematic")
             headerAndRow ||= normalized.includes("ItemValueSamplerow42")
             for (const match of normalized.matchAll(/namevaluedatecoordinates/g))
-              baseHeadersWithRows.push(normalized.slice(match.index + match[0].length).startsWith("Samplerow"))
+              baseHeadersWithRows.push(/^(?:\d+)?Samplerow/.test(normalized.slice(match.index + match[0].length)))
 
             if (attachment && pageText.replace(/\s/g, '').includes('sample-attachment.bin')) {
               const annotations = await page.getAnnotations()

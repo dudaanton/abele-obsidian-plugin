@@ -9,9 +9,25 @@ export function textureCompletionManager(onTextureLoaded: () => void): LoadingMa
   return manager
 }
 
-export function parseThreeMf(bytes: ArrayBuffer, onTextureLoaded: () => void = () => {}): Group {
+export function parseThreeMf(
+  bytes: ArrayBuffer,
+  onTextureLoaded: () => void = () => {},
+  onTexturesSettled?: (ready: Promise<void>) => void
+): Group {
   try {
-    const group = new ThreeMFLoader(textureCompletionManager(onTextureLoaded)).parse(bytes)
+    const manager = textureCompletionManager(onTextureLoaded)
+    let started = false
+    manager.onStart = () => {
+      started = true
+    }
+    const ready = new Promise<void>((resolve) => {
+      manager.onLoad = () => {
+        onTextureLoaded()
+        resolve()
+      }
+    })
+    const group = new ThreeMFLoader(manager).parse(bytes)
+    if (started) onTexturesSettled?.(ready)
     let meshes = 0
     group.traverse((object) => {
       if (object instanceof Mesh) meshes++

@@ -9,6 +9,7 @@ import { vaultDisk } from '@/sync/vaultPathLinks'
 
 export interface StlViewer {
   failed?: boolean
+  texturesReady?: Promise<void>
   snapshot?: (size?: { width: number; height: number }) => string | undefined
   dispose(): void
 }
@@ -83,7 +84,13 @@ export async function createStlViewer(
     } else {
       // Textures and richer materials require the full loader's DOM APIs.
       status.setText(t('screens.stl.detailed'))
-      content = parseThreeMf(bytes, () => requestTextureDraw())
+      content = parseThreeMf(
+        bytes,
+        () => requestTextureDraw(),
+        (ready) => {
+          result.texturesReady = ready
+        }
+      )
     }
     if (format === '3mf') content.rotation.x = -Math.PI / 2
     content.updateMatrixWorld(true)
