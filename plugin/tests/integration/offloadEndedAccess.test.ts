@@ -107,7 +107,7 @@ describe('a connection whose folder was deleted on the server while the app is r
     }
   )
 
-  it('closes while the surviving connection is reading a file it took over', async () => {
+  it('restarts during hand-over and brings the file back through the surviving connection', async () => {
     const { s, media } = await cut('the same files')
     const reading = vi.fn()
     let closing: Promise<void> | undefined
@@ -129,13 +129,24 @@ describe('a connection whose folder was deleted on the server while the app is r
       await s.ui.disconnect(media.id)
       await vi.waitFor(() => expect(reading).toHaveBeenCalled())
       const closed = vi.fn()
-      closing = s.close().then(closed)
+      closing = s
+        .restart(() => {
+          media.server.intercept = null
+        })
+        .then(closed)
       void closing.catch(() => {})
       await vi.waitFor(() => expect(closed).toHaveBeenCalled())
+      await vi.waitFor(async () => {
+        expect(await s.app.vault.adapter.read('Shared/sample.bin')).toBe(content)
+      })
     } finally {
       release(new Response(null, { status: 404 }))
       media.server.intercept = null
-      await (closing ?? s.close())
+      try {
+        await closing
+      } finally {
+        await s.close()
+      }
     }
   })
 
