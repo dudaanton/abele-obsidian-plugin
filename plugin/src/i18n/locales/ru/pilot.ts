@@ -1198,6 +1198,7 @@ export const ru = {
   'settings.desktopIncidents.title': 'Сбои приложения',
   'settings.desktopIncidents.copy': 'Копировать подробности',
   'settings.desktopIncidents.crashed': 'Сбой окна',
+  'settings.desktopIncidents.likelyOom': 'Вероятно, не хватило памяти',
   'settings.desktopIncidents.oom': 'Не хватило памяти',
   'settings.desktopIncidents.abnormal': 'Окно неожиданно закрылось',
   'settings.desktopIncidents.evicted': 'Система освободила память',

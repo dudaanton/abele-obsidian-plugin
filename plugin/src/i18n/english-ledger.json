@@ -7069,6 +7069,16 @@
       "de"
     ]
   },
+  "settings.desktopIncidents.likelyOom": {
+    "englishHash": "42a632365ef776f563d46b549b7d320cff9b7233ac36d18ac9151e6c876f03bb",
+    "context": "Desktop crash diagnostics in Settings Logs and copied plain-text details",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "settings.LogsSettings.logs_note_types.0793e6f2": {
     "englishHash": "16109be82bbc8a4bac24b49dd21b5216e3c90befe04959f344e4bd717fb7229d",
     "context": "Settings control, explanatory text, or display-only metadata",

@@ -1194,6 +1194,7 @@ export const de = {
   'settings.desktopIncidents.title': 'Desktop-Vorfälle',
   'settings.desktopIncidents.copy': 'Details kopieren',
   'settings.desktopIncidents.crashed': 'Fenster abgestürzt',
+  'settings.desktopIncidents.likelyOom': 'Wahrscheinlich nicht genügend Arbeitsspeicher',
   'settings.desktopIncidents.oom': 'Arbeitsspeicher erschöpft',
   'settings.desktopIncidents.abnormal': 'Fenster unerwartet beendet',
   'settings.desktopIncidents.evicted': 'System hat Speicher freigegeben',

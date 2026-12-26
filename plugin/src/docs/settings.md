@@ -104,6 +104,8 @@ from (`labels` unless changed), and `taskLabelColors` gives a label a colour —
 On supported desktop installations, **Settings → Logs** shows recent window failures and
 graphics process failures. Each entry can include the last health sample and show whether the
 window reopened automatically. **Copy details** copies the recent entries as plain text.
+If the host reports a crash or unexpected exit and a sample from the same window in the
+preceding two minutes shows at least 70% heap use, Logs identifies memory exhaustion as probable.
 
 ## Finance and time
 

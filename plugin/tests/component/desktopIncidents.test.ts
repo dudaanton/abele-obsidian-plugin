@@ -20,6 +20,32 @@ const crash = '{"kind":"incident","at":200,"reason":"oom"}'
 const recovered = '{"kind":"recovered","at":200}'
 const gpu = '{"kind":"incident","at":50,"reason":"gpu"}'
 
+it.each([
+  ['crashed', 120000, 70, 'Probably out of memory'],
+  ['abnormal-exit', 1000, 80, 'Probably out of memory'],
+  ['crashed', 120001, 95, 'Crashed'],
+  ['crashed', 1000, 69, 'Crashed'],
+  ['oom', 1000, 95, 'Out of memory'],
+])('labels %s with a sample %d ms old at %d percent', (reason, age, used, label) => {
+  const at = 200000
+  const rows = parseIncidents([
+    [
+      JSON.stringify({ kind: 'incident', at, reason, contentsId: 1, exitCode: -5 }),
+      JSON.stringify({
+        ...JSON.parse(sample),
+        at: at - Number(age),
+        contentsId: 1,
+        heapUsed: used,
+        heapLimit: 100,
+      }),
+    ],
+  ])
+  const view = mount(DesktopIncidents, { props: { incidents: rows } })
+  expect(view.text().toLowerCase()).toContain(String(label).toLowerCase())
+  expect(rows[0].exitCode).toBe(-5)
+  view.unmount()
+})
+
 it('matches only the same contents id for a window crash', () => {
   const scopedSample = (at: number, contentsId: number) =>
     JSON.stringify({ ...JSON.parse(sample), at, contentsId })

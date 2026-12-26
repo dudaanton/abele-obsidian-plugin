@@ -27,6 +27,7 @@ interface Sample {
 export interface DesktopIncident {
   at: number
   contentsId?: number
+  exitCode?: number
   reason: IncidentReason
   recovered: boolean
   sample?: Sample
@@ -92,6 +93,10 @@ export function parseIncidents(files: string[][]): DesktopIncident[] {
           incidents.push({
             at: data.at,
             contentsId,
+            exitCode:
+              typeof data.exitCode === 'number' && Number.isSafeInteger(data.exitCode)
+                ? data.exitCode
+                : undefined,
             reason: data.reason as IncidentReason,
             recovered: false,
           })

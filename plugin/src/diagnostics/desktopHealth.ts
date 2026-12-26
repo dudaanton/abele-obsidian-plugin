@@ -61,6 +61,29 @@ export async function readDesktopIncidents() {
   return parseIncidents((await currentFiles?.read()) ?? [])
 }
 
+interface HeapReading {
+  used: number
+  limit: number
+}
+
+export function scheduleHealthSamples(
+  readHeap: () => HeapReading | undefined,
+  sample: (heap: HeapReading | undefined) => void
+): () => void {
+  const first = window.setTimeout(() => sample(readHeap()), 0)
+  let checks = 0
+  const interval = window.setInterval(() => {
+    const heap = readHeap()
+    if (++checks % 6 === 0 || (heap && heap.limit > 0 && heap.used / heap.limit > 0.6)) {
+      sample(heap)
+    }
+  }, 5000)
+  return () => {
+    window.clearTimeout(first)
+    window.clearInterval(interval)
+  }
+}
+
 export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) | undefined {
   // Electron modules are only loaded after the caller's desktop check.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- desktop host modules
@@ -71,25 +94,30 @@ export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) |
 
   markHealthAction('startup')
   let files: Files | undefined
-  let heap: HeapStatistics | undefined
+  let v8Heap: HeapStatistics | undefined
+  try {
+    v8Heap = (load('v8') as { getHeapStatistics: HeapStatistics }).getHeapStatistics
+  } catch {
+    // Chromium can provide heap measurements without the V8 module.
+  }
+  const readHeap = (): HeapReading | undefined => {
+    const { memory } = performance as Performance & {
+      memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number }
+    }
+    if (memory) return { used: memory.usedJSHeapSize, limit: memory.jsHeapSizeLimit }
+    const stats = v8Heap?.()
+    if (stats) return { used: stats.used_heap_size, limit: stats.heap_size_limit }
+  }
   let writing = false
   let stopped = false
 
-  const sample = async () => {
+  const sample = async (heap: HeapReading | undefined) => {
     if (writing || stopped) return
     writing = true
     try {
       files ??= deviceFiles(loadDeviceFs(load), binding.directory)
       currentFiles = files
-      if (!heap) {
-        try {
-          heap = (load('v8') as { getHeapStatistics: HeapStatistics }).getHeapStatistics
-        } catch {
-          // Other counters are still available without V8 statistics.
-        }
-      }
       const now = Date.now()
-      const stats = heap?.()
       const host = process as typeof process & {
         getProcessMemoryInfo?: () => Promise<{ private?: number }>
       }
@@ -99,8 +127,8 @@ export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) |
         kind: 'sample',
         at: now,
         contentsId,
-        heapUsed: stats?.used_heap_size ?? null,
-        heapLimit: stats?.heap_size_limit ?? null,
+        heapUsed: heap?.used ?? null,
+        heapLimit: heap?.limit ?? null,
         privateKiB: memory?.private ?? null,
         ...chatCounts(),
         ...healthActivity(now),
@@ -112,15 +140,12 @@ export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) |
     }
   }
 
-  const tick = (): void => {
-    void sample()
-  }
-  const first = window.setTimeout(tick, 0)
-  const interval = window.setInterval(tick, 30_000)
+  const stopSampling = scheduleHealthSamples(readHeap, (heap) => {
+    void sample(heap)
+  })
   return () => {
     stopped = true
-    window.clearTimeout(first)
-    window.clearInterval(interval)
+    stopSampling()
     if (currentFiles === files) currentFiles = undefined
     try {
       binding.release()

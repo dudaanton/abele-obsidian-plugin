@@ -8,7 +8,7 @@ export type IncidentReason =
   | 'killed'
   | 'gpu'
 export type IncidentRecord =
-  | { kind: 'incident'; at: number; reason: IncidentReason; contentsId?: number }
+  | { kind: 'incident'; at: number; reason: IncidentReason; exitCode?: number; contentsId?: number }
   | { kind: 'recovered'; at: number; contentsId?: number }
 
 interface Contents extends EventEmitter {
@@ -65,7 +65,7 @@ export function installMainRecovery(
     [key]?: Registry
     [stateKey]?: { budgets: WeakMap<Contents, number[]>; lastIncident: number }
   }
-  const version = 2
+  const version = 3
   const previous = host[key]
   if (previous && previous.version !== version) {
     if (previous.releaseAll) {
@@ -99,9 +99,9 @@ export function installMainRecovery(
       }
     }
 
-    function incident(reason: IncidentReason, contentsId?: number) {
+    function incident(reason: IncidentReason, contentsId?: number, exitCode?: number) {
       state.lastIncident = Math.max(Date.now(), state.lastIncident + 1)
-      write({ kind: 'incident', at: state.lastIncident, reason, contentsId })
+      write({ kind: 'incident', at: state.lastIncident, reason, contentsId, exitCode })
       return state.lastIncident
     }
 
@@ -109,8 +109,12 @@ export function installMainRecovery(
       quitting = event
     }
 
-    function onChildGone(_event: unknown, details: { type: string; reason: string }) {
-      if (details.type === 'GPU' && details.reason !== 'clean-exit') incident('gpu')
+    function onChildGone(
+      _event: unknown,
+      details: { type: string; reason: string; exitCode?: number }
+    ) {
+      if (details.type === 'GPU' && details.reason !== 'clean-exit')
+        incident('gpu', undefined, details.exitCode)
     }
 
     const registry: Registry = {
@@ -184,11 +188,11 @@ export function installMainRecovery(
           died = false
         }
 
-        function onGone(_event: unknown, details: { reason: string }) {
+        function onGone(_event: unknown, details: { reason: string; exitCode?: number }) {
           if (died || !reasons.has(details.reason)) return
           died = true
           attempt = undefined
-          const at = incident(details.reason as IncidentReason, wc.id)
+          const at = incident(details.reason as IncidentReason, wc.id, details.exitCode)
 
           pending = clock.setTimeout(() => {
             pending = undefined

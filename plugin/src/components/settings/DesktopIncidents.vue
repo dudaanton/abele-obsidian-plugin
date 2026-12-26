@@ -37,12 +37,22 @@ const memory = (bytes: number | null) =>
     : t('settings.desktopIncidents.mib', { value: number(bytes / 1048576) })
 
 const rows = computed(() =>
-  props.incidents.map(({ at, reason, recovered, sample }) => {
+  props.incidents.map(({ at, reason, recovered, sample, contentsId }) => {
     const time = formatDate(new Date(at), currentLocale().format, {
       dateStyle: 'medium',
       timeStyle: 'medium',
     })
-    const title = t('settings.desktopIncidents.when', { time, reason: t(reasonKeys[reason]) })
+    const likelyOom =
+      (reason === 'crashed' || reason === 'abnormal-exit') &&
+      sample?.contentsId !== undefined &&
+      sample.contentsId === contentsId &&
+      at - sample.at <= 120_000 &&
+      sample.heapUsed !== null &&
+      sample.heapLimit !== null &&
+      sample.heapLimit > 0 &&
+      sample.heapUsed / sample.heapLimit >= 0.7
+    const reasonKey = likelyOom ? 'settings.desktopIncidents.likelyOom' : reasonKeys[reason]
+    const title = t('settings.desktopIncidents.when', { time, reason: t(reasonKey) })
     const summary = sample
       ? t('settings.desktopIncidents.sample', {
           used: memory(sample.heapUsed),

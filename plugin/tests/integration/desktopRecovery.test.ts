@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installMainRecovery } from '../../src/diagnostics/mainRecovery'
-import { bindDesktopRecovery } from '../../src/diagnostics/desktopHealth'
+import { bindDesktopRecovery, scheduleHealthSamples } from '../../src/diagnostics/desktopHealth'
 import { deviceFiles, incidentWriter } from '../../src/diagnostics/deviceFile'
 
 function fixture(source = installMainRecovery.toString()) {
@@ -27,13 +27,29 @@ function fixture(source = installMainRecovery.toString()) {
     })
     const win = new EventEmitter()
     const register = () => install(app, contents, win, record, clock)
-    const die = (reason = 'crashed') => contents.emit('render-process-gone', {}, { reason })
+    const die = (reason = 'crashed') =>
+      contents.emit('render-process-gone', {}, { reason, exitCode: -5 })
     return { contents, win, register, die }
   }
   return { app, record, window }
 }
 
 afterEach(() => vi.useRealTimers())
+
+it('samples above 60 percent every five seconds without duplicating regular samples', () => {
+  vi.useFakeTimers()
+  const readHeap = vi.fn(() => ({ used: 60, limit: 100 }))
+  const sample = vi.fn()
+  const stop = scheduleHealthSamples(readHeap, sample)
+  vi.advanceTimersByTime(5000)
+  expect(sample).toHaveBeenCalledTimes(1)
+  readHeap.mockReturnValue({ used: 61, limit: 100 })
+  vi.advanceTimersByTime(25000)
+  expect(sample).toHaveBeenCalledTimes(6)
+  stop()
+  vi.advanceTimersByTime(5000)
+  expect(sample).toHaveBeenCalledTimes(6)
+})
 
 it('omits desktop diagnostics when remote, vm or the native window is unavailable', () => {
   expect(bindDesktopRecovery(() => undefined)).toBeUndefined()
@@ -70,7 +86,7 @@ it('replaces an older registry and removes the last registry without resetting t
   const release = first.register()
   first.die()
   vi.advanceTimersByTime(750)
-  expect(record).toHaveBeenCalledWith(expect.objectContaining({ contentsId: 12 }))
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ contentsId: 12, exitCode: -5 }))
   const older = Reflect.get(app, key)
   older.version = -1
   const releaseSecond = second.register()

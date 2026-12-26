@@ -1209,6 +1209,7 @@ export const es = {
   'settings.desktopIncidents.title': 'Incidentes de escritorio',
   'settings.desktopIncidents.copy': 'Copiar detalles',
   'settings.desktopIncidents.crashed': 'La ventana falló',
+  'settings.desktopIncidents.likelyOom': 'Probablemente se agotó la memoria',
   'settings.desktopIncidents.oom': 'Memoria agotada',
   'settings.desktopIncidents.abnormal': 'La ventana se cerró inesperadamente',
   'settings.desktopIncidents.evicted': 'El sistema recuperó memoria',

@@ -1156,6 +1156,7 @@ export const en = {
   'settings.desktopIncidents.title': 'Desktop incidents',
   'settings.desktopIncidents.copy': 'Copy details',
   'settings.desktopIncidents.crashed': 'Window crashed',
+  'settings.desktopIncidents.likelyOom': 'Probably out of memory',
   'settings.desktopIncidents.oom': 'Out of memory',
   'settings.desktopIncidents.abnormal': 'Window exited unexpectedly',
   'settings.desktopIncidents.evicted': 'System reclaimed memory',

@@ -1177,6 +1177,7 @@ export const lv = {
   'settings.desktopIncidents.title': 'Darbvirsmas incidenti',
   'settings.desktopIncidents.copy': 'Kopēt informāciju',
   'settings.desktopIncidents.crashed': 'Logs avarēja',
+  'settings.desktopIncidents.likelyOom': 'Iespējams, nepietika atmiņas',
   'settings.desktopIncidents.oom': 'Nepietika atmiņas',
   'settings.desktopIncidents.abnormal': 'Logs negaidīti aizvērās',
   'settings.desktopIncidents.evicted': 'Sistēma atbrīvoja atmiņu',
