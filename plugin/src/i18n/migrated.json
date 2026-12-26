@@ -1499,7 +1499,7 @@
     },
     {
       "path": "ai/toolSections.ts",
-      "text": "Reference for writing special blocks: chart code blocks, template syntax and the script API. Open this before writing a chart, a template or a script.",
+      "text": "Reference for writing special blocks: charts and function plots, 3D scenes and textbook drawings, circuits and diagrams, template syntax and the script API. Open this before drawing a chart, a plot, a circuit or a physics or geometry figure, or writing a template or a script.",
       "reason": "Agent-facing tool instructions remain English"
     },
     {
