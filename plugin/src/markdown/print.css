@@ -18,7 +18,8 @@
 .print .abele-print-gallery img,
 .print .abele-print-chart svg,
 .print .abele-mermaid-host > svg,
-.print .abele-print-map svg {
+.print .abele-print-map svg,
+.print .abele-print-map img {
   display: block;
   max-width: 100%;
   height: auto;
@@ -138,6 +139,7 @@
   }
   .print .abele-print-gallery img,
   .print .abele-print-gallery[data-layout='slider'] img,
+  .print .abele-print-map img,
   .print .abele-canvas-embed-picture {
     max-width: 100%;
     max-height: var(--abele-print-picture-height, 240mm);

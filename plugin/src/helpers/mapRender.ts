@@ -26,6 +26,7 @@ import { renderKit, unrenderKit } from '@/components/obsidian/mount'
 
 export interface MapHandle {
   destroy(): void
+  snapshot?: (signal: AbortSignal) => Promise<{ src: string; attribution: string } | undefined>
 }
 
 interface MapFeature {
@@ -134,6 +135,7 @@ export async function renderMap(el: HTMLElement, config: MapConfig): Promise<Map
   const maplibre = await loadMaplibre()
 
   let disposed = false
+  const dark = isDark(el)
   const map = new maplibre.Map({
     container: el,
     style: styleFor(config, el),
@@ -292,6 +294,60 @@ export async function renderMap(el: HTMLElement, config: MapConfig): Promise<Map
   }
 
   return {
+    snapshot(signal) {
+      if (disposed || dark || signal.aborted || !map.loaded()) return Promise.resolve(undefined)
+      return new Promise((resolve) => {
+        const finish = (picture?: { src: string; attribution: string }) => {
+          map.off('render', capture)
+          map.off('remove', cancel)
+          signal.removeEventListener('abort', cancel)
+          resolve(picture)
+        }
+        const cancel = () => finish()
+        const capture = () => {
+          try {
+            const canvas = map.getCanvas()
+            let picture = canvas
+            // The markers are DOM overlays, so add their positions to the captured frame.
+            if (config.points.length && canvas.clientWidth && canvas.clientHeight) {
+              const copy = el.ownerDocument.win.createEl('canvas')
+              copy.width = canvas.width
+              copy.height = canvas.height
+              const context = copy.getContext('2d')
+              if (context) {
+                context.drawImage(canvas, 0, 0)
+                context.scale(
+                  canvas.width / canvas.clientWidth,
+                  canvas.height / canvas.clientHeight
+                )
+                for (const point of config.points) {
+                  const position = map.project([point.lon, point.lat])
+                  context.beginPath()
+                  context.arc(position.x, position.y, 5, 0, 2 * Math.PI)
+                  context.fillStyle = point.color || colour
+                  context.fill()
+                  context.strokeStyle = '#fff'
+                  context.stroke()
+                }
+                picture = copy
+              }
+            }
+            finish({
+              src: picture.toDataURL('image/png'),
+              attribution:
+                el.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim() ?? '',
+            })
+          } catch (error) {
+            console.debug('Abele: current map viewport could not be captured', error)
+            finish()
+          }
+        }
+        map.on('render', capture)
+        map.on('remove', cancel)
+        signal.addEventListener('abort', cancel, { once: true })
+        map.triggerRepaint()
+      })
+    },
     destroy() {
       disposed = true
       lookup++

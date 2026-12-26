@@ -1,9 +1,37 @@
 import { t } from '@/i18n'
-import { MarkdownPostProcessorContext, MarkdownRenderChild } from 'obsidian'
+import { MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView } from 'obsidian'
 import { parseMapBlock } from '@/helpers/mapConfig'
 import { renderMap, type MapHandle } from '@/helpers/mapRender'
 import { isPrintMode } from '@/markdown/printMode'
 import { printMap } from '@/markdown/printMap'
+import { trackPrintTask, waitForPrintWork } from '@/markdown/printReady'
+import { GlobalStore } from '@/stores/GlobalStore'
+
+const liveMaps = new WeakMap<Element, { source: string; handle: MapHandle | null }>()
+
+function printMapViewport(el: HTMLElement, source: string, sourcePath: string): void {
+  if (!sourcePath || el.closest('.markdown-embed')) return
+  const view = GlobalStore.getInstance().app.workspace.getActiveViewOfType(MarkdownView)
+  if (view?.file?.path !== sourcePath) return
+  const matches = Array.from(view.containerEl.querySelectorAll('.abele-map')).filter(
+    (map) => liveMaps.get(map)?.source === source && !map.closest('.markdown-embed')
+  )
+  if (matches.length !== 1) return
+  const handle = liveMaps.get(matches[0])?.handle
+  if (!handle?.snapshot) return
+  const controller = new AbortController()
+  const capture = handle.snapshot(controller.signal).then((picture) => {
+    if (controller.signal.aborted || !picture?.src.startsWith('data:image/png;base64,')) return
+    const figure = el.ownerDocument.win.createEl('figure', { cls: 'abele-print-map' })
+    figure.createEl('img', { attr: { src: picture.src, alt: '' } })
+    if (picture.attribution) figure.createEl('figcaption', { text: picture.attribution })
+    el.prepend(figure)
+  })
+  trackPrintTask(
+    el,
+    waitForPrintWork(el, capture, 1000).finally(() => controller.abort())
+  )
+}
 
 /**
  * ```abele-map``` — a map in a note.
@@ -41,12 +69,14 @@ export function registerMapCodeblock(
 
     if (isPrintMode(el)) {
       printMap(el, parsed)
+      printMapViewport(el, source, ctx.sourcePath)
       return
     }
     const container = el.createDiv({ cls: 'abele-map' })
     container.style.height = `${parsed.height}px`
 
-    let handle: MapHandle | null = null
+    const live = { source, handle: null as MapHandle | null }
+    liveMaps.set(container, live)
     let gone = false
 
     // The renderer loads MapLibre on demand, so the block can be scrolled out of the note —
@@ -54,7 +84,7 @@ export function registerMapCodeblock(
     void renderMap(container, parsed)
       .then((made) => {
         if (gone) made.destroy()
-        else handle = made
+        else live.handle = made
       })
       .catch((error: unknown) => {
         container.remove()
@@ -68,7 +98,8 @@ export function registerMapCodeblock(
     ctx.addChild(
       new MapRenderChild(container, () => {
         gone = true
-        handle?.destroy()
+        liveMaps.delete(container)
+        live.handle?.destroy()
       })
     )
   })

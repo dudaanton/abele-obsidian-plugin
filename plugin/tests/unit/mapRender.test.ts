@@ -3,6 +3,7 @@
  * behind the buildings and places already drawn by the base style.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { useVault } from '../helpers/testEnv'
 
 const geo = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const maplibre = vi.hoisted(() => {
   const controls: unknown[] = []
   const positions = new Map<unknown, string>()
   const handlers = new Map<string, (event: any) => void>()
+  const picture = vi.fn(() => 'data:image/png;base64,c2FtcGxl')
   let features: unknown[] = []
   let popupContent: HTMLElement | null = null
 
@@ -31,11 +33,19 @@ const maplibre = vi.hoisted(() => {
       handlers.set(name, handler)
       return this
     }
+    off(name: string) {
+      handlers.delete(name)
+      return this
+    }
+    loaded() {
+      return true
+    }
+    triggerRepaint() {}
     queryRenderedFeatures() {
       return features
     }
     getCanvas() {
-      return { style: { cursor: '' } }
+      return { style: { cursor: '' }, toDataURL: picture }
     }
     remove() {}
   }
@@ -97,6 +107,7 @@ const maplibre = vi.hoisted(() => {
     controls,
     positions,
     handlers,
+    picture,
     get popupContent() {
       return popupContent
     },
@@ -129,6 +140,8 @@ vi.mock('@/helpers/loadMaplibre', () => ({ loadMaplibre: () => import('maplibre-
 import { mapFeatureInfo, renderMap } from '@/helpers/mapRender'
 import { AbeleMapControls } from '@/helpers/mapControls'
 import { MapLocationControl } from '@/helpers/mapLocationControl'
+import { registerMapCodeblock } from '@/editor/MapCodeblock'
+import { printReady } from '@/markdown/printReady'
 
 const config = {
   points: [],
@@ -137,6 +150,62 @@ const config = {
   height: 320,
   interactive: true,
 }
+
+it('captures the rendered frame on repaint and removes listeners on abort', async () => {
+  const host = document.createElement('div')
+  const handle = await renderMap(host, { ...config, interactive: false })
+  const controller = new AbortController()
+  const capture = handle.snapshot!(controller.signal)
+  expect(maplibre.picture).not.toHaveBeenCalled()
+  maplibre.handlers.get('render')?.({})
+  expect(await capture).toEqual({ src: 'data:image/png;base64,c2FtcGxl', attribution: '' })
+  const abandoned = handle.snapshot!(controller.signal)
+  controller.abort()
+  expect(await abandoned).toBeUndefined()
+  expect(maplibre.handlers.has('render')).toBe(false)
+  handle.destroy()
+})
+
+it('prints the matching live map with attribution and keeps the coordinate schematic', async () => {
+  const app = useVault([])
+  const reading = document.body.createDiv()
+  const root = document.body.createDiv('print')
+  const printed = root.createDiv()
+  Object.assign(app.workspace, {
+    getActiveViewOfType: () => ({ file: { path: 'Sample.md' }, containerEl: reading }),
+  })
+  const register = vi.fn<Parameters<typeof registerMapCodeblock>[0]>()
+  registerMapCodeblock(register)
+  const render = register.mock.calls[0][1]
+  const children: { onunload(): void }[] = []
+  const ctx = {
+    sourcePath: 'Sample.md',
+    addChild: (child: { onunload(): void }) => children.push(child),
+  } as Parameters<typeof render>[2]
+  const source = 'center: 10, 20'
+  vi.stubGlobal('createSvg', (tag: string) =>
+    document.createElementNS('http://www.w3.org/2000/svg', tag)
+  )
+  try {
+    render(source, reading, ctx)
+    await flushPromises()
+    reading.querySelector('.abele-map')!.createSpan({
+      cls: 'maplibregl-ctrl-attrib-inner',
+      text: 'Sample map attribution',
+    })
+    render(source, printed, ctx)
+    maplibre.handlers.get('render')?.({})
+    await printReady(root)
+    expect(printed.querySelector('img')?.src).toBe('data:image/png;base64,c2FtcGxl')
+    expect(printed.textContent).toContain('Sample map attribution')
+    expect(printed.textContent).toContain('10, 20')
+  } finally {
+    vi.unstubAllGlobals()
+    children.forEach((child) => child.onunload())
+    reading.remove()
+    root.remove()
+  }
+})
 
 beforeEach(() => {
   useVault([])
