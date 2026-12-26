@@ -34,6 +34,7 @@ type Op = {
   sha?: string
   size?: number
   mtime?: number
+  prefer?: 'mine' | 'theirs'
 }
 type Scope = { kind: 'folder' | 'file'; id: string; path: string }
 type Token = {
@@ -379,12 +380,24 @@ export class SampleServer {
             size: 0,
             mtime: op.mtime ?? 0,
           }
-        const old = op.file_id ? this.items.get(op.file_id) : undefined
+        const occupied =
+          op.op === 'create'
+            ? [...this.items.values()].find(
+                (item) => item.path.toLowerCase() === op.path?.toLowerCase()
+              )
+            : undefined
+        const old = op.file_id ? this.items.get(op.file_id) : occupied
         const known = this.versions.findLast((one) => one.file_id === op.file_id)
         const refused = (code: string) => ({ status: 'rejected', code, message: 'Refused' })
         const settled = (status: string, item: Item) => {
           const { kind: _, ...head } = item
           return { ...head, status, seq: this.cursor }
+        }
+        if (occupied) {
+          if (occupied.path !== op.path) return refused('path_taken')
+          if (occupied.sha === op.sha) return settled('applied', occupied)
+          if (op.prefer === 'theirs' || (op.prefer !== 'mine' && (op.mtime ?? 0) <= occupied.mtime))
+            return settled('merged', occupied)
         }
         if (op.file_id && !known) return refused('not_found')
         if (!old && known) {
@@ -416,7 +429,7 @@ export class SampleServer {
           return { ...old, status: 'applied', seq: this.cursor, sha: null, kind: undefined }
         }
         const { kind: _, ...item } = this.put({
-          file_id: op.file_id ?? crypto.randomUUID(),
+          file_id: op.file_id ?? occupied?.file_id ?? crypto.randomUUID(),
           path: op.to_path ?? op.path ?? (old ?? known)?.path ?? '',
           kind: 'attachment',
           sha: op.sha ?? old?.sha ?? '',

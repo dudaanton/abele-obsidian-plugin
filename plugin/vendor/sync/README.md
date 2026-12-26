@@ -53,3 +53,28 @@ placement transform separately.
 - The plugin removes the SDK branch in `recoverPendingPullWrites` that retires a completed move intent when both names are absent. Normal pull placement then restores the remote version at its new name. The SDK should remove that early retirement at the source. Its ordinary deletion review and journal need no special handling.
 
 - A private stage can drop its old replacement base when recovery confirms both move paths are absent. The host still checks destination absence during conditional installation, so a save during recovery wins that path. The SDK should keep the move intent live and pass the absence expectation to the host. The conditional installation and stage journal belong to the plugin.
+
+## Recovery paths carried forward from burst.4
+
+| Path | Current owner | Regression coverage |
+| --- | --- | --- |
+| Unstarted move | The placement transform retires the matching stage-less, receipt-less intent when the original size and mtime match the ledger and the destination is absent. Case aliases use the names in the disk listing. Ordinary pull receives the change again. | The first-intent matrix covers both hosts, both sizes, both rename kinds, and both content cases. The phone cut sweep also crosses the first intent. |
+| Identifying the original staged source | Core recovery checks `sourceIdentity` and the source fingerprint before binding a stage to that source. An identity-less stage supplies no object proof. The phone can prove a completed move with an intact unpublished stage through its journal. | The phone move and case sweeps exercise pre- and post-move stages through the real portable file operations. |
+| Separating a recreated source | Core marks an unproven source with `recreatedSource` and rebinds against the absent destination. `PullPlacer` leaves the independent source in place and the placement transform takes both paths' lease. | Edited and untouched phone move cuts plus the recreated-source scenarios. |
+| Stage-less create and replacement | The placement transform sends a matching non-move intent to `PullPlacer.place`. The plugin journal supplies the receipt and stage recovery through `recoverPublishedPull`. Conditional receipt cleanup retires pre-publication scratch and completed rollbacks. | The new and replacement phone sweeps include receipt publication, disk capture, installation, and ledger settlement. |
+
+The same portable-host sweep on the burst.4 plugin and this version ran 552
+restart trials on each. Each durable cut was exercised with and without a
+local edit.
+
+| Received effect | Cuts | Burst.4 failing trials | Burst.5 failing trials |
+| --- | ---: | ---: | ---: |
+| New attachment | 30 | 0 | 0 |
+| Replacement | 44 | 17 | 0 |
+| Move | 36 | 13 | 0 |
+| Move with new bytes | 65 | 41 | 0 |
+| Case-only move | 36 | 0 | 0 |
+| Case-only move with new bytes | 65 | 0 | 0 |
+
+The burst.4 failures left a pull or an installation receipt held. Every trial
+that passed there passed on burst.5.

@@ -19,7 +19,14 @@ import { buildFakeVault } from '../helpers/fakeVault'
 import { withDesktopFs } from '../helpers/fakeDesktopFs'
 
 const CHUNK = 1024 * 1024
-type Window = 'before-stage' | 'partial' | 'complete' | 'moved' | 'published' | 'ledger'
+type Window =
+  | 'first-intent'
+  | 'before-stage'
+  | 'partial'
+  | 'complete'
+  | 'moved'
+  | 'published'
+  | 'ledger'
 type Operation = 'new' | 'replace' | 'move' | 'case'
 // Hosts without ranged reads or stable identity stream a move's destination and
 // retain its unverified source under the replacement capture contract. The moved,
@@ -191,6 +198,14 @@ async function scenario(
     op: operation === 'new' ? 'create' : operation === 'replace' ? 'modify' : 'move',
   }
   crash = window
+  if (window === 'first-intent') {
+    const save = state.setMeta.bind(state)
+    vi.spyOn(state, 'setMeta').mockImplementation(async (key, value) => {
+      await save(key, value)
+      if (crash === 'first-intent' && key === 'pull-write:sample-file' && value !== null)
+        throw killed()
+    })
+  }
   let committedIntent: string | null = null
   if (window === 'ledger' || window === 'published') {
     const transaction = state.transaction.bind(state)
@@ -220,7 +235,14 @@ async function scenario(
     await state.setMeta('pull-write:sample-file', committedIntent)
   }
   crash = null
-  if (failure === 'changed-move') {
+  if (window === 'first-intent') {
+    expect((await app.vault.adapter.list('Shared')).files).toEqual([original.path])
+    expect(await sha256(new Uint8Array(await rawRead(original.path)))).toBe(
+      (await state.byFileId(original.file_id))?.sha
+    )
+    expect(app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
+  }
+  if (failure === 'changed-move' && window === 'moved') {
     const { files } = await app.vault.adapter.list('Shared')
     expect(files).toEqual([change.path])
     expect(JSON.parse((await state.getMeta('pull-write:sample-file'))!)).toMatchObject({
@@ -320,7 +342,9 @@ async function scenario(
         filter: { excluded: (path: string) => failure === 'excluded' && path === change.path },
       }
       await recoverPendingPullWrites(fs(), state, [change.file_id], engineClient, recoveryOptions)
-      if (window === 'before-stage' || window === 'ledger')
+      if (window === 'first-intent')
+        expect(await state.getMeta('pull-write:sample-file')).toBeNull()
+      if (window === 'first-intent' || window === 'before-stage' || window === 'ledger')
         await applyStaged(engineClient, fs(), state, [change], opts())
     } else report = await applyStaged(engineClient, fs(), state, [change], { ...opts(), log })
   } catch (caught) {
@@ -906,3 +930,39 @@ it.each([
   expect(remove).not.toHaveBeenCalled()
   expect(result.app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
 })
+
+it.each(
+  (['move', 'case'] as const).flatMap((operation) =>
+    [false, true].flatMap((desktop) =>
+      [false, true].flatMap((small) =>
+        [false, true].map((changed) => ({ operation, desktop, small, changed }))
+      )
+    )
+  )
+)(
+  'receives an unstarted $operation again (desktop=$desktop, small=$small, changed=$changed)',
+  async ({ operation, desktop, small, changed }) => {
+    const result = await scenario(
+      operation,
+      'first-intent',
+      false,
+      'recover',
+      small,
+      desktop,
+      changed ? 'changed-move' : undefined
+    )
+    expect(result.intentBeforeRecovery).not.toBeNull()
+    const intent = JSON.parse(result.intentBeforeRecovery!)
+    expect(intent).not.toHaveProperty('stageId')
+    expect(intent).not.toHaveProperty('receiptId')
+    expect(intent).not.toHaveProperty('moveCompleted')
+    expect(result.error).toBeNull()
+    expect((await result.state.byFileId('sample-file'))?.versionId).toBe('incoming')
+    expect(await result.state.getMeta('pull-write:sample-file')).toBeNull()
+    expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
+      result.change.sha
+    )
+    expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.change.path])
+  },
+  15000
+)
