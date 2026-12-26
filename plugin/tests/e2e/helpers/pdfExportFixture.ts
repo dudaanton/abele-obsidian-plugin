@@ -86,7 +86,7 @@ objects:
     z: sin(x) * cos(y)
     samples: [21, 21]`
   ),
-  fence('abele-3d', currentLoopDrawing),
+  fence('abele-3d', currentLoopDrawing + "\n  - 'Sample drawing note'"),
   '## Gallery',
   ...['grid', 'masonry', 'column', 'slider'].flatMap((layout) => [
     `::abele-gallery{layout=${layout} height=120}::`,

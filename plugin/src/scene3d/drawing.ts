@@ -249,7 +249,7 @@ export function buildDrawing(spec: DrawingSpec): Drawing {
         const delta = subtract(to, from)
         direction(delta, 'arrow direction')
         stroke([from, to], object, { arrow: true })
-        label(to, object)
+        label(to, object, { along: [from, to] })
         if (
           object.projections &&
           (!Array.isArray(object.projections) || object.projections.length > 3)
@@ -350,7 +350,7 @@ export function projectDrawing(
     right = Math.max(...xs)
   const top = Math.min(...ys),
     bottom = Math.max(...ys)
-  const padding = 56
+  const padding = width < 280 ? 38 : 56
   const heightToFit = (Math.max(1, width - padding) * (bottom - top)) / Math.max(0.01, right - left)
   const viewportHeight =
     height ?? Math.ceil(Math.min(maxHeight, Math.max(80, heightToFit * view.zoom + padding)))
@@ -359,7 +359,7 @@ export function projectDrawing(
       Math.max(1, width - padding) / Math.max(0.01, right - left),
       Math.max(1, viewportHeight - padding) / Math.max(0.01, bottom - top)
     )
-  const scale = Math.min(fit(56) * view.zoom, fit(26))
+  const scale = Math.min(fit(padding) * view.zoom, fit(26))
   const project = (point: Point3): Point2 => {
     const [x, y] = raw(point)
     return [
@@ -371,17 +371,27 @@ export function projectDrawing(
     height: viewportHeight,
     paths: drawing.paths.map((path) => ({ ...path, points: path.points.map(project) })),
     dots: drawing.dots.map(project),
-    labels: drawing.labels.map(({ along, sector, ...label }) => ({
-      ...label,
-      at: project(label.at),
-      along: along && ([project(along[0]), project(along[1])] as const),
-      sector: sector && ([project(sector[0]), project(sector[1]), project(sector[2])] as const),
-    })),
+    labels: drawing.labels.map(({ along, sector, ...label }) => {
+      const segment = along && ([project(along[0]), project(along[1])] as const)
+      let at = project(label.at)
+      if (segment && label.at === along?.[1]) {
+        const [[x, y], [u, v]] = segment
+        // A short shaft reads as a single mark. Keep its caption beside the shaft.
+        if (Math.hypot(u - x, v - y) < 44) at = [(x + u) / 2, (y + v) / 2]
+      }
+      return {
+        ...label,
+        at,
+        along: segment,
+        sector: sector && ([project(sector[0]), project(sector[1]), project(sector[2])] as const),
+      }
+    }),
   }
 }
 
 export type ProjectedDrawing = ReturnType<typeof projectDrawing>
 type Box = { x: number; y: number; width: number; height: number }
+type LabelSize = Pick<Box, 'width' | 'height'>
 
 export function drawingArrowHead(points: Point2[]): [Point2, Point2, Point2] | undefined {
   const [x, y] = points[points.length - 1]
@@ -411,28 +421,78 @@ function outsideSector(box: Box, sector: ProjectedDrawing['labels'][number]['sec
   return turn(first, center) * orientation < 0 || turn(center, last) * orientation < 0
 }
 
-export function placeDrawingLabels(
-  projected: ProjectedDrawing,
-  sizes: Pick<Box, 'width' | 'height'>[],
-  width: number,
-  height: number
-): Box[] {
-  const boxes: Box[] = []
-  const occupied: Box[] = []
-  const segments = projected.paths.flatMap(({ points, closed, arrow }) => {
+function drawingSegments(projected: ProjectedDrawing) {
+  return projected.paths.flatMap(({ points, closed, arrow }) => {
     const path = closed ? [...points, points[0]] : points
     const segments = path.slice(1).map((end, i) => [path[i], end] as const)
     const head = arrow && drawingArrowHead(points)
     if (head) segments.push([head[0], head[1]], [head[1], head[2]])
     return segments
   })
-  const order = projected.labels.map((_, i) => i)
-  order.sort((a, b) => Number(!!projected.labels[b].sector) - Number(!!projected.labels[a].sector))
+}
+
+function overlapsLabel(a: Box, b: Box) {
+  return (
+    a.x < b.x + b.width + 3 &&
+    b.x < a.x + a.width + 3 &&
+    a.y < b.y + b.height + 3 &&
+    b.y < a.y + a.height + 3
+  )
+}
+
+export function fitDrawingLabels(
+  projected: ProjectedDrawing,
+  sizes: LabelSize[],
+  width: number,
+  height: number,
+  shrink = true
+) {
+  const segments = drawingSegments(projected)
+  let boxes = placeDrawingLabels(projected, sizes, width, height)
+  let scale = 1
+  for (const next of shrink ? [0.94, 0.88, 0.82] : []) {
+    if (
+      boxes.every(
+        (box, i) =>
+          !segments.some(([a, b]) => intersects(box, a, b)) &&
+          !boxes.slice(0, i).some((other) => overlapsLabel(box, other))
+      )
+    )
+      break
+    scale = next
+    boxes = placeDrawingLabels(
+      projected,
+      sizes.map(({ width, height }) => ({
+        width: width * scale,
+        height: height * scale,
+      })),
+      width,
+      height
+    )
+  }
+  return { boxes, scale }
+}
+
+export function placeDrawingLabels(
+  projected: ProjectedDrawing,
+  sizes: LabelSize[],
+  width: number,
+  height: number
+): Box[] {
+  const boxes: Box[] = []
+  const occupied: Box[] = []
+  const segments = drawingSegments(projected)
+  const priority = projected.labels.map(({ sector, at }) =>
+    sector ? 2 : Number(projected.dots.some(([x, y]) => x === at[0] && y === at[1]))
+  )
+  const order = projected.labels
+    .map((_, i) => i)
+    .sort((a, b) => priority[b] - priority[a] || sizes[b].width - sizes[a].width)
   for (const i of order) {
     const label = projected.labels[i]
     const size = sizes[i]
     const [x, y] = label.at
-    const gap = 5 + (label.offset ?? 0)
+    const gap = Math.min(5 + (label.offset ?? 0), size.height)
     const preferred = label.side ?? 'above'
     const [start, end] = label.along ?? [
       [0, 0],
@@ -447,13 +507,12 @@ export function placeDrawingLabels(
         x: Math.max(2, Math.min(width - size.width - 2, x + dx)),
         y: Math.max(2, Math.min(height - size.height - 2, y + dy)),
       }
-      const overlaps = occupied.some(
-        (box) =>
-          rect.x < box.x + box.width + 3 &&
-          box.x < rect.x + rect.width + 3 &&
-          rect.y < box.y + box.height + 3 &&
-          box.y < rect.y + rect.height + 3
+      const gapFromAnchor = Math.hypot(
+        Math.max(0, rect.x - x, x - rect.x - rect.width),
+        Math.max(0, rect.y - y, y - rect.y - rect.height)
       )
+      if (gapFromAnchor > size.height * 1.5) return Infinity
+      const overlaps = occupied.some((box) => overlapsLabel(rect, box))
       const hit = segments.some(([a, b]) => intersects(rect, a, b))
       const outside = outsideSector(rect, label.sector)
       const opposite =
@@ -485,9 +544,11 @@ export function placeDrawingLabels(
         }
       }
     } else {
-      candidates: for (const shift of [0, -8, 8, -16, 16, -24, 24, -40, 40]) {
+      candidates: for (const shift of [
+        0, -4, 4, -8, 8, -12, 12, -16, 16, -24, 24, -32, 32, -40, 40,
+      ]) {
         if (length && Math.abs(shift) > length / 2) continue
-        for (const extra of [0, 6, 12, 20, 32, 48]) {
+        for (const extra of [0, 3, 6, 9, 12, 16, 20]) {
           for (const side of ['above', 'below', 'left', 'right'] as const) {
             const distance = gap + extra
             const lateral = length ? (shift * (end[0] - start[0])) / length : 0
@@ -513,7 +574,17 @@ export function placeDrawingLabels(
           }
         }
       }
+      if (bestScore >= 1000) {
+        const reach = 1.5 * size.height
+        // Search the local area when the preferred alignment is boxed in by nearby objects.
+        for (let dx = -reach - size.width; dx <= reach; dx += 3) {
+          for (let dy = -reach - size.height; dy <= reach; dy += 3) {
+            consider(dx, dy, Math.hypot(dx + size.width / 2, dy + size.height / 2))
+          }
+        }
+      }
     }
+    if (!best) consider(-size.width / 2, -size.height / 2, 0)
     if (best) {
       boxes[i] = best
       occupied.push(best)

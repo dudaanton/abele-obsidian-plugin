@@ -13,7 +13,6 @@
           ref="plot"
           class="abele-lecture-plot"
           :class="{ 'is-active': active }"
-          :style="printing ? { '--abele-print-label-size': `${1100 / width}cqw` } : undefined"
           @pointerdown="start"
           @pointermove="move"
           @pointerup="stop"
@@ -97,7 +96,7 @@ import { trackPrintTask } from '@/markdown/printReady'
 import {
   buildDrawing,
   drawingArrowHead,
-  placeDrawingLabels,
+  fitDrawingLabels,
   projectDrawing,
   type DrawingNote,
   type DrawingSpec,
@@ -113,7 +112,7 @@ const printing = ref(false)
 const error = ref('')
 const narrow = ref(true)
 const width = ref(390)
-const boxes = ref<ReturnType<typeof placeDrawingLabels>>([])
+const layout = ref<ReturnType<typeof fitDrawingLabels>>({ boxes: [], scale: 1 })
 const size = ref<{ width: number; height: number }[]>([])
 const view = ref<DrawingView>()
 const drawing = (() => {
@@ -127,22 +126,20 @@ const drawing = (() => {
 })()
 const projected = computed(() =>
   drawing && view.value
-    ? projectDrawing(
-        drawing,
-        width.value,
-        undefined,
-        view.value,
-        printing.value ? width.value : undefined
-      )
+    ? projectDrawing(drawing, width.value, undefined, view.value, printing.value ? 365 : undefined)
     : undefined
 )
 const height = computed(() => projected.value?.height ?? 80)
 
 function labelStyle(label: ProjectedDrawing['labels'][number], index: number) {
-  const box = boxes.value[index]
+  const box = layout.value.boxes[index]
   const x = box ? box.x + box.width / 2 : label.at[0]
   const y = box ? box.y + box.height / 2 : label.at[1]
-  return { left: `${(100 * x) / width.value}%`, top: `${(100 * y) / height.value}%` }
+  return {
+    left: `${(100 * x) / width.value}%`,
+    top: `${(100 * y) / height.value}%`,
+    '--abele-lecture-label-scale': String(layout.value.scale),
+  }
 }
 
 const dash = { solid: undefined, dashed: '5 4', dotted: '1 4' }
@@ -183,9 +180,11 @@ function measureLabelBoxes() {
     host.querySelectorAll<HTMLElement>('.abele-lecture-label > span'),
     (label) => {
       const rect = label.getBoundingClientRect()
+      const appliedScale =
+        Number(label.parentElement?.style.getPropertyValue('--abele-lecture-label-scale')) || 1
       return {
-        width: Math.max(10, Math.ceil(rect.width * units)),
-        height: Math.max(13, Math.ceil(rect.height * units)),
+        width: Math.max(10, Math.ceil((rect.width * units) / appliedScale)),
+        height: Math.max(13, Math.ceil((rect.height * units) / appliedScale)),
       }
     }
   )
@@ -211,7 +210,13 @@ watch(
   [projected, size],
   ([picture, dimensions]) => {
     if (picture && dimensions.length === picture.labels.length) {
-      boxes.value = placeDrawingLabels(picture, dimensions, width.value, height.value)
+      layout.value = fitDrawingLabels(
+        picture,
+        dimensions,
+        width.value,
+        height.value,
+        !printing.value
+      )
     }
   },
   { flush: 'post' }

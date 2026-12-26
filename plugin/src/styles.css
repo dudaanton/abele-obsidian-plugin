@@ -540,7 +540,7 @@ body.is-mobile .abele-footnote-ref-link {
 .abele-lecture-label {
   position: absolute;
   width: max-content;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(var(--abele-lecture-label-scale, 1));
   pointer-events: none;
   white-space: nowrap;
   font-size: max(11px, var(--font-ui-small));
@@ -557,8 +557,8 @@ body.is-mobile .abele-footnote-ref-link {
   background: var(--background-primary);
 }
 
-.abele-lecture.is-print .abele-lecture-label {
-  font-size: var(--abele-print-label-size, 11px);
+.abele-lecture.is-print :is(.abele-lecture-label, .abele-lecture-notes) {
+  font-size: 14px;
 }
 
 .abele-lecture.is-print .abele-lecture-label :is(sub, sup) {
@@ -566,7 +566,8 @@ body.is-mobile .abele-footnote-ref-link {
 }
 
 .abele-lecture.is-print .abele-lecture-plot {
-  container-type: inline-size;
+  width: min(112mm, 100%);
+  justify-self: center;
 }
 
 .abele-lecture.is-print .abele-lecture-label > span {

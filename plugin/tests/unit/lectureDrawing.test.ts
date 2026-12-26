@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 import {
   buildDrawing,
   drawingArrowHead,
+  fitDrawingLabels,
   placeDrawingLabels,
   projectDrawing,
   type ProjectedDrawing,
@@ -157,7 +158,7 @@ it('slides a wire label along its own segment to clear an adjacent stroke', () =
   }
   const [box] = placeDrawingLabels(picture, [{ width: 14, height: 14 }], 200, 200)
   expect(box.x + box.width).toBe(95)
-  expect(Math.abs(box.y + box.height / 2 - 100)).toBe(16)
+  expect(Math.abs(box.y + box.height / 2 - 100)).toBe(12)
 })
 
 it('shares named coordinates with the ordinary renderer', () => {
@@ -198,21 +199,43 @@ it('shows transverse field contributions on the current-loop axis', async () => 
   expect(spec.objects.filter(({ type }) => type === 'angle')).toEqual([
     expect.objectContaining({ points: ['BP', 'M', 'Z'], label: '$\\theta$' }),
   ])
-  for (const width of [222, 342, 665]) {
+  for (const width of [222, 342, 423]) {
     const drawing = buildDrawing(spec)
     const picture = projectDrawing(
       drawing,
       width,
       undefined,
       drawing.view,
-      width === 665 ? width : undefined
+      width === 423 ? 365 : undefined
     )
-    const boxes = placeDrawingLabels(
+    const { boxes } = fitDrawingLabels(
       picture,
       picture.labels.map(({ label }) => ({ width: label.includes('vec') ? 34 : 12, height: 16 })),
       width,
-      picture.height
+      picture.height,
+      width !== 423
     )
+    expect(boxes).toHaveLength(picture.labels.length)
+    for (const [i, box] of boxes.entries()) {
+      const {
+        at: [x, y],
+        label,
+      } = picture.labels[i]
+      const distance = Math.hypot(
+        Math.max(0, box.x - x, x - box.x - box.width),
+        Math.max(0, box.y - y, y - box.y - box.height)
+      )
+      expect(distance, `${width}: ${label}`).toBeLessThanOrEqual(box.height * 1.5)
+      for (const other of boxes.slice(0, i)) {
+        expect(
+          box.x >= other.x + other.width ||
+            other.x >= box.x + box.width ||
+            box.y >= other.y + other.height ||
+            other.y >= box.y + box.height,
+          `${width}: ${label}`
+        ).toBe(true)
+      }
+    }
     const theta = picture.labels.findIndex(({ sector }) => sector)
     const [x, y] = picture.labels[theta].at
     const box = boxes[theta]

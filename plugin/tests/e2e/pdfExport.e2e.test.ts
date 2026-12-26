@@ -149,6 +149,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         model: boolean
         physicsScene: boolean
         lectureDrawing: boolean
+        lectureTextHeights: number[]
         pdfImagesDistinct: boolean
         attachmentLink: boolean
         embeddedPdfPages: string[][]
@@ -243,6 +244,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         let headingAndMap = false; let headerAndRow = false
         const baseHeadersWithRows = []
         const pageTextRuns = []; const contrastSamples = []
+        let lectureTextHeights = []
         const whitePaper = []; const contrast = {};
         const luma = (v) => { const s=v/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
         const contrastRatio = (area) => {
@@ -273,6 +275,12 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
             const items = (await page.getTextContent()).items
+            const noteText = items.find(item => item.str?.includes('Sample drawing note'))
+            const pointText = items.find(item => item.str?.trim() === 'M')
+            if (noteText && pointText) {
+              const scale = 800 / page.getViewport({scale: 1}).width
+              lectureTextHeights = [pointText.height * scale, noteText.height * scale]
+            }
             pageTextRuns.push({page: i, runs: items.filter(item => typeof item.str === "string")})
             const pageText = items.map(item => item.str || "").join(" ")
             text += pageText + '\n'
@@ -346,7 +354,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             contrast, samples: contrastSamples, pages: pageTextRuns
           }, null, 2))
           const pdfImagesDistinct = (${distinctEmbeddedPages})(pdfPixels)
-          return {pdfImagesDistinct,pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,physicsScene,lectureDrawing,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
+          return {pdfImagesDistinct,pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,physicsScene,lectureDrawing,lectureTextHeights,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -368,6 +376,12 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.model).toBe(true)
       expect(result.physicsScene).toBe(true)
       expect(result.lectureDrawing).toBe(true)
+      expect(result.lectureTextHeights).toHaveLength(2)
+      const [labelHeight, noteHeight] = result.lectureTextHeights
+      expect(labelHeight).toBeGreaterThanOrEqual(13)
+      expect(labelHeight).toBeLessThanOrEqual(16)
+      expect(labelHeight / noteHeight).toBeGreaterThanOrEqual(0.85)
+      expect(labelHeight / noteHeight).toBeLessThanOrEqual(1.2)
       expect(result.pdfImagesDistinct).toBe(true)
       expect(result.attachmentLink).toBe(true)
       expect(result.embeddedPdfPages).toEqual([
