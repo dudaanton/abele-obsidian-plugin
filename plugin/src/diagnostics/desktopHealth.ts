@@ -14,7 +14,7 @@ type Bind = (
   },
   fs: DeviceFs,
   id: number
-) => { release: () => void; directory: string } | undefined
+) => { release: () => void; directory: string; contentsId: number } | undefined
 
 const sources = () => `(function(host, fs, id) {
   const wc = host.webContents.fromId(id);
@@ -23,8 +23,10 @@ const sources = () => `(function(host, fs, id) {
   const directory = host.app.getPath('userData') + '/abele-diagnostics';
   const record = (${incidentWriter.toString()})(fs, directory);
   const clock = { setTimeout, clearTimeout, now: () => performance.now() };
-  const release = (${installMainRecovery.toString()})(host.app, wc, win, record, clock);
-  if (release) return { release, directory };
+  const legacyWindows = () => host.BrowserWindow.getAllWindows()
+    .map(window => [window.webContents, window]);
+  const release = (${installMainRecovery.toString()})(host.app, wc, win, record, clock, legacyWindows);
+  if (release) return { release, directory, contentsId: id };
 })`
 
 export function bindDesktopRecovery(load: Load) {
@@ -65,6 +67,7 @@ export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) |
   const load: Load = (name) => require(name)
   const binding = bindDesktopRecovery(load)
   if (!binding) return
+  const { contentsId } = binding
 
   markHealthAction('startup')
   let files: Files | undefined
@@ -95,6 +98,7 @@ export function startDesktopHealth(chatCounts: () => ChatCounts): (() => void) |
       await files.appendSample({
         kind: 'sample',
         at: now,
+        contentsId,
         heapUsed: stats?.used_heap_size ?? null,
         heapLimit: stats?.heap_size_limit ?? null,
         privateKiB: memory?.private ?? null,

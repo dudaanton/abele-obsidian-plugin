@@ -12,6 +12,7 @@ const actions = ['startup', 'open-chat', 'send', 'delegate'] as const
 
 interface Sample {
   at: number
+  contentsId?: number
   heapUsed: number | null
   heapLimit: number | null
   privateKiB: number | null
@@ -25,6 +26,7 @@ interface Sample {
 
 export interface DesktopIncident {
   at: number
+  contentsId?: number
   reason: IncidentReason
   recovered: boolean
   sample?: Sample
@@ -56,6 +58,7 @@ function readSample(data: Record<string, unknown>, at: number): Sample | undefin
     return
   return {
     at,
+    contentsId: numeric(data.contentsId) ? data.contentsId : undefined,
     heapUsed,
     heapLimit,
     privateKiB,
@@ -71,7 +74,7 @@ function readSample(data: Record<string, unknown>, at: number): Sample | undefin
 /** Match a terminated record to the latest earlier device sample, when one exists. */
 export function parseIncidents(files: string[][]): DesktopIncident[] {
   const incidents: DesktopIncident[] = []
-  const recovered = new Set<number>()
+  const recovered = new Set<string>()
   const samples: Sample[] = []
   for (const lines of files) {
     for (const line of lines) {
@@ -79,13 +82,19 @@ export function parseIncidents(files: string[][]): DesktopIncident[] {
       try {
         const data = JSON.parse(line) as Record<string, unknown> | null
         if (!numeric(data?.at) || data.at > 8.64e15) continue
-        if (data.kind === 'recovered') recovered.add(data.at)
+        const contentsId = numeric(data.contentsId) ? data.contentsId : undefined
+        if (data.kind === 'recovered') recovered.add(`${data.at}:${contentsId}`)
         if (
           data.kind === 'incident' &&
           typeof data.reason === 'string' &&
           reasons.includes(data.reason)
         ) {
-          incidents.push({ at: data.at, reason: data.reason as IncidentReason, recovered: false })
+          incidents.push({
+            at: data.at,
+            contentsId,
+            reason: data.reason as IncidentReason,
+            recovered: false,
+          })
         }
         if (data.kind === 'sample') {
           const sample = readSample(data, data.at)
@@ -103,7 +112,14 @@ export function parseIncidents(files: string[][]): DesktopIncident[] {
     .slice(0, 10)
     .map((incident) => ({
       ...incident,
-      recovered: recovered.has(incident.at) && incident.reason !== 'gpu',
-      sample: samples.find((sample) => sample.at <= incident.at),
+      recovered:
+        recovered.has(`${incident.at}:${incident.contentsId}`) && incident.reason !== 'gpu',
+      sample: samples.find(
+        (sample) =>
+          sample.at <= incident.at &&
+          (incident.reason === 'gpu' ||
+            incident.contentsId === undefined ||
+            sample.contentsId === incident.contentsId)
+      ),
     }))
 }

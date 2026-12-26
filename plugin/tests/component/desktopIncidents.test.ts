@@ -20,6 +20,23 @@ const crash = '{"kind":"incident","at":200,"reason":"oom"}'
 const recovered = '{"kind":"recovered","at":200}'
 const gpu = '{"kind":"incident","at":50,"reason":"gpu"}'
 
+it('matches only the same contents id for a window crash', () => {
+  const scopedSample = (at: number, contentsId: number) =>
+    JSON.stringify({ ...JSON.parse(sample), at, contentsId })
+  const rows = parseIncidents([
+    [
+      '{"kind":"incident","at":200,"reason":"oom","contentsId":1}',
+      '{"kind":"incident","at":201,"reason":"oom","contentsId":3}',
+      '{"kind":"incident","at":202,"reason":"gpu"}',
+      crash,
+      scopedSample(110, 1),
+      scopedSample(120, 2),
+      sample,
+    ],
+  ])
+  expect(rows.map((row) => row.sample?.at)).toEqual([120, undefined, 110, 120])
+})
+
 it('hides the section when there are no incidents', () => {
   const view = mount(DesktopIncidents, { props: { incidents: parseIncidents([[sample]]) } })
   expect(view.find('section').exists()).toBe(false)

@@ -62,6 +62,32 @@ it('releases the current lease and ignores a stale release even after re-registe
   expect(contents.reload).toHaveBeenCalledTimes(1)
 })
 
+it('replaces an older registry and removes the last registry without resetting the budget', () => {
+  const { window, app, record } = fixture()
+  const first = window(12)
+  const second = window(13)
+  const key = Symbol.for('abele.desktop-recovery')
+  const release = first.register()
+  first.die()
+  vi.advanceTimersByTime(750)
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ contentsId: 12 }))
+  const older = Reflect.get(app, key)
+  older.version = -1
+  const releaseSecond = second.register()
+  expect(Reflect.get(app, key)).not.toBe(older)
+  expect(first.contents.listenerCount('render-process-gone')).toBe(0)
+  release?.()
+  releaseSecond?.()
+  expect(Reflect.has(app, key)).toBe(false)
+  for (let i = 0; i < 3; i++) {
+    const unregister = first.register()
+    first.die()
+    vi.advanceTimersByTime(750)
+    unregister?.()
+  }
+  expect(first.contents.reload).toHaveBeenCalledTimes(3)
+})
+
 it('keeps one listener and handles each death once, including after minification', async () => {
   const { outputFiles } = await build({
     entryPoints: ['src/diagnostics/mainRecovery.ts'],

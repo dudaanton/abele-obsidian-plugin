@@ -4567,7 +4567,8 @@ mean there are no local edits; counting asks the server nothing and acknowledges
 
 Desktop crash diagnostics and periodic health samples live in the application's device-data
 directory, outside the vault. The files rotate locally and are excluded from vault sync and
-settings transfers.
+settings transfers. A numeric window contents ID links a crash to health samples from the same
+window. Graphics process incidents use the latest preceding sample across windows.
 
 The vault-scoped IndexedDB database `abele-device-intent:<appId>` holds session owner
 modes, slide network choices, and retired script provenance descriptors. These are durable

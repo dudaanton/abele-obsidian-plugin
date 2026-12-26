@@ -8,8 +8,8 @@ export type IncidentReason =
   | 'killed'
   | 'gpu'
 export type IncidentRecord =
-  | { kind: 'incident'; at: number; reason: IncidentReason }
-  | { kind: 'recovered'; at: number }
+  | { kind: 'incident'; at: number; reason: IncidentReason; contentsId?: number }
+  | { kind: 'recovered'; at: number; contentsId?: number }
 
 interface Contents extends EventEmitter {
   id: number
@@ -26,6 +26,7 @@ interface Preventable {
 interface Registry {
   version: number
   register(contents: Contents, win: EventEmitter): () => void
+  releaseAll?(): void
 }
 
 interface MainClock {
@@ -40,7 +41,8 @@ export function installMainRecovery(
   contents: Contents,
   win: EventEmitter,
   record: (entry: IncidentRecord) => void,
-  clock: MainClock
+  clock: MainClock,
+  legacyWindows?: () => [Contents, EventEmitter][]
 ): (() => void) | undefined {
   if (
     !app?.on ||
@@ -58,10 +60,28 @@ export function installMainRecovery(
     return
 
   const key = Symbol.for('abele.desktop-recovery')
-  const host = app as EventEmitter & { [key]?: Registry }
+  const stateKey = Symbol.for('abele.desktop-recovery.state')
+  const host = app as EventEmitter & {
+    [key]?: Registry
+    [stateKey]?: { budgets: WeakMap<Contents, number[]>; lastIncident: number }
+  }
+  const version = 2
+  const previous = host[key]
+  if (previous && previous.version !== version) {
+    if (previous.releaseAll) {
+      previous.releaseAll()
+    } else if (previous.version === 1 && legacyWindows) {
+      // The first registry only exposes window leases. Acquire them before releasing any.
+      const releases = legacyWindows().map(([wc, window]) => previous.register(wc, window))
+      for (const release of releases) release()
+    } else {
+      return
+    }
+    delete host[key]
+  }
+  const state = (host[stateKey] ??= { budgets: new WeakMap(), lastIncident: 0 })
   if (!host[key]) {
-    const windows = new Map<Contents, { renew(): () => void }>()
-    const budgets = new WeakMap<Contents, number[]>()
+    const windows = new Map<Contents, { renew(): () => void; unregister(): void }>()
     const reasons = new Set<string>([
       'crashed',
       'oom',
@@ -70,7 +90,6 @@ export function installMainRecovery(
       'killed',
     ])
     let quitting: Preventable | undefined
-    let lastIncident = 0
 
     function write(entry: IncidentRecord) {
       try {
@@ -80,10 +99,10 @@ export function installMainRecovery(
       }
     }
 
-    function incident(reason: IncidentReason) {
-      lastIncident = Math.max(Date.now(), lastIncident + 1)
-      write({ kind: 'incident', at: lastIncident, reason })
-      return lastIncident
+    function incident(reason: IncidentReason, contentsId?: number) {
+      state.lastIncident = Math.max(Date.now(), state.lastIncident + 1)
+      write({ kind: 'incident', at: state.lastIncident, reason, contentsId })
+      return state.lastIncident
     }
 
     function onQuit(event: Preventable) {
@@ -94,8 +113,11 @@ export function installMainRecovery(
       if (details.type === 'GPU' && details.reason !== 'clean-exit') incident('gpu')
     }
 
-    host[key] = {
-      version: 1,
+    const registry: Registry = {
+      version,
+      releaseAll() {
+        for (const window of windows.values()) window.unregister()
+      },
       register(wc, window) {
         const existing = windows.get(wc)
         if (existing) return existing.renew()
@@ -131,6 +153,7 @@ export function installMainRecovery(
             app.removeListener('before-quit', onQuit)
             app.removeListener('will-quit', onQuit)
             app.removeListener('child-process-gone', onChildGone)
+            if (host[key] === registry) delete host[key]
           }
         }
 
@@ -165,7 +188,7 @@ export function installMainRecovery(
           if (died || !reasons.has(details.reason)) return
           died = true
           attempt = undefined
-          const at = incident(details.reason as IncidentReason)
+          const at = incident(details.reason as IncidentReason, wc.id)
 
           pending = clock.setTimeout(() => {
             pending = undefined
@@ -179,10 +202,10 @@ export function installMainRecovery(
               return
 
             const now = clock.now()
-            const recent = (budgets.get(wc) ?? []).filter((time) => now - time < 600_000)
+            const recent = (state.budgets.get(wc) ?? []).filter((time) => now - time < 600_000)
             if (recent.length >= 3) return
             recent.push(now)
-            budgets.set(wc, recent)
+            state.budgets.set(wc, recent)
             attempt = at
             try {
               wc.reload()
@@ -195,7 +218,7 @@ export function installMainRecovery(
         function renew() {
           if (!wc.isCrashed()) {
             onLoading()
-            if (attempt !== undefined) write({ kind: 'recovered', at: attempt })
+            if (attempt !== undefined) write({ kind: 'recovered', at: attempt, contentsId: wc.id })
             attempt = undefined
           }
           const current = ++lease
@@ -204,7 +227,7 @@ export function installMainRecovery(
           }
         }
 
-        windows.set(wc, { renew })
+        windows.set(wc, { renew, unregister })
         wc.on('render-process-gone', onGone)
         wc.on('did-start-loading', onLoading)
         wc.on('will-prevent-unload', onUnloadVeto)
@@ -213,7 +236,8 @@ export function installMainRecovery(
         return renew()
       },
     }
+    host[key] = registry
   }
 
-  if (host[key].version === 1) return host[key].register(contents, win)
+  return host[key].register(contents, win)
 }
