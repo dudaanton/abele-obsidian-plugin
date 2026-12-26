@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { MemoryStateStore, type StateEntry } from '@abele/sync-sdk/core'
 import { peerPublications } from '@/sync/peerPublications'
 
@@ -58,6 +58,11 @@ it('treats a stopped ledger that cannot be opened as unresolved evidence', async
 it('keeps a replacement visible beside the previous owner’s tombstone', async () => {
   const state = new MemoryStateStore()
   const peer = new MemoryStateStore()
+  const getMetaMany = vi.fn(
+    async (keys: readonly string[]) =>
+      new Map(await Promise.all(keys.map(async (key) => [key, await peer.getMeta(key)] as const)))
+  )
+  Object.assign(peer, { getMetaMany })
   const path = 'Media/sample.bin'
   const entry: StateEntry = {
     path,
@@ -105,6 +110,7 @@ it('keeps a replacement visible beside the previous owner’s tombstone', async 
     ops: [{ op: 'create', path, sha: 'pending-digest', size: 15, mtime: 600 }],
   })
   expect(await consumer.lookup({ path })).toMatchObject({ status: 'published', entry })
+  expect(getMetaMany.mock.calls.map(([keys]) => keys.length)).toEqual([2, 2])
   expect(await consumer.lookup({ fileId: 'previous-owner' })).toMatchObject({
     status: 'removed',
     path,

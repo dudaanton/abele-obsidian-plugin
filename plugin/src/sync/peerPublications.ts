@@ -43,6 +43,15 @@ interface PeerPlacement {
   toLocal(path: string): string
 }
 
+async function* metadataValues(state: StateStore, keys: readonly string[]) {
+  if (keys.length > 1 && state.getMetaMany) {
+    const batch = await state.getMetaMany(keys)
+    for (const key of keys) yield batch.get(key) ?? null
+    return
+  }
+  for (const key of keys) yield await state.getMeta!(key)
+}
+
 async function settledLater(state: StateStore, row: PeerPublicationRecord): Promise<boolean> {
   const id = identity(row)
   const raw = await state.getMeta!('pull-applied:' + encodeURIComponent(id))
@@ -187,11 +196,15 @@ export function peerPublications(
         const fileKey =
           'fileId' in key ? rows + JSON.stringify([generation, key.fileId]) : undefined
         const collect = async (state: StateStore) => {
-          const keys = fileKey ? [fileKey] : await state.metadataKeys!(pathPrefix(physical!))
+          const ids = fileKey ? [fileKey] : []
+          if (!fileKey)
+            for await (const id of metadataValues(
+              state,
+              await state.metadataKeys!(pathPrefix(physical!))
+            ))
+              if (id !== null) ids.push(id)
           const found: StoredPublication[] = []
-          for (const index of keys) {
-            const id = fileKey ?? (await state.getMeta!(index))
-            const raw = id === null ? null : await state.getMeta!(id)
+          for await (const raw of metadataValues(state, ids)) {
             if (raw === null) continue
             const item = JSON.parse(raw) as StoredPublication
             if (item.row.generation === generation) found.push(item)
