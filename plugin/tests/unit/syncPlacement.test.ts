@@ -11,6 +11,12 @@ const root = resolve('node_modules/@abele/sync-sdk')
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const paths: string[] = []
 
+it('retries placement without acquiring an already held path lease', () => {
+  const { id, input } = sample(version, 'pullPlace.js')
+  const code = syncPlacementPlugin().transform(input, id)!.code
+  expect(code).not.toMatch(/return (?:detached && )?this\.place\(change, sha,/)
+})
+
 it('resumes prepared uploads after releasing the peer recovery turn', () => {
   const { id, input } = sample(version, 'cycle.js')
   const code = syncPlacementPlugin().transform(input, id)!.code

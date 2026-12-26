@@ -1543,6 +1543,14 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           `const identity = { sha, size: change.size };
         const paired = entry && from !== null ? await pairedBaseline(this.fs, this.state, entry) : null;`
         )
+        // These retries use paths already leased by placeObserved.
+        for (const retry of [
+          'return detached && this.place(change, sha, null, fetched, local);',
+          'return this.place(change, sha, entry, new Map(fetched).set(sha, incoming), local, moveOnly);',
+          'return this.place(change, sha, null, fetched, local);',
+        ]) {
+          code = replaceOnce(code, retry, retry.replace('this.place(', 'this.placeUnlocked('))
+        }
         code = replaceOnce(
           code,
           '? { sha: entry.sha, size: entry.size, mtime: entry.mtime }',
