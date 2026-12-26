@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ChatSession } from '@/ai/ChatSession'
+import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { ChatService } from '@/ai/ChatService'
 import { createDelegateTool } from '@/ai/tools/DelegateTool'
 import { DelegateRun, canDelegate } from '@/ai/DelegateRun'
@@ -21,6 +22,9 @@ import type { Message, ModelConfig } from '@/ai/client'
 /** What the fake model replies with, keyed by the user message it receives. */
 let replies: (userMessage: string) => string = () => 'done'
 let modelGate: Promise<void> | undefined
+let slowItem:
+  | { entered: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
+  | undefined
 const seen: Array<{ system: string; messages: Message[] }> = []
 
 vi.mock('@/ai/client/OpenAIClient', () => {
@@ -33,6 +37,10 @@ vi.mock('@/ai/client/OpenAIClient', () => {
       const reply = replies(text)
 
       yield { type: 'text_delta' as const, delta: reply }
+      if (text.endsWith('\n\nslow') && slowItem) {
+        slowItem.entered.resolve()
+        await slowItem.finish.promise
+      }
       if (modelGate) await modelGate
       // The agent loop builds its turn from `done`, not from the deltas, so a mock that emits
       // only deltas produces an empty assistant message and reads as a failed request.
@@ -68,6 +76,7 @@ beforeEach(() => {
   written = []
   replies = () => 'done'
   modelGate = undefined
+  slowItem = undefined
 
   useVault([])
   AgentRegistry.destroy()
@@ -133,6 +142,148 @@ async function runDelegate(items: string[] = [], task = 'Do the thing') {
   const result = await run.run()
   return { run, result, parent, worker }
 }
+
+describe('settled branch cleanup', () => {
+  function start(onProgress: () => void) {
+    const { worker } = seedAgents()
+    const parent = parentSession()
+    const slow = { entered: deferred(), finish: deferred() }
+    slowItem = slow
+    const run = new DelegateRun({
+      agent: worker,
+      task: 'Read the sample',
+      items: ['fast', 'slow'],
+      batchSize: 2,
+      parent,
+      parentToolCallId: 'tc1',
+      onProgress,
+    })
+    return { run, slow, parent, worker }
+  }
+
+  it('releases the first session after its post-turn work and preserves its transcript', async () => {
+    const first = deferred()
+    const compact = deferred()
+    const lateCompact = deferred()
+    let turns = 0
+    const destroy = vi.spyOn(ChatSession.prototype, 'destroy')
+    vi.spyOn(ChatSummarizer.prototype, 'autoCompactIfNeeded').mockImplementation(
+      async (options) => {
+        if (!options) await (turns++ === 0 ? compact.promise : lateCompact.promise)
+      }
+    )
+    const { run, slow, parent } = start(() => first.resolve())
+    const storage = RunStorage.getInstance()
+    vi.mocked(storage.save).mockRestore()
+    const operation = run.run()
+    try {
+      await Promise.all([first.promise, slow.entered.promise])
+      const branch = storage.current(run.runId)!.branches[0]
+      const bytes = JSON.stringify(branch)
+      expect(branch.messages.map(({ role, content }) => [role, content])).toEqual([
+        ['user', 'Read the sample\n\nfast'],
+        ['assistant', 'done'],
+      ])
+      expect(destroy).not.toHaveBeenCalled()
+      compact.resolve()
+      await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1))
+      expect(JSON.stringify(storage.current(run.runId)!.branches[0])).toBe(bytes)
+      slow.finish.resolve()
+      const result = await operation
+      expect(JSON.stringify(result.branches[0])).toBe(bytes)
+      expect(destroy).toHaveBeenCalledTimes(2)
+      RunStorage.destroy()
+      expect(JSON.stringify((await RunStorage.getInstance().load(run.runId))!.branches[0])).toBe(
+        bytes
+      )
+      lateCompact.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(destroy).toHaveBeenCalledTimes(2)
+    } finally {
+      compact.resolve()
+      lateCompact.resolve()
+      slow.finish.resolve()
+      await operation
+      parent.destroy()
+    }
+  })
+
+  it('keeps a branch and its nested run alive while another branch settles', async () => {
+    const first = deferred()
+    const nestedEntered = deferred()
+    const nestedFinish = deferred()
+    const destroy = vi.spyOn(ChatSession.prototype, 'destroy')
+    const send = ChatSession.prototype.sendMessage
+    const { run, slow, parent, worker } = start(() => first.resolve())
+    let nested: DelegateRun | undefined
+    const activeSessions = new Set<ChatSession>()
+    vi.spyOn(ChatSession.prototype, 'sendMessage').mockImplementation(async function (
+      this: ChatSession,
+      ...args
+    ) {
+      const [message] = args
+      if (message.endsWith('\n\nfast')) {
+        activeSessions.add(this)
+        nested = new DelegateRun({
+          agent: worker,
+          task: 'Read the nested sample',
+          items: [],
+          batchSize: 1,
+          parent: this,
+          parentToolCallId: 'sample-nested',
+        })
+        await nested.run()
+      } else if (message === 'Read the nested sample') {
+        activeSessions.add(this)
+        nestedEntered.resolve()
+        await nestedFinish.promise
+      }
+      await send.apply(this, args)
+    })
+    const operation = run.run()
+    try {
+      await Promise.all([nestedEntered.promise, slow.entered.promise])
+      slow.finish.resolve()
+      await first.promise
+      await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1))
+      expect(activeSessions.size).toBe(2)
+      for (const session of activeSessions) expect(destroy.mock.contexts).not.toContain(session)
+      expect(RunStorage.getInstance().current(run.runId)?.branches[0].status).toBe('running')
+      expect(RunStorage.getInstance().current(nested!.runId)?.status).toBe('running')
+      nestedFinish.resolve()
+      expect((await operation).status).toBe('done')
+      expect(destroy.mock.contexts).toEqual(expect.arrayContaining([...activeSessions]))
+    } finally {
+      slow.finish.resolve()
+      nestedFinish.resolve()
+      await operation
+      parent.destroy()
+    }
+  })
+
+  it('lets a sibling settle and cleans up when progress throws', async () => {
+    const first = deferred()
+    const destroy = vi.spyOn(ChatSession.prototype, 'destroy')
+    const error = new Error('Sample progress failure')
+    const { run, slow, parent } = start(() => {
+      first.resolve()
+      throw error
+    })
+    const operation = run.run().catch((err: unknown) => err)
+    try {
+      await Promise.all([first.promise, slow.entered.promise])
+      expect(RunStorage.getInstance().current(run.runId)?.branches[1].status).toBe('running')
+      slow.finish.resolve()
+      expect(await operation).toBe(error)
+      expect(destroy).toHaveBeenCalledTimes(2)
+      expect(RunStorage.getInstance().current(run.runId)).toBeNull()
+    } finally {
+      slow.finish.resolve()
+      await operation
+      parent.destroy()
+    }
+  })
+})
 
 it('forwards a parent stop to a branch already running and records it as aborted', async () => {
   const { worker } = seedAgents()

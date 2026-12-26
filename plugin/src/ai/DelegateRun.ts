@@ -43,7 +43,7 @@ export class DelegateRun {
   readonly runId = nanoid()
 
   private readonly branches: RunBranch[] = []
-  private readonly sessions: ChatSession[] = []
+  private readonly sessions = new Set<ChatSession>()
   /** The sessions still at work, by branch: their messages are the transcript so far. */
   private readonly working = new Map<RunBranch, ChatSession>()
   private written = false
@@ -70,7 +70,11 @@ export class DelegateRun {
       await this.options.parent.flush()
       return await this.runBranches(work)
     } finally {
-      forgetLive()
+      try {
+        this.destroy()
+      } finally {
+        forgetLive()
+      }
     }
   }
 
@@ -83,14 +87,18 @@ export class DelegateRun {
       if (signal?.aborted) break
 
       const slice = work.slice(i, i + batchSize)
-      await Promise.all(
-        slice.map(async (item, offset) => {
-          const index = i + offset
-          await this.runBranch(index, item)
-          completed++
-          this.options.onProgress?.(completed, work.length)
-        })
-      )
+      const batch = slice.map(async (item, offset) => {
+        await this.runBranch(i + offset, item)
+        completed++
+        this.options.onProgress?.(completed, work.length)
+      })
+      try {
+        await Promise.all(batch)
+      } catch (error) {
+        // A progress callback can fail while another branch is still running a tool.
+        await Promise.allSettled(batch)
+        throw error
+      }
     }
 
     for (const branch of this.branches) {
@@ -103,7 +111,6 @@ export class DelegateRun {
         : 'done'
 
     await this.persistNow(true)
-    this.destroy()
 
     return { runId: this.runId, status: this.status, branches: this.branches }
   }
@@ -126,7 +133,7 @@ export class DelegateRun {
       parent: { sessionId: parent.id, toolCallId: parentToolCallId },
       onPersist: () => this.schedulePersist(),
     })
-    this.sessions.push(session)
+    this.sessions.add(session)
     this.working.set(branch, session)
 
     boundRunToParent(session, parent)
@@ -156,6 +163,15 @@ export class DelegateRun {
       signal?.removeEventListener('abort', abort)
       this.working.delete(branch)
       this.schedulePersist()
+      const { sessions } = this
+      const release = () => {
+        if (sessions.delete(session)) session.destroy()
+      }
+      // The public transcript above is the snapshot. Detached work may still read private
+      // history, so release on completion without holding up progress or the next batch.
+      const postTurn = session.runPostTurnCompletion()
+      if (postTurn !== null) void postTurn.then(release)
+      else release()
     }
   }
 
@@ -213,7 +229,8 @@ export class DelegateRun {
       this.persistTimer = null
     }
     for (const session of this.sessions) session.destroy()
-    this.sessions.length = 0
+    this.sessions.clear()
+    this.working.clear()
   }
 }
 

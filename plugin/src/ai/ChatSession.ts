@@ -319,6 +319,7 @@ export class ChatSession
     return this.delegationParentId ?? this.currentChatFile.value?.path
   }
   private backgroundAbort: AbortController | null = null
+  private runPostTurn: Promise<void> | null = null
   /** Changes before replacing a conversation; saving its first file does not change it. */
   public readonly conversationVersion = ref(0)
   /** The reserved clone tab is read-only until its independent snapshot has been adopted. */
@@ -1594,10 +1595,16 @@ export class ChatSession
     if (sequential) {
       await this.summarizer.autoCompactIfNeeded()
     } else {
-      this.summarizer.autoCompactIfNeeded().catch(() => {
+      const completion = this.summarizer.autoCompactIfNeeded().catch(() => {
         return
       })
+      if (this.kind === 'run') this.runPostTurn = completion
     }
+  }
+
+  /** Detached work that can still use a run's history after its send has returned. */
+  runPostTurnCompletion(): Promise<void> | null {
+    return this.runPostTurn
   }
 
   abortToolExecution(): void {
