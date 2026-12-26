@@ -61,7 +61,7 @@ function fallback(
   let reportedCanvas: boolean | undefined
   const recognizesCanvas = () => {
     const extensions = registry.typeByExtension
-    return !!extensions && Object.hasOwn(extensions, 'canvas')
+    return !!extensions && typeof extensions === 'object' && Object.hasOwn(extensions, 'canvas')
   }
   const trigger = registry.trigger
   if ('typeByExtension' in defaults && typeof trigger === 'function') {
