@@ -155,12 +155,12 @@ function violations(source: string): string[] {
   const ast = ts.createSourceFile('sample.ts', source, ts.ScriptTarget.Latest)
   const found: string[] = []
   const walk = (node: ts.Node) => {
+    const callee = ts.isCallExpression(node) ? node.expression.getText(ast) : undefined
     if (
       (ts.isCallExpression(node) &&
-        ['Reflect.get', 'Reflect.apply'].includes(node.expression.getText(ast)) &&
+        (callee === 'Reflect.get' || callee === 'Reflect.apply') &&
         node.arguments.some((arg) => /\b(?:adapter|rawAdapter)\b/.test(arg.getText(ast)))) ||
       (ts.isPropertyAccessExpression(node) &&
-        /(?:^|\.)vault$/.test(node.expression.getText(ast)) &&
         [
           'read',
           'cachedRead',
@@ -174,7 +174,8 @@ function violations(source: string): string[] {
           'trash',
           'append',
           'process',
-        ].includes(node.name.text)) ||
+        ].includes(node.name.text) &&
+        /(?:^|\.)vault$/.test(node.expression.getText(ast))) ||
       (ts.isElementAccessExpression(node) && /(?:^|\.)vault$/.test(node.expression.getText(ast))) ||
       (ts.isBindingElement(node) &&
         ['adapter', 'fsPromises'].includes((node.propertyName ?? node.name).getText(ast))) ||
@@ -182,7 +183,7 @@ function violations(source: string): string[] {
         node.name.text === 'promises' &&
         node.expression.getText(ast) === 'fs') ||
       (ts.isCallExpression(node) &&
-        node.expression.getText(ast) === 'Reflect.get' &&
+        callee === 'Reflect.get' &&
         node.arguments.some(
           (arg) => ts.isStringLiteral(arg) && ['adapter', 'fsPromises'].includes(arg.text)
         )) ||

@@ -23,15 +23,18 @@ const contents = (server: SampleServer) =>
 
 /** One device, two connections, and somebody else who edits, moves, deletes, replaces and restores
  * the same files on the server, while the app may be killed at any durable step. */
-export async function offloadStory(seed: number): Promise<void> {
+export async function offloadStory(
+  seed: number,
+  { overlapEdits = false, desktop = false, restartEachStep = false } = {}
+): Promise<void> {
   const next = random(seed)
   const pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)]
   const story: string[] = []
-  const s = await offloadConnections(files)
+  const s = await offloadConnections(files, { desktop })
   const read = (path: string) => s.app.vault.adapter.read(path)
   try {
     // Beside the folder either an unrelated one of another server, or all of the same server.
-    const beside = seed % 2 ? 'Notes' : '/'
+    const beside = !overlapEdits && seed % 2 ? 'Notes' : '/'
     const first = await s.add('first', beside)
     const media = await s.add('media', 'Media', beside === '/' ? first.server : undefined)
     const both = [first, media]
@@ -96,7 +99,9 @@ export async function offloadStory(seed: number): Promise<void> {
     const change = async () => {
       const kinds = Object.keys(elsewhere) as (keyof typeof elsewhere)[]
       const kind = pick(
-        kinds.filter((one) => beside !== '/' || !['swap', 'replace', 'restore'].includes(one))
+        kinds.filter(
+          (one) => overlapEdits || beside !== '/' || !['swap', 'replace', 'restore'].includes(one)
+        )
       )
       story.push(`${kind} ${await elsewhere[kind]()}`)
     }
@@ -134,13 +139,23 @@ export async function offloadStory(seed: number): Promise<void> {
       await s.restart(meanwhile)
       await Promise.all(both.map((one) => s.running(one.id)))
     }
+    if (overlapEdits) {
+      await s.host.evict(media.id, pick(here()))
+      for (const kind of ['swap', 'replace', 'restore'] as const) {
+        story.push(`${kind} ${elsewhere[kind]()}`)
+        if (restartEachStep) await restart()
+        await sync(pick(both))
+      }
+      await restart()
+    }
     for (let step = 0; step < STEPS; step++) {
       const dies = next() < 0.3
       if (dies) s.killAfter(1 + Math.floor(next() * 12))
       await act()
       if (dies) for (let more = 0; more < 3 && s.killed === null; more++) await act()
       s.killAfter(Infinity)
-      if (s.killed !== null || next() < 0.1) await restart(next() < 0.5 ? change : undefined)
+      if (restartEachStep) await restart()
+      else if (s.killed !== null || next() < 0.1) await restart(next() < 0.5 ? change : undefined)
     }
 
     const wanted = contents(server)

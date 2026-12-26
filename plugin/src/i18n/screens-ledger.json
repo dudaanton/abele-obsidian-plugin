@@ -4335,7 +4335,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.startup.syncOtherWindow": {
-    "englishHash": "43d30ba310d8814980524735060920246def712dfdb1f92f22a67cb068cd57be",
+    "englishHash": "93fd487b7a9dd5e0bd2afba6f6394b426f60a45f6c4a2b563c12c3fa9f0cfad0",
     "context": "Notice shown while another window owns sync for the vault",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

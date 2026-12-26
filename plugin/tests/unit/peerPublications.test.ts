@@ -1,0 +1,112 @@
+import { expect, it } from 'vitest'
+import { MemoryStateStore, type StateEntry } from '@abele/sync-sdk/core'
+import { peerPublications } from '@/sync/peerPublications'
+
+it('looks up a relocated peer restriction in the peer ledger path space', async () => {
+  const peer = new MemoryStateStore()
+  await peer.setMeta('reconciliation:v1:path:server%2Fsample.md', JSON.stringify(['sample-id']))
+  await peer.setMeta(
+    'reconciliation:v1:file:sample-id',
+    JSON.stringify({
+      schema: 1,
+      fileId: 'sample-id',
+      paths: ['Server/Sample.md'],
+      baseline: null,
+      artifacts: [],
+    })
+  )
+  const publications = peerPublications({
+    state: new MemoryStateStore(),
+    physical: (path) => path,
+    local: (path) => path,
+    overlaps: () => true,
+    hasPeers: () => true,
+    indexed: () => undefined,
+    readPeers: async (read) => [
+      await read(peer, {
+        toServer: (path: string) => path.replace('Local/', 'Server/'),
+        toLocal: (path: string) => path.replace('Server/', 'Local/'),
+      }),
+    ],
+  })
+  expect(await publications.lookupReconciliation!({ path: 'Local/Sample.md' })).toMatchObject({
+    status: 'unresolved',
+    records: [{ fileId: 'sample-id', paths: ['Local/Sample.md'] }],
+  })
+})
+
+it('treats a stopped ledger that cannot be opened as unresolved evidence', async () => {
+  const publications = peerPublications({
+    state: new MemoryStateStore(),
+    physical: (path) => path,
+    local: (path) => path,
+    overlaps: () => true,
+    hasPeers: () => true,
+    indexed: () => {
+      throw new Error('lookup must not inspect the vault')
+    },
+    readPeers: async () => {
+      throw new Error('ledger unavailable')
+    },
+  })
+  expect(await publications.lookupReconciliation!({ path: 'Sample.md' })).toEqual({
+    status: 'unavailable',
+  })
+  expect(await publications.hasUnresolvedReconciliation!()).toBe(true)
+})
+
+it('keeps a replacement visible beside the previous owner’s tombstone', async () => {
+  const state = new MemoryStateStore()
+  const peer = new MemoryStateStore()
+  const path = 'Media/sample.bin'
+  const entry: StateEntry = {
+    path,
+    wirePath: path,
+    fileId: 'replacement',
+    versionId: 'sample-version',
+    sha: 'sample-digest',
+    size: 12,
+    mtime: 500,
+  }
+  const options = {
+    physical: (name: string) => name,
+    local: (name: string) => name,
+    overlaps: () => true,
+    hasPeers: () => true,
+    indexed: () => ({ path, size: entry.size, mtime: entry.mtime }),
+  }
+  const publisher = peerPublications({
+    ...options,
+    state: peer,
+    readPeers: async (read) => [await read(state)],
+  })
+  await peer.transaction(async (tx) => {
+    await publisher.record!(tx, { status: 'published', entry, seq: 10, generation: null })
+    await publisher.record!(tx, {
+      status: 'removed',
+      path,
+      wirePath: path,
+      fileId: 'previous-owner',
+      versionId: 'removed-version',
+      seq: 11,
+      generation: null,
+    })
+  })
+  const consumer = peerPublications({
+    ...options,
+    state,
+    readPeers: async (read) => [await read(peer)],
+  })
+  await peer.setJournal({
+    batchId: 'sample-batch',
+    idempotencyKey: 'sample-key',
+    startedAt: '2025-01-01T00:00:00Z',
+    commitAttempted: false,
+    ops: [{ op: 'create', path, sha: 'pending-digest', size: 15, mtime: 600 }],
+  })
+  expect(await consumer.lookup({ path })).toMatchObject({ status: 'published', entry })
+  expect(await consumer.lookup({ fileId: 'previous-owner' })).toMatchObject({
+    status: 'removed',
+    path,
+  })
+})

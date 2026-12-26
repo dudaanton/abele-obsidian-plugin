@@ -38,6 +38,20 @@ const settled = (s: Connections, id: string) =>
   })
 
 describe('choosing less to sync on this device while files are only on the server', () => {
+  it('restores the current bytes when a paused connection drops an offloaded path', async () => {
+    const s = await sample()
+    try {
+      await s.ui.pause(s.vault, true)
+      await server(s).edit(path, 'new sample attachment bytes')
+      await s.restart()
+      const choice = s.ui.deviceScopes.change(s.vault, narrow(s))
+      await expect(choice).rejects.toThrow('Resume this connection before uploading the selected files')
+      expect(await s.app.vault.adapter.read(path)).toBe('new sample attachment bytes')
+    } finally {
+      await s.close()
+    }
+  }, 30000)
+
   it('brings the files back before the connection is replaced', async () => {
     const s = await sample()
     try {

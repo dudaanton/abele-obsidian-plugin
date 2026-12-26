@@ -317,6 +317,8 @@ export class SampleServer {
         },
         max_file_size: 100000,
       })
+    if (route.endsWith('/head') && asked)
+      return Response.json({ ...asked, seq: this.cursor })
     if (route.endsWith('/external/verify')) {
       const id = decodeURIComponent(route.split('/')[3])
       const expected = JSON.parse(String(init?.body)) as Record<string, unknown>
@@ -414,7 +416,8 @@ export class SampleServer {
           else if (old.sha !== base.sha && (op.mtime ?? 0) <= old.mtime)
             return settled('merged', old)
         }
-        if (op.to_path && [...this.items.values()].some((one) => one.path === op.to_path))
+        const destination = op.to_path ?? (!op.file_id ? op.path : undefined)
+        if (destination && [...this.items.values()].some((one) => one.path === destination))
           return refused('path_taken')
         if (old && !op.sha && !op.to_path) {
           this.items.delete(old.file_id)

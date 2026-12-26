@@ -63,6 +63,7 @@ const resetCases = [
   { retry: false, durable: true, orphan: false, cleanup: 'blocked' },
   { retry: false, durable: true, orphan: false, cleanup: 'decision' },
   { retry: false, durable: true, orphan: false, cleanup: 'captured-decision' },
+  { retry: false, durable: true, orphan: false, cleanup: 'retired-capture-owner' },
 ]
 it.each(resetCases)(
   'owned reset ($retry/$durable/$orphan/$retained/$cleanup)',
@@ -190,6 +191,7 @@ it.each(resetCases)(
       cleanup === 'blocked' ||
       cleanup === 'decision' ||
       cleanup === 'captured-decision' ||
+      cleanup === 'retired-capture-owner' ||
       retry === true
     ) {
       // A refused reset reopens these documents; model valid persisted review state.
@@ -244,6 +246,10 @@ it.each(resetCases)(
     const close = vi.fn(async () => {
       expect(startupActive).toBe(false)
       expect(registry.records()).toHaveLength(1)
+      if (cleanup === 'retired-capture-owner') {
+        registry.beginForget(id)
+        await registry.finishForgottenDurably(secrets, id)
+      }
       ledger.close()
       snapshots.close()
     })
@@ -306,6 +312,8 @@ it.each(resetCases)(
         })
       )
       await ledger.setMeta('removal-source:sample-file', decision)
+    } else if (cleanup === 'retired-capture-owner') {
+      await ledger.setMeta('removal-capture-owner', crypto.randomUUID())
     } else if (cleanup) {
       // Publication committed before shutdown, but its private stage retirement
       // did not. Reset must finish this owner before attempting ledger deletion.

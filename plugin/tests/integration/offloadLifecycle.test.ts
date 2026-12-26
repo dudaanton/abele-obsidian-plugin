@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
 import { STARTUP_STOP } from '@/sync/startupSafety'
+import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { offloadConnections } from '../helpers/offloadConnections'
@@ -403,6 +404,61 @@ describe('offloaded files while something else about the connections changes', (
 })
 
 describe('disconnecting after a file that came back was used', () => {
+  it('settles an unfinished removal before forgetting a moved folder connection', async () => {
+    const s = await offloadConnections(files)
+    try {
+      await s.app.vault.createFolder('Media')
+      const owner = await s.add('owner', 'Media')
+      const decision = crypto.randomUUID()
+      const key = 'removal-decision:' + decision
+      await s.withLedger(owner.id, (ledger) =>
+        ledger.setMeta(
+          key,
+          JSON.stringify({
+            id: decision,
+            base: { fileId: 'sample-unallocated', path },
+          })
+        )
+      )
+      await s.app.vault.rename(s.app.vault.getAbstractFileByPath('Media')!, 'Moved')
+      const name = s.registry.records().find((record) => record.id === owner.id)!.ledgerId
+      await s.ui.disconnect(owner.id)
+      const ledger = await IndexedDbStateStore.open(s.factory, name)
+      try {
+        expect(await ledger.getMeta(key)).toBeNull()
+      } finally {
+        ledger.close()
+      }
+      expect(s.registry.records()).toEqual([])
+      expect(await s.app.vault.adapter.read('Moved/sample.bin')).toBe(content)
+    } finally {
+      await s.close()
+    }
+  }, 30000)
+
+  it('leaves a paused connection after its peer placed a moved original', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const owner = await s.add('owner', 'Media')
+      const peer = await s.add('peer', '/', owner.server)
+      const moved = 'Media/moved.bin'
+      await s.host.evict(owner.id, path)
+      await s.host.hydrate(path)
+      await s.ui.pause(owner.id, true)
+      owner.server.rename(path, moved)
+      await owner.server.create(path, 'replacement bytes')
+      await s.ui.sync(peer.id)
+      expect(await s.app.vault.adapter.read(moved)).toBe(content)
+      expect(await s.app.vault.adapter.read(path)).toBe('replacement bytes')
+      await s.ui.disconnect(owner.id)
+      expect(s.registry.records().map((record) => record.id)).toEqual([peer.id])
+      expect(await s.app.vault.adapter.read(moved)).toBe(content)
+      expect(await s.app.vault.adapter.read(path)).toBe('replacement bytes')
+    } finally {
+      await s.close()
+    }
+  }, 30000)
+
   it.each([
     ['edited', false],
     ['edited', true],

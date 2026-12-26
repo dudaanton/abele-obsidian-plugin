@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest'
 import {
   MemoryStateStore,
+  peerEffectQueue,
   selectiveDefaults,
   sha256,
   SyncCancelled,
@@ -12,14 +13,22 @@ import { encodeAccessToken } from '@abele/sync-sdk/protocol'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { coordinatedFileSystem, PathCoordinator } from '@/sync/pathCoordinator'
 import { engineRemovalFileSystem } from '@/sync/privateRemovalFileSystem'
+import { peerPublications } from '@/sync/peerPublications'
 import { WriteJournal } from '@/sync/writeJournal'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { SampleServer } from '../helpers/offloadConnections'
+import { withDesktopFs } from '../helpers/fakeDesktopFs'
 
 const effects = ['new', 'replace', 'move', 'changed move', 'case', 'changed case'] as const
 type Effect = (typeof effects)[number]
 
-async function trial(effect: Effect, cut: number, edited = false, recreateSource = false) {
+async function trial(
+  effect: Effect,
+  cut: number,
+  edited = false,
+  recreateSource = false,
+  peerStart?: 'before' | 'after'
+) {
   const source = 'Files/sample.bin'
   const target = effect.endsWith('case')
     ? 'Files/SAMPLE.bin'
@@ -37,6 +46,13 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
   const app = buildFakeVault([], { appendBinary: true, movesFolders: true })
   const adapter = app.vault.adapter
   const state = new MemoryStateStore()
+  const peerState = peerStart === undefined ? undefined : new MemoryStateStore()
+  const placement = new PathCoordinator()
+  const peerTurn = peerEffectQueue()
+  const peerScope = { kind: 'folder' as const, id: 'attachments', path: 'Files' }
+  const peerKey = 'b'.repeat(43)
+  const peerToken = encodeAccessToken({ v: 1, address, key: peerKey, scope: peerScope })
+  if (peerState) server.access.set(peerKey, peerScope)
   await adapter.mkdir('Files')
   if (effect !== 'new') {
     await server.create(source, baseline)
@@ -55,6 +71,10 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
     })
     await state.setCursor(2)
   } else await state.setCursor(1)
+  if (peerState) {
+    for await (const row of state.all()) await peerState.put(row)
+    await peerState.setCursor(await state.getCursor())
+  }
 
   if (effect === 'new') await server.create(target, incoming)
   else if (effect === 'replace') await server.edit(target, incoming)
@@ -70,6 +90,16 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
   let receiving = false
   let cancelRun: (() => void) | undefined
   const steps: string[] = []
+  const uploaded = new Set<string>()
+  let duplicateUpload = false
+  const respond = async (url: URL, init?: RequestInit) => {
+    const response = await server.respond(url, init)
+    if (init?.method === 'PUT' && url.pathname.startsWith('/v2/uploads/') && response.ok) {
+      duplicateUpload ||= uploaded.has(url.pathname)
+      uploaded.add(url.pathname)
+    }
+    return response
+  }
   const alive = () => {
     if (killed) throw new SyncCancelled()
   }
@@ -140,18 +170,47 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
       const url = new URL(String(input))
       if (killed) return new Response(null, { status: 404 })
       if (url.pathname.endsWith('/content')) receiving = true
-      const response = await server.respond(url, init)
+      const response = await respond(url, init)
       if (init?.method === 'POST' || init?.method === 'PUT') step('server ' + init.method)
       return response
     },
   })
-  const run = async () => {
-    const disk = new ObsidianFileSystem(app as never, { journalOwner: 'sample' })
-    expect(disk.fileIdentity).toBeUndefined()
+  const run = async (desktop = false) => {
+    const ledger = desktop ? peerState! : state
+    const other = desktop ? state : peerState
+    const phoneAdapter = app.vault.adapter
+    if (desktop) {
+      app.vault.adapter = { ...phoneAdapter }
+      withDesktopFs(app)
+    }
+    const disk = new ObsidianFileSystem(app as never, {
+      journalOwner: desktop ? 'desktop' : 'sample',
+    })
+    expect(disk.fileIdentity !== undefined).toBe(desktop)
+    const peers =
+      other &&
+      peerPublications({
+        state: ledger,
+        physical: (path) => path,
+        local: (path) => path,
+        hasPeers: () => true,
+        overlaps: () => true,
+        readPeers: async (read) => [await read(other)],
+        indexed: (path) => disk.peerIndexedFile(path),
+      })
     const engine = new SyncEngine({
-      fs: coordinatedFileSystem(engineRemovalFileSystem(disk), new PathCoordinator()),
-      state,
-      client,
+      fs: coordinatedFileSystem(engineRemovalFileSystem(disk), placement),
+      state: ledger,
+      client: desktop
+        ? new V2EngineClient(peerToken, {
+            fetch: (input, init) => respond(new URL(String(input)), init),
+          })
+        : client,
+      peerPublications: peers && {
+        ...peers,
+        reconciliationOwner: desktop ? 'desktop' : 'phone',
+        withEffectTurn: peerTurn,
+      },
       selective: selectiveDefaults(),
       log: () => {},
     })
@@ -163,6 +222,7 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
     } finally {
       await engine.stop()
       cancelRun = undefined
+      app.vault.adapter = phoneAdapter
     }
   }
 
@@ -186,11 +246,14 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
     await adapter.writeBinary(path, new TextEncoder().encode(local).buffer, { mtime: 3000 })
   }
   let waiting = 0
+  let peerWaiting = 0
   let restartError: unknown = null
+  if (peerStart === 'before') peerWaiting = await run(true)
   for (let start = 0; start < 3; start++) {
     app.vault.adapter = new Proxy(adapter, {})
     try {
       waiting = await run()
+      if (peerState && (peerStart === 'after' || start > 0)) peerWaiting = await run(true)
       restartError = null
     } catch (error) {
       restartError = error
@@ -198,9 +261,11 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
     }
     if (
       !waiting &&
+      !peerWaiting &&
       !state.metadataKeys('pull-write:').length &&
       !state.metadataKeys('pull-held:').length &&
-      (await state.getCursor()) >= (await client.state()).head_seq
+      (await state.getCursor()) >= (await client.state()).head_seq &&
+      (!peerState || (await peerState.getCursor()) >= (await client.state()).head_seq)
     )
       break
   }
@@ -227,6 +292,34 @@ async function trial(effect: Effect, cut: number, edited = false, recreateSource
   )
     issues.push('held')
   if (server.commits.some(({ op }) => op === 'delete')) issues.push('delete')
+  if (peerState) {
+    if (
+      peerWaiting ||
+      peerState.metadataKeys('pull-write:').length ||
+      peerState.metadataKeys('pull-held:').length
+    )
+      issues.push('peer held')
+    if (duplicateUpload) issues.push('duplicate upload')
+    for (const [label, ledger] of [
+      ['phone', state],
+      ['desktop', peerState],
+    ] as const) {
+      for await (const row of ledger.all()) {
+        if (!server.items.has(row.fileId)) issues.push(label + ' retains an obsolete ledger entry')
+      }
+      for (const item of server.items.values()) {
+        const row = await ledger.byFileId(item.file_id)
+        if (
+          row?.versionId !== item.version_id ||
+          row.sha !== item.sha ||
+          row.path !== item.path ||
+          !(await adapter.exists(row.path)) ||
+          (await sha256(new Uint8Array(await adapter.readBinary(row.path)))) !== row.sha
+        )
+          issues.push(label + ' ledger disagrees with disk')
+      }
+    }
+  }
   if (edited && !visible.includes(local)) issues.push('edit missing')
   if (!edited && (!files.includes(target) || !visible.includes(incoming)))
     issues.push('pull incomplete')
@@ -255,6 +348,21 @@ it.concurrent.each(effects)(
     expect(failures).toEqual([])
   },
   55000
+)
+
+it.each(['before', 'after'] as const)(
+  'recovers each interrupted phone replacement with an overlapping desktop connection running %s restart',
+  async (order) => {
+    const { steps } = await trial('replace', Infinity, false, false, order)
+    expect(steps.length).toBeGreaterThan(0)
+    const failures = []
+    for (let cut = 1; cut <= steps.length; cut++) {
+      const { issues } = await trial('replace', cut, true, false, order)
+      if (issues.length) failures.push({ cut, step: steps[cut - 1], issues })
+    }
+    expect(failures).toEqual([])
+  },
+  25000
 )
 
 it.each(['move', 'changed move'] as const)(

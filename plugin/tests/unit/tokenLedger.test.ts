@@ -27,8 +27,13 @@ it('reopens its bound ledger and refuses an evicted ledger instead of bootstrapp
   )
   const record = registry.records()[0],
     factory = new IDBFactory()
+  await expect(openTokenLedger(factory, registry, record, () => {}, true)).rejects.toThrow()
+  expect(await factory.databases()).toEqual([])
   const first = await openTokenLedger(factory, registry, record, () => {})
   await first.setCursor(17)
+  const peer = await openTokenLedger(factory, registry, record, () => {}, true)
+  expect(await peer.getCursor()).toBe(17)
+  peer.close()
   first.close()
   const second = await openTokenLedger(factory, registry, record, () => {})
   expect(await second.getCursor()).toBe(17)

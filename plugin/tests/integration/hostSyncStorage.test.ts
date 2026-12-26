@@ -12,6 +12,7 @@ import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { sha256 } from '@abele/sync-sdk/core'
 import { TokenConnectionRegistry, TOKEN_REGISTRY_KEY } from '@/sync/tokenConnectionRegistry'
+import { TokenUi } from '@/sync/tokenUi'
 import { deferred } from '../helpers/deferred'
 import { prepareTokenConnections } from '@/sync/tokenRegistryPreparation'
 import { recordTeardown } from '@/sync/teardownBarrier'
@@ -1168,6 +1169,52 @@ it('retains installed evidence across an SDK rollback and retires it after ledge
   host.close()
 })
 
+it('retries disconnect from committed state when a concurrent progress write wins', async () => {
+  const factory = new IDBFactory()
+  const first = await HostSyncStorage.open(factory, 'sample-departure', local())
+  const registry = TokenConnectionRegistry.open(first)
+  const id = registry.add()
+  const keys = new Map<string, string>()
+  const secrets = {
+    get: (reference: string) => keys.get(reference) ?? null,
+    set: (reference: string, value: string) => void keys.set(reference, value),
+    remove: (reference: string) => void keys.delete(reference),
+  }
+  const scope = { kind: 'folder' as const, id: 'sample-root', path: '/' }
+  registry.attach(
+    id,
+    { v: 1, address: 'https://sync.example', key: 'a'.repeat(43), scope },
+    { protocol: 2, token_id: 'sample-token', space_id: 'sample-space', scope, status: 'active' },
+    secrets
+  )
+  const sibling = registry.add()
+  await registry.flush()
+  const second = await HostSyncStorage.open(factory, 'sample-departure', local())
+  const peer = TokenConnectionRegistry.open(second)
+  const ui = new TokenUi(registry, secrets, vi.fn())
+  const begin = registry.beginForget.bind(registry)
+  let concurrent: Promise<void> | undefined
+  vi.spyOn(registry, 'beginForget').mockImplementationOnce((departing) => {
+    begin(departing)
+    peer.setStatus(id, 'offline')
+    peer.setPaused(sibling, true)
+    concurrent = peer.flush()
+  })
+  const flush = registry.flush.bind(registry)
+  vi.spyOn(registry, 'flush').mockImplementation(async () => {
+    await concurrent
+    await flush()
+  })
+  try {
+    await ui.disconnect(id)
+    expect(registry.records()).toMatchObject([{ id: sibling, paused: true }])
+    expect(keys.size).toBe(0)
+  } finally {
+    second.close()
+    first.close()
+  }
+}, 30000)
+
 it('persists registry enrollment and does not remove credentials before retirement COMMIT', async () => {
   const factory = new IDBFactory(),
     storage = local(),
@@ -1319,6 +1366,30 @@ it('hydrates replacement storage only after the previous host has closed', async
   expect(replacement).not.toBe(old)
   expect(registry.records().map((entry) => entry.id)).toEqual([id])
   replacement.close()
+})
+
+it('opens a waiting sync host with the preceding owner’s committed registry', async () => {
+  const factory = new IDBFactory()
+  const owner = await HostSyncStorage.open(factory, 'sample-vault', local())
+  const waitingApp = Object.assign(local(), { appId: 'sample-vault' }) as unknown as App
+  const waiting = await prepareHostSyncStorage(waitingApp, factory)
+  const reads = vi.spyOn(waiting, 'loadLocalStorage')
+  try {
+    const registry = TokenConnectionRegistry.open(owner)
+    const id = registry.add()
+    await registry.flush()
+    owner.close()
+
+    const successor = await prepareTokenConnections(waitingApp, { get: () => '', remove() {} })
+    const firstRegistryRead = reads.mock.calls.findIndex(([key]) => key === TOKEN_REGISTRY_KEY)
+    expect(reads.mock.results[firstRegistryRead]?.value).toMatchObject({
+      records: [expect.objectContaining({ id })],
+    })
+    expect(successor.records().map((entry) => entry.id)).toEqual([id])
+  } finally {
+    waiting.close()
+    owner.close()
+  }
 })
 
 it('keeps connection-bound adapter journals on the durable host across reopen', async () => {

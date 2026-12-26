@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { normalizePath, type App } from 'obsidian'
 import { EngineError, type FileInfo } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
+import { PRIVATE_REMOVAL_FILES } from '@/sync/privateRemovalFileSystem'
 import { buildFakeVault, type FakeApp, type FakeFileSpec } from '../helpers/fakeVault'
 import { withDesktopFs } from '../helpers/fakeDesktopFs'
 
@@ -1039,6 +1040,21 @@ describe('ObsidianFileSystem — telling the host what the engine changed', () =
       'Moved.md',
       'Notes/Deep/second.md',
     ])
+  })
+
+  it('keeps retained removal writes out of public engine notifications', async () => {
+    app = buildFakeVault(VAULT)
+    const told: string[] = []
+    const fs = new ObsidianFileSystem(app as unknown as App, {
+      journalOwner: 'sample-connection',
+      onEngineWrite: (path) => told.push(path),
+    })
+    const retained = fs[PRIVATE_REMOVAL_FILES]()
+    const summary = '.abele-sync/retained-removals/summary.json'
+    await retained.writeAtomic(summary, text('{}'), 5000)
+    expect(read(await retained.read(summary))).toBe('{}')
+    await fs.writeAtomic('Note.md', text('public update'), 5001)
+    expect(told).toEqual(['Note.md'])
   })
 
   it('names nothing for a write the disk refused, or a remove of a file already gone', async () => {

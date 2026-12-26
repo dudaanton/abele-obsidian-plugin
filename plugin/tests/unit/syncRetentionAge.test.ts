@@ -9,6 +9,22 @@ import { MemoryRetention } from '@/sync/retentionIndex'
 
 const root = '.obsidian/plugins/abele/sync-conditional'
 const bytes = (s: string) => new TextEncoder().encode(s)
+it('does not reread pointers that already have a durable retention index entry', async () => {
+  const app = buildFakeVault([{ path: 'sample.bin', content: 'before', mtime: 1000 }])
+  const disk = new ObsidianFileSystem(app as never)
+  await disk.conditionalFile({
+    path: 'sample.bin',
+    expected: { sha: await sha256(bytes('before')), size: 6, mtime: 1000 },
+    effect: { kind: 'write', bytes: bytes('after'), mtime: 2000, receipt: 'indexed' },
+  })
+  const conditional = Reflect.get(disk, 'conditional')
+  const host = Reflect.get(conditional, 'host')
+  expect(await host.retention.find('indexed')).toBeDefined()
+  const read = vi.spyOn(host, 'read')
+  await conditional.maintenanceStep()
+  expect(read).not.toHaveBeenCalledWith(root + '/retained/indexed.json')
+})
+
 it('starts a fresh minimum age when importing legacy metadata without a durable capture time', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(100000)
   try {
