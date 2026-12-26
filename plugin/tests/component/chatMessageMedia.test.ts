@@ -42,6 +42,8 @@ it('keeps the image menu choices in their existing order and opens the preview',
   await wrapper.get('.abele-chat-msg__image-preview').trigger('contextmenu')
   const menu = shown.mock.contexts.at(-1) as Menu
   expect(menu.items.map((item) => item.title)).toEqual([
+    'Insert link into message',
+    'Copy link',
     'Draw on it',
     'Preview',
     'Open file',

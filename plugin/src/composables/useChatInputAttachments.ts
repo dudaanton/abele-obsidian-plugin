@@ -35,9 +35,9 @@ interface InputAttachmentOptions {
 export function useChatInputAttachments(options: InputAttachmentOptions) {
   const { props, draft, owner: draftOwner, fileInputEl, emitAttachFile } = options
 
-  function captureInsertion(state = importsFor(draft.value, draftOwner())) {
+  function captureInsertion(state = importsFor(draft.value, draftOwner()), atEnd = false) {
     let text = state.target.text
-    let { from, to } = options.selection?.() ?? { from: text.length, to: text.length }
+    let { from, to } = (!atEnd && options.selection?.()) || { from: text.length, to: text.length }
 
     function move(next: string) {
       // Follow each edit so typing in several places cannot move the anchor across intact text.
@@ -254,11 +254,11 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     return target.imports
   }
 
-  async function attachToDraft(
+  function attachToDraft(
     file: TFile,
     target: ChatDraft,
     owner?: ConversationOwner
-  ): Promise<TFile | undefined> {
+  ): TFile | undefined | Promise<TFile | undefined> {
     const state = importsFor(target, owner)
     const owns = props.ownsConversation ?? (() => true)
     const ready = props.attachmentReady ?? emitAttachFile
@@ -270,6 +270,16 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
       ready(file.path, owner)
       return file
     }
+    return convertAttachment(file, state, owns, ready, owner)
+  }
+
+  async function convertAttachment(
+    file: TFile,
+    state: DraftImports<ChatDraft>,
+    owns: NonNullable<AttachmentProps['ownsConversation']>,
+    ready: NonNullable<AttachmentProps['attachmentReady']>,
+    owner?: ConversationOwner
+  ): Promise<TFile | undefined> {
     const done = state.begin(file.path)
     if (!done) return
     try {
@@ -287,21 +297,24 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     }
   }
 
-  async function addAttachments(files: TFile[], withReferences = true) {
+  async function addAttachments(files: TFile[], withReferences = true, atEnd = false) {
     const target = draft.value
     const owner = draftOwner()
-    const anchor = withReferences ? captureInsertion() : undefined
+    const anchor = withReferences ? captureInsertion(importsFor(target, owner), atEnd) : undefined
     const stop = anchor?.track()
     try {
-      const added = await Promise.all(files.map((file) => attachToDraft(file, target, owner)))
-      anchor?.insert(added.filter((file) => file !== undefined))
+      const results = files.map((file) => attachToDraft(file, target, owner))
+      const added = results.some((result) => result instanceof Promise)
+        ? await Promise.all(results.map((result) => Promise.resolve(result)))
+        : results
+      anchor?.insert(added.filter((file): file is TFile => file instanceof TFile))
     } finally {
       stop?.()
     }
   }
 
-  const addAttachment = (file: TFile, withReference = true) => {
-    void addAttachments([file], withReference)
+  const addAttachment = (file: TFile, withReference = true, atEnd = false) => {
+    void addAttachments([file], withReference, atEnd)
   }
 
   /** Capture once before any await: disk, paste and whole-chat drops obey the same ownership. */

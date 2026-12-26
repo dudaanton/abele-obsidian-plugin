@@ -157,13 +157,14 @@ describe('text put into the composer from outside', () => {
     await wrapper.get('.abele-chat-input__textarea').setValue('look at this')
     service.pendingInput.value = { text: '', tabId: 'tab-a', attachments: ['Pics/cat drawn.png'] }
     await settle()
-    expect(textarea(wrapper).value).toBe('look at this')
+    expect(textarea(wrapper).value).toBe('look at this [[Pics/cat drawn.png]]')
     const chips = () => wrapper.findAll('.abele-chat-input__attachment').map((c) => c.text())
     expect(chips().join()).toContain('cat drawn.png')
 
     service.activeTabId.value = 'tab-b'
     service.pendingInput.value = { text: '', tabId: 'tab-b', attachments: ['Pics/dog drawn.png'] }
     await settle()
+    expect(textarea(wrapper).value).toBe('[[Pics/dog drawn.png]]')
     expect(chips().join()).toContain('dog drawn.png')
     expect(chips().join()).not.toContain('cat drawn.png')
   })

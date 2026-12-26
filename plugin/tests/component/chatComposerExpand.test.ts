@@ -349,7 +349,8 @@ describe('the chat around an opened composer', () => {
     const input = wrapper.getComponent(AiChatInput)
     input.vm.addAttachment(app.vault.getAbstractFileByPath('sample-image.png') as TFile)
     input.vm.addAttachment(app.vault.getAbstractFileByPath('sample-note.md') as TFile)
-    editor().type('half written')
+    expect(input.vm.takeDraft().text).toBe('[[sample-image.png]]')
+    editor().type('before [[sample-image.png]] half written')
     ChatService.getInstance().pendingInput.value = {
       text: '',
       tabId: 'tab-a',
@@ -362,7 +363,10 @@ describe('the chat around an opened composer', () => {
       'sample-note.md',
       'sample-image-drawn.png',
     ])
-    expect(editor().value).toBe('half written')
+    expect(editor().value).toBe('before [[sample-image-drawn.png]] half written')
+    expect(input.vm.takeDraft().imageReferences).toEqual({
+      'sample-image-drawn.png': '[[sample-image-drawn.png]]',
+    })
   })
 
   it('gives the composer the room the conversation had, and gives it back', async () => {

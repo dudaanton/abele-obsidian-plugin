@@ -4,6 +4,8 @@ import { ChatService, type PendingInput } from '@/ai/ChatService'
 import type { ChatSession } from '@/ai/ChatSession'
 import type { ConversationOwner } from '@/ai/draftImports'
 import type { ChatDraft } from '@/ai/types'
+import { chatImageLink } from '@/ai/chatImageLink'
+import { isImagePath } from '@/ai/tools/ReadImageTool'
 import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
 
@@ -15,7 +17,7 @@ export interface ChatComposerInput {
   takeDraft(): ChatDraft
   putDraft(draft: ChatDraft): void
   isDraftFor(owner?: ConversationOwner): boolean
-  addAttachment(file: TFile, withReference?: boolean): void
+  addAttachment(file: TFile, withReference?: boolean, atEnd?: boolean): void
 }
 
 interface ChatComposerOptions {
@@ -35,23 +37,46 @@ export function filesOf(paths: string[] | undefined): TFile[] {
 }
 
 /** Inserted links and files alone join the draft; new-chat text still replaces it. */
-function pendingDraft(
-  pending: PendingInput,
-  saved?: ChatDraft,
-  incoming = filesOf(pending.attachments)
-): ChatDraft {
+function pendingDraft(pending: PendingInput, saved: ChatDraft): ChatDraft {
   const join = pending.append || (!pending.text && !!pending.attachments?.length)
-  const before = saved?.text ?? ''
-  const attachments = [...(saved?.attachments ?? [])]
-  const index = attachments.findIndex((f) => f.path === pending.replaceAttachment)
-  if (pending.replaceAttachment && index >= 0) attachments.splice(index, 1)
+  const before = saved.text
   return {
     ...saved,
     text: join
       ? `${before}${before && pending.text && !before.endsWith('\n') ? '\n' : ''}${pending.text}`
       : pending.text,
-    attachments: [...attachments, ...incoming],
   }
+}
+
+/** Move a drawing's reference along with its attachment. */
+function replaceDrawing(draft: ChatDraft, oldPath: string, file: TFile): boolean {
+  const index = draft.attachments.findIndex((attachment) => attachment.path === oldPath)
+  if (index < 0 || !isImagePath(file.path)) return false
+  const original = draft.attachments[index]
+  const refs = { ...draft.imageReferences }
+  const oldLink = refs[oldPath] ?? chatImageLink(original)
+  const newLink = refs[file.path] ?? chatImageLink(file)
+  const at = draft.text.indexOf(oldLink)
+  const alreadyLinked = oldLink !== newLink && draft.text.includes(newLink)
+  if (at >= 0) {
+    const end = at + oldLink.length
+    const skipSpace =
+      alreadyLinked && draft.text[end] === ' ' && (at === 0 || draft.text[at - 1] === ' ')
+    draft.text =
+      draft.text.slice(0, at) +
+      (alreadyLinked ? '' : newLink) +
+      draft.text.slice(end + Number(skipSpace))
+  }
+  if (oldPath !== file.path) {
+    const attachments = [...draft.attachments]
+    // A concurrent import may have resolved to the same vault path independently.
+    attachments.splice(index, 1)
+    draft.attachments = attachments
+    if (!attachments.some((attachment) => attachment.path === oldPath)) delete refs[oldPath]
+  }
+  if (at >= 0 || alreadyLinked) refs[file.path] = newLink
+  draft.imageReferences = refs
+  return at >= 0 || alreadyLinked
 }
 
 /**
@@ -92,15 +117,22 @@ export function useChatComposer(options: ChatComposerOptions) {
       const input = chatInput.value
       if (!input || !input.isDraftFor(attachmentOwner.value)) return
       if (pending) {
-        input.putDraft(pendingDraft(pending, input.takeDraft(), []))
-        for (const file of filesOf(pending.attachments)) input.addAttachment(file)
+        const draft = pendingDraft(pending, input.takeDraft())
+        const files = filesOf(pending.attachments)
+        const replacement = files[0]
+        const linked =
+          pending.replaceAttachment && replacement
+            ? replaceDrawing(draft, pending.replaceAttachment, replacement)
+            : false
+        input.putDraft(draft)
+        for (const file of files) input.addAttachment(file, !(linked && file === replacement), true)
         takePending(pending)
       }
       // After it, because new-chat text replaces the draft these join.
       const words = chatService.unsentWords.value
       const paths = chatService.unsentFiles.value
       if ((!words && !paths.length) || !session.value) return
-      if (words) input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
+      if (words) input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft()))
       for (const file of filesOf(paths)) input.addAttachment(file, false)
       chatService.unsentWords.value = ''
       chatService.unsentFiles.value = []

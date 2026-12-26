@@ -50,7 +50,7 @@ it('delivers pending text and a picture when the clone editor mounts without a t
     expect(service.activeTabId.value).toBe('sample-pending-tab')
     expect(session.conversationVersion.value).toBe(version)
     expect((wrapper.get('.abele-chat-input__textarea').element as HTMLTextAreaElement).value).toBe(
-      'Existing draft\nInspect this picture'
+      'Existing draft\nInspect this picture [[Attachments/sample-picture.png]]'
     )
     expect(wrapper.find('.abele-chat-input__attachment').exists()).toBe(true)
     expect(

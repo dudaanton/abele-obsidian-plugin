@@ -188,9 +188,12 @@ it('keeps files added to a held draft', async () => {
   input().vm.setText('Edited')
   input().vm.addAttachment(image)
   await send()
-  expect(updateDraftContent).toHaveBeenCalledExactlyOnceWith('sample-draft', 'Edited', undefined, [
-    'sample-image.png',
-  ])
+  expect(updateDraftContent).toHaveBeenCalledExactlyOnceWith(
+    'sample-draft',
+    'Edited [[sample-image.png]]',
+    undefined,
+    ['sample-image.png']
+  )
 })
 
 it('brings back the files of a sent message being edited, and takes them away on cancel', async () => {
