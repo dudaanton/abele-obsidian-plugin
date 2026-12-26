@@ -1,5 +1,5 @@
 /* The hidden PDF window uses this class before Chromium enters print media. */
-body > .print {
+body > .print.abele-print-light-palette {
   color-scheme: only light;
   --background-primary: #fff !important;
   --background-primary-alt: #fff !important;
@@ -37,27 +37,6 @@ body > .print {
   --pele-surface: #f4f4f4 !important;
   --pele-surface-alt: #e8eef5 !important;
   --pele-accent: #2863a5 !important;
-}
-.print .markdown-rendered,
-.print .markdown-rendered :is(h1, h2, h3, h4, h5, h6, th, td),
-.print .callout,
-.print .callout-content,
-.print table,
-.print pre,
-.print code {
-  background: #fff !important;
-  color: #171717 !important;
-}
-.print pre,
-.print code {
-  background: #f4f4f4 !important;
-}
-.print a {
-  color: #174e96 !important;
-  text-decoration: underline;
-}
-.print :is(pre, code) span {
-  color: #171717 !important;
 }
 .print .abele-print-gallery figure {
   margin: 0;
@@ -269,7 +248,7 @@ body > .print {
   content: '☑';
 }
 @media print {
-  body:has(> .print) {
+  body:has(> .print.abele-print-light-palette) {
     background: #fff !important;
   }
   .print .abele-mermaid-host > svg {

@@ -2,7 +2,7 @@ import { MarkdownRenderChild, type MarkdownPostProcessorContext } from 'obsidian
 import { h, nextTick, provide, reactive } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { mountKit } from '@/components/obsidian/mount'
-import { isPrintMode, PRINT_MODE, PRINT_TASKS } from './printMode'
+import { isPrintMode, printStyleScope, PRINT_MODE, PRINT_TASKS } from './printMode'
 import { printReady, trackPrintTask, waitForPrintWork } from './printReady'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { renderPrintBases } from '@/bases/PrintView'
@@ -25,7 +25,7 @@ export async function printNoteChrome(
     return
   handled.add(el)
   // The host can render the export under a dark workspace. Scope light theme variables to it.
-  el.parentElement.classList.add('theme-light')
+  printStyleScope(el)
   // The host appends our returned promise only after this function returns. Snapshot its
   // existing processor promises now, so the final pass never waits on itself.
   const pending =

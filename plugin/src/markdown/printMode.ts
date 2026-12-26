@@ -19,7 +19,23 @@ export function isPrintMode(el: Element): boolean {
 export function printStyleScope(el: Element): Element | undefined {
   const root = printRoot(el)
   if (!root) return undefined
-  return root.closest('body > .print') ?? el.ownerDocument.querySelector('body > .print') ?? root
+  const scope =
+    root.closest('body > .print') ?? el.ownerDocument.querySelector('body > .print') ?? root
+  if (!scope.classList.contains('abele-print-light-palette')) {
+    const win = scope.ownerDocument.defaultView
+    if (win) {
+      const swatch = scope.appendChild(scope.ownerDocument.createElement('span'))
+      swatch.style.cssText = 'position:absolute;background-color:var(--background-primary)'
+      const channels = win
+        .getComputedStyle(swatch)
+        .backgroundColor.match(/[\d.]+/g)
+        ?.map(Number)
+      swatch.remove()
+      if (channels && channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 160)
+        scope.classList.add('abele-print-light-palette')
+    }
+  }
+  return scope
 }
 
 function printRoot(el: Element): Element | undefined {
