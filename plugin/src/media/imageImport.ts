@@ -110,7 +110,7 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
         resizeWidth: width,
         resizeHeight: height,
         resizeQuality: 'high',
-      }).catch(() => undefined)
+      }).catch((): undefined => undefined)
     }
     const canvas = createEl('canvas')
     canvas.width = width
@@ -170,6 +170,6 @@ export async function normalizeImageImport(name: string, blob: Blob, largestSide
       return { name, blob }
     }
   })
-  pendingImport = task.then(() => undefined)
+  pendingImport = task.then((): undefined => undefined)
   return task
 }
