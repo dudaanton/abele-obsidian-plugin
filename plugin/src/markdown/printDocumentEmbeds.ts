@@ -76,6 +76,7 @@ export async function printDocumentEmbeds(
     urls.clear()
   })
   const budget = { remaining: 24 }
+  let remainingInputBytes = 32 * 1024 * 1024
   const saveImage = async (canvas: HTMLCanvasElement) => {
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', 0.9)
@@ -109,6 +110,11 @@ export async function printDocumentEmbeds(
     embed.replaceWith(output)
     if (!file || file.extension.toLowerCase() !== format) return
     try {
+      if (file.stat.size > remainingInputBytes) {
+        output.createEl('p', { text: t('pdf.previewIncomplete', { part: file.name }) })
+        return
+      }
+      remainingInputBytes -= file.stat.size
       if (format === 'docx') {
         if (!fragment && budget.remaining > 0) {
           budget.remaining--
