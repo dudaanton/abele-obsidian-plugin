@@ -20,6 +20,7 @@ import { encodeRewriteCopy } from '@/ai/chatRewriteIdentity'
 import { parseChat, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { unresolvedMcpPermissionKey } from '@/ai/mcp/permissions'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
 import type { AgentTool, Message, ModelConfig, ToolCallContent } from '@/ai/client'
@@ -1094,6 +1095,72 @@ it('rejoins a second replacement before publishing a recovered append', async ()
   const saved = parseChat(await app.vault.read(replacement))
   expect(saved.messages.map(({ id }) => id)).toContain('u4')
   expect(saved.metadata?.comments?.map(({ id }) => id)).toEqual(['sample-recovered'])
+})
+
+it('keeps joined access on disk across later saves without giving it to the running session', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const permission = session.permissionMode.value
+  await app.vault.delete(file)
+  const replacement = await app.vault.create(
+    PATH,
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { permissionMode: 'allow-all' } },
+    })
+  )
+  await session.addMessageComment({ id: 'sample-join', message: 'a1' })
+  expect(session.permissionMode.value).toBe(permission)
+  session.setGeneratedSummary('Sample later save')
+  await session.save()
+  expect(parseChat(await app.vault.read(replacement)).metadata).toMatchObject({
+    comments: [{ id: 'sample-join', message: 'a1' }],
+    summary: 'Sample later save',
+    overrides: { permissionMode: 'allow-all' },
+  })
+})
+
+it('clears scope and full vault access together when a peer widened access', async () => {
+  const start = conversation(2)
+  const scope = [{ type: 'file' as const, path: 'Sample selected.md' }]
+  const { session, file } = await open(
+    serializeChat({ ...start, metadata: { ...start.metadata, overrides: { scope } } })
+  )
+  await app.vault.modify(
+    file,
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { scope, fullVaultAccess: true } },
+    })
+  )
+  session.clearOverride('scope')
+  await session.save()
+  expect(parseChat(await app.vault.read(file)).metadata?.overrides).toEqual({})
+})
+
+it('normalizes joined legacy access before writing it and reopening the chat', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const nodeScope = [{ kind: 'node' as const, node_id: 'sample-node', access: 'read' as const }]
+  const alias = 'mcp_sample_lookup'
+  await app.vault.modify(
+    file,
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { nodeScope, toolModes: { [alias]: 'auto' } } },
+    })
+  )
+  await session.addMessageComment({ id: 'sample-legacy-join', message: 'a1' })
+  const overrides = parseChat(await app.vault.read(file)).metadata?.overrides
+  expect(overrides).toEqual({
+    nodeScope,
+    nodeAccessVersion: 1,
+    toolModes: { [unresolvedMcpPermissionKey(alias)]: 'ask' },
+  })
+  expect(session.overrides.value.nodeScope).toBeUndefined()
+  const reopened = newSession()
+  await reopened.load(file)
+  expect(reopened.overrides.value).toEqual(overrides)
 })
 
 it('keeps a peer override when the local session clears a different key', async () => {

@@ -189,6 +189,7 @@ export class ChatPersistence {
   readonly metadataIntent = new ChatMetadataIntent()
   private joinedContent?: string
   private pendingAutomaticRename?: string
+  /** After a join, the file can keep different access from this running session. */
   private recoverOverrides = false
   private recoverBranch = false
   readonly chatTitle = ref('')
@@ -921,6 +922,7 @@ export class ChatPersistence {
       this.metadataIntent.noteTitle(this.manualTitle.value, before.title)
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const adds =
+      this.metadataIntent.replacesAgentOverrides ||
       this.setupChanged(before) ||
       this.lacksOwnedQueue(theirs) ||
       JSON.stringify(this.host.sending.withdrawals.value) !==
@@ -1517,7 +1519,14 @@ export class ChatPersistence {
     }
     if (this.recoverOverrides) {
       const overrides = this.host.chat.recoveredOverrides(saved)
-      snapshot.metadata.overrides = Object.keys(overrides).length ? overrides : undefined
+      snapshot.metadata.agentId = this.host.chat.recoveredAgentId(saved)
+      snapshot.metadata.overrides = overrides
+      if (!this.metadataIntent.replacesScope) snapshot.metadata.scopeMarks = saved.scopeMarks
+      if (!this.metadataIntent.replacesAgentOverrides && !this.host.chat.matchesSavedAgent(saved)) {
+        snapshot.metadata.scopeMarks = saved.scopeMarks
+        snapshot.metadata.providerId = saved.providerId
+        snapshot.metadata.modelId = saved.modelId
+      }
     }
     if (this.recoverBranch && !this.metadataIntent.branch) {
       snapshot.metadata.activeLeafId = saved.activeLeafId
@@ -1535,8 +1544,7 @@ export class ChatPersistence {
       this.manualTitle.value = saved.manualTitle === true
     }
     if (this.recoverOverrides && !this.host.isMidTurn) {
-      this.host.chat.restoreOverrides(this.host.chat.recoveredOverrides(saved))
-      this.recoverOverrides = false
+      this.host.chat.adoptJoinedOverrides(saved)
     }
     if (this.recoverBranch) this.adoptBranchWhenIdle(saved)
   }

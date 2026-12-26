@@ -1226,6 +1226,7 @@ export class ChatChaos {
     const branch = rng.pick(['A-a1', 'A-u2'])
     await peer.ensureCompleteHistory()
     if (!peer.switchBranch(branch, false)) throw new Broken('peer could not choose a branch')
+    const localPermission = local.permissionMode.value
     peer.permissionMode.value = 'allow-all'
     const summary = `Sample peer summary ${seed}`
     peer.setGeneratedSummary(summary)
@@ -1250,6 +1251,9 @@ export class ChatChaos {
     )
       throw new Broken(`metadata diverged at seed ${seed}: ${JSON.stringify(saved)}`)
 
+    if (local.permissionMode.value !== localPermission)
+      throw new Broken('joining adopted peer permissions in the running session')
+
     if (rng.chance(0.5)) {
       await this.type(this.tabs[0], 'continued after recovery')
       await this.settle()
@@ -1259,6 +1263,62 @@ export class ChatChaos {
       const question = current.messages.find(({ id }) => id === leaf?.parentId)
       if (leaf?.role !== 'assistant' || question?.parentId !== branch)
         throw new Broken(`the recovered reply did not advance the selected branch at seed ${seed}`)
+    }
+
+    const agents = [
+      local.agentId.value,
+      AgentRegistry.getInstance().create({ name: 'Sample peer' }).id,
+    ]
+    const sessions = [local, peer]
+    const sharedPath = local.currentChatFile.value!.path
+    const accessOf = (session: ChatSession) => ({
+      agentId: session.agentId.value,
+      fullVaultAccess: session.overrides.value.fullVaultAccess,
+      scope: session.overrides.value.scope,
+    })
+    const expected = sessions.map(accessOf)
+    let savedAccess = { ...expected[0] }
+    for (let step = 0; step < 8; step++) {
+      const index = rng.int(sessions.length)
+      const session = sessions[index]
+      const prior = expected[index]
+      const choice = rng.int(4)
+      if (choice === 0) {
+        const agentId = agents.find((id) => id !== prior.agentId)!
+        session.switchAgent(agentId)
+        expected[index] = { agentId, fullVaultAccess: undefined, scope: undefined }
+        savedAccess = { ...expected[index] }
+      } else if (choice < 3) {
+        const fullVaultAccess = choice === 1 ? true : undefined
+        const scope = choice === 1 ? [{ type: 'pattern' as const, path: 'Sample/**' }] : undefined
+        session.editOverrides({ ...session.overrides.value, scope, fullVaultAccess })
+        expected[index] = { agentId: prior.agentId, fullVaultAccess, scope }
+        const changed = JSON.stringify(prior.scope) !== JSON.stringify(scope)
+        if (changed && prior.agentId === savedAccess.agentId) savedAccess = { ...expected[index] }
+      }
+      await session.addMessageComment({ id: `sample-access-${step}`, message: 'A-a1' })
+      await this.settle()
+      await session.flush()
+      const metadata = parseChat(this.text(sharedPath)).metadata
+      const actual = {
+        agentId: metadata?.agentId,
+        fullVaultAccess: metadata?.overrides?.fullVaultAccess,
+        scope: metadata?.overrides?.scope,
+      }
+      const live = sessions.map(accessOf)
+      if (JSON.stringify(actual) !== JSON.stringify(savedAccess))
+        throw new Broken(
+          `saved access diverged at seed ${seed}, step ${step}: ${JSON.stringify({
+            actual,
+            expected: savedAccess,
+            path: sharedPath,
+            current: session.currentChatFile.value?.path,
+          })}`
+        )
+      if (JSON.stringify(live) !== JSON.stringify(expected))
+        throw new Broken(
+          `running access diverged at seed ${seed}, step ${step}: ${JSON.stringify({ live, expected })}`
+        )
     }
   }
 

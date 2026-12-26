@@ -827,10 +827,11 @@ export class ChatSession
   bindAgent(agentId: string, options: { keepNodeScope?: boolean } = {}): boolean {
     if (agentId === this.agentId.value) return false
 
+    this.persistence.metadataIntent.noteAgentSwitch()
     this.agentId.value = agentId
     this.editOverrides(
       (options.keepNodeScope && hasNodeScope(this)) || this.overrides.value.nodeScope?.length === 0
-        ? { nodeScope: this.overrides.value.nodeScope }
+        ? { nodeScope: this.overrides.value.nodeScope, nodeAccessVersion: 1 }
         : {}
     )
     this.syncScopeFromAgent()
@@ -851,13 +852,50 @@ export class ChatSession
   }
 
   recoveredOverrides(metadata: ChatMetadata): SessionOverrides {
-    const saved = metadata.overrides ?? this.legacyOverrides(metadata, AbeleConfig.getInstance().ai)
+    const intent = this.persistence.metadataIntent
+    const agentId = this.recoveredAgentId(metadata)
+    const config = AbeleConfig.getInstance().ai
+    const saved = { ...(metadata.overrides ?? this.legacyOverrides(metadata, config)) }
+    if (intent.replacesAgentOverrides) {
+      const local = { ...this.overrides.value }
+      this.normalizeOverrides(local, agentId)
+      return local
+    }
+    this.normalizeOverrides(saved, agentId)
+    if (!this.matchesSavedAgent(metadata)) return saved
     const { vault } = GlobalStore.getInstance().app
-    return this.persistence.metadataIntent.applyOverrides(
+    const overrides = intent.applyOverrides(
       saved,
       this.overrides.value,
       (path) => !!vault.getAbstractFileByPath(path)
     )
+    this.normalizeOverrides(overrides, agentId)
+    return overrides
+  }
+
+  matchesSavedAgent(metadata: ChatMetadata): boolean {
+    const savedAgent = metadata.agentId ?? AgentRegistry.getInstance().defaultAgent()?.id
+    return savedAgent === (this.agentId.value || undefined)
+  }
+
+  recoveredAgentId(metadata: ChatMetadata): string | undefined {
+    if (this.persistence.metadataIntent.replacesAgentOverrides || this.matchesSavedAgent(metadata))
+      return this.agentId.value || undefined
+    return metadata.agentId
+  }
+
+  adoptJoinedOverrides(metadata: ChatMetadata): void {
+    if (!this.matchesSavedAgent(metadata)) return
+    const saved = this.recoveredOverrides(metadata)
+    const local = { ...this.overrides.value }
+    let changed = false
+    for (const key of ['providerId', 'modelId', 'reasoningEffort', 'prompts'] as const) {
+      if (JSON.stringify(local[key]) === JSON.stringify(saved[key])) continue
+      changed = true
+      if (saved[key] === undefined) delete local[key]
+      else Object.assign(local, { [key]: saved[key] })
+    }
+    if (changed) this.overrides.value = local
   }
 
   /**
@@ -1686,6 +1724,17 @@ export class ChatSession
       : metadata
         ? this.legacyOverrides(metadata, config)
         : {}
+    const migrated = metadata ? this.normalizeOverrides(overrides, this.agentId.value) : false
+    this.savedScope = overrides.scope
+    this.settleSavedScope(overrides, metadata?.scopeMarks)
+    this.overrides.value = overrides
+    this.scopeMarks = metadata?.scopeMarks
+    this.syncScopeFromAgent()
+    return migrated
+  }
+
+  private normalizeOverrides(overrides: SessionOverrides, agentId?: string): boolean {
+    const config = AbeleConfig.getInstance().ai
     let migrated = false
     if (overrides.toolModes) {
       const result = migrateMcpModes(
@@ -1697,12 +1746,14 @@ export class ChatSession
       migrated = result.changed
       notifyMcpPermissionReset(result.reset)
     }
-    const legacyModes = nodeActionModes(
-      overrides.toolModes ?? {},
-      localNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value),
-      this.agent.value?.toolModes ?? {}
-    )
-    if (metadata && overrides.nodeAccessVersion !== 1) {
+    if (overrides.nodeAccessVersion !== 1) {
+      const registry = AgentRegistry.getInstance()
+      const agent = (agentId ? registry.get(agentId) : null) ?? registry.defaultAgent()
+      const legacyModes = nodeActionModes(
+        overrides.toolModes ?? {},
+        localNodeActionModes(this.nodeScopeIdentity ?? this.id, agent?.id ?? ''),
+        agent?.toolModes ?? {}
+      )
       const inherited = this.chatService?.folders
         ? this.inheritedNodeScopes.flatMap((source) => source.entries)
         : []
@@ -1718,11 +1769,6 @@ export class ChatSession
         migrated = true
       }
     }
-    this.savedScope = overrides.scope
-    this.settleSavedScope(overrides, metadata?.scopeMarks)
-    this.overrides.value = overrides
-    this.scopeMarks = metadata?.scopeMarks
-    this.syncScopeFromAgent()
     return migrated
   }
 

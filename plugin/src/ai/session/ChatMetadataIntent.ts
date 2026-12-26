@@ -2,7 +2,12 @@ import type { ChatMetadata, MessageComment } from '../types'
 import type { OverrideKey, SessionOverrides } from '../agents/types'
 import { renamedPath } from '../scopeEntries'
 
-const INTENT_FIELDS = ['comments', 'overrides', 'scopeMarks', 'summary'] as const
+const INTENT_FIELDS = ['comments', 'summary'] as const
+const OVERRIDE_GROUPS: readonly (readonly OverrideKey[])[] = [
+  ['scope', 'fullVaultAccess'],
+  ['nodeScope', 'nodeAccessVersion', 'nodeTarget'],
+  ['permissionMode', 'toolModes'],
+]
 
 export function canPublishIntentFields(
   baseline: ChatMetadata,
@@ -18,6 +23,12 @@ export function canPublishIntentFields(
     saved: string | undefined
   ) => saved === before || saved === proposed || (!rewrite && before === proposed)
   if (!canPublish(title(baseline), title(candidate), title(disk))) return false
+  const settings = (metadata: ChatMetadata) =>
+    JSON.stringify([metadata.agentId, metadata.overrides, metadata.scopeMarks])
+  // An append can preserve unrelated metadata on disk. Access must go through the join
+  // so later saves also use the file's settings as their baseline.
+  const savedSettings = settings(disk)
+  if (savedSettings !== settings(baseline) && savedSettings !== settings(candidate)) return false
 
   const fields = rewrite
     ? ([...INTENT_FIELDS, 'activeLeafId', 'pendingBranchCut'] as const)
@@ -34,6 +45,7 @@ export function canPublishIntentFields(
 export class ChatMetadataIntent {
   private readonly comments = new Map<string, { comment?: MessageComment }>()
   private readonly overrideKeys = new Map<OverrideKey, symbol>()
+  private agentSwitch?: symbol
   /** Delayed revisions can still name an old path after the rename has been saved. */
   private readonly scopeRenames: {
     from: string
@@ -87,9 +99,24 @@ export class ChatMetadataIntent {
       }
     }
     for (const key of keys) {
-      if (JSON.stringify(before[key]) !== JSON.stringify(after[key]))
-        this.overrideKeys.set(key, Symbol())
+      if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue
+      for (const member of OVERRIDE_GROUPS.find((group) => group.includes(key)) ?? [key])
+        this.overrideKeys.set(member, Symbol())
     }
+  }
+
+  noteAgentSwitch(): void {
+    this.agentSwitch = Symbol()
+    this.overrideKeys.clear()
+    this.scopeRenames.length = 0
+  }
+
+  get replacesAgentOverrides(): boolean {
+    return this.agentSwitch !== undefined
+  }
+
+  get replacesScope(): boolean {
+    return this.replacesAgentOverrides || this.overrideKeys.has('scope')
   }
 
   applyOverrides(
@@ -142,6 +169,7 @@ export class ChatMetadataIntent {
     const renames = this.scopeRenames.slice()
     const pending = new Map(this.comments)
     const overrides = new Map(this.overrideKeys)
+    const agentSwitch = this.agentSwitch
     const title = this.title
     const branch = this.branch
     const summary = this.summary
@@ -150,6 +178,7 @@ export class ChatMetadataIntent {
       if (this.title === title) this.title = undefined
       if (this.branch === branch) this.branch = undefined
       if (this.summary === summary) this.summary = undefined
+      if (this.agentSwitch === agentSwitch) this.agentSwitch = undefined
       for (const [id, edit] of pending) {
         if (this.comments.get(id) === edit) this.comments.delete(id)
       }
@@ -162,6 +191,7 @@ export class ChatMetadataIntent {
   clear(): void {
     this.comments.clear()
     this.overrideKeys.clear()
+    this.agentSwitch = undefined
     this.scopeRenames.length = 0
     this.title = undefined
     this.branch = undefined
