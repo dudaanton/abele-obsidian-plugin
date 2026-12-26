@@ -24,7 +24,7 @@ objects:
   - { type: arrow, from: Q, direction: [0, -1, 0], length: 1.15, label: '$I\,d\vec{\ell}_{Q}$', side: below, offset: 4 }
   - { type: arrow, from: M, to: BP, projections: [[0, 0, 1]], label: '$d\vec{B}_{P}$', side: right }
   - { type: arrow, from: M, to: BQ, projections: [[0, 0, 1]], label: '$d\vec{B}_{Q}$', side: left }
-  - { type: angle, points: [BP, M, Z], radius: 1.15, label: '$\theta$', side: right }
+  - { type: angle, points: [BP, M, Z], radius: 0.65, label: '$\theta$', side: right }
 notes:
   - '$r=\sqrt{a^2+z^2}$'
   - '$d\vec B=\frac{\mu_0 I}{4\pi r^3}\,d\vec\ell\times\vec r$'

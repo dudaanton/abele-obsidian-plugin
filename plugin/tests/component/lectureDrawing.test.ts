@@ -93,6 +93,7 @@ it('waits for formula rendering in the printable vector drawing', async () => {
   expect(view.find('svg > path').exists()).toBe(true)
   expect(view.findAll('svg > path')).toHaveLength(2)
   expect(view.get('svg').attributes('width')).toBe('720')
+  expect(Number(view.get('svg').attributes('height'))).toBeGreaterThan(460)
   expect(view.classes()).toContain('is-narrow')
   expect(view.get<HTMLElement>('.abele-lecture-label').element.style.left).toMatch(/%$/)
   expect(view.find('button').exists()).toBe(false)

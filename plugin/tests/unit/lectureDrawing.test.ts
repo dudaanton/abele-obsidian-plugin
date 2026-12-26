@@ -51,6 +51,8 @@ it('keeps an angle label in its projected sector even when its preferred side is
   const picture = projectDrawing(scene, 250, 220, scene.view)
   const [box] = placeDrawingLabels(picture, [{ width: 14, height: 16 }], 250, 220)
   expect(box.x + box.width / 2).toBeGreaterThan(picture.paths[0].points[0][0])
+  const [x, y] = picture.labels[0].at
+  expect(Math.hypot(box.x + 7 - x, box.y + 8 - y)).toBeLessThanOrEqual(16)
 })
 
 it('computes arrow projections and angle radius in world coordinates', () => {
@@ -196,27 +198,45 @@ it('shows transverse field contributions on the current-loop axis', async () => 
   expect(spec.objects.filter(({ type }) => type === 'angle')).toEqual([
     expect.objectContaining({ points: ['BP', 'M', 'Z'], label: '$\\theta$' }),
   ])
-  for (const width of [340, 390, 520, 665, 1050]) {
-    const picture = projectDrawing(buildDrawing(spec), width, undefined, buildDrawing(spec).view)
+  for (const width of [222, 342, 665]) {
+    const drawing = buildDrawing(spec)
+    const picture = projectDrawing(
+      drawing,
+      width,
+      undefined,
+      drawing.view,
+      width === 665 ? width : undefined
+    )
     const boxes = placeDrawingLabels(
       picture,
-      picture.labels.map(({ label }) => ({ width: label.includes('vec') ? 42 : 13, height: 17 })),
+      picture.labels.map(({ label }) => ({ width: label.includes('vec') ? 34 : 12, height: 16 })),
       width,
       picture.height
     )
-    for (const path of picture.paths.filter(({ arrow }) => arrow)) {
-      const head = drawingArrowHead(path.points)!
-      const xs = head.map(([x]) => x)
-      const ys = head.map(([, y]) => y)
-      for (const box of boxes) {
-        expect(
-          box.x + box.width < Math.min(...xs) ||
-            box.x > Math.max(...xs) ||
-            box.y + box.height < Math.min(...ys) ||
-            box.y > Math.max(...ys)
-        ).toBe(true)
+    const theta = picture.labels.findIndex(({ sector }) => sector)
+    const [x, y] = picture.labels[theta].at
+    const box = boxes[theta]
+    expect(
+      Math.hypot(box.x + box.width / 2 - x, box.y + box.height / 2 - y),
+      String(width)
+    ).toBeLessThanOrEqual(box.height * 1.25 + 0.01)
+    const covered = new Set<string>()
+    for (const path of picture.paths) {
+      const head = path.arrow && drawingArrowHead(path.points)
+      const points = path.closed ? [...path.points, path.points[0]] : path.points
+      const segments = points.slice(1).map((end, i) => [points[i], end])
+      if (head) segments.push([head[0], head[1]], [head[1], head[2]])
+      for (const [[ax, ay], [bx, by]] of segments) {
+        for (let i = 0; i <= 16; i++) {
+          const px = ax + ((bx - ax) * i) / 16
+          const py = ay + ((by - ay) * i) / 16
+          for (const [j, box] of boxes.entries())
+            if (px >= box.x && px <= box.x + box.width && py >= box.y && py <= box.y + box.height)
+              covered.add(picture.labels[j].label)
+        }
       }
     }
+    expect([...covered], String(width)).toEqual([])
   }
   const arrows = buildDrawing(spec).paths.filter(({ arrow, line }) => arrow && line !== 'dashed')
   expect(arrows).toHaveLength(4)

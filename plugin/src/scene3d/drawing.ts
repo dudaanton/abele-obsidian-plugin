@@ -333,7 +333,8 @@ export function projectDrawing(
   drawing: Drawing,
   width: number,
   height: number | undefined,
-  view: DrawingView
+  view: DrawingView,
+  maxHeight = 460
 ) {
   const yaw = (view.azimuth * Math.PI) / 180
   const tilt = (view.elevation * Math.PI) / 180
@@ -352,7 +353,7 @@ export function projectDrawing(
   const padding = 56
   const heightToFit = (Math.max(1, width - padding) * (bottom - top)) / Math.max(0.01, right - left)
   const viewportHeight =
-    height ?? Math.ceil(Math.min(460, Math.max(80, heightToFit * view.zoom + padding)))
+    height ?? Math.ceil(Math.min(maxHeight, Math.max(80, heightToFit * view.zoom + padding)))
   const fit = (padding: number) =>
     Math.min(
       Math.max(1, width - padding) / Math.max(0.01, right - left),
@@ -417,6 +418,7 @@ export function placeDrawingLabels(
   height: number
 ): Box[] {
   const boxes: Box[] = []
+  const occupied: Box[] = []
   const segments = projected.paths.flatMap(({ points, closed, arrow }) => {
     const path = closed ? [...points, points[0]] : points
     const segments = path.slice(1).map((end, i) => [path[i], end] as const)
@@ -424,7 +426,10 @@ export function placeDrawingLabels(
     if (head) segments.push([head[0], head[1]], [head[1], head[2]])
     return segments
   })
-  for (const [i, label] of projected.labels.entries()) {
+  const order = projected.labels.map((_, i) => i)
+  order.sort((a, b) => Number(!!projected.labels[b].sector) - Number(!!projected.labels[a].sector))
+  for (const i of order) {
+    const label = projected.labels[i]
     const size = sizes[i]
     const [x, y] = label.at
     const gap = 5 + (label.offset ?? 0)
@@ -436,54 +441,83 @@ export function placeDrawingLabels(
     const length = Math.hypot(end[0] - start[0], end[1] - start[1])
     let best: Box | undefined
     let bestScore = Infinity
-    candidates: for (const shift of [0, -8, 8, -16, 16, -24, 24, -40, 40]) {
-      if (length && Math.abs(shift) > length / 2) continue
-      for (const extra of [0, 6, 12, 20, 32, 48]) {
-        for (const side of ['above', 'below', 'left', 'right'] as const) {
-          const distance = gap + extra
-          const lateral = length ? (shift * (end[0] - start[0])) / length : 0
-          const vertical = length ? (shift * (end[1] - start[1])) / length : 0
-          const dx =
-            side === 'above' || side === 'below'
-              ? (length ? 0 : shift) - size.width / 2
-              : side === 'left'
-                ? -size.width - distance
-                : distance
-          const dy =
-            side === 'left' || side === 'right'
-              ? (length ? 0 : shift) - size.height / 2
-              : side === 'above'
-                ? -size.height - distance
-                : distance
-          const rect = {
-            ...size,
-            x: Math.max(2, Math.min(width - size.width - 2, x + dx + lateral)),
-            y: Math.max(2, Math.min(height - size.height - 2, y + dy + vertical)),
+    const consider = (dx: number, dy: number, cost: number) => {
+      const rect = {
+        ...size,
+        x: Math.max(2, Math.min(width - size.width - 2, x + dx)),
+        y: Math.max(2, Math.min(height - size.height - 2, y + dy)),
+      }
+      const overlaps = occupied.some(
+        (box) =>
+          rect.x < box.x + box.width + 3 &&
+          box.x < rect.x + rect.width + 3 &&
+          rect.y < box.y + box.height + 3 &&
+          box.y < rect.y + rect.height + 3
+      )
+      const hit = segments.some(([a, b]) => intersects(rect, a, b))
+      const outside = outsideSector(rect, label.sector)
+      const opposite =
+        (preferred === 'left' && dx + size.width / 2 > 0) ||
+        (preferred === 'right' && dx + size.width / 2 < 0) ||
+        (preferred === 'above' && dy + size.height / 2 > 0) ||
+        (preferred === 'below' && dy + size.height / 2 < 0)
+      const score =
+        (outside ? size.height * (opposite ? 2 : 1) + 1 : 0) +
+        (overlaps ? 10000 : 0) +
+        (hit ? 1000 : 0) +
+        cost
+      if (score < bestScore) {
+        best = rect
+        bestScore = score
+      }
+      return score
+    }
+    if (label.sector) {
+      for (const fraction of [0.25, 0.5, 0.75, 1, 1.125, 1.25]) {
+        const distance = fraction * size.height
+        for (let direction = 0; direction < 32; direction++) {
+          const angle = (direction * Math.PI) / 16
+          consider(
+            distance * Math.cos(angle) - size.width / 2,
+            distance * Math.sin(angle) - size.height / 2,
+            distance
+          )
+        }
+      }
+    } else {
+      candidates: for (const shift of [0, -8, 8, -16, 16, -24, 24, -40, 40]) {
+        if (length && Math.abs(shift) > length / 2) continue
+        for (const extra of [0, 6, 12, 20, 32, 48]) {
+          for (const side of ['above', 'below', 'left', 'right'] as const) {
+            const distance = gap + extra
+            const lateral = length ? (shift * (end[0] - start[0])) / length : 0
+            const vertical = length ? (shift * (end[1] - start[1])) / length : 0
+            const dx =
+              side === 'above' || side === 'below'
+                ? (length ? 0 : shift) - size.width / 2
+                : side === 'left'
+                  ? -size.width - distance
+                  : distance
+            const dy =
+              side === 'left' || side === 'right'
+                ? (length ? 0 : shift) - size.height / 2
+                : side === 'above'
+                  ? -size.height - distance
+                  : distance
+            const score = consider(
+              dx + lateral,
+              dy + vertical,
+              extra * 2 + Math.abs(shift) + (side === preferred ? 0 : 18)
+            )
+            if (score === 0) break candidates
           }
-          const overlaps = boxes.filter(
-            (box) =>
-              rect.x < box.x + box.width + 3 &&
-              box.x < rect.x + rect.width + 3 &&
-              rect.y < box.y + box.height + 3 &&
-              box.y < rect.y + rect.height + 3
-          ).length
-          const hit = segments.some(([a, b]) => intersects(rect, a, b))
-          const score =
-            (outsideSector(rect, label.sector) ? 100000 : 0) +
-            overlaps * 10000 +
-            (hit ? 1000 : 0) +
-            extra * 2 +
-            Math.abs(shift) +
-            (side === preferred ? 0 : 18)
-          if (score < bestScore) {
-            best = rect
-            bestScore = score
-          }
-          if (score === 0) break candidates
         }
       }
     }
-    if (best) boxes.push(best)
+    if (best) {
+      boxes[i] = best
+      occupied.push(best)
+    }
   }
   return boxes
 }

@@ -13,6 +13,7 @@
           ref="plot"
           class="abele-lecture-plot"
           :class="{ 'is-active': active }"
+          :style="printing ? { '--abele-print-label-size': `${1100 / width}cqw` } : undefined"
           @pointerdown="start"
           @pointermove="move"
           @pointerup="stop"
@@ -125,7 +126,15 @@ const drawing = (() => {
   }
 })()
 const projected = computed(() =>
-  drawing && view.value ? projectDrawing(drawing, width.value, undefined, view.value) : undefined
+  drawing && view.value
+    ? projectDrawing(
+        drawing,
+        width.value,
+        undefined,
+        view.value,
+        printing.value ? width.value : undefined
+      )
+    : undefined
 )
 const height = computed(() => projected.value?.height ?? 80)
 
@@ -165,14 +174,37 @@ function noteStyle(note: DrawingNote) {
   }
 }
 
-function measureLabels() {
+function measureLabelBoxes() {
+  const host = plot.value
+  if (!host) return
+  const displayWidth = host.getBoundingClientRect().width
+  const units = displayWidth > 0 ? width.value / displayWidth : 1
   size.value = Array.from(
-    plot.value?.querySelectorAll<HTMLElement>('.abele-lecture-label') ?? [],
-    (label) => ({
-      width: Math.max(10, label.offsetWidth),
-      height: Math.max(13, label.offsetHeight),
-    })
+    host.querySelectorAll<HTMLElement>('.abele-lecture-label > span'),
+    (label) => {
+      const rect = label.getBoundingClientRect()
+      return {
+        width: Math.max(10, Math.ceil(rect.width * units)),
+        height: Math.max(13, Math.ceil(rect.height * units)),
+      }
+    }
   )
+}
+
+function measureLabels() {
+  const host = plot.value
+  if (!host) return
+  measureLabelBoxes()
+  if (printing.value) {
+    trackPrintTask(
+      host,
+      nextTick().then(async () => {
+        await host.ownerDocument.fonts?.ready
+        measureLabelBoxes()
+        await nextTick()
+      })
+    )
+  }
 }
 
 watch(
@@ -189,8 +221,8 @@ function measure() {
   if (!plot.value || !root.value) return
   const available = root.value.clientWidth
   narrow.value = printing.value || (available > 0 ? available < 660 : narrow.value)
-  width.value = plot.value.clientWidth || 390
-  measureLabels()
+  width.value = plot.value.clientWidth || available || 390
+  measureLabelBoxes()
 }
 
 function start(event: PointerEvent) {
@@ -249,8 +281,10 @@ onMounted(() => {
       host,
       nextTick().then(async () => {
         measure()
+        await host.ownerDocument.fonts?.ready
         await nextTick()
         measure()
+        await nextTick()
       })
     )
   }

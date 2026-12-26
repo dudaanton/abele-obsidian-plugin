@@ -539,6 +539,7 @@ body.is-mobile .abele-footnote-ref-link {
 
 .abele-lecture-label {
   position: absolute;
+  width: max-content;
   transform: translate(-50%, -50%);
   pointer-events: none;
   white-space: nowrap;
@@ -557,7 +558,15 @@ body.is-mobile .abele-footnote-ref-link {
 }
 
 .abele-lecture.is-print .abele-lecture-label {
-  font-size: 11px;
+  font-size: var(--abele-print-label-size, 11px);
+}
+
+.abele-lecture.is-print .abele-lecture-label :is(sub, sup) {
+  font-size: 0.8em;
+}
+
+.abele-lecture.is-print .abele-lecture-plot {
+  container-type: inline-size;
 }
 
 .abele-lecture.is-print .abele-lecture-label > span {
