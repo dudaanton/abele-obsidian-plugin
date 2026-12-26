@@ -129,3 +129,45 @@ it.each(starts)(
   },
   60_000
 )
+
+it('keeps generated divider bodies, connector labels and NC marks apart', () => {
+  for (let seed = 0; seed < 64; seed++) {
+    const random = Math.imul(seed + 1, 0x85ebca6b) >>> 12
+    const count = 8 + (random % 24)
+    const pins = Array.from({ length: count }, (_, pin) => 'U.P' + pin)
+    const source = [
+      'circuit',
+      'direction TB',
+      'R1: R',
+      'R2: R',
+      'U: block',
+      'J: connector ' + 'sample '.repeat(1 + (random % 6)),
+      'net OUT: R1.2 R2.1 J.1',
+      'nc R1.1 R2.2',
+      ...pins.map((pin) => 'pin ' + pin + ' left'),
+      'nc ' + pins.join(' '),
+    ].join('\n')
+    const { model } = parseCircuit(source)
+    if (!model) throw new Error('Expected generated divider')
+    const { parts, terminals } = placeCircuit(model)
+    for (const [index, a] of parts.entries()) {
+      for (const b of parts.slice(index + 1)) {
+        expect(
+          a.x + a.width < b.x || b.x + b.width < a.x || a.y + a.height < b.y || b.y + b.height < a.y
+        ).toBe(true)
+      }
+    }
+    for (const [id, pin] of model.pins.entries()) {
+      const terminal = terminals[id]
+      for (const [other, part] of parts.entries()) {
+        if (other === pin.component) continue
+        expect(
+          terminal.x + 6 < part.x ||
+            part.x + part.width < terminal.x - 6 ||
+            terminal.y + 6 < part.y ||
+            part.y + part.height < terminal.y - 6
+        ).toBe(true)
+      }
+    }
+  }
+})
