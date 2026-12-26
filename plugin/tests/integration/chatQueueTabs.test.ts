@@ -13,11 +13,12 @@ import { ChatLogWriter } from '@/ai/log/ChatLogWriter'
 import { applyMetadataRecord } from '@/ai/chatMetadataRecord'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AgentLoop } from '@/ai/client/AgentLoop'
+import { EMPTY_USAGE } from '@/ai/client'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { parseChat, serializeChat } from '@/ai/ChatLog'
 import { DEFAULT_AI_SETTINGS, type ChatMetadata } from '@/ai/types'
-import type { Message } from '@/ai/client'
+import type { AgentEvent, AssistantMessage, Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 
 const PATH = 'Samples/Sample.abchat'
@@ -97,7 +98,7 @@ beforeEach(() => {
     vi.spyOn(ChatSummarizer.prototype, key).mockResolvedValue(undefined)
   turns = []
   sessions = []
-  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+  vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async function (this: AgentLoop, opts) {
     const messages = [...opts.messages, ...((await opts.beforeIteration?.()) ?? [])]
     const answered = messages.findLastIndex((m) => m.role === 'assistant')
     turns.push(
@@ -106,12 +107,21 @@ beforeEach(() => {
         .filter((m) => m.role === 'user')
         .map(textOf)
     )
-    messages.push({
+    const reply: AssistantMessage = {
       role: 'assistant',
       content: [{ type: 'text', text: `reply ${turns.length}` }],
       stopReason: 'stop',
       timestamp: 3,
-    } as unknown as Message)
+      model: 'm1',
+      usage: EMPTY_USAGE,
+    }
+    // The reply bubble links the model row to the branch when two tabs' turns are joined.
+    const loop = this as unknown as { emit(event: AgentEvent): void }
+    loop.emit({
+      type: 'message_end',
+      message: reply,
+    })
+    messages.push(reply)
     return { messages }
   })
 })
