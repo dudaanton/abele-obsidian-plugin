@@ -73,8 +73,9 @@ type Item = Record<string, unknown> | string
 const byId = (item: Item) => (item as { id: string }).id
 const byPath = (item: Item) => (item as { path: string }).path
 const byType = (item: Item) => (item as { type: string }).type
+const scopeKey = ({ type, path }: { type: string; path: string }) => JSON.stringify([type, path])
 const listKeys: Readonly<Record<string, (item: Item) => string>> = {
-  scope: (item) => JSON.stringify([byType(item), byPath(item)]),
+  scope: (item) => scopeKey({ type: byType(item), path: byPath(item) }),
   nodeScope: (item) => nodeScopeResourceKey(item as NodeScopeEntry),
   interceptors: byId,
   comments: byId,
@@ -96,6 +97,71 @@ function choose<Value>(
 
 function restrictive<Value>(file: Value, local: Value, order: readonly unknown[]): Value {
   return order.indexOf(file) <= order.indexOf(local) ? file : local
+}
+
+const permissionOrder = ['confirm-all', 'allow-edit', 'allow-all']
+const toolOrder = [undefined, 'off', 'ask', 'auto']
+const nodeOrder = ['read', 'edit', 'run']
+
+export function intersectToolModes<T>(
+  local: Record<string, T>,
+  saved: Record<string, T>
+): Record<string, T> {
+  const result: Record<string, T> = {}
+  for (const [key, mode] of Object.entries(local)) {
+    const common = restrictive<T | undefined>(mode, saved[key], toolOrder)
+    if (common !== undefined) result[key] = common
+  }
+  return result
+}
+
+export function intersectNodeScope(
+  local: NodeScopeEntry[],
+  saved: NodeScopeEntry[]
+): NodeScopeEntry[] {
+  const resources = new Map(saved.map((entry) => [nodeScopeResourceKey(entry), entry]))
+  return local.flatMap((entry) => {
+    const peer = resources.get(nodeScopeResourceKey(entry))
+    return peer ? [{ ...entry, access: restrictive(entry.access, peer.access, nodeOrder) }] : []
+  })
+}
+
+export function restrictChatAccess(
+  local: SessionOverrides,
+  saved: SessionOverrides,
+  inherited: SessionOverrides
+): SessionOverrides {
+  const result = { ...local }
+  const permission = local.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
+  const peerPermission = saved.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
+  if (restrictive(permission, peerPermission, permissionOrder) !== permission)
+    result.permissionMode = peerPermission
+  const modes = local.toolModes ?? inherited.toolModes ?? {}
+  const peerModes = saved.toolModes ?? inherited.toolModes ?? {}
+  const commonModes = intersectToolModes(modes, peerModes)
+  // rename_chat retains an agent-level fallback even in a chat with its own tool map.
+  const renameFallback = inherited.toolModes?.rename_chat ?? 'ask'
+  const rename = restrictive(
+    modes.rename_chat ?? renameFallback,
+    peerModes.rename_chat ?? renameFallback,
+    toolOrder
+  )
+  if (rename !== (commonModes.rename_chat ?? renameFallback)) commonModes.rename_chat = rename
+  if (!sameSetting(commonModes, modes)) result.toolModes = commonModes
+  const nodes = local.nodeScope ?? inherited.nodeScope ?? []
+  const commonNodes = intersectNodeScope(nodes, saved.nodeScope ?? inherited.nodeScope ?? [])
+  if (!sameSetting(commonNodes, nodes)) result.nodeScope = commonNodes
+  const full = local.fullVaultAccess ?? inherited.fullVaultAccess ?? false
+  const peerFull = saved.fullVaultAccess ?? inherited.fullVaultAccess ?? false
+  const scope = local.scope ?? inherited.scope ?? []
+  const peerScope = saved.scope ?? inherited.scope ?? []
+  if (!peerFull) {
+    if (full) result.fullVaultAccess = false
+    const peerKeys = new Set(peerScope.map(scopeKey))
+    const common = full ? peerScope : scope.filter((entry) => peerKeys.has(scopeKey(entry)))
+    if (!sameSetting(common, scope)) result.scope = common
+  }
+  return result
 }
 
 function joinEntries<Value>(
@@ -126,11 +192,11 @@ function conflictValue(
   inherited: unknown
 ): unknown {
   if (key === 'permissionMode')
-    return restrictive(file ?? inherited ?? 'confirm-all', local ?? inherited ?? 'confirm-all', [
-      'confirm-all',
-      'allow-edit',
-      'allow-all',
-    ])
+    return restrictive(
+      file ?? inherited ?? 'confirm-all',
+      local ?? inherited ?? 'confirm-all',
+      permissionOrder
+    )
   if (key === 'fullVaultAccess') {
     if (!(local ?? inherited)) return local
     return file
@@ -148,7 +214,7 @@ function conflictValue(
       new Map(Object.entries((value ?? inherited ?? {}) as Record<string, string>))
     return Object.fromEntries(
       joinEntries(entries(file), entries(base), entries(local), (a, b) =>
-        restrictive(a, b, [undefined, 'off', 'ask', 'auto'])
+        restrictive(a, b, toolOrder)
       )
     )
   }
@@ -171,11 +237,11 @@ function conflictValue(
       if (key === 'scope') return a === undefined || b === undefined ? undefined : b
       if (key === 'nodeScope') {
         if (a === undefined || b === undefined) return undefined
-        return restrictive((a as NodeScopeEntry).access, (b as NodeScopeEntry).access, [
-          'read',
-          'edit',
-          'run',
-        ]) === (b as NodeScopeEntry).access
+        return restrictive(
+          (a as NodeScopeEntry).access,
+          (b as NodeScopeEntry).access,
+          nodeOrder
+        ) === (b as NodeScopeEntry).access
           ? b
           : a
       }

@@ -47,6 +47,7 @@ import {
   AGENT_BINDING_SETTINGS,
   AGENT_CHAT_SETTING_MIRRORS,
   CHAT_SETTINGS,
+  sameSetting,
 } from './joinChatSettings'
 import { legacyFields } from '../interceptor/entries'
 import { recoverPagedTurns } from './recoverPagedTurns'
@@ -442,6 +443,18 @@ export class ChatPersistence {
     if (metadata?.type !== 'abele-chat') return false
     this.queueRevision = { file, revision, modifications }
     this.verifiedQueueMetadata = metadata
+    const baseline = this.log.committedMetadata()
+    if (
+      baseline &&
+      metadata.commentId === this.host.commentIdentity &&
+      (!metadata.chatId || !this.host.chatIdentity || metadata.chatId === this.host.chatIdentity)
+    ) {
+      const joined = this.metadataIntent.applySettings(metadata)
+      if (joined.treeFolderId !== this.host.chatService.folders.membershipOf(file.path))
+        this.host.chatService.folders.noteFile(file, joined.treeFolderId)
+      if (AGENT_BINDING_SETTINGS.some((key) => !sameSetting(metadata[key], baseline[key])))
+        this.host.chat.adoptJoinedOverrides(metadata, true)
+    }
     this.host.sending.settleQueueFromDisk(sent, metadata)
     this.host.sending.receiveQueueMetadata(metadata)
     this.host.sending.noteQueueCommit(metadata)
@@ -683,7 +696,6 @@ export class ChatPersistence {
               throw failure
             if (joined !== 'theirs') await this.host.writeNow()
             else {
-              this.metadataIntent.capture()()
               this.adoptSavedMetadata(this.log.committedMetadata())
               this.joinedContent = undefined
             }
@@ -952,6 +964,9 @@ export class ChatPersistence {
     this.recoverOverrides = true
     this.joinedContent = joinedContent
     this.log = next
+    const folder = this.metadataIntent.applySettings(theirs).treeFolderId
+    this.host.chatService.folders.noteFile(file, folder)
+    this.host.chat.adoptJoinedOverrides(theirs, true)
     this.line = ChatStorage.getInstance().lineRead(disk)
     const leaf = this.transcript.activeLeafId
     // Restoring this session's active message is publishing its turn again.
@@ -1419,7 +1434,7 @@ export class ChatPersistence {
       await this.host.ensureCompleteHistory()
     const phone = this.transcript.displayPages?.phone
     const acceptingAutomaticTitle = this.metadataIntent.hasAutomaticTitleEdit
-    let confirmMetadata = this.metadataIntent.capture()
+    let confirmMetadata = this.captureWriteIntent()
     let snapshot = this.snapshotForWrite()
     let plan =
       this.transcript.displayPages && !phone
@@ -1427,7 +1442,7 @@ export class ChatPersistence {
         : await this.log.planCooperatively(snapshot)
     if (plan.kind !== 'noop' && this.transcript.displayPages && (!phone || phone.prepare)) {
       await this.host.ensureModelHistory(false)
-      confirmMetadata = this.metadataIntent.capture()
+      confirmMetadata = this.captureWriteIntent()
       snapshot = this.snapshotForWrite()
       plan = await this.log.planCooperatively(snapshot)
     }
@@ -1523,6 +1538,16 @@ export class ChatPersistence {
     }
   }
 
+  private captureWriteIntent(): () => void {
+    const saved = this.log.committedMetadata()
+    return this.metadataIntent.capture(
+      !this.recoverOverrides ||
+        !saved ||
+        this.metadataIntent.replacesAgentOverrides ||
+        this.host.chat.matchesSavedAgent(saved)
+    )
+  }
+
   snapshotForWrite(): ChatSnapshot {
     const snapshot = this.host.captureSnapshot()
     const saved = this.log.committedMetadata()
@@ -1584,8 +1609,8 @@ export class ChatPersistence {
     this.host.chat.summary.value = settings.summary ?? ''
     this.chatTitle.value = settings.title ?? ''
     this.manualTitle.value = settings.manualTitle === true
-    if (this.recoverOverrides && !this.host.isMidTurn) {
-      this.host.chat.adoptJoinedOverrides(saved)
+    if (this.recoverOverrides) {
+      this.host.chat.adoptJoinedOverrides(saved, this.host.isMidTurn)
     }
     if (this.recoverBranch) this.adoptBranchWhenIdle(saved)
   }

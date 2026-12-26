@@ -44,11 +44,12 @@ class PendingChanges<Key, Value> {
     return edits
   }
 
-  capture(): () => void {
+  capture(include: (key: Key) => boolean = () => true): () => void {
     const changes = this.changes
     const captured = new Map(changes)
     return () => {
       for (const [key, sent] of captured) {
+        if (!include(key)) continue
         const current = changes.get(key)
         if (!current) continue
         if (this.same(current.after, sent.after)) changes.delete(key)
@@ -278,20 +279,22 @@ export class ChatMetadataIntent {
     )
   }
 
-  capture(): () => void {
+  capture(writesAgentSettings = true): () => void {
     const renames = this.scopeRenames.slice()
-    const settleSettings = this.settings.capture()
+    const settleSettings = this.settings.capture(
+      (key) => writesAgentSettings || !AGENT_CHAT_SETTINGS.some((setting) => setting === key)
+    )
     const settleOverrides = this.overrideKeys.capture()
     const agentSwitch = this.agentSwitch
     const automaticTitle = this.automaticTitle
     const branch = this.branch
     return () => {
-      for (const rename of renames) rename.confirmed = true
+      if (writesAgentSettings) for (const rename of renames) rename.confirmed = true
       if (this.automaticTitle === automaticTitle) this.automaticTitle = undefined
       if (this.branch === branch) this.branch = undefined
       if (this.agentSwitch === agentSwitch) this.agentSwitch = undefined
       settleSettings()
-      settleOverrides()
+      if (writesAgentSettings) settleOverrides()
     }
   }
 

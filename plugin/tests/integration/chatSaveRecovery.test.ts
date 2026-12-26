@@ -1692,3 +1692,93 @@ it('replays a scope rename across a reused path only before confirmation', async
   await app.vault.delete(replacement)
   expect(session.recoveredOverrides(metadata).scope).toEqual([moved])
 })
+
+it.each([false, true])(
+  'adopts joined restrictions with a deleted binding (peer first %s)',
+  async (peerFirst) => {
+    const start = conversation(2)
+    const metadata = {
+      ...start.metadata,
+      agentId: 'sample-deleted-agent',
+      overrides: {
+        permissionMode: 'allow-all' as const,
+        fullVaultAccess: true,
+        toolModes: { fetch: 'auto' as const },
+        nodeAccessVersion: 1 as const,
+        nodeScope: [{ kind: 'node' as const, node_id: 'sample-node', access: 'run' as const }],
+      },
+    }
+    const { session, file } = await open(serializeChat({ ...start, metadata }))
+    const edit = () =>
+      session.editOverrides({ ...session.overrides.value, modelId: 'sample-local' })
+    if (!peerFirst) edit()
+    await replaced(
+      file,
+      serializeChat({
+        ...start,
+        metadata: {
+          ...metadata,
+          overrides: {
+            permissionMode: 'confirm-all',
+            fullVaultAccess: false,
+            scope: [{ type: 'folder', path: 'Sample scope' }],
+            toolModes: { fetch: 'off' },
+            nodeAccessVersion: 1,
+            nodeScope: [{ kind: 'node', node_id: 'sample-node', access: 'read' }],
+          },
+        },
+      })
+    )
+    expect(await session.persistence.checkQueueOnDisk()).toBe(true)
+    expect(session.permissionMode.value).toBe('confirm-all')
+    if (peerFirst) edit()
+    await session.addMessageComment({ id: 'sample-local-comment', message: 'a1' })
+    expect(parseChat(await app.vault.read(file)).metadata?.overrides?.modelId).toBe('sample-local')
+    expect(session.permissionMode.value).toBe('confirm-all')
+    expect(session.scopeResolver.fullVaultAccess.value).toBe(false)
+    expect(session.scopeResolver.entries.value).toContainEqual({
+      type: 'folder',
+      path: 'Sample scope',
+    })
+    expect(session.getToolMode('fetch')).toBe('off')
+    expect(session.effectiveNodeScope).toEqual([
+      { kind: 'node', node_id: 'sample-node', access: 'read' },
+    ])
+  }
+)
+
+it.each([false, true])(
+  'uses only shared folder grants after a peer move (peer first %s)',
+  async (peerFirst) => {
+    const start = conversation(2)
+    const { session, file } = await open(serializeChat(start))
+    const folders = session.chatService.folders
+    await folders.create('', 'Sample original')
+    await folders.create('', 'Sample destination')
+    await folders.setAccess('Sample original', { fetch: 'auto', download: 'auto' })
+    await folders.setAccess('Sample destination', { fetch: 'ask' })
+    await folders.setNodeScope('Sample original', [
+      { kind: 'node', node_id: 'sample-shared', access: 'run' },
+      { kind: 'node', node_id: 'sample-original', access: 'run' },
+    ])
+    await folders.setNodeScope('Sample destination', [
+      { kind: 'node', node_id: 'sample-shared', access: 'read' },
+      { kind: 'node', node_id: 'sample-destination', access: 'run' },
+    ])
+    await folders.move(file.path, 'Sample original')
+    session.setAccessFolder(folders.membershipOf(file.path))
+    expect(session.getToolMode('fetch')).toBe('auto')
+
+    const edit = () =>
+      session.editOverrides({ ...session.overrides.value, modelId: 'sample-local' })
+    if (!peerFirst) edit()
+    await folders.move(file.path, 'Sample destination')
+    if (peerFirst) edit()
+    expect(session.folderToolFloor.value).toEqual({ fetch: 'ask' })
+    expect(session.effectiveNodeScope).toEqual([
+      { kind: 'node', node_id: 'sample-shared', access: 'read' },
+    ])
+    session.setAccessFolder(folders.membershipOf(file.path))
+    expect(session.effectiveNodeScope.map((entry) => entry.node_id)).toContain('sample-destination')
+  }
+)

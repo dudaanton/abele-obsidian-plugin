@@ -50,7 +50,13 @@ import { ownsDelegationIdentity } from './delegationIdentity'
 import { NODE_AGENT_TOOL_NAMES } from './tools/node/agent'
 import { reconcileNodeScopeApproval } from './tools/node/owner'
 import { nodeRepositoryToolsHost } from './tools/node'
-import { hasNodeScope, nodeScopeEntries } from './nodeScope'
+import { combineNodeScopeEntries, hasNodeScope, nodeScopeEntries } from './nodeScope'
+import {
+  intersectNodeScope,
+  intersectToolModes,
+  restrictChatAccess,
+  sameSetting,
+} from './session/joinChatSettings'
 import { isNodeDelegateInstruction, nodeToolAccess, migrateNodeAccess } from './nodeAccess'
 import { NodeService } from '@/node/NodeService'
 import type { ChatBindingRecovery } from './chatAnchorStore'
@@ -580,11 +586,26 @@ export class ChatSession
       : folders.folderOf(this.chatService.folderLocation(this))
   }
 
+  private get presentAccessFolderPath(): string {
+    return this.chatService.folders.folderOf(this.chatService.folderLocation(this))
+  }
+
+  private commonFolderAccess(base: Record<string, ToolMode>) {
+    const folders = this.chatService.folders
+    const pinned = this.accessFolderPath
+    const present = this.presentAccessFolderPath
+    const access = folders.accessForFolder(pinned, base)
+    if (pinned !== present) {
+      access.modes = intersectToolModes(access.modes, folders.accessForFolder(present, base).modes)
+      for (const key of Object.keys(access.raisedBy))
+        if (access.modes[key] === undefined || access.modes[key] === base[key])
+          delete access.raisedBy[key]
+    }
+    return access
+  }
+
   public readonly folderToolAccess = computed(() => {
-    const access = this.chatService.folders.accessForFolder(
-      this.accessFolderPath,
-      this.ownToolModes.value
-    )
+    const access = this.commonFolderAccess(this.ownToolModes.value)
     access.modes = nodeActionModes(
       access.modes,
       localNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value),
@@ -601,13 +622,24 @@ export class ChatSession
     )
   )
   get inheritedNodeScopes() {
-    return this.chatService.folders.nodeScopesForFolder(this.accessFolderPath)
+    const folders = this.chatService.folders
+    const pinned = this.accessFolderPath
+    const present = this.presentAccessFolderPath
+    const sources = folders.nodeScopesForFolder(pinned)
+    if (pinned === present) return sources
+    const grants = combineNodeScopeEntries(
+      folders.nodeScopesForFolder(present).flatMap(({ entries }) => entries)
+    )
+    return sources.flatMap((source) => {
+      const entries = intersectNodeScope(source.entries, grants)
+      return entries.length ? [{ ...source, entries }] : []
+    })
   }
   get effectiveNodeScope() {
     return nodeScopeEntries(this)
   }
   public readonly folderToolFloor = computed(() => {
-    const modes = this.chatService.folders.accessForFolder(this.accessFolderPath, {}).modes
+    const modes = this.commonFolderAccess({}).modes
     for (const name of NODE_ACTION_TOOLS) delete modes[name]
     return Object.keys(modes).length ? modes : undefined
   })
@@ -937,17 +969,17 @@ export class ChatSession
     this.syncScopeFromAgent()
   }
 
-  recoveredOverrides(metadata: ChatMetadata): SessionOverrides {
+  recoveredOverrides(metadata: ChatMetadata, notifyMigration = true): SessionOverrides {
     const intent = this.persistence.metadataIntent
     const agentId = this.recoveredAgentId(metadata)
     const config = AbeleConfig.getInstance().ai
     const saved = { ...(metadata.overrides ?? this.legacyOverrides(metadata, config)) }
     if (intent.replacesAgentOverrides) {
       const local = { ...this.overrides.value }
-      this.normalizeOverrides(local, agentId)
+      this.normalizeOverrides(local, agentId, notifyMigration)
       return local
     }
-    this.normalizeOverrides(saved, agentId)
+    this.normalizeOverrides(saved, agentId, notifyMigration)
     if (!this.matchesSavedAgent(metadata)) return saved
     const { vault } = GlobalStore.getInstance().app
     const overrides = intent.applyOverrides(
@@ -956,13 +988,18 @@ export class ChatSession
       this.agent.value ?? {},
       this.overrides.value
     )
-    this.normalizeOverrides(overrides, agentId)
+    this.normalizeOverrides(overrides, agentId, notifyMigration)
     return overrides
   }
 
+  private resolveSavedAgentId(metadata: ChatMetadata | null | undefined): string | undefined {
+    const registry = AgentRegistry.getInstance()
+    const stored = metadata?.agentId ? registry.get(metadata.agentId) : undefined
+    return stored?.id ?? registry.defaultAgent()?.id
+  }
+
   matchesSavedAgent(metadata: ChatMetadata): boolean {
-    const savedAgent = metadata.agentId ?? AgentRegistry.getInstance().defaultAgent()?.id
-    return savedAgent === (this.agentId.value || undefined)
+    return this.resolveSavedAgentId(metadata) === (this.agentId.value || undefined)
   }
 
   recoveredAgentId(metadata: ChatMetadata): string | undefined {
@@ -971,18 +1008,26 @@ export class ChatSession
     return metadata.agentId
   }
 
-  adoptJoinedOverrides(metadata: ChatMetadata): void {
+  adoptJoinedOverrides(metadata: ChatMetadata, accessOnly = false): void {
     if (!this.matchesSavedAgent(metadata)) return
-    const saved = this.recoveredOverrides(metadata)
-    const local = { ...this.overrides.value }
-    let changed = false
-    for (const key of ['providerId', 'modelId', 'reasoningEffort', 'prompts'] as const) {
-      if (JSON.stringify(local[key]) === JSON.stringify(saved[key])) continue
-      changed = true
-      if (saved[key] === undefined) delete local[key]
-      else Object.assign(local, { [key]: saved[key] })
+    const saved = this.recoveredOverrides(metadata, false)
+    if (saved.scope && !this.persistence.metadataIntent.replacesScope)
+      saved.scope = settleScope(saved.scope, metadata.scopeMarks).scope
+    const previous = this.overrides.value
+    const local = restrictChatAccess(previous, saved, this.agent.value ?? {})
+    if (!accessOnly) {
+      for (const key of ['providerId', 'modelId', 'reasoningEffort', 'prompts'] as const) {
+        if (saved[key] === undefined) delete local[key]
+        else Object.assign(local, { [key]: saved[key] })
+      }
     }
-    if (changed) this.overrides.value = local
+    if (sameSetting(previous, local)) return
+    this.overrides.value = local
+    if (
+      !sameSetting(previous.scope, local.scope) ||
+      previous.fullVaultAccess !== local.fullVaultAccess
+    )
+      this.syncScopeFromAgent()
   }
 
   /**
@@ -1802,7 +1847,7 @@ export class ChatSession
     const config = AbeleConfig.getInstance().ai
 
     const storedAgent = metadata?.agentId ? registry.get(metadata.agentId) : null
-    this.agentId.value = storedAgent?.id ?? registry.defaultAgent()?.id ?? ''
+    this.agentId.value = this.resolveSavedAgentId(metadata) ?? ''
 
     if (metadata?.agentId && !storedAgent) {
       console.warn(
@@ -1824,7 +1869,11 @@ export class ChatSession
     return migrated
   }
 
-  private normalizeOverrides(overrides: SessionOverrides, agentId?: string): boolean {
+  private normalizeOverrides(
+    overrides: SessionOverrides,
+    agentId?: string,
+    notifyMigration = true
+  ): boolean {
     const config = AbeleConfig.getInstance().ai
     let migrated = false
     if (overrides.toolModes) {
@@ -1835,7 +1884,7 @@ export class ChatSession
       )
       overrides.toolModes = result.modes
       migrated = result.changed
-      notifyMcpPermissionReset(result.reset)
+      if (notifyMigration) notifyMcpPermissionReset(result.reset)
     }
     if (overrides.nodeAccessVersion !== 1) {
       const registry = AgentRegistry.getInstance()
