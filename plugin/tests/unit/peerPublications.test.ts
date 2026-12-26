@@ -29,7 +29,13 @@ it('retires caught-up publications in bounded transactions', async () => {
       })
     }
   })
-  const transaction = vi.spyOn(state, 'transaction')
+  const transact = state.transaction.bind(state)
+  const transaction = vi.spyOn(state, 'transaction').mockImplementationOnce(async (work) => {
+    await transact(work)
+    throw new Error('Stopped after the committed page')
+  })
+  await expect(publications.prune()).rejects.toThrow('Stopped after the committed page')
+  expect(await state.metadataKeys('plugin:peer-publication:')).toHaveLength(129 * 2)
   await publications.prune()
   expect(transaction).toHaveBeenCalledTimes(3)
   expect(await state.metadataKeys('plugin:peer-publication:')).toEqual([])
