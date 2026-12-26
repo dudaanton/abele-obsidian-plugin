@@ -122,4 +122,12 @@ it('keeps a replacement visible beside the previous owner’s tombstone', async 
     status: 'removed',
     path,
   })
+
+  await state.put(entry)
+  await state.setCursor(11)
+  const feedEntries = vi.fn(async () => [entry])
+  Object.assign(state, { [Symbol.for('abele.sync.feed-entries-v1')]: feedEntries })
+  await publisher.prune()
+  expect(feedEntries.mock.calls).toEqual([[['replacement', 'previous-owner']]])
+  expect(await peer.metadataKeys('plugin:peer-publication:')).toEqual([])
 })

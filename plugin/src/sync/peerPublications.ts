@@ -6,6 +6,7 @@ import {
   type PeerPublication,
   type PeerPublicationRecord,
   type PeerPublications,
+  type StateEntry,
   type StateStore,
 } from '@abele/sync-sdk/core'
 import { caseKey } from '@abele/sync-sdk/protocol'
@@ -13,6 +14,7 @@ import { caseKey } from '@abele/sync-sdk/protocol'
 const rows = 'plugin:peer-publication:row:'
 const paths = 'plugin:peer-publication:path:'
 const metadataPrefix = Symbol.for('abele.sync.metadata-prefix-v1')
+const feedEntries = Symbol.for('abele.sync.feed-entries-v1')
 const name = (row: PeerPublicationRecord) =>
   row.status === 'published' ? row.entry.path : row.path
 const identity = (row: PeerPublicationRecord) =>
@@ -154,14 +156,27 @@ export function peerPublications(
           const cursor = await peer.getCursor()
           const generation = await peer.getMeta!(GENERATION_KEY)
           const passed = new Set<string>()
+          const eligible = [...candidates].filter(
+            ([, { row: { row } }]) => generation === row.generation && cursor >= row.seq
+          )
+          const readEntries = (peer as StateStore & {
+            [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
+          })[feedEntries]
+          const entries =
+            readEntries && eligible.length > 1
+              ? new Map(
+                  (await readEntries.call(peer, eligible.map(([, { row }]) => identity(row.row))))
+                    .map((entry) => [entry.fileId, entry])
+                )
+              : undefined
           for (const [
             key,
             {
               row: { row },
             },
-          ] of candidates) {
-            if (generation !== row.generation || cursor < row.seq) continue
-            const base = await peer.byFileId(identity(row))
+          ] of eligible) {
+            const id = identity(row)
+            const base = entries ? (entries.get(id) ?? null) : await peer.byFileId(id)
             if (
               (row.status === 'removed'
                 ? base === null
