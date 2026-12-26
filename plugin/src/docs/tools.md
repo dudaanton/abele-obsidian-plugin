@@ -1069,7 +1069,8 @@ step picture. A single click or tap opens the image viewer; a double click or ta
 ## Diagram validation
 
 - `check_diagram({source})`: read-only validation of Mermaid and circuit diagrams with the same renderer used by notes.
-  Pass Mermaid source without fences. Returns `{ok:true,type,width,height}` or
+  Pass Mermaid or circuit source without fences. Returns `{ok:true,type,width,height}` or
+  a successful circuit result with a `warnings` array of source diagnostics. On failure it returns
   `{ok:false,error,line,column,snippet}`; positions are 1-based when available (0 otherwise).
   Runs automatically by default and never creates or changes a note. Validate before writing
   a `mermaid` or `pele` block. See `vault` → `diagrams` for all supported types.
