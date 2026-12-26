@@ -1,6 +1,32 @@
 import { expect, it, vi } from 'vitest'
+import { IDBDatabase, IDBFactory } from 'fake-indexeddb'
 import { MemoryStateStore, type StateEntry } from '@abele/sync-sdk/core'
+import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { peerPublications } from '@/sync/peerPublications'
+
+it('retires a durable publication page in one transaction and keeps newer evidence', async () => {
+  const state = await IndexedDbStateStore.open(new IDBFactory(), 'sample-publication-page')
+  const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction')
+  try {
+    await state.setMeta('row-a', 'settled-a')
+    await state.setMeta('link-a', 'row-a')
+    await state.setMeta('row-b', 'newer-b')
+    await state.setMeta('link-b', 'row-b')
+    transactions.mockClear()
+    await Reflect.get(state, Symbol.for('abele.sync.retire-peer-page-v1')).call(state, [
+      { key: 'row-a', expected: 'settled-a', link: 'link-a' },
+      { key: 'row-b', expected: 'older-b', link: 'link-b' },
+    ])
+    expect(transactions.mock.calls.map(([, mode]) => mode)).toEqual(['readwrite'])
+    expect(await state.getMeta('row-a')).toBeNull()
+    expect(await state.getMeta('link-a')).toBeNull()
+    expect(await state.getMeta('row-b')).toBe('newer-b')
+    expect(await state.getMeta('link-b')).toBe('row-b')
+  } finally {
+    transactions.mockRestore()
+    state.close()
+  }
+})
 
 it('retires caught-up publications in bounded transactions', async () => {
   const state = new MemoryStateStore()

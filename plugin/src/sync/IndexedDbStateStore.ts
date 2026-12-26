@@ -546,6 +546,31 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     })
   }
 
+  /** Retire linked metadata only while the stored evidence is still exactly the same. */
+  async [Symbol.for('abele.sync.retire-peer-page-v1')](
+    candidates: readonly { key: string; expected: string; link: string }[]
+  ): Promise<void> {
+    this.assertRecovery()
+    if (this.externalPhasePending) throw new ExternalStateError('nested-transaction')
+    await this.write(
+      'cannot retire peer publication page',
+      [META],
+      async (tx) => {
+        const meta = tx.objectStore(META)
+        const rows = await Promise.all(
+          candidates.map(({ key }) => wait<MetaRow | undefined>(meta.get(own(key))))
+        )
+        for (const [index, { key, expected, link }] of candidates.entries()) {
+          if (rows[index]?.value !== expected) continue
+          await Promise.all([wait(meta.delete(own(key))), wait(meta.delete(own(link)))])
+        }
+      },
+      null,
+      false,
+      candidates.flatMap(({ key, link }) => [own(key), own(link)])
+    )
+  }
+
   private validateCursor(value: unknown): number {
     if (value === null) return 0
     if (typeof value !== 'number' || !Number.isFinite(value)) {

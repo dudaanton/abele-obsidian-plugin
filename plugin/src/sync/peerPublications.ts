@@ -20,6 +20,7 @@ const metadataPrefixPage = Symbol.for('abele.sync.metadata-prefix-page-v1')
 const feedEntries = Symbol.for('abele.sync.feed-entries-v1')
 const feedMetadata = Symbol.for('abele.sync.feed-metadata-v1')
 const cursorMetadata = Symbol.for('abele.sync.cursor-metadata-v1')
+const retirePeerPage = Symbol.for('abele.sync.retire-peer-page-v1')
 const publicationPageSize = 128
 const name = (row: PeerPublicationRecord) =>
   row.status === 'published' ? row.entry.path : row.path
@@ -491,8 +492,28 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
         const complete = [...candidates].filter(
           ([key]) => caughtUp.length > 0 && caughtUp.every((passed) => passed.has(key))
         )
+        const retire = (
+          state as StateStore & {
+            [retirePeerPage]?(
+              page: readonly { key: string; expected: string; link: string }[]
+            ): Promise<void>
+          }
+        )[retirePeerPage]
         for (let offset = 0; offset < complete.length; offset += publicationPageSize) {
           const page = complete.slice(offset, offset + publicationPageSize)
+          if (retire) {
+            await commit(() =>
+              retire.call(
+                state,
+                page.map(([key, { raw, row }]) => ({
+                  key,
+                  expected: raw,
+                  link: pathPrefix(row.physical) + key,
+                }))
+              )
+            )
+            continue
+          }
           await commit(() =>
             state.transaction(async (tx) => {
               const batch = tx as StateStore & {
