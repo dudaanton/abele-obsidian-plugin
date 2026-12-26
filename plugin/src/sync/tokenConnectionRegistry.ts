@@ -422,13 +422,17 @@ export class TokenConnectionRegistry {
   /** Remove authority and journal credential cleanup in one verified device-local write. */
   async beginForgetDurably(
     localId: string,
-    assertCurrent: (record: TokenConnectionRecord) => void
+    assertCurrent: (record: TokenConnectionRecord) => void,
+    assertPresent?: () => never
   ): Promise<void> {
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         await this.flush()
         const record = this.records().find((one) => one.id === localId)
-        if (!record) return
+        if (!record) {
+          assertPresent?.()
+          return
+        }
         assertCurrent(record)
         this.beginForget(localId)
         await this.flush()

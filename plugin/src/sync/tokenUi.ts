@@ -2107,11 +2107,17 @@ export class TokenUi {
     // Drain/inspection may commit progress while the synchronous registry preview
     // is still old. Retire from committed rows, then recheck authority and policy;
     // never turn a stale deletion into permission to erase a changed connection.
-    await this.registry.beginForgetDurably(id, (current) => {
-      assertCurrent()
-      if (JSON.stringify(identity(current)) !== before)
-        throw new Error('Connection changed while disconnecting')
-    })
+    const changed = () => {
+      throw new Error('Connection changed while disconnecting')
+    }
+    await this.registry.beginForgetDurably(
+      id,
+      (current) => {
+        assertCurrent()
+        if (JSON.stringify(identity(current)) !== before) changed()
+      },
+      changed
+    )
     this.refresh()
     await this.disconnectRuntime(id)
     await this.reviews?.executables.forgetSource(id)

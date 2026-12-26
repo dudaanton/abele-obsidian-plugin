@@ -1100,7 +1100,7 @@ export const screens = {
   'screens.startup.syncConfig':
     'Die Synchronisierungskonfiguration konnte nicht aktualisiert werden. Starten Sie Obsidian neu, um sie wiederherzustellen.',
   'screens.startup.syncOtherWindow':
-    'Die Synchronisierung dieses Tresors läuft in einem anderen Fenster.',
+    'Die Synchronisierung dieses Vaults läuft in einem anderen Fenster.',
   'screens.startup.privateFile':
     'Die Frage zur privaten Datei konnte nicht geöffnet werden. Öffnen Sie die Notiz erneut, um es noch einmal zu versuchen.',
   'screens.startup.twoCursors':

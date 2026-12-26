@@ -303,7 +303,7 @@ it('assigns a placement policy to every filesystem interface method', () => {
     Reflect.ownKeys(placementMethods)
       .map((key) => (key === pathAdmission ? '[pathAdmission]' : key))
       .sort()
-  ).toEqual([...new Set([...methods, 'readPrefix', 'listStages'])].sort())
+  ).toEqual([...new Set([...methods, 'readPrefix', 'listStages', 'deferNewLocalFile'])].sort())
   const disk = Object.assign(new MemoryFileSystem(), { futureRead: async () => new Uint8Array() })
   const fs = new LocalFolderPlacement('Shared', 'Moved').fileSystem(disk)
   expect(() => Reflect.get(fs, 'futureRead')).toThrow(/no placement policy/)

@@ -52,6 +52,7 @@ export async function tokenOffloadConnection(input: {
   inspectionRows?: readonly InspectionEntry[] | (() => Promise<readonly InspectionEntry[]>)
   placement?: LocalFolderPlacement
   manager: TokenOffloadCoordinator
+  hasPeers?(): boolean
   scriptsFolder(): string
   client(): V2EngineClient
   sync(): Promise<void>
@@ -840,6 +841,11 @@ export async function tokenOffloadConnection(input: {
           !deletionSettled(file)
         ) {
           const path = toLocal(file.lastProvenLocalBase.path)
+          if (!input.hasPeers?.()) {
+            const entry = (await state.byFileId(file.fileId)) ?? (await head(path))
+            await download(path, entry, undefined, true)
+            continue
+          }
           const current = await input.client().head(file.fileId)
           const entry = await run(async () => {
             const previous = await state.byFileId(file.fileId)
@@ -865,7 +871,7 @@ export async function tokenOffloadConnection(input: {
       if (!saved) await state.setMeta('token-offload-disconnect', operationId)
       try {
         let result = await api.materializeForDisconnect({ operationId })
-        if (result.status === 'disconnect-incomplete') {
+        if (input.hasPeers?.() && result.status === 'disconnect-incomplete') {
           const { blockers } = await api.inspectDisconnect()
           const suffix = ':local-changed'
           if (blockers.length && blockers.every((blocker) => blocker.endsWith(suffix))) {

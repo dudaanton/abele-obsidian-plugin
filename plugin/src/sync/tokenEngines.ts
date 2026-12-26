@@ -1448,6 +1448,7 @@ export class TokenEngines {
             inspectionRows: loadInspection,
             placement: externalPlacement,
             manager,
+            hasPeers: () => hasPeers(),
             scriptsFolder: () => this.scriptsFolder,
             client: () => runtime.client,
             available: () => runtime?.available ?? true,
