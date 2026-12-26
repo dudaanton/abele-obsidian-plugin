@@ -345,7 +345,11 @@ export class TokenOffloadCoordinator {
         )
           continue
         if (requester || signal)
-          await providerWait(() => provider.verify(own), signal, requester ? PROVIDER_WAIT_MS : null)
+          await providerWait(
+            () => provider.verify(own),
+            signal,
+            requester ? PROVIDER_WAIT_MS : null
+          )
         else await provider.verify(own)
         provider.assertOwned()
         const open = provider.openVersion.bind(provider)
