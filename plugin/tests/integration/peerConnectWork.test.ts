@@ -125,7 +125,7 @@ it.each(process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32])(
       expect(quiet.readBinary).toBe(0)
       expect(quiet.ledgerReads / size).toBeLessThan(12)
       // The first no-change cycle can still retire publications left by the join.
-      expect(quiet.readonly + quiet.readwrite).toBeLessThan(256 + 3 * Math.ceil(size / 128))
+      expect(quiet.readonly + quiet.readwrite).toBeLessThan(256 + Math.ceil(size / 128))
       expect(quiet.writeBinary).toBe(0)
       expect(first.server.downloads).toHaveLength(downloads)
       expect(first.server.commits.filter((operation) => operation.sha)).toHaveLength(uploads)

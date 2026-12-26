@@ -167,11 +167,6 @@ export function peerPublications(
           const eligible = [...candidates].filter(
             ([, { row: { row } }]) => generation === row.generation && cursor >= row.seq
           )
-          const appliedKeys = eligible.map(([, { row }]) => appliedKey(row.row))
-          const applied = new Map<string, string | null>()
-          let index = 0
-          for await (const value of metadataValues(peer, appliedKeys))
-            applied.set(appliedKeys[index++], value)
           const batchPeer = peer as StateStore & {
             [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
           }
@@ -182,6 +177,7 @@ export function peerPublications(
                     .map((entry) => [entry.fileId, entry])
                 )
               : undefined
+          const unsettled: [string, PeerPublicationRecord][] = []
           for (const [
             key,
             {
@@ -190,14 +186,28 @@ export function peerPublications(
           ] of eligible) {
             const id = identity(row)
             const base = entries ? (entries.get(id) ?? null) : await peer.byFileId(id)
-            const receipt = laterReceipt(applied.get(appliedKey(row)) ?? null, row)
-            if (
-              (row.status === 'removed'
-                ? base === null
-                : base?.versionId === row.entry.versionId) ||
-              (receipt !== null && matchesReceipt(receipt, base))
-            )
+            if (row.status === 'removed' ? base === null : base?.versionId === row.entry.versionId)
               passed.add(key)
+            else unsettled.push([key, row])
+          }
+          const receipts = new Map<string, NonNullable<ReturnType<typeof laterReceipt>>>()
+          let index = 0
+          for await (const raw of metadataValues(peer, unsettled.map(([, row]) => appliedKey(row)))) {
+            const [key, row] = unsettled[index++]
+            const receipt = laterReceipt(raw, row)
+            if (receipt) receipts.set(key, receipt)
+          }
+          const recheck = unsettled.filter(([key]) => receipts.has(key))
+          const refreshed = batchPeer[feedEntries] && recheck.length > 1
+            ? new Map(
+                (await batchPeer[feedEntries](recheck.map(([, row]) => identity(row))))
+                  .map((entry) => [entry.fileId, entry])
+              )
+            : undefined
+          for (const [key, row] of recheck) {
+            const id = identity(row)
+            const base = refreshed ? (refreshed.get(id) ?? null) : await peer.byFileId(id)
+            if (matchesReceipt(receipts.get(key)!, base)) passed.add(key)
           }
           return passed
         })

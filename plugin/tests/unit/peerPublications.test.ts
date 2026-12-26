@@ -30,6 +30,7 @@ it('retires caught-up publications in bounded transactions', async () => {
     }
   })
   const transact = state.transaction.bind(state)
+  const peerMetadata = vi.spyOn(peer, 'getMeta')
   const transaction = vi.spyOn(state, 'transaction').mockImplementationOnce(async (work) => {
     await transact(work)
     throw new Error('Stopped after the committed page')
@@ -38,6 +39,7 @@ it('retires caught-up publications in bounded transactions', async () => {
   expect(await state.metadataKeys('plugin:peer-publication:')).toHaveLength(129 * 2)
   await publications.prune()
   expect(transaction).toHaveBeenCalledTimes(3)
+  expect(peerMetadata.mock.calls.some(([key]) => key.startsWith('pull-applied:'))).toBe(false)
   expect(await state.metadataKeys('plugin:peer-publication:')).toEqual([])
 })
 
