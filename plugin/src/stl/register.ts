@@ -3,6 +3,7 @@ import { saidWords } from '@/i18n/saidWords'
 import {
   FileView,
   MarkdownRenderChild,
+  MarkdownView,
   TFile,
   type App,
   type MarkdownPostProcessorContext,
@@ -96,6 +97,9 @@ export class StlSurface {
   }
   isVisible(): boolean {
     return this.visible
+  }
+  snapshot(file: TFile): string | undefined {
+    if (this.file.path === file.path) return this.viewer?.snapshot?.()
   }
   activate(generation = this.generation): void {
     active.add(this)
@@ -232,6 +236,24 @@ export class StlEmbed extends MarkdownRenderChild {
   }
 }
 
+function currentModelPicture(app: App, embed: HTMLElement, file: TFile, sourcePath: string) {
+  const view = app.workspace.getActiveViewOfType(MarkdownView)
+  if (view?.file?.path !== sourcePath || embed.parentElement?.closest('.markdown-embed')) return
+  const src = embed.getAttribute('src')
+  const models = Array.from(
+    view.containerEl.querySelectorAll('.abele-stl-embed-source[src]')
+  ).filter(
+    (model) => model.getAttribute('src') === src && !model.parentElement?.closest('.markdown-embed')
+  )
+  if (models.length !== 1) return
+  const surface = Array.from(active).find((candidate) => models[0].contains(candidate.host))
+  try {
+    return surface?.snapshot(file)
+  } catch (error) {
+    console.debug('Abele: current model viewport could not be captured', error)
+  }
+}
+
 function printModel(app: App, embed: HTMLElement, file: TFile, ctx: MarkdownPostProcessorContext) {
   const owner = new MarkdownRenderChild(embed)
   const abort = new AbortController()
@@ -245,12 +267,17 @@ function printModel(app: App, embed: HTMLElement, file: TFile, ctx: MarkdownPost
   embed.classList.add('is-loaded', 'abele-print-model')
   const href = `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(file.path)}`
   embed.createEl('a', { text: file.name, attr: { href } })
+  const current = currentModelPicture(app, embed, file, ctx.sourcePath)
+  if (current?.startsWith('data:image/png;base64,')) {
+    embed.createEl('img', { attr: { src: current, alt: file.name } })
+    return
+  }
   const stage = embed.ownerDocument.win.createDiv()
   const status = embed.ownerDocument.win.createDiv()
   const snapshot = createStlViewer(app, file, stage, status, abort.signal).then((viewer) => {
     try {
       if (abort.signal.aborted || viewer.failed) return
-      const picture = viewer.snapshot?.()
+      const picture = viewer.snapshot?.({ width: 640, height: 420 })
       if (picture?.startsWith('data:image/png;base64,'))
         embed.createEl('img', { attr: { src: picture, alt: file.name } })
     } finally {

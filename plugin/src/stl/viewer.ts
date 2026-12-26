@@ -9,7 +9,7 @@ import { vaultDisk } from '@/sync/vaultPathLinks'
 
 export interface StlViewer {
   failed?: boolean
-  snapshot?: () => string | undefined
+  snapshot?: (size?: { width: number; height: number }) => string | undefined
   dispose(): void
 }
 
@@ -154,11 +154,13 @@ export async function createStlViewer(
     host.append(button)
     draw()
     status.setText('')
-    result.snapshot = () => {
+    result.snapshot = (size) => {
       if (stopped) return
-      camera.aspect = 640 / 420
-      camera.updateProjectionMatrix()
-      renderer.setSize(640, 420, false)
+      if (size) {
+        camera.aspect = size.width / size.height
+        camera.updateProjectionMatrix()
+        renderer.setSize(size.width, size.height, false)
+      }
       renderer.render(scene, camera)
       return renderer.domElement.toDataURL('image/png')
     }

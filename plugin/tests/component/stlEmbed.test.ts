@@ -12,9 +12,9 @@ import { printReady } from '@/markdown/printReady'
 
 vi.mock('@/stl/viewer', () => ({ createStlViewer: vi.fn() }))
 
-it.each([true, false])(
-  'prints a model snapshot when available (%s) and keeps the file link',
-  async (available) => {
+it.each(['live', 'ambiguous', 'fitted', 'missing'])(
+  'prints the %s model snapshot and keeps the file link',
+  async (mode) => {
     const root = document.body.appendChild(document.createElement('div'))
     root.className = 'print'
     const embed = root.appendChild(document.createElement('span'))
@@ -25,14 +25,33 @@ it.each([true, false])(
       path: 'sample-model.stl',
       extension: 'stl',
     })
+    const reading = document.body.createDiv()
+    const original = reading.createSpan('abele-stl-embed-source')
+    original.setAttribute('src', 'sample-model.stl')
     const app = {
+      workspace: {
+        getActiveViewOfType: () => ({ file: { path: 'sample-note.md' }, containerEl: reading }),
+      },
       metadataCache: { getFirstLinkpathDest: () => file },
       vault: { getName: () => 'Sample vault' },
     }
     const dispose = vi.fn()
-    vi.mocked(createStlViewer).mockResolvedValue({
+    const liveDispose = vi.fn()
+    const livePicture = 'data:image/png;base64,bGl2ZQ=='
+    const surface = new StlSurface(app as never, file, original.createDiv(), async () => ({
+      dispose: liveDispose,
+      snapshot: () => livePicture,
+    }))
+    if (mode === 'ambiguous') reading.append(original.cloneNode())
+    if (mode === 'live' || mode === 'ambiguous') {
+      surface.show(true)
+      await Promise.resolve()
+    }
+    const create = vi.mocked(createStlViewer)
+    create.mockClear()
+    create.mockResolvedValue({
       dispose,
-      snapshot: () => (available ? 'data:image/png;base64,c2FtcGxl' : undefined),
+      snapshot: () => (mode === 'missing' ? undefined : 'data:image/png;base64,c2FtcGxl'),
     } as Awaited<ReturnType<typeof createStlViewer>>)
     let unload: (() => void) | undefined
     const context = {
@@ -46,11 +65,17 @@ it.each([true, false])(
       stlEmbedProcessor(app as never)(root, context as never)
       await printReady(root)
       expect(embed.querySelector('a')?.textContent).toBe('sample-model.stl')
-      expect(Boolean(embed.querySelector('img'))).toBe(available)
+      expect(Boolean(embed.querySelector('img'))).toBe(mode !== 'missing')
       expect(embed.querySelector('canvas, button')).toBeNull()
-      expect(dispose).toHaveBeenCalledOnce()
+      if (mode === 'live') {
+        expect(embed.querySelector('img')?.src).toBe(livePicture)
+        expect(create).not.toHaveBeenCalled()
+        expect(liveDispose).not.toHaveBeenCalled()
+      } else expect(dispose).toHaveBeenCalledOnce()
     } finally {
       unload?.()
+      surface.dispose()
+      reading.remove()
       root.remove()
     }
   }
