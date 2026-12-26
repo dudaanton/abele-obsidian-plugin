@@ -1,7 +1,5 @@
 import { loadPdfJs, type App, type TFile } from 'obsidian'
 import { vaultDisk } from '@/sync/vaultPathLinks'
-import { attachmentSource, embedLink } from './printAttachments'
-import { waitForPrintWork } from './printReady'
 
 interface Viewport {
   width: number
@@ -51,7 +49,7 @@ export async function printPdfPages(
   }
 }
 
-async function renderPdf(
+export async function renderPdf(
   app: App,
   file: TFile,
   output: HTMLElement,
@@ -78,49 +76,5 @@ async function renderPdf(
   } finally {
     signal.removeEventListener('abort', destroy)
     if (!signal.aborted) destroy()
-  }
-}
-
-export async function printPdfEmbeds(
-  root: HTMLElement,
-  app: App,
-  sourcePath: string
-): Promise<void> {
-  const resolve = (link: string, source: string) =>
-    app.metadataCache.getFirstLinkpathDest(link, source)
-  const controller = new AbortController()
-  const work = Array.from(root.querySelectorAll<HTMLElement>('.internal-embed[src]')).map(
-    async (embed) => {
-      const raw = embedLink(embed)
-      const [path, fragment] = raw.split('#', 2)
-      if (!/\.pdf$/i.test(path)) return
-      const file = resolve(path, attachmentSource(root, embed, sourcePath, resolve))
-      const pageMatch = fragment?.match(/^page=([0-9]+)$/)
-      const output = root.ownerDocument.win.createDiv('abele-print-pdf-embed')
-      const target = file ? file.path + raw.slice(path.length) : raw
-      output.createEl('a', {
-        cls: 'abele-print-attachment',
-        text: file?.name ?? (path.split('/').at(-1) || path),
-        attr: {
-          href: `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(target)}`,
-        },
-      })
-      embed.replaceWith(output)
-      if (!file || file.extension.toLowerCase() !== 'pdf' || (fragment && !pageMatch)) return
-      const pages = root.ownerDocument.win.createDiv()
-      await renderPdf(
-        app,
-        file,
-        pages,
-        pageMatch ? Number(pageMatch[1]) : undefined,
-        controller.signal
-      )
-      if (!controller.signal.aborted) output.append(...Array.from(pages.children))
-    }
-  )
-  try {
-    await waitForPrintWork(root, Promise.allSettled(work))
-  } finally {
-    controller.abort()
   }
 }

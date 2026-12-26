@@ -142,7 +142,7 @@
     />
 
     <!-- Word's status bar: where you are, how long it is, whether it is saved; the zoom. -->
-    <div class="abele-word-page__status" role="status">
+    <div v-if="!printing" class="abele-word-page__status" role="status">
       <span v-if="model.readOnly" class="abele-word-page__fact"
         >{{ t('streamC.23e26f57ea9c6824') }} {{ model.readOnly }}</span
       >
@@ -194,7 +194,8 @@ import { t } from '@/i18n'
 import { saidWords } from '@/i18n/saidWords'
 
 import { Notice } from 'obsidian'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { PRINT_MODE } from '@/markdown/printMode'
 import { paragraphTextEdit } from './textEditor'
 import { movedParagraphs } from './movedParagraphs'
 import { draftsLeft } from './draftsLeft'
@@ -262,11 +263,15 @@ const paragraphs = computed(() => allParagraphs(props.model))
 const words = computed(() => wordCount(props.model))
 const rendered = ref(0)
 let renderTimer: ReturnType<typeof window.setTimeout> | undefined
-const visibleBlocks = computed(() => props.model.blocks.slice(0, rendered.value))
+const printing = inject(PRINT_MODE, false)
+const visibleBlocks = computed(() =>
+  printing ? props.model.blocks : props.model.blocks.slice(0, rendered.value)
+)
 /** Yield between batches so opening a long page leaves room for input and scrolling. */
 watch(
   () => props.model.blocks,
   (blocks, before) => {
+    if (printing) return
     window.clearTimeout(renderTimer)
     // A page drawn to its end stays so when an edit adds to it: the caret may be going there.
     const whole = !!before?.length && rendered.value >= before.length

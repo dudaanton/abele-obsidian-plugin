@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { Notice } from 'obsidian'
 import WordPage from '@/word/WordPage.vue'
 import type { WordPageModel } from '@/word/pageModel'
+import { PRINT_MODE } from '@/markdown/printMode'
 
 const model = (): WordPageModel => ({
   styles: [{ id: 'Heading1', name: 'Heading 1' }],
@@ -29,6 +30,23 @@ const edits = (page: ReturnType<typeof mount>) =>
   (page.emitted('edit') ?? []).map(([edit]) => edit as Record<string, unknown>)
 
 describe('the Word page', () => {
+  it('prints all paragraphs without the editor chrome', () => {
+    const blocks = Array.from({ length: 205 }, (_, i) => ({
+      kind: 'paragraph' as const,
+      number: i + 1,
+      runs: [{ text: `Sample paragraph ${i + 1}` }],
+    }))
+    const page = mount(WordPage, {
+      props: { model: { styles: [], blocks, readOnly: 'Sample document' } },
+      global: { provide: { [PRINT_MODE as symbol]: true } },
+    })
+    try {
+      expect(page.findAll('[data-paragraph]')).toHaveLength(205)
+      expect(page.find('.abele-word-page__status').exists()).toBe(false)
+    } finally {
+      page.unmount()
+    }
+  })
   it('saves typing in an empty paragraph as an insertion', async () => {
     const page = mount(WordPage, {
       props: { model: { styles: [], blocks: [{ kind: 'paragraph', number: 1, runs: [] }] } },

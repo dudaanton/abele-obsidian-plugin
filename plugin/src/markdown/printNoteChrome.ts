@@ -7,7 +7,7 @@ import { printReady, trackPrintTask, waitForPrintWork } from './printReady'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { renderPrintBases } from '@/bases/PrintView'
 import { printAttachmentLinks } from './printAttachments'
-import { printPdfEmbeds } from './printPdfEmbeds'
+import { printDocumentEmbeds } from './printDocumentEmbeds'
 
 const handled = new WeakSet<HTMLElement>()
 
@@ -45,7 +45,7 @@ export async function printNoteChrome(
     }
   }
   const { app } = GlobalStore.getInstance()
-  await printPdfEmbeds(el, app, ctx.sourcePath)
+  await printDocumentEmbeds(el, app, ctx)
   await printReady(el)
   printAttachmentLinks(el, ctx.sourcePath, app.vault.getName(), (link, source) =>
     app.metadataCache.getFirstLinkpathDest(link, source)

@@ -111,6 +111,27 @@
   max-height: var(--abele-print-picture-height, 240mm);
   break-inside: avoid;
 }
+.print .abele-print-docx-embed .abele-word-page,
+.print .abele-print-docx-embed .abele-word-page__field {
+  display: block;
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+}
+.print .abele-print-docx-embed .abele-word-page__sheet {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.print .abele-print-docx-embed img {
+  max-height: var(--abele-print-picture-height, 240mm);
+  object-fit: contain;
+  break-inside: avoid;
+}
 .print .abele-print-gallery[data-layout='slider'] img,
 .print .abele-canvas-embed-picture {
   max-height: none;
