@@ -93,7 +93,7 @@ export interface TurnHost {
   processAllPendingToolCalls(approved?: ApprovedCall): Promise<void>
   readonly approvals: Pick<ChatApprovals, 'showInterruptedCall' | 'widenScopeFor' | 'callIdUsed'>
   readonly wakes: Pick<ChatWakes, 'resumeDelegationWake'>
-  readonly persistence: Pick<ChatPersistence, 'persistTimer'>
+  readonly persistence: Pick<ChatPersistence, 'persistTimer' | 'waitForAccessCheck'>
 }
 
 /** A key that waits for its address is said in the person's language; the rest as the provider did. */
@@ -673,6 +673,8 @@ export class ChatTurn {
           return context
         },
         beforeToolCall: async (toolName, _id, args, permissionKey, destinationKey) => {
+          const accessCheck = this.host.persistence.waitForAccessCheck()
+          if (accessCheck !== undefined) await accessCheck
           // Refused before anyone is asked: approving a write that cannot run wastes a click.
           const refused = await this.host.readGuard.check(toolName, args)
           if (refused) return { block: true, reason: refused }

@@ -344,6 +344,20 @@ export class ChatPersistence {
     )
   }
 
+  /** Reuse a verified read already in flight before checking a tool's access. */
+  waitForAccessCheck(): Promise<void> | undefined {
+    const check = this.queueCheck
+    if (check === undefined) return
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(resolve, FILE_CHECK_MS)
+      const finish = () => {
+        window.clearTimeout(timer)
+        resolve()
+      }
+      void check.then(finish, finish)
+    })
+  }
+
   /** A queued send needs to know whether a replacement already contains its bubble. */
   checkQueueOnDisk(): Promise<boolean> | boolean {
     if (this.queueCheck) return this.queueCheck
@@ -441,9 +455,9 @@ export class ChatPersistence {
     )
       return false
     if (metadata?.type !== 'abele-chat') return false
+    const baseline = this.verifiedQueueMetadata ?? this.log.committedMetadata()
     this.queueRevision = { file, revision, modifications }
     this.verifiedQueueMetadata = metadata
-    const baseline = this.log.committedMetadata()
     if (
       baseline &&
       metadata.commentId === this.host.commentIdentity &&

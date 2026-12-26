@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { joinChatSettings, type SettingEdit } from '@/ai/session/joinChatSettings'
+import {
+  joinChatSettings,
+  restrictChatAccess,
+  type SettingEdit,
+} from '@/ai/session/joinChatSettings'
 import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import { chatSettingCases } from '../helpers/chatSettingCases'
 
@@ -89,4 +93,24 @@ describe('joining chat settings', () => {
       }
     }
   })
+})
+
+it('keeps an explicit off when an absent edit_selection mode means ask', () => {
+  const local = { toolModes: { edit_selection: 'off' as const } }
+  const peer = { toolModes: {} }
+  expect(restrictChatAccess(local, peer, {}).toolModes).toEqual(local.toolModes)
+})
+
+it('joins absent edit_selection as ask when the other edit selects auto', () => {
+  const edits = new Map<'toolModes', SettingEdit>([
+    ['toolModes', { before: { edit_selection: 'off' }, after: { edit_selection: 'auto' } }],
+  ])
+  expect(joinChatSettings({ toolModes: {} }, edits).toolModes).toEqual({})
+})
+
+it('keeps the explicit off in a save conflict with an absent edit_selection mode', () => {
+  const edits = new Map<'toolModes', SettingEdit>([
+    ['toolModes', { before: { edit_selection: 'auto' }, after: { edit_selection: 'off' } }],
+  ])
+  expect(joinChatSettings({ toolModes: {} }, edits).toolModes).toEqual({ edit_selection: 'off' })
 })

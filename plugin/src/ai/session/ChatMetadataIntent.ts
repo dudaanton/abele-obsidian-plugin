@@ -11,7 +11,7 @@ import {
 } from './joinChatSettings'
 
 class PendingChanges<Key, Value> {
-  private changes = new Map<Key, SettingEdit<Value>>()
+  private changes = new Map<Key, SettingEdit<Value> & { observed?: true }>()
 
   constructor(private readonly same: (before: Value, after: Value) => boolean = sameSetting) {}
 
@@ -19,9 +19,18 @@ class PendingChanges<Key, Value> {
     if (this.same(before, after)) return
     const pending = this.changes.get(key)
     this.changes.set(key, {
-      before: pending && !this.same(pending.before, pending.after) ? pending.before : before,
+      before:
+        pending && !pending.observed && !this.same(pending.before, pending.after)
+          ? pending.before
+          : before,
       after,
     })
+  }
+
+  observe(key: Key): void {
+    // Keep the outstanding write intent, but start the next edit from what is now shown.
+    const pending = this.changes.get(key)
+    if (pending) this.changes.set(key, { ...pending, observed: true })
   }
 
   remember(key: Key, value: Value): void {
@@ -53,7 +62,8 @@ class PendingChanges<Key, Value> {
         const current = changes.get(key)
         if (!current) continue
         if (this.same(current.after, sent.after)) changes.delete(key)
-        else changes.set(key, { before: sent.after, after: current.after })
+        else if (this.same(current.before, sent.before))
+          changes.set(key, { ...current, before: sent.after })
       }
     }
   }
@@ -182,6 +192,17 @@ export class ChatMetadataIntent {
       this.overrideKeys.remember('fullVaultAccess', before.fullVaultAccess)
     }
     for (const key of keys) this.overrideKeys.note(key, before[key], after[key])
+  }
+
+  observeAccess(before: SessionOverrides, after: SessionOverrides): void {
+    for (const key of [
+      'permissionMode',
+      'toolModes',
+      'scope',
+      'fullVaultAccess',
+      'nodeScope',
+    ] as const)
+      if (!sameSetting(before[key], after[key])) this.overrideKeys.observe(key)
   }
 
   noteScopeReset(inheritedFullVaultAccess: boolean): void {

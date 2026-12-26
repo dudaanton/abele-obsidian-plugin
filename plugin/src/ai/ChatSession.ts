@@ -52,6 +52,7 @@ import { reconcileNodeScopeApproval } from './tools/node/owner'
 import { nodeRepositoryToolsHost } from './tools/node'
 import { combineNodeScopeEntries, hasNodeScope, nodeScopeEntries } from './nodeScope'
 import {
+  defaultChatToolMode,
   intersectNodeScope,
   intersectToolModes,
   restrictChatAccess,
@@ -546,6 +547,7 @@ export class ChatSession
     set: (value) => this.setOverride('permissionMode', value),
   })
   private readonly pendingNodeActionAgents = new Set<string>()
+  private pendingPeerBinding: ChatMetadata | undefined
   bindLocalNodeActionModes(identity: string): void {
     for (const agent of this.pendingNodeActionAgents) {
       saveLocalNodeActionModes(identity, agent, localNodeActionModes(this.id, agent))
@@ -875,6 +877,13 @@ export class ChatSession
       watch(this.currentChatFile, (file) => file && this.sending.joinQueue(), { flush: 'sync' })
       this.attentionState.trackAttention()
       this.watchScope()
+      watch(
+        () => this.isMidTurn,
+        (busy) => {
+          if (!busy && this.pendingPeerBinding) this.adoptJoinedOverrides(this.pendingPeerBinding)
+        },
+        { flush: 'sync' }
+      )
       this.watchCompaction()
       this.watchAnchoredNote()
     })
@@ -945,6 +954,7 @@ export class ChatSession
   bindAgent(agentId: string, options: { keepNodeScope?: boolean } = {}): boolean {
     if (agentId === this.agentId.value) return false
 
+    this.pendingPeerBinding = undefined
     this.persistence.metadataIntent.noteAgentSwitch()
     this.agentId.value = agentId
     this.editOverrides(
@@ -1009,21 +1019,35 @@ export class ChatSession
   }
 
   adoptJoinedOverrides(metadata: ChatMetadata, accessOnly = false): void {
-    if (!this.matchesSavedAgent(metadata)) return
-    const saved = this.recoveredOverrides(metadata, false)
-    if (saved.scope && !this.persistence.metadataIntent.replacesScope)
+    const matches = this.matchesSavedAgent(metadata)
+    const peerId = this.resolveSavedAgentId(metadata)
+    const peer = peerId ? AgentRegistry.getInstance().get(peerId) : undefined
+    const intent = this.persistence.metadataIntent
+    const switchPeer = !matches && peer && !this.isMidTurn && !intent.hasEdits
+    this.pendingPeerBinding = !matches && peer && !switchPeer ? metadata : undefined
+    const saved = matches
+      ? this.recoveredOverrides(metadata, false)
+      : { ...(metadata.overrides ?? this.legacyOverrides(metadata, AbeleConfig.getInstance().ai)) }
+    if (!matches) this.normalizeOverrides(saved, peerId, false)
+    if (saved.scope && (!matches || !intent.replacesScope))
       saved.scope = settleScope(saved.scope, metadata.scopeMarks).scope
     const previous = this.overrides.value
-    const local = restrictChatAccess(previous, saved, this.agent.value ?? {})
-    if (!accessOnly) {
+    const agent = this.agent.value ?? {}
+    const local = switchPeer
+      ? restrictChatAccess(saved, previous, peer, agent)
+      : restrictChatAccess(previous, saved, agent, peer ?? {})
+    if (!accessOnly && matches) {
       for (const key of ['providerId', 'modelId', 'reasoningEffort', 'prompts'] as const) {
         if (saved[key] === undefined) delete local[key]
         else Object.assign(local, { [key]: saved[key] })
       }
     }
-    if (sameSetting(previous, local)) return
+    if (!switchPeer && sameSetting(previous, local)) return
+    intent.observeAccess(previous, local)
+    if (switchPeer) this.agentId.value = peer.id
     this.overrides.value = local
     if (
+      switchPeer ||
       !sameSetting(previous.scope, local.scope) ||
       previous.fullVaultAccess !== local.fullVaultAccess
     )
@@ -1467,8 +1491,7 @@ export class ChatSession
     if (toolName === ANSWER_FORM_TOOL) return answerFormMode(this.toolModes.value)
     const saved = this.toolModes.value[this.getToolPermissionKey(toolName, toolCallId)]
     if (saved !== undefined) return saved
-    if (toolName === 'rename_chat') return this.agent.value?.toolModes.rename_chat ?? 'ask'
-    return 'off'
+    return defaultChatToolMode(toolName, this.agent.value?.toolModes)
   }
 
   // ── Tree helpers ─────────────────────────────────────────────────
@@ -1843,6 +1866,7 @@ export class ChatSession
    * which is exactly the surprise this design is meant to avoid.
    */
   private restoreAgentBinding(metadata: ChatMetadata | null | undefined): boolean {
+    this.pendingPeerBinding = undefined
     const registry = AgentRegistry.getInstance()
     const config = AbeleConfig.getInstance().ai
 

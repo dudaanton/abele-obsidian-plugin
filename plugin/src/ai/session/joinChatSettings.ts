@@ -1,5 +1,5 @@
 import { nodeScopeResourceKey, type NodeScopeEntry } from '../nodeScope'
-import type { ChatMetadata } from '../types'
+import { EDIT_SELECTION_TOOL, type ChatMetadata, type ToolMode } from '../types'
 import type { SessionOverrides } from '../agents/types'
 
 /** Per-chat choices made for the agent currently bound to the conversation. */
@@ -100,17 +100,25 @@ function restrictive<Value>(file: Value, local: Value, order: readonly unknown[]
 }
 
 const permissionOrder = ['confirm-all', 'allow-edit', 'allow-all']
-const toolOrder = [undefined, 'off', 'ask', 'auto']
+const toolOrder = ['off', 'ask', 'auto']
 const nodeOrder = ['read', 'edit', 'run']
 
-export function intersectToolModes<T>(
-  local: Record<string, T>,
-  saved: Record<string, T>
-): Record<string, T> {
-  const result: Record<string, T> = {}
-  for (const [key, mode] of Object.entries(local)) {
-    const common = restrictive<T | undefined>(mode, saved[key], toolOrder)
-    if (common !== undefined) result[key] = common
+export function defaultChatToolMode(key: string, agentModes?: Record<string, ToolMode>): ToolMode {
+  if (key === 'rename_chat') return agentModes?.rename_chat ?? 'ask'
+  return key === EDIT_SELECTION_TOOL ? 'ask' : 'off'
+}
+
+export function intersectToolModes(
+  local: Record<string, ToolMode>,
+  saved: Record<string, ToolMode>,
+  localDefault: (key: string) => ToolMode = () => 'off',
+  savedDefault = localDefault
+): Record<string, ToolMode> {
+  const result: Record<string, ToolMode> = {}
+  for (const key of new Set([...Object.keys(local), ...Object.keys(saved), 'rename_chat'])) {
+    const fallback = localDefault(key)
+    const mode = restrictive(local[key] ?? fallback, saved[key] ?? savedDefault(key), toolOrder)
+    if (mode !== fallback || local[key] === mode) result[key] = mode
   }
   return result
 }
@@ -129,32 +137,30 @@ export function intersectNodeScope(
 export function restrictChatAccess(
   local: SessionOverrides,
   saved: SessionOverrides,
-  inherited: SessionOverrides
+  inherited: SessionOverrides,
+  peerAgent = inherited
 ): SessionOverrides {
   const result = { ...local }
   const permission = local.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
-  const peerPermission = saved.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
+  const peerPermission = saved.permissionMode ?? peerAgent.permissionMode ?? 'confirm-all'
   if (restrictive(permission, peerPermission, permissionOrder) !== permission)
     result.permissionMode = peerPermission
   const modes = local.toolModes ?? inherited.toolModes ?? {}
-  const peerModes = saved.toolModes ?? inherited.toolModes ?? {}
-  const commonModes = intersectToolModes(modes, peerModes)
-  // rename_chat retains an agent-level fallback even in a chat with its own tool map.
-  const renameFallback = inherited.toolModes?.rename_chat ?? 'ask'
-  const rename = restrictive(
-    modes.rename_chat ?? renameFallback,
-    peerModes.rename_chat ?? renameFallback,
-    toolOrder
+  const peerModes = saved.toolModes ?? peerAgent.toolModes ?? {}
+  const commonModes = intersectToolModes(
+    modes,
+    peerModes,
+    (key) => defaultChatToolMode(key, inherited.toolModes),
+    (key) => defaultChatToolMode(key, peerAgent.toolModes)
   )
-  if (rename !== (commonModes.rename_chat ?? renameFallback)) commonModes.rename_chat = rename
   if (!sameSetting(commonModes, modes)) result.toolModes = commonModes
   const nodes = local.nodeScope ?? inherited.nodeScope ?? []
-  const commonNodes = intersectNodeScope(nodes, saved.nodeScope ?? inherited.nodeScope ?? [])
+  const commonNodes = intersectNodeScope(nodes, saved.nodeScope ?? peerAgent.nodeScope ?? [])
   if (!sameSetting(commonNodes, nodes)) result.nodeScope = commonNodes
   const full = local.fullVaultAccess ?? inherited.fullVaultAccess ?? false
-  const peerFull = saved.fullVaultAccess ?? inherited.fullVaultAccess ?? false
+  const peerFull = saved.fullVaultAccess ?? peerAgent.fullVaultAccess ?? false
   const scope = local.scope ?? inherited.scope ?? []
-  const peerScope = saved.scope ?? inherited.scope ?? []
+  const peerScope = saved.scope ?? peerAgent.scope ?? []
   if (!peerFull) {
     if (full) result.fullVaultAccess = false
     const peerKeys = new Set(peerScope.map(scopeKey))
@@ -210,13 +216,23 @@ function conflictValue(
   )
     return undefined
   if (key === 'toolModes') {
-    const entries = (value: unknown) =>
-      new Map(Object.entries((value ?? inherited ?? {}) as Record<string, string>))
-    return Object.fromEntries(
-      joinEntries(entries(file), entries(base), entries(local), (a, b) =>
-        restrictive(a, b, toolOrder)
+    const defaults = inherited as Record<string, ToolMode> | undefined
+    const modes = (value: unknown) => (value ?? defaults ?? {}) as Record<string, ToolMode>
+    const peer = modes(file)
+    const original = modes(base)
+    const own = modes(local)
+    const result: Record<string, ToolMode> = {}
+    for (const tool of new Set([...Object.keys(peer), ...Object.keys(own)])) {
+      const fallback = defaultChatToolMode(tool, defaults)
+      const mode = choose(
+        peer[tool] ?? fallback,
+        original[tool] ?? fallback,
+        own[tool] ?? fallback,
+        (a, b) => restrictive(a, b, toolOrder)
       )
-    )
+      if (mode !== fallback || peer[tool] === mode || own[tool] === mode) result[tool] = mode
+    }
+    return result
   }
   const id = typeof key === 'string' ? listKeys[key] : undefined
   if (!id) return local
