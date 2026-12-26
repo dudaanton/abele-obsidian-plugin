@@ -21,6 +21,17 @@ body > .print.abele-print-light-palette {
   --color-cyan: #226471 !important;
   --color-purple: #674395 !important;
   --code-background: #f4f4f4 !important;
+  --code-normal: #171717 !important;
+  --code-comment: #515151 !important;
+  --code-function: #674395 !important;
+  --code-important: #912b26 !important;
+  --code-keyword: #674395 !important;
+  --code-operator: #414141 !important;
+  --code-property: #174e96 !important;
+  --code-punctuation: #414141 !important;
+  --code-string: #216143 !important;
+  --code-tag: #912b26 !important;
+  --code-value: #984b17 !important;
   --table-background: #fff !important;
   --table-header-background: #f4f4f4 !important;
   --table-header-color: #171717 !important;

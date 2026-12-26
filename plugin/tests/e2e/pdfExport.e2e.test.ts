@@ -255,7 +255,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
           image.width = canvasPicture.naturalWidth
           image.height = canvasPicture.naturalHeight
           const painter = image.getContext('2d')
-          painter.drawImage(canvasPicture, 0, 0)
+          painter.drawImage(canvasPicture, 0, 0);
           ${JSON.stringify(CANVAS_LABELS)}.forEach((label, index) => {
             const x = Math.floor(image.width * (index ? .59 : .065))
             const y = Math.floor(image.height * .25)

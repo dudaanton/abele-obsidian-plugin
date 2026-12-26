@@ -13,6 +13,14 @@ import { waitForPrintWork } from './printReady'
 import { parsePlaceSubpath } from '@/reader/bookLinks'
 import { renderPdf } from './printPdfEmbeds'
 
+function printParserYield(signal: AbortSignal) {
+  return async () => {
+    signal.throwIfAborted()
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+    signal.throwIfAborted()
+  }
+}
+
 async function renderWord(
   app: App,
   file: TFile,
@@ -20,17 +28,17 @@ async function renderWord(
   ctx: MarkdownPostProcessorContext,
   signal: AbortSignal
 ) {
-  const [{ readOfficeBytes }, { loadWordBytes }, { wordPageModel }, { default: WordPage }] =
+  const [{ readOfficeBytes }, { openDocx }, { wordPageModel }, { default: WordPage }] =
     await Promise.all([
       import('@/ooxml/vaultAdapter'),
-      import('@/word/vaultAdapter'),
+      import('@/word/package'),
       import('@/word/pageAdapter'),
       import('@/word/WordPage.vue'),
     ])
   signal.throwIfAborted()
   const bytes = await readOfficeBytes(app, file)
   signal.throwIfAborted()
-  const document = await loadWordBytes(bytes)
+  const document = await openDocx(bytes, printParserYield(signal))
   signal.throwIfAborted()
   const model = await wordPageModel(document)
   if (signal.aborted || !model.blocks.length) return
@@ -110,15 +118,15 @@ export async function printDocumentEmbeds(
       }
       if (format === 'xlsx' || format === 'xlsm') {
         if (fragment) return
-        const [{ readOfficeBytes }, { loadWorkbookBytes }, { printWorkbook }] = await Promise.all([
+        const [{ readOfficeBytes }, { openXlsx }, { printWorkbook }] = await Promise.all([
           import('@/ooxml/vaultAdapter'),
-          import('@/spreadsheet/vaultAdapter'),
+          import('@/spreadsheet/package'),
           import('./printWorkbook'),
         ])
         controller.signal.throwIfAborted()
         const bytes = await readOfficeBytes(app, file)
         controller.signal.throwIfAborted()
-        const book = await loadWorkbookBytes(bytes, true)
+        const book = await openXlsx(bytes, true, printParserYield(controller.signal))
         const sheets = output.createDiv('abele-print-workbook')
         await printWorkbook(sheets, book, controller.signal, budget)
         return
@@ -132,7 +140,7 @@ export async function printDocumentEmbeds(
     }
   }
   const work = async () => {
-    for (const embed of root.querySelectorAll<HTMLElement>('.internal-embed[src]')) {
+    for (const embed of Array.from(root.querySelectorAll<HTMLElement>('.internal-embed[src]'))) {
       if (controller.signal.aborted) break
       try {
         await render(embed)

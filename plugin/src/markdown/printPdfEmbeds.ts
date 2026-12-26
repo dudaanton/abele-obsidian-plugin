@@ -32,10 +32,18 @@ export async function printPdfPages(
   const canvas = output.ownerDocument.win.createEl('canvas')
   const canvasContext = canvas.getContext('2d')
   if (!canvasContext) return
+  const first = page ?? 1
+  const last = page ?? pdf.numPages
+  let next = first
+  const reportInterrupted = () => {
+    if (output.isConnected && next <= last)
+      output.createEl('p', { text: t('pdf.pagesOmitted', { count: last - next + 1 }) })
+  }
+  signal.addEventListener('abort', reportInterrupted, { once: true })
   try {
-    const last = page ?? pdf.numPages
-    const omitted = Math.max(0, last - (page ?? 1) + 1 - budget.remaining)
-    for (let n = page ?? 1; n <= last - omitted; n++) {
+    const omitted = Math.max(0, last - first + 1 - budget.remaining)
+    for (; next <= last - omitted; next++) {
+      const n = next
       try {
         budget.remaining--
         if (signal.aborted) return
@@ -59,6 +67,7 @@ export async function printPdfPages(
     }
     if (omitted) output.createEl('p', { text: t('pdf.pagesOmitted', { count: omitted }) })
   } finally {
+    signal.removeEventListener('abort', reportInterrupted)
     canvas.width = canvas.height = 0
   }
 }

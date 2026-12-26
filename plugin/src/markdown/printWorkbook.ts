@@ -1,6 +1,6 @@
 import { t } from '@/i18n'
 import { columnName } from '@/spreadsheet/address'
-import type { Workbook, WorkbookCell } from '@/spreadsheet/package'
+import type { Workbook, WorkbookCell, WorkbookSheet } from '@/spreadsheet/package'
 import { formatValue } from '@/spreadsheet/styles'
 
 // Keep wide worksheets readable at page width. Each band repeats the original row numbers.
@@ -19,7 +19,7 @@ export async function printWorkbook(
       omitted++
       continue
     }
-    const sheet = await book.sheet(info.name).catch(() => undefined)
+    const sheet = await book.sheet(info.name).catch((): WorkbookSheet | undefined => undefined)
     if (!sheet) {
       output.createEl('p', { text: t('pdf.previewIncomplete', { part: info.name }) })
       continue
