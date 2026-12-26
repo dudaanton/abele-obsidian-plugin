@@ -68,6 +68,22 @@ function normalizeText(text: string): string {
     .normalize('NFC')
 }
 
+function commentStart(source: string): number {
+  let quoted = false
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i]
+    if (quoted && char === '\\') i++
+    else if (char === '"') quoted = !quoted
+    else if (
+      !quoted &&
+      (char === '#' || source.startsWith('%%', i)) &&
+      (i === 0 || /\s/.test(source[i - 1]))
+    )
+      return i
+  }
+  return -1
+}
+
 function tokenize(source: string, line: number): { tokens: Token[]; end: number } {
   const tokens: Token[] = []
   const textStart =
@@ -80,7 +96,6 @@ function tokenize(source: string, line: number): { tokens: Token[]; end: number 
     }
     const offset = i
     const separated = i === 0 || /\s/.test(source[i - 1])
-    if (separated && (source[i] === '#' || source.startsWith('%%', i))) break
     const punctuation = source[i] === ':' || (source[i] === '.' && i < textStart)
     const previous = tokens.at(-1)
     if (
@@ -340,19 +355,24 @@ export function parseCircuit(source: string): {
     if (!isCircuitSource(source)) problem(start, 'header', 'Start with circuit on its own line.')
     let header = false
     let line = 0
+    let offset = 0
     for (const raw of circuitLines(source)) {
       line++
       const clipped = raw.slice(0, sourceByteLimit + 1)
+      const comment = commentStart(clipped)
+      const newline = source.startsWith('\r\n', offset + raw.length)
+        ? 2
+        : Number(source[offset + raw.length] === '\n')
+      offset += raw.length + newline
+      const code = comment < 0 ? clipped : clipped.slice(0, comment)
+      bytes += encoder.encode(code).length + newline
+      if (bytes > sourceByteLimit || (comment < 0 && raw.length > clipped.length))
+        problem(start, 'source-limit', 'Keep circuit source within 24 KiB excluding comments.')
       // Replace the BOM with a space so the original UTF-16 columns are preserved.
-      const content = line === 1 ? clipped.replace(/^\uFEFF/, ' ') : clipped
-      let counted = false
+      const content = line === 1 ? code.replace(/^\uFEFF/, ' ') : code
       try {
         const { tokens, end } = tokenize(content, line)
         if (!tokens.length) continue
-        bytes += encoder.encode(content.slice(0, end).trimEnd()).length + 1
-        counted = true
-        if (bytes > sourceByteLimit || end > sourceByteLimit)
-          problem(start, 'source-limit', 'Keep circuit source within 24 KiB excluding comments.')
         if (!header) {
           header = true
           continue
@@ -360,11 +380,7 @@ export function parseCircuit(source: string): {
         const column = end + 1
         readStatement(new Line(tokens, { line, column, endColumn: column }), model, statements)
       } catch (error) {
-        if (!(error instanceof CircuitSyntaxError) || error.diagnostic.code === 'source-limit')
-          throw error
-        if (!counted) bytes += content.length + 1
-        if (bytes > sourceByteLimit)
-          problem(start, 'source-limit', 'Keep circuit source within 24 KiB excluding comments.')
+        if (!(error instanceof CircuitSyntaxError)) throw error
         diagnostics.push(error.diagnostic)
       }
     }

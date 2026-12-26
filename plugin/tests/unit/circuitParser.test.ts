@@ -33,3 +33,16 @@ U1: "LED"`)
     )
   })
 })
+
+it('rejects statements hidden beyond the source budget', () => {
+  const result = parseCircuit('circuit\nA: block\n' + ' '.repeat(24577) + 'net T: A.Z')
+  expect(result.model).toBeUndefined()
+  expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: 'source-limit' }))
+})
+
+it.each(['', '\n', '\r\n'])('accepts 24 KiB with line ending %j', (ending) => {
+  const source = 'circuit\n' + ' '.repeat(24560 - ending.length) + 'A: block' + ending
+  const result = parseCircuit(source)
+  expect(result.sourceBytes).toBe(24576)
+  expect(result.model?.components).toHaveLength(1)
+})
