@@ -696,6 +696,8 @@ export class ChatPersistence {
               throw failure
             if (joined !== 'theirs') await this.host.writeNow()
             else {
+              // The file already says what was edited here; only edits it left out stay pending.
+              this.captureWriteIntent()()
               this.adoptSavedMetadata(this.log.committedMetadata())
               this.joinedContent = undefined
             }
