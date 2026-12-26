@@ -1,6 +1,7 @@
 interface CanvasHost {
   viewRegistry?: Record<string, unknown>
   embedRegistry?: Record<string, unknown>
+  workspace?: { trigger(name: string): void }
 }
 
 const nativeViews = new WeakMap<object, Record<string, unknown>>()
@@ -27,10 +28,24 @@ function fallback(
   for (const [name, value] of Object.entries(defaults)) {
     const table = registry[name]
     if (!table || typeof table !== 'object') continue
+    const providesCanvas = () =>
+      !mutating && Reflect.isExtensible(table) && !Object.hasOwn(table, 'canvas')
     const proxy = new Proxy(table, {
       get(target, key, receiver) {
-        const registered: unknown = Reflect.get(target, key, receiver)
-        return key === 'canvas' && !mutating ? (registered ?? value) : registered
+        return key === 'canvas' && providesCanvas() ? value : Reflect.get(target, key, receiver)
+      },
+      has(target, key) {
+        return Reflect.has(target, key) || (key === 'canvas' && providesCanvas())
+      },
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'canvas' && providesCanvas())
+          return { value, writable: true, enumerable: true, configurable: true }
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+      ownKeys(target) {
+        const keys = Reflect.ownKeys(target)
+        if (providesCanvas()) keys.push('canvas')
+        return keys
       },
     })
     registry[name] = proxy
@@ -75,7 +90,7 @@ export function installCanvasFallback(
   embed: unknown,
   onCanvasViewRegistered?: () => void
 ): () => void {
-  const { viewRegistry, embedRegistry } = app as CanvasHost
+  const { viewRegistry, embedRegistry, workspace } = app as CanvasHost
   if (viewRegistry?.viewByType && typeof viewRegistry.viewByType === 'object')
     nativeViews.set(viewRegistry, viewRegistry.viewByType as Record<string, unknown>)
   const restoreViews = fallback(
@@ -92,9 +107,11 @@ export function installCanvasFallback(
     'registerExtensions',
     'unregisterExtensions',
   ])
+  workspace?.trigger('extensions-updated')
   return () => {
     restoreEmbeds()
     restoreViews()
     if (viewRegistry) nativeViews.delete(viewRegistry)
+    workspace?.trigger('extensions-updated')
   }
 }

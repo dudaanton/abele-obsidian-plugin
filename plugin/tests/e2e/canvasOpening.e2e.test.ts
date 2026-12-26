@@ -146,8 +146,10 @@ function openingCases(mobile: boolean): void {
       const wasEnabled = !!app.internalPlugins.getEnabledPluginById('canvas')
       const config = window.__abeleTest.AbeleConfig.getInstance()
       const preference = config.canvasViewer
+      const switcherOptions = app.internalPlugins.getEnabledPluginById('switcher').options
+      const showAllFileTypes = switcherOptions.showAllFileTypes
       const path = dir + '/sample-fallback.canvas'
-      await app.vault.create(path, '{"nodes":[],"edges":[]}')
+      const file = await app.vault.create(path, '{"nodes":[],"edges":[]}')
       files.push(path)
       const leaf = (${createFixtureTab})(app.workspace)
       const opened = async (type) => {
@@ -162,6 +164,20 @@ function openingCases(mobile: boolean): void {
       try {
         if (wasEnabled) await core.disable()
         if (app.internalPlugins.getEnabledPluginById('canvas')) throw Error('Core Canvas is still enabled')
+        const explorer = app.workspace.getLeavesOfType('file-explorer')[0]
+        if (!explorer) throw Error('File explorer is unavailable')
+        await explorer.loadIfDeferred?.()
+        await app.workspace.revealLeaf(explorer)
+        const explorerPlugin = app.internalPlugins.getEnabledPluginById('file-explorer')
+        const rowOf = () => explorer.view.containerEl.querySelector('.nav-file-title[data-path="' + path + '"]')
+        for (let i = 0; i < 10 && !rowOf(); i++) {
+          await explorerPlugin.revealInFolder(file)
+          await wait(100)
+        }
+        const row = rowOf()
+        if (!row) throw Error('Canvas was missing from the file explorer')
+        if (row.closest('.is-unsupported') || row.querySelector('.nav-file-tag'))
+          throw Error('File explorer treated the Canvas as unsupported')
         await app.workspace.revealLeaf(leaf)
         await app.workspace.openLinkText(path, '', false)
         await opened('abele-canvas')
@@ -170,6 +186,7 @@ function openingCases(mobile: boolean): void {
         await opened('abele-canvas')
         await leaf.setViewState({ type: 'empty' })
         config.canvasViewer = false
+        switcherOptions.showAllFileTypes = false
         app.commands.executeCommandById('switcher:open')
         const input = document.querySelector('.prompt .prompt-input')
         if (!input) throw Error('Quick switcher did not open')
@@ -201,6 +218,7 @@ function openingCases(mobile: boolean): void {
         const input = document.querySelector('.prompt .prompt-input')
         input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
         config.canvasViewer = preference
+        switcherOptions.showAllFileTypes = showAllFileTypes
         const enabled = !!app.internalPlugins.getEnabledPluginById('canvas')
         if (wasEnabled && !enabled) await core.enable()
         if (!wasEnabled && enabled) await core.disable()

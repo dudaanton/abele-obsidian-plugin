@@ -2365,7 +2365,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "streamC.canvasNativeDisabled": {
-    "englishHash": "757391b519016659ec4774af06cc9dddfeb0db9dfb0cea916efcd00008f480a9",
+    "englishHash": "f7c587e5bee1698dca1cbdd8d2ea951d73ddcebf4c52d75e13d61bd25d0a566d",
     "context": "Notice when the native Canvas editor is unavailable",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
