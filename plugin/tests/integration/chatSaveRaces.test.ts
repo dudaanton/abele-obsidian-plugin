@@ -15,6 +15,7 @@ import { ChatStorage } from '@/ai/ChatStorage'
 import { AgentsService } from '@/agents/AgentsService'
 import { parseChat, serializeChat, serializeMetadata, type ChatSnapshot } from '@/ai/ChatLog'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
+import { recoverPagedTurns } from '@/ai/session/recoverPagedTurns'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
@@ -851,6 +852,26 @@ describe('renaming and moving on', () => {
 })
 
 describe('the whole way of a conversation', () => {
+  it('uses the held private row and leaves an unlinked arriving row alone', () => {
+    const { messages, internalMessages } = conversation(2)
+    const diskMessages = messages.filter(({ id }) => id !== 'u2')
+    const diskHistory = internalMessages.filter(({ chatMessageId }) => chatMessageId !== 'u2')
+    const exact: Message = {
+      role: 'user',
+      chatMessageId: 'u2',
+      content: [{ type: 'text', text: 'Sample expanded input' }],
+      timestamp: 3,
+    }
+    const recovered = recoverPagedTurns(messages, diskHistory, diskMessages, [exact])
+    expect(recovered[2]).toBe(exact)
+    const unlinked = [
+      ...diskHistory.slice(0, 2),
+      { ...exact, chatMessageId: undefined },
+      diskHistory[2],
+    ]
+    expect(recoverPagedTurns(messages, unlinked, diskMessages, [exact])).toBe(unlinked)
+  })
+
   it('keeps a compacted conversation in order after a rollback', async () => {
     const { session, file } = await open(serializeChat(conversation(4)))
     const early = await app.vault.read(file)
@@ -879,6 +900,26 @@ describe('the whole way of a conversation', () => {
 
   it('recovers model text when a paged chat saves over a shorter file', async () => {
     const start = conversation(3, 80_000)
+    const reply = start.messages[3]
+    reply.content = '[[answer 2]]'
+    const revision = { chatId: 'sample-chat', messageId: reply.id, revisionId: 'sample-revision' }
+    reply.decorationOperations = [
+      {
+        id: 'sample-operation',
+        bindingId: 'sample-binding',
+        anchorId: 'sample-anchor',
+        captured: revision,
+        resulting: revision,
+        publishedContent: reply.content,
+        targetPath: 'Sample.md',
+        patch: {
+          range: { space: 'source', start: 0, end: 8 },
+          before: 'answer 2',
+          after: reply.content,
+        },
+      },
+    ]
+    const expected = model(start.internalMessages)
     const { session, file } = await open(serializeChat(start))
     const paged = await afterReload(session, true)
     expect(paged.historyIsPaged).toBe(true)
@@ -893,17 +934,68 @@ describe('the whole way of a conversation', () => {
     paged.recap.value = 'Sample recap'
     await paged.save()
     expect(paged.unsaved.value).toBeNull()
+    expect(model((await parsedAt(file)).internalMessages).slice(1)).toEqual(expected.slice(1))
 
     const whole = await afterReload(paged)
     expect(contents(whole)).toEqual(said(start.messages))
-    expect(model(whole.getMessagesForModel()).slice(1)).toEqual(said(start.messages).slice(1))
+    expect(model(whole.getMessagesForModel()).filter((text) => expected.includes(text))).toEqual(
+      expected
+    )
     const reopened = await afterReload(whole, true)
     expect(reopened.historyIsPaged).toBe(true)
     await reopened.ensureCompleteHistory()
-    expect(model(reopened.getMessagesForModel())).toEqual(said(start.messages))
+    expect(model(reopened.getMessagesForModel()).filter((text) => expected.includes(text))).toEqual(
+      expected
+    )
   })
 
-  it('recovers only visible conversation text from an already incomplete file', async () => {
+  it.each([true, false])(
+    'omits compacted rows and interrupted replies when the summary is on disk: %s',
+    async (summaryOnDisk) => {
+      const start = conversation(3, 80_000)
+      start.messages.push({
+        id: 'notice',
+        parentId: 'a3',
+        role: 'system',
+        content: 'Sample interruption',
+        timestamp: 7,
+      })
+      start.messages.push({ ...turn(4)[1], parentId: 'notice', incompleteReply: true })
+      start.metadata.activeLeafId = 'a4'
+      start.internalMessages.splice(4, 0, {
+        role: 'system',
+        chatMessageId: 'a2',
+        content: `${ChatSummarizer.COMPACT_MARKER} Sample summary`,
+        timestamp: 4,
+      })
+      const { session, file } = await open(serializeChat(start))
+      const paged = await afterReload(session, true)
+      expect(paged.historyIsPaged).toBe(true)
+      const omitted = new Set(['a1', 'a3', 'a4'])
+      await arrive(
+        file,
+        serializeChat({
+          ...start,
+          messages: start.messages.filter(({ id }) => !omitted.has(id)),
+          internalMessages: start.internalMessages.filter(
+            (row) =>
+              !omitted.has(row.chatMessageId ?? '') && (summaryOnDisk || row.role !== 'system')
+          ),
+        })
+      )
+      paged.recap.value = 'Sample recap'
+      await paged.save()
+      const saved = await parsedAt(file)
+      expect(saved.messages.map(({ id }) => id)).toEqual(start.messages.map(({ id }) => id))
+      expect(saved.internalMessages.some((row) => omitted.has(row.chatMessageId ?? ''))).toBe(false)
+      const reopened = await afterReload(paged)
+      const context = model(reopened.getMessagesForModel())
+      expect(context).not.toContain('answer 3')
+      expect(context).not.toContain('answer 4')
+    }
+  )
+
+  it('keeps already incomplete files and partly linked replies as recorded', async () => {
     const start = conversation(2)
     const other = { ...turn(3)[0], parentId: 'a1' }
     const tool = {
@@ -919,12 +1011,16 @@ describe('the whole way of a conversation', () => {
         metadata: { ...start.metadata, activeLeafId: tool.id },
         messages: [...start.messages, other, tool],
         internalMessages: [
-          ...start.internalMessages.filter((row) => row.chatMessageId !== 'u2'),
+          ...start.internalMessages
+            .filter((row) => row.chatMessageId !== 'u2')
+            .map((row) =>
+              row.chatMessageId === 'a1' ? { ...row, chatMessageId: undefined } : row
+            ),
           { role: 'user', content: 'Removed turn', timestamp: 6, chatMessageId: 'removed' },
         ],
       })
     )
-    expect(model(session.getMessagesForModel())).toEqual(said(start.messages))
+    expect(model(session.getMessagesForModel())).toEqual(['question 1', 'answer 1', 'answer 2'])
     expect(
       session
         .getMessagesForModel()

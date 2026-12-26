@@ -10,6 +10,7 @@ import {
 import type { chatPreview } from './chatPreview'
 import { ChatHistoryIndex, snapshotTimes } from './chatHistoryIndex'
 import { pageOpenChat, requireSmallChat } from './chatReadPolicy'
+import { COMPACT_MARKER } from './log/chatRecords'
 import { adapterEngineReceiver, adapterPathGate } from '@/sync/vaultPathLinks'
 import { bytesToHex } from '@noble/hashes/utils'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
@@ -524,7 +525,7 @@ export class ChatStorage {
     if (await hasCopy()) return null
     const display = await this.withNavigationSource(file, parseColdChatDisplay)
     if (!display) return null
-    const { parsed, hasInternalMessages } = display
+    const { parsed, hasInternalMessages, compactedThrough } = display
     if (
       isDiscussion(parsed.metadata) ||
       (parsed.metadata?.kind && parsed.metadata.kind !== 'chat') ||
@@ -535,7 +536,7 @@ export class ChatStorage {
       toRaw(app.vault.getAbstractFileByPath(path)) !== file
     )
       return null
-    const pages = coldDisplayPages(revision, parsed, hasInternalMessages)
+    const pages = coldDisplayPages(revision, parsed, hasInternalMessages, compactedThrough)
     this.readRevisions.set(pages.snapshot, { file, path, revision, modifications })
     return pages
   }
@@ -1748,7 +1749,8 @@ export class ChatStorage {
             written.hasInternalMessages,
             () =>
               this.pageRevision(existingFile) === cacheRevision &&
-              this.appendCheckpoints.get(existingFile)?.revision === cacheRevision
+              this.appendCheckpoints.get(existingFile)?.revision === cacheRevision,
+            written.compactedThrough
           )
         } catch (error) {
           console.debug('[Abele] Could not advance chat display pages', error)
@@ -1774,6 +1776,12 @@ export class ChatStorage {
                 return next ?? message
               })
         if (plan.kind === 'append') for (const message of changes.values()) messages.push(message)
+        const previousSummary =
+          plan.kind === 'append' && committed.compactedThrough === undefined
+            ? disk.internalMessages.findLast(
+                (row) => row.role === 'system' && row.content.startsWith(COMPACT_MARKER)
+              )
+            : undefined
         await this.cachePages(
           existingFile,
           {
@@ -1784,6 +1792,9 @@ export class ChatStorage {
           {
             baseRevision: plan.kind === 'append' ? baseRevision : undefined,
             ids,
+            compactedThrough: previousSummary
+              ? (previousSummary.chatMessageId ?? null)
+              : committed.compactedThrough,
             hasInternalMessages:
               committed.hasInternalMessages ||
               (plan.kind === 'append' && disk.internalMessages.length > 0),

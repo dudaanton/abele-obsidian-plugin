@@ -259,6 +259,10 @@ export class ChatTurn {
             id: nanoid(),
             role: 'assistant',
             content: textParts.map((translationItem) => translationItem.text).join(''),
+            incompleteReply:
+              am.stopReason === 'error' || am.stopReason === 'aborted' || am.stopReason === 'length'
+                ? true
+                : undefined,
             thinking: thinkingParts.length
               ? thinkingParts.map((translationItem) => translationItem.thinking).join('')
               : undefined,

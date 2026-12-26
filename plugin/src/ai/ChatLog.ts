@@ -8,6 +8,7 @@ import {
 } from './log/cooperativeWork'
 import {
   CHAT_FORMAT_VERSION,
+  COMPACT_MARKER,
   type ParsedChat,
   META_PREFIX,
   isMetadataLine,
@@ -112,13 +113,18 @@ export function parseChatCooperatively(
 export function parseColdChatDisplay(content: string): Promise<{
   parsed: ParsedChat & { metadata: ChatMetadata }
   hasInternalMessages: boolean
+  compactedThrough?: string | null
 } | null> {
   if (!content.startsWith(META_PREFIX) || isTorn(content)) return Promise.resolve(null)
   function* read(): Generator<
     void,
-    { parsed: ParsedChat & { metadata: ChatMetadata }; hasInternalMessages: boolean } | null
+    {
+      parsed: ParsedChat & { metadata: ChatMetadata }
+      hasInternalMessages: boolean
+      compactedThrough?: string | null
+    } | null
   > {
-    const display = { hasInternalMessages: false }
+    const display: DisplayEvidence = { hasInternalMessages: false }
     const parsed: ParsedChat = yield* parseChatSteps(content, false, display)
     if (
       parsed.damaged ||
@@ -137,28 +143,42 @@ export function parseColdChatDisplay(content: string): Promise<{
     return {
       parsed: { ...parsed, metadata: parsed.metadata, internalMessages: [] },
       hasInternalMessages: display.hasInternalMessages,
+      compactedThrough: display.compactedThrough,
     }
   }
   return finishChatWorkCooperatively(read())
 }
 
 /** Display-cache input comes from committed bytes, never a snapshot changing during IO. */
-export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' }>): Promise<{
-  messages: ChatMessage[]
+interface DisplayEvidence {
   hasInternalMessages: boolean
-}> {
-  function* read(): Generator<void, { messages: ChatMessage[]; hasInternalMessages: boolean }> {
+  compactedThrough?: string | null
+}
+
+export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' }>): Promise<
+  DisplayEvidence & {
+    messages: ChatMessage[]
+  }
+> {
+  function* read(): Generator<void, DisplayEvidence & { messages: ChatMessage[] }> {
     const messages: ChatMessage[] = []
-    let hasInternalMessages = false
+    const display: DisplayEvidence = { hasInternalMessages: false }
     for (const line of logLines(plan.kind === 'append' ? plan.data : plan.content)) {
       if (line.startsWith(MSG_START)) {
         const { k, ...message } = JSON.parse(line)
         void k
         messages.push(message as ChatMessage)
-      } else if (line.startsWith('{"k":"int"')) hasInternalMessages = true
+      } else if (line.startsWith('{"k":"int"')) {
+        display.hasInternalMessages = true
+        if (line.includes(COMPACT_MARKER)) {
+          const row = JSON.parse(line) as Message
+          if (row.role === 'system' && row.content.startsWith(COMPACT_MARKER))
+            display.compactedThrough = row.chatMessageId ?? null
+        }
+      }
       yield
     }
-    return { messages, hasInternalMessages }
+    return { messages, ...display }
   }
   if (plan.kind === 'append' && plan.data.length <= IMMEDIATE_CHAT_LENGTH)
     return Promise.resolve(finishChatWork(read()))
@@ -168,7 +188,7 @@ export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' 
 function* parseChatSteps(
   content: string,
   conversationOnly: boolean,
-  display?: { hasInternalMessages: boolean }
+  display?: DisplayEvidence
 ): Generator<void, ParsedChat> {
   const firstLine = content.slice(
     0,
@@ -388,7 +408,7 @@ export async function conversationLog(
 function* parseLog(
   content: string,
   conversationOnly = false,
-  display?: { hasInternalMessages: boolean }
+  display?: DisplayEvidence
 ): Generator<void, ParsedChat> {
   let metadata: ChatMetadata | null = null
   const messages: ChatMessage[] = []
@@ -453,6 +473,13 @@ function* parseLog(
       } else if (record.k === 'int') {
         if (display) {
           display.hasInternalMessages = true
+          if (
+            record.role === 'system' &&
+            typeof record.content === 'string' &&
+            record.content.startsWith(COMPACT_MARKER)
+          )
+            display.compactedThrough =
+              typeof record.chatMessageId === 'string' ? record.chatMessageId : null
           if (record.role !== 'toolResult' || !record.stored) continue
         }
         const { k, ...rest } = record

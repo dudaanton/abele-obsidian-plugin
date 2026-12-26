@@ -1,6 +1,5 @@
 import type { ChatMessage } from './types'
 import type { Message } from './client'
-import { EMPTY_USAGE } from './client/types'
 
 /**
  * Walk parentId chain from leaf to root, return ordered root-first path.
@@ -167,58 +166,6 @@ export function getInternalMessagesForPath(path: ChatMessage[], allInternal: Mes
   }
   ordered.push(...injected)
   return ordered
-}
-
-/** A surviving display turn can supply text when its private row was lost. */
-export function restoreMissingTurnText(path: ChatMessage[], history: Message[]): Message[] {
-  const positions = new Map<string, number>()
-  let unlinkedTurns = false
-  for (const [index, row] of history.entries()) {
-    if (row.chatMessageId) {
-      const key = `${row.role}:${row.chatMessageId}`
-      if (!positions.has(key)) positions.set(key, index)
-    } else if (row.role === 'user' || row.role === 'assistant') unlinkedTurns = true
-  }
-  // Old logs can already have the text without any links to the display bubbles.
-  if (!positions.size && unlinkedTurns) return history
-
-  const missing: { before: number; row: Message }[] = []
-  let before = history.length
-  for (let index = path.length - 1; index >= 0; index--) {
-    const bubble = path[index]
-    if (bubble.role === 'tool-call') continue
-    const position = positions.get(`${bubble.role}:${bubble.id}`)
-    if (position !== undefined) {
-      before = position
-      continue
-    }
-    if (!bubble.content.trim() || bubble.draft) continue
-    const link = { timestamp: bubble.timestamp, chatMessageId: bubble.id }
-    if (bubble.role === 'user')
-      missing.push({ before, row: { ...link, role: 'user', content: bubble.content } })
-    else if (bubble.role === 'assistant')
-      missing.push({
-        before,
-        row: {
-          ...link,
-          role: 'assistant',
-          content: [{ type: 'text', text: bubble.content }],
-          model: 'unknown',
-          usage: EMPTY_USAGE,
-          stopReason: 'stop',
-        },
-      })
-  }
-  if (!missing.length) return history
-
-  const restored: Message[] = []
-  let from = 0
-  for (const { before, row } of missing.reverse()) {
-    for (; from < before; from++) restored.push(history[from])
-    restored.push(row)
-  }
-  for (; from < history.length; from++) restored.push(history[from])
-  return restored
 }
 
 /**

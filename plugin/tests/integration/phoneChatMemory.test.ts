@@ -228,6 +228,7 @@ it('opens, scrolls, streams, saves tools and reopens a 60 MiB phone log using on
     const sent = JSON.stringify(loop.mock.calls[0][0].messages)
     expect(sent).toContain('summary')
     expect(sent).toContain('Sample instructions')
+    expect(sent).not.toContain('Row ')
     expect(sent.length).toBeLessThan(10000)
     session['handleAgentEvent']({
       type: 'tool_start',

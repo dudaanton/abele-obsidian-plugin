@@ -20,6 +20,8 @@ import { finishChatWork } from './cooperativeWork'
  */
 export const CHAT_FORMAT_VERSION = 2
 
+export const COMPACT_MARKER = '[Conversation compacted]'
+
 export interface ChatSnapshot {
   settledQueueIds?: ReadonlySet<string>
   metadata: ChatMetadata

@@ -827,6 +827,8 @@ export interface ChatMessage {
   replyTo?: ChatReplyTo[]
   timestamp: number
   draft?: boolean
+  /** This assistant text ended early and cannot stand in for a finished private reply. */
+  incompleteReply?: true
   interceptorName?: string
   interceptorChat?: InterceptorChatMessage[]
   interceptorCollapsed?: boolean

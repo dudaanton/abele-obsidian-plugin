@@ -11,6 +11,7 @@ import { DEFAULT_AI_SETTINGS, type ChatMessage } from './types'
 import { estimateTokens } from './tokens'
 import { generateChatTitle } from './chatTitle'
 import { isReplyCorrection } from './replyAnnotations'
+import { COMPACT_MARKER } from './log/chatRecords'
 
 /**
  * The slice of a chat the summarizer touches.
@@ -85,7 +86,7 @@ export class ChatSummarizer {
    */
   private static readonly RECAP_WINDOW = 8
   private static readonly RECAP_MSG_PREVIEW_LENGTH = 500
-  static readonly COMPACT_MARKER = '[Conversation compacted]'
+  static readonly COMPACT_MARKER = COMPACT_MARKER
 
   /** The notes named in the last recap this asked for, so the same work is not resummarised. */
   private lastRecapNotes = ''

@@ -307,6 +307,9 @@ A property named in the `counterProperties` setting is a counter: the plugin dra
 
 ## Chats
 
+Assistant display records can carry `incompleteReply` when a response ended early. A save that
+restores missing display records uses this flag to avoid rebuilding partial text as a finished reply.
+
 Chats are `.abchat` files under the chat folder, one JSON record per line. While one is being
 rewritten whole, a copy of the new content sits in the plugin's folder under `chat-backups/`, on
 this device only, and goes once the file is written; a file found cut short by a crash is put

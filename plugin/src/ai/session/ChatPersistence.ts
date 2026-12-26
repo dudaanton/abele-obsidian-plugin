@@ -49,6 +49,7 @@ import {
   CHAT_SETTINGS,
 } from './joinChatSettings'
 import { legacyFields } from '../interceptor/entries'
+import { recoverPagedTurns } from './recoverPagedTurns'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -860,6 +861,21 @@ export class ChatPersistence {
       return conflict()
     const next = new ChatLogWriter()
     await next.adoptCooperatively(disk)
+    const copy = this.transcript.displayPages && this.separateCopy
+    let copyHistory: Message[] = []
+    if (copy && stillThere(copy.file) && revisionOf(copy.file) === copy.written) {
+      const parsed = await this.host
+        .readChatFile(copy.file)
+        .then(parseChatCooperatively)
+        .catch(() => null)
+      if (
+        parsed &&
+        stillThere(copy.file) &&
+        revisionOf(copy.file) === copy.written &&
+        copy.log.matches(parsed)
+      )
+        copyHistory = parsed.internalMessages
+    }
     const lines = new Map<Message, string>()
     await recordEvidence(this.snapshotForWrite().internalMessages, lines)
     if (this.host.destroyed || version !== this.host.conversationVersion.value)
@@ -886,7 +902,8 @@ export class ChatPersistence {
       )
     const paged = this.transcript.displayPages !== null
     const from = paged ? this.transcript.savedPrivateCount : 0
-    const internal = this.transcript.recordedHistory().slice(from)
+    const heldHistory = this.transcript.recordedHistory()
+    const internal = heldHistory.slice(from)
     const wake = this.transcript.displayPages?.phone?.updatedWake
     const snapshot = this.snapshotForWrite()
     const joined = this.log.joinFile(
@@ -901,8 +918,23 @@ export class ChatPersistence {
       next
     )
     // Putting a row in its place writes the file anew, which would drop its unreadable lines.
-    if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
-    if (joined.reordered) next.rewriteInOrder()
+    if (!joined) return conflict()
+    const copiedIds = new Set(copyHistory.map(({ chatMessageId }) => chatMessageId))
+    const history = paged
+      ? recoverPagedTurns(
+          joined.messages,
+          joined.internalMessages,
+          disk.messages,
+          [
+            ...copyHistory,
+            ...heldHistory.slice(0, from).filter((row) => !copiedIds.has(row.chatMessageId)),
+          ],
+          this.transcript.displayPages?.compactedThrough
+        )
+      : joined.internalMessages
+    const reordered = joined.reordered || history !== joined.internalMessages
+    if (reordered && (disk.damaged || disk.torn)) return conflict()
+    if (reordered) next.rewriteInOrder()
     const before = this.log.committedMetadata()
     const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
     const attention = this.host.attentionState
@@ -914,7 +946,7 @@ export class ChatPersistence {
       this.lacksOwnedQueue(theirs) ||
       JSON.stringify(this.host.sending.withdrawals.value) !==
         JSON.stringify(mergeQueueWithdrawals(theirs.withdrawnQueue)) ||
-      joined.internalMessages.length > disk.internalMessages.length ||
+      history.length > disk.internalMessages.length ||
       joined.messages.length > disk.messages.length ||
       disk.messages.some((message, index) => joined.messages[index] !== message)
     this.recoverOverrides = true
@@ -929,7 +961,7 @@ export class ChatPersistence {
       joined.messages.some(({ id }) => id === leaf)
     )
       this.metadataIntent.noteBranch()
-    const letters = this.transcript.restorePageLetters(joined.messages, joined.internalMessages)
+    const letters = this.transcript.restorePageLetters(joined.messages, history)
     this.transcript.allChatMessages = letters.messages
     this.recoverBranch = true
     this.transcript.allInternalMessages = letters.history

@@ -2,6 +2,7 @@ import type { ChatSnapshot, ParsedChat } from './ChatLog'
 import type { ChatMessage } from './types'
 import { nanoid } from 'nanoid'
 import { settledAttention, type LocalAttention } from '@/agents/attention'
+import { COMPACT_MARKER } from './log/chatRecords'
 
 /** Keep only actionable attention in a display page; the log owns settled evidence. */
 export function displayAttention(
@@ -48,6 +49,7 @@ export interface ChatPageChanges {
   baseRevision?: string
   ids?: ReadonlySet<string>
   hasInternalMessages?: boolean
+  compactedThrough?: string | null
   isCurrent?: () => boolean
 }
 
@@ -58,6 +60,8 @@ export interface OpenChatPages {
   remaining: number
   rootId: string
   hasInternalMessages: boolean
+  /** Link of the latest cached summary, null for an unlinked summary, false for none. */
+  compactedThrough?: string | null | false
   older(search?: boolean): Promise<ChatMessage[]>
 }
 
@@ -78,7 +82,8 @@ export function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapsho
 export function coldDisplayPages(
   revision: string,
   parsed: ParsedChat & Pick<ChatSnapshot, 'metadata'>,
-  hasInternalMessages: boolean
+  hasInternalMessages: boolean,
+  compactedThrough: string | null | false = false
 ): OpenChatPages {
   const archive = parsed.messages
   const rootId = archive[0].id
@@ -89,6 +94,7 @@ export function coldDisplayPages(
     remaining: archive.length,
     rootId,
     hasInternalMessages,
+    compactedThrough,
     async older() {
       const start = Math.max(0, archive.length - 500)
       const messages = archive.splice(start)
@@ -111,7 +117,8 @@ export class ChatPages {
     metadata: ChatSnapshot['metadata'],
     changes: ChatMessage[],
     hasInternalMessages: boolean,
-    isCurrent: () => boolean
+    isCurrent: () => boolean,
+    compactedThrough?: string | null
   ): Promise<void> {
     const raw = await this.disk.read(`${key}/head`)
     if (!raw) return
@@ -167,6 +174,8 @@ export class ChatPages {
           count: changes.length ? page * 500 + messages.length : head.count,
           metadata: displayMetadata(metadata),
           hasInternalMessages: head.hasInternalMessages || hasInternalMessages,
+          compactedThrough:
+            compactedThrough === undefined ? head.compactedThrough : compactedThrough,
         })
       )
     } catch (error) {
@@ -202,6 +211,9 @@ export class ChatPages {
       Array.isArray(old.pages) &&
       changes.ids !== undefined
     const pages: string[] = []
+    const summary = snapshot.internalMessages.findLast(
+      (row) => row.role === 'system' && row.content.startsWith(COMPACT_MARKER)
+    )
     try {
       for (let offset = 0; offset < count; offset += 500) {
         const page = offset / 500
@@ -231,6 +243,14 @@ export class ChatPages {
           metadata: displayMetadata(snapshot.metadata),
           rootId: snapshot.messages[0].id,
           hasInternalMessages: changes.hasInternalMessages ?? snapshot.internalMessages.length > 0,
+          compactedThrough:
+            changes.compactedThrough !== undefined
+              ? changes.compactedThrough
+              : summary
+                ? (summary.chatMessageId ?? null)
+                : reuse
+                  ? old.compactedThrough
+                  : false,
         })
       )
     } catch (error) {
@@ -299,6 +319,7 @@ export class ChatPages {
       },
       rootId: head.rootId,
       hasInternalMessages: head.hasInternalMessages === true,
+      compactedThrough: head.compactedThrough,
       remaining: page * 500,
       async older() {
         if (!page) return []
