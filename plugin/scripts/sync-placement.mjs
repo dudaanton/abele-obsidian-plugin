@@ -1497,6 +1497,28 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         if (files.length) await reconcileFiles();`
         )
       } else if (file.endsWith('/pullPlace.js')) {
+        // The host can reopen its own durable stage and verify its journal. The
+        // core's generic uninstalled-stage shortcuts must not retire that evidence.
+        code = replaceOnce(
+          code,
+          `                pending.sourceIdentity === undefined &&
+                this.fs.pathKey !== undefined &&
+                this.fs.pathKey(from) === this.fs.pathKey(target) &&`,
+          `                pending.sourceIdentity === undefined &&
+                !this.fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
+                this.fs.pathKey !== undefined &&
+                this.fs.pathKey(from) === this.fs.pathKey(target) &&`
+        )
+        code = replaceOnce(
+          code,
+          `                firstTarget !== null &&
+                (await this.replacementIdentity(target, pending.sourceIdentity)) !== null &&
+                (await provenUninstalled(this.fs, pending))) {`,
+          `                firstTarget !== null &&
+                !this.fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
+                (await this.replacementIdentity(target, pending.sourceIdentity)) !== null &&
+                (await provenUninstalled(this.fs, pending))) {`
+        )
         code = replaceOnce(
           code,
           `            if (listed.size !== 0)
