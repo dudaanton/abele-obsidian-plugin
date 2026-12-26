@@ -1,3 +1,4 @@
+import 'obsidian'
 import { afterEach, expect, it } from 'vitest'
 import { isPrintMode, markPrintRoot } from '@/markdown/printMode'
 
