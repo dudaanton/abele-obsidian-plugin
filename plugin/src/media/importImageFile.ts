@@ -1,5 +1,6 @@
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { logicalPathExists } from '@/sync/external/destination'
 import { Notice, TFile, type App } from 'obsidian'
 import { isHeicImport, normalizeImageImport } from './imageImport'
@@ -19,12 +20,17 @@ export async function createImportedBinary(
     external ? externalImageSize() : undefined
   )
   signal?.throwIfAborted()
-  if (incoming.unconvertedHeic) unsupportedHeicNotice()
+  if (incoming.unconvertedHeic) unsupportedHeicNotice(incoming.unconvertedHeic)
   return storeIncoming(app, incoming, signal)
 }
 
-export function unsupportedHeicNotice(): void {
-  new Notice(t('screens.gallery.heicKept'))
+export function unsupportedHeicNotice(error: Error): void {
+  const reason = errorWords(error)
+  new Notice(
+    reason === t('screens.said.heic')
+      ? `${reason}. ${t('screens.gallery.heicKept')}`
+      : t('screens.gallery.heicConversionFailed', { reason })
+  )
 }
 
 export async function storeIncoming(
@@ -54,7 +60,7 @@ export async function imageFileForImport(app: App, file: TFile): Promise<TFile> 
     new Blob([await app.vault.readBinary(file)], { type: 'image/heic' })
   )
   if (incoming.unconvertedHeic) {
-    unsupportedHeicNotice()
+    unsupportedHeicNotice(incoming.unconvertedHeic)
     return file
   }
   return storeIncoming(app, incoming)

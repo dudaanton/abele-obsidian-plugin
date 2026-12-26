@@ -24,14 +24,18 @@ export function isHeicImport(name: string, mime = ''): boolean {
 async function nativePng(blob: Blob): Promise<Blob> {
   const url = URL.createObjectURL(blob)
   try {
-    const image = await loadImage(url)
+    const image = await loadImage(url).catch((cause) => {
+      throw new Error('Native HEIC decoding unavailable', { cause })
+    })
     const canvas = createEl('canvas')
     canvas.width = image.naturalWidth
     canvas.height = image.naturalHeight
     const context = canvas.getContext('2d')
     if (!context || !canvas.width || !canvas.height) throw new Error('Image has no pixels')
     context.drawImage(image, 0, 0)
-    return await canvasToBlob(canvas, 'image/png')
+    return await canvasToBlob(canvas, 'image/png').catch((cause) => {
+      throw new Error('PNG encoding failed', { cause })
+    })
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -41,19 +45,24 @@ async function nativePng(blob: Blob): Promise<Blob> {
 async function normalizeHeic(
   name: string,
   blob: Blob
-): Promise<{ name: string; blob: Blob; unconvertedHeic?: boolean }> {
+): Promise<{ name: string; blob: Blob; unconvertedHeic?: Error }> {
   if (!isHeicImport(name, blob.type)) return { name, blob }
   // iOS WebKit can decode HEIC without shipping a decoder into the page.
   try {
     const png = await nativePng(blob)
     return { name: name.replace(/\.(heic|heif)$/i, '') + '.png', blob: png }
-  } catch {
-    // A platform without native decoding keeps the original as a file, never mislabeled PNG.
+  } catch (error) {
+    // A failed conversion keeps the original as a file, never mislabeled PNG.
     // Persist MIME-only type information in the vault filename: a renamed .jpg would otherwise
     // be treated as model pixels, and an extensionless file as text when a chat is reopened.
     const ext = /^image\/heif(?:-|;|$)/i.test(blob.type) ? '.heif' : '.heic'
     const storedName = isHeicImport(name) ? name : name + ext
-    return { name: storedName, blob, unconvertedHeic: true }
+    return {
+      name: storedName,
+      blob,
+      unconvertedHeic:
+        error instanceof Error ? error : new Error('Native HEIC decoding unavailable'),
+    }
   }
 }
 

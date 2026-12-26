@@ -459,6 +459,11 @@
     "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.gallery.heicConversionFailed": {
+    "englishHash": "0bf5859c9335141cffc36f6ccc7a7a79ec543365e6c880896ff5c44379f7dd3a",
+    "context": "Why an imported HEIC was kept without conversion",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.gallery.heicKept": {
     "englishHash": "3949cb2658c837a75f68c0dc003e2e0157128969a7b1befa172bd4521641a7b7",
     "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
@@ -4070,12 +4075,12 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.chatAttach.insertLink": {
-    "englishHash": "76249c65af303550dfa6d116b88e8a08c59b36e3b058e73a20d1544e9a170740",
+    "englishHash": "3f00ba4376c45d99a82010667f3276ef8a994c39585f9cf0c1c47b0ccf01be83",
     "context": "Picture context menu in chat",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.chatAttach.copyLink": {
-    "englishHash": "dbf362d4f210c780513a9258278d4d07abe8a224f84ba7ad775d819039342e77",
+    "englishHash": "675fe83908d1ea4719ec6d13517834e7b8b72464363e3d39610e66144a3f5fcb",
     "context": "Picture context menu in chat",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

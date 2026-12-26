@@ -138,6 +138,7 @@ export const screens = {
   'screens.gallery.coverSet': 'Cover set',
   'screens.gallery.noActiveFile': 'No active file',
   'screens.gallery.noMediaInNote': 'No image or video found in note',
+  'screens.gallery.heicConversionFailed': '{reason}. Keeping the original file.',
   'screens.gallery.heicKept': 'HEIC is converted on iPhone/iPad only. Keeping the original file.',
   'screens.viewer.previous': 'Previous picture (←)',
   'screens.viewer.next': 'Next picture (→)',

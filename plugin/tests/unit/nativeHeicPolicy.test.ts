@@ -54,3 +54,33 @@ it('labels a non-converted HEIC as a binary file, not model pixels or decoded te
   expect(parts).toEqual([{ type: 'text', text: '[File attachment: Pictures/sample.heic (HEIC/HEIF; not converted)]' }])
   expect(JSON.stringify(parts)).not.toContain('BINARY-SAMPLE-NOT-TEXT')
 })
+
+it('keeps the original and explains when native decoding succeeds but PNG encoding fails', async () => {
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 2
+      naturalHeight = 2
+      onload: (() => void) | null = null
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+  )
+  const context = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
+  const encode = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((done) => done(null))
+  try {
+    const made = await importExternalFile(
+      new File(['sample'], 'sample.heic', { type: 'image/heic' })
+    )
+    expect(made.path).toBe('Attachments/sample.heic')
+    expect(Notice.shown.at(-1)).toMatch(/PNG encoding failed.*original file/i)
+  } finally {
+    context.mockRestore()
+    encode.mockRestore()
+  }
+})

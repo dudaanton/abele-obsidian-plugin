@@ -150,6 +150,7 @@ export const screens = {
   'screens.gallery.coverSet': 'Vāks iestatīts',
   'screens.gallery.noActiveFile': 'Nav aktīva faila',
   'screens.gallery.noMediaInNote': 'Piezīmē nav attēlu vai video',
+  'screens.gallery.heicConversionFailed': '{reason}. Sākotnējais fails ir saglabāts.',
   'screens.gallery.heicKept':
     'HEIC tiek pārveidots tikai iPhone un iPad ierīcēs. Oriģinālais fails tiek saglabāts.',
   'screens.viewer.previous': 'Iepriekšējais attēls (←)',

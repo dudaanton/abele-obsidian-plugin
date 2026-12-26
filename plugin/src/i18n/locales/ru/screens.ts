@@ -161,6 +161,7 @@ export const screens = {
   'screens.gallery.coverSet': 'Обложка установлена',
   'screens.gallery.noActiveFile': 'Нет открытого файла',
   'screens.gallery.noMediaInNote': 'В заметке нет изображений и видео',
+  'screens.gallery.heicConversionFailed': '{reason}. Исходный файл сохранён.',
   'screens.gallery.heicKept': 'HEIC преобразуется только на iPhone и iPad. Исходный файл сохранён.',
   'screens.viewer.previous': 'Предыдущее изображение (←)',
   'screens.viewer.next': 'Следующее изображение (→)',

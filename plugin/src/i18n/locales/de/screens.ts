@@ -141,6 +141,7 @@ export const screens = {
   'screens.gallery.coverSet': 'Titelbild festgelegt',
   'screens.gallery.noActiveFile': 'Keine aktive Datei',
   'screens.gallery.noMediaInNote': 'Kein Bild oder Video in der Notiz gefunden',
+  'screens.gallery.heicConversionFailed': '{reason}. Die Originaldatei bleibt erhalten.',
   'screens.gallery.heicKept':
     'HEIC wird nur auf iPhone und iPad umgewandelt. Die Originaldatei bleibt erhalten.',
   'screens.viewer.previous': 'Vorheriges Bild (←)',

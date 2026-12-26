@@ -151,6 +151,7 @@ export const screens = {
   'screens.gallery.coverSet': 'Portada establecida',
   'screens.gallery.noActiveFile': 'No hay ningún archivo activo',
   'screens.gallery.noMediaInNote': 'No hay imágenes ni vídeos en la nota',
+  'screens.gallery.heicConversionFailed': '{reason}. Se conserva el archivo original.',
   'screens.gallery.heicKept':
     'HEIC solo se convierte en iPhone y iPad. Se conserva el archivo original.',
   'screens.viewer.previous': 'Imagen anterior (←)',

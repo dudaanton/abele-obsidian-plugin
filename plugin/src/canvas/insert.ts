@@ -232,7 +232,9 @@ export class CanvasInsert {
         const limit = externalImageSize()
         const incoming =
           limit === undefined ? { name, blob: file } : await normalizeImageImport(name, file, limit)
-        if ('unconvertedHeic' in incoming && incoming.unconvertedHeic) unsupportedHeicNotice()
+        if ('unconvertedHeic' in incoming && incoming.unconvertedHeic) {
+          unsupportedHeicNotice(incoming.unconvertedHeic)
+        }
         const data = await incoming.blob.arrayBuffer()
         const path = await this.host.saveAttachment(incoming.name, data)
         if (!path) continue

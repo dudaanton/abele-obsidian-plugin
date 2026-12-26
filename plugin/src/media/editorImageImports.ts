@@ -75,7 +75,7 @@ export function registerEditorImageImports(plugin: Plugin): void {
           const extension = /\.[^./]+$/.exec(file.name)?.[0] ?? ''
           const name = drop ? file.name : pastedName + extension
           const incoming = await normalizeImageImport(name, file, limit)
-          if (incoming.unconvertedHeic) unsupportedHeicNotice()
+          if (incoming.unconvertedHeic) unsupportedHeicNotice(incoming.unconvertedHeic)
           const target = await fileManager.getAvailablePathForAttachment(incoming.name, note.path)
           const saved = await storeIncoming(plugin.app, { name: target, blob: incoming.blob })
           links.push('!' + fileManager.generateMarkdownLink(saved, note.path))
