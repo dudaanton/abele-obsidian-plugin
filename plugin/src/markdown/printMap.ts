@@ -2,7 +2,7 @@ import type { MapConfig } from '@/helpers/mapConfig'
 import { t } from '@/i18n'
 
 /** A network-independent schematic preserves route geometry and every coordinate. */
-export function printMap(el: HTMLElement, config: MapConfig): void {
+export function printMap(el: HTMLElement, config: MapConfig, includeList = true): void {
   const doc = el.ownerDocument
   const figure = el.appendChild(doc.win.createEl('figure'))
   figure.className = 'abele-print-map'
@@ -36,7 +36,7 @@ export function printMap(el: HTMLElement, config: MapConfig): void {
     path.setAttribute('stroke-width', '2')
     svg.append(path)
   }
-  const list = figure.appendChild(doc.win.createEl('ol'))
+  const list = includeList ? figure.appendChild(doc.win.createEl('ol')) : null
   points.forEach((point, i) => {
     const [x, y] = xy(point).split(',')
     const label = doc.createElementNS(svg.namespaceURI, 'text')
@@ -45,7 +45,8 @@ export function printMap(el: HTMLElement, config: MapConfig): void {
     label.setAttribute('fill', 'currentColor')
     label.textContent = String(i + 1)
     svg.append(label)
-    list.appendChild(doc.win.createEl('li')).textContent =
-      `${point.label ? point.label + ': ' : ''}${point.lat}, ${point.lon}`
+    if (list)
+      list.appendChild(doc.win.createEl('li')).textContent =
+        `${point.label ? point.label + ': ' : ''}${point.lat}, ${point.lon}`
   })
 }

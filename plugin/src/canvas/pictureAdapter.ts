@@ -17,8 +17,8 @@ import { labelOf, type CanvasGraph, type Rect } from './core/model'
 import { MARKDOWN_PICTURE } from './core/references'
 import { EXPORT_LIMITS, imageDimensions } from './core/export'
 
-export function canvasTheme(doc: Document): CanvasTheme {
-  const css = doc.defaultView.getComputedStyle(doc.body)
+export function canvasTheme(doc: Document, scope: Element = doc.body): CanvasTheme {
+  const css = doc.defaultView.getComputedStyle(scope)
   const value = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
   return {
     paper: value('--background-primary', css.backgroundColor),
@@ -301,13 +301,16 @@ export async function canvasPicture(
     step?: number
     maxSide?: number
     boundedAssets?: boolean
+    styleScope?: Element
     /** Told every picture link the drawing holds, found or not. */
     onLink?: (link: string) => void
   },
   inScope: (path: string) => boolean,
   signal?: AbortSignal
 ) {
-  const doc = typeof activeDocument === 'undefined' ? document : activeDocument,
+  const doc =
+      options.styleScope?.ownerDocument ??
+      (typeof activeDocument === 'undefined' ? document : activeDocument),
     region = pictureRegion(graph, options)
   const source = graph
   const playback = options.step === undefined ? null : stepScene(graph, options.step)
@@ -338,7 +341,7 @@ export async function canvasPicture(
   )
   try {
     signal?.throwIfAborted()
-    const theme = canvasTheme(doc)
+    const theme = canvasTheme(doc, options.styleScope)
     const result = paintCanvas(ctx, graph, region, theme, {
       ...assets,
       highlight: playback?.highlight,

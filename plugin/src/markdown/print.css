@@ -14,6 +14,12 @@ body > .print {
   --link-color: #174e96 !important;
   --link-external-color: #174e96 !important;
   --interactive-accent: #2863a5 !important;
+  --color-red: #912b26 !important;
+  --color-orange: #984b17 !important;
+  --color-yellow: #806019 !important;
+  --color-green: #216143 !important;
+  --color-cyan: #226471 !important;
+  --color-purple: #674395 !important;
   --code-background: #f4f4f4 !important;
   --table-background: #fff !important;
   --table-header-background: #f4f4f4 !important;
@@ -22,7 +28,7 @@ body > .print {
   background: #fff !important;
   color: #171717 !important;
 }
-.print .abele-mermaid-host svg {
+.print :is(.abele-mermaid-host, .abele-mermaid) svg {
   --pele-bg: #fff !important;
   --pele-fg: #171717 !important;
   --pele-muted: #414141 !important;

@@ -141,16 +141,20 @@ function renderPrintRows(view: BasesView, container: HTMLElement): void {
       order,
       (id) => view.config.getDisplayName(id)
     )
-    printMap(container, {
-      points: rows.places.map((place) => ({
-        lat: place.lat,
-        lon: place.lon,
-        label: place.title,
-      })),
-      lines: [],
-      height: 320,
-      interactive: false,
-    })
+    printMap(
+      container,
+      {
+        points: rows.places.map((place) => ({
+          lat: place.lat,
+          lon: place.lon,
+          label: place.title,
+        })),
+        lines: [],
+        height: 320,
+        interactive: false,
+      },
+      false
+    )
   }
   const table = container.appendChild(doc.win.createEl('table'))
   table.className = 'abele-print-base'

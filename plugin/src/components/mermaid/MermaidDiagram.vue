@@ -137,6 +137,7 @@ import { Keymap, Menu, Notice, Platform } from 'obsidian'
 import Icon from '@/components/obsidian/Icon.vue'
 import Modal from '@/components/obsidian/Modal.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { printStyleScope } from '@/markdown/printMode'
 import { renderDiagram, placeDiagram } from '@/mermaid/renderMermaid'
 import { svgMarkup, svgToPng } from '@/mermaid/diagramExport'
 import type { DiagramTheme } from '@/mermaid/mermaidSource'
@@ -233,8 +234,10 @@ const layout = () => {
 
 async function draw(): Promise<void> {
   const mine = ++generation
-  const style = root.value ? win().getComputedStyle(root.value) : null
-  const result = await renderDiagram(props.source, currentTheme(), {
+  const scope = root.value && printStyleScope(root.value)
+  const styleTarget = scope || root.value
+  const style = styleTarget ? win().getComputedStyle(styleTarget) : null
+  const result = await renderDiagram(props.source, scope ? 'light' : currentTheme(), {
     fontFamily: style?.getPropertyValue('--font-text').trim() || style?.fontFamily || undefined,
     fontFamilyMono: style?.getPropertyValue('--font-monospace').trim() || undefined,
     fontSize: parseFloat(style?.fontSize ?? '') || undefined,

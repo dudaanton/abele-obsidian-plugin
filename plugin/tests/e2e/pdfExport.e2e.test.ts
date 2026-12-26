@@ -13,6 +13,24 @@ import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 
 const available = isObsidianRunning() && hasTestApi()
 const FOLDER = 'Sample PDF export'
+const CONTRAST_LABELS = [
+  'Sample export',
+  'Sample start',
+  'Sample circuit',
+  'Sample stop',
+  'sampleValue79',
+  'Sample embedded Word body',
+  'Sample chart',
+  'Sample left column',
+  'Sample row',
+  'Sample static view',
+  'sample-attachment.bin',
+  'Sample workbook cell',
+  'Sample column node',
+  'Sample embedded node',
+  'Sample slide node',
+]
+const CANVAS_LABELS = ['Sample canvas first', 'Sample canvas last']
 const NOTE = `${FOLDER}/Sample export.md`
 const SHOTS = shotDir('pdf-export')
 const EMBED_PDF = Array.from(buildLongPdf(2))
@@ -192,7 +210,32 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         let text = ''; let attachmentLink = false
         let headingAndMap = false; let headerAndRow = false
         const baseHeadersWithRows = []
-        const whitePaper = []; const contrast = {}; const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
+        const whitePaper = []; const contrast = {};
+        const luma = (v) => { const s=v/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
+        const contrastRatio = (area) => {
+          const values = []
+          for(let j=0;j<area.length;j+=4)
+            values.push(0.2126*luma(area[j])+0.7152*luma(area[j+1])+0.0722*luma(area[j+2]))
+          values.sort((a,b)=>a-b)
+          const background = values[Math.floor(values.length*.8)]
+          return background < .72 ? 0 : (background+.05)/(values[Math.floor(values.length*.02)]+.05)
+        }
+        // Canvas labels are baked into the PNG embedded by the PDF renderer.
+        const canvasPicture = content.querySelector('.abele-canvas-embed-picture')
+        if (canvasPicture?.naturalWidth) {
+          const image = document.createElement('canvas')
+          image.width = canvasPicture.naturalWidth
+          image.height = canvasPicture.naturalHeight
+          const painter = image.getContext('2d')
+          painter.drawImage(canvasPicture, 0, 0)
+          ${JSON.stringify(CANVAS_LABELS)}.forEach((label, index) => {
+            const x = Math.floor(image.width * (index ? .59 : .065))
+            const y = Math.floor(image.height * .25)
+            contrast[label] = contrastRatio(painter.getImageData(
+              x, y, Math.ceil(image.width * .26), Math.ceil(image.height * .15)
+            ).data)
+          })
+        } const ink = []; const colors = [false, false]; const slidePages = []; const tallDiagramPages = []
         try {
           for (let i=1; i<=book.numPages; i++) {
             const page = await book.getPage(i), viewport = page.getViewport({scale:1.5})
@@ -201,7 +244,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             text += pageText + '\n'
             const normalized = pageText.replace(/\s/g, "")
             const texts = items.map(item => item.str?.trim())
-            headingAndMap ||= texts.includes("Base abele-map") && normalized.includes("Samplerow1:")
+            headingAndMap ||= texts.includes("Base abele-map") && normalized.includes("Mapschematic")
             headerAndRow ||= normalized.includes("ItemValueSamplerow42")
             for (const match of normalized.matchAll(/namevaluedatecoordinates/g))
               baseHeadersWithRows.push(normalized.slice(match.index + match[0].length).startsWith("Samplerow"))
@@ -225,26 +268,27 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             whitePaper.push([0.075,0.925].every(x => [0.2,0.5,0.8].every(y =>
               rgb(Math.floor(canvas.width*x),Math.floor(canvas.height*y),3,3)
                 .every((v,k) => k%4===3 || v>=250))))
-            const targets = ["Sample export","Sample start","Sample circuit","Sample chart",
-              "Sample stop","Sample left column","Sample row","Sample static view",
-              "sampleValue79","sample-attachment.bin","Sample workbook cell","Sample embedded Word body"]
-            const luma = (v) => { const s=v/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
-            for (const item of items) {
-              const sample = targets.find(label => item.str?.includes(label))
-              if (!sample) continue
+            const targets = ${JSON.stringify(CONTRAST_LABELS)}
+            // PDF text can split a single visual label across several positioned runs.
+            let offset = 0
+            const runs = items.filter(item => item.str?.trim()).map(item => {
+              const start = offset
+              offset += item.str.replace(/\s/g, '').length
+              return {item, start, end: offset}
+            })
+            const matches = targets.flatMap(label => [...normalized.matchAll(
+              new RegExp(label.replace(/\s/g, '').replace(/[.]/g, '[.]'), 'g')
+            )].flatMap(match => runs.filter(run =>
+              run.end > match.index && run.start < match.index + match[0].length
+            ).map(run => ({sample: label, item: run.item}))))
+            for (const {sample, item} of matches) {
               const [x,y] = viewport.convertToViewportPoint(item.transform[4],item.transform[5])
               const left = Math.max(0, Math.floor(x))
               const top = Math.max(0, Math.floor(y-item.height*viewport.scale))
               const w = Math.min(canvas.width-left, Math.ceil(item.width*viewport.scale))
               const h = Math.min(canvas.height-top, Math.ceil(item.height*viewport.scale)+2)
               if (w<1 || h<1) continue
-              const area = rgb(left,top,w,h)
-              const values = []
-              for(let j=0;j<area.length;j+=4)
-                values.push(0.2126*luma(area[j])+0.7152*luma(area[j+1])+0.0722*luma(area[j+2]))
-              values.sort((a,b)=>a-b)
-              const background = values[Math.floor(values.length*.8)]
-              const ratio = background < .72 ? 0 : (background+.05)/(values[Math.floor(values.length*.02)]+.05)
+              const ratio = contrastRatio(rgb(left,top,w,h))
               contrast[sample] = Math.min(contrast[sample] ?? Infinity, ratio)
             }
             const pixels = ctx.getImageData(0, Math.min(200, canvas.height-1), canvas.width, Math.max(1, canvas.height-200)).data
@@ -316,33 +360,23 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         'Sample second slide body',
       ])
         expect(result.text.replace(/\s/g, '')).toContain(text.replace(/\s/g, ''))
-      expect(result.text.replace(/\s/g, '').match(/Samplerow65/g)?.length).toBe(5)
+      expect(result.text.replace(/\s/g, '').match(/Samplerow65/g)?.length).toBe(4)
       if (include) {
         expect(result.text).toContain('Sample backlink')
         expect(result.text).toContain('Sample task title')
         expect(result.text).toContain('Sample log excerpt')
       } else expect(result.text).not.toContain('Sample backlink')
       expect(result.headingAndMap).toBe(true)
+      expect(result.text.replace(/\s/g, '')).not.toContain('Samplerow1:11,21')
       expect(result.headerAndRow).toBe(true)
       expect(result.baseHeadersWithRows.length).toBeGreaterThan(0)
       expect(result.baseHeadersWithRows.every(Boolean)).toBe(true)
       expect(result.whitePaper).toHaveLength(result.pages)
       expect(result.whitePaper.every(Boolean)).toBe(true)
-      for (const label of [
-        'Sample export',
-        'Sample start',
-        'Sample circuit',
-        'Sample stop',
-        'sampleValue79',
-        'Sample embedded Word body',
-        'Sample chart',
-        'Sample left column',
-        'Sample row',
-        'Sample static view',
-        'sample-attachment.bin',
-        'Sample workbook cell',
-      ])
-        expect(result.contrast[label], label).toBeGreaterThanOrEqual(4.5)
+      const labels = [...CONTRAST_LABELS, ...CANVAS_LABELS]
+      const missing = labels.filter((label) => result.contrast[label] === undefined)
+      expect(missing, 'Missing PDF contrast labels ' + missing.join(', ')).toEqual([])
+      for (const label of labels) expect(result.contrast[label], label).toBeGreaterThanOrEqual(4.5)
       expect(result.ink.filter((count) => count > 100).length).toBeGreaterThanOrEqual(10)
     }
   )

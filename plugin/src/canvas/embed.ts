@@ -15,6 +15,7 @@ import { stepsOf } from './core/steps'
 import { openCanvas } from './opening'
 import { bindCanvasPicture } from './tap'
 import { CANVAS_IMAGE_VIEW_TYPE } from './imageOpening'
+import { printStyleScope } from '@/markdown/printMode'
 import { trackPrintTask } from '@/markdown/printReady'
 import { FileDependencies } from '@/helpers/fileDependencies'
 
@@ -165,6 +166,7 @@ export class CanvasEmbed extends MarkdownRenderChild {
       const pictureOptions = {
         ...options,
         maxSide: 1600,
+        styleScope: printStyleScope(this.embed),
         onLink: (link: string) => drawnFrom.addLink(link),
       }
       if (stepError) delete pictureOptions.step

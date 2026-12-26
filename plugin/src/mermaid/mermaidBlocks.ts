@@ -8,7 +8,7 @@ import MermaidDiagram from '@/components/mermaid/MermaidDiagram.vue'
 import { mountKit } from '@/components/obsidian/mount'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { mermaidViewerActive } from './mermaidGate'
-import { isPrintMode } from '@/markdown/printMode'
+import { printStyleScope } from '@/markdown/printMode'
 import { renderDiagram } from './renderMermaid'
 import { printDiagram } from './printDiagram'
 
@@ -61,8 +61,9 @@ export async function mermaidPostProcessor(
     if (!pre) continue
     const host = pre.doc.win.createDiv({ cls: 'abele-mermaid-host' })
     pre.replaceWith(host)
-    if (isPrintMode(el)) {
-      const style = (el.ownerDocument.defaultView ?? window).getComputedStyle(el)
+    const scope = printStyleScope(el)
+    if (scope) {
+      const style = (el.ownerDocument.defaultView ?? window).getComputedStyle(scope)
       const diagram = await renderDiagram(codeText(code), 'light', {
         fontFamily: style.getPropertyValue('--font-text').trim() || style.fontFamily || undefined,
         fontFamilyMono: style.getPropertyValue('--font-monospace').trim() || undefined,

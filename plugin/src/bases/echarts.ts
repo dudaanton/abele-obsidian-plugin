@@ -1,5 +1,5 @@
 import type { EChartsType } from 'echarts/core'
-import { isPrintMode } from '@/markdown/printMode'
+import { isPrintMode, printStyleScope } from '@/markdown/printMode'
 import { chartLibrary } from '@/bases/echartsRuntime'
 
 const THEME_NAME = 'obsidian-abele'
@@ -132,7 +132,7 @@ export function echartsInit(el: HTMLElement): EChartsType {
   if (isPrintMode(el)) {
     const chart = init(
       el,
-      { ...buildTheme(el.ownerDocument, el), animation: false },
+      { ...buildTheme(el.ownerDocument, printStyleScope(el)), animation: false },
       {
         renderer: 'svg',
         width: Math.min(el.clientWidth || 720, 720),
@@ -168,7 +168,7 @@ export function printChartWith(
   const width = Math.min(el.clientWidth || 720, 720)
   const chart = init(
     el,
-    { ...buildTheme(el.ownerDocument, el), animation: false },
+    { ...buildTheme(el.ownerDocument, printStyleScope(el)), animation: false },
     {
       renderer: 'svg',
       width,
@@ -192,7 +192,7 @@ export function printChartWith(
 
 /** Get current resolved Obsidian CSS color values for use in chart options */
 export function getThemeColors(el?: HTMLElement) {
-  const css = themeReader(el?.ownerDocument ?? document, el && isPrintMode(el) ? el : undefined)
+  const css = themeReader(el?.ownerDocument ?? document, el ? printStyleScope(el) : undefined)
   return {
     income: css('--text-success') || css('--color-green'),
     expense: css('--text-error') || css('--color-red'),

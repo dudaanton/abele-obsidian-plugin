@@ -6,7 +6,7 @@ import { watch } from 'vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import dayjs from 'dayjs'
-import { isPrintMode } from '@/markdown/printMode'
+import { isPrintMode, printStyleScope } from '@/markdown/printMode'
 
 export const CHART_VIEW_ID = 'abele-chart'
 
@@ -272,7 +272,7 @@ export class ChartView extends BasesView {
               seriesList.map((_, i) => {
                 const palette = themePalette(
                   this.containerEl.ownerDocument,
-                  isPrintMode(this.containerEl) ? this.containerEl : undefined
+                  printStyleScope(this.containerEl)
                 )
                 const color = palette[i % palette.length]
                 return {

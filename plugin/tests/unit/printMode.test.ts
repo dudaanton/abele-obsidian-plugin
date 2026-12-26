@@ -44,3 +44,14 @@ it.each(['workspace', 'app-container'])(
     expect(isPrintMode(root)).toBe(false)
   }
 )
+
+it('resolves the page palette for detached print content and nested overrides', async () => {
+  const { printStyleScope } = await import('@/markdown/printMode')
+  const root = document.body.appendChild(document.createElement('div'))
+  root.className = 'print'
+  const detached = document.createElement('div')
+  markPrintRoot(detached)
+  expect(printStyleScope(detached)).toBe(root)
+  expect(printStyleScope(root.appendChild(document.createElement('div')))).toBe(root)
+  expect(printStyleScope(document.body)).toBeUndefined()
+})
