@@ -74,6 +74,17 @@ it('looks up a relocated peer restriction in the peer ledger path space', async 
     status: 'unresolved',
     records: [{ fileId: 'sample-id', paths: ['Local/Sample.md'] }],
   })
+  expect(
+    await publications.lookupReconciliationPage!([
+      { path: 'Local/missing.md' },
+      { path: 'Local/Sample.md' },
+      { fileId: 'sample-id' },
+    ])
+  ).toMatchObject([
+    { status: 'none' },
+    { status: 'unresolved', records: [{ paths: ['Local/Sample.md'] }] },
+    { status: 'unresolved', records: [{ paths: ['Local/Sample.md'] }] },
+  ])
 })
 
 it('treats a stopped ledger that cannot be opened as unresolved evidence', async () => {
@@ -94,6 +105,31 @@ it('treats a stopped ledger that cannot be opened as unresolved evidence', async
     status: 'unavailable',
   })
   expect(await publications.hasUnresolvedReconciliation!()).toBe(true)
+  expect(await publications.lookupPage!([{ path: 'Sample.md' }, { fileId: 'sample' }])).toEqual([
+    { status: 'unavailable' },
+    { status: 'unavailable' },
+  ])
+})
+
+it('marks only the keys covered by an unreadable peer ledger as unavailable', async () => {
+  const peer = new MemoryStateStore()
+  const publications = peerPublications({
+    state: new MemoryStateStore(),
+    physical: (path) => path,
+    local: (path) => path,
+    overlaps: () => true,
+    hasPeers: () => true,
+    indexed: () => null,
+    readPeers: async () => [],
+    readPeerPage: async (paths, read) => {
+      expect(paths).toEqual(['Open/one.md', 'Stopped/two.md'])
+      return Promise.all([read([0], peer), read([1])])
+    },
+  })
+  const keys = [{ path: 'Open/one.md' }, { path: 'Stopped/two.md' }]
+  const expected = [{ status: 'none' }, { status: 'unavailable' }]
+  expect(await publications.lookupPage!(keys)).toEqual(expected)
+  expect(await publications.lookupReconciliationPage!(keys)).toEqual(expected)
 })
 
 it('keeps a replacement visible beside the previous owner’s tombstone', async () => {
@@ -163,6 +199,9 @@ it('keeps a replacement visible beside the previous owner’s tombstone', async 
     status: 'removed',
     path,
   })
+  expect(
+    await consumer.lookupPage!([{ fileId: 'previous-owner' }, { path }, { fileId: 'missing' }])
+  ).toMatchObject([{ status: 'removed', path }, { status: 'published', entry }, { status: 'none' }])
 
   await state.put(entry)
   await state.setCursor(11)

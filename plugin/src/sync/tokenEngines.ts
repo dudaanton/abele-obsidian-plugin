@@ -1570,6 +1570,24 @@ export class TokenEngines {
                 .map(async (peer) => read(await peerStore(peer), localPlacementOf(peer, peerRoot(peer))))
             )
           },
+          readPeerPage: (physical, read) =>
+            Promise.all(
+              peers().flatMap((peer) => {
+                const root = peerRoot(peer)
+                const indices = physical.flatMap((path, index) =>
+                  path === undefined || peer.scope?.kind !== 'folder' || contains(root, path)
+                    ? [index]
+                    : []
+                )
+                if (!indices.length) return []
+                return [
+                  peerStore(peer).then(
+                    (ledger) => read(indices, ledger, localPlacementOf(peer, root)),
+                    () => read(indices)
+                  ),
+                ]
+              })
+            ),
         })
         const vault = this.app.vault
         const peerPort = {

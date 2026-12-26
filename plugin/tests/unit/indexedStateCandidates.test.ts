@@ -4,6 +4,42 @@ import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { PORTABLE_CANDIDATES } from '@/sync/ledgerPathCandidates'
 
+it('rechecks page-wide ledger absence after a concurrent entry commit', async () => {
+  const state = await IndexedDbStateStore.open(new IDBFactory(), 'sample-page-race')
+  const entry = {
+    path: 'Notes/Sample.md',
+    wirePath: 'Notes/Sample.md',
+    fileId: 'sample',
+    versionId: 'v1',
+    sha: 'a'.repeat(64),
+    size: 1,
+    mtime: 1,
+  }
+  const concurrent = { ...entry, path: 'Notes/sample.md', versionId: 'v2' }
+  let attempts = 0
+  try {
+    const observed = await state.transaction(async (tx) => {
+      await Reflect.get(tx, Symbol.for('abele.sync.adoption-entries-v1'))([entry])
+      const byId = await tx.byFileId(entry.fileId)
+      const candidates = []
+      for await (const row of tx.pathCandidates!(entry.path)) candidates.push(row)
+      if (++attempts === 1) {
+        expect(byId).toBeNull()
+        expect(candidates).toEqual([])
+        await state.put(concurrent)
+      } else {
+        expect(byId).toEqual(concurrent)
+        expect(candidates).toEqual([concurrent])
+      }
+      return byId
+    })
+    expect(observed).toEqual(concurrent)
+    expect(attempts).toBe(2)
+  } finally {
+    state.close()
+  }
+})
+
 it('reads only the bounded spelling bucket when checking a ledger occupant', async () => {
   const state = await IndexedDbStateStore.open(new IDBFactory(), 'sample-candidates')
   const fullReads = vi.spyOn(IDBObjectStore.prototype, 'getAll')

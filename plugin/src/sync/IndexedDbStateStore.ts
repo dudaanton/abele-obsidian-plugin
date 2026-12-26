@@ -4,6 +4,7 @@ import {
   checkExternalPhase,
   prepareExternalLedger,
   EXTERNAL_STATE_KEY,
+  GENERATION_KEY,
   ExternalStateError,
   type ExternalPhaseBatch,
   type ExternalStatePort,
@@ -23,6 +24,7 @@ import {
 import { IndexedDbConnection } from './idbConnection'
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { portableCandidateKey, PORTABLE_CANDIDATES } from './ledgerPathCandidates'
+import { peerPublicationKey } from './peerPublications'
 import {
   copyEntry,
   copyJournal,
@@ -526,7 +528,25 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
 
   async getCursor(): Promise<number> {
     this.assertRecovery()
-    const value = await this.metaValue(CURSOR_KEY)
+    return this.validateCursor(await this.metaValue(CURSOR_KEY))
+  }
+
+  async [Symbol.for('abele.sync.cursor-metadata-v1')](key: string) {
+    this.assertRecovery()
+    return this.read('cannot read cursor and metadata', [META], async (tx) => {
+      const meta = tx.objectStore(META)
+      const [cursor, row] = await Promise.all([
+        wait<MetaRow | undefined>(meta.get(CURSOR_KEY)),
+        wait<MetaRow | undefined>(meta.get(own(key))),
+      ])
+      const value = row?.value ?? null
+      if (value !== null && typeof value !== 'string')
+        throw new EngineError('io', 'Invalid plugin metadata')
+      return { cursor: this.validateCursor(cursor?.value ?? null), value }
+    })
+  }
+
+  private validateCursor(value: unknown): number {
     if (value === null) return 0
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       throw new EngineError('io', 'the stored cursor is not a number')
@@ -753,6 +773,63 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
       () => [] as string[],
       (keys, key) => keys.push(key)
     )
+  }
+
+  /** The index references and their target rows come from the same committed snapshot. */
+  async [Symbol.for('abele.sync.metadata-prefix-page-v1')](
+    prefixes: readonly string[],
+    direct: readonly string[]
+  ): Promise<
+    | {
+        links: ReadonlyMap<string, readonly string[]>
+        values: ReadonlyMap<string, string | null>
+      }
+    | undefined
+  > {
+    this.assertRecovery()
+    if (typeof IDBKeyRange === 'undefined') return undefined
+    return this.read('cannot read linked plugin metadata', [META], async (tx) => {
+      const store = tx.objectStore(META)
+      const links = new Map(
+        await Promise.all(
+          prefixes.map(async (prefix) => {
+            let lower = own(prefix)
+            // The peer path prefix ends in a colon, so a semicolon bounds exactly its rows.
+            const upper = lower.slice(0, -1) + ';'
+            const names: string[] = []
+            let exclusive = false
+            const limit = 128
+            for (;;) {
+              const rows = await wait<MetaRow[]>(
+                store.getAll(IDBKeyRange.bound(lower, upper, exclusive, true), limit)
+              )
+              for (const { value } of rows) {
+                if (typeof value !== 'string')
+                  throw new EngineError('io', 'Invalid plugin metadata')
+                names.push(value)
+              }
+              if (rows.length < limit) break
+              lower = rows[rows.length - 1].key
+              exclusive = true
+            }
+            return [prefix, names] as const
+          })
+        )
+      )
+      const keys = new Set(direct)
+      for (const names of links.values()) for (const name of names) keys.add(name)
+      const values = new Map(
+        await Promise.all(
+          [...keys].map(async (key) => {
+            const row = await wait<MetaRow | undefined>(store.get(own(key)))
+            if (row && typeof row.value !== 'string')
+              throw new EngineError('io', 'Invalid plugin metadata')
+            return [key, row ? (row.value as string) : null] as const
+          })
+        )
+      )
+      return { links, values }
+    })
   }
 
   /** One readonly prefix snapshot for startup's linked metadata inventories.
@@ -1006,6 +1083,9 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     const reads = new Set<string>()
     const prefixes = new Set<string>()
     const prefetched = new Map<string, string | null>()
+    const absentIds = new Set<string>()
+    const absentPaths = new Set<string>()
+    const absentWires = new Set<string>()
     const parent = new Proxy(this, {
       get: (target, key) => {
         if (key === 'getMeta')
@@ -1019,11 +1099,23 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
             prefixes.add(own(prefix))
             return target.metadataKeys(prefix)
           }
+        if (key === 'byFileId')
+          return (id: string) => (absentIds.has(id) ? Promise.resolve(null) : target.byFileId(id))
+        if (key === 'pathCandidates')
+          return async function* (path: string, key = caseKey) {
+            if (
+              absentPaths.has(portableCandidateKey(path)) &&
+              (key === caseKey || Reflect.get(key, PORTABLE_CANDIDATES) === true)
+            )
+              return
+            yield* target.pathCandidates(path, key)
+          }
         const value: unknown = Reflect.get(target, key)
         return typeof value === 'function' ? value.bind(target) : value
       },
     })
     const scoped = new StateTransaction(parent, async (entry) => {
+      if (absentIds.has(entry.fileId) && absentWires.has(entry.wirePath)) return []
       const paths = await this.clashesInDatabase(
         'cannot check transaction indexes',
         entry,
@@ -1034,18 +1126,76 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
       return rows.filter((row): row is StateEntry => row !== null)
     })
     let prefetchOpen = true
+    const prefetchMetadata = async (keys: readonly string[], signal?: AbortSignal) => {
+      if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
+      const rows = await this.feedMetadata(keys, signal)
+      if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
+      // These are ordinary transaction reads: an overlapping writer forces a fresh retry.
+      for (const [key, value] of rows) {
+        reads.add(own(key))
+        prefetched.set(key, value)
+      }
+      return rows
+    }
     Object.defineProperty(scoped, Symbol.for('abele.sync.feed-metadata-v1'), {
       configurable: true,
-      value: async (keys: readonly string[], signal?: AbortSignal) => {
+      value: prefetchMetadata,
+    })
+    Object.defineProperty(scoped, 'getMetaMany', {
+      configurable: true,
+      value: async (keys: readonly string[]) => {
         if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
-        const rows = await this.feedMetadata(keys, signal)
-        if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
-        // These are ordinary transaction reads: an overlapping writer forces a fresh retry.
-        for (const [key, value] of rows) {
-          reads.add(own(key))
-          prefetched.set(key, value)
+        const missing = keys.filter((key) => !prefetched.has(key))
+        if (missing.length) await prefetchMetadata(missing)
+        return new Map(
+          await Promise.all(keys.map(async (key) => [key, await scoped.getMeta(key)] as const))
+        )
+      },
+    })
+    Object.defineProperty(scoped, Symbol.for('abele.sync.adoption-entries-v1'), {
+      configurable: true,
+      value: async (
+        entries: readonly StateEntry[],
+        signal?: AbortSignal,
+        publication?: { generation: string | null }
+      ) => {
+        const budget = new SyncTaskBudget()
+        for (let offset = 0; offset < entries.length; offset += 128) {
+          if (!prefetchOpen)
+            throw new EngineError('conflict', 'state transaction handle has expired')
+          signal?.throwIfAborted()
+          await this.read(
+            'cannot read adoption page entries',
+            [ENTRIES, PATH_CANDIDATES],
+            async (tx) => {
+              const ids = tx.objectStore(ENTRIES).index(BY_FILE_ID)
+              const wires = tx.objectStore(ENTRIES).index(BY_WIRE_PATH)
+              const paths = tx.objectStore(PATH_CANDIDATES).index('bucket')
+              await Promise.all(
+                entries.slice(offset, offset + 128).map(async (entry) => {
+                  const path = portableCandidateKey(entry.path)
+                  const [id, wire, candidate] = await Promise.all([
+                    wait(ids.getKey(entry.fileId)),
+                    wait(wires.getKey(entry.wirePath)),
+                    wait(paths.getKey(path)),
+                  ])
+                  if (id === undefined) absentIds.add(entry.fileId)
+                  if (wire === undefined) absentWires.add(entry.wirePath)
+                  if (candidate === undefined) absentPaths.add(path)
+                })
+              )
+            }
+          )
+          await budget.account(8192, signal)
         }
-        return rows
+        if (publication)
+          await prefetchMetadata(
+            [
+              GENERATION_KEY,
+              ...entries.map(({ fileId }) => peerPublicationKey(publication.generation, fileId)),
+            ],
+            signal
+          )
       },
     })
     // Keep acknowledgements separate so caller handles expire before any flush awaits.

@@ -1450,7 +1450,70 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           // another host-index shortcut. Hosts without the port keep their existing path.
           'const children = candidates ?? (await (indexed ? fs.listChildren(parent) : inventoryChildren(fs, parent, path)));'
         )
+      } else if (file.endsWith('/peerPublications.js')) {
+        code = replaceOnce(
+          code,
+          `        for await (const row of state.all()) {
+            await work.step();
+            if (!filter.excluded(row.wirePath, row.size))
+                await peers.reconcile({ fileId: row.fileId });
+        }
+        for await (const info of fs.list()) {
+            await work.step();
+            if (filter.excluded(info.path.normalize('NFC'), info.size))
+                continue;
+            await peers.reconcile({ path: info.path });
+            const wirePath = info.path.normalize('NFC');
+            if (peers.blocked.has(wirePath) && !peers.restricted.has(wirePath))
+                unresolved.push(info);
+        }`,
+          `        let identities = [];
+        for await (const row of state.all()) {
+            await work.step();
+            if (filter.excluded(row.wirePath, row.size)) continue;
+            identities.push({ fileId: row.fileId });
+            if (identities.length === 128) {
+                await peers.reconcilePage(identities);
+                identities = [];
+            }
+        }
+        if (identities.length) await peers.reconcilePage(identities);
+        let files = [];
+        const reconcileFiles = async () => {
+            await peers.reconcilePage(files.map(({ path }) => ({ path })));
+            for (const info of files) {
+                const wirePath = info.path.normalize('NFC');
+                if (peers.blocked.has(wirePath) && !peers.restricted.has(wirePath))
+                    unresolved.push(info);
+            }
+            files = [];
+        };
+        for await (const info of fs.list()) {
+            await work.step();
+            if (filter.excluded(info.path.normalize('NFC'), info.size)) continue;
+            files.push(info);
+            if (files.length === 128) await reconcileFiles();
+        }
+        if (files.length) await reconcileFiles();`
+        )
       } else if (file.endsWith('/pullPlace.js')) {
+        code = replaceOnce(
+          code,
+          `            if (listed.size !== 0)
+                return false;
+            for (const { entry, stat, identity } of prepared) {`,
+          `            if (listed.size !== 0)
+                return false;
+            await tx[Symbol.for('abele.sync.adoption-entries-v1')]?.(
+                prepared.map(({ entry }) => entry), this.opts.signal, peers && { generation });
+            await tx[Symbol.for('abele.sync.feed-metadata-v1')]?.(
+                prepared.flatMap(({ entry }) => [
+                    'pull-base:' + entry.path,
+                    pullHistoryKey(entry.fileId),
+                    'pull-evict:' + entry.fileId,
+                ]), this.opts.signal);
+            for (const { entry, stat, identity } of prepared) {`
+        )
         code = replaceOnce(
           code,
           `        if (have.size !== entry.size || have.mtime !== entry.mtime)

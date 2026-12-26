@@ -14,6 +14,9 @@ page of verified equal files atomically. The host supplies ordered publication
 and reconciliation pages from committed overlapping ledgers, with the same
 path placement, revision and unavailable checks as point lookup. A page with
 existing peer publications still uses the per-file settlement lane.
+The `peerPublications` transform routes the host's scan cohorts through the
+core's page classifier. The `pullPlace` transform preloads entry and metadata
+checks through the host's scoped transaction before the core adopts a page.
 
 The core also settles peer move and current-head recovery using the durable
 evidence from its crash scenarios. The plugin still supplies portable stage
