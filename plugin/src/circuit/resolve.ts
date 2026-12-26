@@ -80,6 +80,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
     return addPin(component, endpoint.name, endpoint)
   }
 
+  const visibleNetNames = new Map<string, Span>()
   const netIds = new Map<string, number>()
   const metadata = new Map<number, Span>()
   const memberships = new Map<number, Span>()
@@ -146,6 +147,23 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
         )
         continue
       }
+      const visibleName = statement.name
+        .normalize('NFC')
+        .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+        .trim()
+        .replace(/\s+/gu, ' ')
+      const matching = visibleNetNames.get(visibleName)
+      if (!visibleName || matching) {
+        report(
+          statement.span,
+          'ambiguous-net-name',
+          matching
+            ? `Net names on line ${matching.line} and line ${statement.span.line} look the same. Use distinct visible labels.`
+            : 'Use a visible net name.'
+        )
+        continue
+      }
+      visibleNetNames.set(visibleName, statement.span)
       net = model.nets.length
       netIds.set(statement.name, net)
       model.nets.push({
