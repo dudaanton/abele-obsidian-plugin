@@ -61,6 +61,8 @@ body > .print.abele-print-light-palette {
   background: #fff !important;
   color: #171717 !important;
 }
+/* The host can insert a rendered diagram directly, without the plugin viewer. */
+.print svg.pele,
 .print :is(.abele-mermaid-host, .abele-mermaid) svg {
   --pele-bg: #fff !important;
   --pele-fg: #171717 !important;

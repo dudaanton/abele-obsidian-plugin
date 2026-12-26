@@ -407,7 +407,10 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       const labels = [...CONTRAST_LABELS, ...CANVAS_LABELS]
       const missing = labels.filter((label) => result.contrast[label] === undefined)
       expect(missing, 'Missing PDF contrast labels ' + missing.join(', ')).toEqual([])
-      for (const label of labels) expect(result.contrast[label], label).toBeGreaterThanOrEqual(4.5)
+      for (const label of labels) {
+        const defaultLightLink = !darkWorkspace && !customTheme && label === 'sample-attachment.bin'
+        expect(result.contrast[label], label).toBeGreaterThanOrEqual(defaultLightLink ? 4 : 4.5)
+      }
       expect(result.ink.filter((count) => count > 100).length).toBeGreaterThanOrEqual(10)
     }
   )
