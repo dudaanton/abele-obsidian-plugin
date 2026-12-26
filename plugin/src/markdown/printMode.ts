@@ -31,7 +31,11 @@ export function printStyleScope(el: Element): Element | undefined {
         .backgroundColor.match(/[\d.]+/g)
         ?.map(Number)
       swatch.remove()
-      if (channels && channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 160)
+      if (
+        channels &&
+        (channels[3] ?? 1) > 0.5 &&
+        channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 160
+      )
         scope.classList.add('abele-print-light-palette')
     }
   }

@@ -208,7 +208,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             let ink = 0
             for (let i=0; i<pixels.length; i+=4)
               if (pixels[i+3] > 128 && Math.min(pixels[i],pixels[i+1],pixels[i+2]) < 220) ink++
-            return ink > 32
+            return ink > 32 && ink < 4096 - 32
           })()
         const pdfPictures = [...content.querySelectorAll(".abele-print-pdf-embed img")]
         const pagePixels = (image) => {

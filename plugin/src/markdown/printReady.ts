@@ -21,12 +21,14 @@ export async function waitForPrintWork(
       new Promise<void>((resolve) => {
         timer = win.setTimeout(resolve, timeout)
         stop = resolve
+        win.addEventListener('pagehide', stop, { once: true })
         if (signal?.aborted) resolve()
         else signal?.addEventListener('abort', stop, { once: true })
       }),
     ])
   } finally {
     win.clearTimeout(timer)
+    win.removeEventListener('pagehide', stop)
     signal?.removeEventListener('abort', stop)
   }
 }
