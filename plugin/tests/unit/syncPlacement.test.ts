@@ -10,6 +10,30 @@ import { analyze } from 'eslint-scope'
 const root = resolve('node_modules/@abele/sync-sdk')
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const paths: string[] = []
+
+it('resumes prepared uploads after releasing the peer recovery turn', () => {
+  const { id, input } = sample(version, 'cycle.js')
+  const code = syncPlacementPlugin().transform(input, id)!.code
+  expect(code).toContain(
+    'await runPeerRecovery(peerPort, () => recover(preparedHead), scheduling.signal);\n' +
+      "            await client[Symbol.for('abele.sync.resume-prepared-uploads-v1')]?.();\n" +
+      '            if (peerPort) {'
+  )
+})
+
+it.each(['pullRun.js', 'pullPlace.js'])(
+  'keeps the move-only flag scoped in transformed %s',
+  (file) => {
+    const { id, input } = sample(version, file)
+    const code = syncPlacementPlugin().transform(input, id)!.code
+    const ast = parse(code, { ecmaVersion: 2022, sourceType: 'module', ranges: true })
+    const scopes = analyze(ast, { ecmaVersion: 2022, sourceType: 'module' })
+    expect(
+      scopes.globalScope!.through.filter((reference) => reference.identifier.name === 'moveOnly')
+    ).toEqual([])
+  }
+)
+
 it('does not count an offloaded digest as a fresh disk read', async () => {
   const { id, input } = sample(version, 'scanner.js')
   const code = syncPlacementPlugin().transform(input, id)!.code
@@ -42,7 +66,7 @@ it('keeps actual inspection failures fatal while directory review remains pendin
   const code = syncPlacementPlugin().transform(source.input, source.id)!.code
   const guard = code.slice(
     code.indexOf('// A deliberate directory barrier'),
-    code.indexOf('    return { found, reconciliation, basis };')
+    code.indexOf('    const fencedMoves =')
   )
   const inspect = new Function(
     'found',
@@ -282,7 +306,7 @@ it('yields while indexing scan sources and refreshing unchanged entries', async 
     'ScanWork',
     'scanScheduling',
     sourceCode.replace(/^import .*;$/gm, '').replaceAll('export ', '') +
-      '; return typeof sourcesFromScanCooperative === "function" ? sourcesFromScanCooperative : sourcesFromScan'
+      '\n; return typeof sourcesFromScanCooperative === "function" ? sourcesFromScanCooperative : sourcesFromScan'
   )(ScanWork, scanScheduling)
   // Source indexing now waits for first use, then runs once cooperatively.
   const indexed = await fromScan(
@@ -464,7 +488,7 @@ it('delivers structured push refusals before returning the operation verdict', a
   const output = syncPlacementPlugin().transform(input, id)
   expect(output).not.toBeNull()
   const make = new Function(
-    output!.code.replace('export async function', 'async function') + '; return rejectedOp'
+    output!.code.replace('export async function', 'async function') + '\n; return rejectedOp'
   )()
   const received: unknown[] = []
   const state = { [Symbol.for('abele.sync.push-refusal-v1')]: (row: unknown) => received.push(row) }

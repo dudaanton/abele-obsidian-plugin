@@ -151,6 +151,14 @@ export function syncPlacementPlugin() {
       if (file.endsWith('/engine.js')) {
         code = replaceOnce(
           code,
+          '        this.log = opts.log ?? noop;',
+          `        Object.defineProperty(this.opts, 'peerPublications', {
+            get: () => opts.peerPublications,
+        });
+        this.log = opts.log ?? noop;`
+        )
+        code = replaceOnce(
+          code,
           '        return this.occupy(this.beginRun());',
           `        // Status listeners and subscription callbacks may synchronously request
         // another pass. Reserve ownership before beginRun can notify either one.
@@ -305,8 +313,8 @@ export function syncPlacementPlugin() {
         code = `import { heldDirectoryPaths } from './v2Directories.js';\n` + code
         code = replaceOnce(
           code,
-          'const verifyPaths = await work.set(chain(observed === undefined ? inspection.found.dirty : [], reported));',
-          `const verifyPaths = await work.set(chain(observed === undefined ? inspection.found.dirty : [], reported));
+          'const verifyPaths = await work.set(chain(known === undefined ? inspection.found.dirty : [], reported));',
+          `const verifyPaths = await work.set(chain(known === undefined ? inspection.found.dirty : [], reported));
         for (const key of await state.metadataKeys?.('recovered-move-edit:') ?? []) {
             const fileId = key.slice('recovered-move-edit:'.length);
             await state.transaction(async tx => {
@@ -318,50 +326,14 @@ export function syncPlacementPlugin() {
             await work.step();
         }`
         )
-        // The burst SDK classifies children of a removed directory as leaving.
-        // Keep that evidence for directory settlement, but only an owner's
-        // explicit confirmation can exempt a file from the deletion guard.
-        code = replaceOnce(code, "import { sentWithFolder } from './v2Directories.js';\n", '')
+        // Core recovery owns filtering and the deletion guard. Resume plugin
+        // uploads after the core releases the shared recovery turn.
         code = replaceOnce(
           code,
-          `        /** The deletes the guard does not judge: the confirmed ones, and those of a deleted folder. */
-        const passing = new Set(confirmed);
-`,
-          ''
-        )
-        code = replaceOnce(
-          code,
-          'this.gate.tallySent(ops, passing, tx)',
-          'this.gate.tallySent(ops, confirmed, tx)'
-        )
-        code = replaceOnce(
-          code,
-          `        // The files of a deleted folder in it are as exempt as when it was first sent.
-        const exempt = await work.set(chain(passing, await sentWithFolder(state, comparisonCursor)));
-        const replayed = await resumeJournal(client, fs, state, {
-            ...common,
-            onCommitted: (ops, tx) => this.gate.tallySent(ops, exempt, tx),
-        });`,
-          '        const replayed = await resumeJournal(client, fs, state, { ...common, onCommitted: tally });'
-        )
-        code = replaceOnce(
-          code,
-          `        if (leaving) {
-            // One the person has been asked about already stays held until they answer.
-            const held = await work.set(await work.map(await this.holds.list(), (one) => one.fileId));
-            for (const id of leaving) {
-                await work.step();
-                if (!held.has(id))
-                    passing.add(id);
-            }
-        }
-`,
-          ''
-        )
-        code = replaceOnce(
-          code,
-          'this.staging.settleDeletes(found.ops), passing,',
-          'this.staging.settleDeletes(found.ops), confirmed,'
+          '            const recovered = await runPeerRecovery(peerPort, () => recover(preparedHead), scheduling.signal);\n            if (peerPort) {',
+          `            const recovered = await runPeerRecovery(peerPort, () => recover(preparedHead), scheduling.signal);
+            await client[Symbol.for('abele.sync.resume-prepared-uploads-v1')]?.();
+            if (peerPort) {`
         )
         code = replaceOnce(
           code,
@@ -413,16 +385,58 @@ export function syncPlacementPlugin() {
           'const unresolved = (await work.collect(this.retries.list(), (row) => open(row.path))).length > 0 ||',
           'const unresolved = found.complete === false || inspection.found.complete === false || (await work.collect(this.retries.list(), (row) => open(row.path))).length > 0 ||'
         )
+        code = replaceOnce(
+          code,
+          `        // What went out before a decision counts no more toward the guard.
+        if (filed !== null)
+            await this.holds.resetTally();
+`,
+          ''
+        )
+        code = replaceOnce(
+          code,
+          `        if (filed?.decision.kind === 'restore')
+            await this.gate.putBack(filed.decision);
+        if (this.rewind) {
+            await this.rewindPull();
+        }
+        // Carried out once the feed is rewound: killed before that, the next run does it again.
+        if (filed?.decision.kind === 'restore')
+            await this.holds.settle(filed.raw);
+`,
+          `        if (this.rewind) await this.rewindPull();
+`
+        )
         // Only directory review may unblock an explicit additive restore early.
         // Ordinary bounded discovery retains its hold and queued decision until
         // complete; recursing there would reset the cold-file budget mid-sync.
         code = replaceOnce(
           code,
-          "if (filed?.decision.kind === 'restore' && found.complete !== false)",
+          '        for (const path of seen) {',
           `if (filed?.decision.kind === 'restore' && (found.complete !== false ||
             (!found[Symbol.for('abele.sync.discovery-pending-v1')] && found.skipped.length > 0 &&
               found.skipped.every(row => row.reason === 'directory move evidence is ambiguous') &&
-              (await heldDirectoryPaths(state)).size > 0)))`
+              (await heldDirectoryPaths(state)).size > 0))) {
+            await this.holds.resetTally();
+            await this.gate.putBack(filed.decision);
+            await this.rewindPull();
+            await this.holds.settle(filed.raw);
+            invalidateInventory();
+            return this.cycle();
+          }
+          for (const path of seen) {`
+        )
+        code = replaceOnce(
+          code,
+          '        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed);',
+          `        if (filed?.decision.kind === 'confirm' && found.complete !== false)
+            await this.holds.resetTally();
+        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, found.complete !== false);`
+        )
+        code = replaceOnce(
+          code,
+          "if (filed?.decision.kind === 'confirm')",
+          "if (filed?.decision.kind === 'confirm' && found.complete !== false)"
         )
         code = replaceOnce(
           code,
@@ -548,8 +562,8 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          '(opts.busy?.ignores(path) ?? false) || scoped.excluded(path, size)',
-          `(opts.busy?.ignores(path) ?? false) || scoped.excluded(path, size) ||
+          'scoped.excluded(path, size)',
+          `scoped.excluded(path, size) ||
               opts.fs[Symbol.for('abele.sync.upload-owner-v1')]?.(path) === false`
         )
         code = replaceOnce(
@@ -680,8 +694,24 @@ export function syncPlacementPlugin() {
       } else if (file.endsWith('/pullRun.js')) {
         code = replaceOnce(
           code,
-          '        if (this.isDirty(change, entry) && !coveredMove && !splitTrackedMove) {',
-          `        if (this.isDirty(change, entry) && !coveredMove && !splitTrackedMove) {
+          `        if (this.isDirty(change, entry) &&
+            !coveredMove &&
+            !splitTrackedMove &&
+            !(this.currentHeadPlacement &&
+                this.wantsCurrentHead(change.file_id) &&
+                (change.op === 'delete' || (placeAgain && !this.isNoted(change, entry))) &&
+                entry !== null &&
+                (await this.fs.stat(entry.path)) === null &&
+                (entry.path === change.path || (await this.fs.stat(change.path)) === null))) {`,
+          `        if (this.isDirty(change, entry) &&
+            !coveredMove &&
+            !splitTrackedMove &&
+            !(this.currentHeadPlacement &&
+                this.wantsCurrentHead(change.file_id) &&
+                (change.op === 'delete' || (placeAgain && !this.isNoted(change, entry))) &&
+                entry !== null &&
+                (await this.fs.stat(entry.path)) === null &&
+                (entry.path === change.path || (await this.fs.stat(change.path)) === null))) {
             this.opts.log?.('pull: local guard ' + JSON.stringify({
               reason: 'dirty', path: change.path, versionId: change.version_id, base: entry,
               dirty: [entry?.wirePath, change.path, change.prev_path]
@@ -713,7 +743,7 @@ export function syncPlacementPlugin() {
           code,
           `        if (this.opts.protectMissing && (await this.state.getMeta?.('pull-rewind-frontier')) != null)
             await this.state.setMeta?.('pull-rewind-frontier', null);
-        this.syncHeld();`,
+        const selected = new Set(this.recoveryOwners.keys());`,
           `        if (this.opts.protectMissing && (await this.state.getMeta?.('pull-rewind-frontier')) != null)
             await this.state.setMeta?.('pull-rewind-frontier', null);
         const restores = JSON.parse(await this.state.getMeta?.('held-restore-paths') ?? '[]');
@@ -731,7 +761,7 @@ export function syncPlacementPlugin() {
           if (pending.length !== restores.length)
             await this.state.setMeta?.('held-restore-paths', pending.length ? JSON.stringify(pending) : null);
         }
-        this.syncHeld();`
+        const selected = new Set(this.recoveryOwners.keys());`
         )
         code = replaceOnce(
           code,
@@ -748,9 +778,9 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'const adoption = await attempt.placer.adoptExisting(change, entry, this.latestSnapshot);',
+          'const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id)));',
           `attempt.placer.newestPlaces = this.newestPlaces;
-        const adoption = await attempt.placer.adoptExisting(change, entry, this.latestSnapshot);`
+        const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id)));`
         )
         // The pinned SDK already imports ScanWork and scanScheduling.
         code =
@@ -843,12 +873,12 @@ export function syncPlacementPlugin() {
         )
         code =
           code.slice(0, ordinaryStart) +
-          '        await this.placeTaking(taking, local, finish);' +
+          '        await this.placeTaking(taking, local, finish, moveOnly);' +
           code.slice(ordinaryEnd)
         code = replaceOnce(
           code,
           '    async retryFailure',
-          `    async placeTaking(taking, local, finish) {
+          `    async placeTaking(taking, local, finish, moveOnly) {
         // Retain new source hints only for repeated content, not every installed file.
         const remainingSources = new Map();
         const sourceWork = new ScanWork({ ...scanScheduling(this.state), signal: this.opts.signal });
@@ -862,7 +892,7 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          'await this.placeTaking(taking, local, finish);',
+          'await this.placeTaking(taking, local, finish, moveOnly);',
           `
         const installBatch = this.fs[Symbol.for('abele.sync.install-batch-v1')];
         if (installBatch && this.opts.nativeBatch !== false &&
@@ -873,10 +903,10 @@ ${ordinary}\n    }\n    async retryFailure`
             // Cohort staging cannot replay a public local source. Keep local
             // content on the ordinary verified reuse path instead of fetching it.
             if (group.some(change => local.has(change.sha)))
-              return this.placeTaking(group, local, finish);
+              return this.placeTaking(group, local, finish, moveOnly);
             const plans = [];
             const split = async () => {
-              if (group.length === 1) return this.placeTaking(group, local, finish);
+              if (group.length === 1) return this.placeTaking(group, local, finish, moveOnly);
               const middle = Math.floor(group.length / 2);
               await process(group.slice(0, middle));
               await process(group.slice(middle));
@@ -887,13 +917,13 @@ ${ordinary}\n    }\n    async retryFailure`
               // turning a populated-vault pull into one whole setup per file.
               const present = [];
               for (const plan of plans) present.push(await this.fs.stat(plan.path) !== null);
-              if (present.every(Boolean)) return this.placeTaking(group, local, finish);
+              if (present.every(Boolean)) return this.placeTaking(group, local, finish, moveOnly);
               if (!present.some(Boolean)) return split();
               for (let start = 0; start < group.length;) {
                 let end = start + 1;
                 while (end < group.length && present[end] === present[start]) end++;
                 const run = group.slice(start, end);
-                if (present[start]) await this.placeTaking(run, local, finish);
+                if (present[start]) await this.placeTaking(run, local, finish, moveOnly);
                 else await process(run);
                 start = end;
               }
@@ -976,9 +1006,13 @@ ${ordinary}\n    }\n    async retryFailure`
             await process(group);
           }
           await previousCleanup?.flushCleanup();
-        } else await this.placeTaking(taking, local, finish);`
+        } else await this.placeTaking(taking, local, finish, moveOnly);`
         )
-        code = replaceOnce(code, 'const MANIFEST_PAGE = 1000;', 'const MANIFEST_PAGE = 5000;')
+        code = replaceOnce(
+          code,
+          "import { MANIFEST_PAGE, readCurrentHeads } from './currentHeadInventory.js';",
+          "import { readCurrentHeads } from './currentHeadInventory.js';\nconst MANIFEST_PAGE = 5000;"
+        )
         code = replaceOnce(
           code,
           'seen.add(sha);',
@@ -1102,7 +1136,7 @@ ${ordinary}\n    }\n    async retryFailure`
           'export async function retainRemovals(fs, operations, options = {}) {',
           'export async function prepareCaptureCohort(fs, state, bases, policy = {}) {',
           'export async function retainRemoval(fs, op, options = {}) {',
-          'export async function captureRemoval(fs, state, base, authorize, now, capturedIdentity, expected = base, signal, cohort) {',
+          'export async function captureRemoval(fs, state, base, authorize, now, capturedIdentity, expected = base, signal, cohort, peers) {',
           'export async function retainPublishedVictim(fs, source, path, expected, publication) {',
           'export async function acknowledgePublication(fs, publication) {',
           'export async function recoverRemovals(fs, state, policy = {}, onlyPath) {',
@@ -1221,6 +1255,35 @@ ${ordinary}\n    }\n    async retryFailure`
       } else if (file.endsWith('/scanner.js')) {
         code = replaceOnce(
           code,
+          '    let unreadCandidate = false;',
+          '    let unreadCandidate = false;\n    const deferredPaths = new Set();'
+        )
+        code = replaceOnce(
+          code,
+          "                const whole = opts.revalidate === 'all' ||",
+          `                if (!entry && !recreatedPaths.has(wirePath) &&
+                    !opts.verifyPaths?.has(wirePath) && await fs.deferNewLocalFile?.(info)) {
+                    deferredPaths.add(wirePath);
+                    unreadCandidate = true;
+                    continue;
+                }
+                const whole = opts.revalidate === 'all' ||`
+        )
+        code = replaceOnce(
+          code,
+          '    const pair = async () => {\n        if (opts.pairMoves === false) {',
+          `    const postponeMoves = deferredPaths.size > 0 && missing.length > 0;
+    const pair = async () => {
+        if (opts.pairMoves === false || postponeMoves) {`
+        )
+        code = replaceOnce(code, '    const dirty = new Set();', '    const dirty = new Set(deferredPaths);')
+        code = replaceOnce(
+          code,
+          '    for (const wirePath of fresh) {',
+          '    for (const wirePath of postponeMoves ? [] : fresh) {'
+        )
+        code = replaceOnce(
+          code,
           'const observed = opts.known?.infos.get(wirePath);',
           `if (entry?.verifyRecoveredEdit)
                 opts = { ...opts, verifyPaths: new Set(opts.verifyPaths).add(wirePath) };
@@ -1253,9 +1316,10 @@ ${ordinary}\n    }\n    async retryFailure`
         // The private non-enumerable observation does not change the public scan image.
         code = replaceOnce(
           code,
-          `        complete: !unreadCandidate && skipped.length === 0,
+          `        unproven,
     };`,
-          `        complete: !unreadCandidate && skipped.length === 0,
+          `        unproven,
+        complete: !unreadCandidate && skipped.length === 0,
     };
     Object.defineProperty(result, Symbol.for('abele.sync.discovery-pending-v1'), { value: unreadCandidate });
     return result;`
@@ -1413,8 +1477,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          '    async drop(entry, change) {',
-          `    async drop(entry, change) {
+          '    async drop(entry, change, skippedVersion = false) {',
+          `    async drop(entry, change, skippedVersion = false) {
         const restoredProtection = await this.state.getMeta?.('restored-delete-protection:' + entry.fileId);
         if (restoredProtection && JSON.parse(restoredProtection).entry.versionId === entry.versionId) {
           const confirm = this.fs[Symbol.for('abele.sync.confirm-missing-v1')];
@@ -1448,21 +1512,21 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          '            await tx.delete(entry.path);\n            await commitRemoval(tx, entry, this.fs);',
+          '                await tx.delete(entry.path);\n                await commitRemoval(tx, entry, this.fs);',
           `            await tx.delete(entry.path);
             await tx.setMeta?.('restored-delete-protection:' + entry.fileId, null);
             await commitRemoval(tx, entry, this.fs);`
         )
         code = replaceOnce(
           code,
-          '            if (this.sequenceKnown)\n                await recordPull(tx, change);',
+          '            if (this.sequenceKnown) {\n                await recordPull(tx, change);',
           `            // The receipt ends this file's restore authority in the same
             // durable transaction. Later offline deletion is a new local intent.
             const restores = JSON.parse(await tx.getMeta?.('held-restore-paths') ?? '[]');
             const pendingRestores = restores.filter(row => row.fileId !== change.file_id);
             if (pendingRestores.length !== restores.length)
               await tx.setMeta?.('held-restore-paths', pendingRestores.length ? JSON.stringify(pendingRestores) : null);
-            if (this.sequenceKnown)
+            if (this.sequenceKnown) {
                 await recordPull(tx, change);`
         )
         code = replaceOnce(
@@ -1486,17 +1550,9 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          "let sourceIdentity = pending?.sourceIdentity;",
-          "const paired = entry && from !== null ? await pairedBaseline(this.fs, this.state, entry) : null;\n        let sourceIdentity = pending?.sourceIdentity;"
+          'let sourceIdentity = movedBase ? pending?.sourceIdentity : undefined;',
+          'const paired = entry && from !== null ? await pairedBaseline(this.fs, this.state, entry) : null;\n        let sourceIdentity = movedBase ? pending?.sourceIdentity : undefined;'
         )
-        for (const indent of [28, 32]) {
-          const prefix = "\n" + " ".repeat(indent)
-          code = replaceOnce(
-            code,
-            prefix + "...(sourceIdentity === undefined ? {} : { identity: sourceIdentity }),",
-            prefix + "...(paired?.identity === sourceIdentity && sourceIdentity !== undefined ? { identity: sourceIdentity } : {}),"
-          )
-        }
         code = replaceOnce(
           code,
           'const stage = await this.fs.reopenStage(pending.stageId);',
@@ -1511,13 +1567,25 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           code,
           'async streamPlace(change, sha, entry, target, from, beforeTarget, beforeFrom, local, recovery) {',
           `async streamPlace(change, sha, entry, target, from, beforeTarget, beforeFrom, local, recovery) {
-          const moveSource = (op) => this.fs[Symbol.for('abele.sync.stream-move-source-v1')]
-            ? this.fs[Symbol.for('abele.sync.stream-move-source-v1')](op) : this.effect(op);`
+          const moveSource = async (op, allowLegacy, authorize) => {
+            const move = this.fs[Symbol.for('abele.sync.stream-move-source-v1')];
+            if (!move) return this.effect(op, allowLegacy, authorize);
+            if (authorize && !(await authorize())) return false;
+            return move.call(this.fs, op);
+          };`
         )
         code = replaceOnce(
           code,
-          '!(await this.effect({\n                            path: from,',
-          '!(await moveSource({\n                            path: from,'
+          `                if (from !== null &&
+                    beforeFrom !== null &&
+                    (entry === null ||
+                        !(await this.effect({
+                            path: from,`,
+          `                if (from !== null &&
+                    beforeFrom !== null &&
+                    (entry === null ||
+                        !(await moveSource({
+                            path: from,`
         )
         code = replaceOnce(
           code,
@@ -1526,8 +1594,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          'if (this.sequenceKnown)\n                await recordPull(tx, change);',
-          'await recordPaired(this.fs, tx, target, have, sha, beforeIdentity);\n            if (this.sequenceKnown)\n                await recordPull(tx, change);'
+          'if (this.sequenceKnown) {\n                await recordPull(tx, change);',
+          'await recordPaired(this.fs, tx, target, have, sha, beforeIdentity);\n            if (this.sequenceKnown) {\n                await recordPull(tx, change);'
         )
         code =
           `import { settledStat } from './apply.js';\nimport { receiveToStage as receivePlacementSource } from './streaming.js';\n` +
@@ -1599,48 +1667,28 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          `if (!pending?.stageId)
-            await this.pending.prepare(change, entry, target, from, undefined, undefined, sourceIdentity);
-        const allocate = () => this.fs.beginAtomicWrite(target, change.mtime ?? 0, base, (id) => this.pending.prepare(change, entry, target, from, id, undefined, sourceIdentity));
-        let stage;
-        if (pending?.stageId !== undefined) {
-            try {
-                stage = await this.fs.reopenStage(pending.stageId);
-            }
-            catch (error) {
-                if (!stageMissing(error))
-                    throw error;
-                // Intent is durable before allocation. Another participant can crash in
-                // that interval, leaving an id with no stage. Reallocate under the same
-                // exact version/base/source authority, never adopt public bytes or switch
-                // to a buffered write. Conditional commit still checks the original base.
-                stage = await allocate();
-            }
+          `        let stage;
+        if (pending?.stageId !== undefined && entry !== null && base === null) {`,
+          `        let stage;
+        const recoverHost = pending && !recovery?.preservedTarget &&
+            this.fs[Symbol.for('abele.sync.recover-published-pull-v1')];
+        if (recoverHost) {
+            stage = await recoverHost.call(this.fs, pending.stageId ?? null, target,
+                change.mtime ?? 0, from, id => this.pending.prepare(change, entry, target, from,
+                    id, pending.receiptId, sourceIdentity, pending.moveCompleted, peers?.reconciliationOwner),
+                base, pending.receiptId);
+            await this.pending.prepare(change, entry, target, from, stage.id, pending.receiptId,
+                sourceIdentity, pending.moveCompleted, peers?.reconciliationOwner);
+            pending.stageId = stage.id;
         }
-        else
-            stage = await allocate();
-        if (stage.id !== pending?.stageId)
-            await this.pending.prepare(change, entry, target, from, stage.id, undefined, sourceIdentity);`,
-          `const recoverHost = pending && this.fs[Symbol.for('abele.sync.recover-published-pull-v1')];
-        const ownStage = (id) => this.pending.prepare(change, entry, target, from, id, pending?.receiptId, sourceIdentity);
-        if (!pending?.stageId && !recoverHost)
-            await this.pending.prepare(change, entry, target, from, undefined, undefined, sourceIdentity);
-        const allocate = () => this.fs.beginAtomicWrite(target, change.mtime ?? 0, base, ownStage);
-        let stage;
-        if (recoverHost)
-          stage = await recoverHost.call(this.fs, pending.stageId ?? null, target, change.mtime ?? 0, from, ownStage, base, pending.receiptId);
-        else if (pending?.stageId !== undefined) {
-          try {
-            stage = await (this.fs[Symbol.for('abele.sync.reopen-pull-stage-v1')]
-              ? this.fs[Symbol.for('abele.sync.reopen-pull-stage-v1')](pending.stageId)
-              : this.fs.reopenStage(pending.stageId));
-          } catch (error) {
-            if (!stageMissing(error)) throw error;
-            stage = await allocate();
-          }
-        } else stage = await allocate();
-        if (stage.id !== pending?.stageId || recoverHost) await ownStage(stage.id);
-        if (recoverHost) pending.stageId = stage.id;`
+        else if (pending?.stageId !== undefined && entry !== null && base === null) {`
+        )
+        code = replaceOnce(
+          code,
+          '                stage = await this.fs.reopenStage(pending.stageId);',
+          `                const reopen = this.fs[Symbol.for('abele.sync.reopen-pull-stage-v1')];
+                stage = await (reopen ? reopen.call(this.fs, pending.stageId)
+                    : this.fs.reopenStage(pending.stageId));`
         )
         code = replaceOnce(
           code,
@@ -1664,22 +1712,22 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         // old path is then occupied by the file the server has there now, which is no local edit.
         code = replaceOnce(
           code,
-          `        if (from !== null && (await this.fs.stat(from)) !== null)
+          `        if (from !== null && !caseAlias && (await this.fs.stat(from)) !== null)
             return false;
         const before = await this.fs.stat(target);`,
           `        const successor = newest && from !== null ? await this.successorAt(entry, change) : null;
-        if (from !== null && successor === null && (await this.fs.stat(from)) !== null)
+        if (from !== null && !caseAlias && successor === null && (await this.fs.stat(from)) !== null)
             return false;
         const before = await this.fs.stat(target);`
         )
         code = replaceOnce(
           code,
-          `        if (from !== null && (await this.fs.stat(from)) !== null) {
+          `        if (from !== null && !caseAlias && (await this.fs.stat(from)) !== null) {
             await this.state.setMeta?.(sourceRecreationKey(entry.fileId), JSON.stringify({ base: entry, target }));
             return 'held';
         }
         // Equality`,
-          `        const source = from === null ? null : await this.fs.stat(from);
+          `        const source = from === null || caseAlias ? null : await this.fs.stat(from);
         if (source !== null && successor !== null && !sameStat(successor, source))
             return false;
         if (source !== null && successor === null) {
@@ -1705,22 +1753,15 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
     }
     async targetOf(change, entry, fresh = false) {`
         )
-        code = replaceOnce(
-          code,
-          'async settleVerifiedMove(change, entry, target, allowRespelling, destinationEdited = false) {',
-          `async settleVerifiedMove(change, entry, target, allowRespelling, destinationEdited = false) {
-            return coordinatePlacement(this.fs, [target.path, entry.path],
-              async () => {
-                const settled = await this.settleVerifiedMoveUnlocked(change, entry, target, allowRespelling, destinationEdited);
-                if (settled) await this.pending.flushCleanup();
-                return settled;
-              }, false);
-          }
-          async settleVerifiedMoveUnlocked(change, entry, target, allowRespelling, destinationEdited) {`
-        )
         for (const name of ['adopt', 'adoptExisting']) {
-          const args = name === 'adoptExisting' ? 'change, entry, newest = false' : 'change, entry, evidenceOnly = false'
-          const forward = name === 'adoptExisting' ? 'change, entry, newest' : 'change, entry, evidenceOnly'
+          const args =
+            name === 'adoptExisting'
+              ? 'change, entry, newest = false, reconciledMissingSource = false'
+              : 'change, entry, evidenceOnly = false'
+          const forward =
+            name === 'adoptExisting'
+              ? 'change, entry, newest, reconciledMissingSource'
+              : 'change, entry, evidenceOnly'
           code = replaceOnce(
             code,
             `async ${name}(${args}) {`,
@@ -1743,31 +1784,31 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         }
         code = replaceOnce(
           code,
-          'async drop(entry, change) {',
-          `async drop(entry, change) {
+          'async drop(entry, change, skippedVersion = false) {',
+          `async drop(entry, change, skippedVersion = false) {
           return coordinatePlacement(this.fs, [entry.path], async () => {
             if (await this.edited(entry)) return false;
-            return this.dropUnlocked(entry, change);
+            return this.dropUnlocked(entry, change, skippedVersion);
           });
         }
-        async dropUnlocked(entry, change) {`
+        async dropUnlocked(entry, change, skippedVersion) {`
         )
         code = replaceOnce(
           code,
-          'async place(change, sha, entry, fetched, local, recovery) {',
-          `async place(change, sha, entry, fetched, local, recovery) {
+          'async place(change, sha, entry, fetched, local, moveOnly = false, recovery) {',
+          `async place(change, sha, entry, fetched, local, moveOnly = false, recovery) {
           const pass = this.fs[Symbol.for('abele.sync.operation-pass-v1')];
-          const run = () => this.placeWithTrace(change, sha, entry, fetched, local, recovery);
+          const run = () => this.placeWithTrace(change, sha, entry, fetched, local, moveOnly, recovery);
           return pass ? pass.call(this.fs, run) : run();
         }
-        async placeWithTrace(change, sha, entry, fetched, local, recovery) {
+        async placeWithTrace(change, sha, entry, fetched, local, moveOnly = false, recovery) {
           const observe = this.fs[Symbol.for('abele.sync.trace-pull-v1')];
-          if (!observe) return this.placeObserved(change, sha, entry, fetched, local, recovery);
+          if (!observe) return this.placeObserved(change, sha, entry, fetched, local, moveOnly, recovery);
           const prefetched = fetched[Symbol.for('abele.sync.prefetched-files-v1')]?.has(change.file_id);
           const finish = observe.call(this.fs, change.size, change.path, prefetched ? 1 : 0);
           let complete = false;
           try {
-            const result = await this.placeObserved(change, sha, entry, fetched, local, recovery);
+            const result = await this.placeObserved(change, sha, entry, fetched, local, moveOnly, recovery);
             complete = result === true;
             return result;
           } finally { finish(complete); }
@@ -1806,23 +1847,17 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             const known = base ?? await this.state.get(path);
             if (known && (known.sha !== sha || known.size !== size) &&
                 await this.fs.verifiedInstallation?.(path, known)) return false;
-            if (size > this.budget.maxChunkBytes &&
-                (await this.fs.boundedReadAvailable?.(path)) === false)
-              return await this.fs.verifiedInstallation?.(path, { sha, size }) === true;
             const have = await fingerprintPlacementFile(this.fs, path, this.hash, { sha, size });
             return have.sha === sha && have.size === size;
           } catch { return false; }
         }
-        async placeObserved(change, sha, entry, fetched, local, recovery) {
+        async placeObserved(change, sha, entry, fetched, local, moveOnly = false, recovery) {
           if (recovery?.recreatedSource || recovery?.preservedTarget) {
-            // A visible conflict copy has its own placement. Finish it before
-            // leasing the move paths. Publication still compares the saved target.
             await recovery.ensureCopy?.();
             return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
-              () => this.placeUnlocked(change, sha, entry, fetched, local,
+              () => this.placeUnlocked(change, sha, entry, fetched, local, moveOnly,
                 { ...recovery, ensureCopy: undefined }));
           }
-
           // Interrupted intents own recovery. Ordinary offline-edit preflight must
           // not bypass their stage verification, preservation or case-only moves.
           const pendingPlacement = await this.pending.matching(change, entry);
@@ -1837,7 +1872,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             catch (error) { if (!stageMissing(error)) throw error; }
             if (complete)
               return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
-                () => this.placeUnlocked(change, sha, entry, fetched, local));
+                () => this.placeUnlocked(change, sha, entry, fetched, local, moveOnly, recovery));
           }
           // Preflight avoids unnecessary transfers; the lease repeats this content check.
           if (!recovering && ((entry !== null && await this.edited(entry, change.path)) ||
@@ -1856,7 +1891,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           if (!recovering && this.adoptionCandidates?.get(change.file_id) !== false &&
               await this.destinationMatches(change.path, sha, change.size, entry))
             return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
-              () => this.placeUnlocked(change, sha, entry, fetched, local));
+              () => this.placeUnlocked(change, sha, entry, fetched, local, moveOnly, recovery));
           // Downloads do not own paths. The original placer revalidates the source after waiting.
           // Keep the network source bounded and fetch it only once. The core's durable target
           // stage and local-edit checks still run under the placement lease.
@@ -1876,7 +1911,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
               });
               return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
                 () => prepared.placeUnlocked(change, sha, entry,
-                  smallBytes ? new Map(fetched).set(sha, smallBytes) : fetched, local));
+                  smallBytes ? new Map(fetched).set(sha, smallBytes) : fetched, local, moveOnly, recovery));
             };
             // The content index is only a hint: verify the current file, then keep using a
             // bounded local source with the same mutation checks as an HTTP source.
@@ -1932,7 +1967,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             // Use the core's direct network-to-target stream there, never a whole-file read.
             if (!canReplay)
               return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
-                () => this.placeUnlocked(change, sha, entry, fetched, local));
+                () => this.placeUnlocked(change, sha, entry, fetched, local, moveOnly, recovery));
             const stagingFs = this.fs[Symbol.for('abele.sync.private-placement-stages-v1')] ?? this.fs;
             const sourceStage = await stagingFs.beginAtomicWrite(
               '.abele-sync/placement-inbox/' + crypto.randomUUID(), 0, null);
@@ -1956,7 +1991,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             fetched = new Map(fetched).set(sha, bytes);
           }
           return coordinatePlacement(this.fs, [change.path, ...(entry ? [entry.path] : [])],
-            () => this.placeUnlocked(change, sha, entry, fetched, local));
+            () => this.placeUnlocked(change, sha, entry, fetched, local, moveOnly, recovery));
         }
         async bytesHere(change, sha, entry) {
           for (const path of new Set([change.path, entry?.path])) {
@@ -1969,137 +2004,19 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           }
           return undefined;
         }
-        async placeUnlocked(change, sha, entry, fetched, local, recovery) {
-          if (!recovery) {
-            const intent = await this.pending.matching(change, entry);
-            if (!intent && await this.editedMoveDestination(change, entry)) return false;
-            if (intent?.from && !intent.moveCompleted &&
-                caseKey(intent.from) !== caseKey(intent.target) &&
-                await this.fs.stat(intent.from) !== null &&
-                await this.fs.stat(intent.target) !== null &&
-                !await this.destinationMatches(intent.target, sha, change.size, entry))
-              return false;
-          }
+        async placeUnlocked(change, sha, entry, fetched, local, moveOnly, recovery) {
+          if (await this.pending.matching(change, entry) === null &&
+              await this.editedMoveDestination(change, entry)) return false;
 `
         )
       } else if (file.endsWith('/pullRecovery.js')) {
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
+        // A recovery proof may use a receipt or a bounded read. Keep large
+        // eager-only reads out of the recovery turn.
         code = replaceOnce(
           code,
-          'if ((await fs.stat(intent.target)) !== null) {',
-          `const destination = await fs.stat(intent.target);
-                if (destination !== null && (destination.size <= MAX_CHUNK_BYTES ||
-                    (await fs.boundedReadAvailable?.(intent.target)) !== false)) {`
-        )
-        code = replaceOnce(
-          code,
-          'else if (client && (!intent.stageId || canRebindStage) && intent.from !== null) {',
-          'else if (destination === null && client && (!intent.stageId || canRebindStage) && intent.from !== null) {'
-        )
-        code = replaceOnce(
-          code,
-          'let renamedAlias = false;',
-          'let renamedAlias = false;\n                    let originalSpelling = false;'
-        )
-        code = replaceOnce(
-          code,
-          'renamedAlias = listedTarget && !listedSource;',
-          'renamedAlias = listedTarget && !listedSource;\n                        originalSpelling = listedSource && !listedTarget;'
-        )
-        code = replaceOnce(
-          code,
-          'if (move && entry && content.sha === intent.sha && content.size === intent.size) {',
-          `// A stage at the old spelling still owns this placement. Authenticate
-                    // it before performing the remaining case-only rename.
-                    if (move && entry && content.sha === intent.sha && content.size === intent.size &&
-                        !(originalSpelling && intent.stageId !== undefined)) {`
-        )
-        code = replaceOnce(
-          code,
-          'intent.moveCompleted === true &&\n                                    intent.stageId === undefined &&\n                                    intent.receiptId === undefined;',
-          `intent.moveCompleted === true &&
-                                    intent.receiptId === undefined &&
-                                    (intent.stageId === undefined ||
-                                        (intent.sha !== intent.base.sha &&
-                                          await fs[Symbol.for('abele.sync.unpublished-pull-stage-v1')]?.(
-                                            intent.target, intent.stageId, intent
-                                          )));`
-        )
-        code = replaceOnce(
-          code,
-          '                    const unprovenStageSource = canRebindStage && intent.sourceIdentity === undefined;',
-          `                    const noBoundedSource = source !== null && source.size > MAX_CHUNK_BYTES &&
-                        (await fs.boundedReadAvailable?.(intent.from)) === false;
-                    const unprovenStageSource = canRebindStage && intent.sourceIdentity === undefined;`
-        )
-        code = replaceOnce(
-          code,
-          '(await freshFingerprintFile(fs, intent.from, sha256, opts.signal).catch((error) => {',
-          '(!noBoundedSource && (await freshFingerprintFile(fs, intent.from, sha256, opts.signal).catch((error) => {'
-        )
-        code = replaceOnce(
-          code,
-          '}))?.sha !== intent.base.sha);',
-          '}))?.sha !== intent.base.sha));'
-        )
-        code = replaceOnce(
-          code,
-          '                        recreatedSource = true;\n                    }\n                }',
-          `                        recreatedSource = true;
-                        if (source !== null)
-                            console.debug('[abele-sync] pull recovery', 'preserved independent move source; recovering into absent destination');
-                    }
-                }`
-        )
-        // Both absent names leave the received move unfinished. Let placement
-        // resume it instead of retiring the intent before the deletion scan.
-        code = replaceOnce(
-          code,
-          `            if (intent.moveCompleted &&
-                intent.from !== null &&
-                intent.base !== null &&
-                (await placer.pending.matching(change, entry)) !== null &&
-                (await fs.stat(intent.from)) === null &&
-                (await fs.stat(intent.target)) === null) {
-                await placer.pending.retireDecision(change);
-                opts.pendingPulls?.delete(fileId);
-                for (const name of [...protectedPaths, \`pull-write:\${fileId}\`])
-                    await opts.retries?.succeeded(name, 'recovery');
-                continue;
-            }
-`,
-          ''
-        )
-        code = replaceOnce(
-          code,
-          'let adopted = move && (await placer.adopt(change, entry, true));',
-          `const rollback = intent.rollbackProof;
-            if (rollback && move) {
-                const recovered = await coordinatePlacement(fs, [intent.from, intent.target], async () => {
-                    if (await placer.pending.matching(change, entry) === null ||
-                        await fs.stat(intent.target) !== null) return false;
-                    const source = await fs.stat(intent.from);
-                    if (!source) return false;
-                    const verified = fs.fileIdentity
-                        ? rollback.identity != null && rollback.identity === intent.sourceIdentity &&
-                            await fs.fileIdentity(intent.from) === rollback.identity
-                        : intent.moveCompleted === true && source.size === rollback.size &&
-                            source.mtime === rollback.mtime &&
-                            (await freshFingerprintFile(fs, intent.from, sha256, opts.signal)).sha === rollback.sha;
-                    if (!verified) return false;
-                    await placer.pending.retireDecision(change);
-                    opts.pendingPulls?.delete(fileId);
-                    return true;
-                }, false);
-                if (recovered) {
-                    for (const name of [...protectedPaths, 'pull-write:' + fileId])
-                        await opts.retries?.succeeded(name, 'recovery');
-                    continue;
-                }
-                if (await fs.stat(intent.from) !== null && await fs.stat(intent.target) === null)
-                    throw new ExternalStateError('recovery-required');
-            }
-            // Withdraw a move that has made no file effect. A case-insensitive
+          "let adopted = move && (await placer.adopt(change, entry, true));",
+          `// Withdraw a move that has made no file effect. A case-insensitive
             // stat can see the source at both names, so check the disk spelling.
             if (client && move && !intent.moveCompleted && intent.stageId === undefined &&
                 intent.receiptId === undefined && entry?.path === intent.from) {
@@ -2119,7 +2036,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
                     const unstarted = absent && await placer.pending.matching(change, entry);
                     if (unstarted) {
                         await placer.pending.retire(unstarted);
-                        opts.pendingPulls?.delete(fileId);
                         for (const name of [...protectedPaths, 'pull-write:' + fileId])
                             await opts.retries?.succeeded(name, 'recovery');
                         console.debug('[abele-sync] pull recovery', 'the move had not begun; receiving it again');
@@ -2129,68 +2045,36 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             }
             let adopted = move && (await placer.adopt(change, entry, true));`
         )
-
         code = replaceOnce(
           code,
-          "if (!(await fs.conditionalFile?.({\n                                    path: intent.target,",
-          `await state.setMeta('recovered-move-edit:' + fileId, intent.base.versionId);
-                                await state.setMeta(\`pull-write:\${fileId}\`, JSON.stringify({
-                                    ...intent, rollbackProof: { ...content, identity, mtime: target.mtime }
-                                }));
-                                if (!(await coordinatePlacement(fs, [intent.target, intent.from], () => fs.conditionalFile?.({
-                                    path: intent.target,`
+          `            if (intent.moveCompleted &&
+                intent.from !== null &&
+                intent.base !== null &&
+                (await placer.pending.matching(change, entry)) !== null &&
+                (await fs.stat(intent.from)) === null &&
+                (await fs.stat(intent.target)) === null) {
+                await placer.pending.retireDecision(change);
+                for (const name of [...protectedPaths, \`pull-write:\${fileId}\`])
+                    await opts.retries?.succeeded(name, 'recovery');
+                continue;
+            }
+`,
+          ''
         )
         code = replaceOnce(
           code,
-          "else if (kind === 'settings' || kind === 'note' || restoreNewerSource) {",
-          `else if (kind === 'settings' || kind === 'note' || restoreNewerSource) {
-                            if (!renamedAlias && intent.from !== null &&
-                                caseKey(intent.from) !== caseKey(intent.target) &&
-                                (await fs.stat(intent.from)) !== null)
-                                throw new ExternalStateError('recovery-required');`
+          '                (intent.from !== null && client !== undefined)) &&',
+          `                (intent.from !== null && client !== undefined) ||
+                (!move && client?.openVersion && fs[Symbol.for('abele.sync.recover-published-pull-v1')])) &&`
         )
         code = replaceOnce(
           code,
-          '                    if (intent.sourceIdentity !== undefined &&',
-          `                    if (!intent.moveCompleted && intent.from !== null &&
-                        caseKey(intent.from) !== caseKey(intent.target) &&
-                        content.sha !== intent.sha && content.sha !== intent.base.sha &&
-                        (await fs.stat(intent.from)) !== null) {
-                        if (intent.stageId === undefined)
-                            throw new ExternalStateError('recovery-required');
-                        await retainHeld();
-                        continue;
-                    }
-                    if (intent.sourceIdentity !== undefined &&`
+          'content = await freshFingerprintFile(fs, path, sha256, signal);',
+          `if (target.size > MAX_CHUNK_BYTES &&
+                (await fs.boundedReadAvailable?.(path)) === false)
+                throw new EngineError('io', 'bounded recovery read unavailable');
+            content = await freshFingerprintFile(fs, path, sha256, signal);`
         )
-        code = replaceOnce(
-          code,
-          "effect: { kind: 'move', to: intent.from },\n                                })))",
-          "effect: { kind: 'move', to: intent.from },\n                                }), false)))"
-        )
-        code = replaceOnce(
-          code,
-          'filter: { excluded: () => false },',
-          'filter: opts.filter ?? { excluded: () => false },'
-        )
-        code = replaceOnce(
-          code,
-          '            const intent = decodePullIntent(raw, fileId);',
-          `            const intent = decodePullIntent(raw, fileId);
-            // Exclusion removes publication authority, not ownership of private
-            // bytes. Keep the exact stage and intent for a later included run.
-            if (opts.filter?.excluded(intent.wirePath, intent.size) ||
-                opts.filter?.excluded(intent.target, intent.size)) continue;`
-        )
-        code = replaceOnce(
-          code,
-          'checkCancellation(opts.signal);\n            if (!opts.retries',
-          `checkCancellation(opts.signal);
-            if (error instanceof EngineError && error.code === 'conflict')
-              error = new ExternalStateError('recovery-required', { cause: error });
-            if (!opts.retries`
-        )
-
         code = replaceOnce(
           code,
           `            if (!adopted && (await placer.pending.matching(change, entry)) === null)
@@ -2203,7 +2087,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             if (taken !== null && (intent.seq > await state.getCursor() ||
                 await state.getMeta?.('pull-held:' + encodeURIComponent(fileId)) != null)) {
                 await placer.pending.retire(await placer.pending.read(fileId));
-                opts.pendingPulls?.delete(fileId);
                 for (const name of [...protectedPaths, 'pull-write:' + fileId])
                     await opts.retries?.succeeded(name, 'recovery');
                 console.debug('[abele-sync] pull recovery', 'another file took this place; receiving it again');
@@ -2211,15 +2094,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
             }
             if (!adopted && (await placer.pending.matching(change, entry)) === null)
                 throw new ExternalStateError('recovery-required');`
-        )
-        code = replaceOnce(
-          code,
-          '            // Adoption may have settled the ledger',
-          `            if (!move && intent.stageId === undefined && client?.openVersion &&
-                fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
-                await placer.pending.matching(change, entry) !== null)
-                await placer.place(change, intent.sha, entry, new Map(), new Map());
-            // Adoption may have settled the ledger`
         )
       } else if (file.endsWith('/pushSources.js')) {
         // Scan source indexing is lazy and cooperative in the SDK.
@@ -2265,22 +2139,13 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           return await (upload ? upload.call(fs, path) : fs.openRead(path));`
         )
       } else if (file.endsWith('/pusher.js')) {
-        // A saved batch is not evidence that its commit was sent. Persist the
-        // publication phase separately from upload preparation, under the same key.
         code = replaceOnce(
           code,
-          '        await this.state.setJournal(journal);\n        await this.upload(ops, sources);',
+          '        const uploading = canFilter',
           `        const publicationKey = 'push-publication:' + key;
-        let publication = startedAt === undefined ? { phase: 'prepared' } :
-          JSON.parse(await this.state.getMeta(publicationKey) ?? '{"phase":"uncertain"}');
-        if (startedAt === undefined) await transact(this.state, async tx => {
-          await tx.setMeta(publicationKey, JSON.stringify(publication));
-          await tx.setJournal(journal);
-        });
-        if (publication.phase !== 'prepared' && publication.ops && JSON.stringify(publication.ops) !== JSON.stringify(ops))
-          throw new EngineError('protocol', 'push publication does not match its journal');
+        const publication = JSON.parse((await this.state.getMeta?.(publicationKey)) ?? '{}');
         const retireRestoredDeletion = async () => {
-          if (publication.phase === 'prepared' || publication.outcome) return false;
+          if (canFilter || publication.outcome) return false;
           for (const op of ops) if (op.op === 'delete') {
             const entry = await this.state.byFileId(op.file_id);
             const confirm = this.fs[Symbol.for('abele.sync.confirm-missing-v1')];
@@ -2305,71 +2170,31 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           return false;
         };
         if (await retireRestoredDeletion()) return;
-        if (!publication.outcome) await this.upload(ops, sources);
+        const uploading = canFilter`
+        )
+        code = replaceOnce(
+          code,
+          '        await this.upload(uploading, sources);',
+          `        if (!publication.outcome) await this.upload(uploading, sources);
         if (await retireRestoredDeletion()) return;`
         )
         code = replaceOnce(
           code,
-          '        const sending = await this.sendable(ops, false);',
-          `        const candidates = publication.phase === 'prepared' ? await this.sendable(ops, false) : ops;
-        const sending = [];
-        for (const op of candidates) {
-          if (publication.phase === 'prepared' && op.op === 'delete') {
-            const entry = await this.state.byFileId(op.file_id);
-            const confirm = this.fs[Symbol.for('abele.sync.confirm-missing-v1')];
-            const absent = entry && entry.versionId === op.base_version_id &&
-              (confirm ? await confirm.call(this.fs, entry.path) : await this.fs.stat(entry.path) === null);
-            if (!absent) {
-              this.opts.log?.('push: holding deletion whose path is no longer confirmed missing');
-              if (entry) this.report.kept.push(entry.wirePath);
-              continue;
-            }
-          }
-          sending.push(op);
-        }`
-        )
-        code = replaceOnce(
-          code,
-          '        if (sending.length !== ops.length)\n            await this.state.setJournal({ ...journal, ops: sending });',
-          `        if (publication.phase === 'prepared') {
-          publication = { phase: 'uncertain', ops: sending };
-          await transact(this.state, async tx => {
-            await tx.setJournal({ ...journal, ops: sending });
-            await tx.setMeta(publicationKey, JSON.stringify(publication));
-          });
-        }`
+          `                if (canFilter && this.opts.peerPublications && op.op === 'delete') {
+                    const row = await this.state.byFileId(op.file_id);
+                    if (!row || (await this.fs.stat(row.path)) !== null) {`,
+          `                if (canFilter && op.op === 'delete') {
+                    const row = await this.state.byFileId(op.file_id);
+                    const confirm = this.fs[Symbol.for('abele.sync.confirm-missing-v1')];
+                    const absent = row && row.versionId === op.base_version_id &&
+                        (confirm ? await confirm.call(this.fs, row.path) : (await this.fs.stat(row.path)) === null);
+                    if (!absent) {`
         )
         code = replaceOnce(
           code,
           '            outcome = await this.client.commitRaw(sending, key);',
           `            outcome = publication.outcome ?? await this.client.commitRaw(sending, key);
-            // Save the receipt before any local verdict work. A crash after this
-            // point settles the receipt without another destructive publication.
-            await this.state.setMeta(publicationKey, JSON.stringify({ ...publication, outcome }));`
-        )
-        code = replaceOnce(
-          code,
-          `        if (sending.length === 0) {
-            await this.state.setJournal(null);`,
-          `        if (sending.length === 0) {
-            await transact(this.state, async tx => {
-              await tx.setJournal(null);
-              await tx.setMeta(publicationKey, null);
-            });`
-        )
-        code = replaceOnce(
-          code,
-          `            await this.state.setJournal(null);
-            return;
-        }
-        this.report.committed`,
-          `            await transact(this.state, async tx => {
-              await tx.setJournal(null);
-              await tx.setMeta(publicationKey, null);
-            });
-            return;
-        }
-        this.report.committed`
+            await this.state.setMeta?.(publicationKey, JSON.stringify({ phase: 'uncertain', outcome }));`
         )
         // The SDK yields during source indexing and unchanged-entry refresh.
         code = replaceOnce(
@@ -2386,7 +2211,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = replaceOnce(
           code,
           `let current = false;
-            await transact(this.state, async (tx) => {
+            const settle = () => transact(this.state, async (tx) => {
                 current = await receiptStillCurrent(this.fs, tx, row);`,
           `let current = false;
             const receiptPaths = [row.path, ...(previous ? [previous.path] : [])];
@@ -2394,63 +2219,26 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
               receiptPaths.push(row.result.path);
               if (row.result.status === 'conflict') receiptPaths.push(row.result.conflict_path);
             }
-            await coordinatePlacement(this.recorder.fs, receiptPaths, () => transact(this.state, async (tx) => {
+            const settle = () => coordinatePlacement(this.recorder.fs, receiptPaths, () => transact(this.state, async (tx) => {
                 current = await receiptStillCurrent(this.fs, tx, row);`
         )
         code = replaceOnce(
           code,
           `await this.opts.retries?.succeeded(key, 'recovery', tx);
             });
-            await this.opts.retries?.load();
-            const result = row.result;`,
+            const peers = this.opts.peerPublications;`,
           `await this.opts.retries?.succeeded(key, 'recovery', tx);
             }));
-            await this.opts.retries?.load();
-            const result = row.result;`
+            const peers = this.opts.peerPublications;`
         )
         code = replaceOnce(
           code,
-          `await transact(this.state, async (tx) => {
-                const recorder = this.recorder.withState(tx);
-                for (const [k, run] of verdicts.runs.entries()) {`,
-          `const preparedRuns = verdicts.runs.length ? verdicts.runs : [[]];
-          for (const [k, run] of preparedRuns.entries()) {`
-        )
-        code = replaceOnce(
-          code,
-          'await this.planner.fetchRun(run, verdicts, tx);',
-          'await this.planner.fetchRun(run, verdicts, this.state);'
-        )
-        code = replaceOnce(
-          code,
-          `if (k > 0) {
-                        if (this.opts.signal?.aborted) {
-                            interrupted = true;
-                            return;`,
-          `if (k > 0) {
-                        if (this.opts.signal?.aborted) {
-                            interrupted = true;
-                            break;`
-        )
-        code = replaceOnce(
-          code,
-          `if (!this.opts.signal?.aborted)
-                                throw error;
-                            interrupted = true;
-                            return;`,
-          `if (!this.opts.signal?.aborted)
-                                throw error;
-                            interrupted = true;
-                            break;`
-        )
-        code = replaceOnce(
-          code,
-          `                    for (const at of run) {
-                        // Commit completed ledger entries`,
-          `const placementPaths = [], preservationPaths = [];
-        for (const at of run) {
+          '            const finish = async (tx) => {',
+          `            const settleOne = async (at) => {
+        const placementPaths = [], preservationPaths = [];
+        {
           const op = sending[at];
-          if (!op) continue;
+          if (!op) return;
           const paths = [];
           if (op.op === 'create') paths.push(op.path);
           else { const old = await this.state.byFileId(op.file_id); if (old) paths.push(old.path); }
@@ -2472,33 +2260,40 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           placementPaths.push(...paths);
           if (mutates) preservationPaths.push(...paths);
         }
-        await coordinatePlacement(this.recorder.fs, placementPaths, () => transact(this.state, async (tx) => {
-                const recorder = this.recorder.withState(tx);
-                    for (const at of run) {
-                        // Commit completed ledger entries`
+        await coordinatePlacement(this.recorder.fs, placementPaths, async () => {
+          await prepareCaptureOwner(this.state);
+          await transact(this.state, (tx) => recordRun(tx, [at]));
+        }, preservationPaths);
+            };
+            const finish = async (tx) => {`
         )
         code = replaceOnce(
           code,
-          `                }
-                // Answers nobody planned are still owed: the journal stays for a replay of them.
-                if (verdicts.stopped) {
-                    interrupted = true;
-                    return;
-                }
-                await this.opts.onCommitted?.(sending, tx);
+          '                await this.opts.onCommitted?.(sending, tx);\n                await tx.setJournal(null);',
+          `                await this.opts.onCommitted?.(sending, tx);
                 await tx.setJournal(null);
-            });`,
-          `                if (k === preparedRuns.length - 1 && verdicts.stopped) interrupted = true;
-                if (!interrupted && k === preparedRuns.length - 1) {
-                  await this.opts.onCommitted?.(sending, tx);
-                  await tx.setJournal(null);
-                  await tx.setMeta(publicationKey, null);
-                }
-            }), preservationPaths);
-            for (const change of applied.splice(0)) await notifyApplied(this.opts, change);
-            if (interrupted) break;
-          }`
+                await tx.setMeta?.(publicationKey, null);`
         )
+        const settleStart = code.indexOf(
+          '            if (peers?.withEffectTurn) {\n                for (const [k, run]'
+        )
+        const settleEnd = code.indexOf('            for (const change of applied)', settleStart)
+        if (settleStart < 0 || settleEnd < 0) throw boundaryError(id, 'push settlement loop', 0)
+        code =
+          code.slice(0, settleStart) +
+          `
+            for (const [k, run] of verdicts.runs.entries()) {
+                if (k > 0) await fetchRun(this.state, run);
+                for (const at of run) {
+                    if (interrupted) break;
+                    if (peers?.withEffectTurn) await peers.withEffectTurn(() => settleOne(at));
+                    else await settleOne(at);
+                }
+                if (interrupted) break;
+            }
+            if (!interrupted) await transact(this.state, finish);
+` +
+          code.slice(settleEnd)
       } else if (file.endsWith('/v2Directories.js')) {
         code = replaceOnce(
           code,

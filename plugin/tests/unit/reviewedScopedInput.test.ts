@@ -6,7 +6,7 @@ describe('reviewed v2 SDK input pin', () => {
     expect(SDK_INPUT.version).toBe('0.3.18-peer.5')
     expect(verifySyncSdkInputs().version).toBe(SDK_INPUT.version)
     expect(SDK_INPUT.files['dist/internal/core/v2Client.js']).toBe(
-      'a66d9ad99d3323f096ea6c7e1a1608c58185ec072ec25c8e2b383684fdb009db'
+      '52a3a61390a01d7be53dac4616d5e93afbb254bcc894fdf9247300afedccb4f9'
     )
   })
 })
