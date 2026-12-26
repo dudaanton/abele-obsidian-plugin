@@ -4,16 +4,17 @@ import type { Circuit } from './types'
 
 export function refinePlacement(
   model: Circuit,
-  { parts, terminals }: Placement,
+  placement: Placement,
   ranks: number[],
   byRank: ReadonlyMap<number, number[]>,
   compact: boolean,
   laneGap: number,
   planned: ReadonlySet<number>
 ): void {
+  const { parts, terminals } = placement
   const horizontal = model.direction === 'LR'
   const ranksInOrder = [...byRank.keys()]
-  const footprint = terminalBounds(model, { parts, terminals }, planned).map((bounds, id) => ({
+  const footprint = terminalBounds(model, placement, planned).map((bounds, id) => ({
     ...bounds,
     x: bounds.x - parts[id].x,
     y: bounds.y - parts[id].y,
@@ -314,7 +315,7 @@ export function refinePlacement(
       const upperPart = parts[model.pins[upper].component]
       const lowerPart = parts[model.pins[lower].component]
       const x = Math.max(upperPart.x + upperPart.width, lowerPart.x + lowerPart.width) + 48
-      move(id, x, y)
+      // Move the supply connector out of the tap's lane before checking the tap's footprint.
       for (const [supplyId, component] of model.components.entries()) {
         if (supplyId === id || component.kind !== 'connector') continue
         const suppliesUpper = component.pins.some((pin) => {
@@ -326,6 +327,7 @@ export function refinePlacement(
         })
         if (suppliesUpper) move(supplyId, upperPart.x - parts[supplyId].width - 48, upperPart.y)
       }
+      move(id, x, y)
     }
   }
 

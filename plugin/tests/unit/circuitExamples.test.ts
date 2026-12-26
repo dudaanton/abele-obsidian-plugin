@@ -28,3 +28,51 @@ it('preserves natural long label widths and uses open connector contacts', () =>
   expect(result.svg).not.toContain('lengthAdjust')
   expect(result.svg).toMatch(/<circle [^>]+r="2" fill="none"\/>/)
 })
+
+it('links only the designator and model of a linked component', () => {
+  const result = renderCircuit(examples.f, { idPrefix: 'fixture', theme: 'light' })
+  if (!result.ok) throw new Error('Expected a drawing')
+  const link = result.svg.match(/<a>(.*?)<\/a>/)?.[1] ?? ''
+  expect(Array.from(link.matchAll(/<text[^>]*>(.*?)<\/text>/g), (match) => match[1])).toEqual([
+    'U1',
+    'LDO',
+  ])
+})
+
+it.each(Object.entries(examples))(
+  'preserves wire geometry across text sizes in %s',
+  (name, source) => {
+    const render = (fontSize: number) => {
+      const result = renderCircuit(source, {
+        idPrefix: 'fixture',
+        theme: 'light',
+        fontSize,
+        fontFamily: 'Inter, system-ui, sans-serif',
+      })
+      if (!result.ok) throw new Error('Expected a drawing')
+      return result.svg
+    }
+    const lines = (svg: string) => svg.match(/<(?:line|path|circle)\b[^>]*>/g)
+    const baseline = render(14)
+    for (let size = 12; size <= 20; size++) {
+      const svg = render(size)
+      expect(lines(svg)).toEqual(lines(baseline))
+      if (name !== 'c') continue
+      const branch = /<circle cx="(\d+)" cy="(\d+)" r="3"/.exec(svg)
+      expect(branch).not.toBeNull()
+      if (!branch) throw new Error('Expected a divider junction')
+      const [, x, y] = branch
+      const trunk = new RegExp('<line x1="' + x + '" y1="(\\d+)" x2="' + x + '" y2="(\\d+)"')
+      expect(
+        Array.from(svg.matchAll(new RegExp(trunk.source, 'g'))).some(
+          ([, start, end]) => Number(y) === (Number(start) + Number(end)) / 2
+        )
+      ).toBe(true)
+      const output = /<rect x="(\d+)"[^>]*\/><text[^>]*>J2<\/text>/.exec(svg)
+      expect(output).not.toBeNull()
+      expect(svg).toContain(
+        '<line x1="' + x + '" y1="' + y + '" x2="' + output?.[1] + '" y2="' + y + '"/>'
+      )
+    }
+  }
+)

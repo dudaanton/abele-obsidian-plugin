@@ -109,6 +109,12 @@ export function renderCircuit(source: string, options: Options) {
     const { x, y, width, height, symbol } = part
     const component = model.components[id]
     const content: string[] = []
+    function addCaption(captions: string[]): void {
+      if (component.link) {
+        links.push({ id: 'component-' + id, href: component.link, internal: true })
+        content.push('<a>' + captions.join('') + '</a>')
+      } else content.push(...captions)
+    }
     if (symbol) {
       const left = x + 44
       const top = y + 44
@@ -132,8 +138,10 @@ export function renderCircuit(source: string, options: Options) {
         (id) => placement.terminals[id].side === 'right' && placement.terminals[id].y < y + 24
       )
       const captionY = y + (highSideLead ? 36 : 20)
-      content.push(text(labelX, captionY, component.ref))
-      content.push(text(labelX, captionY + 16, component.value))
+      addCaption([
+        text(labelX, captionY, component.ref),
+        text(labelX, captionY + 16, component.value),
+      ])
       for (const [row, number] of (part.terminalNumbers ?? []).entries()) {
         content.push(text(labelX, y + 80 + row * 16, number, 'start', 12))
       }
@@ -151,10 +159,12 @@ export function renderCircuit(source: string, options: Options) {
           background +
           '"/>'
       )
-      content.push(text(x + width / 2, y + 36, component.ref, 'middle'))
-      for (const [row, caption] of (part.caption ?? []).entries()) {
-        content.push(text(x + width / 2, y + 52 + row * 16, caption, 'middle'))
-      }
+      addCaption([
+        text(x + width / 2, y + 36, component.ref, 'middle'),
+        ...(part.caption ?? []).map((caption, row) =>
+          text(x + width / 2, y + 52 + row * 16, caption, 'middle')
+        ),
+      ])
       for (const pin of component.pins) {
         const terminal = placement.terminals[pin]
         const number = model.pins[pin].number
@@ -182,11 +192,7 @@ export function renderCircuit(source: string, options: Options) {
         )
       }
     }
-    const group = '<g data-id="component-' + id + '">' + content.join('') + '</g>'
-    if (component.link) {
-      links.push({ id: 'component-' + id, href: component.link, internal: true })
-      drawing.push('<a>' + group + '</a>')
-    } else drawing.push(group)
+    drawing.push('<g data-id="component-' + id + '">' + content.join('') + '</g>')
   }
   const tracks = new Map<
     string,
