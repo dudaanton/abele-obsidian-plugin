@@ -7,11 +7,13 @@ import { shotDir } from './helpers/shots'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { drawingSvg } from '../../src/drawing/drawingFile'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { buildLongPdf } from '../fixtures/books/pdfFixture'
 
 const available = isObsidianRunning() && hasTestApi()
 const FOLDER = 'Sample PDF export'
 const NOTE = `${FOLDER}/Sample export.md`
 const SHOTS = shotDir('pdf-export')
+const EMBED_PDF = Array.from(buildLongPdf(3))
 let owned = false
 const DRAWING = drawingSvg({
   items: [
@@ -105,6 +107,9 @@ const BODY = [
   '![[sample-model.stl]]',
   '## Attachment',
   '![[sample-attachment.bin]]',
+  '## Embedded PDF',
+  '![[sample-pages.pdf]]',
+  '![[sample-pages.pdf#page=2]]',
   '## Slides',
   '![[sample-slides.md]]',
   '## HTML view',
@@ -164,6 +169,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.create(folder + '/sample-drawing.svg', ${JSON.stringify(DRAWING)})
       await app.vault.create(folder + '/sample-model.stl', ${JSON.stringify(MODEL)})
       await app.vault.createBinary(folder + '/sample-attachment.bin', Uint8Array.of(1, 2, 3).buffer)
+      await app.vault.createBinary(folder + '/sample-pages.pdf', Uint8Array.from(${JSON.stringify(EMBED_PDF)}).buffer)
       await app.vault.create(folder + '/sample-embedded-diagram.md', ${JSON.stringify(EMBEDDED_DIAGRAM)})
       await app.vault.create(folder + '/sample-slides.md', '---\ntype: presentation\n---\n::slide{layout=title}::\n\nSample first slide body\n\n---\n\n::slide{layout=content}::\n\nSample second slide body\n\n' + ${JSON.stringify(SLIDE_DIAGRAM)})
       await app.vault.create(folder + '/Sample backlink.md', '---\ndescription: Sample backlink description\n---\n[[Sample export]]')
@@ -224,6 +230,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         drawing: boolean
         model: boolean
         attachmentLink: boolean
+        embeddedPdfPages: string[][]
         baseChart: boolean
         slidePages: number[]
         tallDiagramPages: number[]
@@ -267,6 +274,8 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         const attachment = [...content.querySelectorAll('a.abele-print-attachment')].find(link =>
           link.textContent === 'sample-attachment.bin' &&
           link.getAttribute('href')?.endsWith('%2Fsample-attachment.bin'))
+        const embeddedPdfPages = [...content.querySelectorAll('.abele-print-pdf-embed')].map(embed =>
+          [...embed.querySelectorAll('img')].filter(img => img.complete && img.naturalWidth > 0).map(img => img.alt))
         const plot = content.querySelector('.abele-bases-echart')?.getBoundingClientRect()
         const baseChart = !!plot && plot.width > 200 && plot.height > 100
         const controls = [...content.querySelectorAll('button:not(.abele-image-thumbnail),input:not([type="checkbox"]),select,textarea')].filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0).length
@@ -308,7 +317,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             ink.push(count)
             canvas.width = canvas.height = 0
           }
-          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,attachmentLink,baseChart,slidePages,tallDiagramPages}
+          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,light,ink,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -330,6 +339,10 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.drawing).toBe(true)
       expect(result.model).toBe(true)
       expect(result.attachmentLink).toBe(true)
+      expect(result.embeddedPdfPages).toEqual([
+        ['sample-pages.pdf #1', 'sample-pages.pdf #2', 'sample-pages.pdf #3'],
+        ['sample-pages.pdf #2'],
+      ])
       expect(result.baseChart).toBe(true)
       expect(result.slidePages).toHaveLength(2)
       expect(result.slidePages[0]).toBe(result.slidePages[1])

@@ -2,7 +2,7 @@ type ResolveAttachment = (link: string, sourcePath: string) => { name: string; p
 
 const generic = '.file-embed.mod-generic, .abele-external-embed_card'
 
-function embedLink(el: Element): string {
+export function embedLink(el: Element): string {
   return (el.getAttribute('src') ?? '').split('|', 1)[0].trim()
 }
 
@@ -29,18 +29,7 @@ export function printAttachmentLinks(
     const raw = embedLink(embed)
     if (!raw) continue
     const [path] = raw.split('#', 1)
-    const ancestors: Element[] = []
-    for (
-      let parent = embed.parentElement;
-      parent && parent !== root;
-      parent = parent.parentElement
-    ) {
-      if (parent.matches('.markdown-embed[src]')) ancestors.push(parent)
-    }
-    const source = ancestors.reverse().reduce((from, parent) => {
-      const [link] = embedLink(parent).split('#', 1)
-      return resolve(link, from)?.path ?? from
-    }, sourcePath)
+    const source = attachmentSource(root, embed, sourcePath, resolve)
     const file = resolve(path, source)
     const target = file ? file.path + raw.slice(path.length) : raw
     const link = root.ownerDocument.win.createEl('a')
@@ -49,4 +38,20 @@ export function printAttachmentLinks(
     link.textContent = file?.name ?? (path.split('/').at(-1) || raw)
     embed.replaceWith(link)
   }
+}
+
+export function attachmentSource(
+  root: HTMLElement,
+  embed: HTMLElement,
+  sourcePath: string,
+  resolve: ResolveAttachment
+): string {
+  const ancestors: Element[] = []
+  for (let parent = embed.parentElement; parent && parent !== root; parent = parent.parentElement) {
+    if (parent.matches('.markdown-embed[src]')) ancestors.push(parent)
+  }
+  return ancestors.reverse().reduce((from, parent) => {
+    const [link] = embedLink(parent).split('#', 1)
+    return resolve(link, from)?.path ?? from
+  }, sourcePath)
 }

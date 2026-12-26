@@ -103,6 +103,14 @@
 .print .abele-print-attachment {
   overflow-wrap: anywhere;
 }
+.print .abele-print-pdf-embed img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: var(--abele-print-picture-height, 240mm);
+  break-inside: avoid;
+}
 .print .abele-print-gallery[data-layout='slider'] img,
 .print .abele-canvas-embed-picture {
   max-height: none;
