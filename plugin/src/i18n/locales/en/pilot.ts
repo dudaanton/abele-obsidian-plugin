@@ -608,6 +608,7 @@ export const en = {
   'settings.imageImport.description':
     'Compress external images when saving them as attachments and keep only the smaller version.',
   'settings.imageImport.largestSide': 'Largest side',
+  'settings.imageImport.pixels': '{value} px',
   'settings.imageImport.keepSize': 'Keep size',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Add a rule',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notes in',

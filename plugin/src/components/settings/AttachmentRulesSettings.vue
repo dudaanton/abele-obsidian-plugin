@@ -149,7 +149,10 @@ interface Row extends AttachmentRule {
 const config = AbeleConfig.getInstance()
 const compression = ref(config.compressPastedImages)
 const largestSide = ref(String(config.pastedImageLargestSide))
-const sizeOptions = ['1280', '2000', '3000'].map((value) => ({ value, display: value + ' px' }))
+const sizeOptions = ['1280', '2000', '3000'].map((value) => ({
+  value,
+  display: t('settings.imageImport.pixels', { value }),
+}))
 sizeOptions.push({ value: '0', display: t('settings.imageImport.keepSize') })
 
 async function toggleCompression() {

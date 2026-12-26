@@ -630,6 +630,7 @@ export const de = {
   'settings.imageImport.description':
     'Externe Bilder beim Speichern als Anhänge komprimieren und nur die kleinere Version behalten.',
   'settings.imageImport.largestSide': 'Längste Seite',
+  'settings.imageImport.pixels': '{value} px',
   'settings.imageImport.keepSize': 'Größe beibehalten',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Regel hinzufügen',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notizen in',

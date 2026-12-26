@@ -1,6 +1,6 @@
 {
   "settings.imageImport.title": {
-    "englishHash": "867c14809f3e61475c226016d3781242fadada71d5e7352269fbf014c9293b72",
+    "englishHash": "45f2a7728d2e37f958d2730b7e6738b609406fff56770d2a5ba71e8d9be800cb",
     "context": "Attachment import settings",
     "reviewedLocales": [
       "ru",
@@ -10,7 +10,7 @@
     ]
   },
   "settings.imageImport.description": {
-    "englishHash": "0d45b0cc20a7273456f2b64cece9012da612a86c080c38389ebe441d7de11fba",
+    "englishHash": "8fac5eb69d6c625eae9be0eea4f9e383866e18f593ae899278608e9632d32d61",
     "context": "Attachment import settings",
     "reviewedLocales": [
       "ru",
@@ -20,7 +20,17 @@
     ]
   },
   "settings.imageImport.largestSide": {
-    "englishHash": "b0a46330b49a1eca373e2fbd00d3a4d431d4939df57ab65489c3378daf41f4c7",
+    "englishHash": "24625845a5d33e3a3c4be779896753be17968e03c6dd861dd39baf69da7c642b",
+    "context": "Attachment import settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.imageImport.pixels": {
+    "englishHash": "fdd2c8d4f64f69952221140a9d472579015ed8d388d3293e96d70461ecc4f2e2",
     "context": "Attachment import settings",
     "reviewedLocales": [
       "ru",
@@ -30,7 +40,7 @@
     ]
   },
   "settings.imageImport.keepSize": {
-    "englishHash": "8b01088e42740a48cafdf832f56262da8666d067c68d430287d22463653f5c75",
+    "englishHash": "9b1ec60c5493c7b264a541d7a1e5d445204f21a8b487c7fe866c877557748fbd",
     "context": "Attachment import settings",
     "reviewedLocales": [
       "ru",

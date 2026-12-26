@@ -620,6 +620,7 @@ export const lv = {
   'settings.imageImport.description':
     'Saglabājot ārējos attēlus kā pielikumus, saspiež tos un patur tikai mazāko versiju.',
   'settings.imageImport.largestSide': 'Garākā mala',
+  'settings.imageImport.pixels': '{value} px',
   'settings.imageImport.keepSize': 'Saglabāt izmēru',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Pievienot noteikumu',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Piezīmes mapē',

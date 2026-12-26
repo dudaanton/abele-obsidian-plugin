@@ -79,6 +79,8 @@ const CHANGED: Record<string, unknown> = {
       subfolder: '',
     },
   ],
+  compressPastedImages: true,
+  pastedImageLargestSide: 1280,
   counterProperties: ['sample-count'],
   dateProperties: ['sample-date'],
   priorityProperties: ['sample-priority'],

@@ -640,6 +640,7 @@ export const es = {
   'settings.imageImport.description':
     'Comprime las imágenes externas al guardarlas como adjuntos y conserva solo la versión más pequeña.',
   'settings.imageImport.largestSide': 'Lado más largo',
+  'settings.imageImport.pixels': '{value} px',
   'settings.imageImport.keepSize': 'Conservar tamaño',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Añadir una regla',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notas de',

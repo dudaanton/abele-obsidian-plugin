@@ -177,3 +177,13 @@ it('round-trips the chat auto-retry configuration in AI general settings', () =>
   } as AbeleSettings
   expect(applyEntries([entry], target).ai!.autoRetry).toEqual(source.ai!.autoRetry)
 })
+
+it('carries image compression preferences with the attachment rules', () => {
+  const source = { ...DEFAULT_SETTINGS, compressPastedImages: true, pastedImageLargestSide: 1280 }
+  const entries = collectEntries(source).filter((entry) => entry.section === 'other')
+  const payload = JSON.parse(JSON.stringify(buildPayload(entries, null)))
+  expect(applyEntries(payload.entries, DEFAULT_SETTINGS)).toMatchObject({
+    compressPastedImages: true,
+    pastedImageLargestSide: 1280,
+  })
+})
