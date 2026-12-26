@@ -1,11 +1,27 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.6 archive uses core, protocol, and node sources from
-`6df86f67`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.7 archive uses core, protocol, and node sources from
+`630c47b7`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.7 host boundaries
+
+The core batches reconciliation reads and can settle an eligible manifest
+page of verified equal files atomically. The host supplies ordered publication
+and reconciliation pages from committed overlapping ledgers, with the same
+path placement, revision and unavailable checks as point lookup. A page with
+existing peer publications still uses the per-file settlement lane.
+
+The core also settles peer move and current-head recovery using the durable
+evidence from its crash scenarios. The plugin still supplies portable stage
+and rollback receipts, host path leases, guarded inventory and conditional
+publication hooks. Every placement module listed below still applies. The
+local scan patch still supplies deferred inventory and the host delete gate.
+The node snapshot, safety metadata and safety reader patches also still apply
+in order and retain the host's config, bounded queries and SQLite handles.
 
 The peer core counts directory-driven file deletions against explicit owner
 approval and owns prepared-commit filtering and peer effect sequencing. The
