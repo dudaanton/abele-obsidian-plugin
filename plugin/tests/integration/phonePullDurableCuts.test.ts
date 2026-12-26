@@ -300,10 +300,12 @@ async function trial(
     )
       issues.push('peer held')
     if (duplicateUpload) issues.push('duplicate upload')
+    const head = (await client.state()).head_seq
     for (const [label, ledger] of [
       ['phone', state],
       ['desktop', peerState],
     ] as const) {
+      if ((await ledger.getCursor()) < head) issues.push(label + ' cursor behind server head')
       for await (const row of ledger.all()) {
         if (!server.items.has(row.fileId)) issues.push(label + ' retains an obsolete ledger entry')
       }
@@ -350,14 +352,18 @@ it.concurrent.each(effects)(
   55000
 )
 
-it.each(['before', 'after'] as const)(
-  'recovers each interrupted phone replacement with an overlapping desktop connection running %s restart',
-  async (order) => {
-    const { steps } = await trial('replace', Infinity, false, false, order)
+it.each([
+  ['replace', 'before'],
+  ['replace', 'after'],
+  ['changed move', 'after'],
+] as const)(
+  'recovers each interrupted phone %s with an overlapping desktop connection running %s restart',
+  async (effect, order) => {
+    const { steps } = await trial(effect, Infinity, false, false, order)
     expect(steps.length).toBeGreaterThan(0)
     const failures = []
     for (let cut = 1; cut <= steps.length; cut++) {
-      const { issues } = await trial('replace', cut, true, false, order)
+      const { issues } = await trial(effect, cut, true, false, order)
       if (issues.length) failures.push({ cut, step: steps[cut - 1], issues })
     }
     expect(failures).toEqual([])
