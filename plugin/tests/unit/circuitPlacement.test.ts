@@ -187,3 +187,34 @@ net GND: J1.2 R1.2`)
     expect(route.wires.filter(({ net }) => net === 0).every(({ a, b }) => a.x === b.x)).toBe(true)
   }
 })
+
+it('aligns the vertical shunt with the preceding chain wire', () => {
+  const { model } = parseCircuit(`circuit
+direction TB
+J1: connector Input
+R1: R 22k
+C1: C 100nF
+U1: Signal buffer
+net IN: J1.1 R1.1
+net FILTERED: R1.2 C1.1 U1.IN
+net 5V: J1.3 U1.VDD
+net GND: J1.2 C1.2 U1.GND
+nc U1.ENABLE`)
+  if (!model) throw new Error('Expected model')
+  const placement = placeCircuit(model)
+  const [before, after] = model.nets[1].pins.map((id) => placement.terminals[id])
+  expect(after.x).toBe(before.x)
+  const route = routeCircuit(model, placement)
+  for (let y = before.y; y <= after.y; y += 4) {
+    expect(
+      route.wires.some(
+        ({ a, b, net }) =>
+          net === 1 &&
+          a.x === before.x &&
+          b.x === before.x &&
+          Math.min(a.y, b.y) <= y &&
+          Math.max(a.y, b.y) >= y
+      )
+    ).toBe(true)
+  }
+})

@@ -258,13 +258,16 @@ export function refinePlacement(
 
   if (!horizontal) {
     for (const net of model.nets) {
-      if (net.role !== 'signal' || net.pins.length !== 2) continue
+      if (net.role !== 'signal') continue
       const upper = net.pins.find((pin) => terminals[pin].side === 'bottom')
-      const lower = net.pins.find((pin) => terminals[pin].side === 'top')
-      if (upper === undefined || lower === undefined) continue
-      const a = terminals[upper],
-        b = terminals[lower]
-      if (b.y <= a.y || Math.abs(a.x - b.x) >= pinPitch) continue
+      if (upper === undefined) continue
+      const a = terminals[upper]
+      const lower = net.pins.find((pin) => {
+        const b = terminals[pin]
+        return b.side === 'top' && b.y > a.y && Math.abs(a.x - b.x) < pinPitch
+      })
+      if (lower === undefined) continue
+      const b = terminals[lower]
       const id = model.pins[lower].component
       const part = parts[id]
       const x = part.x + a.x - b.x
