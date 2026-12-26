@@ -1692,6 +1692,15 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          `                    (from === null &&
+                        beforeTarget !== null &&
+                        sourceIdentity !== undefined &&`,
+          `                    (!recoverHost && from === null &&
+                        beforeTarget !== null &&
+                        sourceIdentity !== undefined &&`
+        )
+        code = replaceOnce(
+          code,
           `if (from !== null &&
                     beforeFrom !== null &&
                     (entry === null ||`,
@@ -2112,6 +2121,22 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          '                    let renamedAlias = false;',
+          '                    let renamedAlias = false;\n                    let originalSpelling = false;'
+        )
+        code = replaceOnce(
+          code,
+          'renamedAlias = listedTarget && !listedSource;',
+          'renamedAlias = listedTarget && !listedSource;\n                        originalSpelling = listedSource && !listedTarget;'
+        )
+        code = replaceOnce(
+          code,
+          'if (move && entry && content.sha === intent.sha && content.size === intent.size) {',
+          `if (move && entry && content.sha === intent.sha && content.size === intent.size &&
+                        !(originalSpelling && intent.stageId !== undefined)) {`
+        )
+        code = replaceOnce(
+          code,
           '                    if ((renamedAlias ||',
           `                    // A portable move may reach its destination before the
                     // completion marker. Keep an edited destination as a copy,
@@ -2131,6 +2156,33 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           code,
           '                            if (!renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha',
           '                            if (movedByPull && !renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha'
+        )
+        code = replaceOnce(
+          code,
+          `                                if (!movedByPull)
+                                    throw new ExternalStateError('recovery-required');
+                                if (!(await fs.conditionalFile?.({
+                                    path: intent.target,`,
+          `                                if (!movedByPull)
+                                    throw new ExternalStateError('recovery-required');
+                                const restoreEdit = async () => {
+                                    await state.setMeta('recovered-move-edit:' + fileId, intent.base.versionId);
+                                    await state.setMeta(\`pull-write:\${fileId}\`, JSON.stringify({
+                                        ...intent, rollbackProof: { ...content, identity, mtime: target.mtime }
+                                    }));
+                                    return fs.conditionalFile?.({
+                                    path: intent.target,`
+        )
+        code = replaceOnce(
+          code,
+          `                                    effect: { kind: 'move', to: intent.from },
+                                })))
+                                    throw new FileOperationError(intent.target, 'edited source could not be restored');`,
+          `                                    effect: { kind: 'move', to: intent.from },
+                                    });
+                                };
+                                if (!(await coordinatePlacement(fs, [intent.target, intent.from], restoreEdit, false)))
+                                    throw new FileOperationError(intent.target, 'edited source could not be restored');`
         )
         code = replaceOnce(
           code,
@@ -2196,6 +2248,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           return await (upload ? upload.call(fs, path) : fs.openRead(path));`
         )
       } else if (file.endsWith('/pusher.js')) {
+        code = `import { PendingPullWrites } from './pullWrite.js';\n` + code
         code = replaceOnce(
           code,
           '        const uploading = canFilter',
@@ -2320,6 +2373,15 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         await coordinatePlacement(this.recorder.fs, placementPaths, async () => {
           await prepareCaptureOwner(this.state);
           await transact(this.state, (tx) => recordRun(tx, [at]));
+          const op = sending[at];
+          if (op.op === 'delete' && results[at].status === 'applied') {
+            // The acknowledgement retires the stage inside recordRun. Its
+            // private bytes can be discarded once that transaction is durable.
+            const image = await this.state.getMeta?.('pull-write:' + op.file_id);
+            if (image != null)
+              await new PendingPullWrites(this.state, this.recorder.fs)
+                .recoverRetirement(op.file_id, image);
+          }
         }, preservationPaths);
             };
             const finish = async (tx) => {`
