@@ -299,7 +299,11 @@ async function trial(
       peerState.metadataKeys('pull-held:').length
     )
       issues.push('peer held')
-    if (duplicateUpload) issues.push('duplicate upload')
+    const sentVersions = server.commits.flatMap(({ sha, file_id, path }) =>
+      sha ? [JSON.stringify([file_id ?? path, sha])] : []
+    )
+    if (duplicateUpload || new Set(sentVersions).size !== sentVersions.length)
+      issues.push('duplicate upload')
     const head = (await client.state()).head_seq
     for (const [label, ledger] of [
       ['phone', state],
@@ -355,6 +359,7 @@ it.concurrent.each(effects)(
 it.each([
   ['replace', 'before'],
   ['replace', 'after'],
+  ['changed move', 'before'],
   ['changed move', 'after'],
 ] as const)(
   'recovers each interrupted phone %s with an overlapping desktop connection running %s restart',
