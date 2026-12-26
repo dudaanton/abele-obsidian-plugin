@@ -230,9 +230,12 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
           )
         )
       )
-    const rowKeys = keys.map((key, index) =>
-      'fileId' in key ? [fileKey(key.fileId)] : pathRows.get(pathPrefix(physical[index]!))!
-    )
+    const rowKeys = keys.map((key, index) => {
+      if ('fileId' in key) return [fileKey(key.fileId)]
+      const links = pathRows.get(pathPrefix(physical[index]))
+      if (!links) throw new Error('Incomplete peer publication index page')
+      return links
+    })
     const names = [...new Set(rowKeys.flat())]
     const loaded = new Map<string, StoredPublication>()
     const decode = (key: string, raw: string | null) => {
@@ -299,11 +302,13 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
 
   async function publicationPage(keys: readonly PeerPublicationKey[]): Promise<PeerPublication[]> {
     const results: PeerPublication[] = keys.map(() => none)
-    const physical = allKeys(keys)
-    const indices = relevant(physical)
-    if (!indices.length || !options.hasPeers()) return results
+    let indices = keys.map((_, index) => index)
     try {
-      const generation = await options.state.getMeta!(GENERATION_KEY)
+      if (!options.hasPeers()) return results
+      const physical = allKeys(keys)
+      indices = relevant(physical)
+      if (!indices.length) return results
+      const generation = await options.state.getMeta(GENERATION_KEY)
       const pages = await readPage(
         indices.map((index) => physical[index]),
         async (positions, ledger) => {
@@ -423,7 +428,7 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
           )[cursorMetadata]
           const { cursor, value: generation } = readCursor
             ? await readCursor.call(peer, GENERATION_KEY)
-            : { cursor: await peer.getCursor(), value: await peer.getMeta!(GENERATION_KEY) }
+            : { cursor: await peer.getCursor(), value: await peer.getMeta(GENERATION_KEY) }
           const passed = new Set<string>()
           const eligible = [...candidates].filter(
             ([

@@ -539,10 +539,10 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
         wait<MetaRow | undefined>(meta.get(CURSOR_KEY)),
         wait<MetaRow | undefined>(meta.get(own(key))),
       ])
-      const value = row?.value ?? null
+      const value = row === undefined ? null : row.value
       if (value !== null && typeof value !== 'string')
         throw new EngineError('io', 'Invalid plugin metadata')
-      return { cursor: this.validateCursor(cursor?.value ?? null), value }
+      return { cursor: this.validateCursor(cursor === undefined ? null : cursor.value), value }
     })
   }
 
