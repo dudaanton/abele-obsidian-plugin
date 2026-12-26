@@ -3,6 +3,54 @@ import { sha256 } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { offloadConnections } from '../helpers/offloadConnections'
 
+it.each([true, false])(
+  'keeps both attachment versions after a changed rename (desktop=%s)',
+  async (desktop) => {
+    const original = 'Files/sample.bin'
+    const target = 'Files/renamed.bin'
+    const incoming = 'Incoming attachment'
+    const local = 'An offline attachment edit'
+    const fixture = await offloadConnections([{ path: original, content: 'Starting attachment' }], {
+      everyStep: true,
+      desktop,
+    })
+    try {
+      const { id, server } = await fixture.add('sample', '/')
+      const [base] = server.items.values()
+      const bytes = new TextEncoder().encode(incoming)
+      const sha = await sha256(bytes)
+      server.bytes.set(sha, bytes)
+      server.rename(original, target, { sha, size: bytes.length, mtime: base.mtime + 1000 })
+      const before = server.commits.length
+      fixture.killAt(
+        (step) =>
+          step.startsWith('saving pull intent ') &&
+          JSON.parse(step.slice('saving pull intent '.length)).moveCompleted === true
+      )
+      await fixture.ui.sync(id).catch(() => {})
+      expect(fixture.killed).toMatch(/^saving pull intent /)
+      await fixture.restart(async () => {
+        expect(await fixture.app.vault.adapter.read(target)).toBe('Starting attachment')
+        expect(await fixture.app.vault.adapter.exists(original)).toBe(false)
+        await fixture.app.vault.adapter.writeBinary(target, new TextEncoder().encode(local).buffer)
+      })
+      await fixture.running(id)
+      await fixture.ui.sync(id)
+      const { files } = await fixture.app.vault.adapter.list('Files')
+      const contents = await Promise.all(files.map((path) => fixture.app.vault.adapter.read(path)))
+      expect(contents.sort()).toEqual([incoming, local].sort())
+      expect(server.commits.slice(before).filter(({ op }) => op === 'delete')).toEqual([])
+      await fixture.withLedger(id, async (store) => {
+        expect(await store.metadataKeys('pull-write:')).toEqual([])
+        expect(await store.metadataKeys('pull-held:')).toEqual([])
+      })
+    } finally {
+      await fixture.close()
+    }
+  },
+  30000
+)
+
 it.each([
   [true, false],
   [false, false],
@@ -81,6 +129,76 @@ it.each([
       await fixture.ui.sync(id)
       expect(server.commits.slice(before).filter((op) => op.op === 'delete')).toHaveLength(1)
       expect(server.contents()).toEqual({})
+    } finally {
+      await fixture.close()
+    }
+  },
+  30000
+)
+
+it.each([true, false])(
+  'uploads an edit as the next version of a recovered attachment rename (desktop=%s)',
+  async (desktop) => {
+    const original = 'Files/sample.bin'
+    const target = 'Files/renamed.bin'
+    const fixture = await offloadConnections([{ path: original, content: 'Starting bytes' }], {
+      everyStep: true,
+      desktop,
+    })
+    try {
+      const { id, server } = await fixture.add('sample', '/')
+      const fileId = [...server.items.keys()][0]
+      server.rename(original, target)
+      const before = server.commits.length
+      fixture.killAt(
+        (step) =>
+          step.startsWith('saving pull intent ') &&
+          JSON.parse(step.slice('saving pull intent '.length)).moveCompleted === true
+      )
+      await fixture.ui.sync(id).catch(() => {})
+      expect(fixture.killed).toMatch(/^saving pull intent /)
+      await fixture.restart(async () => {
+        expect(await fixture.app.vault.adapter.read(target)).toBe('Starting bytes')
+        expect(await fixture.app.vault.adapter.exists(original)).toBe(false)
+        await fixture.app.vault.adapter.writeBinary(
+          target,
+          new TextEncoder().encode('Edited attachment bytes').buffer
+        )
+      })
+      await fixture.running(id)
+      await fixture.ui.sync(id)
+      expect(server.contents()).toEqual({ [target]: 'Edited attachment bytes' })
+      expect([...server.items.keys()]).toEqual([fileId])
+      expect(
+        server.commits
+          .slice(before)
+          .filter(({ op }) => op !== 'mkdir')
+          .map(({ op }) => op)
+      ).toEqual(['modify'])
+      expect(fixture.app.vault.getFiles().map(({ path }) => path)).toEqual([target])
+      await fixture.withLedger(id, async (store) => {
+        expect(await store.metadataKeys('pull-write:')).toEqual([])
+        expect(await store.metadataKeys('pull-held:')).toEqual([])
+      })
+
+      const commits = server.commits.length
+      const downloads = server.downloads.length
+      const read = vi.spyOn(fixture.app.vault.adapter, 'readBinary')
+      const write = vi.spyOn(fixture.app.vault.adapter, 'writeBinary')
+      const native = Reflect.get(fixture.app.vault.adapter, 'fsPromises') as
+        | { open(path: string, flags: number): Promise<unknown> }
+        | undefined
+      const open = native && vi.spyOn(native, 'open')
+      for (let start = 0; start < 3; start++) {
+        await fixture.restart()
+        await fixture.running(id)
+        await fixture.ui.sync(id)
+      }
+      expect(server.downloads).toHaveLength(downloads)
+      expect(read.mock.calls.filter(([path]) => path === target)).toEqual([])
+      expect(write.mock.calls.filter(([path]) => path === target)).toEqual([])
+      expect(open?.mock.calls.filter(([path]) => path.endsWith('/' + target)) ?? []).toEqual([])
+      expect(server.commits).toHaveLength(commits)
     } finally {
       await fixture.close()
     }

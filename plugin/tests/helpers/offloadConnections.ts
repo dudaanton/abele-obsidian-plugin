@@ -97,10 +97,10 @@ export class SampleServer {
         .sort(([a], [b]) => a.localeCompare(b))
     )
   }
-  rename(path: string, to: string): void {
+  rename(path: string, to: string, update?: Pick<Item, 'sha' | 'size' | 'mtime'>): void {
     const old = [...this.items.values()].find((one) => one.path === path)
     if (!old) throw new Error('No such sample file')
-    this.put({ ...old, path: to }, path)
+    this.put({ ...old, ...update, path: to }, path)
   }
   delete(path: string): Item {
     const old = [...this.items.values()].find((one) => one.path === path)

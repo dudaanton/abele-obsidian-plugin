@@ -60,7 +60,8 @@ async function scenario(
     | 'recreated-source-same'
     | 'missing-stage'
     | 'excluded'
-    | 'absent-move',
+    | 'absent-move'
+    | 'changed-move',
   beforeRecoveryInstall?: 'kill' | 'occupy'
 ) {
   const app = buildFakeVault([]),
@@ -166,7 +167,7 @@ async function scenario(
     at: '',
   }
   if (operation !== 'new') {
-    if (operation === 'replace') served = incoming.map(() => 11)
+    if (operation === 'replace' || failure === 'changed-move') served = incoming.map(() => 11)
     await applyStaged(
       engineClient,
       fs(),
@@ -219,6 +220,15 @@ async function scenario(
     await state.setMeta('pull-write:sample-file', committedIntent)
   }
   crash = null
+  if (failure === 'changed-move') {
+    const { files } = await app.vault.adapter.list('Shared')
+    expect(files).toEqual([change.path])
+    expect(JSON.parse((await state.getMeta('pull-write:sample-file'))!)).toMatchObject({
+      from: original.path,
+      target: change.path,
+      moveCompleted: true,
+    })
+  }
   if (failure === 'absent-move') {
     expect(await app.vault.adapter.exists(original.path)).toBe(false)
     expect(await app.vault.adapter.exists(change.path)).toBe(true)
@@ -229,7 +239,9 @@ async function scenario(
     await app.vault.adapter.remove(change.path)
   }
   const local = new Uint8Array(
-    failure === 'recreated-source-same' ? incoming.length : small ? CHUNK * 2 : incoming.length
+    failure === 'changed-move' || failure === 'recreated-source-same' || !small
+      ? incoming.length
+      : CHUNK * 2
   ).fill(failure === 'recreated-source-same' ? 17 : 33)
   if (edited)
     await rawWrite(change.path, local.buffer, {
@@ -621,37 +633,30 @@ it.each(['take', 'recover'] as const)(
   }
 )
 
-async function expectEditRestoredToTrackedPath(result: Awaited<ReturnType<typeof scenario>>) {
+async function expectReleasedAttachmentEdit(
+  result: Awaited<ReturnType<typeof scenario>>,
+  path: string,
+  baseline: 'original' | 'incoming' | 'released'
+) {
   expect(result.error).toBeNull()
-  expect(await result.state.byFileId('sample-file')).toMatchObject({
-    path: result.original.path,
-    versionId: result.original.version_id,
-  })
+  const tracked = await result.state.byFileId('sample-file')
+  if (baseline === 'released') {
+    // The replacement changed the object. Preserve the edit where it is and
+    // release the obsolete source ledger so it cannot produce a local delete.
+    expect(tracked).toBeNull()
+  } else {
+    expect(tracked).toMatchObject({
+      path,
+      versionId: baseline === 'original' ? result.original.version_id : result.change.version_id,
+    })
+  }
   expect(await result.state.getMeta('pull-write:sample-file')).toBeNull()
-  expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.original.path])
-  expect(await sha256(new Uint8Array(await result.rawRead(result.original.path)))).toBe(
-    await sha256(result.local)
-  )
+  expect(await result.state.getMeta('pull-held:sample-file')).toBeNull()
+  expect((await result.app.vault.adapter.list('Shared')).files).toEqual([path])
+  expect(await sha256(new Uint8Array(await result.rawRead(path)))).toBe(await sha256(result.local))
   expect(result.client.openVersion).not.toHaveBeenCalled()
   expect(result.wholeRead).not.toHaveBeenCalled()
   expect(result.app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
-}
-
-async function expectEditedReplacementHeld(result: Awaited<ReturnType<typeof scenario>>) {
-  // The staged publication replaced the moved inode. Its later edit has no
-  // authority to move back as if it were the original source object.
-  expect(result.error).toMatchObject({ reason: 'recovery-required' })
-  expect(await result.state.byFileId('sample-file')).toMatchObject({
-    path: result.original.path,
-    versionId: result.original.version_id,
-  })
-  await expectSamePendingAuthority(result.state, result.intentBeforeRecovery)
-  expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.change.path])
-  expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
-    await sha256(result.local)
-  )
-  expect(result.client.openVersion).not.toHaveBeenCalled()
-  expect(result.wholeRead).not.toHaveBeenCalled()
 }
 
 const matrix = (
@@ -690,8 +695,13 @@ it.each(
   'stage-less publication: $operation / bounded=$bounded / edited=$edited / $entryPoint',
   async ({ operation, bounded, edited, entryPoint }) => {
     const result = await scenario(operation, 'published', edited, entryPoint, true, bounded)
-    if (operation === 'move' && bounded && edited && entryPoint === 'recover') {
-      await expectEditedReplacementHeld(result)
+    if (
+      (operation === 'move' || operation === 'case') &&
+      bounded &&
+      edited &&
+      entryPoint === 'recover'
+    ) {
+      await expectReleasedAttachmentEdit(result, result.change.path, 'released')
       return
     }
     expect(result.error).toBeNull()
@@ -728,8 +738,24 @@ it.each(matrix)(
       entryPoint === 'recover' &&
       (window === 'moved' || window === 'published')
     ) {
-      if (window === 'moved') await expectEditRestoredToTrackedPath(result)
-      else await expectEditedReplacementHeld(result)
+      await expectReleasedAttachmentEdit(
+        result,
+        result.change.path,
+        window === 'moved' ? 'incoming' : 'released'
+      )
+    } else if (
+      operation === 'case' &&
+      bounded &&
+      edited &&
+      entryPoint === 'recover' &&
+      window !== 'ledger'
+    ) {
+      const completed = window === 'moved' || window === 'published'
+      await expectReleasedAttachmentEdit(
+        result,
+        completed ? result.change.path : result.original.path,
+        window === 'published' ? 'released' : 'original'
+      )
     } else if (held) {
       expect((await result.state.byFileId('sample-file'))?.versionId).not.toBe('incoming')
       if (edited)
@@ -831,3 +857,52 @@ it.each([false, true])(
     }
   }
 )
+
+it.each([
+  ['move', true],
+  ['move', false],
+  ['case', true],
+  ['case', false],
+] as const)('settles an interrupted changed %s (desktop=%s)', async (operation, desktop) => {
+  const result = await scenario(
+    operation,
+    'moved',
+    operation === 'move',
+    'recover',
+    true,
+    desktop,
+    'changed-move'
+  )
+  expect(result.error).toBeNull()
+  expect(await result.state.getMeta('pull-write:sample-file')).toBeNull()
+  expect(await result.state.getMeta('pull-held:sample-file')).toBeNull()
+  expect(await result.state.byFileId('sample-file')).toMatchObject({
+    path: result.change.path,
+    versionId: result.change.version_id,
+  })
+  expect(await sha256(new Uint8Array(await result.rawRead(result.change.path)))).toBe(
+    result.change.sha
+  )
+  if (operation === 'move') {
+    const { files } = await result.app.vault.adapter.list('Shared')
+    const hashes = await Promise.all(
+      files.map(async (path) => sha256(new Uint8Array(await result.rawRead(path))))
+    )
+    expect(hashes).toContain(await sha256(result.local))
+    expect(files).toHaveLength(2)
+  } else {
+    expect((await result.app.vault.adapter.list('Shared')).files).toEqual([result.change.path])
+  }
+  result.wholeRead.mockClear()
+  result.client.openVersion.mockClear()
+  const write = vi.spyOn(result.app.vault.adapter, 'writeBinary')
+  const rename = vi.spyOn(result.app.vault.adapter, 'rename')
+  const remove = vi.spyOn(result.app.vault.adapter, 'remove')
+  for (let start = 0; start < 3; start++) await result.restart()
+  expect(result.wholeRead).not.toHaveBeenCalled()
+  expect(result.client.openVersion).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+  expect(rename).not.toHaveBeenCalled()
+  expect(remove).not.toHaveBeenCalled()
+  expect(result.app.loadLocalStorage(JOURNAL_KEY) ?? []).toEqual([])
+})
