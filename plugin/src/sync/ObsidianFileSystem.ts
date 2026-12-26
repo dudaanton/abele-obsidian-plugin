@@ -2421,6 +2421,14 @@ export class ObsidianFileSystem implements FileSystem {
     return this.staged.reopenPull(id)
   }
 
+  [Symbol.for('abele.sync.unpublished-pull-stage-v1')](
+    target: string,
+    id: string,
+    expected: { sha: string; size: number }
+  ) {
+    return this.staged.hasUnpublishedPullStage(target, id, expected)
+  }
+
   [Symbol.for('abele.sync.live-source-stage-v1')]<T>(id: string, work: () => Promise<T>) {
     return this.writer.holding(id, work)
   }

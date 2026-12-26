@@ -252,6 +252,12 @@ export function scopedFileSystem(
           assertStage(id)
           return retained(await value.call(target, id))
         }
+      if (key === Symbol.for('abele.sync.unpublished-pull-stage-v1'))
+        return (path: string, id: string, expected: { sha: string; size: number }) => {
+          assertPath(path)
+          assertStage(id)
+          return value.call(target, path, id, expected)
+        }
       if (key === Symbol.for('abele.sync.recover-published-pull-v1'))
         return async (
           id: string | null,

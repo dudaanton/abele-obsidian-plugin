@@ -365,6 +365,25 @@ export class StagedWrites {
     return this.reopen(id)
   }
 
+  /** A portable install consumes the temporary file when it publishes. */
+  async hasUnpublishedPullStage(target: string, id: string, expected: ContentIdentity) {
+    if (this.native || this.stageOperations.has(id)) return false
+    const entry = await this.host.journal.currentEntry(id)
+    if (
+      entry?.target !== target ||
+      entry.backup ||
+      entry.installed ||
+      entry.retiredGeneration ||
+      entry.streaming?.retainBase ||
+      entry.streaming?.retainedBackup ||
+      entry.streaming?.sealed?.sha !== expected.sha ||
+      entry.streaming.sealed.size !== expected.size
+    )
+      return false
+    const stat = await this.host.rawStat(id)
+    return stat?.type === 'file' && stat.size === expected.size
+  }
+
   /** A matching pull intent outlived publication. Never infer the installed bytes' identity. */
   async recoverPublishedPull(
     id: string | null,

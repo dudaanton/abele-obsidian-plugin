@@ -389,6 +389,7 @@ export class LocalFolderPlacement {
             Symbol.for('abele.sync.cached-scan-hash-v1'),
             Symbol.for('abele.sync.offloaded-content-v1'),
             Symbol.for('abele.sync.fingerprint-pull-v1'),
+            Symbol.for('abele.sync.unpublished-pull-stage-v1'),
           ].includes(key as symbol)
         )
           return (path: string, ...args: unknown[]) =>
