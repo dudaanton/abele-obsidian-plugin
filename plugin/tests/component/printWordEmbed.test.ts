@@ -25,12 +25,17 @@ it('prints all visible workbook sheets with cached values and sparse cell coordi
   await app.vault.createBinary('sample.xlsx', bytes.buffer)
   const root = document.body.createDiv('print')
   root.createSpan({ cls: 'internal-embed', attr: { src: 'sample.xlsx' } })
+  const children: MarkdownRenderChild[] = []
   try {
     await printDocumentEmbeds(
       root,
       app as unknown as App,
       {
         sourcePath: 'Sample note.md',
+        addChild(child: MarkdownRenderChild) {
+          child.load()
+          children.push(child)
+        },
       } as MarkdownPostProcessorContext
     )
     const tables = Array.from(root.querySelectorAll('table'))
@@ -42,6 +47,7 @@ it('prints all visible workbook sheets with cached values and sparse cell coordi
     expect(tables[1].querySelector('[data-cell="Z9000"]')?.textContent).toBe('4')
     expect(tables[2].querySelector('[data-cell="A1"]')?.textContent).toBe('60')
   } finally {
+    children.forEach((child) => child.unload())
     root.remove()
   }
 }, 20_000)
