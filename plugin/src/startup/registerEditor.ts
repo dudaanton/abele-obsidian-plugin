@@ -23,12 +23,17 @@ import { registerColumns } from '@/columns/register'
 import { installUntrustedGuard } from '@/markdown/renderUntrusted'
 import type { Plugin } from 'obsidian'
 import { registerCodeIndentGuides } from '@/codeIndent/register'
+import { isPrintMode } from '@/markdown/printMode'
+import { settlePrintProcessor } from '@/markdown/printReady'
 import { printNoteChrome } from '@/markdown/printNoteChrome'
 import '@/markdown/print.css'
 
 /** Startup section; called at its original lifecycle position. */
 export function registerEditor(plugin: Plugin) {
-  plugin.registerMarkdownPostProcessor(printNoteChrome, 1000)
+  plugin.registerMarkdownPostProcessor(
+    (el, ctx) => settlePrintProcessor(el, printNoteChrome(el, ctx), 65_000),
+    1000
+  )
   registerCodeIndentGuides(plugin)
   installUntrustedGuard()
   registerCheckboxes(plugin)
@@ -61,7 +66,10 @@ export function registerEditor(plugin: Plugin) {
   plugin.registerMarkdownPostProcessor(coloredHighlightPostProcessor)
   // Pele diagrams drawn by the plugin's viewer: in rendered
   // markdown ahead of Obsidian's own processor, and in Live Preview as the block's widget.
-  plugin.registerMarkdownPostProcessor(mermaidPostProcessor, MERMAID_PROCESSOR_ORDER)
+  plugin.registerMarkdownPostProcessor((el, ctx) => {
+    const work = mermaidPostProcessor(el, ctx)
+    return isPrintMode(el) ? settlePrintProcessor(el, work) : work
+  }, MERMAID_PROCESSOR_ORDER)
   plugin.registerEditorExtension(mermaidExtensions())
   // Changing the drawing setting refreshes rendered markdown and open editors.
   plugin.registerEvent(

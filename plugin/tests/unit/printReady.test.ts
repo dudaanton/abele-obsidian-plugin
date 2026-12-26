@@ -121,3 +121,10 @@ it('continues decoding when a render task never settles', async () => {
     vi.useRealTimers()
   }
 })
+
+it('settles an owned print promise even when rendering rejects', async () => {
+  const { settlePrintProcessor } = await import('@/markdown/printReady')
+  await expect(
+    settlePrintProcessor(document.body, Promise.reject(new Error('sample')))
+  ).resolves.toBeUndefined()
+})
