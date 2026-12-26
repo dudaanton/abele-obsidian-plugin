@@ -149,7 +149,7 @@ function openingCases(mobile: boolean): void {
       const switcherOptions = app.internalPlugins.getEnabledPluginById('switcher').options
       const showAllFileTypes = switcherOptions.showAllFileTypes
       const path = dir + '/sample-fallback.canvas'
-      const file = await app.vault.create(path, '{"nodes":[],"edges":[]}')
+      const file = await app.vault.create(path, '{"nodes":[{"id":"sample","type":"text","text":"Sample card","x":0,"y":0,"width":240,"height":120}],"edges":[]}')
       files.push(path)
       const leaf = (${createFixtureTab})(app.workspace)
       const opened = async (type) => {
@@ -207,7 +207,7 @@ function openingCases(mobile: boolean): void {
         const picture = () => leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]')
         for (let i = 0; i < 80 && !picture(); i++) await wait(100)
         const image = picture()
-        if (!image) throw Error('Canvas embed did not render with core Canvas disabled')
+        if (!image) throw Error('Canvas embed did not render with core Canvas disabled: ' + (leaf.view.containerEl.querySelector('.internal-embed')?.outerHTML ?? 'no embed').slice(0, 600))
         if (${onPhone()}) {
           for (const type of ['pointerdown', 'pointerup'])
             image.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 20, bubbles: true, cancelable: true }))

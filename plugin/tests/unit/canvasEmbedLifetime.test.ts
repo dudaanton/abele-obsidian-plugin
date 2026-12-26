@@ -26,3 +26,18 @@ it('does not resurrect a static canvas embed after unloading during a pending fi
   expect(el.textContent).toBe('Native content')
   read.mockRestore()
 })
+
+it('answers the load call the host makes on every embed it creates from the registry', () => {
+  const app = useVault([{ path: 'sample.canvas', content: '{"nodes":[],"edges":[]}' }])
+  Object.assign(app, { workspace: { on: vi.fn() } })
+  const read = vi.spyOn(app.vault, 'read')
+  const el = document.createElement('span')
+  el.setAttribute('src', 'sample.canvas')
+  const file = app.vault.getAbstractFileByPath('sample.canvas') as never
+  const widget = new CanvasEmbed(app as never, el, () => '', file)
+  widget.onload()
+  widget.loadFile()
+  expect(read).toHaveBeenCalledOnce()
+  widget.onunload()
+  read.mockRestore()
+})

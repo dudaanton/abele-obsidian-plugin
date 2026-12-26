@@ -105,6 +105,8 @@ export class CanvasEmbed extends MarkdownRenderChild {
     const ready = this.refresh()
     trackPrintTask(this.embed, ready)
   }
+  /** The host asks every registered embed to load its file right after adding it; `onload` has begun that. */
+  loadFile(): void {}
   private schedule(): void {
     window.clearTimeout(this.timer)
     this.timer = window.setTimeout((): void => void this.refresh(), 120)
