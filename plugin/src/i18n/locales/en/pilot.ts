@@ -604,6 +604,11 @@ export const en = {
   'settings.AttachmentRulesSettings.attachment_folders.4ec7937c': 'Attachment folders',
   'settings.AttachmentRulesSettings.files_pasted_or_dropped_into.8c0c906d':
     'Files pasted or dropped into a note in one of these folders go to the folder its rule names. The deepest folder wins.',
+  'settings.imageImport.title': 'Compress pasted images',
+  'settings.imageImport.description':
+    'Compress external images when saving them as attachments and keep only the smaller version.',
+  'settings.imageImport.largestSide': 'Largest side',
+  'settings.imageImport.keepSize': 'Keep size',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Add a rule',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notes in',
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Notes folder',

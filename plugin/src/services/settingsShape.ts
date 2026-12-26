@@ -114,6 +114,8 @@ export interface AbeleSettings {
    * Where pasted and dropped files of notes under a folder go, in place of Obsidian's one
    * attachment folder; the deepest folder wins. Notes under no rule keep Obsidian's setting.
    */
+  compressPastedImages?: boolean
+  pastedImageLargestSide?: number
   attachmentRules?: AttachmentRule[]
   /** Property names drawn as a counter: the number with − and + beside it. Empty counts as 0. */
   counterProperties?: string[]
@@ -343,6 +345,8 @@ export const DEFAULT_SETTINGS: Required<
   editorSyntaxHighlight: true,
   propertyWidgets: true,
   rememberNotePlaces: true,
+  compressPastedImages: false,
+  pastedImageLargestSide: 2000,
   attachmentRules: [],
   counterProperties: [],
   dateProperties: ['date', 'due'],

@@ -626,6 +626,11 @@ export const de = {
   'settings.AttachmentRulesSettings.attachment_folders.4ec7937c': 'Anhangsordner',
   'settings.AttachmentRulesSettings.files_pasted_or_dropped_into.8c0c906d':
     'Dateien, die in einem dieser Ordner in eine Notiz eingefügt oder dort abgelegt werden, kommen in den Ordner, den die Regel nennt. Es gilt die Regel des am tiefsten verschachtelten Ordners.',
+  'settings.imageImport.title': 'Eingefügte Bilder komprimieren',
+  'settings.imageImport.description':
+    'Externe Bilder beim Speichern als Anhänge komprimieren und nur die kleinere Version behalten.',
+  'settings.imageImport.largestSide': 'Längste Seite',
+  'settings.imageImport.keepSize': 'Größe beibehalten',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Regel hinzufügen',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notizen in',
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Notizordner',

@@ -1,0 +1,97 @@
+import type { Editor, Plugin } from 'obsidian'
+import type { Annotation } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { isolateHistory } from '@codemirror/commands'
+import { externalImageSize, storeIncoming } from './importImageFile'
+import { canCompressImport, normalizeImageImport } from './imageImport'
+
+interface ImportRange {
+  from: number
+  to: number
+}
+
+export function registerEditorImageImports(plugin: Plugin): void {
+  const ranges = new WeakMap<EditorView, Set<ImportRange>>()
+  plugin.registerEditorExtension(
+    EditorView.updateListener.of(({ view, changes }) => {
+      for (const range of ranges.get(view) ?? []) {
+        range.from = changes.mapPos(range.from, 1)
+        range.to = Math.max(range.from, changes.mapPos(range.to, -1))
+      }
+    })
+  )
+
+  const handle = async (
+    event: ClipboardEvent | DragEvent,
+    transfer: DataTransfer | null,
+    editor: Editor,
+    sourcePath: () => string | undefined,
+    drop = false
+  ) => {
+    const limit = externalImageSize()
+    const path = sourcePath()
+    const files = Array.from(transfer?.files ?? [])
+    const hostEditor = editor as Editor & { activeCM?: EditorView; cm?: EditorView }
+    const view = hostEditor.activeCM ?? hostEditor.cm
+    if (
+      limit === undefined ||
+      !path ||
+      !view ||
+      event.defaultPrevented ||
+      !files.length ||
+      !files.every((file) => canCompressImport(file.name, file.type))
+    )
+      return
+
+    const selection = view.state.selection.main
+    const point = drop
+      ? view.posAtCoords({ x: (event as DragEvent).clientX, y: (event as DragEvent).clientY })
+      : null
+    if (drop && point === null) return
+    const range = { from: point ?? selection.from, to: point ?? selection.to }
+    event.preventDefault()
+    const pending = ranges.get(view) ?? new Set<ImportRange>()
+    ranges.set(view, pending)
+    pending.add(range)
+    const links: string[] = []
+    const { fileManager } = plugin.app
+    try {
+      for (const file of files) {
+        try {
+          const incoming = await normalizeImageImport(file.name, file, limit)
+          const target = await fileManager.getAvailablePathForAttachment(incoming.name, path)
+          const saved = await storeIncoming(plugin.app, { name: target, blob: incoming.blob })
+          links.push('!' + fileManager.generateMarkdownLink(saved, path))
+        } catch (error) {
+          console.error('[Abele] image attachment import failed', error)
+        }
+      }
+      if (links.length && sourcePath() === path && view.dom.isConnected) {
+        const insert = links.join('\n')
+        view.dispatch({
+          changes: { ...range, insert },
+          annotations: isolateHistory.of('full') as unknown as Annotation<unknown>,
+          userEvent: drop ? 'input.drop' : 'input.paste',
+        })
+      }
+    } finally {
+      pending.delete(range)
+    }
+  }
+
+  const workspace = plugin.app.workspace
+  plugin.registerEvent(
+    workspace.on(
+      'editor-paste',
+      (event, editor, info) =>
+        void handle(event, event.clipboardData, editor, () => info.file?.path)
+    )
+  )
+  plugin.registerEvent(
+    workspace.on(
+      'editor-drop',
+      (event, editor, info) =>
+        void handle(event, event.dataTransfer, editor, () => info.file?.path, true)
+    )
+  )
+}

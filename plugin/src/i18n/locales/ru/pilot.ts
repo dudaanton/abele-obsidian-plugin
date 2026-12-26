@@ -628,6 +628,11 @@ export const ru = {
   'settings.AttachmentRulesSettings.attachment_folders.4ec7937c': 'Папки вложений',
   'settings.AttachmentRulesSettings.files_pasted_or_dropped_into.8c0c906d':
     'Файлы, вставленные или перетащенные в заметку из этих папок, попадают в папку, указанную в правиле. Действует правило самой вложенной папки.',
+  'settings.imageImport.title': 'Сжимать вставленные изображения',
+  'settings.imageImport.description':
+    'Сжимать внешние изображения при сохранении во вложения и оставлять только уменьшенную версию.',
+  'settings.imageImport.largestSide': 'Длинная сторона',
+  'settings.imageImport.keepSize': 'Сохранить размер',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Добавить правило',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Заметки в',
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Папка заметок',

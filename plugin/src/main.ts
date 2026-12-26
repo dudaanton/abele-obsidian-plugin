@@ -82,6 +82,7 @@ import { startExchangeRates } from './finance/rates/start'
 import '@/audio/voiceModal'
 import { registerLineLinks } from './lineLinks/register'
 import './columns/styles.css'
+import { registerEditorImageImports } from './media/editorImageImports'
 import { registerAttachmentRules } from './media/attachmentRulesHook'
 import { registerNotePlaces } from './notePlaces/register'
 import { registerGithub } from '@/github/register'
@@ -703,6 +704,7 @@ export default class AbelePlugin extends Plugin {
 
       // Pasted and dropped files of notes under a ruled folder go to that rule's folder.
       startupStep('attachment folders', () => registerAttachmentRules(this))
+      startupStep('pasted image compression', () => registerEditorImageImports(this))
 
       // Some properties drawn by the plugin: wallet balances, sums in numbers, file cards.
       startupStep('property widgets', () => registerPropertyWidgets(this))

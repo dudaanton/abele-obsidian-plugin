@@ -190,6 +190,9 @@ plugin never changes. Rules from the first shape, `{ notesFolder, attachmentsFol
 settings load or arrive in a transfer. The rules travel in the Other block of a settings
 transfer.
 
+The plugin stores the image import preference in `compressPastedImages` and the
+longest side in `pastedImageLargestSide` (zero keeps the imported dimensions).
+
 ## Logs
 
 A log is a piece of writing that shows up in the notes it mentions. Two kinds:

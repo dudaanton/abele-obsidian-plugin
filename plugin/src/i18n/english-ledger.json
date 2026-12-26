@@ -1,4 +1,44 @@
 {
+  "settings.imageImport.title": {
+    "englishHash": "867c14809f3e61475c226016d3781242fadada71d5e7352269fbf014c9293b72",
+    "context": "Attachment import settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.imageImport.description": {
+    "englishHash": "0d45b0cc20a7273456f2b64cece9012da612a86c080c38389ebe441d7de11fba",
+    "context": "Attachment import settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.imageImport.largestSide": {
+    "englishHash": "b0a46330b49a1eca373e2fbd00d3a4d431d4939df57ab65489c3378daf41f4c7",
+    "context": "Attachment import settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.imageImport.keepSize": {
+    "englishHash": "8b01088e42740a48cafdf832f56262da8666d067c68d430287d22463653f5c75",
+    "context": "Attachment import settings",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
   "settings.keyAddress.waitTitle": {
     "englishHash": "621672d6698b9a1cf1fa864418210a4a8801924e48cda804e8d7de722e8cbcbf",
     "context": "Service key waiting for its address",

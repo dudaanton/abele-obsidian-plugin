@@ -144,6 +144,8 @@ const OTHER_KEYS = [
   'propertyWidgets',
   'rememberNotePlaces',
   'attachmentRules',
+  'compressPastedImages',
+  'pastedImageLargestSide',
   'counterProperties',
   'dateProperties',
   'priorityProperties',

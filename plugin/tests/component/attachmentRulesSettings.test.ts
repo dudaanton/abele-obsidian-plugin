@@ -1,3 +1,4 @@
+import Checkbox from '@/components/obsidian/Checkbox.vue'
 /**
  * The Attachment folders group in the Other settings, drawn as Obsidian draws its own "Default
  * location for new attachments": per rule a «Notes in» row with the folder and a bin, and an
@@ -233,4 +234,21 @@ describe('attachment folder rules settings, changed underneath', () => {
     expect(config.attachmentRules).toEqual([rule('Sample AB', 'folder', 'a files')])
     expect(notesRows(view)[0].findComponent(Search).vm.$.uid).toBe(field.vm.$.uid)
   })
+})
+
+it('shows the size choice only while compression is enabled', async () => {
+  expect(config.compressPastedImages).toBe(false)
+  view = mount(AttachmentRulesSettings)
+  const toggle = view.findComponent(Checkbox)
+  const sizeRow = () =>
+    view!.findAllComponents(Setting).find((row) => row.props('name') === 'Largest side')
+  expect(sizeRow()).toBeUndefined()
+  await toggle.vm.$emit('toggle')
+  const choice = sizeRow()!.findComponent(Dropdown)
+  expect(choice.props('modelValue')).toBe('2000')
+  await choice.vm.$emit('update:model-value', '1280')
+  expect(config.pastedImageLargestSide).toBe(1280)
+  await toggle.vm.$emit('toggle')
+  expect(sizeRow()).toBeUndefined()
+  config.pastedImageLargestSide = 2000
 })

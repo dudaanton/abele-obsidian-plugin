@@ -636,6 +636,11 @@ export const es = {
   'settings.AttachmentRulesSettings.attachment_folders.4ec7937c': 'Carpetas de adjuntos',
   'settings.AttachmentRulesSettings.files_pasted_or_dropped_into.8c0c906d':
     'Los archivos pegados o soltados en una nota de una de estas carpetas van a la carpeta que indica su regla. Se aplica la regla de la carpeta más profunda.',
+  'settings.imageImport.title': 'Comprimir imágenes pegadas',
+  'settings.imageImport.description':
+    'Comprime las imágenes externas al guardarlas como adjuntos y conserva solo la versión más pequeña.',
+  'settings.imageImport.largestSide': 'Lado más largo',
+  'settings.imageImport.keepSize': 'Conservar tamaño',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Añadir una regla',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Notas de',
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Carpeta de notas',

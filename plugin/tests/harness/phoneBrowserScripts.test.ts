@@ -81,6 +81,7 @@ const files = [
   'scene3dPhone',
   'canvasRecovery',
   'scriptReviewSwitch',
+  'imageImportCompression',
 ]
 
 const cases = files.flatMap((file) =>
@@ -175,6 +176,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     BOOK: 'Sample books/sample.epub',
     SHOTS: 'sample-shots',
     shots: 'sample-shots',
+    shot: 'sample-shots/sample.png',
     PHASE: 'after',
     comparisonCss: '',
     footer: false,

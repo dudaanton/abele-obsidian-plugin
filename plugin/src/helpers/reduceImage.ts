@@ -1,24 +1,10 @@
+import { canvasToBlob, loadImage } from '@/media/imageImport'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { VIDEO_EXTENSIONS } from '@/media/extensions'
 import { equalMediaBytes } from './mediaDeduplication'
 
 const MAX_DIM = 2000
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = reject
-    img.src = src
-  })
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), type, quality)
-  })
-}
 
 /** What a picture is written back as, or null when a canvas can only spoil it. */
 function pictureMime(extension: string): string | null {

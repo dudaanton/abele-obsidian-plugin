@@ -151,7 +151,7 @@ export async function importExternalFile(file: File): Promise<TFile> {
   const folder = await ensureAttachmentFolder(app)
 
   const basePath = folder ? `${folder}/${file.name}` : file.name
-  return createImportedBinary(app, basePath, file)
+  return createImportedBinary(app, basePath, file, undefined, true)
 }
 
 /**

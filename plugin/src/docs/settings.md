@@ -400,6 +400,10 @@ Obsidian's own attachment folder — `note` beside the note, `folder` into `atta
 rules holding a note the one on the deepest folder wins. A rule missing its notes folder or the
 field its `location` needs applies to nothing; notes under no rule keep Obsidian's setting.
 
+`Compress pasted images` is off by default. When enabled, supported external images
+can be scaled to 1280, 2000, or 3000 pixels on the longest side, or kept at their
+original dimensions. A smaller encoding replaces the original at import time.
+
 `headerButtons` are buttons on notes, each `{ id, name, icon, runs, commandId, scriptName, params,
 enabled, iconOnly, allNotes, noteTypes, folders, tags, otherFiles, conditions, conditionMode }`.
 `runs: "command"` (what a new one is) runs `commandId`, any command id Obsidian has — a script's

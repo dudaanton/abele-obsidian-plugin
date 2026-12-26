@@ -1,3 +1,5 @@
+import { externalImageSize } from '@/media/importImageFile'
+import { normalizeImageImport } from '@/media/imageImport'
 /**
  * What comes onto a canvas from outside it or as a copy of itself: the clipboard, a drop, pictures
  * from this device, and where each of them lands.
@@ -222,16 +224,21 @@ export class CanvasInsert {
       const paths: string[] = [],
         sizes: { width: number; height: number }[] = []
       for (const file of files) {
-        const data = await file.arrayBuffer()
         const ext = PICTURE_TYPES[file.type]
         const name =
           file.name && file.name !== 'image.png'
             ? file.name
             : `Pasted image ${stamp()}.${ext ?? 'png'}`
-        const path = await this.host.saveAttachment(name, data)
+        const limit = externalImageSize()
+        const incoming =
+          limit === undefined ? { name, blob: file } : await normalizeImageImport(name, file, limit)
+        const data = await incoming.blob.arrayBuffer()
+        const path = await this.host.saveAttachment(incoming.name, data)
         if (!path) continue
         paths.push(path)
-        sizes.push(ext ? await pictureDimensions(data, file.type) : { width: 320, height: 240 })
+        sizes.push(
+          ext ? await pictureDimensions(data, incoming.blob.type) : { width: 320, height: 240 }
+        )
       }
       return this.addFiles(paths, [x, y], sizes)
     }

@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 import { Notice } from 'obsidian'
 import type { Gallery } from '@/entities/Gallery'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { createImportedBinary } from '@/media/importImageFile'
+import { createImportedBinary, externalImageSize } from '@/media/importImageFile'
 import { ensureAttachmentFolder } from '@/media/attachmentFolder'
 import { pickImageFile } from '@/helpers/suggesters/ImagePicker'
 import { isMediaPath } from '@/helpers/galleryUtils'
@@ -46,7 +46,6 @@ export function useGalleryImports(
         if (!imageType) continue
 
         const blob = await item.getType(imageType)
-        const buffer = await blob.arrayBuffer()
         const ext = imageType.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg')
         const timestamp = Date.now()
         const baseName = `clipboard-${timestamp}`
@@ -56,18 +55,14 @@ export function useGalleryImports(
 
         let finalPath = basePath
         let counter = 1
-        while (await app.vault.adapter.exists(finalPath)) {
+        while (externalImageSize() === undefined && (await app.vault.adapter.exists(finalPath))) {
           finalPath = attachmentFolder
             ? `${attachmentFolder}/${baseName} ${counter}.${ext}`
             : `${baseName} ${counter}.${ext}`
           counter++
         }
 
-        const created = await createImportedBinary(
-          app,
-          finalPath,
-          new Blob([buffer], { type: imageType })
-        )
+        const created = await createImportedBinary(app, finalPath, blob, undefined, true)
         paths.push(created.path)
       }
 
@@ -138,11 +133,10 @@ export function useGalleryImports(
 
     const paths: string[] = []
     for (const file of media) {
-      const buffer = await file.arrayBuffer()
       const basePath = attachmentFolder ? `${attachmentFolder}/${file.name}` : file.name
       let finalPath = basePath
       let counter = 1
-      while (await app.vault.adapter.exists(finalPath)) {
+      while (externalImageSize() === undefined && (await app.vault.adapter.exists(finalPath))) {
         const dot = file.name.lastIndexOf('.')
         const base = dot > 0 ? file.name.slice(0, dot) : file.name
         const ext = dot > 0 ? file.name.slice(dot) : ''
@@ -151,11 +145,7 @@ export function useGalleryImports(
           : `${base} ${counter}${ext}`
         counter++
       }
-      const created = await createImportedBinary(
-        app,
-        finalPath,
-        new Blob([buffer], { type: file.type })
-      )
+      const created = await createImportedBinary(app, finalPath, file, undefined, true)
       paths.push(created.path)
     }
 

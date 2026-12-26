@@ -1,3 +1,22 @@
+export function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+export function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality?: number
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), type, quality)
+  })
+}
+
 export function isHeicImport(name: string, mime = ''): boolean {
   return /\.(heic|heif)$/i.test(name) || /^image\/(heic|heif)(-sequence)?(?:;|$)/i.test(mime)
 }
@@ -5,31 +24,21 @@ export function isHeicImport(name: string, mime = ''): boolean {
 async function nativePng(blob: Blob): Promise<Blob> {
   const url = URL.createObjectURL(blob)
   try {
-    const image = new Image()
-    await new Promise<void>((resolve, reject) => {
-      image.onload = () => resolve()
-      image.onerror = () => reject(new Error('Native HEIC decoding unavailable'))
-      image.src = url
-    })
+    const image = await loadImage(url)
     const canvas = createEl('canvas')
     canvas.width = image.naturalWidth
     canvas.height = image.naturalHeight
     const context = canvas.getContext('2d')
     if (!context || !canvas.width || !canvas.height) throw new Error('Image has no pixels')
     context.drawImage(image, 0, 0)
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (png) => (png ? resolve(png) : reject(new Error('PNG encoding failed'))),
-        'image/png'
-      )
-    })
+    return await canvasToBlob(canvas, 'image/png')
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
 /** Normalize an incoming image before choosing its vault filename. */
-export async function normalizeImageImport(
+async function normalizeHeic(
   name: string,
   blob: Blob
 ): Promise<{ name: string; blob: Blob; unconvertedHeic?: boolean }> {
@@ -46,4 +55,121 @@ export async function normalizeImageImport(
     const storedName = isHeicImport(name) ? name : name + ext
     return { name: storedName, blob, unconvertedHeic: true }
   }
+}
+
+export function imageImportSize(value: unknown): number {
+  return value === 0 || value === 1280 || value === 3000 ? value : 2000
+}
+
+export function canCompressImport(name: string, mime: string): boolean {
+  if (isHeicImport(name, mime)) return true
+  return (
+    !/\.(gif|svg|apng)$/i.test(name) &&
+    (/^image\/(png|jpeg|webp)$/.test(mime) || (!mime && /\.(png|jpe?g|webp)$/i.test(name)))
+  )
+}
+
+async function isStillImage(blob: Blob): Promise<boolean> {
+  const bytes = new DataView(await blob.arrayBuffer())
+  if (bytes.byteLength < 12) return false
+  if (bytes.getUint16(0) === 0xffd8) return true
+  const png = bytes.getUint32(0) === 0x89504e47 && bytes.getUint32(4) === 0x0d0a1a0a
+  const webp = bytes.getUint32(0) === 0x52494646 && bytes.getUint32(8) === 0x57454250
+  if (!png && !webp) return false
+  for (let offset = png ? 8 : 12; offset + 8 <= bytes.byteLength; ) {
+    const kind = bytes.getUint32(offset + (png ? 4 : 0))
+    if (kind === 0x6163544c || kind === 0x414e494d || kind === 0x414e4d46) return false
+    const length = bytes.getUint32(offset + (png ? 0 : 4), webp)
+    offset += png ? 12 + length : 8 + length + (length % 2)
+  }
+  return true
+}
+
+async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | null> {
+  if (!(await isStillImage(blob))) return null
+  const url = URL.createObjectURL(blob)
+  let bitmap: ImageBitmap | undefined
+  try {
+    const image = await loadImage(url)
+    const ratio = largestSide
+      ? Math.min(1, largestSide / Math.max(image.naturalWidth, image.naturalHeight))
+      : 1
+    const width = Math.max(1, Math.round(image.naturalWidth * ratio))
+    const height = Math.max(1, Math.round(image.naturalHeight * ratio))
+    // Stay within the canvas area available on mobile engines.
+    if (
+      !image.naturalWidth ||
+      !image.naturalHeight ||
+      width * height > 16_777_216 ||
+      Math.max(width, height) > 16384
+    )
+      return null
+    if (ratio < 1 && typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(blob, {
+        imageOrientation: 'from-image',
+        resizeWidth: width,
+        resizeHeight: height,
+        resizeQuality: 'high',
+      }).catch(() => undefined)
+    }
+    const canvas = createEl('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.drawImage(bitmap ?? image, 0, 0, width, height)
+    const webp = await canvasToBlob(canvas, 'image/webp', 0.85)
+    if (webp.type === 'image/webp') return webp
+    const pixels = context.getImageData(0, 0, width, height).data
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index] < 255)
+        return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+    }
+    return canvasToBlob(canvas, 'image/jpeg', 0.85)
+  } finally {
+    bitmap?.close()
+    URL.revokeObjectURL(url)
+  }
+}
+
+const extensions: Record<string, string> = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+}
+let pendingImport: Promise<unknown> = Promise.resolve()
+
+/** Serialize decoding and encoding across the external attachment entry points. */
+export async function normalizeImageImport(name: string, blob: Blob, largestSide?: number) {
+  if (largestSide === undefined || !canCompressImport(name, blob.type))
+    return normalizeHeic(name, blob)
+  if (/^image\/(heif|heic)-sequence/i.test(blob.type)) return { name, blob }
+  const task = pendingImport.then(async (): Promise<Awaited<ReturnType<typeof normalizeHeic>>> => {
+    try {
+      if (isHeicImport(name, blob.type)) {
+        const header = new DataView(await blob.slice(0, 256).arrayBuffer())
+        if (header.byteLength >= 16 && header.getUint32(4) === 0x66747970) {
+          const end = Math.min(header.getUint32(0), header.byteLength)
+          for (let offset = 8; offset + 4 <= end; offset += offset === 8 ? 8 : 4) {
+            // HEIF image sequence brands in the major or compatible brand list.
+            const brand = header.getUint32(offset)
+            if (brand === 0x6d736631 || brand === 0x68657663 || brand === 0x68657678)
+              return { name, blob }
+          }
+        }
+      }
+      const incoming = await normalizeHeic(name, blob)
+      if (incoming.unconvertedHeic) return { name, blob }
+      const encoded = await compressPicture(incoming.blob, largestSide)
+      const extension = encoded && extensions[encoded.type]
+      if (encoded && extension && encoded.size > 0 && encoded.size <= blob.size * 0.9) {
+        return { name: name.replace(/\.[^./]+$/, '') + '.' + extension, blob: encoded }
+      }
+      return { name, blob }
+    } catch {
+      return { name, blob }
+    }
+  })
+  pendingImport = task.then(() => undefined)
+  return task
 }

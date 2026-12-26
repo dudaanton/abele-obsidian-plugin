@@ -616,6 +616,11 @@ export const lv = {
   'settings.AttachmentRulesSettings.attachment_folders.4ec7937c': 'Pielikumu mapes',
   'settings.AttachmentRulesSettings.files_pasted_or_dropped_into.8c0c906d':
     'Faili, kas ielīmēti vai ievilkti piezīmē no kādas no šīm mapēm, nonāk noteikumā norādītajā mapē. Spēkā ir visdziļākās mapes noteikums.',
+  'settings.imageImport.title': 'Saspiest ielīmētos attēlus',
+  'settings.imageImport.description':
+    'Saglabājot ārējos attēlus kā pielikumus, saspiež tos un patur tikai mazāko versiju.',
+  'settings.imageImport.largestSide': 'Garākā mala',
+  'settings.imageImport.keepSize': 'Saglabāt izmēru',
   'settings.AttachmentRulesSettings.add_a_rule.bed79361': 'Pievienot noteikumu',
   'settings.AttachmentRulesSettings.notes_in.af0c6387': 'Piezīmes mapē',
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Piezīmju mape',

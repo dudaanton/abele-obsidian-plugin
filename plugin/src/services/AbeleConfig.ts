@@ -96,6 +96,8 @@ export class AbeleConfig {
   public editorSyntaxHighlight: boolean
   public propertyWidgets: boolean
   public rememberNotePlaces: boolean
+  public compressPastedImages = false
+  public pastedImageLargestSide = 2000
   public attachmentRules: AttachmentRule[] = []
   public counterProperties: string[] = []
   public dateProperties: string[] = []

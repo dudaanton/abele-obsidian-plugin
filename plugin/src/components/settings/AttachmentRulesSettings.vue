@@ -75,6 +75,16 @@
         @click="add"
       />
     </Setting>
+    <Setting :name="t('settings.imageImport.title')" :desc="t('settings.imageImport.description')">
+      <Checkbox :is-enabled="compression" @toggle="toggleCompression" />
+    </Setting>
+    <Setting v-if="compression" :name="t('settings.imageImport.largestSide')">
+      <Dropdown
+        :model-value="largestSide"
+        :options="sizeOptions"
+        @update:model-value="changeSize"
+      />
+    </Setting>
   </Section>
 </template>
 
@@ -94,6 +104,8 @@ import { t } from '@/i18n'
 import { nextTick, onMounted, reactive, ref, watch, type ComponentPublicInstance } from 'vue'
 import { debounceSave } from '@/helpers/beforeHidden'
 import { nanoid } from 'nanoid'
+import Checkbox from '../obsidian/Checkbox.vue'
+import { imageImportSize } from '@/media/imageImport'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
 import Search from '../obsidian/Search.vue'
@@ -135,6 +147,31 @@ interface Row extends AttachmentRule {
 }
 
 const config = AbeleConfig.getInstance()
+const compression = ref(config.compressPastedImages)
+const largestSide = ref(String(config.pastedImageLargestSide))
+const sizeOptions = ['1280', '2000', '3000'].map((value) => ({ value, display: value + ' px' }))
+sizeOptions.push({ value: '0', display: t('settings.imageImport.keepSize') })
+
+async function toggleCompression() {
+  config.editSettings(() => {
+    config.compressPastedImages = !compression.value
+  })
+  compression.value = config.compressPastedImages
+  await config.saveSettings()
+}
+
+async function changeSize(value: string) {
+  config.editSettings(() => {
+    config.pastedImageLargestSide = imageImportSize(Number(value))
+  })
+  largestSide.value = String(config.pastedImageLargestSide)
+  await config.saveSettings()
+}
+
+watch(config.version, () => {
+  compression.value = config.compressPastedImages
+  largestSide.value = String(config.pastedImageLargestSide)
+})
 
 const ruleOf = (row: AttachmentRule): AttachmentRule => ({
   notesFolder: row.notesFolder,
