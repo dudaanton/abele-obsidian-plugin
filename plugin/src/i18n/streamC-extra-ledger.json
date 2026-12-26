@@ -2364,6 +2364,11 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "streamC.canvasNativeDisabled": {
+    "englishHash": "757391b519016659ec4774af06cc9dddfeb0db9dfb0cea916efcd00008f480a9",
+    "context": "Notice when the native Canvas editor is unavailable",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "streamC.c2f411c9402b31cf": {
     "englishHash": "18ba74d644a8f658d9a5d9f87f9254eac47f5dd3ef1fd7b777aedaa04c7c61fe",
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",

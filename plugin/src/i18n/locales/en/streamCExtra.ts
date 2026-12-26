@@ -524,6 +524,7 @@ export const extra = {
   'streamC.037e4b039fdf21d2': '{v1}, nothing found.',
   'streamC.738c7de4e1afc1da': ', {v1} can be fixed',
   'streamC.ba9cec48af7339a8': '{v1}. {v2} in {v3}{v4}.',
+  'streamC.canvasNativeDisabled': 'Enable the Canvas core plugin to open the native editor.',
   'streamC.c2f411c9402b31cf': 'Native Canvas handoff did not complete: {v1}',
   'streamC.bbbf0ff52ccc9b59': 'Walkthrough steps unavailable: {v1}',
   'streamC.0ddb44c5ceb3f06d': 'Canvas recovery did not complete: {v1}',

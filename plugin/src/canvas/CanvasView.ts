@@ -14,6 +14,7 @@ import {
 import { cameraFrom } from '../drawing/camera'
 import { hostCanvasViewer } from './adapter'
 import { CANVAS_VIEW_TYPE, nativeCanvas } from './opening'
+import { hasNativeCanvas } from './registry'
 import { emptyCanvas } from './core/model'
 import { ObsidianCanvasStore } from './obsidianStore'
 import {
@@ -278,6 +279,10 @@ export class CanvasView extends EditableFileView {
     const file = this.file,
       epoch = this.refreshToken
     try {
+      if (!hasNativeCanvas(this.app)) {
+        new Notice(t('streamC.canvasNativeDisabled'))
+        return
+      }
       if (this.editor && !(await this.editor.prepareNative())) return
       if (file && this.file === file && epoch === this.refreshToken && !this.closed)
         await nativeCanvas(this.leaf, file)

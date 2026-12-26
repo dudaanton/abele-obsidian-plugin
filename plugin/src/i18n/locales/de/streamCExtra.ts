@@ -545,6 +545,8 @@ export const extra = {
   'streamC.037e4b039fdf21d2': '{v1}, nichts gefunden.',
   'streamC.738c7de4e1afc1da': ', davon korrigierbar: {v1}',
   'streamC.ba9cec48af7339a8': '{v1}. {v2} in {v3}{v4}.',
+  'streamC.canvasNativeDisabled':
+    'Aktiviere das Kern-Plugin Canvas, um den integrierten Editor zu öffnen.',
   'streamC.c2f411c9402b31cf': 'Übergabe an Obsidian Canvas nicht abgeschlossen: {v1}',
   'streamC.bbbf0ff52ccc9b59': 'Präsentationsschritte nicht verfügbar: {v1}',
   'streamC.0ddb44c5ceb3f06d': 'Canvas-Wiederherstellung nicht abgeschlossen: {v1}',

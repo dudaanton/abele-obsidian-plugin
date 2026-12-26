@@ -42,7 +42,8 @@ export class CanvasEmbed extends MarkdownRenderChild {
   constructor(
     private readonly app: App,
     private readonly embed: HTMLElement,
-    private readonly sourcePath: () => string
+    private readonly sourcePath: () => string,
+    private readonly fallbackFile?: TFile
   ) {
     super(embed)
     claimed.add(embed)
@@ -118,9 +119,12 @@ export class CanvasEmbed extends MarkdownRenderChild {
     this.embed.removeClass('abele-canvas-embed-source')
     claimed.delete(this.embed)
   }
+  private file(): TFile | null {
+    return this.fallbackFile ?? embeddedCanvas(this.app, this.embed, this.sourcePath())
+  }
   private open(picture: boolean): void {
     if (this.stopped) return
-    const file = embeddedCanvas(this.app, this.embed, this.sourcePath())
+    const file = this.file()
     if (!file) return
     const leaf =
       this.app.workspace
@@ -150,7 +154,7 @@ export class CanvasEmbed extends MarkdownRenderChild {
     const drawnFrom = (this.drawnFrom = new FileDependencies())
     drawnFrom.addLink(this.embed.getAttribute('src') ?? '')
     try {
-      const file = embeddedCanvas(this.app, this.embed, this.sourcePath())
+      const file = this.file()
       if (!file) throw new Error('Embedded diagram is missing')
       drawnFrom.addPath(file.path)
       const options = canvasEmbedOptions(this.embed.getAttribute('src') ?? '')

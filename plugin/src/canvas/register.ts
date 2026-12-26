@@ -6,11 +6,12 @@ import { editorInfoField, Notice, TFile, TFolder, type Plugin } from 'obsidian'
 import { AbeleConfig } from '../services/AbeleConfig'
 import { CanvasView } from './CanvasView'
 import { adoptCanvasLeaves, CANVAS_VIEW_TYPE, openCanvas } from './opening'
-import { canvasEmbedProcessor, canvasEmbedsInEditor } from './embed'
+import { canvasEmbedProcessor, canvasEmbedsInEditor, CanvasEmbed } from './embed'
 import { canvasDocuments } from './documentRegistry'
 import { newCanvas } from './editorControls'
 import { canvasNewFileLocation } from './newFileLocation'
 import { registerExcalidrawMigration } from './excalidrawAdapter'
+import { installCanvasFallback } from './registry'
 import './viewer.css'
 import { CanvasImageView } from './CanvasImageView'
 import { CANVAS_IMAGE_VIEW_TYPE } from './imageOpening'
@@ -19,10 +20,27 @@ export function registerCanvas(plugin: Plugin): void {
   const { app } = plugin
   canvasDocuments(app).registerLifecycle(plugin)
   plugin.registerView(CANVAS_VIEW_TYPE, (leaf) => new CanvasView(leaf))
+  let restoreNewFileLocation = () => {}
+  const patchNewFileLocation = () => {
+    restoreNewFileLocation()
+    restoreNewFileLocation = canvasNewFileLocation(
+      app,
+      () => AbeleConfig.getInstance().canvasViewer
+    )
+  }
+  plugin.register(() => restoreNewFileLocation())
+  plugin.register(
+    installCanvasFallback(
+      app,
+      CANVAS_VIEW_TYPE,
+      (leaf: ConstructorParameters<typeof CanvasView>[0]) => new CanvasView(leaf),
+      ({ containerEl }: { containerEl: HTMLElement }, file: TFile) =>
+        new CanvasEmbed(app, containerEl, () => '', file),
+      patchNewFileLocation
+    )
+  )
   plugin.registerView(CANVAS_IMAGE_VIEW_TYPE, (leaf) => new CanvasImageView(leaf))
-  onPluginLayoutReady(plugin, () => {
-    plugin.register(canvasNewFileLocation(app, () => AbeleConfig.getInstance().canvasViewer))
-  })
+  onPluginLayoutReady(plugin, patchNewFileLocation)
   let pending = 0,
     adopting = false
   const adopt = () => {

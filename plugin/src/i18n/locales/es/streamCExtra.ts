@@ -547,6 +547,8 @@ export const extra = {
   'streamC.037e4b039fdf21d2': '{v1}, no se encontró nada.',
   'streamC.738c7de4e1afc1da': ', se pueden corregir: {v1}',
   'streamC.ba9cec48af7339a8': '{v1}. {v2} en {v3}{v4}.',
+  'streamC.canvasNativeDisabled':
+    'Activa el complemento principal Canvas para abrir el editor nativo.',
   'streamC.c2f411c9402b31cf': 'No se completó la transferencia a Obsidian Canvas: {v1}',
   'streamC.bbbf0ff52ccc9b59': 'Pasos de presentación no disponibles: {v1}',
   'streamC.0ddb44c5ceb3f06d': 'No se completó la recuperación del lienzo: {v1}',

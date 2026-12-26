@@ -537,6 +537,8 @@ export const extra = {
   'streamC.037e4b039fdf21d2': '{v1}, nekas nav atrasts.',
   'streamC.738c7de4e1afc1da': ', var labot: {v1}',
   'streamC.ba9cec48af7339a8': '{v1}. {v2}; {v3}{v4}.',
+  'streamC.canvasNativeDisabled':
+    'Lai atvērtu iebūvēto redaktoru, ieslēdziet Canvas pamata spraudni.',
   'streamC.c2f411c9402b31cf': 'Pāreja uz Obsidian Canvas netika pabeigta: {v1}',
   'streamC.bbbf0ff52ccc9b59': 'Apskates soļi nav pieejami: {v1}',
   'streamC.0ddb44c5ceb3f06d': 'Audekla atkopšana netika pabeigta: {v1}',

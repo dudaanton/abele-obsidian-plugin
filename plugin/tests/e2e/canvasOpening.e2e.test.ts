@@ -139,6 +139,77 @@ function openingCases(mobile: boolean): void {
     }
   }, 120_000)
 
+  it('opens links, quick switcher results and restored tabs with core Canvas disabled', () => {
+    expect(
+      run<boolean>(`
+      const core = app.internalPlugins.getPluginById('canvas')
+      const wasEnabled = !!app.internalPlugins.getEnabledPluginById('canvas')
+      const config = window.__abeleTest.AbeleConfig.getInstance()
+      const preference = config.canvasViewer
+      const path = dir + '/sample-fallback.canvas'
+      await app.vault.create(path, '{"nodes":[],"edges":[]}')
+      files.push(path)
+      const leaf = (${createFixtureTab})(app.workspace)
+      const opened = async (type) => {
+        for (let i = 0; i < 80; i++) {
+          const active = app.workspace.getMostRecentLeaf()
+          if (!active?.working && active?.view.getViewType() === type && active.getViewState().state?.file === path)
+            return
+          await wait(100)
+        }
+        throw Error('Expected ' + type + ' for the sample Canvas file')
+      }
+      try {
+        if (wasEnabled) await core.disable()
+        if (app.internalPlugins.getEnabledPluginById('canvas')) throw Error('Core Canvas is still enabled')
+        await app.workspace.revealLeaf(leaf)
+        await app.workspace.openLinkText(path, '', false)
+        await opened('abele-canvas')
+        await leaf.setViewState({ type: 'empty' })
+        await leaf.setViewState({ type: 'canvas', state: { file: path }, active: true })
+        await opened('abele-canvas')
+        await leaf.setViewState({ type: 'empty' })
+        config.canvasViewer = false
+        app.commands.executeCommandById('switcher:open')
+        const input = document.querySelector('.prompt .prompt-input')
+        if (!input) throw Error('Quick switcher did not open')
+        input.value = 'sample-fallback'
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        const selected = () => document.querySelector('.prompt .suggestion-item.is-selected')
+        for (let i = 0; i < 50 && !selected()?.textContent.includes('sample-fallback'); i++) await wait(100)
+        if (!selected()?.textContent.includes('sample-fallback')) throw Error('Canvas result was not selected')
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }))
+        await opened('abele-canvas')
+        const note = await app.vault.create(dir + '/sample-fallback-embed.md', '![[' + path + ']]')
+        files.push(note.path)
+        await leaf.openFile(note, { state: { mode: 'preview' } })
+        const picture = () => leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]')
+        for (let i = 0; i < 80 && !picture(); i++) await wait(100)
+        const image = picture()
+        if (!image) throw Error('Canvas embed did not render with core Canvas disabled')
+        if (${onPhone()}) {
+          for (const type of ['pointerdown', 'pointerup'])
+            image.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 20, bubbles: true, cancelable: true }))
+        } else image.click()
+        await opened('abele-canvas-image')
+        await core.enable()
+        await leaf.setViewState({ type: 'empty' })
+        await app.workspace.openLinkText(path, '', false)
+        await opened('canvas')
+        return true
+      } finally {
+        const input = document.querySelector('.prompt .prompt-input')
+        input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
+        config.canvasViewer = preference
+        const enabled = !!app.internalPlugins.getEnabledPluginById('canvas')
+        if (wasEnabled && !enabled) await core.enable()
+        if (!wasEnabled && enabled) await core.disable()
+        leaf.detach()
+      }
+      `)
+    ).toBe(true)
+  }, 120_000)
+
   it('navigates host-opened canvases with Back and Forward without renderer entries', () => {
     expect(
       run<boolean>(`
