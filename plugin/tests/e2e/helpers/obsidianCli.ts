@@ -1361,9 +1361,9 @@ function invalidateRenderer(before: ReloadWitness, requestId: string): void {
   )
 }
 
-/** Close and reopen only the explicitly selected vault, retaining the running application
- * and all other vault windows. The pool lease belongs to the caller; reuse the reload lock
- * because emulation state is shared across renderers. No whole-application restart. */
+/** Close and reopen only the explicitly selected vault in the running application.
+ * Other lanes can replace their own windows independently. The pool lease belongs to the caller.
+ * Reuse the reload lock because emulation state is shared across renderers. */
 export async function reopenVaultWindow(): Promise<void> {
   if (onPhone()) desktopOnly('vault window reopen')
   if (!TARGET_VAULT) throw new Error('Vault window reopen requires OBSIDIAN_TEST_VAULT')
@@ -1390,21 +1390,23 @@ export async function reopenVaultWindow(): Promise<void> {
       contentsId: number
       generation: number
       mainPid: number
-      others: number[]
+      hasOtherWindow: boolean
     }>(`(() => {
       const remote = require('@electron/remote'), current = remote.getCurrentWindow()
       return { vault: app.vault.getName(), windowId: current.id, contentsId: current.webContents.id,
         generation: performance.timeOrigin, mainPid: remote.getGlobal('process').pid,
-        others: remote.BrowserWindow.getAllWindows().filter(win => win.id !== current.id && !win.isDestroyed()).map(win => win.id) }
+        hasOtherWindow: remote.BrowserWindow.getAllWindows().some(win => win.id !== current.id && !win.isDestroyed()) }
     })()`)
-    if (before.vault !== TARGET_VAULT || !before.others.length)
+    if (before.vault !== TARGET_VAULT || !before.hasOtherWindow)
       throw new Error('Refusing to close an unselected vault or the application’s last window')
     evalRawIdempotent(
       '(async () => { await app.workspace.requestSaveLayout.run(); return true })()'
     )
     evalRaw(`(() => {
-      const current = require('@electron/remote').getCurrentWindow()
-      if (app.vault.getName() !== ${JSON.stringify(TARGET_VAULT)} || current.id !== ${before.windowId}) throw new Error('Vault window changed')
+      const remote = require('@electron/remote'), current = remote.getCurrentWindow()
+      if (app.vault.getName() !== ${JSON.stringify(TARGET_VAULT)} || current.id !== ${before.windowId} ||
+          current.webContents.id !== ${before.contentsId} || performance.timeOrigin !== ${before.generation} ||
+          remote.getGlobal('process').pid !== ${before.mainPid}) throw new Error('Vault window changed before close')
       setTimeout(() => current.close(), 50)
       return true
     })()`)
@@ -1446,30 +1448,27 @@ export async function reopenVaultWindow(): Promise<void> {
           contentsId: number
           generation: number
           mainPid: number
-          windows: number[]
+          oldWindowPresent: boolean
           ready: boolean
         }>(
           `(() => {
           const remote = require('@electron/remote'), current = remote.getCurrentWindow()
           return { vault: app.vault.getName(), windowId: current.id, contentsId: current.webContents.id,
             generation: performance.timeOrigin, mainPid: remote.getGlobal('process').pid,
-            windows: remote.BrowserWindow.getAllWindows().filter(win => !win.isDestroyed()).map(win => win.id),
+            oldWindowPresent: remote.BrowserWindow.getAllWindows().some(win => win.id === ${before.windowId} && !win.isDestroyed()),
             ready: !!window.__abeleTest && !!app.workspace.layoutReady }
         })()`,
           10000
         )
-        if (
-          after.vault !== TARGET_VAULT ||
-          after.mainPid !== before.mainPid ||
-          before.others.some((id) => !after.windows.includes(id))
-        )
-          throw new Error('Vault reopen changed the application or another window')
+        if (after.vault !== TARGET_VAULT) throw new Error('Vault reopen reached a different vault')
+        if (after.mainPid !== before.mainPid)
+          throw new Error('Vault reopen changed the application process')
         if (
           after.ready &&
           after.windowId !== before.windowId &&
           after.contentsId !== before.contentsId &&
           after.generation !== before.generation &&
-          !after.windows.includes(before.windowId)
+          !after.oldWindowPresent
         ) {
           console.info('[abele e2e] vault renderer restart', JSON.stringify({ before, after }))
           reopened = true
