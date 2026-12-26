@@ -221,6 +221,13 @@ export function refinePlacement(
         )
       )
         continue
+      const ordered = [...targets].sort((a, b) => a.part.x - b.part.x)
+      if (
+        ordered.some(
+          ({ part }, i) => i > 0 && ordered[i - 1].part.x + ordered[i - 1].part.width >= part.x
+        )
+      )
+        continue
       for (const { id, part, y } of targets) move(id, part.x, y)
       origin.side = 'right'
     }
