@@ -7,6 +7,11 @@ import { shotDir } from './helpers/shots'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { BODY, DRAWING, EMBEDDED_DIAGRAM, MODEL, SLIDE_DIAGRAM } from './helpers/pdfExportFixture'
 import { WAIT_PRELUDE } from './helpers/wait'
+import {
+  distinctEmbeddedPages,
+  pdfImageBounds,
+  samplePrintedPictures,
+} from './helpers/pdfImageBounds'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { sampleDocx } from '../fixtures/docx/sampleDocx'
 import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
@@ -140,6 +145,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
         tables: number[]
         drawing: boolean
         model: boolean
+        pdfImagesDistinct: boolean
         attachmentLink: boolean
         embeddedPdfPages: string[][]
         baseChart: boolean
@@ -197,29 +203,13 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
           throw new Error("Bases map markers do not identify their table rows")
         const picture = content.querySelector('.abele-drawing-embed img')
         const drawing = !!picture && picture.complete && picture.naturalWidth > 0
-        const modelPicture = content.querySelector('.abele-print-model img')
-        const model = !!modelPicture && modelPicture.complete && modelPicture.naturalWidth > 0 &&
-          (() => {
-            const canvas = document.createElement("canvas")
-            canvas.width = canvas.height = 64
-            const ctx = canvas.getContext("2d")
-            ctx.drawImage(modelPicture, 0, 0, 64, 64)
-            const pixels = ctx.getImageData(0, 0, 64, 64).data
-            let ink = 0
-            for (let i=0; i<pixels.length; i+=4)
-              if (pixels[i+3] > 128 && Math.min(pixels[i],pixels[i+1],pixels[i+2]) < 220) ink++
-            return ink > 32 && ink < 4096 - 32
-          })()
-        const pdfPictures = [...content.querySelectorAll(".abele-print-pdf-embed img")]
-        const pagePixels = (image) => {
-          const canvas = document.createElement("canvas")
-          canvas.width = canvas.height = 128
-          const ctx = canvas.getContext("2d")
-          ctx.drawImage(image, 0, 0, 128, 128)
-          return canvas.toDataURL()
-        }
-        if (pdfPictures.length >= 2 && pagePixels(pdfPictures[0]) === pagePixels(pdfPictures[1]))
-          throw new Error("The embedded PDF pages have identical pixels")
+        const modelPicture = content.querySelector(".abele-print-model img")
+        const pdfPicture = content.querySelector(".abele-print-pdf-embed img")
+        const aspect = (image) => image?.naturalWidth / image?.naturalHeight
+        const modelAspect = aspect(modelPicture)
+        const pdfAspect = aspect(pdfPicture)
+        const pdfPixels = []
+        let model = false
         const attachment = [...content.querySelectorAll('a.abele-print-attachment')].find(link =>
           link.textContent === 'sample-attachment.bin' &&
           link.getAttribute('href')?.endsWith('%2Fsample-attachment.bin'))
@@ -292,6 +282,10 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
             const canvas = document.createElement('canvas'); canvas.width = viewport.width; canvas.height = viewport.height
             const ctx = canvas.getContext('2d')
             await page.render({canvasContext:ctx,canvas,viewport}).promise
+            const pictures = (${samplePrintedPictures})(canvas, viewport,
+              (${pdfImageBounds})(await page.getOperatorList(), lib.OPS), modelAspect, pdfAspect)
+            model ||= pictures.model
+            pdfPixels.push(...pictures.pdfPixels)
             fs.writeFileSync(prefix + '-page-' + i + '.png', Buffer.from(canvas.toDataURL().split(',')[1], 'base64'))
             const rgb = (x,y,w,h) => ctx.getImageData(x,y,w,h).data
             whitePaper.push([0.075,0.925].every(x => [0.2,0.5,0.8].every(y =>
@@ -336,7 +330,8 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
               .filter(label => contrast[label] === undefined),
             contrast, samples: contrastSamples, pages: pageTextRuns
           }, null, 2))
-          return {pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
+          const pdfImagesDistinct = (${distinctEmbeddedPages})(pdfPixels)
+          return {pdfImagesDistinct,pages:book.numPages,text,diagrams,circuitSvg,gallery,chrome,ink,whitePaper,contrast,headingAndMap,headerAndRow,baseHeadersWithRows,controls,colors,tables,drawing,model,attachmentLink,embeddedPdfPages,baseChart,slidePages,tallDiagramPages}
         } finally { await book.destroy() }
       } finally {
         root?.remove(); style?.remove(); owner?.unload()
@@ -356,6 +351,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.tables).toEqual([65, 65, 65, 65])
       expect(result.drawing).toBe(true)
       expect(result.model).toBe(true)
+      expect(result.pdfImagesDistinct).toBe(true)
       expect(result.attachmentLink).toBe(true)
       expect(result.embeddedPdfPages).toEqual([
         ['sample-pages.pdf #1', 'sample-pages.pdf #2'],

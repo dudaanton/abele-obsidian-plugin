@@ -1,3 +1,8 @@
+import {
+  distinctEmbeddedPages,
+  pdfImageBounds,
+  samplePrintedPictures,
+} from '../e2e/helpers/pdfImageBounds'
 import { modalMotion } from '../e2e/helpers/modalMotion'
 import { menuTitles, waitForBrowser } from '../e2e/helpers/browserReadiness'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
@@ -119,6 +124,9 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     waitForBrowser,
     dateRelativeScript,
     createFixtureTab,
+    distinctEmbeddedPages,
+    pdfImageBounds,
+    samplePrintedPictures,
     removeStaleLogTimerFixture,
     remountFixtureView,
     label: 'sample',
