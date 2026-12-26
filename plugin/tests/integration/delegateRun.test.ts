@@ -261,25 +261,103 @@ describe('settled branch cleanup', () => {
     }
   })
 
-  it('lets a sibling settle and cleans up when progress throws', async () => {
+  it.each([1, 2])('saves complete transcripts when progress report %i throws', async (failure) => {
     const first = deferred()
     const destroy = vi.spyOn(ChatSession.prototype, 'destroy')
     const error = new Error('Sample progress failure')
+    let completed = 0
     const { run, slow, parent } = start(() => {
       first.resolve()
-      throw error
+      if (++completed === failure) throw error
+    })
+    const storage = RunStorage.getInstance()
+    vi.mocked(storage.save).mockRestore()
+    const save = storage.save.bind(storage)
+    const finalSave = vi.spyOn(storage, 'save').mockImplementation(async (file) => {
+      if (file.status !== 'running') expect(destroy).toHaveBeenCalledTimes(failure - 1)
+      return save(file)
     })
     const operation = run.run().catch((err: unknown) => err)
     try {
       await Promise.all([first.promise, slow.entered.promise])
+      const fast = JSON.stringify(storage.current(run.runId)?.branches[0])
+      await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(failure - 1))
       expect(RunStorage.getInstance().current(run.runId)?.branches[1].status).toBe('running')
       slow.finish.resolve()
       expect(await operation).toBe(error)
       expect(destroy).toHaveBeenCalledTimes(2)
       expect(RunStorage.getInstance().current(run.runId)).toBeNull()
+      expect(finalSave.mock.calls.at(-1)?.[0].status).toBe('error')
+      RunStorage.destroy()
+      const reopened = await RunStorage.getInstance().load(run.runId)
+      expect(JSON.stringify(reopened?.branches[0])).toBe(fast)
+      expect(reopened?.branches[1].messages.map(({ content }) => content)).toEqual([
+        'Read the sample\n\nslow',
+        'done',
+      ])
     } finally {
       slow.finish.resolve()
       await operation
+      parent.destroy()
+    }
+  })
+
+  it('preserves an earlier progress error when the final save throws', async () => {
+    const first = deferred()
+    const progressError = new Error('Sample progress failure')
+    const save = vi.mocked(RunStorage.getInstance().save).mockImplementation(async (file) => {
+      if (file.status !== 'running') throw new Error('Sample save failure')
+      return null
+    })
+    const { run, slow, parent } = start(() => {
+      first.resolve()
+      throw progressError
+    })
+    const operation = run.run().catch((err: unknown) => err)
+    try {
+      await Promise.all([first.promise, slow.entered.promise])
+      slow.finish.resolve()
+      expect(await operation).toBe(progressError)
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }))
+    } finally {
+      slow.finish.resolve()
+      await operation
+      parent.destroy()
+    }
+  })
+
+  it('checkpoints settled branches before teardown when the normal final save throws', async () => {
+    const { worker } = seedAgents()
+    const parent = parentSession()
+    const destroy = vi.spyOn(ChatSession.prototype, 'destroy')
+    const error = new Error('Sample first save failure')
+    const storage = RunStorage.getInstance()
+    vi.mocked(storage.save).mockRestore()
+    const save = storage.save.bind(storage)
+    vi.spyOn(storage, 'save').mockImplementation(async (file) => {
+      if (file.status === 'done') throw error
+      if (file.status === 'error') expect(destroy).not.toHaveBeenCalled()
+      return save(file)
+    })
+    const run = new DelegateRun({
+      agent: worker,
+      task: 'Read the sample',
+      items: [],
+      batchSize: 1,
+      parent,
+      parentToolCallId: 'tc1',
+    })
+    try {
+      await expect(run.run()).rejects.toBe(error)
+      expect(destroy).toHaveBeenCalledTimes(1)
+      RunStorage.destroy()
+      const reopened = await RunStorage.getInstance().load(run.runId)
+      expect(reopened?.status).toBe('error')
+      expect(reopened?.branches[0].messages.map(({ content }) => content)).toEqual([
+        'Read the sample',
+        'done',
+      ])
+    } finally {
       parent.destroy()
     }
   })

@@ -50,6 +50,7 @@ export class DelegateRun {
   private persistTimer: number | null = null
   private persisting: Promise<void> | null = null
   private status: RunStatus = 'running'
+  private failed = false
 
   constructor(private readonly options: DelegateRunOptions) {}
 
@@ -68,7 +69,19 @@ export class DelegateRun {
       // The run file links back to the chat that started it, so that chat has to be on disk
       // before the link is written. Its own writes are otherwise deferred.
       await this.options.parent.flush()
-      return await this.runBranches(work)
+      try {
+        return await this.runBranches(work)
+      } catch (error) {
+        this.failed = true
+        this.abortUnsettledBranches()
+        this.status = 'error'
+        try {
+          await this.persistNow(true)
+        } catch (saveError) {
+          console.error('[Abele] Failed to save delegate transcripts after a run error', saveError)
+        }
+        throw error
+      }
     } finally {
       try {
         this.destroy()
@@ -83,14 +96,24 @@ export class DelegateRun {
     this.schedulePersist()
 
     let completed = 0
+    let tail: ChatSession | undefined
     for (let i = 0; i < work.length; i += batchSize) {
       if (signal?.aborted) break
+      if (tail) this.releaseWhenSettled(tail)
 
       const slice = work.slice(i, i + batchSize)
       const batch = slice.map(async (item, offset) => {
-        await this.runBranch(i + offset, item)
-        completed++
-        this.options.onProgress?.(completed, work.length)
+        try {
+          const session = await this.runBranch(i + offset, item)
+          completed++
+          this.options.onProgress?.(completed, work.length)
+          // Keep the last session until final persistence or until the next batch starts.
+          if (completed === i + slice.length) tail = session
+          else this.releaseWhenSettled(session)
+        } catch (error) {
+          this.failed = true
+          throw error
+        }
       })
       try {
         await Promise.all(batch)
@@ -101,9 +124,7 @@ export class DelegateRun {
       }
     }
 
-    for (const branch of this.branches) {
-      if (branch.status === 'running') branch.status = 'aborted'
-    }
+    this.abortUnsettledBranches()
     this.status = this.branches.some((b) => b.status === 'error')
       ? 'error'
       : this.branches.some((b) => b.status === 'aborted')
@@ -120,7 +141,13 @@ export class DelegateRun {
     return RunStorage.getInstance().runPath(this.runId)
   }
 
-  private async runBranch(index: number, item: string): Promise<void> {
+  private abortUnsettledBranches(): void {
+    for (const branch of this.branches) {
+      if (branch.status === 'running') branch.status = 'aborted'
+    }
+  }
+
+  private async runBranch(index: number, item: string): Promise<ChatSession> {
     const branch = this.branches[index]
     const { agent, parent, parentToolCallId, signal } = this.options
 
@@ -146,7 +173,7 @@ export class DelegateRun {
     try {
       if (signal?.aborted) {
         branch.status = 'aborted'
-        return
+        return session
       }
       await session.sendMessage(message)
 
@@ -163,16 +190,18 @@ export class DelegateRun {
       signal?.removeEventListener('abort', abort)
       this.working.delete(branch)
       this.schedulePersist()
-      const { sessions } = this
-      const release = () => {
-        if (sessions.delete(session)) session.destroy()
-      }
-      // The public transcript above is the snapshot. Detached work may still read private
-      // history, so release on completion without holding up progress or the next batch.
-      const postTurn = session.runPostTurnCompletion()
-      if (postTurn !== null) void postTurn.then(release)
-      else release()
     }
+    return session
+  }
+
+  private releaseWhenSettled(session: ChatSession): void {
+    const release = () => {
+      if (!this.failed && this.sessions.delete(session)) session.destroy()
+    }
+    // Detached post-turn work may still read private history.
+    const postTurn = session.runPostTurnCompletion()
+    if (postTurn !== null) void postTurn.then(release)
+    else release()
   }
 
   private schedulePersist(): void {
