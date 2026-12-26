@@ -11,21 +11,28 @@ interface Options {
   fontSize?: number
 }
 
+const entities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+}
+
 function escape(text: string): string {
-  const entities: Record<string, string> = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    [String.fromCharCode(34)]: '&quot;',
-    [String.fromCharCode(39)]: '&apos;',
-  }
-  return Array.from(text, (char) => {
-    const code = char.charCodeAt(0)
-    if ((code < 32 && ![9, 10, 13].includes(code)) || code === 0xfffe || code === 0xffff) {
-      return String.fromCharCode(0xfffd)
+  let escaped = ''
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    const invalid =
+      (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 0xfffe || code === 0xffff
+    const replacement = invalid ? '�' : entities[text[i]]
+    if (replacement !== undefined) {
+      escaped += text.slice(start, i) + replacement
+      start = i + 1
     }
-    return entities[char] ?? char
-  }).join('')
+  }
+  return escaped + text.slice(start)
 }
 
 const line = (x1: number, y1: number, x2: number, y2: number) =>

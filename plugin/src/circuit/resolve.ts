@@ -20,11 +20,15 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
 
   const refs = new Map<string, number>()
   const pinIds = model.components.map(() => new Map<string, number>())
+  const pinNamesByCase = model.components.map(() => new Map<string, string>())
   function addPin(component: number, name: string, span: Span): number {
     const id = model.pins.length
     model.pins.push({ component, name, span, nc: false })
     model.components[component].pins.push(id)
     pinIds[component].set(name, id)
+    const matching = pinNamesByCase[component]
+    const lowercase = name.toLowerCase()
+    if (!matching.has(lowercase)) matching.set(lowercase, name)
     return id
   }
 
@@ -66,9 +70,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
       )
       return
     }
-    const similar = [...pins.keys()].find(
-      (name) => name.toLowerCase() === endpoint.name.toLowerCase()
-    )
+    const similar = pinNamesByCase[component].get(endpoint.name.toLowerCase())
     if (similar !== undefined) {
       report(
         endpoint,
