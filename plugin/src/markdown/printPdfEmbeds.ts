@@ -137,10 +137,7 @@ export async function renderPdf(
     await printPdfPages(output, pdf, file.name, page, signal, budget, saveImage)
   } finally {
     signal.removeEventListener('abort', requestDestroy)
-    try {
-      await untilAborted(destroy(), signal)
-    } catch (error) {
-      if (!signal.aborted) throw error
-    }
+    // Cancellation stops waiting for shutdown. Preserve any error from rendering.
+    await untilAborted(destroy(), signal).catch(() => {})
   }
 }
