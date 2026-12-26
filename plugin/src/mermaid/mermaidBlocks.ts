@@ -65,6 +65,7 @@ export async function mermaidPostProcessor(
     if (scope) {
       const style = (el.ownerDocument.defaultView ?? window).getComputedStyle(scope)
       const diagram = await renderDiagram(codeText(code), 'light', {
+        availableWidth: Math.min(host.clientWidth || 620, 620),
         fontFamily: style.getPropertyValue('--font-text').trim() || style.fontFamily || undefined,
         fontFamilyMono: style.getPropertyValue('--font-monospace').trim() || undefined,
         fontSize: parseFloat(style.fontSize) || undefined,

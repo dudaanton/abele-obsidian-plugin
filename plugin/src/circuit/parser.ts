@@ -3,6 +3,8 @@ import { resolve } from './resolve'
 import { circuitLines, isCircuitSource } from './detect'
 import {
   fixedPins,
+  orientations,
+  type GridPoint,
   type Circuit,
   type Diagnostic,
   type Kind,
@@ -24,7 +26,15 @@ export interface Endpoint extends Span {
 }
 
 export type Statement =
-  | { kind: 'net'; name: string; role: Role; style: Style; endpoints: Endpoint[]; span: Span }
+  | {
+      kind: 'net'
+      name: string
+      role: Role
+      style: Style
+      endpoints: Endpoint[]
+      span: Span
+      via?: GridPoint[]
+    }
   | { kind: 'nc'; endpoints: Endpoint[] }
   | { kind: 'pin'; endpoint: Endpoint; side?: Side; order?: number; number?: string }
   | { kind: 'link'; ref: Token; destination: Token }
@@ -181,6 +191,21 @@ class Line {
     return this.cursor < this.tokens.length
   }
 
+  hasPosition(): boolean {
+    const keyword = this.tokens[this.cursor]
+    const point = this.tokens[this.cursor + 1]
+    return (
+      keyword?.value.toLowerCase() === 'at' &&
+      !keyword.quoted &&
+      point !== undefined &&
+      /^-?\d+,-?\d+$/.test(point.value)
+    )
+  }
+
+  peekQuoted(): boolean {
+    return this.tokens[this.cursor]?.quoted === true
+  }
+
   take(message = 'Expected a word.'): Token {
     const token = this.tokens[this.cursor++]
     return token ?? problem(this.end, 'missing-token', message)
@@ -210,6 +235,18 @@ class Line {
     return match
   }
 
+  point(): GridPoint {
+    const token = this.take('Write a grid position as x,y.')
+    if (token.quoted || !/^-?\d{1,2},-?\d{1,2}$/.test(token.value))
+      problem(
+        token,
+        'grid-position',
+        'Write a grid position as x,y with coordinates from −99 to 99.'
+      )
+    const [x, y] = token.value.split(',').map(Number)
+    return { x, y }
+  }
+
   endpoint(): Endpoint {
     const token = this.take('Expected component.pin.')
     if (token.quoted || !reference.test(token.value) || !this.accept('.')) {
@@ -227,9 +264,14 @@ class Line {
     }
   }
 
-  endpoints(): Endpoint[] {
+  endpoints(stop?: string): Endpoint[] {
     const result = [this.endpoint()]
-    while (this.more) result.push(this.endpoint())
+    while (
+      this.more &&
+      (this.tokens[this.cursor].value.toLowerCase() !== stop ||
+        this.tokens[this.cursor + 1]?.value === '.')
+    )
+      result.push(this.endpoint())
     return result
   }
 
@@ -263,8 +305,28 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
     const known =
       !part.quoted &&
       (Object.hasOwn(fixedPins, part.value) || ['block', 'connector'].includes(part.value))
-    const rest = line.more ? line.text() : ''
-    const value = known ? rest : [part.value, rest].filter(Boolean).join(' ')
+    const quotedValue = line.peekQuoted()
+    const unlabelledPlace = known && line.hasPosition() && line.accept('at')
+    const rest = unlabelledPlace
+      ? ''
+      : quotedValue
+        ? line.atom().value
+        : line.more
+          ? line.text()
+          : ''
+    const place =
+      unlabelledPlace || (known && quotedValue && line.accept('at'))
+        ? {
+            ...line.point(),
+            facing: line.choice(
+              Object.keys(orientations) as (keyof typeof orientations)[],
+              'part orientation'
+            ),
+          }
+        : undefined
+    const suffix = !place && line.more ? ' ' + line.text() : ''
+    line.finish()
+    const value = (known ? rest : [part.value, rest].filter(Boolean).join(' ')) + suffix
     if (Array.from(value).length > 256)
       problem(part, 'field-length', 'Keep the component name within 256 characters.')
     model.components.push({
@@ -273,12 +335,49 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
       value,
       span: first,
       pins: [],
+      ...(place ? { place } : {}),
+      ...(model.panels?.length ? { panel: model.panels.at(-1)?.name } : {}),
     })
     return
   }
   switch (first.quoted ? '' : first.value.toLowerCase()) {
     case 'title':
       model.title = line.text()
+      break
+    case 'panel': {
+      const name = line.atom('Write a panel name after panel.')
+      const panels = (model.panels ??= [])
+      if (panels.some((panel) => panel.name === name.value))
+        problem(name, 'duplicate-panel', 'Use a distinct name for each panel.')
+      if (model.components.length && !panels.length)
+        problem(name, 'panel-order', 'Start the first panel before declaring components.')
+      panels.push({ name: name.value, span: name })
+      break
+    }
+    case 'between': {
+      const panel = model.panels?.at(-1)
+      if (!panel || panel.separator !== undefined)
+        problem(first, 'panel-separator', 'Put one between "≡" statement after the left panel.')
+      panel.separator = line.atom().value
+      break
+    }
+    case 'current':
+    case 'voltage': {
+      const kind = first.value.toLowerCase() as 'current' | 'voltage'
+      const label = line.atom('Write the annotation label after ' + kind + '.').value
+      const relation = kind === 'current' ? 'along' : 'across'
+      if (!line.accept(relation))
+        problem(first, 'annotation', 'Use ' + relation + ' after the label.')
+      const target = line.atom('Write a component or net name.').value
+      const side = (['above', 'below', 'left', 'right'] as const).find((side) => line.accept(side))
+      const curved = line.accept('curved')
+      const reverse = line.accept('reverse')
+      const arrows = (model.arrows ??= [])
+      arrows.push({ kind, label, target, side, curved, reverse, span: first })
+      break
+    }
+    case 'style':
+      model.resistorStyle = line.choice(['iec', 'ansi'] as const, 'resistor style')
       break
     case 'direction':
       model.direction = line.choice(['LR', 'TB'], 'direction')
@@ -288,13 +387,26 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
       const role = line.accept('as') ? line.choice(roles, 'net role') : roleFor(name.value)
       const style = line.accept('draw') ? line.choice(styles, 'drawing style') : 'auto'
       if (!line.accept(':')) problem(name, 'net-colon', 'Put a colon before the endpoints.')
+      const endpoints = line.endpoints('via')
+      let via: GridPoint[] | undefined
+      if (line.accept('via')) {
+        via = [line.point()]
+        while (line.more) via.push(line.point())
+        if (endpoints.length !== 2 || style === 'label')
+          problem(
+            name,
+            'net-path-endpoints',
+            'Use via with exactly two endpoints and a visible wire.'
+          )
+      }
       statements.push({
         kind: 'net',
         name: name.value,
         role,
         style,
         span: name,
-        endpoints: line.endpoints(),
+        endpoints,
+        ...(via ? { via } : {}),
       })
       break
     }
@@ -335,7 +447,7 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
         'statement',
         'Unknown statement "' +
           first.value +
-          '". Use title, direction, pin, net, nc, link, or a component declaration.'
+          '". Use title, direction, style, panel, between, pin, net, nc, link, current, voltage, or a component declaration.'
       )
   }
   line.finish()
@@ -400,6 +512,25 @@ export function parseCircuit(source: string): {
         problem(pins[pins.length - 1], 'endpoint-limit', 'Use at most 1,024 endpoint references.')
     }
     resolve(model, statements, diagnostics)
+    for (const [id, panel] of (model.panels ?? []).entries()) {
+      if (!model.components.some(({ panel: name }) => name === panel.name))
+        problem(panel.span, 'empty-panel', 'Declare at least one component in each panel.')
+      if (panel.separator && !model.panels?.[id + 1])
+        problem(
+          panel.span,
+          'panel-separator',
+          'Declare a second panel after between, or remove between.'
+        )
+    }
+    for (const net of model.nets) {
+      if (net.via && net.pins.length !== 2)
+        problem(net.span, 'net-path-endpoints', 'Write two distinct endpoints before via.')
+      if (
+        model.panels &&
+        new Set(net.pins.map((id) => model.components[model.pins[id].component].panel)).size > 1
+      )
+        problem(net.span, 'panel-net', 'Connect only terminals in the same panel.')
+    }
   } catch (error) {
     if (!(error instanceof CircuitSyntaxError)) throw error
     diagnostics.push(error.diagnostic)

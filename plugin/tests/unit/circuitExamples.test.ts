@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import examples from '../fixtures/circuitExamples.json'
+import textbook from '../fixtures/circuitTextbook.json'
 import { renderCircuit } from '../../src/circuit'
 
 it.each(Object.entries(examples))(
@@ -104,4 +105,16 @@ it('connects two parallel resistors with two short straight rails', () => {
   ].filter(([, , start, end]) => Number(end) - Number(start) > 32)
   expect(rails.map(([, , start, end]) => Number(end) - Number(start))).toEqual([104, 104])
   expect(result.svg).not.toContain('r="3"')
+})
+
+it.each(Object.entries(examples))('preserves the legacy SVG for %s', (_name, source) => {
+  const result = renderCircuit(source, { idPrefix: 'fixture', theme: 'light' })
+  if (!result.ok) throw new Error('Expected a drawing')
+  expect(createHash('sha256').update(result.svg).digest('hex')).toMatchSnapshot()
+})
+
+it('preserves the Norton comparison SVG', () => {
+  const result = renderCircuit(textbook.norton, { idPrefix: 'fixture', theme: 'light' })
+  if (!result.ok) throw new Error('Expected the Norton comparison')
+  expect(createHash('sha256').update(result.svg).digest('hex')).toMatchSnapshot()
 })

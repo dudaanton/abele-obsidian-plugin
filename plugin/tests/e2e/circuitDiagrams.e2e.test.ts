@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import examples from '../fixtures/circuitExamples.json'
+import legacy from '../fixtures/circuitExamples.json'
+import textbook from '../fixtures/circuitTextbook.json'
 import { evalAsync } from './helpers/githubLive'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { hasTestApi, isObsidianRunning, phoneEntry, reloadApp } from './helpers/obsidianCli'
@@ -9,6 +10,7 @@ import { onPhone, targets } from './helpers/target'
 
 targets('desktop', 'phone')
 
+const examples = { ...legacy, ...textbook }
 const shots = shotDir('abele-circuit')
 const runId = randomUUID().slice(0, 8)
 const available = isObsidianRunning() && hasTestApi()
@@ -119,16 +121,16 @@ function capture(example: string, source: string, layout: string) {
 
 describe.skipIf(!available)('circuit diagrams in the note and chat', () => {
   it.skipIf(onPhone())(
-    'captures the six desktop schematics',
+    'captures legacy and Norton textbook desktop schematics',
     async () => {
       for (const [name, source] of Object.entries(examples)) {
         expect(await capture(name, source, 'desktop')).toHaveLength(4)
       }
     },
-    720_000
+    1_200_000
   )
 
-  it('captures the six phone schematics', async () => {
+  it('captures legacy and Norton textbook phone schematics', async () => {
     try {
       if (!onPhone()) await reloadApp(phoneEntry(390, 844))
       for (const [name, source] of Object.entries(examples)) {
@@ -137,5 +139,5 @@ describe.skipIf(!available)('circuit diagrams in the note and chat', () => {
     } finally {
       if (!onPhone()) await reloadApp('app.emulateMobile(false)')
     }
-  }, 750_000)
+  }, 1_200_000)
 })

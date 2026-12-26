@@ -1,0 +1,7 @@
+{
+  "norton": "circuit\nstyle iec\npanel network\nN: network \"K\" at 3,6 right\nV: voltmeter at 8,6 down\nA: terminal \"A\" at 11,4 right\nB: terminal \"B\" at 11,8 right\nnet high: N.a V.a A.a\nnet low: N.b V.b B.a\nbetween \"≡\"\npanel norton\nJ: current-source \"I_N\" at 19,6 up\nR: R \"R_N\" at 23,6 down\nnet upper: J.b R.1 via 19,3 23,3\nnet lower: R.2 J.a via 23,9 19,9\ncurrent \"I_R\" along lower curved",
+  "switched": "circuit\nstyle iec\nE: emf \"E\"\nS: SW \"S\"\nL: L \"L\"\nR: R \"R\"\nnet supply: E.b S.1\nnet switched: S.2 L.1\nnet load: L.2 R.1\nnet return: R.2 E.a\ncurrent \"I\" along R left",
+  "bridge": "circuit\nstyle iec\nR1: R \"R_1\" at 3,3 down\nR2: R \"R_2\" at 3,9 down\nR3: R \"R_3\" at 13,3 down\nR4: R \"R_4\" at 13,9 down\nR5: R \"R_5\" at 8,6 right\nnet top: R1.1 R3.1 via 3,1 13,1\nnet bottom: R2.2 R4.2 via 3,11 13,11\nnet left: R1.2 R2.1 R5.1\nnet right: R3.2 R4.1 R5.2",
+  "meters": "circuit\nstyle iec\nE: emf \"E\"\nA: ammeter\nV: voltmeter\nR: R \"R\"\nnet feed: E.b A.a\nnet high: A.b R.1 V.a\nnet low: E.a R.2 V.b",
+  "transformer": "circuit\nstyle iec\nE: ac-source \"U_1\" at 3,5 up\nT: transformer \"T\" at 8,5 right\nR: R \"R_L\" at 13,5 down\nnet primaryTop: E.b T.p1 via 7,4\nnet primaryBottom: E.a T.p2 via 7,6\nnet secondaryTop: T.s1 R.1 via 11,4\nnet secondaryBottom: T.s2 R.2 via 11,6"
+}

@@ -4,8 +4,8 @@ import { glyphWidth, grid, textWidth, visiblePinCaptions } from './metrics'
 export { grid, textWidth } from './metrics'
 import { refinePlacement } from './refinePlacement'
 import { rankSignalGraph } from './graph'
-import { fixedSymbol, symbolLabelOffset, type Anchor } from './symbols'
-import type { Circuit, Side } from './types'
+import { fixedSymbol, symbolLabelOffset, symbolOrigin, type Anchor } from './symbols'
+import { orientations, textbookGrid, type Circuit, type Side } from './types'
 
 const sides = ['left', 'right', 'top', 'bottom'] as const
 export const pinPitch = 24
@@ -166,7 +166,7 @@ export function placeCircuit(model: Circuit): Placement {
     busy ? 24 * model.nets.length + 96 : 0
   )
   const pullups = model.components.flatMap((part, id) => {
-    if (model.direction !== 'LR' || part.kind !== 'R') return []
+    if (part.place || model.direction !== 'LR' || part.kind !== 'R') return []
     const [high, low] = part.pins.map((pin) => {
       const net = model.pins[pin].net
       return net === undefined ? undefined : model.nets[net]
@@ -176,7 +176,8 @@ export function placeCircuit(model: Circuit): Placement {
   const pullupIds = new Set(pullups)
   const pairs = new Map<string, number[]>()
   for (const [id, part] of model.components.entries()) {
-    if (part.pins.length !== 2 || part.kind === 'block' || part.kind === 'connector') continue
+    if (part.place || part.pins.length !== 2 || part.kind === 'block' || part.kind === 'connector')
+      continue
     const [a, b] = part.pins.map((pin) => model.pins[pin].net)
     if (a === undefined || b === undefined || a === b) continue
     if (
@@ -200,8 +201,9 @@ export function placeCircuit(model: Circuit): Placement {
         const net = model.pins[pin].net
         return net === undefined ? undefined : model.nets[net].role
       })
-      const orientation =
-        first === 'ground' || second === 'power'
+      const orientation = part.place
+        ? orientations[part.place.facing]
+        : first === 'ground' || second === 'power'
           ? 'BT'
           : first === 'power' || second === 'ground'
             ? 'TB'
@@ -218,23 +220,26 @@ export function placeCircuit(model: Circuit): Placement {
         (model.pins[part.pins[0]].net ?? -1) > (model.pins[part.pins[1]].net ?? -1)
       const symbol = fixedSymbol(
         part.kind,
-        reversed ? (orientation === 'LR' ? 'RL' : 'BT') : orientation,
-        flip
+        reversed && !part.place ? (orientation === 'LR' ? 'RL' : 'BT') : orientation,
+        flip,
+        model.resistorStyle
       )
       const terminalNumbers = part.pins.flatMap((id) => {
         const { name, number } = model.pins[id]
         return number === undefined ? [] : wrapCaption(name + ' ' + number)
       })
+      const origin = symbolOrigin(part.kind)
       const width = Math.max(
         96,
-        symbolLabelOffset(symbol) +
+        symbolLabelOffset(symbol, origin) +
           8 +
-          Math.max(textWidth(part.ref), textWidth(part.value), ...terminalNumbers.map(textWidth))
+          Math.max(textWidth(part.ref), textWidth(part.value), ...terminalNumbers.map(textWidth)) *
+            (part.place ? 1.5 : 1)
       )
-      const height = Math.max(88, 80 + 16 * terminalNumbers.length)
+      const height = Math.max(2 * origin, 80 + 16 * terminalNumbers.length)
       for (const [index, id] of part.pins.entries()) {
         const anchor = symbol.anchors[index]
-        terminals[id] = { ...anchor, x: anchor.x + 44, y: anchor.y + 44 }
+        terminals[id] = { ...anchor, x: anchor.x + origin, y: anchor.y + origin }
       }
       return { x: 0, y: 0, width, height, symbol, terminalNumbers }
     }
@@ -398,5 +403,36 @@ export function placeCircuit(model: Circuit): Placement {
     planned,
     parallel
   )
+  for (const [id, component] of model.components.entries()) {
+    if (!component.place) continue
+    const part = parts[id]
+    const x = component.place.x * textbookGrid - symbolOrigin(component.kind)
+    const y = component.place.y * textbookGrid - symbolOrigin(component.kind)
+    for (const pin of component.pins) {
+      terminals[pin].x += x - part.x
+      terminals[pin].y += y - part.y
+    }
+    part.x = x
+    part.y = y
+  }
+  if (
+    model.panels &&
+    !model.components.some(({ place }) => place) &&
+    !model.nets.some(({ via }) => via)
+  ) {
+    let edge = 48
+    for (const { name } of model.panels) {
+      const members = model.components.flatMap((component, id) =>
+        component.panel === name ? [id] : []
+      )
+      const left = Math.min(...members.map((id) => parts[id].x))
+      const offset = edge - left
+      for (const id of members) {
+        parts[id].x += offset
+        for (const pin of model.components[id].pins) terminals[pin].x += offset
+      }
+      edge = Math.max(...members.map((id) => parts[id].x + parts[id].width)) + 144
+    }
+  }
   return placement
 }

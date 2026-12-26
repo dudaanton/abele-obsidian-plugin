@@ -179,6 +179,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
         role: statement.role,
         style: statement.style,
         span: statement.span,
+        ...(statement.via ? { via: statement.via } : {}),
         pins: [],
       })
     }

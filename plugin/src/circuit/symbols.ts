@@ -1,4 +1,4 @@
-import { fixedPins, type Side } from './types'
+import { fixedPins, isTextbookKind, type textbookPins, type Side } from './types'
 
 export interface Point {
   x: number
@@ -15,6 +15,7 @@ export interface Anchor extends Point {
 }
 
 interface Drawing {
+  path?: { d: string; matrix: string }
   lines: Line[]
   circles: Circle[]
   marks: Mark[]
@@ -27,6 +28,15 @@ const rectangle: Line[] = [
   [16, -8, 16, 8],
   [16, 8, -16, 8],
   [-16, 8, -16, -8],
+]
+const zigzag: Line[] = [
+  [-18, 0, -15, -7],
+  [-15, -7, -9, 7],
+  [-9, 7, -3, -7],
+  [-3, -7, 3, 7],
+  [3, 7, 9, -7],
+  [9, -7, 15, 7],
+  [15, 7, 18, 0],
 ]
 const diode: Line[] = [
   [-32, 0, -12, 0],
@@ -113,6 +123,112 @@ const right = (x: number, y: number) => ({ x, y, side: 'right' as const })
 const top = (x: number, y: number) => ({ x, y, side: 'top' as const })
 const bottom = (x: number, y: number) => ({ x, y, side: 'bottom' as const })
 
+type Direction = 'LR' | 'RL' | 'TB' | 'BT'
+
+function textbookSymbol(kind: keyof typeof textbookPins, direction: Direction) {
+  const shape: Drawing = {
+    lines: [
+      [-32, 0, -16, 0],
+      [16, 0, 32, 0],
+    ],
+    circles: [[0, 0, 16]],
+    marks: [],
+  }
+  let terminals: Omit<Anchor, 'name'>[] = [left(-32, 0), right(32, 0)]
+  let path: string | undefined
+  switch (kind) {
+    case 'current-source':
+    case 'emf':
+      if (kind === 'current-source') shape.circles.push([0, 0, 13])
+      shape.lines.push([-13, 0, 13, 0], [13, 0, 8, -4], [13, 0, 8, 4])
+      break
+    case 'ac-source':
+      path = 'M -10 0 C -6 -14 -2 -14 0 0 S 6 14 10 0'
+      break
+    case 'ammeter':
+    case 'voltmeter':
+      shape.marks.push([0, 4, kind === 'ammeter' ? 'A' : 'V'])
+      break
+    case 'lamp':
+      shape.lines.push([-11, -11, 11, 11], [-11, 11, 11, -11])
+      break
+    case 'terminal':
+      terminals = [left(-32, 0)]
+      shape.lines = [[-32, 0, -4, 0]]
+      shape.circles = [[0, 0, 4]]
+      break
+    case 'network':
+      terminals = [right(64, -64), right(64, 64)]
+      shape.circles = []
+      shape.lines = [
+        [32, -64, 64, -64],
+        [26, 64, 64, 64],
+      ]
+      path =
+        'M 32 -64 C 17 -77 2 -71 -12 -65 S -43 -65 -56 -45 C -65 -33 -65 -22 -56 -17 C -43 -8 -55 0 -62 12 C -74 31 -55 64 -33 70 C -14 77 13 74 26 64 C 42 46 41 22 47 4 C 56 -21 54 -48 32 -64 Z'
+      break
+    case 'transformer':
+    case 'coupled-inductors':
+      terminals = [left(-32, -32), left(-32, 32), right(32, -32), right(32, 32)]
+      shape.circles = []
+      shape.lines = [
+        [-32, -32, -12, -32],
+        [-32, 32, -12, 32],
+        [12, -32, 32, -32],
+        [12, 32, 32, 32],
+      ]
+      for (const y of [-32, -16, 0, 16]) {
+        shape.arcs = [...(shape.arcs ?? []), [-12, y, -12, y + 16, 8, 1], [12, y, 12, y + 16, 8, 0]]
+      }
+      if (kind === 'transformer') shape.lines.push([-2, -32, -2, 32], [2, -32, 2, 32])
+      else shape.circles.push([-17, -26, 1.5], [17, -26, 1.5])
+      break
+    case 'potentiometer':
+      terminals.push(bottom(0, 32))
+      shape.circles = []
+      shape.lines.push(...rectangle, [0, 32, 0, 9], [0, 9, -4, 15], [0, 9, 4, 15])
+      break
+  }
+  const axes = {
+    LR: [1, 0, 0, 1],
+    RL: [-1, 0, 0, 1],
+    TB: [0, 1, kind === 'network' ? 1 : -1, 0],
+    BT: [0, -1, kind === 'network' ? -1 : 1, 0],
+  }
+  const [a, b, c, d] = axes[direction]
+  const point = (x: number, y: number): [number, number] => [a * x + c * y || 0, b * x + d * y || 0]
+  const normals = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] } as const
+  const sideFor = (side: Side): Side => {
+    const [nx, ny] = normals[side]
+    const [x, y] = point(nx, ny)
+    return x < 0 ? 'left' : x > 0 ? 'right' : y < 0 ? 'top' : 'bottom'
+  }
+  return {
+    anchors: terminals.map(({ x, y, side }, index) => {
+      const [px, py] = point(x, y)
+      return { x: px, y: py, side: sideFor(side), name: fixedPins[kind][index] }
+    }),
+    lines: shape.lines.map(([x, y, u, v]): Line => [...point(x, y), ...point(u, v)]),
+    circles: shape.circles.map(([x, y, radius]): Circle => [...point(x, y), radius]),
+    marks: shape.marks,
+    arcs: shape.arcs?.map(
+      ([x, y, u, v, radius, sweep]) =>
+        [
+          ...point(x, y),
+          ...point(u, v),
+          radius,
+          a * d - b * c < 0 ? (sweep ? 0 : 1) : sweep,
+        ] as const
+    ),
+    path:
+      (path && {
+        d: path,
+        matrix: (kind === 'ac-source' ? [1, 0, 0, 1, 0, 0] : [a, b, c, d, 0, 0]).join(' '),
+      }) ||
+      undefined,
+  }
+}
+
 function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Anchor, 'name'>[] } {
   if (kind === 'OP') {
     return {
@@ -192,10 +308,15 @@ function active(kind: keyof typeof fixedPins): Drawing & { terminals: Omit<Ancho
 
 export function fixedSymbol(
   kind: keyof typeof fixedPins,
-  direction: 'LR' | 'RL' | 'TB' | 'BT',
-  flipVertical = false
+  direction: Direction,
+  flipVertical = false,
+  resistorStyle?: 'iec' | 'ansi'
 ): Drawing & { anchors: Anchor[] } {
-  const shape = passive[kind]
+  if (isTextbookKind(kind)) return textbookSymbol(kind, direction)
+  const shape =
+    kind === 'R' && resistorStyle === 'ansi'
+      ? { ...passive.R, lines: [[-32, 0, -18, 0], ...zigzag, [18, 0, 32, 0]] as Line[] }
+      : passive[kind]
   if (!shape) {
     const { terminals, ...drawing } = active(kind)
     const anchors = fixedPins[kind].map((name, i) => ({ name, ...terminals[i] }))
@@ -251,16 +372,22 @@ export function fixedSymbol(
   }
 }
 
-export function symbolLabelOffset(symbol: Drawing & { anchors: Anchor[] }): number {
+export function symbolOrigin(kind: string): number {
+  return kind === 'network' ? 76 : 44
+}
+
+export function symbolLabelOffset(symbol: Drawing & { anchors: Anchor[] }, origin = 44): number {
   const edges = symbol.lines.flatMap(([x1, y1, x2, y2]) => [
     { x: x1, y: y1 },
     { x: x2, y: y2 },
   ])
   const body = edges.filter(({ x, y }) => !symbol.anchors.some((pin) => pin.x === x && pin.y === y))
   return (
-    52 +
+    origin +
+    8 +
     Math.max(
       0,
+      symbol.path ? (origin === 76 ? 64 : 36) : 0,
       ...body.map(({ x }) => x),
       ...symbol.circles.map(([x, , radius]) => x + radius),
       ...(symbol.arcs ?? []).map(([a, , c, , radius]) => Math.max(a, c) + (a === c ? radius : 0))

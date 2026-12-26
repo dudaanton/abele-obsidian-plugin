@@ -20,7 +20,7 @@ import { verifyWires } from './verify'
 import { candidates, dedicatedLane, searchChannels } from './search'
 import type { Point } from './symbols'
 import { pinPitch, type Placement, type Rect } from './placement'
-import type { Circuit, Diagnostic } from './types'
+import { textbookGrid, type Circuit, type Diagnostic } from './types'
 
 export type { Wire } from './geometry'
 
@@ -37,7 +37,7 @@ interface Routing {
 export function routeCircuit(model: Circuit, placement: Placement): Routing {
   const planned = preflightLabels(model)
   const first = routeWithLabels(model, placement, planned, true)
-  if (first.labelsFit) return first
+  if (first.labelsFit || model.components.some(({ place }) => place)) return first
   const named = new Set([
     ...planned,
     ...model.nets.flatMap((net, id) =>
@@ -87,7 +87,84 @@ function routeWithLabels(
     return occupied[axis].get(band(wire.a[axis])) ?? []
   }
 
-  const plans = model.pins.map((_, pin) => terminalPlan(model, pin, fixedLabels))
+  function pointsIntoPart(pin: number, toward: Point): boolean {
+    const { x, y, side } = terminals[pin]
+    switch (side) {
+      case 'left':
+        return toward.x > x
+      case 'right':
+        return toward.x < x
+      case 'top':
+        return toward.y > y
+      case 'bottom':
+        return toward.y < y
+    }
+  }
+
+  const manual = new Set<number>()
+  for (const [id, net] of model.nets.entries()) {
+    if (!net.via) continue
+    manual.add(id)
+    const [first, last] = net.pins.filter((pin) => pin !== net.tap?.pin)
+    const gridPoints = (points: { x: number; y: number }[]) =>
+      points.map(({ x, y }) => ({ x: x * textbookGrid, y: y * textbookGrid }))
+    const paths = [
+      {
+        points: [terminals[first], ...gridPoints(net.via), terminals[last]],
+        firstPin: first,
+        lastPin: last,
+      },
+    ]
+    if (net.tap) {
+      paths.push({
+        points: [...gridPoints(net.tap.via), terminals[net.tap.pin]],
+        firstPin: -1,
+        lastPin: net.tap.pin,
+      })
+    }
+    const segments: Wire[] = []
+    const invalid = paths.some(({ points, firstPin, lastPin }) => {
+      const corners = points.filter(
+        (point, index) => index === 0 || !equal(point, points[index - 1])
+      )
+      if (
+        corners.length < 2 ||
+        (firstPin >= 0 && pointsIntoPart(firstPin, corners[1])) ||
+        pointsIntoPart(lastPin, corners[corners.length - 2])
+      )
+        return true
+      const firstPart = model.pins[firstPin]?.component
+      const lastPart = model.pins[lastPin].component
+      return corners.slice(1).some((b, index) => {
+        const wire = { a: corners[index], b, net: id }
+        segments.push(wire)
+        return (
+          (!horizontal(wire) && wire.a.x !== wire.b.x) ||
+          parts.some(
+            (part, component) =>
+              !(index === 0 && component === firstPart) &&
+              !(index === corners.length - 2 && component === lastPart) &&
+              touches(wire, part)
+          )
+        )
+      })
+    })
+    if (invalid) {
+      diagnostics.push({
+        ...net.span,
+        severity: 'error',
+        code: 'net-path',
+        message:
+          'Use horizontal and vertical via segments that clear other components, or remove via.',
+      })
+      continue
+    }
+    segments.forEach(reserveWire)
+  }
+
+  const plans = model.pins.map(({ net }, pin) =>
+    net !== undefined && manual.has(net) ? undefined : terminalPlan(model, pin, fixedLabels)
+  )
   const escapes = terminals.map((anchor, id) =>
     terminalEscape(anchor, parts[model.pins[id].component])
   )
@@ -450,6 +527,7 @@ function routeWithLabels(
   }
 
   for (const [id, net] of model.nets.entries()) {
+    if (manual.has(id)) continue
     if (activeLabels.has(net.pins[0])) continue
     const tree =
       net.role === 'signal'

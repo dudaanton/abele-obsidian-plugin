@@ -1,3 +1,4 @@
+import { currentLocale, t } from '../i18n'
 /** Shared lazy pele renderer and bounded drawing cache. */
 import { isCircuitSource } from '../circuit/detect'
 import type { Diagnostic } from '../circuit/types'
@@ -5,7 +6,9 @@ import { cleanDiagram } from './cleanDiagram'
 import type { DiagramTheme } from './mermaidSource'
 import type { LinkInfo, RenderOptions } from 'pele/lazy'
 
-type DiagramTypography = Pick<RenderOptions, 'fontFamily' | 'fontFamilyMono' | 'fontSize'>
+type DiagramTypography = Pick<RenderOptions, 'fontFamily' | 'fontFamilyMono' | 'fontSize'> & {
+  availableWidth?: number
+}
 
 export type DiagramResult =
   | {
@@ -17,6 +20,7 @@ export type DiagramResult =
       type: string
       links: LinkInfo[]
       warnings?: Diagnostic[]
+      minimumScale?: number
     }
   | { ok: false; error: string; line: number; column: number; snippet: string }
 
@@ -33,7 +37,7 @@ export function renderDiagram(
   theme: DiagramTheme,
   typography: DiagramTypography = {}
 ): Promise<DiagramResult> {
-  const key = `${theme}\u0000${JSON.stringify(typography)}\u0000${source}`
+  const key = `${currentLocale().language}\u0000${theme}\u0000${JSON.stringify(typography)}\u0000${source}`
   const hit = cache.get(key)
   if (hit !== undefined) {
     cache.delete(key)
@@ -57,10 +61,8 @@ async function draw(
       const { renderCircuit } = await import('../circuit')
       const result = renderCircuit(source, { ...typography, theme, idPrefix: renderId })
       if (result.ok) return { ...result, renderId }
-      return formatDiagramError(
-        source,
-        result.diagnostics.find(({ severity }) => severity === 'error')
-      )
+      const error = result.diagnostics.find(({ severity }) => severity === 'error')
+      return formatDiagramError(source, localizeCircuitError(error))
     }
     const { renderAsync } = await import('pele/lazy')
     const result = await renderAsync(source, {
@@ -73,6 +75,23 @@ async function draw(
   } catch (error) {
     console.debug('Abele: pele could not draw a diagram', error)
     return formatDiagramError(source, error)
+  }
+}
+
+function localizeCircuitError(error: Diagnostic | undefined): Diagnostic | undefined {
+  switch (error?.code) {
+    case 'net-path':
+      return { ...error, message: t('screens.circuit.path') }
+    case 'annotation-target':
+      return { ...error, message: t('screens.circuit.annotationTarget') }
+    case 'annotation-overlap':
+      return { ...error, message: t('screens.circuit.annotationOverlap') }
+    case 'part-overlap':
+      return { ...error, message: t('screens.circuit.partOverlap') }
+    case 'caption-overlap':
+      return { ...error, message: t('screens.circuit.captionOverlap') }
+    default:
+      return error
   }
 }
 

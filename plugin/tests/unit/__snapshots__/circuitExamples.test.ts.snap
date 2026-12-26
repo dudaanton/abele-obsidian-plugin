@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves the Norton comparison SVG 1`] = `"5550a1eb579a36ba6b3ba3e07779f0d14fac9156f0b42c7bb7096908fa061e8c"`;
+
+exports[`preserves the legacy SVG for a 1`] = `"018dd8a5d453036637918a250bc01ee21ac655eaf1c735e83f54fbf02c6fd649"`;
+
+exports[`preserves the legacy SVG for b 1`] = `"8b7fa4d42e5a1deb6d1989d51ec8a48c1d1b02386b489d392374d4c32f67d229"`;
+
+exports[`preserves the legacy SVG for c 1`] = `"43915e723c758f1449e0e7f6c8222e68ef802d2dc2ac0f8e2618e8e98f72344c"`;
+
+exports[`preserves the legacy SVG for d 1`] = `"3911b4f3e0c8f51f860c25c010caa343b54496a8ef022eb533c601e758d1c4f6"`;
+
+exports[`preserves the legacy SVG for e 1`] = `"5ba3fb6183307f6d90eda07ab11ec17f4a5c1b9cfc291f5b9f9b8bf8ad169e2b"`;
+
+exports[`preserves the legacy SVG for f 1`] = `"4406676d04910215890fb2a40de9f951430391594b94eaee0ab054a9867fd3c7"`;
