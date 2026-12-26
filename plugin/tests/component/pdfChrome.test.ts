@@ -1,9 +1,9 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 // Compile the lazy chrome modules during collection, outside the render assertions'
 // timeout. The runtime still exercises printNoteChrome's imports and real components.
-import '@/entities/Header'
+import { Header } from '@/entities/Header'
 import '@/entities/Footer'
 import '@/components/Header.vue'
 import '@/components/Footer.vue'
@@ -82,6 +82,52 @@ it('prints all footer rows without restoring folds or waiting for visibility', (
   expect(wrapper.text()).toBe('125:false:false')
   wrapper.unmount()
 })
+
+it.each(['fails', 'stalls'])(
+  'finishes body preparation when loading optional chrome %s',
+  async (outcome) => {
+    vi.useFakeTimers()
+    let release = () => {}
+    let started = () => {}
+    const loading = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const load = vi.spyOn(Header.prototype, 'load').mockImplementation(async () => {
+      started()
+      if (outcome === 'fails') throw new Error('Sample header failed')
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    const root = document.body.createDiv('print')
+    const el = root.createDiv('markdown-rendered')
+    const attachment = el.createSpan('internal-embed')
+    attachment.setAttribute('src', 'sample.bin')
+    const children: { unload(): void }[] = []
+    const ctx = {
+      sourcePath: 'Sample.md',
+      addChild(child: { unload(): void }) {
+        children.push(child)
+      },
+    } as unknown as MarkdownPostProcessorContext
+    AbeleConfig.getInstance().pdfIncludeHeaderFooter = true
+    try {
+      const printed = printNoteChrome(el, ctx)
+      await loading
+      await vi.advanceTimersByTimeAsync(15_000)
+      await printed
+      expect(el.querySelector('a.abele-print-attachment')?.textContent).toBe('sample.bin')
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(el.querySelector('.abele-print-chrome')).toBeNull()
+    } finally {
+      load.mockRestore()
+      vi.useRealTimers()
+      children.forEach((child) => child.unload())
+      root.remove()
+    }
+  }
+)
 
 it('includes task metadata as static text using configured property names', async () => {
   const { vault } = useVault([
