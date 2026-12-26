@@ -134,6 +134,40 @@ function eventChunks(json: string, adapter?: ResponsesStreamAdapter): StreamChun
   return adapter ? adapter.accept(raw as ResponsesEvent) : [raw as StreamChunk]
 }
 
+// Shared across clients in the renderer. Queued work has not read or decoded the image yet.
+const waitingImages = new Set<() => void>()
+let preparingImages = 0
+
+async function prepareVaultImage(path: string, signal: AbortSignal): Promise<string | null> {
+  signal.throwIfAborted()
+  if (preparingImages < 2) {
+    preparingImages++
+  } else {
+    await new Promise<void>((resolve, reject) => {
+      const start = () => {
+        waitingImages.delete(start)
+        signal.removeEventListener('abort', abort)
+        resolve()
+      }
+      const abort = () => {
+        waitingImages.delete(start)
+        // Preserve the abort reason that throwIfAborted would raise.
+        reject(signal.reason as Error)
+      }
+      waitingImages.add(start)
+      signal.addEventListener('abort', abort, { once: true })
+    })
+  }
+  try {
+    signal.throwIfAborted()
+    return await prepareImageForApi(path)
+  } finally {
+    const next = waitingImages.values().next()
+    if (next.done) preparingImages--
+    else next.value()
+  }
+}
+
 export class OpenAIClient {
   private static readonly DEFAULT_MAX_COMPLETION_TOKENS = 32000
   private static readonly MAX_TOOL_CALL_ID_LENGTH = 40
@@ -211,7 +245,7 @@ export class OpenAIClient {
         output.waitingKey = model.waitingKey
         throw new Error(model.keyError)
       }
-      const resolved = await OpenAIClient.resolveVaultImages(messages)
+      const resolved = await OpenAIClient.resolveVaultImages(messages, signal)
       const body = this.buildRequestBody(model, systemPrompt, resolved, tools, options)
       const serialized = await serializeRequest(body, signal)
       signal.throwIfAborted()
@@ -431,7 +465,10 @@ export class OpenAIClient {
    * Replace vault: image references with base64 data URLs.
    * Only clones messages that actually contain vault references.
    */
-  private static async resolveVaultImages(messages: Message[]): Promise<Message[]> {
+  private static async resolveVaultImages(
+    messages: Message[],
+    signal: AbortSignal
+  ): Promise<Message[]> {
     let cloned = false
     let result = messages
 
@@ -455,7 +492,7 @@ export class OpenAIClient {
           if (p.type !== 'image_url' || !p.image_url.url.startsWith(OpenAIClient.VAULT_PREFIX))
             return p
           const path = p.image_url.url.slice(OpenAIClient.VAULT_PREFIX.length)
-          const dataUrl = await prepareImageForApi(path)
+          const dataUrl = await prepareVaultImage(path, signal)
           return dataUrl
             ? { type: 'image_url' as const, image_url: { url: dataUrl } }
             : { type: 'text' as const, text: `[Image unavailable: ${path}]` }

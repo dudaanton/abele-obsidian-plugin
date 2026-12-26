@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import * as imagePrep from '@/ai/imagePrep'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
 import { ResponsesStreamAdapter } from '@/ai/client/responses'
@@ -400,4 +401,82 @@ it('fails on an event it cannot read instead of dropping it from the answer', as
   })
   fake([event('response.output_text.delta', { delta: 'Hello' }), event('response.completed')])
   expect((await run()).at(-1)).toMatchObject({ type: 'error', error: 'Unreadable event' })
+})
+
+it('limits image preparations across clients and preserves each request’s image order', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''))
+  const releases = new Map<string, () => void>()
+  const started: string[] = []
+  vi.spyOn(imagePrep, 'prepareImageForApi').mockImplementation(async (path) => {
+    started.push(path)
+    await new Promise<void>((resolve) => releases.set(path, resolve))
+    return path === 'sample-1.png' ? null : `data:image/png;base64,${path}`
+  })
+  const paths = ['sample-0.png', 'sample-1.png', 'sample-2.png', 'sample-3.png']
+  const messages = (names: string[]): Message[] => [
+    {
+      ...user,
+      content: names.map((path) => ({ type: 'image_url', image_url: { url: `vault:${path}` } })),
+    },
+  ]
+  const pending = [
+    run(messages(paths.slice(0, 2))),
+    run(messages(paths.slice(2, 3))),
+    run(messages(paths.slice(3))),
+  ]
+  expect(started).toEqual(paths.slice(0, 2))
+  releases.get(paths[1])!()
+  await vi.waitFor(() => expect(started).toEqual(paths.slice(0, 3)))
+  releases.get(paths[2])!()
+  await vi.waitFor(() => expect(started).toEqual(paths))
+  releases.get(paths[0])!()
+  releases.get(paths[3])!()
+  await Promise.all(pending)
+  const bodies = fetch.mock.calls.map(([, init]) => init!.body)
+  fetch.mockClear()
+  const expected: unknown[] = []
+  for (const names of [paths.slice(0, 2), paths.slice(2, 3), paths.slice(3)]) {
+    await run([
+      {
+        ...user,
+        content: names.map((path) =>
+          path === paths[1]
+            ? { type: 'text', text: `[Image unavailable: ${path}]` }
+            : { type: 'image_url', image_url: { url: `data:image/png;base64,${path}` } }
+        ),
+      },
+    ])
+    expected.push(fetch.mock.calls.at(-1)![1]!.body)
+  }
+  expect(bodies.sort()).toEqual(expected.sort())
+})
+
+it('removes aborted image preparations from the queue and releases slots on errors', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(''))
+  const releases: (() => void)[] = []
+  const prepare = vi.spyOn(imagePrep, 'prepareImageForApi').mockImplementation(async (path) => {
+    await new Promise<void>((resolve) => releases.push(resolve))
+    if (path === 'sample-0.png') throw new Error('Sample preparation failure')
+    return null
+  })
+  const messages: Message[] = [
+    {
+      ...user,
+      content: [0, 1, 2].map((i) => ({
+        type: 'image_url',
+        image_url: { url: `vault:sample-${i}.png` },
+      })),
+    },
+  ]
+  const stop = new AbortController()
+  const pending = run(messages, stop.signal)
+  stop.abort()
+  await pending
+  expect(fetch).not.toHaveBeenCalled()
+  releases.forEach((release) => release())
+  await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2))
+  prepare.mockResolvedValue(null)
+  await run(messages)
+  expect(prepare).toHaveBeenCalledTimes(5)
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
