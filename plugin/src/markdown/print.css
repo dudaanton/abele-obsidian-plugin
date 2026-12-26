@@ -45,6 +45,17 @@
   overflow: visible !important;
   -webkit-line-clamp: unset !important;
 }
+.print .abele-print-view {
+  overflow-wrap: anywhere;
+}
+.print .abele-print-view pre {
+  white-space: pre-wrap;
+}
+.print .abele-print-view img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
 .print .abele-columns-controls,
 .print .abele-drawing-embed__actions,
 .print .abele-drawing-embed__handle,
