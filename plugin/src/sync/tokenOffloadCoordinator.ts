@@ -31,7 +31,7 @@ const opaqueReadDeadline = (bytes: number) => 30_000 + Math.ceil(bytes / 1024) *
 async function providerWait<T>(
   work: (signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal,
-  deadline = PROVIDER_WAIT_MS
+  deadline: number | null = PROVIDER_WAIT_MS
 ): Promise<T> {
   signal?.throwIfAborted()
   const attempt = new AbortController()
@@ -43,10 +43,13 @@ async function providerWait<T>(
   const aborted = () => reject(attempt.signal.reason)
   attempt.signal.addEventListener('abort', aborted, { once: true })
   signal?.addEventListener('abort', cancel, { once: true })
-  const timer = window.setTimeout(
-    () => attempt.abort(new Error('File content source did not respond')),
-    deadline
-  )
+  const timer =
+    deadline === null
+      ? undefined
+      : window.setTimeout(
+          () => attempt.abort(new Error('File content source did not respond')),
+          deadline
+        )
   try {
     return await Promise.race([work(attempt.signal), interrupted])
   } finally {
@@ -341,7 +344,8 @@ export class TokenOffloadCoordinator {
           (requester && own.fileId !== head.fileId)
         )
           continue
-        if (requester) await providerWait(() => provider.verify(own), signal)
+        if (requester || signal)
+          await providerWait(() => provider.verify(own), signal, requester ? PROVIDER_WAIT_MS : null)
         else await provider.verify(own)
         provider.assertOwned()
         const open = provider.openVersion.bind(provider)
@@ -432,19 +436,19 @@ export class TokenOffloadCoordinator {
   }
   async authorize(
     head: { path: string; sha: string; size: number; fileId?: string },
-    transfer?: { owner: string; signal?: AbortSignal }
+    { owner, signal }: { owner?: string; signal?: AbortSignal } = {}
   ): Promise<void> {
-    const space = transfer && this.providers.get(transfer.owner)?.space
+    const space = owner && this.providers.get(owner)?.space
     const candidates = [...this.providers].sort(
       ([, first], [, second]) =>
         Number(second.available?.() ?? true) - Number(first.available?.() ?? true)
     )
     for (const [id, provider] of candidates) {
       try {
-        transfer?.signal?.throwIfAborted()
+        signal?.throwIfAborted()
         provider.assertOwned()
         if (
-          transfer &&
+          owner &&
           (!space ||
             provider.available?.() === false ||
             provider.space?.endpoint !== space.endpoint ||
@@ -457,15 +461,16 @@ export class TokenOffloadCoordinator {
           !own ||
           own.sha !== head.sha ||
           own.size !== head.size ||
-          (transfer && own.fileId !== head.fileId)
+          (owner && own.fileId !== head.fileId)
         )
           continue
-        if (transfer) await providerWait(() => provider.verify(own), transfer.signal)
+        if (owner || signal)
+          await providerWait(() => provider.verify(own), signal, owner ? PROVIDER_WAIT_MS : null)
         else await provider.verify(own)
         provider.assertOwned()
         return
       } catch {
-        transfer?.signal?.throwIfAborted()
+        signal?.throwIfAborted()
         /* Other authorized sources are independent. */
       }
     }

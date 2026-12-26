@@ -131,13 +131,10 @@ export class AttachmentStore {
       ): Promise<ChunkSource>
       /** A different live token may authorize exactly the retained local base. This is
        * hydration-only; it never supplies eviction or publication authority. */
-      authorizeHydration?(head: {
-        fileId: string
-        versionId: string
-        path: string
-        sha: string
-        size: number
-      }): Promise<void>
+      authorizeHydration?(
+        head: { fileId: string; versionId: string; path: string; sha: string; size: number },
+        signal?: AbortSignal
+      ): Promise<void>
       scriptsFolder(): string
       excluded?(path: string, size: number): boolean
       scopedHead?(id: string): Promise<{
@@ -814,7 +811,7 @@ export class AttachmentStore {
               return this.result('version-changed')
           } else if (opts.supplier) await opts.supplier.authorize(opts.signal)
           else if (this.options.authorizeHydration)
-            await this.options.authorizeHydration({ ...head, path: head.wirePath })
+            await this.options.authorizeHydration({ ...head, path: head.wirePath }, opts.signal)
           else if (!(await this.verified(id, { ...head, path: head.wirePath })))
             return this.result('version-changed')
         } catch (error) {

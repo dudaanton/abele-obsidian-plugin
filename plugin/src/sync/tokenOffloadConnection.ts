@@ -280,7 +280,8 @@ export async function tokenOffloadConnection(input: {
             () => input.client().verifyExternalFile(id, request),
             () => fence.assertReady()
           ),
-        authorizeHydration: (head) => manager.authorize({ ...head, path: toLocal(head.path) }),
+        authorizeHydration: (head, signal) =>
+          manager.authorize({ ...head, path: toLocal(head.path) }, { signal }),
         openVersion: async (id, version, expected, signal) => {
           const head = await state.byFileId(id)
           if (
@@ -608,16 +609,20 @@ export async function tokenOffloadConnection(input: {
     await refresh([fileId])
     console.debug('[abele-sync] took over an offloaded file', fileId)
   }
+  const returnCancellation = new AbortController()
+  const stopReturning = () => returnCancellation.abort()
   /** Download what was taken over. One that cannot come now is tried after the next exchange. */
   const bring = async (): Promise<void> => {
+    const { signal } = returnCancellation
     let changed = false
     for (const id of [...returning]) {
+      if (signal.aborted) break
       const api = await store()
       let file = await api.get(id)
       try {
         const entry = await state.byFileId(id)
         if (entry && file?.availability === 'active' && file.representation !== 'hydrated')
-          await download(toLocal(entry.path), entry, undefined, true)
+          await download(toLocal(entry.path), entry, signal, true)
         await api.settleInterrupted(id)
       } catch (error) {
         fence.assertReady()
@@ -636,10 +641,11 @@ export async function tokenOffloadConnection(input: {
   }
   let bringing: Promise<void> | undefined
   const bringTaken = async (): Promise<void> => {
+    if (returnCancellation.signal.aborted) return
     await settleLater().catch((error: unknown) => {
       console.debug('[abele-sync] offloaded files are settled later', error)
     })
-    if (!returning.size) return
+    if (returnCancellation.signal.aborted || !returning.size) return
     bringing ??= bring()
       .catch((error: unknown) =>
         console.debug('[abele-sync] files taken over come back later', error)
@@ -659,6 +665,7 @@ export async function tokenOffloadConnection(input: {
   return {
     takeOver,
     bringTaken,
+    stopReturning,
     /** Diagnostics: how file classification used its cache since the connection started. */
     classification: () => representation.classificationStats(),
     includes: (path: string) => input.includes(path),
@@ -854,6 +861,7 @@ export async function tokenOffloadConnection(input: {
       await refresh()
     },
     close: () => {
+      stopReturning()
       stopUnblocked()
       unbind()
       host.close()

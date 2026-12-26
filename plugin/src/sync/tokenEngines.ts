@@ -354,6 +354,7 @@ export class TokenEngines {
       // Abort network work, but keep the host's ownership and recovery ports until the
       // writer drains and departure safety is checked. Only disconnect removes the host.
       if (runtime) {
+        this.offloadPorts.get(id)?.stopReturning()
         await runtime.disconnect()
         ui.runtimes.delete(id)
       } else await this.engines.remove(id)
@@ -908,6 +909,7 @@ export class TokenEngines {
       startup.abort(error)
       this.ui.finishStartup(record.id, 'cancelled')
       active = false
+      this.offloadPorts.get(record.id)?.stopReturning()
       runtime?.invalidate()
       fence?.release()
       unbindStarting?.()
@@ -1743,6 +1745,7 @@ export class TokenEngines {
           apply: (candidate, assertAllowed) => runtime.apply(candidate, assertAllowed),
           disconnect: async () => {
             active = false
+            offloads.stopReturning()
             fence?.release()
             await runtime.disconnect()
             this.live.delete(record.id)
@@ -2325,6 +2328,9 @@ export class TokenEngines {
     const prior = pendingTeardown(this.app)
     this.drainingUploads = flushUploads
     this.closed = true
+    // A hand-over download can own an engine queue needed by the upload flush.
+    // Cancel it before joining the flush. Its ledger will retry it on restart.
+    for (const port of this.offloadPorts.values()) port.stopReturning()
     this.progressStates.clear()
     this.ui.cancelProgress()
     this.stopBackgroundActivity()

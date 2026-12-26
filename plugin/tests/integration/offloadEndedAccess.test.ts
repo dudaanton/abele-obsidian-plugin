@@ -107,6 +107,38 @@ describe('a connection whose folder was deleted on the server while the app is r
     }
   )
 
+  it('closes while the surviving connection is reading a file it took over', async () => {
+    const { s, media } = await cut('the same files')
+    const reading = vi.fn()
+    let closing: Promise<void> | undefined
+    let release!: (response: Response) => void
+    const answer = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    try {
+      media.server.intercept = (route, init) => {
+        if (!route.endsWith('/content')) return null
+        const signal = init?.signal
+        reading()
+        return new Promise<Response>((resolve, reject) => {
+          if (signal?.aborted) reject(signal.reason)
+          else signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+          void answer.then(resolve)
+        })
+      }
+      await s.ui.disconnect(media.id)
+      await vi.waitFor(() => expect(reading).toHaveBeenCalled())
+      const closed = vi.fn()
+      closing = s.close().then(closed)
+      void closing.catch(() => {})
+      await vi.waitFor(() => expect(closed).toHaveBeenCalled())
+    } finally {
+      release(new Response(null, { status: 404 }))
+      media.server.intercept = null
+      await (closing ?? s.close())
+    }
+  })
+
   it('says nothing about a file that another connection reaches', async () => {
     const { s, media, other } = await cut('the same files')
     let manifests = 0
