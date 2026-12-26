@@ -5,22 +5,58 @@ import { printStyleScope } from '@/markdown/printMode'
 import { getThemeColors } from '@/bases/echarts'
 
 it.each([
-  '<div class="callout abele-columns"><div class="callout abele-column"><div class="callout-content"></div></div></div>',
-  '<div role="tabpanel"></div>',
-  '<div class="callout"><div class="callout"><div class="callout-content"></div></div></div>',
-  '<ul><li></li></ul>',
-  '<table><tbody><tr><td></td></tr></tbody></table>',
-])('uses the print palette inside %s', (container) => {
+  [
+    'columns',
+    [
+      ['div', 'callout abele-columns'],
+      ['div', 'callout abele-column'],
+      ['div', 'callout-content'],
+    ],
+  ],
+  ['tab', [['div', 'sample-tab']]],
+  [
+    'nested callout',
+    [
+      ['div', 'callout'],
+      ['div', 'callout'],
+      ['div', 'callout-content'],
+    ],
+  ],
+  [
+    'list',
+    [
+      ['ul', ''],
+      ['li', ''],
+    ],
+  ],
+  [
+    'table cell',
+    [
+      ['table', ''],
+      ['tbody', ''],
+      ['tr', ''],
+      ['td', ''],
+    ],
+  ],
+] as const)('uses the print palette inside a %s', (name, container) => {
   const style = document.head.createEl('style', {
     text: readFileSync('src/markdown/print.css', 'utf8'),
   })
   const root = document.body.createDiv('print')
-  root.innerHTML = container
-  const target = Array.from(root.querySelectorAll<HTMLElement>('*')).at(-1)!
-  target.innerHTML =
-    '<div class="mermaid node-insert-event"><svg class="pele pele-flowchart"></svg></div>' +
-    '<div class="abele-mermaid-host"><svg class="pele"></svg></div>' +
-    '<div class="abele-print-chart"></div><figure class="abele-print-map"></figure><div class="abele-print-gallery"></div>'
+  let target = root as HTMLElement
+  for (const [tag, cls] of container) target = target.createEl(tag, { cls })
+  if (name === 'tab') target.setAttribute('role', 'tabpanel')
+  for (const [host, diagram] of [
+    ['mermaid node-insert-event', 'pele pele-flowchart'],
+    ['abele-mermaid-host', 'pele'],
+  ]) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('class', diagram)
+    target.createDiv(host).append(svg)
+  }
+  target.createDiv('abele-print-chart')
+  target.createEl('figure', { cls: 'abele-print-map' })
+  target.createDiv('abele-print-gallery')
   const compute = window.getComputedStyle.bind(window)
   const mock = vi
     .spyOn(window, 'getComputedStyle')
