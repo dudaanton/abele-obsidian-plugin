@@ -1185,14 +1185,14 @@ export const lv = {
   'settings.desktopIncidents.gpu': 'Grafikas process apstājās',
   'settings.desktopIncidents.when': '{time} · {reason}',
   'settings.desktopIncidents.sample':
-    'JavaScript atmiņa {used} / {limit} · Aktīvās tērzēšanas sarunas {working} · Mērījums {age} s iepriekš',
+    'JavaScript atmiņa {used} / {limit} · Aktīvās sarunas {working} · Mērījums {age} s iepriekš',
   'settings.desktopIncidents.noSample': 'Nav agrāka mērījuma',
   'settings.desktopIncidents.recovered': 'Logs automātiski atjaunojās',
   'settings.desktopIncidents.unconfirmed': 'Automātiska atjaunošana nav apstiprināta',
   'settings.desktopIncidents.mib': '{value} MiB',
   'settings.desktopIncidents.unavailable': 'Nav datu',
   'settings.desktopIncidents.details':
-    'Atvērtās tērzēšanas cilnes {tabs} · Deleģētie zari {branches} · Lielākā atvērtā tērzēšana {largest} baiti · Privātā atmiņa {privateMemory} · Pēdējā darbība {action} ({age} s pirms mērījuma)',
+    'Atvērtās sarunu cilnes {tabs} · Deleģētie zari {branches} · Lielākā atvērtā saruna {largest} baiti · Privātā atmiņa {privateMemory} · Pēdējā darbība {action} ({age} s pirms mērījuma)',
   'settings.LogsSettings.logs_note_types.0793e6f2': 'Notikumu žurnāla piezīmju tipi',
   'settings.LogsSettings.optional_comma_separated_list_of.8730c2d2':
     'Neobligāts, ar komatu atdalīts saraksts ar piezīmju tipiem, kas uzskatāmi par notikumu žurnāla piezīmēm.',

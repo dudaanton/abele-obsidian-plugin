@@ -90,6 +90,7 @@ describe('startup mark boundaries', () => {
         setKeyboardDiagnostics: noop,
         process: { env: { NODE_ENV: 'production' } },
         AbeleSettingTab: class {},
+        Platform: { isDesktopApp: false },
         registerFocusRelease: noop,
         console: { debug: noop },
       }
