@@ -1058,6 +1058,8 @@ export const screens = {
   'screens.chatAttach.fromDisk': 'Del disco',
   'screens.chatAttach.agentChat': 'Chat del agente',
   'screens.chatAttach.importFailed': 'No se pudo importar {name}: {reason}',
+  'screens.chatAttach.insertLink': 'Insertar enlace en el mensaje',
+  'screens.chatAttach.copyLink': 'Copiar enlace',
   'screens.chatAttach.draw': 'Dibujar encima',
   'screens.chatAttach.preview': 'Vista previa',
   'screens.chatAttach.openFile': 'Abrir archivo',

@@ -619,6 +619,48 @@ const probeLib = `(() => {
       return result
     },
 
+    async pastePictures(layout) {
+      const c = composer()
+      const before = c.get()
+      const existing = new Set(app.vault.getFiles().map((file) => file.path))
+      const names = ['composer-reference-one.png', 'composer-reference-two.png']
+      const data = new DataTransfer()
+      for (const [index, name] of names.entries()) {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 32
+        const context = canvas.getContext('2d')
+        context.fillStyle = index ? 'blue' : 'orange'
+        context.fillRect(0, 0, 32, 32)
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+        data.items.add(new File([blob], name, { type: 'image/png' }))
+      }
+      try {
+        c.focus()
+        c.set('Compare these')
+        const view = window.__abeleTest.noteFieldView(c.field)
+        if (view) view.dispatch({ selection: { anchor: 8 } })
+        else c.field.setSelectionRange(8, 8)
+        c.keyTarget.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+        const pictures = () => [...chatEl().querySelectorAll('.abele-chat-input__attachments .abele-chat-picture')]
+        await until(() => pictures().length === 2, 5000)
+        const files = names.map(name => app.vault.getFiles().find(file => file.name === name && !existing.has(file.path)))
+        const expected = 'Compare ' + files.map(file => app.fileManager.generateMarkdownLink(file, '')).join(' ') + ' these'
+        const text = c.get()
+        const rect = pictures()[0].getBoundingClientRect()
+        pictures()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 5, clientY: rect.top + 5 }))
+        await until(() => document.body.textContent.includes('Insert link into message'), 3000)
+        await shoot(layout + '-image-references')
+        return { text, expected, copy: document.body.textContent.includes('Copy link') }
+      } finally {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        for (const button of chatEl().querySelectorAll('.abele-chat-input__attachment-remove')) button.click()
+        c.set(before)
+        for (const file of app.vault.getFiles()) {
+          if (names.includes(file.name) && !existing.has(file.path)) await app.vault.delete(file)
+        }
+      }
+    },
+
     async prepareNativePaste() {
       const clipboard = require('@electron/remote').clipboard
       state.clipboard = clipboard.availableFormats().map((format) => [format, clipboard.readBuffer(format)])
@@ -636,7 +678,7 @@ const probeLib = `(() => {
       const chips = () => chatEl().querySelectorAll('.abele-chat-input__attachment').length
       await until(() => chips() >= 1, 3000)
       const made = app.vault.getFiles().filter((f) => !state.beforePaste.has(f.path))
-      const result = { files: made.length, chips: chips(), textUnchanged: composer().get() === state.beforePasteText }
+      const result = { files: made.length, chips: chips(), hasReference: made.some((f) => composer().get().includes(app.fileManager.generateMarkdownLink(f, ''))) }
       for (const x of [...chatEl().querySelectorAll('.abele-chat-input__attachment-remove')].reverse()) x.click()
       for (const f of made) await app.vault.delete(f)
       return result
@@ -737,7 +779,7 @@ describe.skipIf(!available)('the chat composer, opened out', () => {
   let expanded: Measure
   let suggest: { open: boolean; activeIsComposer: boolean }
   let attached: { chips: number; textUnchanged: boolean; files: number }
-  let nativePaste: { chips: number; textUnchanged: boolean; files: number }
+  let nativePaste: { chips: number; hasReference: boolean; files: number }
   let slash: { core: boolean; open: boolean; noteOpen: boolean; chatOpen: boolean }
   let closedAgain: Measure
   let sent: { requests: string[] }
@@ -849,10 +891,16 @@ describe.skipIf(!available)('the chat composer, opened out', () => {
     expect(attached.textUnchanged).toBe(true)
   })
 
+  it('inserts two PNG references at the caret and opens their menu on desktop', async () => {
+    const result = await step<{ text: string; expected: string; copy: boolean }>('pastePictures("desktop")')
+    expect(result.text).toBe(result.expected)
+    expect(result.copy).toBe(true)
+  })
+
   it('takes a native clipboard image pasted through CDP as an attachment', () => {
     expect(nativePaste.files).toBe(1)
     expect(nativePaste.chips).toBe(1)
-    expect(nativePaste.textUnchanged).toBe(true)
+    expect(nativePaste.hasReference).toBe(true)
   })
 
   it('keeps the draft through opening and closing', () => {
@@ -916,6 +964,12 @@ describe.skipIf(!available)('the chat composer, opened out', () => {
         sameField: boolean
       }>
     }
+    it('inserts two PNG references at the caret and opens their menu on phone', async () => {
+      const result = await step<{ text: string; expected: string; copy: boolean }>('pastePictures("phone")')
+      expect(result.text).toBe(result.expected)
+      expect(result.copy).toBe(true)
+    })
+
     const tapAreas: Array<{ gaps: number[]; misses: unknown[]; shot: string }> = []
 
     beforeAll(async () => {

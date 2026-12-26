@@ -4069,6 +4069,16 @@
     "context": "Attaching files and pictures in the chat input",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.chatAttach.insertLink": {
+    "englishHash": "76249c65af303550dfa6d116b88e8a08c59b36e3b058e73a20d1544e9a170740",
+    "context": "Picture context menu in chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatAttach.copyLink": {
+    "englishHash": "dbf362d4f210c780513a9258278d4d07abe8a224f84ba7ad775d819039342e77",
+    "context": "Picture context menu in chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.chatAttach.draw": {
     "englishHash": "6a2092b83b75df01a617daaf604e2ab20a9bb4f4e24b49299eea8d558dbfe46f",
     "context": "Attaching files and pictures in the chat input",

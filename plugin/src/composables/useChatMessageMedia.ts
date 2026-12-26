@@ -1,3 +1,4 @@
+import { addChatImageLinkActions, chatImageLink } from '@/ai/chatImageLink'
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { Menu, Notice, TFile } from 'obsidian'
@@ -22,7 +23,7 @@ interface ChatMessageMediaProps {
   resourceOpener?: (path: string) => void
 }
 
-export function useChatMessageMedia(props: ChatMessageMediaProps) {
+export function useChatMessageMedia(props: ChatMessageMediaProps, insertLink?: (link: string) => void) {
   /**
    * The map a map tool drew, ready to render — or nothing, for every other tool.
    *
@@ -110,28 +111,38 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
 
   const onAttachmentContextMenu = (e: MouseEvent, path: string) => {
     attachmentTap.cancel()
-    if (!drawable(path)) return
+    if (!isImagePath(path) || props.resourceOpener) return
     const menu = new Menu()
-    menu.addItem((item) =>
-      item
-        .setTitle(t('screens.chatAttach.draw'))
-        .setIcon('pen-line')
-        .onClick(() => drawOn(path))
-    )
+    addPictureActions(menu, path)
     menu.showAtPosition({ x: e.clientX, y: e.clientY })
+  }
+
+  function addPictureActions(menu: Menu, path: string) {
+    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
+    if (file instanceof TFile) addChatImageLinkActions(menu, chatImageLink(file), insertLink)
+    if (drawable(path)) {
+      menu.addItem((item) =>
+        item.setTitle(t('screens.chatAttach.draw')).setIcon('pen-line').onClick(() => drawOn(path))
+      )
+    }
+  }
+
+  function onContentImageMenu(event: MouseEvent): boolean {
+    const target = event.target as HTMLElement
+    if (target.tagName !== 'IMG' || props.resourceOpener) return false
+    const link = target.closest('.internal-embed')?.getAttribute('src')
+    const file = link
+      ? GlobalStore.getInstance().app.metadataCache.getFirstLinkpathDest(link, '')
+      : null
+    if (!(file instanceof TFile) || !isImagePath(file.path)) return false
+    event.preventDefault()
+    onAttachmentContextMenu(event, file.path)
+    return true
   }
 
   const onImageContextMenu = (e: MouseEvent) => {
     const menu = new Menu()
-    if (imagePath.value && drawable(imagePath.value)) {
-      const path = imagePath.value
-      menu.addItem((item) =>
-        item
-          .setTitle(t('screens.chatAttach.draw'))
-          .setIcon('pen-line')
-          .onClick(() => drawOn(path))
-      )
-    }
+    if (imagePath.value) addPictureActions(menu, imagePath.value)
     menu.addItem((item) => {
       item
         .setTitle(t('screens.chatAttach.preview'))
@@ -192,6 +203,7 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     viewerStartIndex,
     contentPicture,
     previewContentImage,
+    onContentImageMenu,
     openImagePreview,
     onAttachmentContextMenu,
     onImageContextMenu,

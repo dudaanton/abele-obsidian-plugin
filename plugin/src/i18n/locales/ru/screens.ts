@@ -1091,6 +1091,8 @@ export const screens = {
   'screens.chatAttach.fromDisk': 'С диска',
   'screens.chatAttach.agentChat': 'Чат с агентом',
   'screens.chatAttach.importFailed': 'Не удалось импортировать {name}: {reason}',
+  'screens.chatAttach.insertLink': 'Вставить ссылку в сообщение',
+  'screens.chatAttach.copyLink': 'Копировать ссылку',
   'screens.chatAttach.draw': 'Рисовать поверх',
   'screens.chatAttach.preview': 'Предпросмотр',
   'screens.chatAttach.openFile': 'Открыть файл',

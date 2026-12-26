@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { importExternalFile } from '@/ai/attachments'
+import { resolveAttachmentsForApi, importExternalFile } from '@/ai/attachments'
 import { useVault } from '../helpers/testEnv'
 
 beforeEach(() => vi.restoreAllMocks())
@@ -29,4 +29,22 @@ describe('chat attachment import destinations', () => {
       )
     ).toBe('original')
   })
+})
+
+it('labels three pictures with the same links used in the message', async () => {
+  const paths = ['Media/sample.png', 'Media/sample-1.png', 'Other/sample.png']
+  const app = useVault(paths.map((path) => ({ path, raw: '' })))
+  const links = ['[[Media/sample.png]]', '[[sample-1.png]]', '[[Other/sample.png]]']
+  Object.assign(app.fileManager, {
+    generateMarkdownLink: ({ path }: { path: string }) => links[paths.indexOf(path)],
+  })
+  const parts = await resolveAttachmentsForApi(paths)
+  expect(parts.map((part) => part.type)).toEqual([
+    'text', 'image_url', 'text', 'image_url', 'text', 'image_url',
+  ])
+  expect(parts.filter((part) => part.type === 'text').map((part) => part.text)).toEqual([
+    '[Image: Media/sample.png]',
+    '[Image: Media/sample-1.png ([[sample-1.png]])]',
+    '[Image: Other/sample.png]',
+  ])
 })

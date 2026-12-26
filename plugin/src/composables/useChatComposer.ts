@@ -15,7 +15,7 @@ export interface ChatComposerInput {
   takeDraft(): ChatDraft
   putDraft(draft: ChatDraft): void
   isDraftFor(owner?: ConversationOwner): boolean
-  addAttachment(file: TFile): void
+  addAttachment(file: TFile, withReference?: boolean): void
 }
 
 interface ChatComposerOptions {
@@ -101,7 +101,7 @@ export function useChatComposer(options: ChatComposerOptions) {
       const paths = chatService.unsentFiles.value
       if ((!words && !paths.length) || !session.value) return
       if (words) input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
-      for (const file of filesOf(paths)) input.addAttachment(file)
+      for (const file of filesOf(paths)) input.addAttachment(file, false)
       chatService.unsentWords.value = ''
       chatService.unsentFiles.value = []
     })

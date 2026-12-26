@@ -145,6 +145,21 @@ export function useChatInputEditor(options: InputEditorOptions) {
     })
   }
 
+  const selection = () => editor?.selection() ?? {
+    from: inputEl.value?.selectionStart ?? text.value.length,
+    to: inputEl.value?.selectionEnd ?? text.value.length,
+  }
+
+  function replace(from: number, to: number, value: string, cursor: number) {
+    const updated = text.value.slice(0, from) + value + text.value.slice(to)
+    if (editor) editor.replace(from, to, value, cursor)
+    else if (inputEl.value) {
+      inputEl.value.setRangeText(value, from, to)
+      inputEl.value.setSelectionRange(cursor, cursor)
+    }
+    text.value = updated
+  }
+
   /** Whether the field has the cursor — a focus given to one not on screen yet is dropped. */
   function hasFocus(): boolean {
     const el = editor ? editor.contentEl : inputEl.value
@@ -302,6 +317,8 @@ export function useChatInputEditor(options: InputEditorOptions) {
     syncText,
     focus,
     placeLine,
+    selection,
+    replace,
     hasFocus,
     hasSelection,
     onKeydown,

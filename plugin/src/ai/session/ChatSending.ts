@@ -1023,7 +1023,12 @@ export class ChatSending implements QueueHolder {
     // question replies to; the bubble keeps what was typed.
     const text =
       agentReplyText(content, bubble.replyTo) +
-      linkedNotesNote(content, GlobalStore.getInstance().app, this.host.scopeResolver)
+      linkedNotesNote(
+        content,
+        GlobalStore.getInstance().app,
+        this.host.scopeResolver,
+        attachments?.filter(isImagePath)
+      )
 
     if (attachments?.length) {
       // A picture explicitly sent to the agent is also a file its editing tools may use.

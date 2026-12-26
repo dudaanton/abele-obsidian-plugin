@@ -1031,6 +1031,8 @@ export const screens = {
   'screens.chatAttach.fromDisk': 'Von der Festplatte',
   'screens.chatAttach.agentChat': 'Agentenchat',
   'screens.chatAttach.importFailed': '{name} konnte nicht importiert werden: {reason}',
+  'screens.chatAttach.insertLink': 'Link in Nachricht einfügen',
+  'screens.chatAttach.copyLink': 'Link kopieren',
   'screens.chatAttach.draw': 'Darauf zeichnen',
   'screens.chatAttach.preview': 'Vorschau',
   'screens.chatAttach.openFile': 'Datei öffnen',

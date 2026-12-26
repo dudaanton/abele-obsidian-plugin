@@ -37,12 +37,17 @@ export function linkTargets(text: string): string[] {
 }
 
 /** The line appended for the model, or '' when no link needs explaining. */
-export function linkedNotesNote(text: string, app: App, scope: ScopeResolver): string {
+export function linkedNotesNote(
+  text: string,
+  app: App,
+  scope: ScopeResolver,
+  attachments: readonly string[] = []
+): string {
   const lines: string[] = []
   const named = new Set<string>()
   for (const target of linkTargets(text)) {
     const file = app.metadataCache.getFirstLinkpathDest(target, '')
-    if (!file || named.has(file.path) || !scope.isInScope(file.path)) continue
+    if (!file || attachments.includes(file.path) || named.has(file.path) || !scope.isInScope(file.path)) continue
     // Written as the path already: nothing to explain.
     if (target === file.path || `${target}.md` === file.path) continue
     named.add(file.path)

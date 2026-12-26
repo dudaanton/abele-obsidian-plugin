@@ -34,7 +34,7 @@
       </div>
       <div v-if="attachments.length" class="abele-chat-input__attachments">
         <div v-for="(a, i) in attachments" :key="a.path" class="abele-chat-input__attachment">
-          <ChatPicture v-if="isImagePath(a.path)" :path="a.path" pending />
+          <ChatPicture v-if="isImagePath(a.path)" :path="a.path" pending link-menu @menu="(event, preview) => attachmentMenu(event, a, i, preview)" />
           <template v-else>
             <Icon :icon="getAttachmentIcon(a.path)" />
             <span class="abele-chat-input__attachment-name">{{ attachmentName(a.path) }}</span>
@@ -43,7 +43,7 @@
             icon="x"
             class="abele-chat-input__attachment-remove"
             :tooltip="t('streamB.remove.9fc927', { v0: String(attachmentName(a.path)) })"
-            @click="attachments.splice(i, 1)"
+            @click="removeAttachment(i)"
           />
         </div>
       </div>
@@ -217,7 +217,7 @@
 import { registerTestComponent } from '@/testing/componentAccess'
 import { t } from '@/i18n'
 import { ref, computed, inject, nextTick, onBeforeUnmount, watch } from 'vue'
-import { TFile, type Scope } from 'obsidian'
+import { Menu, TFile, type Scope } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import { stopTooltip } from '@/ai/chatTabKeyMap'
@@ -230,6 +230,7 @@ import type { ScopeResolver } from '@/ai/ScopeResolver'
 import { discoverSkills } from '@/ai/tools/SkillTool'
 import { useChatInputAttachments } from '@/composables/useChatInputAttachments'
 import { useChatInputEditor } from '@/composables/useChatInputEditor'
+import { addChatImageLinkActions, chatImageLink } from '@/ai/chatImageLink'
 import { getAttachmentIcon, fileName as attachmentName, ALLOWED_ACCEPT } from '@/ai/attachments'
 import type { ChatDraft, ChatReplyTo } from '@/ai/types'
 import {
@@ -361,6 +362,8 @@ const {
   syncText,
   focus,
   placeLine,
+  selection,
+  replace,
   hasFocus,
   hasSelection,
   onKeydown,
@@ -457,6 +460,7 @@ const send = () => {
   if (props.sendClearing === 'owner') return
   write('')
   attachments.value = []
+  draft.value.imageReferences = undefined
   // What was written is sent; what comes next is the answer, and it needs the room.
   setExpanded(false)
   nextTick(autoResize)
@@ -575,6 +579,7 @@ const onVoiceNote = (dictated: string) => {
 }
 
 const {
+  insertLink,
   showAttachMenu,
   onFileSelected,
   onPaste,
@@ -583,14 +588,54 @@ const {
   onDragLeave,
   onDrop,
   addAttachment,
+  addAttachments,
   importFiles,
 } = useChatInputAttachments({
   props,
   draft,
   owner: () => draftOwner,
   fileInputEl,
+  selection,
+  replace,
   emitAttachFile: (path, owner) => emit('attachFile', path, owner),
 })
+
+const insertImageLink = (link: string) => {
+  insertLink(link)
+  focus()
+}
+
+function removeAttachment(index: number) {
+  const file = attachments.value[index]
+  const refs = draft.value.imageReferences
+  const link = refs?.[file.path] ?? (isImagePath(file.path) ? chatImageLink(file) : undefined)
+  if (link) {
+    const at = text.value.indexOf(link)
+    if (at >= 0 && at === text.value.lastIndexOf(link) && !/[!\\]/.test(text.value[at - 1] ?? '')) {
+      const end = at + link.length
+      const beforeSpace = text.value[at - 1] === ' '
+      const afterSpace = text.value[end] === ' '
+      const from = beforeSpace && (afterSpace || end === text.value.length) ? at - 1 : at
+      const to = at === 0 && afterSpace ? end + 1 : end
+      replace(from, to, '', from)
+    }
+    if (refs) delete refs[file.path]
+  }
+  attachments.value.splice(index, 1)
+}
+
+function attachmentMenu(event: MouseEvent, file: TFile, index: number, preview: () => void) {
+  const menu = new Menu()
+  addChatImageLinkActions(menu, chatImageLink(file), insertImageLink)
+  menu.addItem((item) => item.setTitle(t('screens.chatAttach.preview')).setIcon('eye').onClick(preview))
+  menu.addItem((item) => item
+    .setTitle(t('streamB.remove.9fc927', { v0: file.name }))
+    .setIcon('x')
+    .onClick(() => {
+      if (attachments.value[index]?.path === file.path) removeAttachment(index)
+    }))
+  menu.showAtPosition({ x: event.clientX, y: event.clientY })
+}
 
 const setText = (value: string) => {
   write(value)
@@ -607,6 +652,7 @@ const putDraft = (incoming: ChatDraft) => {
     draftOwner = props.attachmentOwner
     draft.value = props.conversationDraft
     draft.value.attachments = incoming.attachments
+    draft.value.imageReferences = incoming.imageReferences
     write(incoming.text)
     nextTick(autoResize)
     return
@@ -682,10 +728,12 @@ const splitPlaces = (value: string) =>
   fallback.value ? splitMarkedText(value, marked.value) : splitComposerText(value)
 
 defineExpose({
+  insertImageLink,
   hasSelection,
   quote,
   setText,
   addAttachment,
+  addAttachments,
   importFiles,
   focus,
   hasFocus,

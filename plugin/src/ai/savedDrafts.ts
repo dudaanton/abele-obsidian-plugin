@@ -6,6 +6,7 @@ export interface SavedDraft {
   text: string
   /** Vault paths. */
   attachments?: string[]
+  imageReferences?: Record<string, string>
   editingDraftId?: string
 }
 
@@ -34,6 +35,7 @@ export function savedDrafts(
     return {
       text: draft.text,
       ...(draft.attachments.length ? { attachments: draft.attachments.map((f) => f.path) } : {}),
+      ...(draft.imageReferences ? { imageReferences: draft.imageReferences } : {}),
       ...(draft.editingDraftId ? { editingDraftId: draft.editingDraftId } : {}),
     }
   }
@@ -57,6 +59,12 @@ export function restoreDraft(
   draft.attachments = (Array.isArray(saved.attachments) ? saved.attachments : [])
     .map((path) => app.vault.getAbstractFileByPath(path))
     .filter((file): file is TFile => file instanceof TFile)
+  draft.imageReferences = Object.fromEntries(
+    draft.attachments.flatMap(({ path }) => {
+      const link = saved.imageReferences?.[path]
+      return typeof link === 'string' && link ? [[path, link]] : []
+    })
+  )
   // The message it was an edit of may have gone meanwhile; the words are then a new message.
   if (messages.some((message) => message.id === saved.editingDraftId && message.draft))
     draft.editingDraftId = saved.editingDraftId

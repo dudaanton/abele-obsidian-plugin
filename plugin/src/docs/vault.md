@@ -353,6 +353,10 @@ Chats reference); a copy made with **New chat from here** points `messageId` at 
 answers. The composer's draft holds each place as a private-use token inside its text, so a draft
 restored from the queue, Stop or Edit carries them without a separate field.
 
+A saved composer draft keeps the text, attachment paths and links inserted for pictures in the
+device's local tab store. A sent message stores the links in its text and the picture paths in
+its attachment list.
+
 Unsent messages waiting behind an active turn are stored in the chat metadata as
 `queuedMessages`: each has an `id`, `content`, optional `replyTo` as above, and optional
 `attachments` containing vault paths, exactly as in a normal user bubble. Imported media stays in the ordinary attachment

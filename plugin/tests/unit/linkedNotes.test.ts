@@ -56,6 +56,19 @@ describe('what the model is told', () => {
     expect(linkedNotesNote('[[Projects/Budget]]', app as unknown as App, scope)).toBe('')
   })
 
+  it('lets the attachment label explain a linked picture', () => {
+    const scope = new ScopeResolver()
+    scope.setFullVaultAccess(true)
+    const note = linkedNotesNote(
+      '[[chart.png]] and [[Budget]]',
+      app as unknown as App,
+      scope,
+      ['Media/chart.png']
+    )
+    expect(note).toContain('Projects/Budget.md')
+    expect(note).not.toContain('chart.png')
+  })
+
   it('leaves out what the chat cannot reach', () => {
     const scope = new ScopeResolver()
     scope.addFile('Projects/Budget.md')

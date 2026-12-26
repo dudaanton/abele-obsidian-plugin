@@ -52,6 +52,54 @@ describe('composer attachment delivery', () => {
     expect(firstDraft.imports?.pending.size).toBe(0)
   })
 
+  it('keeps the original picture insertion point while typing', async () => {
+    useVault([{ path: 'sample.png', raw: '' }, { path: 'sample-1.png', raw: '' }])
+    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath('sample.png') as TFile
+    vi.mocked(importExternalFile)
+      .mockResolvedValueOnce(file)
+      .mockRejectedValueOnce(new Error('Sample import failed'))
+      .mockResolvedValueOnce(GlobalStore.getInstance().app.vault.getAbstractFileByPath('sample-1.png') as TFile)
+    const draft = ref<ChatDraft>({ text: 'leftright', attachments: [] })
+    const imports = useChatInputAttachments({
+      props: {},
+      draft,
+      owner: () => undefined,
+      fileInputEl: ref(null),
+      emitAttachFile: vi.fn(),
+      selection: () => ({ from: 4, to: 4 }),
+    })
+    const pending = imports.importFiles([
+      new File([], 'sample.png'),
+      new File([], 'missing.png'),
+      new File([], 'sample.png'),
+    ])
+    const firstDraft = draft.value
+    firstDraft.text = 'new leftright'
+    firstDraft.text = 'new leftright end'
+    draft.value = { text: 'Another draft', attachments: [] }
+    await pending
+    expect(draft.value.text).toBe('Another draft')
+    expect(draft.value.attachments).toEqual([])
+    expect(firstDraft.text).toBe('new left [[sample.png]] [[sample-1.png]] right end')
+  })
+
+  it('replaces the selected words and leaves adjacent punctuation alone', async () => {
+    useVault([{ path: 'sample.png', raw: '' }])
+    const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath('sample.png') as TFile
+    vi.mocked(importExternalFile).mockResolvedValueOnce(file)
+    const draft = ref<ChatDraft>({ text: 'See (placeholder).', attachments: [] })
+    const imports = useChatInputAttachments({
+      props: {},
+      draft,
+      owner: () => undefined,
+      fileInputEl: ref(null),
+      emitAttachFile: vi.fn(),
+      selection: () => ({ from: 5, to: 16 }),
+    })
+    await imports.importFiles([new File([], 'sample.png')])
+    expect(draft.value.text).toBe('See ([[sample.png]]).')
+  })
+
   it('ignores paste and dragover for text-only sessions', async () => {
     useVault([])
     const imports = useChatInputAttachments({

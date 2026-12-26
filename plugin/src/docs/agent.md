@@ -179,7 +179,12 @@ skills with the `skill` tool. Loading a skill does not widen chat scope.
 
 ## Image attachments
 
-An attached picture arrives as both model image input and a text label `[Image: <vault path>]`.
+When you add pictures to a vault chat, the composer inserts a link to each picture at the
+caret. The links let you refer to individual pictures in the same message. Open a picture's
+context menu to insert its link into the composer or copy the link.
+
+An attached picture arrives as model image input and a text label with its vault path and,
+when shorter, the link used in the composer.
 Use that exact path, relative to the vault root, with image tools; do not invent a temporary
 path or treat the image input as the only copy. The picture is a real vault file and is added
 to this chat's scope. `read_image` shows it again; `edit_image` takes its path in `source` and

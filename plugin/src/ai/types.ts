@@ -25,6 +25,7 @@ import type { StartupScript } from '@/scripting/types'
  * decision to throw away the message being composed in this one.
  */
 export interface ChatDraft {
+  imageReferences?: Record<string, string>
   text: string
   attachments: TFile[]
   /** The interceptor draft being edited; this mode travels with its text, not the editor. */

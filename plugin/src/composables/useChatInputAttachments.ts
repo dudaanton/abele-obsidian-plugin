@@ -1,7 +1,9 @@
+import { isImagePath } from '@/ai/tools/ReadImageTool'
+import { chatImageLink } from '@/ai/chatImageLink'
 import { t } from '@/i18n'
 import { errorWords } from '@/i18n/saidWords'
 import { uiTimers } from '@/helpers/viewDocument'
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { Menu, TFile, Notice } from 'obsidian'
 import { isHeicImport } from '@/media/imageImport'
 import { imageFileForImport } from '@/media/importImageFile'
@@ -15,6 +17,7 @@ import { DraftImports, type ConversationOwner } from '@/ai/draftImports'
 
 interface AttachmentProps {
   textOnly?: boolean
+  isCurrentConversation?: (owner?: ConversationOwner) => boolean
   ownsConversation?: (owner?: ConversationOwner) => boolean
   attachmentReady?: (path: string, owner?: ConversationOwner) => void
 }
@@ -23,12 +26,68 @@ interface InputAttachmentOptions {
   draft: Ref<ChatDraft>
   owner: () => ConversationOwner | undefined
   fileInputEl: Ref<HTMLInputElement | null>
+  selection?: () => { from: number; to: number }
+  replace?: (from: number, to: number, value: string, cursor: number) => void
   emitAttachFile: (path: string, owner?: ConversationOwner) => void
 }
 
 /** Picker, paste and drop delivery into the conversation captured before any await. */
 export function useChatInputAttachments(options: InputAttachmentOptions) {
   const { props, draft, owner: draftOwner, fileInputEl, emitAttachFile } = options
+
+  function captureInsertion(state = importsFor(draft.value, draftOwner())) {
+    let text = state.target.text
+    let { from, to } = options.selection?.() ?? { from: text.length, to: text.length }
+
+    function move(next: string) {
+      // Follow each edit so typing in several places cannot move the anchor across intact text.
+      let prefix = 0
+      while (prefix < Math.min(text.length, next.length) && text[prefix] === next[prefix])
+        prefix++
+      let oldEnd = text.length
+      let newEnd = next.length
+      while (oldEnd > prefix && newEnd > prefix && text[oldEnd - 1] === next[newEnd - 1]) {
+        oldEnd--
+        newEnd--
+      }
+      const map = (position: number) =>
+        position <= prefix ? position : position >= oldEnd ? position + newEnd - oldEnd : newEnd
+      const editedSelection = from < to && prefix < to && oldEnd > from
+      from = map(editedSelection ? to : from)
+      to = map(to)
+      text = next
+    }
+
+    const track = () => watch(() => state.target.text, move, { flush: 'sync' })
+    const insert = (files: TFile[], explicitLink?: string) => {
+      const current = state.target
+      const pictures = files.filter(
+        (file) => isImagePath(file.path) && current.attachments.some((kept) => kept.path === file.path)
+      )
+      const links = explicitLink ? [explicitLink] : pictures.map(chatImageLink)
+      if (!state.active || !links.length) return
+      move(current.text)
+      const left = /[\p{L}\p{N}_!]$/u.test(text.slice(0, from)) ? ' ' : ''
+      const right = /^[\p{L}\p{N}_]/u.test(text.slice(to)) ? ' ' : ''
+      const value = left + links.join(' ') + right
+      if (!explicitLink) {
+        current.imageReferences = {
+          ...current.imageReferences,
+          ...Object.fromEntries(pictures.map((file, index) => [file.path, links[index]])),
+        }
+      }
+      if (
+        current === draft.value &&
+        options.replace &&
+        (props.isCurrentConversation?.(state.owner) ?? true)
+      )
+        options.replace(from, to, value, from + value.length - right.length)
+      else current.text = text.slice(0, from) + value + text.slice(to)
+    }
+    return { insert, track }
+  }
+
+  const insertLink = (link: string) => captureInsertion().insert([], link)
 
   const showAttachMenu = (event: MouseEvent) => {
     const menu = new Menu()
@@ -73,12 +132,27 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     const { app } = GlobalStore.getInstance()
     const owner = draftOwner()
     const state = importsFor(draft.value, owner)
-    const file = await pickVaultFile(app)
-    if (file && state.active && (props.ownsConversation?.(owner) ?? true))
-      attachToDraft(file, state.target, owner)
+    const anchor = captureInsertion(state)
+    const stop = anchor.track()
+    try {
+      const file = await pickVaultFile(app)
+      if (!file || !state.active || !(props.ownsConversation?.(owner) ?? true)) return
+      const added = await attachToDraft(file, state.target, owner)
+      anchor.insert(added ? [added] : [])
+    } finally {
+      stop()
+    }
   }
 
+  function importDestination() {
+    const owner = draftOwner()
+    const state = importsFor(draft.value, owner)
+    return { owner, state, anchor: captureInsertion(state) }
+  }
+
+  let diskDestination: ReturnType<typeof importDestination> | undefined
   const pickFromDisk = () => {
+    diskDestination = importDestination()
     fileInputEl.value?.click()
   }
 
@@ -86,9 +160,11 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     const input = e.target as HTMLInputElement
     const fileList = input.files ? Array.from(input.files) : []
     input.value = ''
+    const destination = diskDestination
+    diskDestination = undefined
     if (!fileList.length) return
 
-    await importFiles(fileList)
+    await importFiles(fileList, destination)
   }
 
   const onPaste = async (e: ClipboardEvent) => {
@@ -149,7 +225,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     const textData = dt.getData('text/plain')?.trim()
     if (textData) {
       const { app } = GlobalStore.getInstance()
-      let handled = false
+      const files: TFile[] = []
       for (const line of textData
         .split('\n')
         .map((s) => s.trim())
@@ -159,11 +235,13 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
         const path = fileParam ? decodeURIComponent(fileParam[1]) : line.replace(/^\[\[|\]\]$/g, '')
         const file = app.vault.getAbstractFileByPath(path)
         if (file instanceof TFile) {
-          addAttachment(file)
-          handled = true
+          files.push(file)
         }
       }
-      if (handled) return
+      if (files.length) {
+        await addAttachments(files)
+        return
+      }
     }
 
     // 2. External files from OS
@@ -176,7 +254,11 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     return target.imports
   }
 
-  function attachToDraft(file: TFile, target: ChatDraft, owner?: ConversationOwner): void {
+  async function attachToDraft(
+    file: TFile,
+    target: ChatDraft,
+    owner?: ConversationOwner
+  ): Promise<TFile | undefined> {
     const state = importsFor(target, owner)
     const owns = props.ownsConversation ?? (() => true)
     const ready = props.attachmentReady ?? emitAttachFile
@@ -186,40 +268,51 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     current.attachments = [...current.attachments, file]
     if (!isHeicImport(file.path)) {
       ready(file.path, owner)
-      return
+      return file
     }
     const done = state.begin(file.path)
     if (!done) return
-    void imageFileForImport(GlobalStore.getInstance().app, file)
-      .then((converted) => {
-        const current = state.target
-        if (!state.active || !owns(owner) || !current.attachments.some((a) => a.path === file.path))
-          return
-        current.attachments = current.attachments.map((a) => (a.path === file.path ? converted : a))
-        ready(converted.path, owner)
-      })
-      .catch((err) => {
-        new Notice(
-          t('screens.chatAttach.importFailed', {
-            name: file.name,
-            reason: errorWords(err),
-          })
-        )
-      })
-      .finally(done)
+    try {
+      const converted = await imageFileForImport(GlobalStore.getInstance().app, file)
+      const current = state.target
+      if (!state.active || !owns(owner) || !current.attachments.some((a) => a.path === file.path))
+        return
+      current.attachments = current.attachments.map((a) => (a.path === file.path ? converted : a))
+      ready(converted.path, owner)
+      return converted
+    } catch (err) {
+      new Notice(t('screens.chatAttach.importFailed', { name: file.name, reason: errorWords(err) }))
+    } finally {
+      done()
+    }
   }
 
-  const addAttachment = (file: TFile) => attachToDraft(file, draft.value, draftOwner())
-
-  /** Capture once before any await: disk, paste and whole-chat drops obey the same ownership. */
-  async function importFiles(files: File[]): Promise<void> {
+  async function addAttachments(files: TFile[], withReferences = true) {
     const target = draft.value
     const owner = draftOwner()
-    const state = importsFor(target, owner)
+    const anchor = withReferences ? captureInsertion() : undefined
+    const stop = anchor?.track()
+    try {
+      const added = await Promise.all(files.map((file) => attachToDraft(file, target, owner)))
+      anchor?.insert(added.filter((file) => file !== undefined))
+    } finally {
+      stop?.()
+    }
+  }
+
+  const addAttachment = (file: TFile, withReference = true) => {
+    void addAttachments([file], withReference)
+  }
+
+  /** Capture once before any await: disk, paste and whole-chat drops obey the same ownership. */
+  async function importFiles(files: File[], destination = importDestination()): Promise<void> {
+    const { owner, state, anchor } = destination
     const owns = props.ownsConversation ?? (() => true)
     const ready = props.attachmentReady ?? emitAttachFile
+    const pictures: TFile[] = []
     const done = state.begin(`external-${Date.now()}-${Math.random()}`)
     if (!done) return
+    const stop = anchor.track()
     try {
       for (const file of files) {
         if (!state.active || !owns(owner)) break
@@ -230,6 +323,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
             // importExternalFile already attempted normalization, including non-convertible HEIC.
             if (!current.attachments.some((a) => a.path === imported.path)) {
               current.attachments = [...current.attachments, imported]
+              pictures.push(imported)
               ready(imported.path, owner)
             }
           }
@@ -242,12 +336,15 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
           )
         }
       }
+      anchor.insert(pictures)
     } finally {
-      done?.()
+      stop()
+      done()
     }
   }
 
   return {
+    insertLink,
     showAttachMenu,
     onFileSelected,
     onPaste,
@@ -256,6 +353,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
     onDragLeave,
     onDrop,
     addAttachment,
+    addAttachments,
     importFiles,
   }
 }

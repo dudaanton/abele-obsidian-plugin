@@ -320,7 +320,7 @@
       <!-- Attachments -->
       <div v-if="message.attachments?.length" class="abele-chat-msg__attachments">
         <template v-for="path in message.attachments" :key="path">
-          <ChatPicture v-if="!resourceOpener && isImagePath(path)" :path="path" />
+          <ChatPicture v-if="!resourceOpener && isImagePath(path)" :path="path" link-menu @menu="onAttachmentContextMenu($event, path)" />
           <span
             v-else
             class="abele-chat-msg__attachment-chip"
@@ -546,6 +546,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (event: 'insert-image-link', link: string): void
   (e: 'details-expanded', messageId: string, expanded: boolean): void
   (e: 'create-branch', messageId: string): void
   (e: 'clone-chat', messageId: string): void
@@ -736,13 +737,14 @@ const {
   viewerImages,
   viewerStartIndex,
   previewContentImage,
+  onContentImageMenu,
   onAttachmentContextMenu,
   onAttachmentClick,
   onAttachmentTouchStart,
   onAttachmentTouchMove,
   onAttachmentTouchEnd,
   cancelAttachmentTouch,
-} = useChatMessageMedia(props)
+} = useChatMessageMedia(props, (link) => emit('insert-image-link', link))
 
 const originalOpen = ref(false)
 const lastRevision = computed(() => props.message.revisions?.at(-1))
@@ -808,6 +810,7 @@ function onMessageClick(event: MouseEvent) {
 // touch screen, where the long press that fires it is the one selecting the words: the menu
 // jumped up before they were chosen. There `ChatSelectionBar` offers it once they are.
 const onContentMenu = (event: MouseEvent) => {
+  if (onContentImageMenu(event)) return
   if ((props.canComment || answerable.value) && !Platform.isMobile) comments.onContentMenu(event)
 }
 

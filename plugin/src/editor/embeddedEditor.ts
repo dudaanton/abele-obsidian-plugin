@@ -18,7 +18,8 @@
  * without one, so none of them draws inside a form.
  */
 import { followViewWindow } from '@/helpers/viewDocument'
-import { Prec, type Extension } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
+import { Prec, type Annotation, type Extension } from '@codemirror/state'
 import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view'
 import { Scope, type App } from 'obsidian'
 
@@ -167,6 +168,8 @@ export interface EmbeddedEditor {
   focusEnd(): void
   /** Where the cursor is, as an offset into the text. */
   cursor(): number
+  selection(): { from: number; to: number }
+  replace(from: number, to: number, insert: string, cursor: number): void
   /** Some of the text is selected. */
   hasSelection(): boolean
   /** Focus with the cursor at an offset into the text. */
@@ -450,6 +453,15 @@ export function createEmbeddedEditor(
       const cm = controller.editor.cm
       cm.dispatch({ selection: { anchor: cm.state.doc.length } })
       cm.focus()
+    },
+    selection: () => controller.editor.cm.state.selection.main,
+    replace: (from: number, to: number, insert: string, cursor: number) => {
+      controller.editor.cm.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: cursor },
+        userEvent: 'input.paste',
+        annotations: isolateHistory.of('full') as unknown as Annotation<unknown>,
+      })
     },
     cursor: () => controller.editor.cm.state.selection.main.head,
     hasSelection: () => controller.editor.cm.state.selection.ranges.some((r) => !r.empty),

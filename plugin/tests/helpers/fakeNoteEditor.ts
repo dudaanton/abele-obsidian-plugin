@@ -77,6 +77,15 @@ export function createEmbeddedEditor(
       fake.cursor = offset
       content.focus()
     },
+    selection: () => {
+      const cursor = fake.cursor ?? fake.value.length
+      return { from: cursor, to: cursor }
+    },
+    replace: (from, to, insert, cursor) => {
+      fake.cursor = cursor
+      fake.type(fake.value.slice(0, from) + insert + fake.value.slice(to))
+    },
+    hasSelection: () => false,
     contentEl: content,
     destroy: () => {
       fake.destroyed = true

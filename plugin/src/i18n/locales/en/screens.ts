@@ -992,6 +992,8 @@ export const screens = {
   'screens.chatAttach.fromDisk': 'From disk',
   'screens.chatAttach.agentChat': 'Agent chat',
   'screens.chatAttach.importFailed': 'Failed to import {name}: {reason}',
+  'screens.chatAttach.insertLink': 'Insert link into message',
+  'screens.chatAttach.copyLink': 'Copy link',
   'screens.chatAttach.draw': 'Draw on it',
   'screens.chatAttach.preview': 'Preview',
   'screens.chatAttach.openFile': 'Open file',

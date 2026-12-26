@@ -30,6 +30,7 @@ import { useChatMessageMedia } from '@/composables/useChatMessageMedia'
 import { ChatService } from '@/ai/ChatService'
 import GalleryViewer from '../GalleryViewer.vue'
 const props = defineProps<{ message: ChatMessage; resourceOpener?: (path: string) => void }>()
+const emit = defineEmits<{ 'insert-image-link': [link: string] }>()
 const {
   imagePath,
   imageUrl,
@@ -38,5 +39,5 @@ const {
   viewerStartIndex,
   openImagePreview,
   onImageContextMenu,
-} = useChatMessageMedia(props)
+} = useChatMessageMedia(props, (link) => emit('insert-image-link', link))
 </script>

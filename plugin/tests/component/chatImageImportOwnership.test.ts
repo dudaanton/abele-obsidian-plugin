@@ -236,7 +236,7 @@ it.each(['vault', 'external'])('retains a pending %s import when incoming text r
   expect(input().vm.takeDraft().attachments.map((f: TFile) => f.path)).toEqual([png.path])
   expect(a.scopeResolver.addFile).toHaveBeenCalledWith(png.path)
   fakeNoteEditors.at(-1)!.press('Shift-Enter')
-  expect(a.sendMessage).toHaveBeenCalledWith('Incoming sample passage', [png.path])
+  expect(a.sendMessage).toHaveBeenCalledWith(`[[${png.path}]] Incoming sample passage`, [png.path])
 })
 
 it.each(['vault', 'external'])('keeps the pending %s import and send barrier after the entire chat panel is remounted', async (kind) => {
@@ -266,7 +266,7 @@ it('shows an import completed while the whole panel was closed in the newly open
   await flushPromises()
   wrapper = mount(AiChat, { attachTo: document.body, global: { stubs: { AiRunView: true } } })
   await nextTick(); await nextTick()
-  expect(input().vm.takeDraft().text).toBe('A preserved sample draft')
+  expect(input().vm.takeDraft().text).toBe(`A preserved sample draft [[${png.path}]]`)
   expect(input().vm.takeDraft().attachments.map((f: TFile) => f.path)).toEqual([png.path])
   expect(a.scopeResolver.addFile).toHaveBeenCalledWith(png.path)
 })
@@ -313,7 +313,7 @@ it('preserves import ownership and the send barrier when aborted queued messages
   finish(png)
   await flushPromises()
   expect(input().vm.takeDraft().attachments.map((f: TFile) => f.path)).toEqual([png.path])
-  expect(input().vm.takeDraft().text).toBe('queued words')
+  expect(input().vm.takeDraft().text).toBe(`[[${png.path}]] queued words`)
 })
 
 it('handles a drop in the composer exactly once, without bubbling into the chat', async () => {
@@ -365,4 +365,15 @@ it('waits for draft edit consent before replacing the composer on a phone', asyn
   expect(prepareDraftEdit).toHaveBeenCalledOnce()
   expect(a.draft.value.text).toBe('Keep these words')
   expect(a.draft.value.editingDraftId).toBeUndefined()
+})
+
+
+it('removes a single untouched picture link when its attachment is removed', async () => {
+  input().vm.setText('Compare')
+  input().vm.addAttachment(png)
+  await flushPromises()
+  expect(input().vm.takeDraft().text).toBe(`Compare [[${png.path}]]`)
+  await wrapper.get('.abele-chat-input__attachment-remove').trigger('click')
+  expect(input().vm.takeDraft().text).toBe('Compare')
+  expect(input().vm.takeDraft().attachments).toEqual([])
 })

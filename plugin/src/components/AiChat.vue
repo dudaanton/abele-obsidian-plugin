@@ -217,7 +217,12 @@
             @node-access="onNodeAccess"
           >
             <template #results>
-              <ChatToolImage v-for="msg in runImages.get(block.id)" :key="msg.id" :message="msg" />
+              <ChatToolImage
+                v-for="msg in runImages.get(block.id)"
+                :key="msg.id"
+                :message="msg"
+                @insert-image-link="onInsertImageLink"
+              />
             </template>
             <AiChatMessage
               v-for="msg in block.messages"
@@ -938,7 +943,9 @@ const thoughtBeingWritten = computed(() => {
   const last = messages.value.at(-1)
   return last?.role === 'assistant' && last.thinking && !last.content.trim() ? last.id : null
 })
+const onInsertImageLink = (link: string) => chatInput.value?.insertImageLink(link)
 const messageHandlers = {
+  'insert-image-link': onInsertImageLink,
   'details-expanded': (id: string, expanded: boolean) => {
     if (expanded) messageDetails.add(id)
     else messageDetails.delete(id)
@@ -1616,7 +1623,7 @@ const onFileDrop = async (e: DragEvent) => {
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
-    let handled = false
+    const files: TFile[] = []
     for (const line of lines) {
       let path = line
       // Parse obsidian:// URI
@@ -1626,11 +1633,13 @@ const onFileDrop = async (e: DragEvent) => {
       }
       const file = app.vault.getAbstractFileByPath(path)
       if (file instanceof TFile) {
-        chatInput.value?.addAttachment(file)
-        handled = true
+        files.push(file)
       }
     }
-    if (handled) return
+    if (files.length) {
+      await chatInput.value?.addAttachments(files)
+      return
+    }
   }
 
   // 2. External files

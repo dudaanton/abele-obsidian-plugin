@@ -1,3 +1,4 @@
+import { chatImageLink } from './chatImageLink'
 import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -98,7 +99,9 @@ export async function resolveAttachmentsForApi(
       // Native conversion was unavailable: a binary file, not text or model image input.
       parts.push({ type: 'text', text: `[File attachment: ${path} (HEIC/HEIF; not converted)]` })
     } else if (isImagePath(path)) {
-      parts.push({ type: 'text', text: `[Image: ${path}]` })
+      const link = chatImageLink(file)
+      const reference = link === `[[${path}]]` ? '' : ` (${link})`
+      parts.push({ type: 'text', text: `[Image: ${path}${reference}]` })
       parts.push({ type: 'image_url', image_url: { url: `${VAULT_IMAGE_PREFIX}${path}` } })
     } else if (isChatLog(path)) {
       // Checked before the text branch below, which would hand over the raw log — and the log

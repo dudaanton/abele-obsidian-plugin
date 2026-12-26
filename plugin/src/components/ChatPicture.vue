@@ -2,7 +2,12 @@
   <button
     class="abele-chat-picture"
     :aria-label="t('streamB.preview.5df5f2', { v0: String(name) })"
-    @click="openPreview"
+    @click="onClick"
+    @contextmenu="showMenu"
+    @touchstart.passive="beginHold"
+    @touchmove.passive="cancelHold"
+    @touchend="cancelHold"
+    @touchcancel="cancelHold"
   >
     <img
       v-if="previewUrl && !failed"
@@ -33,6 +38,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { TFile, type EventRef } from 'obsidian'
 import GalleryViewer from './GalleryViewer.vue'
@@ -50,9 +56,46 @@ import {
 } from '@/helpers/galleryThumbnails'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 
-const props = defineProps<{ path: string; pending?: boolean; chatId?: string; version?: number }>()
+const props = defineProps<{
+  path: string
+  pending?: boolean
+  chatId?: string
+  version?: number
+  linkMenu?: boolean
+}>()
+const emit = defineEmits<{ menu: [event: MouseEvent, preview: () => void] }>()
+let hold: number | undefined
+let held = false
+function cancelHold() {
+  uiTimers.clearTimeout(hold)
+  hold = undefined
+}
+function showMenu(event: MouseEvent) {
+  if (!props.linkMenu) return
+  event.preventDefault()
+  cancelHold()
+  if (!held) emit('menu', event, openPreview)
+}
+function beginHold(event: TouchEvent) {
+  if (!props.linkMenu) return
+  cancelHold()
+  held = false
+  if (event.touches.length !== 1) return
+  const { clientX, clientY } = event.touches[0]
+  hold = uiTimers.setTimeout(() => {
+    held = true
+    emit('menu', new MouseEvent('contextmenu', { clientX, clientY }), openPreview)
+  }, 500)
+}
 const open = ref(false)
 const { viewerImages, viewerStartIndex, selectImage } = useChatImageGallery()
+function onClick() {
+  if (held) {
+    held = false
+    return
+  }
+  openPreview()
+}
 function openPreview() {
   if (!url.value) return
   selectImage({ url: url.value, alt: name.value, type: 'local', path: props.path }, props.pending)
@@ -114,6 +157,7 @@ onMounted(() => {
   })
 })
 onUnmounted(() => {
+  cancelHold()
   if (modified) app.vault.offref(modified)
 })
 </script>

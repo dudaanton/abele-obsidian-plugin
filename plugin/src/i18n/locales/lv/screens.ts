@@ -1049,6 +1049,8 @@ export const screens = {
   'screens.chatAttach.fromDisk': 'No diska',
   'screens.chatAttach.agentChat': 'Saruna ar aģentu',
   'screens.chatAttach.importFailed': 'Neizdevās importēt {name}: {reason}',
+  'screens.chatAttach.insertLink': 'Ievietot saiti ziņojumā',
+  'screens.chatAttach.copyLink': 'Kopēt saiti',
   'screens.chatAttach.draw': 'Zīmēt virsū',
   'screens.chatAttach.preview': 'Priekšskatīt',
   'screens.chatAttach.openFile': 'Atvērt failu',
