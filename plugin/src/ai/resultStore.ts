@@ -47,45 +47,60 @@ export function resultKey(callId: string): string {
 
 /** The text as paging sees it: lines, with a line past `PIECE_CHARS` cut into pieces. */
 export function pieces(text: string): { text: string; continued: boolean }[] {
-  const out: { text: string; continued: boolean }[] = []
-  for (const line of text.split('\n')) {
-    if (line.length <= PIECE_CHARS) {
-      out.push({ text: line, continued: false })
-      continue
-    }
-    for (let at = 0; at < line.length; at += PIECE_CHARS) {
-      out.push({ text: line.slice(at, at + PIECE_CHARS), continued: at > 0 })
-    }
-  }
-  return out
+  return [...scanPieces(text)]
 }
 
-/** Pieces `from` onwards (1-based) that fit in `budget` tokens — always at least one. */
-function fit(all: { text: string }[], from: number, budget: number, until = all.length): number {
-  let used = 0
-  let to = from - 1
-  while (to < until) {
-    const cost = estimateTokens(all[to].text) + 1
-    if (to >= from && used + cost > budget) break
-    used += cost
-    to++
+function* scanPieces(source: string): Generator<{ text: string; continued: boolean }> {
+  let start = 0
+  while (true) {
+    const newline = source.indexOf('\n', start)
+    const end = newline < 0 ? source.length : newline
+    let at = start
+    do {
+      yield { text: source.slice(at, Math.min(end, at + PIECE_CHARS)), continued: at > start }
+      at += PIECE_CHARS
+    } while (at < end)
+    if (newline < 0) return
+    start = newline + 1
   }
-  return to
+}
+
+/** Holds the fitted prefix, including the first row even if it exceeds the budget. */
+class Page {
+  readonly rows: string[] = []
+  private used = 0
+  firstOmitted = 0
+
+  constructor(private readonly budget: number) {}
+
+  add(row: string, line: number): void {
+    if (this.firstOmitted) return
+    const cost = estimateTokens(row) + 1
+    if (this.rows.length && this.used + cost > this.budget) {
+      this.firstOmitted = line
+      return
+    }
+    this.used += cost
+    this.rows.push(row)
+  }
 }
 
 const n = (x: number) => x.toLocaleString('en-US')
 
 /** What the agent is sent in place of a stored result: its start, and how to get the rest. */
 export function previewOf(text: string, key: string, toolName: string): string {
-  const all = pieces(text)
-  const to = fit(all, 1, PREVIEW_TOKENS)
-  const shown = all
-    .slice(0, to)
-    .map((p) => p.text)
-    .join('\n')
-  const split = all.length !== text.split('\n').length
+  const page = new Page(PREVIEW_TOKENS)
+  let total = 0
+  let split = false
+  for (const piece of scanPieces(text)) {
+    total++
+    split ||= piece.continued
+    page.add(piece.text, total)
+  }
+  const to = page.rows.length
+  const shown = page.rows.join('\n')
   return (
-    `${shown}\n\n[This is lines 1–${n(to)} of ${n(all.length)} — about ${n(estimateTokens(shown))} ` +
+    `${shown}\n\n[This is lines 1–${n(to)} of ${n(total)} — about ${n(estimateTokens(shown))} ` +
     `of ${n(estimateTokens(text))} tokens. The rest of this ${toolName} result is not in this ` +
     `message: it is kept whole under the key ${key}. Read on with ${READ_RESULT} ` +
     `{key: "${key}", start_line: ${to + 1}}, or search all of it with ${READ_RESULT} ` +
@@ -183,8 +198,7 @@ export function createReadResultTool(store: ResultStore): AgentTool {
             `a shortened result; call the tool again if that result is gone.`
         )
       }
-      const all = pieces(found.text)
-      const total = all.length
+      let total = 0
       const grep = typeof params.grep === 'string' ? params.grep : ''
 
       if (grep) {
@@ -194,26 +208,40 @@ export function createReadResultTool(store: ResultStore): AgentTool {
         } catch (err) {
           throw new Error(`Not a regular expression: ${grep} (${(err as Error).message})`)
         }
-        const hits = all.map((p, i) => ({ ...p, no: i + 1 })).filter((p) => test(p.text))
-        if (!hits.length) return text(`No line of ${key} (${n(total)} lines) matches ${grep}.`)
-        const rows = hits.map((h) => ({ text: `${h.no}\t${h.text}` }))
-        const shown = fit(rows, 1, PAGE_TOKENS)
-        const head = `${key} (${found.tool}) — ${n(hits.length)} of ${n(total)} lines match ${grep}`
-        const body = rows.slice(0, shown).map((r) => r.text)
-        if (shown < hits.length) {
+        const page = new Page(PAGE_TOKENS)
+        let hits = 0
+        for (const piece of scanPieces(found.text)) {
+          total++
+          if (!test(piece.text)) continue
+          hits++
+          if (!page.firstOmitted) page.add(`${total}\t${piece.text}`, total)
+        }
+        if (!hits) return text(`No line of ${key} (${n(total)} lines) matches ${grep}.`)
+        const head = `${key} (${found.tool}) — ${n(hits)} of ${n(total)} lines match ${grep}`
+        const body = page.rows
+        if (page.firstOmitted) {
+          const omitted = hits - body.length
           body.push(
-            `[${n(hits.length - shown)} more matches from line ${hits[shown].no} on: narrow the ` +
+            `[${n(omitted)} more matches from line ${page.firstOmitted} on: narrow the ` +
               `search, or read from there with start_line.]`
           )
         }
         return text([head, ...body].join('\n'))
       }
 
-      const from = Math.min(Math.max(1, Math.floor(Number(params.start_line) || 1)), total)
-      const asked = Math.floor(Number(params.end_line) || total)
+      const start = Math.max(1, Math.floor(Number(params.start_line) || 1))
+      const asked = Math.floor(Number(params.end_line) || Infinity)
+      const page = new Page(PAGE_TOKENS)
+      let last = ''
+      for (const piece of scanPieces(found.text)) {
+        total++
+        last = piece.text
+        if (total >= start && total <= Math.max(start, asked)) page.add(last, total)
+      }
+      const from = Math.min(start, total)
       const until = Math.min(total, Math.max(from, asked))
-      const to = fit(all, from, PAGE_TOKENS, until)
-      const body = all.slice(from - 1, to).map((p) => p.text)
+      const body = start > total ? [last] : page.rows
+      const to = from + body.length - 1
       const out = [`${key} (${found.tool}) — lines ${n(from)}–${n(to)} of ${n(total)}`, ...body]
       if (to < total) {
         out.push(

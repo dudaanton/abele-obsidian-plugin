@@ -2,7 +2,8 @@
  * A result too big to send is kept whole and read back by key — and nothing of it is lost:
  * whatever the agent was not sent can be read, every line of it, through `read_result`.
  */
-import { describe, it, expect } from 'vitest'
+import { createHash } from 'node:crypto'
+import { describe, it, expect, vi } from 'vitest'
 import {
   ResultStore,
   STORE_OVER,
@@ -10,6 +11,7 @@ import {
   PIECE_CHARS,
   createReadResultTool,
   pieces,
+  previewOf,
   resultKey,
   withResultStore,
 } from '@/ai/resultStore'
@@ -203,4 +205,43 @@ describe('an agent a script starts', () => {
     const lines = await readAll(tools[1], r.stored!.key)
     expect(lines.join('\n')).toBe(listing(3000))
   })
+})
+
+it('pages and searches without splitting the complete source into an array', async () => {
+  const source = 'same λ\n'.repeat(10000) + '😀'.repeat(1001) + '\n'
+  const store = new ResultStore({ messages: () => [] })
+  const answer = result(source)
+  store.keep('sample', 'call', answer)
+  const key = resultKey('call')
+  const tool = createReadResultTool(store)
+  const params = [
+    { key, start_line: 9999, end_line: 10003 },
+    { key, start_line: Infinity },
+    { key, grep: '/same/y' },
+    { key, grep: 'same' },
+  ]
+  const outputs = async () => [
+    previewOf(source, key, 'sample'),
+    ...(await Promise.all(params.map(async (param) => textOf(await tool.execute('x', param))))),
+  ]
+  const original = String.prototype.split
+  let sourceSplits = 0
+  const split = vi.spyOn(String.prototype, 'split').mockImplementation(function (
+    this: string,
+    separator: string | RegExp,
+    limit?: number
+  ) {
+    if (String(this) === source) sourceSplits++
+    return original.call(this, separator as string, limit)
+  })
+  let actual: string[]
+  try {
+    actual = await outputs()
+  } finally {
+    split.mockRestore()
+  }
+  expect(createHash('sha256').update(JSON.stringify(actual)).digest('hex')).toBe(
+    'a217d1c35a5bda443137dda88a84717164d82a328508ec1bb85e7aa3a0411934'
+  )
+  expect(sourceSplits).toBe(0)
 })
