@@ -1,5 +1,5 @@
 import { appendLabels, type Label } from './labels'
-import { preflightLabels, wireCheckLimit } from './workBudget'
+import { preflightLabels, routeCheckBudget } from './workBudget'
 import {
   between,
   clearCrossing,
@@ -180,6 +180,7 @@ function routeWithLabels(
     return matching
   }
 
+  const wireCheckLimit = routeCheckBudget(model)
   let checks = 0
   let expansions = 0
 

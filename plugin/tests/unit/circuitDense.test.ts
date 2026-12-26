@@ -30,3 +30,20 @@ it('rejects larger notes before attempting to route them', () => {
   })
   expect(result).toMatchObject({ ok: false, diagnostics: [{ code: 'source-limit' }] })
 })
+
+it('preflights the aggregate cost of a crowded circuit with non-parallel nets', () => {
+  const size = 20
+  const source = [
+    'circuit',
+    ...Array.from({ length: size }, (_, i) => 'U' + i + ': block'),
+    ...Array.from(
+      { length: 64 },
+      (_, i) => `net N${i}: U${i % size}.O${i} U${(i * 7 + Math.floor(i / size) + 3) % size}.I${i}`
+    ),
+  ].join('\n')
+  const { model } = parseCircuit(source)
+  if (!model) throw new Error('Expected model')
+  const route = routeCircuit(model, placeCircuit(model))
+  expect(route.work.routeChecks).toBe(0)
+  expect(route.diagnostics.filter(({ severity }) => severity === 'error')).toEqual([])
+})
