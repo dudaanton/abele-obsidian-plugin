@@ -43,6 +43,15 @@ function capture(example: string, source: string, layout: string) {
     }
     const take = async (container, name) => {
       const element = await until(() => container()?.querySelector('.abele-mermaid__canvas svg[role="img"]'))
+        .catch(error => {
+          const box = container(), split = app.workspace.rightSplit
+          const rect = box?.getBoundingClientRect()
+          throw Error(error.message + ' in ' + name + ': ' + JSON.stringify({
+            found: !!box, width: rect?.width, left: rect?.left, collapsed: split?.collapsed,
+            visible: document.visibilityState, messages: document.querySelectorAll('[data-message-id]').length,
+            html: box?.outerHTML.slice(0, 700),
+          }))
+        })
       element.scrollIntoView({ block: 'center' })
       await wait(250)
       const path = directory + '/' + prefix + '-' + layout + '-' + name + '.png'
