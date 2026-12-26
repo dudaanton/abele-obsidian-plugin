@@ -785,7 +785,8 @@ export class ChatSession
     this.editOverrides({ ...this.overrides.value, [key]: value })
   }
 
-  private editOverrides(overrides: SessionOverrides): void {
+  /** Replaces the per-chat overrides and records the changed fields for a joined save. */
+  editOverrides(overrides: SessionOverrides): void {
     this.persistence.metadataIntent.noteOverrides(this.overrides.value, overrides)
     this.overrides.value = overrides
   }

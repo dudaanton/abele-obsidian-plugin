@@ -15,7 +15,7 @@ import {
 } from '@/ai/tools/node/owner'
 import { useVault } from '../helpers/testEnv'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
-import { parseChat } from '@/ai/ChatLog'
+import { parseChat, serializeChat } from '@/ai/ChatLog'
 import { nodeRepositoryToolsHost } from '@/ai/tools/node'
 import type { RepositorySource } from '@/repository/source'
 import { addNodeContextToObsidianChat, askNodeContextInObsidianChat } from '@/ai/tools/node/context'
@@ -63,6 +63,39 @@ beforeEach(() => {
 })
 
 describe('owner node scope actions', () => {
+  it.each(['adds', 'removes'] as const)('%s node access across a joined save', async (action) => {
+    const session = new ChatSession(ChatService.getInstance())
+    const entry = { kind: 'node' as const, node_id: 'sample-node', access: 'read' as const }
+    await giveObsidianChatAccess(session, entry)
+    if (action === 'adds') await removeObsidianChatNodeAccess(session, entry)
+
+    const { GlobalStore } = await import('@/stores/GlobalStore')
+    const { vault } = GlobalStore.getInstance().app
+    const file = session.currentChatFile.value!
+    const saved = parseChat(await vault.read(file))
+    const peerSummary = 'Sample summary from another device'
+    const text = serializeChat({
+      ...saved,
+      metadata: {
+        ...saved.metadata!,
+        summary: peerSummary,
+        overrides: { ...saved.metadata!.overrides, modelId: 'sample-peer-model' },
+      },
+    })
+    await vault.modify(file, text)
+    file.stat = { ...file.stat, mtime: file.stat.mtime + 1, size: Buffer.byteLength(text) }
+
+    if (action === 'adds') await giveObsidianChatAccess(session, entry)
+    else await removeObsidianChatNodeAccess(session, entry)
+
+    const expected = action === 'adds' ? [entry] : []
+    expect(session.overrides.value.nodeScope).toEqual(expected)
+    expect(parseChat(await vault.read(file)).metadata).toMatchObject({
+      summary: peerSummary,
+      overrides: { nodeScope: expected, modelId: 'sample-peer-model' },
+    })
+  })
+
   it('persists catalogue words and restores a missing place without changing its grant key', async () => {
     const host = await nodeAgentHost()
     const client = host.connection('sample-node').client

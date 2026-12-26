@@ -165,6 +165,7 @@ export async function nodeAgentHost(): Promise<NodeAgentHost> {
  */
 export interface NodeScopeOwner extends NodeScopeChat {
   readonly delegationParentId?: string
+  editOverrides: ChatSession['editOverrides']
   saveForRelease(): Promise<void>
   ensureDelegationParentId(): Promise<string>
 }
@@ -262,11 +263,11 @@ async function saveNodeScope(
     )
       throw new Error('Node identity or authority changed while saving scope')
   }
-  session.overrides.value = {
+  session.editOverrides({
     ...session.overrides.value,
     nodeAccessVersion: 1,
     nodeScope: [...new Map(named.map((entry) => [nodeScopeResourceKey(entry), entry])).values()],
-  }
+  })
   await session.saveForRelease()
   if (session.conversationVersion.value !== version)
     throw new Error('Chat changed while saving node scope')
@@ -312,7 +313,7 @@ export async function removeObsidianChatNodeAccess(
     session.agent?.value?.nodeScope ??
     []
   ).filter((value) => nodeScopeKey(value) !== nodeScopeKey(entry))
-  session.overrides.value = { ...session.overrides.value, nodeScope: remaining }
+  session.editOverrides({ ...session.overrides.value, nodeScope: remaining })
   reconcileNodeScopeApproval(session)
   return saveNodeScope(session, remaining, [])
 }

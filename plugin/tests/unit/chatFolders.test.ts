@@ -179,6 +179,9 @@ it('preserves shared folder identity on rename and restores grants when scope is
   expect(ledger().approvedNode(owner, 'sample-node', 'sample-installation')).toBe(false)
   await folders.setNodeScope('Archive', entries)
   expect(ledger().approvedNode(owner, 'sample-node', 'sample-installation')).toBe(true)
+  owner.editOverrides({ nodeScope: [] })
+  await owner.saveForRelease()
+  expect(folders.nodeScopeForFolder('Archive')).toEqual([])
 })
 it('stores node scope in the catalog and inherits all ancestors without enabling commands', async () => {
   await folders.create('', 'Projects')

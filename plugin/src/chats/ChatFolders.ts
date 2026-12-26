@@ -335,9 +335,9 @@ export class ChatFolders {
         get value() {
           return pending ?? { nodeScope: readScope() }
         },
-        set value(value: SessionOverrides) {
-          pending = value
-        },
+      },
+      editOverrides: (value) => {
+        pending = value
       },
       saveForRelease: async () => {
         await this.setNodeScope(currentPath(), pending?.nodeScope ?? readScope())

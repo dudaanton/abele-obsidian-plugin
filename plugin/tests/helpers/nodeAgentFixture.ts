@@ -70,6 +70,9 @@ export function setup(mode = 'allow-edit') {
     conversationVersion: { value: 0 },
     branchSelectionVersion: 0,
     permissionMode: { value: mode },
+    editOverrides(overrides: ChatSession['overrides']['value']) {
+      session.overrides.value = overrides
+    },
     noteNodeWorktreeSwitch: vi.fn(),
     save: vi.fn(),
     saveForRelease: vi.fn(),

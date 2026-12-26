@@ -178,7 +178,7 @@ export class ParentChats {
           session.moving.value
         )
           return
-        session.overrides.value = { ...session.overrides.value, nodeScope: scope }
+        session.editOverrides({ ...session.overrides.value, nodeScope: scope })
         await session.saveForRelease()
         const parentIdentity = live?.nodeScopeIdentity ?? metadata?.chatId
         if (parentIdentity && scope.length)

@@ -71,6 +71,9 @@ async function setup(useOwner = false) {
     conversationVersion: { value: 0 },
     branchSelectionVersion: 0,
     permissionMode: { value: 'allow-edit' },
+    editOverrides(overrides: ChatSession['overrides']['value']) {
+      session.overrides.value = overrides
+    },
     saveForRelease: vi.fn(async () => {}),
     ensureDelegationParentId: vi.fn(async () => {}),
   } as unknown as ChatSession

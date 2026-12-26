@@ -222,7 +222,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         ).entries.find((entry) => entry.worktree_id === id)
         if (!entry || entry.availability !== 'available') throw new Error('Worktree is unavailable')
         guard()
-        session.overrides.value = { ...session.overrides.value, nodeTarget: target }
+        session.editOverrides({ ...session.overrides.value, nodeTarget: target })
         session.noteNodeWorktreeSwitch(entry.branch ?? entry.path_label)
         await session.saveForRelease()
         // Selection changed deliberately; permission did not.
