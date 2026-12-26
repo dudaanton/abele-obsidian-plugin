@@ -76,3 +76,32 @@ it.each(Object.entries(examples))(
     }
   }
 )
+
+it.each(['LR', 'TB'])('joins parallel passive parts on straight rails in %s', (direction) => {
+  const result = renderCircuit(
+    'circuit\ndirection ' +
+      direction +
+      '\nR1: R 10k\nC1: C 100nF\nR2: R 22k\n' +
+      'net A: R1.1 C1.2 R2.1\nnet B: R1.2 C1.1 R2.2',
+    { idPrefix: 'fixture', theme: 'light' }
+  )
+  if (!result.ok) throw new Error('Expected drawing')
+  expect(result.warnings).toEqual([])
+  const dots = [...result.svg.matchAll(/<circle cx="(-?\d+)" cy="(-?\d+)" r="3"/g)]
+  expect(dots).toHaveLength(2)
+  expect(dots[0][direction === 'LR' ? 2 : 1]).toBe(dots[1][direction === 'LR' ? 2 : 1])
+})
+
+it('connects two parallel resistors with two short straight rails', () => {
+  const result = renderCircuit(
+    'circuit\nR1: R 10k\nR2: R 22k\nnet A: R1.1 R2.1\nnet B: R1.2 R2.2',
+    { idPrefix: 'fixture', theme: 'light' }
+  )
+  if (!result.ok) throw new Error('Expected drawing')
+  expect(result.warnings).toEqual([])
+  const rails = [
+    ...result.svg.matchAll(/<line x1="(-?\d+)" y1="(-?\d+)" x2="\1" y2="(-?\d+)"\/>/g),
+  ].filter(([, , start, end]) => Number(end) - Number(start) > 32)
+  expect(rails.map(([, , start, end]) => Number(end) - Number(start))).toEqual([104, 104])
+  expect(result.svg).not.toContain('r="3"')
+})

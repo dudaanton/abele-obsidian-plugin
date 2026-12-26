@@ -174,9 +174,25 @@ export function placeCircuit(model: Circuit): Placement {
     return high?.role === 'power' && low?.role === 'signal' && low.pins.length > 2 ? [id] : []
   })
   const pullupIds = new Set(pullups)
+  const pairs = new Map<string, number[]>()
+  for (const [id, part] of model.components.entries()) {
+    if (part.pins.length !== 2 || part.kind === 'block' || part.kind === 'connector') continue
+    const [a, b] = part.pins.map((pin) => model.pins[pin].net)
+    if (a === undefined || b === undefined || a === b) continue
+    if (
+      ![a, b].every((net) => model.nets[net].role === 'signal' && model.nets[net].style !== 'label')
+    )
+      continue
+    const key = Math.min(a, b) + ':' + Math.max(a, b)
+    const pair = pairs.get(key) ?? []
+    pair.push(id)
+    pairs.set(key, pair)
+  }
+  const parallel = [...pairs.values()].filter((group) => group.length > 1)
+  const parallelIds = new Set(parallel.flat())
   const terminals: Anchor[] = []
   const pinCaptions = visiblePinCaptions(model.pins)
-  const parts: PlacedPart[] = model.components.map((part) => {
+  const parts: PlacedPart[] = model.components.map((part, id) => {
     const caption = wrapCaption(part.value)
     const labelWidth = Math.max(textWidth(part.ref), ...caption.map(textWidth)) + 32
     if (part.kind !== 'block' && part.kind !== 'connector') {
@@ -197,7 +213,14 @@ export function placeCircuit(model: Circuit): Placement {
         (third === 'power' ||
           second === 'ground' ||
           (positiveSide && third !== 'ground' && second !== 'power'))
-      const symbol = fixedSymbol(part.kind, orientation, flip)
+      const reversed =
+        parallelIds.has(id) &&
+        (model.pins[part.pins[0]].net ?? -1) > (model.pins[part.pins[1]].net ?? -1)
+      const symbol = fixedSymbol(
+        part.kind,
+        reversed ? (orientation === 'LR' ? 'RL' : 'BT') : orientation,
+        flip
+      )
       const terminalNumbers = part.pins.flatMap((id) => {
         const { name, number } = model.pins[id]
         return number === undefined ? [] : wrapCaption(name + ' ' + number)
@@ -261,6 +284,11 @@ export function placeCircuit(model: Circuit): Placement {
     return { x: 0, y: 0, width, height, caption }
   })
 
+  for (const group of parallel) {
+    const width = Math.max(...group.map((id) => parts[id].width))
+    const height = Math.max(...group.map((id) => parts[id].height))
+    for (const id of group) Object.assign(parts[id], { width, height })
+  }
   const planned = preflightLabels(model)
   for (const [id, terminal] of terminals.entries()) {
     if (terminal.side !== 'left' && terminal.side !== 'right') continue
@@ -367,7 +395,8 @@ export function placeCircuit(model: Circuit): Placement {
     byRank,
     !busRanks.size && !pullupIds.size,
     laneGap,
-    planned
+    planned,
+    parallel
   )
   return placement
 }

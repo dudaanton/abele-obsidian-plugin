@@ -9,7 +9,8 @@ export function refinePlacement(
   byRank: ReadonlyMap<number, number[]>,
   compact: boolean,
   laneGap: number,
-  planned: ReadonlySet<number>
+  planned: ReadonlySet<number>,
+  parallelGroups: number[][]
 ): void {
   const { parts, terminals } = placement
   const horizontal = model.direction === 'LR'
@@ -329,6 +330,25 @@ export function refinePlacement(
       }
       move(id, x, y)
     }
+  }
+
+  for (const group of parallelGroups) {
+    const first = parts[group[0]]
+    const stack = (x: number, y: number) =>
+      group.map((id, i) => ({
+        id,
+        x: x + (horizontal ? 0 : i * (first.width + 16)),
+        y: y + (horizontal ? i * (first.height + 16) : 0),
+      }))
+    if (moveAll(stack(first.x, first.y))) continue
+    // Keep the entire bank together when the preferred lane is occupied.
+    const right = Math.max(
+      ...parts.map((part, id) => part.x + footprint[id].x + footprint[id].width)
+    )
+    const bottom = Math.max(
+      ...parts.map((part, id) => part.y + footprint[id].y + footprint[id].height)
+    )
+    moveAll(stack(horizontal ? first.x : right + 48, horizontal ? bottom + 48 : first.y))
   }
 
   const simpleChain =
