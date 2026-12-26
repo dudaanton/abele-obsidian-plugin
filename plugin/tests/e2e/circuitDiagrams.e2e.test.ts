@@ -95,7 +95,11 @@ function capture(example: string, source: string, layout: string) {
       await session.load(chat)
       session.save = async () => {}
       await chats.revealSidebar({ focus: false })
-      await take(() => document.querySelector('[data-message-id="sample-answer"]'), 'chat')
+      // The phone's drawer can be a document of its own.
+      const answer = () => app.workspace.getLeavesOfType('abele-ai-sidebar-view')
+        .map(item => item.view.containerEl.querySelector('[data-message-id="sample-answer"]'))
+        .find(Boolean)
+      await take(answer, 'chat')
       return pictures
     } finally {
       if (tab) await chats.deleteChat(tab)
