@@ -10,10 +10,13 @@ const contains = ({ a, b }: Wire, p: Point): boolean =>
 
 const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y
 
-it.each([1, 257, 513, 769, 1025, 1281, 1537, 1793])(
+const batchSize = 128
+const starts = Array.from({ length: 2048 / batchSize }, (_, index) => 1 + index * batchSize)
+
+it.each(starts)(
   'preserves geometry for generated circuits starting at seed %i',
   (start) => {
-    for (let seed = start; seed < start + 256; seed++) {
+    for (let seed = start; seed < start + batchSize; seed++) {
       const random = (offset: number) => {
         const mixed = Math.imul(seed ^ (offset * 65537), 1597334677)
         return (mixed ^ (mixed >>> 16)) & 3
