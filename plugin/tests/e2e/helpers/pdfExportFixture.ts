@@ -99,7 +99,7 @@ export const BODY = [
   '![[sample-attachment.bin]]',
   '## Embedded PDF',
   '![[sample-pages.pdf]]',
-  '![[sample-pages.pdf#page=2]]',
+  '![[sample-pages.pdf#page=2&selection=1,0,1,6]]',
   '## Embedded Word',
   '![[sample-document.docx]]',
   '## Embedded workbook',

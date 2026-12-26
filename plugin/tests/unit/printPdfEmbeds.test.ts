@@ -25,6 +25,21 @@ it.each([
     )
     expect(getPage.mock.calls.flat()).toEqual(expected)
     expect(root.querySelectorAll('img')).toHaveLength(expected.length)
+    const partial = document.createElement('div')
+    getPage.mockImplementationOnce(async () => {
+      throw new Error('Sample damaged page')
+    })
+    await printPdfPages(
+      partial,
+      { numPages: 3, getPage },
+      'Sample.pdf',
+      undefined,
+      new AbortController().signal,
+      { remaining: 2 }
+    )
+    expect(partial.querySelector('img')?.alt).toBe('Sample.pdf #2')
+    expect(partial.textContent).toContain('Sample.pdf #1')
+    expect(partial.textContent).toContain('Pages omitted: 1')
   } finally {
     context.mockRestore()
     image.mockRestore()

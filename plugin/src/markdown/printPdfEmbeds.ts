@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { loadPdfJs, type App, type TFile } from 'obsidian'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 
@@ -23,27 +24,40 @@ export async function printPdfPages(
   pdf: PdfPages,
   name: string,
   page: number | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  budget = { remaining: Infinity },
+  saveImage?: (canvas: HTMLCanvasElement) => Promise<string>
 ): Promise<void> {
   if (page !== undefined && (page < 1 || page > pdf.numPages)) return
   const canvas = output.ownerDocument.win.createEl('canvas')
   const canvasContext = canvas.getContext('2d')
   if (!canvasContext) return
   try {
-    for (let n = page ?? 1; n <= (page ?? pdf.numPages); n++) {
-      if (signal.aborted) return
-      const sheet = await pdf.getPage(n)
-      if (signal.aborted) return
-      const unit = sheet.getViewport({ scale: 1 })
-      const viewport = sheet.getViewport({ scale: 1400 / Math.max(unit.width, unit.height) })
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
-      await sheet.render({ canvas, canvasContext, viewport }).promise
-      if (signal.aborted) return
-      output.createEl('img', {
-        attr: { src: canvas.toDataURL('image/jpeg', 0.9), alt: `${name} #${n}` },
-      })
+    const last = page ?? pdf.numPages
+    const omitted = Math.max(0, last - (page ?? 1) + 1 - budget.remaining)
+    for (let n = page ?? 1; n <= last - omitted; n++) {
+      try {
+        budget.remaining--
+        if (signal.aborted) return
+        const sheet = await pdf.getPage(n)
+        if (signal.aborted) return
+        const unit = sheet.getViewport({ scale: 1 })
+        const viewport = sheet.getViewport({ scale: 1400 / Math.max(unit.width, unit.height) })
+        canvas.width = Math.ceil(viewport.width)
+        canvas.height = Math.ceil(viewport.height)
+        await sheet.render({ canvas, canvasContext, viewport }).promise
+        if (signal.aborted) return
+        const src = saveImage ? await saveImage(canvas) : canvas.toDataURL('image/jpeg', 0.9)
+        if (signal.aborted) return
+        output.createEl('img', {
+          attr: { src, alt: `${name} #${n}` },
+        })
+      } catch {
+        if (signal.aborted) return
+        output.createEl('p', { text: t('pdf.previewIncomplete', { part: `${name} #${n}` }) })
+      }
     }
+    if (omitted) output.createEl('p', { text: t('pdf.pagesOmitted', { count: omitted }) })
   } finally {
     canvas.width = canvas.height = 0
   }
@@ -54,8 +68,11 @@ export async function renderPdf(
   file: TFile,
   output: HTMLElement,
   page: number | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  budget: { remaining: number },
+  saveImage: (canvas: HTMLCanvasElement) => Promise<string>
 ) {
+  if (file.stat.size > 24 * 1024 * 1024) throw new Error('PDF exceeds preview input limit')
   const [lib, { pdfDataUrls }] = await Promise.all([loadPdfJs(), import('@/reader/pdfBook')])
   if (signal.aborted) return
   const data = await vaultDisk(app.vault).readBinary(file.path)
@@ -72,7 +89,7 @@ export async function renderPdf(
   }
   signal.addEventListener('abort', destroy, { once: true })
   try {
-    await printPdfPages(output, await task.promise, file.name, page, signal)
+    await printPdfPages(output, await task.promise, file.name, page, signal, budget, saveImage)
   } finally {
     signal.removeEventListener('abort', destroy)
     if (!signal.aborted) destroy()

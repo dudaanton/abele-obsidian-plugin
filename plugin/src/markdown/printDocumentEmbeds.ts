@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   MarkdownRenderChild,
   type App,
@@ -9,6 +10,7 @@ import { mountKit } from '@/components/obsidian/mount'
 import { PRINT_MODE } from './printMode'
 import { attachmentSource, embedLink } from './printAttachments'
 import { waitForPrintWork } from './printReady'
+import { parsePlaceSubpath } from '@/reader/bookLinks'
 import { renderPdf } from './printPdfEmbeds'
 
 async function renderWord(
@@ -56,27 +58,54 @@ export async function printDocumentEmbeds(
   const resolve = (link: string, source: string) =>
     app.metadataCache.getFirstLinkpathDest(link, source)
   const controller = new AbortController()
-  const work = Array.from(root.querySelectorAll<HTMLElement>('.internal-embed[src]')).map(
-    async (embed) => {
-      const raw = embedLink(embed)
-      const [path, fragment] = raw.split('#', 2)
-      const format = /[.](pdf|docx|xlsx|xlsm)$/i.exec(path)?.[1].toLowerCase()
-      if (!format || !root.contains(embed)) return
-      const file = resolve(path, attachmentSource(root, embed, ctx.sourcePath, resolve))
-      const pageMatch = fragment?.match(/^page=([0-9]+)$/)
-      const output = root.ownerDocument.win.createDiv(`abele-print-${format}-embed`)
-      const target = file ? file.path + raw.slice(path.length) : raw
-      output.createEl('a', {
-        cls: 'abele-print-attachment',
-        text: file?.name ?? (path.split('/').at(-1) || path),
-        attr: {
-          href: `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(target)}`,
-        },
-      })
-      embed.replaceWith(output)
-      if (!file || file.extension.toLowerCase() !== format) return
+  const owner = new MarkdownRenderChild(root)
+  const urls = new Set<string>()
+  let unloaded = false
+  owner.register(() => {
+    unloaded = true
+    controller.abort()
+    for (const url of urls) URL.revokeObjectURL(url)
+    urls.clear()
+  })
+  const budget = { remaining: 24 }
+  const saveImage = async (canvas: HTMLCanvasElement) => {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.9)
+    )
+    if (!blob || unloaded || controller.signal.aborted) throw new Error('Print page unavailable')
+    const url = URL.createObjectURL(blob)
+    urls.add(url)
+    return url
+  }
+  ctx.addChild(owner)
+  const win = root.ownerDocument.defaultView ?? window
+  const abort = () => controller.abort()
+  win.addEventListener('pagehide', abort, { once: true })
+  const render = async (embed: HTMLElement) => {
+    const raw = embedLink(embed)
+    const [path, fragment] = raw.split('#', 2)
+    const format = /[.](pdf|docx|xlsx|xlsm)$/i.exec(path)?.[1].toLowerCase()
+    if (!format || !root.contains(embed)) return
+    const file = resolve(path, attachmentSource(root, embed, ctx.sourcePath, resolve))
+    const place = parsePlaceSubpath(fragment)
+    const page = place && 'page' in place ? place.page : undefined
+    const output = root.ownerDocument.win.createDiv(`abele-print-${format}-embed`)
+    const target = file ? file.path + raw.slice(path.length) : raw
+    output.createEl('a', {
+      cls: 'abele-print-attachment',
+      text: file?.name ?? (path.split('/').at(-1) || path),
+      attr: {
+        href: `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(target)}`,
+      },
+    })
+    embed.replaceWith(output)
+    if (!file || file.extension.toLowerCase() !== format) return
+    try {
       if (format === 'docx') {
-        if (!fragment) await renderWord(app, file, output, ctx, controller.signal)
+        if (!fragment && budget.remaining > 0) {
+          budget.remaining--
+          await renderWord(app, file, output, ctx, controller.signal)
+        } else if (!fragment) output.createEl('p', { text: t('pdf.pagesOmitted', { count: 1 }) })
         return
       }
       if (format === 'xlsx' || format === 'xlsm') {
@@ -90,26 +119,32 @@ export async function printDocumentEmbeds(
         const bytes = await readOfficeBytes(app, file)
         controller.signal.throwIfAborted()
         const book = await loadWorkbookBytes(bytes, true)
-        const sheets = root.ownerDocument.win.createDiv('abele-print-workbook')
-        await printWorkbook(sheets, book, controller.signal)
-        if (!controller.signal.aborted && sheets.childElementCount) output.append(sheets)
+        const sheets = output.createDiv('abele-print-workbook')
+        await printWorkbook(sheets, book, controller.signal, budget)
         return
       }
-      if (fragment && !pageMatch) return
-      const pages = root.ownerDocument.win.createDiv()
-      await renderPdf(
-        app,
-        file,
-        pages,
-        pageMatch ? Number(pageMatch[1]) : undefined,
-        controller.signal
-      )
-      if (!controller.signal.aborted) output.append(...Array.from(pages.children))
+      if (fragment && page === undefined) return
+      await renderPdf(app, file, output, page, controller.signal, budget, saveImage)
+    } catch (error) {
+      if (unloaded) return
+      output.createEl('p', { text: t('pdf.previewIncomplete', { part: file.name }) })
+      console.debug('Abele: PDF attachment preview failed', error)
     }
-  )
+  }
+  const work = async () => {
+    for (const embed of root.querySelectorAll<HTMLElement>('.internal-embed[src]')) {
+      if (controller.signal.aborted) break
+      try {
+        await render(embed)
+      } catch (error) {
+        if (!controller.signal.aborted) console.debug('Abele: PDF attachment preview failed', error)
+      }
+    }
+  }
   try {
-    await waitForPrintWork(root, Promise.allSettled(work))
+    await waitForPrintWork(root, work(), undefined, controller.signal)
   } finally {
     controller.abort()
+    win.removeEventListener('pagehide', abort)
   }
 }

@@ -7819,6 +7819,16 @@
     "context": "PDF export setting and static map fallback caption",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "pdf.pagesOmitted": {
+    "englishHash": "bdff66f3054006e5baf5cead4ea10d0d9feb88c07dcff085347b6eaf516cd244",
+    "context": "Status line for skipped PDF attachment content",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "pdf.previewIncomplete": {
+    "englishHash": "ac21b876ab70ee68054fbae9b87b5e23c7d02595eef163708d3deadc58353c66",
+    "context": "Status line for skipped PDF attachment content",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "pdf.rowsFallback": {
     "englishHash": "3cec1a95dd6b8f350048b17c895647f571e46456e7dff9334fb9513b098fa999",
     "context": "Static PDF fallback for viewport-based Bases views",
