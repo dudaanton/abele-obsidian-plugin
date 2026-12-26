@@ -10,13 +10,30 @@ interface Viewport {
 interface PdfPages {
   numPages: number
   getPage(page: number): Promise<{
+    cleanup?(): void
     getViewport(options: { scale: number }): Viewport
     render(options: {
       canvas: HTMLCanvasElement
       canvasContext: CanvasRenderingContext2D
       viewport: Viewport
-    }): { promise: Promise<void> }
+    }): { promise: Promise<void>; cancel?(): void }
   }>
+}
+
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let stop = () => {}
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        stop = () => reject(signal.reason)
+        if (signal.aborted) stop()
+        else signal.addEventListener('abort', stop, { once: true })
+      }),
+    ])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
 }
 
 export async function printPdfPages(
@@ -47,15 +64,28 @@ export async function printPdfPages(
       try {
         budget.remaining--
         if (signal.aborted) return
-        const sheet = await pdf.getPage(n)
+        const sheet = await untilAborted(pdf.getPage(n), signal)
+        try {
+          if (signal.aborted) return
+          const unit = sheet.getViewport({ scale: 1 })
+          const viewport = sheet.getViewport({ scale: 1400 / Math.max(unit.width, unit.height) })
+          canvas.width = Math.ceil(viewport.width)
+          canvas.height = Math.ceil(viewport.height)
+          const render = sheet.render({ canvas, canvasContext, viewport })
+          const cancel = () => render.cancel?.()
+          signal.addEventListener('abort', cancel, { once: true })
+          try {
+            await untilAborted(render.promise, signal)
+          } finally {
+            signal.removeEventListener('abort', cancel)
+          }
+        } finally {
+          sheet.cleanup?.()
+        }
         if (signal.aborted) return
-        const unit = sheet.getViewport({ scale: 1 })
-        const viewport = sheet.getViewport({ scale: 1400 / Math.max(unit.width, unit.height) })
-        canvas.width = Math.ceil(viewport.width)
-        canvas.height = Math.ceil(viewport.height)
-        await sheet.render({ canvas, canvasContext, viewport }).promise
-        if (signal.aborted) return
-        const src = saveImage ? await saveImage(canvas) : canvas.toDataURL('image/jpeg', 0.9)
+        const src = saveImage
+          ? await untilAborted(saveImage(canvas), signal)
+          : canvas.toDataURL('image/jpeg', 0.9)
         if (signal.aborted) return
         output.createEl('img', {
           attr: { src, alt: `${name} #${n}` },
@@ -98,7 +128,8 @@ export async function renderPdf(
   }
   signal.addEventListener('abort', destroy, { once: true })
   try {
-    await printPdfPages(output, await task.promise, file.name, page, signal, budget, saveImage)
+    const pdf = await untilAborted(task.promise, signal)
+    await printPdfPages(output, pdf, file.name, page, signal, budget, saveImage)
   } finally {
     signal.removeEventListener('abort', destroy)
     if (!signal.aborted) destroy()

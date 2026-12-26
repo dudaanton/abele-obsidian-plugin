@@ -69,11 +69,17 @@ export async function printDocumentEmbeds(
   const owner = new MarkdownRenderChild(root)
   const urls = new Set<string>()
   let unloaded = false
-  owner.register(() => {
+  const win = root.ownerDocument.defaultView ?? window
+  const release = () => {
     unloaded = true
     controller.abort()
     for (const url of urls) URL.revokeObjectURL(url)
     urls.clear()
+  }
+  win.addEventListener('pagehide', release, { once: true })
+  owner.register(() => {
+    win.removeEventListener('pagehide', release)
+    release()
   })
   const budget = { remaining: 24 }
   let remainingInputBytes = 32 * 1024 * 1024
@@ -87,9 +93,6 @@ export async function printDocumentEmbeds(
     return url
   }
   ctx.addChild(owner)
-  const win = root.ownerDocument.defaultView ?? window
-  const abort = () => controller.abort()
-  win.addEventListener('pagehide', abort, { once: true })
   const render = async (embed: HTMLElement) => {
     const raw = embedLink(embed)
     const [path, fragment] = raw.split('#', 2)
@@ -159,6 +162,5 @@ export async function printDocumentEmbeds(
     await waitForPrintWork(root, work(), undefined, controller.signal)
   } finally {
     controller.abort()
-    win.removeEventListener('pagehide', abort)
   }
 }

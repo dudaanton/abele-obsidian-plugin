@@ -45,3 +45,41 @@ it.each([
     image.mockRestore()
   }
 })
+
+it('cancels a stalled PDF render and frees its canvas on abort', async () => {
+  const root = document.body.createDiv()
+  const controller = new AbortController()
+  const cancelled = vi.fn()
+  const cleanup = vi.fn()
+  let target: HTMLCanvasElement | undefined
+  const getPage = vi.fn(async () => ({
+    getViewport: () => ({ width: 100, height: 200 }),
+    render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+      target = canvas
+      return { promise: new Promise<void>(() => {}), cancel: cancelled }
+    },
+    cleanup,
+  }))
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never)
+  try {
+    const printing = printPdfPages(
+      root,
+      { numPages: 3, getPage },
+      'Sample.pdf',
+      undefined,
+      controller.signal
+    )
+    await vi.waitFor(() => expect(target?.width).toBeGreaterThan(0))
+    controller.abort()
+    await Promise.resolve()
+    expect(cancelled).toHaveBeenCalledOnce()
+    await printing
+    expect(target?.width).toBe(0)
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(getPage).toHaveBeenCalledOnce()
+    expect(root.textContent).toContain('Pages omitted: 3')
+  } finally {
+    context.mockRestore()
+    root.remove()
+  }
+})
