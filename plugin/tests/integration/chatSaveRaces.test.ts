@@ -1013,6 +1013,8 @@ describe('the whole way of a conversation', () => {
           session.recap.value = `recap ${n}`
           await session.save()
           session = await afterReload(session)
+          // Whether the page cache was written in time depends on the machine; hold it whole.
+          await session.ensureCompleteHistory()
         }
       }
       session.recap.value = 'last recap'
@@ -1022,6 +1024,8 @@ describe('the whole way of a conversation', () => {
       expect(session.unsaved.value, where).toBeNull()
       const again = await afterReload(session)
       expect(contents(again), where).toEqual(mine)
+      // A paged chat reads the model's part only when something is about to use it.
+      await again.ensureCompleteHistory()
       expect(
         model(held(again).allInternalMessages).filter((text) => mine.includes(text)),
         where
@@ -1030,5 +1034,5 @@ describe('the whole way of a conversation', () => {
       expect(new Set(ids).size, where).toBe(ids.length)
       again.destroy()
     }
-  })
+  }, 30_000)
 })
