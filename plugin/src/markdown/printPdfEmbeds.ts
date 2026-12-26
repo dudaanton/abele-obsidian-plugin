@@ -26,7 +26,7 @@ async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T
     return await Promise.race([
       work,
       new Promise<never>((_, reject) => {
-        stop = () => reject(signal.reason)
+        stop = () => reject(new Error('PDF rendering was cancelled', { cause: signal.reason }))
         if (signal.aborted) stop()
         else signal.addEventListener('abort', stop, { once: true })
       }),
