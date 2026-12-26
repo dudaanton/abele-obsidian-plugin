@@ -143,6 +143,17 @@ export function buildLongPdf(pages: number): Uint8Array {
   )
 }
 
+/** Large marks survive the second rasterization when an attachment is printed in a note. */
+export function buildPdfWithDistinctPages(): Uint8Array {
+  return writePdf(
+    [
+      { text: [], raw: '0.2 0.3 0.6 rg 80 500 180 120 re f' },
+      { text: [], raw: '0.6 0.2 0.3 rg 340 240 180 120 re f' },
+    ],
+    {}
+  )
+}
+
 /** Two pages carrying every kind of PDF script and dangerous action, all on page one. */
 export function buildHostilePdf(): Uint8Array {
   const pages: Page[] = [1, 2].map((n) => ({ text: pageText(n) }))

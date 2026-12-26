@@ -12,7 +12,7 @@ import {
   pdfImageBounds,
   samplePrintedPictures,
 } from './helpers/pdfImageBounds'
-import { buildLongPdf } from '../fixtures/books/pdfFixture'
+import { buildPdfWithDistinctPages } from '../fixtures/books/pdfFixture'
 import { sampleDocx } from '../fixtures/docx/sampleDocx'
 import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 
@@ -38,7 +38,7 @@ const CONTRAST_LABELS = [
 const CANVAS_LABELS = ['Sample canvas first', 'Sample canvas last']
 const NOTE = `${FOLDER}/Sample export.md`
 const SHOTS = shotDir('pdf-export')
-const EMBED_PDF = Array.from(buildLongPdf(2))
+const EMBED_PDF = Array.from(buildPdfWithDistinctPages())
 const EMBED_WORD = Array.from(
   sampleDocx('<w:p><w:r><w:t>Sample embedded Word body</w:t></w:r></w:p>')
 )
