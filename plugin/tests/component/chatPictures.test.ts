@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { TFile } from 'obsidian'
+import { Menu, TFile } from 'obsidian'
 import AiChatInput from '@/components/AiChatInput.vue'
 import AiChatMessage from '@/components/AiChatMessage.vue'
 import GalleryViewer from '@/components/GalleryViewer.vue'
@@ -118,6 +118,31 @@ it('opens image embeds in assistant replies in the plugin preview', async () => 
   img.click()
   await w.vm.$nextTick()
   expect(w.findComponent(GalleryViewer).exists()).toBe(true)
+})
+
+it('inserts a link from the menu of a remote picture in a reply', () => {
+  const showMenu = vi.spyOn(Menu.prototype, 'showAtPosition')
+  try {
+    const w = mount(AiChatMessage, {
+      props: {
+        message: { id: 'remote', role: 'assistant', content: 'Sample reply', timestamp: 1 },
+      },
+    })
+    mounted.push(w)
+    const img = document.createElement('img')
+    img.src = 'https://example.com/sample.png'
+    w.get('.abele-markdown').element.append(img)
+    img.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(showMenu).toHaveBeenCalledOnce()
+    const menu = showMenu.mock.instances[0] as unknown as {
+      items: { title: string; handler: () => void }[]
+    }
+    expect(menu.items.map((item) => item.title)).toEqual(['Insert link into message', 'Copy link'])
+    menu.items[0].handler()
+    expect(w.emitted('insert-image-link')).toEqual([['<https://example.com/sample.png>']])
+  } finally {
+    showMenu.mockRestore()
+  }
 })
 
 it('gives the model both the picture and its exact file path', async () => {

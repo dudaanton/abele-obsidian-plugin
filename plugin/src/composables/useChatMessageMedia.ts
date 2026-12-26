@@ -134,9 +134,18 @@ export function useChatMessageMedia(props: ChatMessageMediaProps, insertLink?: (
     const file = link
       ? GlobalStore.getInstance().app.metadataCache.getFirstLinkpathDest(link, '')
       : null
-    if (!(file instanceof TFile) || !isImagePath(file.path)) return false
+    if (file instanceof TFile && isImagePath(file.path)) {
+      event.preventDefault()
+      onAttachmentContextMenu(event, file.path)
+      return true
+    }
+    const url = (target as HTMLImageElement).src
+    if (!/^https?:\/\//i.test(url)) return false
     event.preventDefault()
-    onAttachmentContextMenu(event, file.path)
+    const menu = new Menu()
+    const linkUrl = url.replaceAll('<', '%3C').replaceAll('>', '%3E')
+    addChatImageLinkActions(menu, `<${linkUrl}>`, insertLink)
+    menu.showAtPosition({ x: event.clientX, y: event.clientY })
     return true
   }
 
