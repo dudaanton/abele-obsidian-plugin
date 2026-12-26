@@ -22,7 +22,7 @@ export async function printWorkbook(
     const indexes = new Map(columns.map((column, i) => [column, i]))
     const bands: WorkbookCell[][] = Array.from(
       { length: Math.ceil(columns.length / COLUMNS_PER_TABLE) },
-      () => []
+      (): WorkbookCell[] => []
     )
     for (const cell of cells)
       bands[Math.floor(indexes.get(cell.column) / COLUMNS_PER_TABLE)].push(cell)

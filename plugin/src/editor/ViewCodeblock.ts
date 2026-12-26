@@ -48,8 +48,8 @@ export function registerViewCodeblock(
       el.classList.add('abele-print-view')
       const current = currentViewHtml(el, source, ctx.sourcePath)
       const parsed = new DOMParser().parseFromString(cleanViewHtml(current ?? source), 'text/html')
-      for (const details of parsed.body.querySelectorAll('details')) details.open = true
-      for (const item of parsed.body.querySelectorAll<HTMLElement>('[style]')) {
+      for (const details of Array.from(parsed.body.querySelectorAll('details'))) details.open = true
+      for (const item of Array.from(parsed.body.querySelectorAll<HTMLElement>('[style]'))) {
         const { overflow, overflowY } = item.style
         if (
           (overflowY || overflow)
@@ -58,7 +58,9 @@ export function registerViewCodeblock(
         )
           item.style.removeProperty('height')
       }
-      for (const plate of parsed.body.querySelectorAll('.picture.is-missing[role="img"]'))
+      for (const plate of Array.from(
+        parsed.body.querySelectorAll('.picture.is-missing[role="img"]')
+      ))
         plate.textContent = plate.getAttribute('aria-label')
       if (!parsed.body.textContent?.trim() && !parsed.body.querySelector('img, table, hr')) {
         el.replaceChildren()

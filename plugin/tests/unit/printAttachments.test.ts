@@ -10,7 +10,8 @@ it('prints named links for generic, empty and failed attachments and keeps worki
     <span class="internal-embed file-embed mod-generic" src="sample document.docx|Alias">
       <button>Open</button>
     </span>
-    <span class="internal-embed" src="sample book.epub"></span>
+    <span class="internal-embed" src="sample book.epub"><span>Book viewer</span></span>
+    <span class="internal-embed" src="sample presentation.pptx"><span>Presentation viewer</span></span>
     <span class="internal-embed" src="sample offloaded.xlsx">
       <span data-v-app><span class="file-embed mod-generic abele-external-embed_card">Loading</span></span>
     </span>
@@ -38,6 +39,7 @@ it('prints named links for generic, empty and failed attachments and keeps worki
   expect(links.map((link) => link.textContent)).toEqual([
     'sample document.docx',
     'sample book.epub',
+    'sample presentation.pptx',
     'sample offloaded.xlsx',
     'sample missing.png',
   ])

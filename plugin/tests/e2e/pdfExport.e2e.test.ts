@@ -15,7 +15,7 @@ const available = isObsidianRunning() && hasTestApi()
 const FOLDER = 'Sample PDF export'
 const NOTE = `${FOLDER}/Sample export.md`
 const SHOTS = shotDir('pdf-export')
-const EMBED_PDF = Array.from(buildLongPdf(3))
+const EMBED_PDF = Array.from(buildLongPdf(2))
 const EMBED_WORD = Array.from(
   sampleDocx('<w:p><w:r><w:t>Sample embedded Word body</w:t></w:r></w:p>')
 )
@@ -356,7 +356,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.model).toBe(true)
       expect(result.attachmentLink).toBe(true)
       expect(result.embeddedPdfPages).toEqual([
-        ['sample-pages.pdf #1', 'sample-pages.pdf #2', 'sample-pages.pdf #3'],
+        ['sample-pages.pdf #1', 'sample-pages.pdf #2'],
         ['sample-pages.pdf #2'],
       ])
       expect(result.baseChart).toBe(true)

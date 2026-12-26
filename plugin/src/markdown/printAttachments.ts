@@ -1,3 +1,5 @@
+import { BOOK_EXTENSIONS } from '@/reader/viewType'
+
 type ResolveAttachment = (link: string, sourcePath: string) => { name: string; path: string } | null
 
 const generic = '.file-embed.mod-generic, .abele-external-embed_card'
@@ -15,6 +17,13 @@ export function printAttachmentLinks(
 ): void {
   for (const embed of Array.from(root.querySelectorAll<HTMLElement>('.internal-embed[src]'))) {
     if (!root.contains(embed)) continue
+    const raw = embedLink(embed)
+    if (!raw) continue
+    const [path] = raw.split('#', 1)
+    const format = /[.]([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase()
+    const linkOnly =
+      BOOK_EXTENSIONS.includes(format ?? '') ||
+      /^(ppt|pptx|pptm|pps|ppsx|ppsm|odp)$/i.test(format ?? '')
     const empty = !embed.firstElementChild && !embed.textContent?.trim()
     const placeholder =
       embed.matches(generic) ||
@@ -25,10 +34,7 @@ export function printAttachmentLinks(
       embed.querySelector(
         ':scope > .abele-print-missing-image, :scope > span > .abele-external-embed_image > .abele-print-missing-image'
       ) && !embed.querySelector('img')
-    if (!empty && !placeholder && !failedPicture) continue
-    const raw = embedLink(embed)
-    if (!raw) continue
-    const [path] = raw.split('#', 1)
+    if (!linkOnly && !empty && !placeholder && !failedPicture) continue
     const source = attachmentSource(root, embed, sourcePath, resolve)
     const file = resolve(path, source)
     const target = file ? file.path + raw.slice(path.length) : raw
