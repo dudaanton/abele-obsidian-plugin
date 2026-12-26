@@ -5,3 +5,13 @@
 .abele-stl-reset { position: absolute; right: var(--size-4-2); top: var(--size-4-2); z-index: 1; }
 .abele-stl-embed { display: block; width: 100%; max-width: 100%; height: 260px; }
 .abele-stl-embed-source > :not(.abele-stl-embed) { display: none; }
+.print .abele-print-model {
+  display: block;
+  break-inside: avoid;
+}
+
+.print .abele-print-model img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

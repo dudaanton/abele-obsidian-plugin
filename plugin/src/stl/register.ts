@@ -11,6 +11,8 @@ import {
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import { editorInfoField } from 'obsidian'
 import type { StlViewer } from './viewer'
+import { isPrintMode } from '@/markdown/printMode'
+import { trackPrintTask, waitForPrintWork } from '@/markdown/printReady'
 import './stl.css'
 
 export const STL_VIEW_TYPE = 'abele-stl'
@@ -230,6 +232,37 @@ export class StlEmbed extends MarkdownRenderChild {
   }
 }
 
+function printModel(app: App, embed: HTMLElement, file: TFile, ctx: MarkdownPostProcessorContext) {
+  const owner = new MarkdownRenderChild(embed)
+  const abort = new AbortController()
+  claimed.add(embed)
+  owner.register(() => {
+    abort.abort()
+    claimed.delete(embed)
+  })
+  ctx.addChild(owner)
+  embed.replaceChildren()
+  embed.classList.add('is-loaded', 'abele-print-model')
+  const href = `obsidian://open?vault=${encodeURIComponent(app.vault.getName())}&file=${encodeURIComponent(file.path)}`
+  embed.createEl('a', { text: file.name, attr: { href } })
+  const stage = embed.ownerDocument.win.createDiv()
+  const status = embed.ownerDocument.win.createDiv()
+  const snapshot = createStlViewer(app, file, stage, status, abort.signal).then((viewer) => {
+    try {
+      if (abort.signal.aborted || viewer.failed) return
+      const picture = viewer.snapshot?.()
+      if (picture?.startsWith('data:image/png;base64,'))
+        embed.createEl('img', { attr: { src: picture, alt: file.name } })
+    } finally {
+      viewer.dispose()
+    }
+  })
+  trackPrintTask(
+    embed,
+    waitForPrintWork(embed, snapshot, 10_000).finally(() => abort.abort())
+  )
+}
+
 export function stlEmbedProcessor(app: App) {
   return (el: HTMLElement, ctx: MarkdownPostProcessorContext): void => {
     const embeds = el.matches('.internal-embed[src]')
@@ -238,7 +271,9 @@ export function stlEmbedProcessor(app: App) {
     for (const embed of embeds) {
       if (claimed.has(embed)) continue
       const file = embeddedStl(app, embed, ctx.sourcePath)
-      if (file) ctx.addChild(new StlEmbed(app, embed, file))
+      if (!file) continue
+      if (isPrintMode(embed)) printModel(app, embed, file, ctx)
+      else ctx.addChild(new StlEmbed(app, embed, file))
     }
   }
 }

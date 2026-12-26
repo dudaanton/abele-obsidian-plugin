@@ -1,5 +1,60 @@
 import { describe, expect, it, vi } from 'vitest'
-import { StlEmbed, StlSurface, pendingStlSurfaces, registerStl } from '@/stl/register'
+import { TFile } from 'obsidian'
+import {
+  StlEmbed,
+  StlSurface,
+  pendingStlSurfaces,
+  registerStl,
+  stlEmbedProcessor,
+} from '@/stl/register'
+import { createStlViewer } from '@/stl/viewer'
+import { printReady } from '@/markdown/printReady'
+
+vi.mock('@/stl/viewer', () => ({ createStlViewer: vi.fn() }))
+
+it.each([true, false])(
+  'prints a model snapshot when available (%s) and keeps the file link',
+  async (available) => {
+    const root = document.body.appendChild(document.createElement('div'))
+    root.className = 'print'
+    const embed = root.appendChild(document.createElement('span'))
+    embed.className = 'internal-embed'
+    embed.setAttribute('src', 'sample-model.stl')
+    const file = Object.assign(Object.create(TFile.prototype), {
+      name: 'sample-model.stl',
+      path: 'sample-model.stl',
+      extension: 'stl',
+    })
+    const app = {
+      metadataCache: { getFirstLinkpathDest: () => file },
+      vault: { getName: () => 'Sample vault' },
+    }
+    const dispose = vi.fn()
+    vi.mocked(createStlViewer).mockResolvedValue({
+      dispose,
+      snapshot: () => (available ? 'data:image/png;base64,c2FtcGxl' : undefined),
+    } as Awaited<ReturnType<typeof createStlViewer>>)
+    let unload: (() => void) | undefined
+    const context = {
+      sourcePath: 'sample-note.md',
+      addChild: (child: StlEmbed) => {
+        child.onload()
+        unload = () => child.onunload()
+      },
+    }
+    try {
+      stlEmbedProcessor(app as never)(root, context as never)
+      await printReady(root)
+      expect(embed.querySelector('a')?.textContent).toBe('sample-model.stl')
+      expect(Boolean(embed.querySelector('img'))).toBe(available)
+      expect(embed.querySelector('canvas, button')).toBeNull()
+      expect(dispose).toHaveBeenCalledOnce()
+    } finally {
+      unload?.()
+      root.remove()
+    }
+  }
+)
 
 describe('STL embed lifetime', () => {
   it.each([{ metaKey: true }, { ctrlKey: true }, { button: 1 }])(
