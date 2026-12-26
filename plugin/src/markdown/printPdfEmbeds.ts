@@ -128,7 +128,7 @@ export async function renderPdf(
   }
   signal.addEventListener('abort', destroy, { once: true })
   try {
-    const pdf = await untilAborted(task.promise, signal)
+    const pdf = await untilAborted<PdfPages>(task.promise, signal)
     await printPdfPages(output, pdf, file.name, page, signal, budget, saveImage)
   } finally {
     signal.removeEventListener('abort', destroy)
