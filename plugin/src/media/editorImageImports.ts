@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { MarkdownView, Notice, type Editor, type Plugin, type TFile } from 'obsidian'
 import { t } from '@/i18n'
 import { errorWords } from '@/i18n/saidWords'
@@ -61,6 +62,7 @@ export function registerEditorImageImports(plugin: Plugin): void {
     const reportFailure = (name: string, error: unknown) =>
       new Notice(t('screens.chatAttach.importFailed', { name, reason: errorWords(error) }))
     event.preventDefault()
+    const pastedName = 'Pasted image ' + dayjs().format('YYYYMMDDHHmmss')
     const pending = ranges.get(view) ?? new Set<ImportRange>()
     ranges.set(view, pending)
     pending.add(range)
@@ -69,7 +71,10 @@ export function registerEditorImageImports(plugin: Plugin): void {
     try {
       for (const file of files) {
         try {
-          const incoming = await normalizeImageImport(file.name, file, limit)
+          // The host names every pasted picture this way; a dropped file keeps its own name.
+          const extension = /\.[^./]+$/.exec(file.name)?.[0] ?? ''
+          const name = drop ? file.name : pastedName + extension
+          const incoming = await normalizeImageImport(name, file, limit)
           if (incoming.unconvertedHeic) unsupportedHeicNotice()
           const target = await fileManager.getAvailablePathForAttachment(incoming.name, note.path)
           const saved = await storeIncoming(plugin.app, { name: target, blob: incoming.blob })

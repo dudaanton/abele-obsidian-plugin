@@ -67,12 +67,13 @@ function probe(shot: string) {
         const tag = 'sample-import-' + Date.now()
         const file = new File([png], tag + '.png', { type: 'image/png' })
         app.workspace.setActiveLeaf(noteLeaf, { focus: true })
+        const known = new Set(app.vault.getFiles().map(f => f.path))
         view.editor.setValue('Before after')
         view.editor.setCursor({ line: 0, ch: 7 })
         paste(view.contentEl.querySelector('.cm-content'), enabled
           ? [file, new File([png], tag + '-second.png', { type: 'image/png' })] : [file])
         const noteFiles = await until(() => {
-          const files = app.vault.getFiles().filter(f => f.path.startsWith(root + '/pictures/') && f.basename.startsWith(tag))
+          const files = app.vault.getFiles().filter(f => f.path.startsWith(root + '/pictures/') && !known.has(f.path))
           return files.length === (enabled ? 2 : 1) && files.every(f => view.editor.getValue().includes(f.basename)) && files
         })
         const embedded = view.editor.getValue()

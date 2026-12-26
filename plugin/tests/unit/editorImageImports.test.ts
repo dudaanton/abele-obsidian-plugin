@@ -55,6 +55,14 @@ function fixture() {
         { activeCM: view },
         info
       ),
+    drop: (name: string) => {
+      Object.assign(view, { posAtCoords: () => 7 })
+      handlers.get('editor-drop')!(
+        { dataTransfer: { files: [new File(['image'], name)] }, preventDefault: vi.fn() },
+        { activeCM: view },
+        info
+      )
+    },
   }
 }
 
@@ -86,3 +94,15 @@ it.each([false, true])(
     expect(edit(text)).toBe(changed ? text + '\n![[sample.png]]' : 'Before ![[sample.png]]after')
   }
 )
+
+it('names a pasted picture as the host does and keeps the name of a dropped file', async () => {
+  const { paste, drop, view } = fixture()
+  vi.mocked(storeIncoming).mockClear().mockResolvedValue(new TFile())
+  paste('image.png')
+  await vi.waitFor(() => expect(view.dispatch).toHaveBeenCalledTimes(1))
+  drop('holiday.png')
+  await vi.waitFor(() => expect(view.dispatch).toHaveBeenCalledTimes(2))
+  const names = vi.mocked(storeIncoming).mock.calls.map(([, incoming]) => incoming.name)
+  expect(names[0]).toMatch(/^Pasted image \d{14}\.png$/)
+  expect(names[1]).toBe('holiday.png')
+})
