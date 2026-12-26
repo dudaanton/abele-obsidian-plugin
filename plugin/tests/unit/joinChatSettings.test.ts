@@ -114,3 +114,52 @@ it('keeps the explicit off in a save conflict with an absent edit_selection mode
   ])
   expect(joinChatSettings({ toolModes: {} }, edits).toolModes).toEqual({ edit_selection: 'off' })
 })
+
+it.each([
+  {
+    key: 'toolModes',
+    initial: { fetch: 'auto', download: 'auto' },
+    first: { fetch: 'off', download: 'auto' },
+    peer: { fetch: 'auto', download: 'off' },
+    shown: { fetch: 'off', download: 'off' },
+    later: { fetch: 'off', download: 'ask' },
+  },
+  {
+    key: 'scope',
+    initial: [
+      { type: 'file', path: 'Sample first.md' },
+      { type: 'file', path: 'Sample second.md' },
+    ],
+    first: [{ type: 'file', path: 'Sample second.md' }],
+    peer: [{ type: 'file', path: 'Sample first.md' }],
+    shown: [],
+    later: [{ type: 'file', path: 'Sample second.md' }],
+  },
+  {
+    key: 'nodeScope',
+    initial: [
+      { kind: 'node', node_id: 'sample-first', access: 'run' },
+      { kind: 'node', node_id: 'sample-second', access: 'run' },
+    ],
+    first: [{ kind: 'node', node_id: 'sample-second', access: 'run' }],
+    peer: [
+      { kind: 'node', node_id: 'sample-first', access: 'run' },
+      { kind: 'node', node_id: 'sample-second', access: 'read' },
+    ],
+    shown: [{ kind: 'node', node_id: 'sample-second', access: 'read' }],
+    later: [{ kind: 'node', node_id: 'sample-second', access: 'edit' }],
+  },
+] as const)(
+  'keeps an unrelated pending $key restriction after observing a peer edit',
+  ({ key, initial, first, peer, shown, later }) => {
+    const values = (
+      value: typeof initial | typeof first | typeof peer | typeof shown | typeof later
+    ) => structuredClone({ [key]: value }) as import('@/ai/agents/types').SessionOverrides
+    const intent = new ChatMetadataIntent()
+    intent.noteOverrides(values(initial), values(first))
+    expect(intent.applyOverrides(values(peer), () => false)[key]).toEqual(shown)
+    intent.observeAccess(values(first), values(shown))
+    intent.noteOverrides(values(shown), values(later))
+    expect(intent.applyOverrides(values(peer), () => false)[key]).toEqual(later)
+  }
+)

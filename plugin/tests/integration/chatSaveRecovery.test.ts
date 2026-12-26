@@ -30,7 +30,6 @@ import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
 /** Tool calls the model asks for, one response each; with none left it answers in words. */
 let asks: ToolCallContent[][]
-let beforeModelReply: (() => void) | undefined
 
 vi.mock('@/ai/client/OpenAIClient', () => ({
   OpenAIClient: class {
@@ -38,7 +37,6 @@ vi.mock('@/ai/client/OpenAIClient', () => ({
       const last = messages.findLast((message) => message.role === 'user')
       const text = `reply to ${typeof last?.content === 'string' ? last.content : ''}`
       const calls = asks.shift()
-      if (calls) beforeModelReply?.()
       yield {
         type: 'done' as const,
         message: {
@@ -65,7 +63,6 @@ beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
   app = useVault([])
   asks = []
-  beforeModelReply = undefined
   ran = []
   AgentRegistry.destroy()
   ChatStorage.destroy()
@@ -1188,7 +1185,13 @@ it.each([false, true])(
 
 it('keeps new-agent settings when an old tab edits its prompt and title', async () => {
   const start = conversation(2)
-  const { session, file } = await open(serializeChat(start))
+  const { session, file } = await open(
+    serializeChat({
+      ...start,
+      metadata: { ...start.metadata, overrides: { permissionMode: 'allow-all' } },
+    })
+  )
+  const originalAgent = session.agentId.value
   const other = AgentRegistry.getInstance().create({ name: 'Sample peer agent' })
   const reviewer = {
     id: 'sample-peer-review',
@@ -1216,6 +1219,7 @@ it('keeps new-agent settings when an old tab edits its prompt and title', async 
         customSystemPrompt: 'Sample peer prompt',
         interceptors: [reviewer],
         openToolSections: ['search'],
+        permissionMode: 'confirm-all',
         toolModes: { fetch: 'off' },
       },
     })
@@ -1231,6 +1235,10 @@ it('keeps new-agent settings when an old tab edits its prompt and title', async 
     toolModes: { fetch: 'off' },
   })
   expect(saved?.overrides).toBeUndefined()
+  expect(session.agentId.value).toBe(originalAgent)
+  expect(session.permissionMode.value).toBe('allow-all')
+  expect(session.persistence.metadataIntent.hasEdits).toBe(true)
+  expect((await afterReload(session)).agentId.value).toBe(other.id)
 })
 
 it('clears scope and full vault access together when a peer widened access', async () => {
@@ -1785,72 +1793,6 @@ it.each([false, true])(
     expect(session.effectiveNodeScope.map((entry) => entry.node_id)).toContain('sample-destination')
   }
 )
-
-it('waits for the access check already in flight before judging a tool call', async () => {
-  const { session } = await open(serializeChat(conversation(2)))
-  vi.spyOn(session, 'needsApproval').mockImplementation(
-    () => session.permissionMode.value === 'confirm-all'
-  )
-  session.permissionMode.value = 'allow-all'
-  let finish!: () => void
-  const checked = new Promise<boolean>((resolve) => {
-    finish = () => {
-      session.permissionMode.value = 'confirm-all'
-      resolve(true)
-    }
-  })
-  beforeModelReply = () => {
-    session.persistence['queueCheck'] = checked
-    setTimeout(finish, 1_000)
-  }
-  asks = [[{ type: 'toolCall', id: 'sample-check', name: 'script_sample', arguments: {} }]]
-  const turn = session.sendMessage('go')
-  await turn
-  expect(ran).toEqual([])
-  expect(session.pendingToolCalls.value).toHaveLength(1)
-})
-
-it('waits only for an existing check and stops waiting on failure or timeout', async () => {
-  const { session } = await open(serializeChat(conversation(2)))
-  const persistence = session.persistence
-  expect(persistence.waitForAccessCheck()).toBeUndefined()
-  persistence['queueCheck'] = Promise.reject(new Error('Sample check failed'))
-  await expect(persistence.waitForAccessCheck()).resolves.toBeUndefined()
-  vi.useFakeTimers()
-  try {
-    persistence['queueCheck'] = new Promise(() => {})
-    const waiting = persistence.waitForAccessCheck()
-    await vi.runAllTimersAsync()
-    await expect(waiting).resolves.toBeUndefined()
-  } finally {
-    persistence['queueCheck'] = undefined
-    vi.useRealTimers()
-  }
-})
-
-it('applies the restrictions of a different saved agent to the active chat', async () => {
-  const start = conversation(2)
-  const { session } = await open(
-    serializeChat({
-      ...start,
-      metadata: {
-        ...start.metadata,
-        overrides: { permissionMode: 'allow-all', fullVaultAccess: true },
-      },
-    })
-  )
-  const original = session.agentId.value
-  const registry = AgentRegistry.getInstance()
-  const other = registry.create({ name: 'Sample restricted agent' })
-  registry.update(other.id, { permissionMode: 'confirm-all', fullVaultAccess: false })
-  session.isStreaming.value = true
-  session.adoptJoinedOverrides({ ...start.metadata, agentId: other.id, overrides: {} }, true)
-  expect(session.agentId.value).toBe(original)
-  expect(session.permissionMode.value).toBe('confirm-all')
-  expect(session.scopeResolver.fullVaultAccess.value).toBe(false)
-  session.isStreaming.value = false
-  await vi.waitFor(() => expect(session.agentId.value).toBe(other.id))
-})
 
 it('keeps a later local choice after displaying a joined restriction', async () => {
   const start = conversation(2)

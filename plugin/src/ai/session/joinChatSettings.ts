@@ -84,6 +84,47 @@ const listKeys: Readonly<Record<string, (item: Item) => string>> = {
   openToolSections: (item) => item as string,
 }
 
+export function accumulateAccessEdit(
+  key: keyof SessionOverrides,
+  pending: SettingEdit,
+  next: SettingEdit,
+  inherited: unknown
+): SettingEdit | undefined {
+  if (key !== 'toolModes' && key !== 'scope' && key !== 'nodeScope') return
+  const entries = (value: unknown): Map<string, unknown> =>
+    key === 'toolModes'
+      ? new Map(Object.entries((value ?? inherited ?? {}) as Record<string, unknown>))
+      : new Map(((value ?? inherited ?? []) as Item[]).map((item) => [listKeys[key](item), item]))
+  const base = entries(pending.before)
+  const pendingValues = entries(pending.after)
+  const shown = entries(next.before)
+  const selected = entries(next.after)
+  const result = new Map<string, unknown>()
+  for (const id of new Set([...selected.keys(), ...pendingValues.keys(), ...shown.keys()])) {
+    const before = shown.get(id)
+    const after = selected.get(id)
+    const previous = pendingValues.get(id)
+    if (sameSetting(before, after)) {
+      if (previous !== undefined) result.set(id, previous)
+      continue
+    }
+    // Rebase only the entry the person edited, and only if its displayed value changed.
+    if (!sameSetting(before, previous)) {
+      if (before === undefined) base.delete(id)
+      else base.set(id, before)
+    }
+    if (after !== undefined) result.set(id, after)
+  }
+  const pack = (values: Map<string, unknown>, implicit: boolean) => {
+    if (implicit && sameSetting([...values], [...entries(undefined)])) return undefined
+    return key === 'toolModes' ? Object.fromEntries(values) : [...values.values()]
+  }
+  return {
+    before: pack(base, pending.before === undefined),
+    after: pack(result, next.after === undefined),
+  }
+}
+
 function choose<Value>(
   file: Value,
   base: Value,
@@ -111,13 +152,12 @@ export function defaultChatToolMode(key: string, agentModes?: Record<string, Too
 export function intersectToolModes(
   local: Record<string, ToolMode>,
   saved: Record<string, ToolMode>,
-  localDefault: (key: string) => ToolMode = () => 'off',
-  savedDefault = localDefault
+  defaultMode: (key: string) => ToolMode = () => 'off'
 ): Record<string, ToolMode> {
   const result: Record<string, ToolMode> = {}
-  for (const key of new Set([...Object.keys(local), ...Object.keys(saved), 'rename_chat'])) {
-    const fallback = localDefault(key)
-    const mode = restrictive(local[key] ?? fallback, saved[key] ?? savedDefault(key), toolOrder)
+  for (const key of new Set([...Object.keys(local), ...Object.keys(saved)])) {
+    const fallback = defaultMode(key)
+    const mode = restrictive(local[key] ?? fallback, saved[key] ?? fallback, toolOrder)
     if (mode !== fallback || local[key] === mode) result[key] = mode
   }
   return result
@@ -137,30 +177,26 @@ export function intersectNodeScope(
 export function restrictChatAccess(
   local: SessionOverrides,
   saved: SessionOverrides,
-  inherited: SessionOverrides,
-  peerAgent = inherited
+  inherited: SessionOverrides
 ): SessionOverrides {
   const result = { ...local }
   const permission = local.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
-  const peerPermission = saved.permissionMode ?? peerAgent.permissionMode ?? 'confirm-all'
+  const peerPermission = saved.permissionMode ?? inherited.permissionMode ?? 'confirm-all'
   if (restrictive(permission, peerPermission, permissionOrder) !== permission)
     result.permissionMode = peerPermission
   const modes = local.toolModes ?? inherited.toolModes ?? {}
-  const peerModes = saved.toolModes ?? peerAgent.toolModes ?? {}
-  const commonModes = intersectToolModes(
-    modes,
-    peerModes,
-    (key) => defaultChatToolMode(key, inherited.toolModes),
-    (key) => defaultChatToolMode(key, peerAgent.toolModes)
+  const peerModes = saved.toolModes ?? inherited.toolModes ?? {}
+  const commonModes = intersectToolModes(modes, peerModes, (key) =>
+    defaultChatToolMode(key, inherited.toolModes)
   )
   if (!sameSetting(commonModes, modes)) result.toolModes = commonModes
   const nodes = local.nodeScope ?? inherited.nodeScope ?? []
-  const commonNodes = intersectNodeScope(nodes, saved.nodeScope ?? peerAgent.nodeScope ?? [])
+  const commonNodes = intersectNodeScope(nodes, saved.nodeScope ?? inherited.nodeScope ?? [])
   if (!sameSetting(commonNodes, nodes)) result.nodeScope = commonNodes
   const full = local.fullVaultAccess ?? inherited.fullVaultAccess ?? false
-  const peerFull = saved.fullVaultAccess ?? peerAgent.fullVaultAccess ?? false
+  const peerFull = saved.fullVaultAccess ?? inherited.fullVaultAccess ?? false
   const scope = local.scope ?? inherited.scope ?? []
-  const peerScope = saved.scope ?? peerAgent.scope ?? []
+  const peerScope = saved.scope ?? inherited.scope ?? []
   if (!peerFull) {
     if (full) result.fullVaultAccess = false
     const peerKeys = new Set(peerScope.map(scopeKey))

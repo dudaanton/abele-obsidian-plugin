@@ -4,6 +4,7 @@ import { renamedPath } from '../scopeEntries'
 import {
   AGENT_CHAT_SETTINGS,
   CHAT_SETTINGS,
+  accumulateAccessEdit,
   joinChatSettings,
   sameSetting,
   type ChatSetting,
@@ -15,16 +16,26 @@ class PendingChanges<Key, Value> {
 
   constructor(private readonly same: (before: Value, after: Value) => boolean = sameSetting) {}
 
-  note(key: Key, before: Value, after: Value): void {
+  note(
+    key: Key,
+    before: Value,
+    after: Value,
+    combine?: (
+      pending: SettingEdit<Value>,
+      next: SettingEdit<Value>
+    ) => SettingEdit<Value> | undefined
+  ): void {
     if (this.same(before, after)) return
     const pending = this.changes.get(key)
-    this.changes.set(key, {
-      before:
-        pending && !pending.observed && !this.same(pending.before, pending.after)
-          ? pending.before
-          : before,
-      after,
-    })
+    const changed = pending && !this.same(pending.before, pending.after)
+    const next = { before, after }
+    this.changes.set(
+      key,
+      (changed && combine?.(pending, next)) || {
+        before: changed && !pending.observed ? pending.before : before,
+        after,
+      }
+    )
   }
 
   observe(key: Key): void {
@@ -170,7 +181,11 @@ export class ChatMetadataIntent {
     return joinChatSettings(saved, edits, inherited)
   }
 
-  noteOverrides(before: SessionOverrides, after: SessionOverrides): void {
+  noteOverrides(
+    before: SessionOverrides,
+    after: SessionOverrides,
+    inherited: SessionOverrides = {}
+  ): void {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)] as OverrideKey[])
     if (after.scope !== before.scope && this.scopeRenames.length) {
       for (const entry of after.scope ?? []) {
@@ -191,17 +206,14 @@ export class ChatMetadataIntent {
       this.overrideKeys.remember('scope', before.scope)
       this.overrideKeys.remember('fullVaultAccess', before.fullVaultAccess)
     }
-    for (const key of keys) this.overrideKeys.note(key, before[key], after[key])
+    for (const key of keys)
+      this.overrideKeys.note(key, before[key], after[key], (pending, next) =>
+        accumulateAccessEdit(key, pending, next, inherited[key])
+      )
   }
 
   observeAccess(before: SessionOverrides, after: SessionOverrides): void {
-    for (const key of [
-      'permissionMode',
-      'toolModes',
-      'scope',
-      'fullVaultAccess',
-      'nodeScope',
-    ] as const)
+    for (const key of ['permissionMode', 'fullVaultAccess'] as const)
       if (!sameSetting(before[key], after[key])) this.overrideKeys.observe(key)
   }
 
