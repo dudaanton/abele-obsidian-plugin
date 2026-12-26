@@ -18,6 +18,16 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
     })
   }
 
+  function alias(name: string, first: Span, next: Span): boolean {
+    if ((first.written ?? name) === (next.written ?? name)) return false
+    report(
+      next,
+      'ambiguous-name',
+      `Names on line ${first.line} and line ${next.line} look the same. Use one spelling or distinct labels.`
+    )
+    return true
+  }
+
   const refs = new Map<string, number>()
   const pinIds = model.components.map(() => new Map<string, number>())
   const pinNamesByCase = model.components.map(() => new Map<string, string>())
@@ -35,6 +45,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
   for (const [id, component] of model.components.entries()) {
     const existing = refs.get(component.ref)
     if (existing !== undefined) {
+      if (alias(component.ref, model.components[existing].span, component.span)) continue
       report(
         component.span,
         'duplicate-reference',
@@ -44,7 +55,8 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
     }
     refs.set(component.ref, id)
     if (component.kind !== 'block' && component.kind !== 'connector') {
-      for (const name of fixedPins[component.kind]) addPin(id, name, component.span)
+      for (const name of fixedPins[component.kind])
+        addPin(id, name, { ...component.span, written: undefined })
     }
   }
 
@@ -58,9 +70,19 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
       )
       return
     }
+    if (
+      alias(endpoint.ref, model.components[component].span, {
+        ...endpoint,
+        written: endpoint.refWritten,
+      })
+    )
+      return
     const pins = pinIds[component]
     const existing = pins.get(endpoint.name)
-    if (existing !== undefined) return existing
+    if (existing !== undefined) {
+      const pin = model.pins[existing]
+      return alias(pin.name, pin.span, endpoint) ? undefined : existing
+    }
     const part = model.components[component]
     if (part.kind !== 'block' && part.kind !== 'connector') {
       report(
@@ -82,7 +104,6 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
     return addPin(component, endpoint.name, endpoint)
   }
 
-  const visibleNetNames = new Map<string, Span>()
   const netIds = new Map<string, number>()
   const metadata = new Map<number, Span>()
   const memberships = new Map<number, Span>()
@@ -92,6 +113,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
       const id = refs.get(statement.ref.value)
       if (id === undefined)
         report(statement.ref, 'unknown-component', 'Declare this component before linking it.')
+      else if (alias(statement.ref.value, model.components[id].span, statement.ref)) continue
       else if (model.components[id].link !== undefined)
         report(statement.ref, 'duplicate-link', 'Use one link per component.')
       else model.components[id].link = statement.destination.value
@@ -142,6 +164,7 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
     if (statement.kind === 'net') {
       const previous = netIds.get(statement.name)
       if (previous !== undefined) {
+        if (alias(statement.name, model.nets[previous].span, statement.span)) continue
         report(
           statement.span,
           'duplicate-net',
@@ -149,23 +172,6 @@ export function resolve(model: Circuit, statements: Statement[], diagnostics: Di
         )
         continue
       }
-      const visibleName = statement.name
-        .normalize('NFC')
-        .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
-        .trim()
-        .replace(/\s+/gu, ' ')
-      const matching = visibleNetNames.get(visibleName)
-      if (!visibleName || matching) {
-        report(
-          statement.span,
-          'ambiguous-net-name',
-          matching
-            ? `Net names on line ${matching.line} and line ${statement.span.line} look the same. Use distinct visible labels.`
-            : 'Use a visible net name.'
-        )
-        continue
-      }
-      visibleNetNames.set(visibleName, statement.span)
       net = model.nets.length
       netIds.set(statement.name, net)
       model.nets.push({

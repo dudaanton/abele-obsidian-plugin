@@ -23,6 +23,7 @@ export type Role = 'signal' | 'power' | 'ground'
 export type Style = 'auto' | 'wire' | 'label'
 
 export interface Span {
+  written?: string
   line: number
   column: number
   endColumn: number

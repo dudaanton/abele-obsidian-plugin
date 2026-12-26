@@ -1,6 +1,6 @@
 import { sourceByteLimit } from './workBudget'
 import { resolve } from './resolve'
-import { isCircuitSource } from './detect'
+import { circuitLines, isCircuitSource } from './detect'
 import {
   fixedPins,
   type Circuit,
@@ -19,6 +19,7 @@ interface Token extends Span {
 
 export interface Endpoint extends Span {
   ref: string
+  refWritten?: string
   name: string
 }
 
@@ -57,7 +58,17 @@ function problem(span: Span, code: string, message: string): never {
   })
 }
 
-function tokenize(source: string, line: number): Token[] {
+function normalizeText(text: string): string {
+  if (/^[!-~]+$/.test(text)) return text
+  return text
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/[\p{Cc}\p{Cs}\ufffe\uffff]/gu, '�')
+    .normalize('NFC')
+}
+
+function tokenize(source: string, line: number): { tokens: Token[]; end: number } {
   const tokens: Token[] = []
   const textStart =
     /^[ \t]*(?:[A-Za-z][A-Za-z0-9_-]*[ \t]*:|title[ \t]+)/i.exec(source)?.[0].length ?? Infinity
@@ -126,13 +137,21 @@ function tokenize(source: string, line: number): Token[] {
           'Quote this character or put whitespace before a comment.'
         )
     }
-    const token = { line, column: offset + 1, endColumn: i + 1, value, quoted }
-    if (!value.trim() || Array.from(value).length > 256) {
+    const visible = normalizeText(value)
+    const token = {
+      line,
+      column: offset + 1,
+      endColumn: i + 1,
+      value: visible,
+      quoted,
+      ...(visible !== value ? { written: value } : {}),
+    }
+    if (!visible || Array.from(visible).length > 256) {
       problem(token, 'field-length', 'Use between 1 and 256 characters.')
     }
     tokens.push(token)
   }
-  return tokens
+  return { tokens, end: i }
 }
 
 class Line {
@@ -185,6 +204,8 @@ class Line {
     return {
       ref: token.value,
       name: pin.value,
+      written: pin.written,
+      refWritten: token.written,
       line: token.line,
       column: token.column,
       endColumn: pin.endColumn,
@@ -285,11 +306,12 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
       const destination = line.take('Write a quoted internal note destination.')
       if (ref.quoted || !reference.test(ref.value))
         problem(ref, 'reference', 'Use a component reference after link.')
-      const hasControl = Array.from(destination.value).some((char) => char.charCodeAt(0) < 32)
+      const original = destination.written ?? destination.value
+      const hasControl = Array.from(original).some((char) => char.charCodeAt(0) < 32)
       if (!destination.quoted || hasControl || /[:\\]|^\/\//.test(destination.value.trim())) {
         problem(destination, 'link', 'Use a quoted internal note destination.')
       }
-      statements.push({ kind: 'link', ref, destination })
+      statements.push({ kind: 'link', ref, destination: { ...destination, value: original } })
       break
     }
     default:
@@ -304,34 +326,45 @@ function readStatement(line: Line, model: Circuit, statements: Statement[]): voi
   line.finish()
 }
 
-export function parseCircuit(source: string): { model?: Circuit; diagnostics: Diagnostic[] } {
+export function parseCircuit(source: string): {
+  model?: Circuit
+  diagnostics: Diagnostic[]
+  sourceBytes?: number
+} {
   const model: Circuit = { direction: 'LR', components: [], pins: [], nets: [] }
   const diagnostics: Diagnostic[] = []
   const statements: Statement[] = []
+  let bytes = 0
   try {
-    if (
-      source.length > sourceByteLimit ||
-      new TextEncoder().encode(source).length > sourceByteLimit
-    ) {
-      problem(start, 'source-limit', 'Keep circuit source within 6 KiB.')
-    }
+    const encoder = new TextEncoder()
     if (!isCircuitSource(source)) problem(start, 'header', 'Start with circuit on its own line.')
     let header = false
-    for (const [index, raw] of source.split(/\r?\n/).entries()) {
+    let line = 0
+    for (const raw of circuitLines(source)) {
+      line++
+      const clipped = raw.slice(0, sourceByteLimit + 1)
       // Replace the BOM with a space so the original UTF-16 columns are preserved.
-      const content = index === 0 ? raw.replace(/^\uFEFF/, ' ') : raw
-      const line = index + 1
-      const end = { line, column: content.length + 1, endColumn: content.length + 1 }
+      const content = line === 1 ? clipped.replace(/^\uFEFF/, ' ') : clipped
+      let counted = false
       try {
-        const tokens = tokenize(content, line)
+        const { tokens, end } = tokenize(content, line)
         if (!tokens.length) continue
+        bytes += encoder.encode(content.slice(0, end).trimEnd()).length + 1
+        counted = true
+        if (bytes > sourceByteLimit || end > sourceByteLimit)
+          problem(start, 'source-limit', 'Keep circuit source within 24 KiB excluding comments.')
         if (!header) {
           header = true
           continue
         }
-        readStatement(new Line(tokens, end), model, statements)
+        const column = end + 1
+        readStatement(new Line(tokens, { line, column, endColumn: column }), model, statements)
       } catch (error) {
-        if (!(error instanceof CircuitSyntaxError)) throw error
+        if (!(error instanceof CircuitSyntaxError) || error.diagnostic.code === 'source-limit')
+          throw error
+        if (!counted) bytes += content.length + 1
+        if (bytes > sourceByteLimit)
+          problem(start, 'source-limit', 'Keep circuit source within 24 KiB excluding comments.')
         diagnostics.push(error.diagnostic)
       }
     }
@@ -361,5 +394,5 @@ export function parseCircuit(source: string): { model?: Circuit; diagnostics: Di
   )
   return diagnostics.some(({ severity }) => severity === 'error')
     ? { diagnostics }
-    : { model, diagnostics }
+    : { model, diagnostics, sourceBytes: bytes }
 }

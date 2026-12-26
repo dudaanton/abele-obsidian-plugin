@@ -25,10 +25,14 @@ it('uses labels instead of constructing a quadratic crossover field', () => {
 })
 
 it('rejects larger notes before attempting to route them', () => {
-  const result = renderCircuit('circuit\nA: block\n# ' + 'x'.repeat(6144), {
-    idPrefix: 'dense',
-    theme: 'light',
-  })
+  const result = renderCircuit(
+    'circuit\nA: block\n' +
+      Array.from({ length: 240 }, () => 'title ' + 'x'.repeat(110)).join('\n'),
+    {
+      idPrefix: 'dense',
+      theme: 'light',
+    }
+  )
   expect(result).toMatchObject({ ok: false, diagnostics: [{ code: 'source-limit' }] })
 })
 

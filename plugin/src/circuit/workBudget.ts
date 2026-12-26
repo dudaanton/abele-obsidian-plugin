@@ -1,6 +1,6 @@
 import type { Circuit, Diagnostic } from './types'
 
-export const sourceByteLimit = 6144
+export const sourceByteLimit = 24 * 1024
 export const wireCheckLimit = 20_000
 export const pairCheckLimit = 32_768
 export const crossingLimit = 1024
