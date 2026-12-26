@@ -18,7 +18,11 @@ import { FolderScopeError } from '../scopedFileSystem'
 import { unexpectedKey } from './representation'
 import { deletedWhileAway, deletionSettled } from './settledDeletion'
 import { caseKey } from '@abele/sync-sdk/protocol'
-import type { ExternalFileEffects, ExternalEffectPhase } from './filesystem'
+import type {
+  ExternalByteExpectation,
+  ExternalFileEffects,
+  ExternalEffectPhase,
+} from './filesystem'
 
 export type AttachmentReason =
   | 'offline'
@@ -90,7 +94,9 @@ export type DisconnectCheck = {
   revision: number
   requiredBytes: number
   blockers: string[]
+  verifiedHeads?: [string, ExternalByteExpectation][]
 }
+type DisconnectHead = ExternalByteExpectation & { physicalPath: string }
 
 /** Explicit, non-UI operations. The journal, not an adapter receipt, is the authority after
  * restart; no uncertain install/delete is ever issued a second time on retry. */
@@ -1855,9 +1861,12 @@ export class AttachmentStore {
     for (const path of paths) if (await this.options.host.exists(path)) return true
     return false
   }
-  private async disconnectInventory(): Promise<DisconnectCheck> {
+  private async disconnectInventory(
+    currentHeads?: ReadonlyMap<string, DisconnectHead>
+  ): Promise<DisconnectCheck> {
     const doc = await this.document()
     const blockers: string[] = []
+    const verifiedHeads: [string, ExternalByteExpectation][] = []
     let requiredBytes = 0
     for (const file of doc.files) {
       if (deletionSettled(file)) continue
@@ -1886,8 +1895,20 @@ export class AttachmentStore {
         entry &&
         !(await this.options.host.matches(entry)) &&
         !(await this.options.host.matches(base))
-      )
-        blockers.push(file.fileId + ':local-changed')
+      ) {
+        const head = currentHeads?.get(file.fileId)
+        if (
+          !head ||
+          !(await this.options.host.exists(head.path)) ||
+          !(await this.options.host.matches(head))
+        )
+          blockers.push(file.fileId + ':local-changed')
+        else
+          verifiedHeads.push([
+            file.fileId,
+            { path: head.physicalPath, sha: head.sha, size: head.size },
+          ])
+      }
       for (const artifact of file.retained) {
         if (await this.options.privateArtifactRecovered?.(artifact.path)) continue
         if (!(await this.options.host.exists(artifact.path))) {
@@ -1912,11 +1933,18 @@ export class AttachmentStore {
       }
     }
     this.owned()
-    return { safe: !blockers.length, revision: doc.revision, requiredBytes, blockers }
+    return {
+      safe: !blockers.length,
+      revision: doc.revision,
+      requiredBytes,
+      blockers,
+      ...(verifiedHeads.length ? { verifiedHeads } : {}),
+    }
   }
   async materializeForDisconnect(opts: {
     operationId: string
     signal?: AbortSignal
+    currentHeads?: ReadonlyMap<string, DisconnectHead>
   }): Promise<OperationResult> {
     if (!opts?.operationId) return this.result('ineligible')
     await this.options.serial.run(async () => {
@@ -2018,7 +2046,7 @@ export class AttachmentStore {
         ]
       )
       this.owned()
-      const check = await this.disconnectInventory()
+      const check = await this.disconnectInventory(opts.currentHeads)
       if (!check.safe) return this.result('disconnect-incomplete')
       if (doc.revision !== check.revision) return this.result('recovery-required')
       await this.options.state.commit({
@@ -2057,7 +2085,11 @@ export class AttachmentStore {
           metadata: [
             {
               key: DISCONNECT_PROOF_KEY,
-              value: JSON.stringify({ revision: doc.revision + 1, operationId: opts.operationId }),
+              value: JSON.stringify({
+                revision: doc.revision + 1,
+                operationId: opts.operationId,
+                peerHeads: check.verifiedHeads,
+              }),
             },
           ],
         },

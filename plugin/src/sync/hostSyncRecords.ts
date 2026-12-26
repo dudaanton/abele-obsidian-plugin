@@ -163,6 +163,12 @@ export function mergeHostChange(change: HostChange, current: unknown): unknown {
   return mergeHostValue(change.before, change.after, current)
 }
 
+export class ConcurrentSyncHostRecordChange extends Error {
+  constructor() {
+    super('Concurrent sync host record changed; retry from committed state')
+  }
+}
+
 /** Three-way field merge: a stale host cannot recreate a deleted record or erase a new one. */
 export function mergeHostValue(before: unknown, after: unknown, current: unknown): unknown {
   if (equal(before, after)) return current
@@ -188,5 +194,5 @@ export function mergeHostValue(before: unknown, after: unknown, current: unknown
     }
     return result
   }
-  throw new Error('Concurrent sync host record changed; retry from committed state')
+  throw new ConcurrentSyncHostRecordChange()
 }

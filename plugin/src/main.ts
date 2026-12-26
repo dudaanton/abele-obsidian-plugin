@@ -128,6 +128,7 @@ import { deferredWorkspaceUi } from '@/startup/workspaceUi'
 // Every module imported above has run its top-level code by now. See `helpers/loadMarks.ts`.
 markLoad('evalEnd')
 if (testingBuild) exposeScaleDiagnostics()
+const syncWindowShutdown = Symbol.for('abele.sync.window-shutdown')
 // Vue has registered its global setters, so the last ones are this bundle's. Taken back on
 // unload, or every reload keeps the whole previous bundle alive. See `helpers/vueGlobals.ts`.
 const releaseVueSetters = claimVueSetters()
@@ -411,12 +412,15 @@ export default class AbelePlugin extends Plugin {
           secretStore
         )
       })
-      await startupStepAsync('sync connection', async () => {
+      const openSyncConnection = async (waiting?: AbortSignal) => {
         const { TokenEngines } = await import('./sync/tokenEngines')
+        const { acquireSyncWindow, waitForSyncWindow } = await import('./sync/syncWindowLock')
         if (this.unloaded) return
         let desktopSecrets: DurableTokenSecrets | undefined
-        const config = AbeleConfig.getInstance(),
-          loaded = config.takeLoadedSync()
+        let releaseWindow: (() => Promise<void>) | undefined
+        let teardownOwnsWindow = false
+        const host = this.app as typeof this.app & { [syncWindowShutdown]?: Promise<void> }
+        const config = AbeleConfig.getInstance()
         // Credential storage can finish opening after unload; startup owns it until
         // the engine's teardown is registered.
         const abandoned = () => {
@@ -425,6 +429,10 @@ export default class AbelePlugin extends Plugin {
           return true
         }
         try {
+          // A reload gives the previous renderer owner time to finish its shutdown.
+          await pendingTeardown(this.app)
+          await host[syncWindowShutdown]
+          if (abandoned()) return
           const keychain = {
             get: (id: string) => secretStore.getLocal(id) || null,
             set: (id: string, value: string) => secretStore.setLocal(id, value),
@@ -432,18 +440,36 @@ export default class AbelePlugin extends Plugin {
           }
           if (!Platform.isMobile) {
             const identity = (this.app as typeof this.app & { appId?: string }).appId
+            if (!identity || !navigator.locks)
+              throw new Error('Sync window ownership is unavailable')
+            const release = waiting
+              ? await waitForSyncWindow(navigator.locks, identity, waiting)
+              : await acquireSyncWindow(navigator.locks, identity)
+            if (!release) {
+              if (this.unloaded || waiting) return
+              const controller = new AbortController()
+              const notice = new Notice(t('screens.startup.syncOtherWindow'), 0)
+              this.register(() => {
+                controller.abort()
+                notice.hide()
+              })
+              void openSyncConnection(controller.signal)
+                .catch((error) => console.error('[Abele] token sync window handoff failed', error))
+                .finally(() => notice.hide())
+              return
+            }
+            releaseWindow = release
+            if (abandoned()) return
             desktopSecrets = await DurableTokenSecrets.open(
               window.indexedDB,
-              identity ?? '',
+              identity,
               keychain,
               desktopCredentialCipher()
             )
           }
           if (abandoned()) return
+          const loaded = config.takeLoadedSync()
           const tokenSecrets = desktopSecrets ?? keychain
-          // Keep the prior writer's teardown barrier before opening its replacement store.
-          await pendingTeardown(this.app)
-          if (abandoned()) return
           // A failed policy load must not start sync without the device's section choices.
           if (!config.sectionSettings)
             throw new Error('Device settings section storage is unavailable')
@@ -561,21 +587,30 @@ export default class AbelePlugin extends Plugin {
             if (tokenUi.value === ui) tokenUi.value = null
             markLoad('syncCloseStart')
             const stopping = this.tokenEngines?.close() ?? Promise.resolve()
-            const closed = Promise.all([stopping, pendingTeardown(this.app)]).finally(() => {
+            const settled = Promise.allSettled([stopping, pendingTeardown(this.app)])
+            const closed = settled.then(async (results) => {
               try {
                 reviews.close()
               } finally {
                 try {
                   desktopSecrets?.close()
                 } finally {
-                  markLoad('syncCloseEnd')
+                  try {
+                    await releaseWindow?.()
+                  } finally {
+                    markLoad('syncCloseEnd')
+                  }
                 }
               }
+              for (const result of results) if (result.status === 'rejected') throw result.reason
             })
             // TokenEngines records its stop barrier; the settings lifecycle owns the
             // final storage barrier, including any recoverable snapshot commit failure.
-            void closed.catch(() => console.error('[Abele] token sync shutdown requires recovery'))
+            host[syncWindowShutdown] = closed.catch(() =>
+              console.error('[Abele] token sync shutdown requires recovery')
+            )
           })
+          teardownOwnsWindow = true
           this.registerEvent(
             this.app.workspace.on('file-open', (file) => {
               const offloads = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
@@ -593,7 +628,9 @@ export default class AbelePlugin extends Plugin {
                 .catch((error) => console.debug('[Abele Sync] File open failed', error))
             })
           )
+          if (this.syncStarted) this.tokenEngines.start()
         } catch (error) {
+          if (waiting?.aborted) return
           if (!this.tokenEngines) {
             desktopSecrets?.close()
             this.tokenHostStartup.state = 'failed'
@@ -601,8 +638,17 @@ export default class AbelePlugin extends Plugin {
               (error as Error)?.message || 'Token host initialization failed'
           }
           console.error('[Abele] token sync host initialization failed', (error as Error)?.message)
+        } finally {
+          if (!teardownOwnsWindow) {
+            try {
+              await this.tokenEngines?.close(false)
+            } finally {
+              await releaseWindow?.()
+            }
+          }
         }
-      })
+      }
+      await startupStepAsync('sync connection', () => openSyncConnection())
       if (this.unloaded) return
       await startupStepAsync('synced secrets', () =>
         secretStore.load().catch((e) => {

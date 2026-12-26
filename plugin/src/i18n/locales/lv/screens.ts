@@ -1116,6 +1116,7 @@ export const screens = {
     'Dažus savienojumus neizdevās pauzēt vai atsākt. Sīkāk — sinhronizācijas iestatījumos.',
   'screens.startup.syncConfig':
     'Neizdevās atjaunināt sinhronizācijas konfigurāciju. Restartējiet Obsidian, lai to atjaunotu.',
+  'screens.startup.syncOtherWindow': 'Šīs krātuves sinhronizācija darbojas citā logā.',
   'screens.startup.privateFile':
     'Neizdevās atvērt jautājumu par privāto failu. Atveriet piezīmi vēlreiz, lai mēģinātu no jauna.',
   'screens.startup.twoCursors':

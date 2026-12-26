@@ -34,7 +34,7 @@ import {
   type InspectionEntry,
 } from './inspectionIdentity'
 
-import { CommitOpSchema, caseKey } from '@abele/sync-sdk/protocol'
+import { CommitOpSchema, ShaSchema, caseKey } from '@abele/sync-sdk/protocol'
 import { z } from 'zod'
 import { TokenConnectionRegistry } from '../tokenConnectionRegistry'
 import type { DeviceConnection } from '../connection'
@@ -1257,7 +1257,7 @@ export async function requireExternalLifecycleSafety(
       // Deleting a database still owning retained evidence is never authorized by a
       // departure receipt. Readiness permits leaving, not purging recovery material.
       if (database === name && externalInventory(doc).blocked) throw new ExternalRecoveryRequired()
-      let proof: { revision?: number; operationId?: string }
+      let proof: { revision?: number; operationId?: string; peerHeads?: unknown }
       try {
         const savedProof = found?.metadata.get('plugin:' + DISCONNECT_PROOF_KEY)
         if (typeof savedProof !== 'string') throw new ExternalRecoveryRequired()
@@ -1283,6 +1283,21 @@ export async function requireExternalLifecycleSafety(
           throw new ExternalRecoveryRequired('operation is unresolved')
       // Enrollment checks durable recovery metadata only. Byte verification belongs to startup.
       if (metadataOnly) continue
+      const peerHeadEntries = z
+        .array(
+          z.tuple([
+            z.string(),
+            z.object({
+              path: z.string().min(1),
+              sha: ShaSchema,
+              size: z.number().int().nonnegative(),
+            }),
+          ])
+        )
+        .parse(proof.peerHeads ?? [])
+      const peerHeads = new Map(
+        peerHeadEntries.map(([fileId, head]): [string, typeof head] => [fileId, head])
+      )
       const proofKeys = retiredOnly
         ? []
         : doc.files
@@ -1356,7 +1371,13 @@ export async function requireExternalLifecycleSafety(
           // Back on this device it is an ordinary file: sync may have exchanged an edit, a
           // move or its deletion since, and then its own record is the proof.
           const head = heads.get(file.fileId)
-          if (head)
+          const peerHead = peerHeads.get(file.fileId)
+          if (peerHead) {
+            const scope = inspection.scope ?? connectionRoot(app)
+            if (scope && !withinRoot(peerHead.path, scope))
+              throw new ExternalRecoveryRequired('peer departure evidence is outside the file scope')
+            await verifyLocal(peerHead.path, peerHead.sha, peerHead.size)
+          } else if (head)
             await verifyLocal(head.path, head.sha, head.size).catch(async () => {
               assertCurrent()
               await verifyLocal(base.path, base.sha, base.size)

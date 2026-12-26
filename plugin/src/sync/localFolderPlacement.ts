@@ -26,6 +26,7 @@ export class LocalPlacementError extends Error {
 
 type PlacementFileSystem = FileSystem & {
   readPrefix?(path: string, maximum: number): Promise<Uint8Array>
+  deferNewLocalFile?(info: FileInfo): Promise<boolean>
   listStages?(): AsyncIterable<{ id: string; purpose: 'push-cache' | 'unknown' }>
 }
 // Adding a filesystem operation requires an explicit path/identity policy.

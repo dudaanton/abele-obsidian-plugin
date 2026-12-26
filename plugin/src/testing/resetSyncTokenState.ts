@@ -1,4 +1,4 @@
-import { assertDiscardableSyncLedger } from '../sync/privateRemovalFileSystem'
+import { assertDiscardableSyncLedger, removalRecoveryKey } from '../sync/privateRemovalFileSystem'
 import { preservePrivateArtifacts, finishRetainedWrites } from '../sync/privateRecovery'
 import type { Plugin } from 'obsidian'
 import { recoverPendingPullWrites, recoverRemovals, sha256 } from '@abele/sync-sdk/core'
@@ -188,19 +188,15 @@ async function performResetSyncTokenState(
             let found = await stage('checking ledger ' + name, () =>
               inspectExistingLedger(window.indexedDB, name)
             )
-            if (
+            const needsRemovalRecovery =
               found &&
-              (found.metadata.get('plugin:pull-cleanup-head') ||
-                [...found.metadata.keys()].some((key) => key.startsWith('plugin:removal-')))
-            ) {
+              [...found.metadata].some(([key, value]) => value != null && removalRecoveryKey(key))
+            if (found && (found.metadata.get('plugin:pull-cleanup-head') || needsRemovalRecovery)) {
               // Only committed retirement, never an uncommitted download or a new
               // exchange. The durable ledger identity also covers a retired record
               // that the test ownership journal captured before shutdown.
               const record = ui.registry.records().find((one) => one.ledgerId === name)
-              if (
-                !record &&
-                [...found.metadata.keys()].some((key) => key.startsWith('plugin:removal-'))
-              )
+              if (!record && needsRemovalRecovery)
                 throw new Error(
                   'Removal recovery requires the saved connection placement; ledger kept'
                 )
@@ -212,18 +208,23 @@ async function performResetSyncTokenState(
                 throw new Error('Pool cleanup ledger requires a proven connection owner')
               const store = await IndexedDbStateStore.open(window.indexedDB, name)
               try {
+                const placement = record?.scopePlacement
+                const legacyFolder =
+                  record?.scope?.kind === 'folder' && record.scope.path !== '/'
+                    ? record.scope.path
+                    : undefined
+                const localRoot =
+                  placement?.local ?? (legacyFolder && (record.localRoot ?? legacyFolder))
                 const files = new ObsidianFileSystem(connectionJournalApp(plugin.app, id), {
-                  connectionId:
-                    record?.scope?.kind === 'folder' && record.scope.path !== '/' ? id : undefined,
+                  connectionId: localRoot && localRoot !== '/' ? id : undefined,
+                  fileScope: localRoot,
                   journalOwner: id,
                 })
                 await stage('recovering conditional cleanup', () => files.recover())
+                const serverRoot = placement?.server ?? legacyFolder
                 const placed =
-                  record?.scope?.kind === 'folder' && record.scope.path !== '/'
-                    ? new LocalFolderPlacement(
-                        record.scope.path,
-                        record.localRoot ?? record.scope.path
-                      ).fileSystem(files)
+                  serverRoot && localRoot
+                    ? new LocalFolderPlacement(serverRoot, localRoot).fileSystem(files)
                     : files
                 await stage('finishing committed pull cleanup', () =>
                   recoverPendingPullWrites(placed, store, [])
@@ -299,10 +300,15 @@ async function performResetSyncTokenState(
         const secrets = (
           ui as unknown as { secrets: DeviceTokenSecrets & { remove(reference: string): void } }
         ).secrets
-        for (const record of ui.registry.records()) ui.registry.beginForget(record.id)
-        await stage('forgetting credentials and connections', () =>
-          ui.registry.finishForgottenDurably(secrets)
-        )
+        await stage('forgetting credentials and connections', async () => {
+          for (const record of ui.registry.records()) {
+            await ui.registry.beginForgetDurably(record.id, (current) => {
+              if (!ownedDatabases.includes(current.ledgerId))
+                throw new Error('Pool connection changed during reset')
+            })
+          }
+          await ui.registry.finishForgottenDurably(secrets)
+        })
         for (const connection of ui.itemSets.store.all()) ui.itemSets.store.forget(connection.id)
         await ui.registry.flush()
         // IDB owns these rows; the raw localStorage copy is compatibility state only.

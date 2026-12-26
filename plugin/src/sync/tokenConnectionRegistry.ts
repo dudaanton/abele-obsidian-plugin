@@ -9,11 +9,19 @@ import type { LocalStorage } from './ledgerId'
 import { durableHostOf, flushHostStorage, hostStorageOf, linkHostStorage } from './hostSyncStorage'
 import { isLegacyAccessSlot } from './discardLegacyConnections'
 import { LocalPlacementError } from './localFolderPlacement'
+import { ConcurrentSyncHostRecordChange } from './hostSyncRecords'
 
 export const TOKEN_REGISTRY_KEY = 'abele-sync-connections-v2'
 export const ITEM_REGISTRY_KEY = 'abele-sync-item-connections-v1'
 const ITEM_SELECTION_KEY = 'abele-sync-item-selection-v1'
 const REGISTRY_WRITE_KEY = 'abele-sync-registry-write-v1'
+const registryKeys = [TOKEN_REGISTRY_KEY, ITEM_REGISTRY_KEY, ITEM_SELECTION_KEY, REGISTRY_WRITE_KEY]
+
+async function refreshCommittedRegistry(local: LocalStorage): Promise<void> {
+  const host = durableHostOf(local)
+  if (host) for (const key of registryKeys) await host.readValue(key)
+}
+
 const secretPrefix = DEVICE_SECRET_PREFIX + 'token-'
 const id = z.string().min(1).max(200)
 const localRootSchema = z
@@ -149,6 +157,12 @@ export class TokenConnectionRegistry {
     return this.local
   }
   private constructor(private readonly local: LocalStorage) {}
+  static async openCommitted(local: LocalStorage): Promise<TokenConnectionRegistry> {
+    // A window can prepare host storage while another window still owns sync.
+    // Refresh before repair or initialization can act on its pre-handoff preview.
+    await refreshCommittedRegistry(local)
+    return TokenConnectionRegistry.open(local)
+  }
   static open(local: LocalStorage): TokenConnectionRegistry {
     local = hostStorageOf(local)
     const registry = new TokenConnectionRegistry(local)
@@ -166,15 +180,7 @@ export class TokenConnectionRegistry {
     try {
       await flushHostStorage(this.local)
     } finally {
-      const host = durableHostOf(this.local)
-      if (host)
-        for (const key of [
-          TOKEN_REGISTRY_KEY,
-          ITEM_REGISTRY_KEY,
-          ITEM_SELECTION_KEY,
-          REGISTRY_WRITE_KEY,
-        ])
-          await host.readValue(key)
+      await refreshCommittedRegistry(this.local)
     }
   }
   async finishForgottenDurably(
@@ -414,6 +420,26 @@ export class TokenConnectionRegistry {
     this.write(TOKEN_REGISTRY_KEY, doc)
   }
   /** Remove authority and journal credential cleanup in one verified device-local write. */
+  async beginForgetDurably(
+    localId: string,
+    assertCurrent: (record: TokenConnectionRecord) => void
+  ): Promise<void> {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        await this.flush()
+        const record = this.records().find((one) => one.id === localId)
+        if (!record) return
+        assertCurrent(record)
+        this.beginForget(localId)
+        await this.flush()
+        if (!this.records().some((one) => one.id === localId)) return
+      } catch (error) {
+        if (!(error instanceof ConcurrentSyncHostRecordChange)) throw error
+      }
+    }
+    throw new ConcurrentSyncHostRecordChange()
+  }
+
   beginForget(localId: string): void {
     const doc = this.document(),
       record = this.record(doc, localId)

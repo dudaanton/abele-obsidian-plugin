@@ -64,7 +64,7 @@ export function lostTransaction(error: unknown): boolean {
 export function connectTo(
   indexedDB: IDBFactory,
   name: string,
-  build: (db: IDBDatabase) => void,
+  build: (db: IDBDatabase, upgrade: IDBTransaction) => void,
   onVersionChange: (db: IDBDatabase) => void,
   version = 1
 ): Promise<IDBDatabase> {
@@ -76,7 +76,7 @@ export function connectTo(
       reject(new EngineError('io', `cannot open the state database ${name}`, cause))
       return
     }
-    request.onupgradeneeded = () => build(request.result)
+    request.onupgradeneeded = () => build(request.result, request.transaction!)
     request.onblocked = () => {
       // Another connection holds the old version. It is asked to close by its own
       // `versionchange`; this only says why the open is taking so long.

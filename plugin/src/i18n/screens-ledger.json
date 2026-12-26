@@ -4334,6 +4334,11 @@
     "context": "Notices of commands and of the plugin itself",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.startup.syncOtherWindow": {
+    "englishHash": "43d30ba310d8814980524735060920246def712dfdb1f92f22a67cb068cd57be",
+    "context": "Notice shown while another window owns sync for the vault",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.startup.privateFile": {
     "englishHash": "890a638e6b479a2d3ef60bd07841e9e3d4fa173a446a78f2dd005c22920c3a56",
     "context": "Notices of commands and of the plugin itself",

@@ -292,7 +292,11 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
       connectTo(
         indexedDB,
         name,
-        (db) => {
+        (db, upgrade) => {
+          if (options.existingOnly) {
+            upgrade.abort()
+            return
+          }
           options.effectGuard?.()
           build(db)
         },
@@ -310,7 +314,11 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     options.effectGuard?.()
     const db = await connect()
     try {
-      const identity = await initializeDatabaseIdentity(db, options.effectGuard)
+      const identity = await initializeDatabaseIdentity(
+        db,
+        options.effectGuard,
+        options.existingOnly
+      )
       const checks = [
         identity,
         ...(options.identity

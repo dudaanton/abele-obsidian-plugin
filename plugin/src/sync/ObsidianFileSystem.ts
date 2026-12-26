@@ -2572,7 +2572,9 @@ export class ObsidianFileSystem implements FileSystem {
     if (paths.some((path) => path.startsWith(this.configDir + '/'))) this.configInventory = null
     this.runtimeFence?.assertOwned()
     if (this.onEngineWrite === null) return
+    const retainedRoot = (this.privateRemovalRoot ?? '.abele-sync') + '/retained-removals'
     for (const path of paths) {
+      if (withinRoot(path, retainedRoot)) continue
       try {
         this.onEngineWrite(path)
       } catch (error) {
@@ -2585,6 +2587,14 @@ export class ObsidianFileSystem implements FileSystem {
     const info = await this.fileAt(path)
     if (info === null) this.observedBases.set(this.pathKey(path), { absent: true })
     return info === null ? null : this.told(info, false)
+  }
+
+  /** Publication lookup can inspect the ready index without falling back to disk. */
+  peerIndexedFile(path: string): FileInfo | null | undefined {
+    if (this.index.ready() === false) return undefined
+    const file = this.app.vault.getFileByPath(path)
+    if (!file) return null
+    return { path, size: file.stat.size, mtime: stamp(file.stat.mtime), ctime: file.stat.ctime }
   }
 
   /** Destructive publication cannot trust an index or an inventory's cached absence. */

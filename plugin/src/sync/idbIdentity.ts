@@ -13,6 +13,7 @@ export interface StateOpenOptions {
   /** Checked before database creation/initialization and all later durable mutations. */
   effectGuard?: () => void
   retryInterruptedIdentityReads?: boolean
+  existingOnly?: boolean
 }
 export class StateRecoveryRequired extends EngineError {
   constructor(cause?: unknown) {
@@ -27,11 +28,12 @@ export class StateRecoveryRequired extends EngineError {
 /** Only initial open may add the generic store identity. Reopen always performs strict reads. */
 export async function initializeDatabaseIdentity(
   db: IDBDatabase,
-  assertEffect: () => void = () => {}
+  assertEffect: () => void = () => {},
+  existingOnly = false
 ): Promise<DatabaseIdentity> {
   assertEffect()
   // One serialized transaction: simultaneous initial connections cannot mint different IDs.
-  const tx = db.transaction([META], 'readwrite')
+  const tx = db.transaction([META], existingOnly ? 'readonly' : 'readwrite')
   const done = completion(tx, 'cannot establish the database identity')
   try {
     const row = await wait<{ value: unknown } | undefined>(
@@ -39,6 +41,7 @@ export async function initializeDatabaseIdentity(
     )
     let value: unknown = row?.value
     if (row === undefined) {
+      if (existingOnly) throw new StateRecoveryRequired()
       assertEffect()
       value = crypto.randomUUID()
       await wait(tx.objectStore(META).put({ key: DATABASE_IDENTITY, value }))

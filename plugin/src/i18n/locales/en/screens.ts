@@ -1056,6 +1056,7 @@ export const screens = {
     'Some connections could not be paused or resumed. Open sync settings for details.',
   'screens.startup.syncConfig':
     'Sync configuration could not be updated. Restart Obsidian to recover.',
+  'screens.startup.syncOtherWindow': 'Sync is running in another window for this vault.',
   'screens.startup.privateFile':
     'The private file question could not be opened. Reopen the note to try again.',
   'screens.startup.twoCursors':

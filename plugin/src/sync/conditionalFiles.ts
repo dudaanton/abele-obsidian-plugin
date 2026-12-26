@@ -404,6 +404,12 @@ export class ConditionalFiles {
               .at(-1)
               .replace(/\.json$/, '')
           )
+        // Only import legacy pointers. A durable index entry already supplies
+        // the retention age and intent for captures made by this version.
+        if (await this.index.find(id)) {
+          this.migration.at++
+          continue
+        }
         const value = JSON.parse(new TextDecoder().decode(await h.read(pointer)))
         if (!value.intent || !Number.isFinite(value.at))
           throw new EngineError('io', 'invalid retained victim record')

@@ -3276,6 +3276,33 @@ answers awaiting local settlement (`push-receipt:*`), including their original o
 result and ledger base. Settlement retires the owning answer and retry schedule in one
 transaction. Unreadable scheduling records are retained for review rather than discarded.
 These records are device-local metadata; they are not synced or transferred with a connection.
+
+Connections to the same server space that overlap in the local vault keep publication evidence
+in their own sync ledgers. A publication records the restore generation, server file and
+version IDs, feed sequence, physical and server paths, and the verified size and modification
+time. Desktop records include the local file identity when available. Completed removals retain
+the former paths and version as tombstones. The publication and its path index settle in the
+same transaction as the file ledger. They travel neither with vault files nor with a connection
+export. A peer can open an existing ledger after restart without creating or migrating it.
+
+On an adapter without file identity, a matching indexed size and modification time preserves
+the published baseline. A changed stamp counts as a local edit and a missing indexed path
+counts as a subsequent absence. Desktop lookup can check the object identity for a matching
+stamp. Lookup reads no file contents. Unreadable ledgers and an unready index defer work on
+the affected paths. The queue serializes effects, so lookup uses settled publications even
+when a paused connection still has a prepared intent. A connection added later establishes its
+baseline through the ordinary initial exchange. Once the relevant ledgers have confirmed the
+baseline and passed its feed sequence, the publishing connection can retire the publication
+and its path index.
+
+Overlapping connections in one window share an in-memory effect queue for their server
+space and local vault. The queue orders local effects and ledger settlement. Server
+requests run outside the queue. An engine that stops cancels its pending turn requests
+and lets an admitted effect settle before releasing its turn.
+On desktop, the sync host holds a browser lock for the local vault until shutdown
+settles. A second window reports that sync runs in the other window and takes over
+when the owner releases the lock.
+
 An explicit put-back records missing file identities, sizes and original local and wire paths
 in connection metadata `held-restore-paths` before retiring their file ledger entries.
 Directory classification waits while those identities lack a local file receipt, including

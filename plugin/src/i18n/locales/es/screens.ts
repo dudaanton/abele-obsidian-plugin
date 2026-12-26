@@ -1127,6 +1127,8 @@ export const screens = {
     'No se pudieron pausar o reanudar algunas conexiones. Abre los ajustes de sincronización para ver los detalles.',
   'screens.startup.syncConfig':
     'No se pudo actualizar la configuración de sincronización. Reinicia Obsidian para recuperarla.',
+  'screens.startup.syncOtherWindow':
+    'La sincronización de esta bóveda está activa en otra ventana.',
   'screens.startup.privateFile':
     'No se pudo abrir la pregunta sobre el archivo privado. Vuelve a abrir la nota para intentarlo de nuevo.',
   'screens.startup.twoCursors':

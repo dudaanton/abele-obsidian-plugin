@@ -14,7 +14,7 @@ export async function prepareTokenConnections(
   await pendingTeardown(app)
   const host = factory ? await prepareHostSyncStorage(app, factory) : undefined
   try {
-    const registry = TokenConnectionRegistry.open(app)
+    const registry = await TokenConnectionRegistry.openCommitted(app)
     await discardLegacyConnections(app, secrets, loadedSync)
     await registry.flush()
     await registry.finishForgottenDurably(secrets)

@@ -10,7 +10,7 @@ import { SyncTaskBudget, waitForSyncRead, yieldSyncTask } from './syncTaskBudget
 import { gateMobileSource } from './mobileLargeFileGate'
 import { FINGERPRINT_UPLOAD, PHONE_FALLBACK_BYTES } from './mobileWholeRead'
 import { connectionPrivateRoot } from './connectionPaths'
-import { engineRemovalFileSystem } from './privateRemovalFileSystem'
+import { engineRemovalFileSystem, removalRecoveryKey } from './privateRemovalFileSystem'
 import { assertPhysicalPath } from './external/projection'
 import { NotSyncedState, notSyncedMetadata } from './notSyncedState'
 import { scopedFileSystem, FolderScopeError } from './scopedFileSystem'
@@ -47,6 +47,7 @@ import {
   type EngineStatus,
   type SelectiveSettings,
   type PathMatcher,
+  type PeerPublications,
 } from '@abele/sync-sdk/core'
 import { ExchangeTrace } from './exchangeTrace'
 import { SyncActivityLog, appliedActivity, isSyncTriggerLine } from './activityLog'
@@ -105,6 +106,8 @@ export interface TokenEngineOptions {
   fs: FileSystem
   indexWaitRunSignal?(signal?: AbortSignal): void
   state: StateStore
+  peerPublications?(): PeerPublications | undefined
+  prunePeerPublications?(): Promise<void>
   reviews: DeviceReviews
   fetch: typeof fetch
   startupMark?(phase: SyncStartupPhase): void
@@ -1207,6 +1210,36 @@ export class TokenEngineRuntime
       return present
     }
     const prepare = this.client.prepare.bind(this.client)
+    let resumeBeforePull = false
+    const resumePreparedUploads = async () => {
+      const resume = this.resumePendingUploads
+      this.resumePendingUploads = undefined
+      await resume?.()
+    }
+    Object.assign(this.client, {
+      [Symbol.for('abele.sync.resume-prepared-uploads-v1')]: async () => {
+        if (resumeBeforePull) await resumePreparedUploads()
+      },
+    })
+    const prepareConnection = this.client.prepareConnection.bind(this.client)
+    let preparedHead: Awaited<ReturnType<typeof this.client.state>> | undefined
+    const refreshGeneration = async () => {
+      const generation = await options.state.getMeta(GENERATION_KEY)
+      if (generation !== this.generation) {
+        this.wholeReadUploads.clear()
+        this.uploadEntitlements.clear()
+      }
+      this.generation = generation
+    }
+    this.client.prepareConnection = async (signal) => {
+      preparedHead = undefined
+      if (!options.peerPublications?.()) return prepareConnection(signal)
+      this.acceptHandshake = true
+      await prepareConnection(signal)
+      await refreshGeneration()
+      // A peer may need to reach this same feed request before either recovery can continue.
+      preparedHead = await this.client.state()
+    }
     const inventoryFs = (fs: FileSystem): FileSystem =>
       new Proxy(fs, {
         get: (target, name) => {
@@ -1234,7 +1267,15 @@ export class TokenEngineRuntime
         options.startupMark?.('reconcile:inventory:connection:end')
       }
     }
-    this.client.prepare = async (fs, state, excluded, signal, deferLocalScan) => {
+    this.client.prepare = async (
+      fs,
+      state,
+      excluded,
+      signal,
+      deferLocalScan,
+      peers,
+      connectionPrepared
+    ) => {
       this.localContentScan.begin(signal, this.engine.status.lastSyncAt ? 4000 : 1000)
       this.scanCountsBefore = this.scanCounts()
       this.scanSummaryPublished = false
@@ -1246,7 +1287,7 @@ export class TokenEngineRuntime
       this.largeUploadPaths.clear()
       this.readyToPublish = false
       this.resumePendingUploads = undefined
-      this.acceptHandshake = true
+      this.acceptHandshake = !connectionPrepared
       if (options.rootExists && (await state.getCursor()) > 0 && !(await options.rootExists()))
         this.scopeRootGone({ kind: 'deleted' })
       this.assertHeld()
@@ -1300,30 +1341,29 @@ export class TokenEngineRuntime
             return typeof value === 'function' ? value.bind(target) : value
           },
         })
-        await prepare(inventoryFs(fs), timedState, excluded, signal, deferLocalScan)
+        await prepare(
+          inventoryFs(fs),
+          timedState,
+          excluded,
+          signal,
+          deferLocalScan,
+          peers,
+          connectionPrepared
+        )
       } finally {
         options.startupMark?.('reconcile:inventory:end')
       }
       options.startupMark?.('reconcile:server-head:begin')
-      const generation = await options.state.getMeta(GENERATION_KEY)
-      if (generation !== this.generation) {
-        this.wholeReadUploads.clear()
-        this.uploadEntitlements.clear()
-      }
-      this.generation = generation
+      await refreshGeneration()
       const reconciliation = await readReconciliation(options.state)
       options.changed({ ...this.engine.status, reconciliation })
-      // state() includes an effects-capable changes decoder; replay stays fenced here.
-      const head = await this.client.state()
+      const head = preparedHead ?? (await this.client.state())
+      preparedHead = undefined
       options.startupMark?.('reconcile:server-head:end')
       options.startupMark?.('reconcile:post-head:begin')
       await fenceRestoredJournal(options.state, head.head_seq, fs, undefined, this.client)
       await options.fencePlacement?.(head.head_seq)
       await this.outbox.restore()
-      await this.trace.run('write recovery after restore handshake', async () =>
-        options.recoverPlacement?.()
-      )
-      this.readyToPublish = true
       this.resumePendingUploads = async () => {
         let resumeFailure: unknown
         try {
@@ -1357,14 +1397,9 @@ export class TokenEngineRuntime
       }
       // Ordinary startup applies incoming changes before a potentially large resumed payload.
       // Unresolved publication/reconciliation already precedes the SDK startup pull.
-      if (
+      resumeBeforePull =
         (await state.getJournal()) !== null ||
-        (reconciliation && reconciliation.phase !== 'complete')
-      ) {
-        const resume = this.resumePendingUploads
-        this.resumePendingUploads = undefined
-        await resume()
-      }
+        (reconciliation !== null && reconciliation.phase !== 'complete')
       if (this.token.scope.kind === 'group') {
         const identities = assetIdentitiesSchema.parse(
           JSON.parse((await options.state.getMeta(ASSET_IDENTITIES)) ?? '[]')
@@ -1471,9 +1506,7 @@ export class TokenEngineRuntime
       options.startupMark?.('reconcile:finish-pull:begin')
       try {
         await finishPull()
-        const resume = this.resumePendingUploads
-        this.resumePendingUploads = undefined
-        await resume?.()
+        await resumePreparedUploads()
         this.progress.clear()
         comparing()
       } finally {
@@ -1741,6 +1774,9 @@ export class TokenEngineRuntime
     let runtimeFsHandler: ProxyHandler<FileSystem>
     options.startupMark?.('engine-construct')
     this.engine = new SyncEngine({
+      get peerPublications() {
+        return options.peerPublications?.()
+      },
       placementConcurrency: 16,
       // A scheduler continuation is a read-only wait. Stop must release the engine
       // slot even if the renderer has not dispatched that continuation yet.
@@ -1790,6 +1826,14 @@ export class TokenEngineRuntime
         options.fs,
         (runtimeFsHandler = {
           get: (target, name) => {
+            if (name === 'recoverConditionalFiles')
+              return async () => {
+                await this.trace.run('write recovery after restore handshake', async () => {
+                  if (options.recoverPlacement) await options.recoverPlacement()
+                  else await target.recoverConditionalFiles?.()
+                })
+                this.readyToPublish = true
+              }
             if (name === Symbol.for('abele.sync.install-batch-v1')) {
               const install = Reflect.get(target, name)
               if (typeof install !== 'function') return install
@@ -2154,6 +2198,11 @@ export class TokenEngineRuntime
         )
       },
       onSync: (report) => {
+        void options
+          .prunePeerPublications?.()
+          .catch((error: unknown) =>
+            console.debug('[abele-sync] retained peer publications for later pruning', error)
+          )
         this.publishScanSummary()
         options.startupMark?.('reconcile:report:begin')
         this.notSyncedState.invalidate()
@@ -3491,28 +3540,32 @@ export class TokenEngineRuntime
   /** Root cleanup only: a departed connection may retain no runnable installation
    * while still owning a committed cleanup chain. Drain it before authority leaves.
    */
-  async prepareConnectionChange(): Promise<void> {
+  async prepareConnectionChange(leaving = false): Promise<void> {
     if (!this.active) this.assertHeld()
     this.options.assertHeld?.()
     // A stopped/renamed public root does not prevent leaving when no private
     // cleanup owner exists. No filesystem access is needed for this check.
     const state = this.options.engineState ?? this.options.state
-    if (
-      !(await state.getMeta?.('pull-cleanup-head')) &&
-      !(await state.metadataKeys?.('removal-'))?.length
-    )
-      return this.settleAbandonedReceipts()
-    this.assertHeld()
+    const pending = async () =>
+      !!(await state.getMeta?.('pull-cleanup-head')) ||
+      !!(await state.metadataKeys?.('removal-'))?.some((key) => removalRecoveryKey('plugin:' + key))
+    if (!(await pending())) return this.settleAbandonedReceipts()
+    const assertCurrent = () => {
+      if (!leaving || !this.active) this.assertHeld()
+      else this.options.assertHeld?.()
+    }
+    assertCurrent()
     await this.engine.runExclusive(async () => {
-      this.assertHeld()
-      await recoverPendingPullWrites(this.options.fs, state, [])
-      await recoverRemovals(this.options.fs, state)
-      if (
-        (await state.getMeta?.('pull-cleanup-head')) ||
-        (await state.metadataKeys?.('removal-'))?.length
-      )
-        throw new EngineError('io', 'Connection cleanup requires recovery')
-      this.assertHeld()
+      const peers = this.options.peerPublications?.()
+      const recover = async () => {
+        assertCurrent()
+        await recoverPendingPullWrites(this.options.fs, state, [])
+        await recoverRemovals(this.options.fs, state, { peerPublications: peers })
+        if (await pending()) throw new EngineError('io', 'Connection cleanup requires recovery')
+        assertCurrent()
+      }
+      if (peers) await peers.withEffectTurn(recover)
+      else await recover()
     })
     await this.settleAbandonedReceipts()
   }

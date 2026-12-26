@@ -78,11 +78,12 @@ import { inspectFolder } from './verifyFolderSet'
 import { localGroupCandidates } from './localGroupCandidates'
 import { removeDetachedCopies } from './removeDetachedCopies'
 import { RetainedShareCopies } from './retainedShareCopies'
-import { fingerprintFile } from '@abele/sync-sdk/core'
+import { fingerprintFile, peerEffectQueue } from '@abele/sync-sdk/core'
 import { sha256 } from './external/hash'
 import type { InspectionEntry } from './external/inspectionIdentity'
 import { inspectionCache } from './external/inspectionCache'
 import { SyncTaskBudget } from './syncTaskBudget'
+import { peerPublications } from './peerPublications'
 
 /** Where a connection's server folder lives in this vault, for its live engine and its ledger. */
 function localPlacementOf(
@@ -95,6 +96,23 @@ function localPlacementOf(
   return new LocalFolderPlacement(record.scope.path, localRoot)
 }
 
+const vaultPeerTurns = new WeakMap<object, Map<string, ReturnType<typeof peerEffectQueue>>>()
+
+function peerTurnFor(vault: object, record: TokenConnectionRecord) {
+  let turns = vaultPeerTurns.get(vault)
+  if (!turns) {
+    turns = new Map()
+    vaultPeerTurns.set(vault, turns)
+  }
+  const key = JSON.stringify([record.address, record.spaceId])
+  let turn = turns.get(key)
+  if (!turn) {
+    turn = peerEffectQueue()
+    turns.set(key, turn)
+  }
+  return turn
+}
+
 /** One native host, independent durable engines, and one vault-wide placement coordinator. */
 export class TokenEngines {
   private readonly engines = new ConnectionEngines()
@@ -102,6 +120,7 @@ export class TokenEngines {
   private readonly live = new Map<string, TokenEngineRuntime>()
   private readonly pending = new Set<string>()
   private readonly drained = new Set<string>()
+  private peerRecords: TokenConnectionRecord[] = []
   /** Connections kept from syncing that run, paused, only to bring their offloaded files back. */
   private readonly recovering = new Set<string>()
   private readonly retries = new Map<string, (assertCurrent: () => void) => Promise<void>>()
@@ -347,6 +366,7 @@ export class TokenEngines {
       // Cancel producers before hydration waits for the engine's exclusive queue.
       // Pause keeps authenticated access and recovery ownership available for hydration.
       if (runtime && !this.drained.has(id)) await runtime.pauseForDisconnect()
+      if (leaving) await runtime?.prepareConnectionChange(true)
       // Remote-only files still need authenticated hydration before transport is revoked.
       // This preparation shares the bounded deletion wait and retains every recovery guard.
       // A connection that only pauses for a change elsewhere keeps its files on the server.
@@ -370,6 +390,7 @@ export class TokenEngines {
       // Unpublished startup has no UI claim to retain: cancel and drain it before
       // inspecting departure safety, so a late start cannot revoke that claim.
       if (this.live.has(id) && this.startupCancels.has(id) && !ui.runtimes.has(id)) {
+        await this.live.get(id)?.prepareConnectionChange(true)
         // Hydration and its departure proof still need the current authenticated
         // port. Removing startup first would close it before the safety guard.
         await this.offloadPorts
@@ -388,6 +409,7 @@ export class TokenEngines {
           // Often this very attempt finds out that the access is over.
           if (!accessDeleted(id)) throw error
           console.debug('[Abele Sync] Offloaded files stay on the server', id, error)
+          await this.live.get(id)?.prepareConnectionChange(true)
           await ui.stopRuntime(id)
         })
         return
@@ -684,6 +706,7 @@ export class TokenEngines {
   }
   start(): void {
     if (this.closed) return
+    this.peerRecords = this.ui.registry.records()
     const teardown = pendingTeardown(this.app)
     const documents = teardown.then(() => this.externalDocuments())
     const beforeOpening = documents.then(async (found) => {
@@ -1469,7 +1492,94 @@ export class TokenEngines {
         const current = this.ui.registry.records().find((one) => one.id === record.id)
         fence.assertReady()
         this.localOnly.refresh()
+        const contains = (root: string | undefined, path: string) =>
+          root === undefined || root === '/' || withinSyncPath(path, root)
+        const peerRoot = (peer: TokenConnectionRecord) =>
+          peer.scopePlacement?.local ?? peer.localRoot ?? peer.scope?.path ?? '/'
+        const isPeer = (peer: TokenConnectionRecord) =>
+          peer.id !== record.id &&
+          peer.address === record.address &&
+          peer.spaceId === record.spaceId &&
+          peer.scope !== null &&
+          (peer.scope.kind !== 'folder' ||
+            contains(localRoot, peerRoot(peer)) ||
+            contains(peerRoot(peer), localRoot ?? '/'))
+        const peers = () => this.peerRecords.filter(isPeer)
+        const hasPeers = () => this.peerRecords.some(isPeer)
+        const peerStores = new Map<string, Promise<IndexedDbStateStore>>()
+        const closeOwnStore = closeStore
+        closeStore = () => {
+          closeOwnStore?.()
+          for (const handle of peerStores.values())
+            void handle.then(
+              (store) => store.close(),
+              () => {}
+            )
+          peerStores.clear()
+        }
+        const peerStore = (peer: TokenConnectionRecord) => {
+          const current = peerStores.get(peer.ledgerId)
+          if (current !== undefined) return current
+          const opening = openTokenLedger(
+            factoryOf(this.deps),
+            this.ui.registry,
+            peer,
+            assertActive,
+            true
+          )
+          peerStores.set(peer.ledgerId, opening)
+          void opening.then(
+            (store) => store.onClosedElsewhere(() => peerStores.delete(peer.ledgerId)),
+            () => peerStores.delete(peer.ledgerId)
+          )
+          return opening
+        }
+        await Promise.allSettled(peers().map(peerStore))
+        assertActive()
+        const publications = peerPublications({
+          state,
+          physical: physicalPath,
+          local: (path) =>
+            contains(localRoot, path) ? (externalPlacement?.toServer(path) ?? path) : undefined,
+          hasPeers,
+          overlaps: (path) =>
+            peers().some((peer) => peer.scope?.kind !== 'folder' || contains(peerRoot(peer), path)),
+          indexed: (path) => ordinary.peerIndexedFile(path),
+          object: ordinary.fileIdentity?.bind(ordinary),
+          readPeers: (read, physical) => {
+            const current = peers()
+            const ids = new Set(current.map((peer) => peer.ledgerId))
+            for (const [id, handle] of peerStores) {
+              if (ids.has(id)) continue
+              peerStores.delete(id)
+              void handle.then(
+                (store) => store.close(),
+                () => {}
+              )
+            }
+            return Promise.all(
+              current
+                .filter(
+                  (peer) =>
+                    physical === undefined ||
+                    peer.scope?.kind !== 'folder' ||
+                    contains(peerRoot(peer), physical)
+                )
+                .map(async (peer) => read(await peerStore(peer), localPlacementOf(peer, peerRoot(peer))))
+            )
+          },
+        })
+        const vault = this.app.vault
+        const peerPort = {
+          ...publications,
+          reconciliationOwner: record.id,
+          get withEffectTurn() {
+            return peerTurnFor(vault, record)
+          },
+        }
         runtime = new TokenEngineRuntime({
+          peerPublications: () => (hasPeers() ? peerPort : undefined),
+          prunePeerPublications: () => publications.prune(),
           startupMark: (phase) => this.deps.startupTimeline?.mark(phase),
           transferBudget: transferBudgetOf(this.app.vault),
           mobile: Platform.isMobile,
@@ -1507,6 +1617,7 @@ export class TokenEngines {
           },
           discoveryScope: (scope) => {
             this.ui.registry.setScopePath(record.id, scope.path)
+            this.peerRecords = this.ui.registry.records()
             discoveryScope = scope
             if (externalPlacement && scope.kind === 'folder') {
               externalPlacement.server = scope.path
@@ -1529,6 +1640,7 @@ export class TokenEngines {
           followRecoveredRoot: (from, to) => ordinary.followRecoveredRoot(from, to),
           localRootChanged: (path) => {
             this.ui.registry.setLocalRoot(record.id, path)
+            this.peerRecords = this.ui.registry.records()
             localRoot = path
             if (externalPlacement) externalPlacement.local = path
             discoveryRoots.splice(0, discoveryRoots.length, path)
@@ -1875,6 +1987,7 @@ export class TokenEngines {
     }
   }
   private refreshDestinations(): void {
+    this.peerRecords = this.ui.registry.records()
     editCopiesOf(this.app.vault).expect([...this.pending, ...this.live.keys()])
   }
   evict(id: string, path: string) {

@@ -1,0 +1,255 @@
+import {
+  GENERATION_KEY,
+  hasUnresolvedReconciliation,
+  lookupReconciliation,
+  type FileInfo,
+  type PeerPublication,
+  type PeerPublicationRecord,
+  type PeerPublications,
+  type StateStore,
+} from '@abele/sync-sdk/core'
+import { caseKey } from '@abele/sync-sdk/protocol'
+
+const rows = 'plugin:peer-publication:row:'
+const paths = 'plugin:peer-publication:path:'
+const name = (row: PeerPublicationRecord) =>
+  row.status === 'published' ? row.entry.path : row.path
+const identity = (row: PeerPublicationRecord) =>
+  row.status === 'published' ? row.entry.fileId : row.fileId
+const pathPrefix = (path: string) => paths + JSON.stringify(caseKey(path)) + ':'
+
+interface StoredPublication {
+  row: PeerPublicationRecord
+  physical: string
+  object: string | null
+}
+
+interface Options {
+  state: StateStore
+  physical(path: string): string
+  hasPeers(): boolean
+  local(path: string): string | undefined
+  overlaps(path: string): boolean
+  readPeers<T>(
+    read: (ledger: StateStore, placement?: PeerPlacement) => Promise<T>,
+    physical?: string
+  ): Promise<T[]>
+  indexed(path: string): FileInfo | null | undefined
+  object?(path: string): Promise<string | null>
+}
+
+interface PeerPlacement {
+  toServer(path: string): string
+  toLocal(path: string): string
+}
+
+async function settledLater(state: StateStore, row: PeerPublicationRecord): Promise<boolean> {
+  const id = identity(row)
+  const raw = await state.getMeta!('pull-applied:' + encodeURIComponent(id))
+  if (raw === null) return false
+  const applied = JSON.parse(raw) as {
+    generation: string | null
+    seq: number
+    version: string
+    absent: boolean
+  }
+  if (applied.generation !== row.generation || !(applied.seq > row.seq)) return false
+  const base = await state.byFileId(id)
+  return applied.absent ? base === null : base?.versionId === applied.version
+}
+
+export function peerPublications(
+  options: Options
+): Omit<PeerPublications, 'withEffectTurn'> & { prune(): Promise<void> } {
+  const none: PeerPublication = { status: 'none' }
+  const unavailable: PeerPublication = { status: 'unavailable' }
+  let pruning = false
+  return {
+    async lookupReconciliation(key) {
+      if (!options.hasPeers()) return { status: 'none' }
+      const physical = 'path' in key ? options.physical(key.path) : undefined
+      if (physical !== undefined && !options.overlaps(physical)) return { status: 'none' }
+      try {
+        const results = await options.readPeers(
+          async (ledger, placement) => {
+            const result = await lookupReconciliation(
+              [ledger],
+              physical === undefined ? key : { path: placement?.toServer(physical) ?? physical }
+            )
+            if (result.status !== 'unresolved') return result
+            const localPath = (path: string) => {
+              const local = options.local(placement?.toLocal(path) ?? path)
+              if (local === undefined) throw new Error('Peer restriction lies outside this placement')
+              return local
+            }
+            return {
+              status: 'unresolved' as const,
+              records: result.records.map((row) => ({
+                ...row,
+                paths: row.paths.map(localPath),
+                baseline: row.baseline && { ...row.baseline, path: localPath(row.baseline.path) },
+                movedObject: row.movedObject && {
+                  ...row.movedObject,
+                  target: localPath(row.movedObject.target),
+                },
+              })),
+            }
+          },
+          physical
+        )
+        if (results.some((result) => result.status === 'unavailable'))
+          return { status: 'unavailable' }
+        const records = results.flatMap((result) =>
+          result.status === 'unresolved' ? result.records : []
+        )
+        return records.length ? { status: 'unresolved', records } : { status: 'none' }
+      } catch {
+        return { status: 'unavailable' }
+      }
+    },
+    async hasUnresolvedReconciliation() {
+      if (!options.hasPeers()) return false
+      try {
+        const results = await options.readPeers((ledger) => hasUnresolvedReconciliation([ledger]))
+        return results.some(Boolean)
+      } catch {
+        return true
+      }
+    },
+    async prune() {
+      if (pruning || !options.hasPeers()) return
+      pruning = true
+      try {
+        const { state } = options
+        const candidates = new Map<string, { raw: string; row: StoredPublication }>()
+        for (const key of await state.metadataKeys!(rows)) {
+          const raw = await state.getMeta!(key)
+          if (raw !== null) candidates.set(key, { raw, row: JSON.parse(raw) })
+        }
+        if (!candidates.size) return
+        const caughtUp = await options.readPeers(async (peer) => {
+          const cursor = await peer.getCursor()
+          const generation = await peer.getMeta!(GENERATION_KEY)
+          const passed = new Set<string>()
+          for (const [
+            key,
+            {
+              row: { row },
+            },
+          ] of candidates) {
+            if (generation !== row.generation || cursor < row.seq) continue
+            const base = await peer.byFileId(identity(row))
+            if (
+              (row.status === 'removed'
+                ? base === null
+                : base?.versionId === row.entry.versionId) ||
+              (await settledLater(peer, row))
+            )
+              passed.add(key)
+          }
+          return passed
+        })
+        const complete = [...candidates].filter(
+          ([key]) => caughtUp.length > 0 && caughtUp.every((passed) => passed.has(key))
+        )
+        if (!complete.length) return
+        await state.transaction(async (tx) => {
+          for (const [key, { raw, row }] of complete) {
+            if ((await tx.getMeta!(key)) !== raw) continue
+            await tx.setMeta!(key, null)
+            await tx.setMeta!(pathPrefix(row.physical) + key, null)
+          }
+        })
+      } finally {
+        pruning = false
+      }
+    },
+    async record(tx, row) {
+      const physical = options.physical(name(row))
+      if (!options.overlaps(physical)) return
+      const key = rows + JSON.stringify([row.generation, identity(row)])
+      const raw = await tx.getMeta!(key)
+      const prior = raw === null ? null : (JSON.parse(raw) as StoredPublication)
+      if (prior && prior.row.seq > row.seq) return
+      const object =
+        row.status === 'published' ? ((await options.object?.(physical)) ?? null) : null
+      if (prior && pathPrefix(prior.physical) !== pathPrefix(physical))
+        await tx.setMeta!(pathPrefix(prior.physical) + key, null)
+      await tx.setMeta!(key, JSON.stringify({ row, physical, object } satisfies StoredPublication))
+      await tx.setMeta!(pathPrefix(physical) + key, key)
+    },
+    async lookup(key) {
+      try {
+        if (!options.hasPeers()) return none
+        const physical = 'path' in key ? options.physical(key.path) : undefined
+        if (physical !== undefined && !options.overlaps(physical)) return none
+        const generation = await options.state.getMeta!(GENERATION_KEY)
+        const fileKey =
+          'fileId' in key ? rows + JSON.stringify([generation, key.fileId]) : undefined
+        const collect = async (state: StateStore) => {
+          const keys = fileKey ? [fileKey] : await state.metadataKeys!(pathPrefix(physical!))
+          const found: StoredPublication[] = []
+          for (const index of keys) {
+            const id = fileKey ?? (await state.getMeta!(index))
+            const raw = id === null ? null : await state.getMeta!(id)
+            if (raw === null) continue
+            const item = JSON.parse(raw) as StoredPublication
+            if (item.row.generation === generation) found.push(item)
+          }
+          return found
+        }
+        // The shared turn serializes effects. A peer can leave a prepared intent
+        // behind while paused or offline, so only settled evidence participates.
+        const evidence = await options.readPeers(collect, physical)
+        const ordered = evidence.flat().sort((a, b) => b.row.seq - a.row.seq)
+        const seen = new Set<string>()
+        const current = ordered.filter(({ row }) => {
+          const id = identity(row)
+          if (seen.has(id)) return false
+          seen.add(id)
+          return true
+        })
+        // A tombstone retires its own identity without claiming the replacement's path.
+        const latest =
+          ('path' in key && current.find(({ row }) => row.status === 'published')) || current[0]
+        if (!latest) return none
+        if (
+          (await collect(options.state)).some(
+            ({ row }) =>
+              row.seq >= latest.row.seq &&
+              (row.status === 'published' || identity(row) === identity(latest.row))
+          )
+        )
+          return none
+        if (await settledLater(options.state, latest.row)) return none
+        const { row, physical: placed, object } = latest
+        const path = options.local(placed)
+        if (path === undefined) return none
+        const indexed = options.indexed(placed)
+        if (indexed === undefined) return unavailable
+        if (row.status === 'published' && indexed === null && 'path' in key) return none
+        const revision = JSON.stringify([row, placed, object, indexed])
+        if (row.status === 'removed') return { ...row, path, revision }
+        if (
+          indexed &&
+          object !== null &&
+          indexed.size === row.entry.size &&
+          indexed.mtime === row.entry.mtime
+        ) {
+          const current = await options.object?.(placed)
+          if (current != null && current !== object) return unavailable
+        }
+        return {
+          status: 'published',
+          entry: { ...row.entry, path },
+          observed: indexed && { ...indexed, path },
+          generation: row.generation,
+          seq: row.seq,
+          revision,
+        }
+      } catch {
+        return unavailable
+      }
+    },
+  }
+}

@@ -1099,6 +1099,8 @@ export const screens = {
     'Einige Verbindungen konnten nicht pausiert oder fortgesetzt werden. Details stehen in den Synchronisierungseinstellungen.',
   'screens.startup.syncConfig':
     'Die Synchronisierungskonfiguration konnte nicht aktualisiert werden. Starten Sie Obsidian neu, um sie wiederherzustellen.',
+  'screens.startup.syncOtherWindow':
+    'Die Synchronisierung dieses Tresors läuft in einem anderen Fenster.',
   'screens.startup.privateFile':
     'Die Frage zur privaten Datei konnte nicht geöffnet werden. Öffnen Sie die Notiz erneut, um es noch einmal zu versuchen.',
   'screens.startup.twoCursors':

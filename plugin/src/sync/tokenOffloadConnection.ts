@@ -11,7 +11,7 @@ import {
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { sha256 } from './external/hash'
 import { devicePinned } from './external/devicePins'
-import { ExternalFilePortError } from './external/filesystem'
+import { ExternalFilePortError, type ExternalByteExpectation } from './external/filesystem'
 import { AttachmentStore } from './external/attachmentStore'
 import { ExternalFileHost } from './external/ObsidianExternalFileHost'
 import { activateExternalFiles, recoverOrphanPrivateArtifacts } from './external/pluginSafety'
@@ -840,7 +840,23 @@ export async function tokenOffloadConnection(input: {
           !deletionSettled(file)
         ) {
           const path = toLocal(file.lastProvenLocalBase.path)
-          const entry = (await state.byFileId(file.fileId)) ?? (await head(path))
+          const current = await input.client().head(file.fileId)
+          const entry = await run(async () => {
+            const previous = await state.byFileId(file.fileId)
+            if (previous?.versionId !== current.version_id || previous.wirePath !== current.path) {
+              const accepted = await representation.accept({
+                ...current,
+                op: previous && previous.wirePath !== current.path ? 'move' : 'modify',
+                prev_path: previous?.wirePath ?? null,
+                actor: { kind: 'system', id: 'recovery', name: 'Sync recovery' },
+                at: new Date().toISOString(),
+              })
+              if (!accepted) throw new OnlyOnServer(path)
+            }
+            const updated = await state.byFileId(file.fileId)
+            if (updated?.versionId !== current.version_id) throw new OnlyOnServer(path)
+            return updated
+          })
           await download(path, entry, undefined, true)
         }
       const api = await store(),
@@ -848,7 +864,27 @@ export async function tokenOffloadConnection(input: {
         operationId = saved ?? crypto.randomUUID()
       if (!saved) await state.setMeta('token-offload-disconnect', operationId)
       try {
-        const result = await api.materializeForDisconnect({ operationId })
+        let result = await api.materializeForDisconnect({ operationId })
+        if (result.status === 'disconnect-incomplete') {
+          const { blockers } = await api.inspectDisconnect()
+          const suffix = ':local-changed'
+          if (blockers.length && blockers.every((blocker) => blocker.endsWith(suffix))) {
+            // A peer may have placed the same file at its newer server path.
+            // Get that evidence before entering the local departure transaction.
+            const currentHeads = new Map<string, ExternalByteExpectation & { physicalPath: string }>()
+            for (const blocker of blockers) {
+              const id = blocker.slice(0, -suffix.length)
+              const current = await input.client().head(id)
+              currentHeads.set(id, {
+                path: current.path,
+                physicalPath: toLocal(current.path),
+                sha: current.sha,
+                size: current.size,
+              })
+            }
+            result = await api.materializeForDisconnect({ operationId, currentHeads })
+          }
+        }
         if (result.status !== 'complete')
           throw new Error('Disconnect requires recovery: ' + result.status)
       } catch (error) {

@@ -8,7 +8,8 @@ export async function openTokenLedger(
   factory: IDBFactory,
   registry: TokenConnectionRegistry,
   record: TokenConnectionRecord,
-  assertHeld: () => void
+  assertHeld: () => void,
+  existingOnly = false
 ) {
   const binding = JSON.stringify([
     record.id,
@@ -23,11 +24,16 @@ export async function openTokenLedger(
   const store = await IndexedDbStateStore.open(factory, record.ledgerId, {
     identity: { key: IDENTITY, value: binding },
     effectGuard: assertHeld,
+    existingOnly,
   })
   try {
     assertHeld()
     const prior = await store.getMeta(IDENTITY)
     assertHeld()
+    if (existingOnly) {
+      if (prior !== binding) throw new Error('Sync recovery required: token ledger identity lost')
+      return store
+    }
     if (prior !== binding && (prior !== null || storage.loadLocalStorage(PROOF) != null))
       throw new Error('Sync recovery required: token ledger identity lost')
     if (prior === null) await store.setMeta(IDENTITY, binding)

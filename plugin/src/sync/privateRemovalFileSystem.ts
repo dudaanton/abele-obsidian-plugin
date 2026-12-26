@@ -108,9 +108,12 @@ export function assertDiscardableSyncLedger(metadata: ReadonlyMap<string, unknow
       value != null &&
       (key === 'plugin:pull-cleanup-head' ||
         key.startsWith('plugin:pull-cleanup:') ||
-        key.startsWith('plugin:removal-decision:') ||
-        key.startsWith('plugin:removal-source:'))
+        removalRecoveryKey(key))
     )
       throw new Error('SDK cleanup must settle before ledger deletion: ' + key)
   }
+}
+
+export function removalRecoveryKey(key: string): boolean {
+  return key.startsWith('plugin:removal-decision:') || key.startsWith('plugin:removal-source:')
 }
