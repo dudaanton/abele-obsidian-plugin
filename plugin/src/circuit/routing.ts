@@ -1,3 +1,5 @@
+import { appendLabels, type Label } from './labels'
+import { preflightLabels, wireCheckLimit } from './workBudget'
 import {
   between,
   clearCrossing,
@@ -15,22 +17,17 @@ import type { Circuit, Diagnostic } from './types'
 
 export type { Wire } from './geometry'
 
-interface Label extends Point {
-  pin: number
-  net: number
-  box: Rect
-}
-
 interface Routing {
   wires: Wire[]
   junctions: (Point & { net: number })[]
   labels: Label[]
   crossingGaps: Map<number, number[]>
   diagnostics: Diagnostic[]
+  work: { routeChecks: number; pairChecks: number }
 }
 
 export function routeCircuit(model: Circuit, placement: Placement): Routing {
-  return routeWithLabels(model, placement, new Set())
+  return routeWithLabels(model, placement, preflightLabels(model))
 }
 
 function routeWithLabels(
@@ -198,7 +195,7 @@ function routeWithLabels(
     const high = Math.max(...ys)
     if (to - from < 48 || low === high || new Set(ys).size < ys.length - 1) return
     const labelBoxes = obstaclesForLabels(net)
-    for (let x = from + 24; x <= to - 24; x += 12) {
+    for (let x = from + 24; x <= to - 24 && ++checks <= wireCheckLimit; x += 12) {
       const trunk: Wire = { a: { x, y: low }, b: { x, y: high }, net }
       const taps = pins.map((pin): Wire => ({ a: escapes[pin], b: { x, y: escapes[pin].y }, net }))
       const tree = [trunk, ...taps]
@@ -326,7 +323,7 @@ function routeWithLabels(
       for (const target of targets.slice(0, 12)) {
         const accepts = (route: Wire[]) =>
           route.every((wire, i) => {
-            if (++checks > 20000) return false
+            if (++checks > wireCheckLimit) return false
             if (
               obstacles(wire).some((part) => touches(wire, part)) ||
               labelBoxes.some((box) => touches(wire, box))
@@ -399,7 +396,7 @@ function routeWithLabels(
           }
         }
         for (const route of candidates(origin, target, tracks, net, outer)) {
-          if (checks >= 20000) break
+          if (checks >= wireCheckLimit) break
           if (route.length && accepts(route)) {
             const axis = (i: number) =>
               i < 0
@@ -431,11 +428,11 @@ function routeWithLabels(
             tracks,
             net,
             accepts,
-            () => ++expansions < 3000 && checks < 20000
+            () => ++expansions < 3000 && checks < wireCheckLimit
           )
         }
         if (found) break
-        if (checks >= 20000) break
+        if (checks >= wireCheckLimit) break
       }
       found ??= shortRoute
       if (!found) return
@@ -460,12 +457,6 @@ function routeWithLabels(
     for (const pin of net.pins) reserveWire(stubs[pin])
   }
 
-  function overlapping(a: Rect, b: Rect): boolean {
-    return (
-      a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
-    )
-  }
-
   if (
     fixedLabels.size === 0 &&
     fallback.size > 0 &&
@@ -475,24 +466,24 @@ function routeWithLabels(
   )
     return routeWithLabels(model, placement, fallback)
 
-  for (const pin of activeLabels) {
-    const label = reservedLabels[pin]
-    if (
-      parts.some((part) => overlapping(part, label.box)) ||
-      labels.some((other) => overlapping(other.box, label.box) || touches(stubs[pin], other.box)) ||
-      wires.some((wire) => labelObstacles(label).some((box) => touches(wire, box)))
-    ) {
-      diagnostics.push({
-        ...model.nets[label.net].span,
-        severity: 'error',
-        code: 'label-clearance',
-        message:
-          'A named label would cover a wire. Shorten the net name or use draw label on the affected wires.',
-      })
-    }
-    labels.push(label)
-    wires.push(stubs[pin])
-  }
+  appendLabels(
+    model,
+    parts,
+    wires,
+    labels,
+    diagnostics,
+    [...activeLabels].map((pin) => ({
+      label: reservedLabels[pin],
+      stub: stubs[pin],
+      boxes: labelObstacles(reservedLabels[pin]),
+    }))
+  )
   const verified = verifyWires(model, wires)
-  return { wires, labels, ...verified, diagnostics: [...diagnostics, ...verified.diagnostics] }
+  return {
+    wires,
+    labels,
+    ...verified,
+    work: { routeChecks: checks, pairChecks: verified.pairChecks },
+    diagnostics: [...diagnostics, ...verified.diagnostics],
+  }
 }

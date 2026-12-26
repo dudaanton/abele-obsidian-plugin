@@ -1,3 +1,4 @@
+import { sourceByteLimit } from './workBudget'
 import { resolve } from './resolve'
 import { isCircuitSource } from './detect'
 import {
@@ -308,8 +309,11 @@ export function parseCircuit(source: string): { model?: Circuit; diagnostics: Di
   const diagnostics: Diagnostic[] = []
   const statements: Statement[] = []
   try {
-    if (source.length > 65536 || new TextEncoder().encode(source).length > 65536) {
-      problem(start, 'source-limit', 'Keep circuit source within 64 KiB.')
+    if (
+      source.length > sourceByteLimit ||
+      new TextEncoder().encode(source).length > sourceByteLimit
+    ) {
+      problem(start, 'source-limit', 'Keep circuit source within 6 KiB.')
     }
     if (!isCircuitSource(source)) problem(start, 'header', 'Start with circuit on its own line.')
     let header = false

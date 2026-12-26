@@ -1,3 +1,4 @@
+import { crossingLimit, pairCheckLimit } from './workBudget'
 import { clearCrossing, horizontal, intersection, type Wire } from './geometry'
 import type { Point } from './symbols'
 import type { Circuit, Diagnostic } from './types'
@@ -12,6 +13,9 @@ export function verifyWires(model: Circuit, wires: Wire[]) {
   const contacts = new Map<string, Contact>()
   const crossingPoints = new Map<number, Point[]>()
   const crossingGaps = new Map<number, number[]>()
+  let pairChecks = 0
+  let crossings = 0
+  const sweepY = wires.length > 128 && wires.filter(horizontal).length > wires.length / 2
   const ranges = wires
     .map(({ a, b }, index) => ({
       index,
@@ -20,18 +24,36 @@ export function verifyWires(model: Circuit, wires: Wire[]) {
       top: Math.min(a.y, b.y),
       bottom: Math.max(a.y, b.y),
     }))
-    .sort((a, b) => a.left - b.left || a.index - b.index)
+    .sort((a, b) => (sweepY ? a.top - b.top : a.left - b.left) || a.index - b.index)
 
   function error(net: number, code: string, message: string): void {
     const { line, column, endColumn } = model.nets[net].span
     diagnostics.push({ line, column, endColumn, code, message, severity: 'error' })
   }
 
-  for (const [i, first] of ranges.entries()) {
+  sweep: for (const [i, first] of ranges.entries()) {
     const wire = wires[first.index]
-    for (let j = i + 1; j < ranges.length && ranges[j].left <= first.right; j++) {
+    for (
+      let j = i + 1;
+      j < ranges.length && (sweepY ? ranges[j].top <= first.bottom : ranges[j].left <= first.right);
+      j++
+    ) {
       const second = ranges[j]
-      if (first.top > second.bottom || second.top > first.bottom) continue
+      if (++pairChecks > pairCheckLimit) {
+        error(
+          wire.net,
+          'wire-limit',
+          'This schematic has too many wire comparisons. Split it or use draw label.'
+        )
+        break sweep
+      }
+      if (
+        first.top > second.bottom ||
+        second.top > first.bottom ||
+        first.left > second.right ||
+        second.left > first.right
+      )
+        continue
       const other = wires[second.index]
       const point = intersection(wire, other)
       if (!point) continue
@@ -53,6 +75,14 @@ export function verifyWires(model: Circuit, wires: Wire[]) {
         }
         contacts.set(key, contact)
       } else if (clearCrossing(wire, other, point)) {
+        if (++crossings > crossingLimit) {
+          error(
+            wire.net,
+            'wire-limit',
+            'This schematic has too many crossings. Split it or use draw label.'
+          )
+          break sweep
+        }
         const vertical = horizontal(wire) ? second.index : first.index
         const gaps = crossingGaps.get(vertical) ?? []
         gaps.push(point.y)
@@ -88,5 +118,5 @@ export function verifyWires(model: Circuit, wires: Wire[]) {
       )
     }
   }
-  return { junctions, crossingGaps, diagnostics }
+  return { junctions, crossingGaps, diagnostics, pairChecks }
 }

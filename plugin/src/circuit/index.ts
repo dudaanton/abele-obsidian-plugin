@@ -1,3 +1,4 @@
+import { svgByteLimit } from './workBudget'
 import { symbolLabelOffset } from './symbols'
 import { parseCircuit } from './parser'
 import { placeCircuit, textWidth } from './placement'
@@ -44,6 +45,28 @@ export function renderCircuit(source: string, options: Options) {
   )
   if (diagnostics.some(({ severity }) => severity === 'error'))
     return { ok: false as const, diagnostics }
+
+  const sourceByteLength = new TextEncoder().encode(source).length
+  const gaps = [...route.crossingGaps.values()].reduce((sum, entries) => sum + entries.length, 0)
+  const primitives =
+    route.wires.length +
+    gaps +
+    route.labels.length * 6 +
+    route.junctions.length +
+    model.pins.length * 3 +
+    model.components.length * 42
+  const estimate = primitives * 240 + sourceByteLength * 40 + diagnostics.length * 1024
+  if (estimate > svgByteLimit) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'svg-limit',
+      line: 1,
+      column: 1,
+      endColumn: 1,
+      message: 'This schematic is too large to draw. Split it into smaller circuits.',
+    })
+    return { ok: false as const, diagnostics }
+  }
 
   const foreground = 'var(--pele-fg, ' + (options.theme === 'dark' ? '#e5e5e5' : '#242424') + ')'
   const background =
@@ -164,12 +187,14 @@ export function renderCircuit(source: string, options: Options) {
     }
   }
   for (const dot of route.junctions) drawing.push(circle(dot.x, dot.y, 3, foreground))
+  const fallbackWarnings = new Map(
+    diagnostics
+      .filter(({ code }) => code === 'unroutable')
+      .map((diagnostic) => [diagnostic.line + ':' + diagnostic.column, diagnostic])
+  )
   for (const label of route.labels) {
     const net = model.nets[label.net]
-    const warning = diagnostics.find(
-      ({ code, line, column }) =>
-        code === 'unroutable' && line === net.span.line && column === net.span.column
-    )
+    const warning = fallbackWarnings.get(net.span.line + ':' + net.span.column)
     if (warning) drawing.push('<g><title>' + escape(warning.message) + '</title>')
     if (net.role === 'ground') {
       drawing.push(
@@ -273,17 +298,6 @@ export function renderCircuit(source: string, options: Options) {
     '" stroke-width="1.5" stroke-linecap="round">' +
     drawing.join('') +
     '</g></svg>'
-  if (new TextEncoder().encode(svg).length > 2 * 1024 * 1024) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'svg-limit',
-      line: 1,
-      column: 1,
-      endColumn: 1,
-      message: 'This schematic is too large to draw. Split it into smaller circuits.',
-    })
-    return { ok: false as const, diagnostics }
-  }
   return {
     ok: true as const,
     svg,
