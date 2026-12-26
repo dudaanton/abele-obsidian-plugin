@@ -17,6 +17,29 @@ export function isPrintMode(el: Element): boolean {
   return printRoot(el) !== undefined
 }
 
+function darkSurface(color: string, doc: Document): boolean {
+  const rgb = /^rgba?\(([\d.,\s]+)\)$/
+    .exec(color)?.[1]
+    .match(/[\d.]+/g)
+    ?.map(Number)
+  if (rgb) {
+    const [red, green, blue, alpha = 1] = rgb
+    return alpha > 0.5 && red * 0.2126 + green * 0.7152 + blue * 0.0722 < 160
+  }
+  if (!color || color === 'transparent') return false
+  // Let the browser convert wide-gamut and perceptual CSS colors to sRGB.
+  const canvas = doc.win.createEl('canvas')
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext('2d')
+  if (!context) return false
+  context.fillStyle = 'transparent'
+  context.fillStyle = color
+  context.fillRect(0, 0, 1, 1)
+  const [red, green, blue, alpha] = Array.from(context.getImageData(0, 0, 1, 1).data)
+  canvas.width = canvas.height = 0
+  return alpha > 127 && red * 0.2126 + green * 0.7152 + blue * 0.0722 < 160
+}
+
 export function printStyleScope(el: Element): Element | undefined {
   const root = printRoot(el)
   if (!root) return undefined
@@ -41,15 +64,7 @@ export function printStyleScope(el: Element): Element | undefined {
           'table-header',
         ].some((surface) => {
           swatch.dataset.surface = surface
-          const channels = win
-            .getComputedStyle(swatch)
-            .backgroundColor.match(/[\d.]+/g)
-            ?.map(Number)
-          return (
-            channels &&
-            (channels[3] ?? 1) > 0.5 &&
-            channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 160
-          )
+          return darkSurface(win.getComputedStyle(swatch).backgroundColor, scope.ownerDocument)
         })
         if (hasDarkSurface) scope.classList.add('abele-print-light-palette')
         checkedPrintPalettes.add(scope)

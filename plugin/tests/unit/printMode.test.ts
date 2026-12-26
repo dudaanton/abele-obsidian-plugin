@@ -82,3 +82,22 @@ it.each([
     }
   }
 )
+
+it.each([false, true])('uses rendered channels for modern CSS colors (dark=%s)', (dark) => {
+  const root = document.body.createDiv('print')
+  const compute = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+    backgroundColor: dark ? 'oklch(0.2 0 0)' : 'color(srgb 0.98 0.98 0.98)',
+  } as CSSStyleDeclaration)
+  const tone = dark ? 22 : 250
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    fillRect: vi.fn(),
+    getImageData: () => ({ data: new Uint8ClampedArray([tone, tone, tone, 255]) }),
+  } as never)
+  try {
+    printStyleScope(root)
+    expect(root.classList.contains('abele-print-light-palette')).toBe(dark)
+  } finally {
+    compute.mockRestore()
+    getContext.mockRestore()
+  }
+})
