@@ -130,6 +130,7 @@ function renderPrintRows(view: BasesView, container: HTMLElement): void {
   const doc = container.ownerDocument
   container.replaceChildren()
   const order = view.config.getOrder()
+  const markers = new Map<string, number>()
   if (view.type === 'abele-map') {
     const rows = mapRows(
       view.data.data,
@@ -141,6 +142,12 @@ function renderPrintRows(view: BasesView, container: HTMLElement): void {
       order,
       (id) => view.config.getDisplayName(id)
     )
+    const positions = new Map<string, number>()
+    for (const place of rows.places) {
+      const key = `${place.lat},${place.lon}`
+      if (!positions.has(key)) positions.set(key, positions.size + 1)
+      markers.set(place.path, positions.get(key)!)
+    }
     printMap(
       container,
       {
@@ -161,10 +168,13 @@ function renderPrintRows(view: BasesView, container: HTMLElement): void {
   table.createEl('caption', { text: t('pdf.rowsFallback') })
   const head = table.createEl('thead').createEl('tr')
   const properties: BasesPropertyId[] = order.length ? order : ['file.name']
+  if (view.type === 'abele-map') head.createEl('th', { text: '#' })
   for (const id of properties) head.createEl('th', { text: view.config.getDisplayName(id) })
   const body = table.createEl('tbody')
   for (const entry of view.data.data) {
     const row = body.createEl('tr')
+    if (view.type === 'abele-map')
+      row.createEl('td', { text: String(markers.get(entry.file.path) ?? '') })
     for (const id of properties) row.createEl('td', { text: entry.getValue(id)?.toString() ?? '' })
   }
 }
