@@ -1735,9 +1735,23 @@ export class ConditionalFiles {
         // cleanup still reads its journal; same-process cleanup need not read it back.
         intent = settledIntent
       } else if (await h.stat(folder + '/intent.json')) {
-        intent = JSON.parse(new TextDecoder().decode(await h.read(folder + '/intent.json')))
-        if (!(await h.stat(folder + '/complete')))
+        // Public effects require an active pointer. An unindexed allocation,
+        // or a rollback that already restored its victim, owns only scratch.
+        if (await h.stat(folder + '/complete')) {
+          intent = JSON.parse(new TextDecoder().decode(await h.read(folder + '/intent.json')))
+        } else if (
+          (await h.stat(h.root + '/active/' + id + '.json')) ||
+          (await h.stat(h.root + '/completed/' + id + '.json')) ||
+          (await h.stat(folder + '/victim')) ||
+          (await h.stat(folder + '/late-effect.json'))
+        ) {
           throw new EngineError('io', 'installation has not settled')
+        } else if (await h.stat(h.root + '/review/' + id + '.json')) {
+          const rolledBack = JSON.parse(
+            new TextDecoder().decode(await h.read(folder + '/intent.json'))
+          ) as Intent
+          if (!rolledBack.receipt) throw new EngineError('io', 'installation has not settled')
+        }
       } else if (await h.stat(h.root + '/completed/' + id + '.json')) {
         intent = JSON.parse(
           new TextDecoder().decode(await h.read(h.root + '/completed/' + id + '.json'))

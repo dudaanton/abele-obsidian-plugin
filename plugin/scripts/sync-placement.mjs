@@ -2030,13 +2030,6 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           '                    const unprovenStageSource = canRebindStage && intent.sourceIdentity === undefined;',
           `                    const noBoundedSource = source !== null && source.size > MAX_CHUNK_BYTES &&
                         (await fs.boundedReadAvailable?.(intent.from)) === false;
-                    if (noBoundedSource && !canRebindStage && !intent.stageId &&
-                        source.size === intent.base.size && source.mtime === intent.base.mtime) {
-                        await placer.pending.retireDecision(change);
-                        opts.pendingPulls?.delete(fileId);
-                        console.debug('[abele-sync] pull recovery', 'the move had not begun; receiving it again');
-                        continue;
-                    }
                     const unprovenStageSource = canRebindStage && intent.sourceIdentity === undefined;`
         )
         code = replaceOnce(
@@ -2105,6 +2098,34 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
                 }
                 if (await fs.stat(intent.from) !== null && await fs.stat(intent.target) === null)
                     throw new ExternalStateError('recovery-required');
+            }
+            // Withdraw a move that has made no file effect. A case-insensitive
+            // stat can see the source at both names, so check the disk spelling.
+            if (client && move && !intent.moveCompleted && intent.stageId === undefined &&
+                intent.receiptId === undefined && entry?.path === intent.from) {
+                const source = await fs.stat(intent.from);
+                if (source && source.size === entry.size && source.mtime === entry.mtime) {
+                    let absent = (await fs.stat(intent.target)) === null;
+                    if (!absent && intent.from !== intent.target &&
+                        caseKey(intent.from) === caseKey(intent.target)) {
+                        let listedSource = false;
+                        let listedTarget = false;
+                        for await (const file of fs.list()) {
+                            listedSource ||= file.path === intent.from;
+                            listedTarget ||= file.path === intent.target;
+                        }
+                        absent = listedSource && !listedTarget;
+                    }
+                    const unstarted = absent && await placer.pending.matching(change, entry);
+                    if (unstarted) {
+                        await placer.pending.retire(unstarted);
+                        opts.pendingPulls?.delete(fileId);
+                        for (const name of [...protectedPaths, 'pull-write:' + fileId])
+                            await opts.retries?.succeeded(name, 'recovery');
+                        console.debug('[abele-sync] pull recovery', 'the move had not begun; receiving it again');
+                        continue;
+                    }
+                }
             }
             let adopted = move && (await placer.adopt(change, entry, true));`
         )
