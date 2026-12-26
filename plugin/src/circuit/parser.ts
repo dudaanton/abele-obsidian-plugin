@@ -331,7 +331,7 @@ export function parseCircuit(source: string): { model?: Circuit; diagnostics: Di
         diagnostics.push(error.diagnostic)
       }
     }
-    if (model.components.length === 0)
+    if (model.components.length === 0 && diagnostics.length === 0)
       problem(start, 'empty-circuit', 'Declare at least one component.')
     if (model.components.length > 128)
       problem(model.components[128].span, 'component-limit', 'Use at most 128 components.')
