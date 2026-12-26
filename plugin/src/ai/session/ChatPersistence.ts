@@ -867,7 +867,7 @@ export class ChatPersistence {
       const parsed = await this.host
         .readChatFile(copy.file)
         .then(parseChatCooperatively)
-        .catch(() => null)
+        .catch((): null => null)
       if (
         parsed &&
         stillThere(copy.file) &&
