@@ -1,5 +1,23 @@
 # Vendored sync SDK
 
+The 0.3.18-peer.5 archive uses core, protocol, and node sources from
+`838c1a05`. The SDK entry points and notes package come from burst.5.
+The installed archive is verified before the plugin applies its placement
+transform. The node patches continue to apply separately.
+
+The peer core counts directory-driven file deletions against explicit owner
+approval and owns prepared-commit filtering and peer effect sequencing. The
+plugin resumes prepared uploads outside that recovery turn. The host still
+provides bounded recovery reads, conditional publication receipts and path
+leases. The scan patch keeps incomplete discovery from settling a queued
+deletion decision.
+
+Core recovery now validates its own rollback evidence, retains excluded
+intents, and classifies retriable conflicts. The plugin keeps the portable
+stage journal and supplies it to the core when reopening an interrupted pull.
+
+## Burst.5 baseline
+
 The 0.3.18-burst.5 archive advances core from 23e305a5 to 7c59c655.
 Recovery settles interrupted pulls before scanning can mistake a missing move
 source for a local deletion. It checks the recovered destination, retains edits

@@ -1,6 +1,6 @@
 --- a/dist/internal/core/cycle.js
 +++ b/dist/internal/core/cycle.js
-@@ -385,23 +385,15 @@
+@@ -446,21 +446,11 @@
          // Read through the guarded state, and every step it leads to is a guarded write: a daemon
          // whose lock lapsed takes nothing of it (see `stillHeld`).
          const filed = await this.holds.decision();
@@ -8,23 +8,22 @@
 -        if (filed !== null)
 -            await this.holds.resetTally();
          const confirmed = new Set(filed?.decision.kind === 'confirm' ? filed.decision.fileIds : []);
-         /** The deletes the guard does not judge: the confirmed ones, and those of a deleted folder. */
-         const passing = new Set(confirmed);
          // Counted as each commit lands, so a push cut off half way still counts what it sent — and
          // so does a replay, whose batch may have landed before its answer was lost.
-         const tally = (ops, tx) => this.gate.tallySent(ops, passing, tx);
+         const tally = (ops, tx) => this.gate.tallySent(ops, confirmed, tx);
 -        if (filed?.decision.kind === 'restore')
 -            await this.gate.putBack(filed.decision);
-         if (this.rewind) {
-             await this.rewindPull();
-         }
+-        if (this.rewind) {
+-            await this.rewindPull();
+-        }
 -        // Carried out once the feed is rewound: killed before that, the next run does it again.
 -        if (filed?.decision.kind === 'restore')
 -            await this.holds.settle(filed.raw);
++        if (this.rewind) await this.rewindPull();
          // A batch the last run never finished recording goes first: a scan taken over it would
          // describe a disk the state does not know about yet.
-         // The files of a deleted folder in it are as exempt as when it was first sent.
-@@ -512,6 +504,17 @@
+         const replayed = await resumeJournal(client, fs, state, { ...common, onCommitted: tally });
+@@ -584,6 +574,17 @@
              verifyPaths,
              pairMoves: !reconciliation || reconciliation.phase === 'complete',
          }));
@@ -42,18 +41,18 @@
          for (const path of seen) {
              const checkpoint = work.step();
              if (checkpoint)
-@@ -520,7 +523,9 @@
-         }
-         this.unscanned = false;
-         this.unsettled = await work.set(found.dirty);
--        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), passing);
+@@ -645,7 +646,9 @@
+             if (this.unsettled.has(path) || this.kept.has(path))
+                 unsettled.add(path);
+         this.unsettled = unsettled;
+-        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed);
 +        if (filed?.decision.kind === 'confirm' && found.complete !== false)
 +            await this.holds.resetTally();
-+        const judged = await this.gate.judge(await this.staging.settleDeletes(found.ops), passing, found.complete !== false);
++        const judged = await this.gate.judge(await this.staging.settleDeletes(ops), confirmed, found.complete !== false);
          this.ctx.set({ pending: judged.length });
          await this.noteCollisions(found.collisions, work);
          this.noteUnsyncable(found.unsyncable ?? []);
-@@ -548,7 +553,7 @@
+@@ -673,7 +676,7 @@
          // Drain acknowledged bookkeeping even if pause arrived during the issued commit.
          work = new ScanWork({ yieldTask: this.ctx.opts.yieldTask });
          // The confirmed deletes have gone out with the rest; the decision is done with.
@@ -107,7 +106,7 @@
      readonly conditionalOwnership?: true;
 --- a/dist/internal/core/scanner.d.ts
 +++ b/dist/internal/core/scanner.d.ts
-@@ -39,6 +39,9 @@
+@@ -41,6 +41,9 @@
      with: string;
  }
  export interface ScanResult {
@@ -159,8 +158,8 @@
 +    }
      // What a file on its way to a conflict copy is, is known: it leaves no doubt about the others.
      const copying = opts.retries?.heldForCopies();
-     const recoveringMoves = new Set();
-@@ -574,7 +599,7 @@
+     for (const [wirePath, info] of files) {
+@@ -523,7 +548,7 @@
                  opts.revalidate !== 'all' &&
                  !opts.verifyPaths?.has(wirePath) &&
                  !(typeof opts.revalidate === 'number' && revalidate.has(wirePath))
@@ -169,7 +168,7 @@
                  : null;
              if (known !== undefined) {
                  sha = known;
-@@ -585,6 +610,12 @@
+@@ -534,6 +559,12 @@
                  contentVerified = true;
              }
              else {
@@ -182,7 +181,7 @@
                  const whole = opts.revalidate === 'all' ||
                      (!entry && goneSizes.has(info.size) && info.size <= EAGER_READ_CAP);
                  readNow = whole || !fs.fingerprint;
-@@ -753,8 +784,9 @@
+@@ -712,8 +743,9 @@
          }
      };
      /** Which missing files are here under another name: held, or the source of a move. */
@@ -193,7 +192,7 @@
              await hold(unclassified);
              return new Map();
          }
-@@ -820,7 +852,7 @@
+@@ -781,7 +813,7 @@
      }
      const ops = [];
      const unproven = new Set();
@@ -202,7 +201,7 @@
      for (const [path, record] of recreated) {
          const checkpoint = work.step();
          if (checkpoint)
-@@ -890,7 +922,7 @@
+@@ -848,7 +880,7 @@
          dirty.add(path);
      }
      const movedTo = await work.set(moves.values());
@@ -211,7 +210,7 @@
          const checkpoint = work.step();
          if (checkpoint)
              await checkpoint;
-@@ -915,5 +947,6 @@
+@@ -873,5 +905,6 @@
          collisions,
          unsyncable,
          unproven,
