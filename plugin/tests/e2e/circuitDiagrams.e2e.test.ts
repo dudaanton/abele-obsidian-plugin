@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import examples from '../fixtures/circuitExamples.json'
 import { evalAsync } from './helpers/githubLive'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { hasTestApi, isObsidianRunning, phoneEntry, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
@@ -56,7 +57,7 @@ function capture(example: string, source: string, layout: string) {
       config.mermaidViewer = true
       const note = await app.vault.create(prefix + '.md', 'Sample circuit schematic.\\n\\n' + markdown)
       files.push(note)
-      leaf = app.workspace.getLeaf(true)
+      leaf = (${createFixtureTab.toString()})(app.workspace)
       await leaf.openFile(note)
       const view = mode => leaf.setViewState({ type: 'markdown', state: { file: note.path, mode, source: false }, active: true })
       await view('preview')
