@@ -10,7 +10,7 @@ const contains = ({ a, b }: Wire, p: Point): boolean =>
 
 const equal = (a: Point, b: Point) => a.x === b.x && a.y === b.y
 
-const batchSize = 128
+const batchSize = 64
 const starts = Array.from({ length: 2048 / batchSize }, (_, index) => 1 + index * batchSize)
 
 it.each(starts)(
