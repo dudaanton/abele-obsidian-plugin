@@ -2045,6 +2045,15 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code = `import { MAX_CHUNK_BYTES } from './streaming.js';\n` + code
         code = replaceOnce(
           code,
+          '                if (intent.seq !== undefined && client?.state && client.manifest) {',
+          `                // A portable receipt must first settle the interrupted local edit.
+                // Handing it off can withdraw that evidence before a later path swap.
+                if ((preservedTarget || intent.from !== null || opts.peerPublications ||
+                    !fs[Symbol.for('abele.sync.recover-published-pull-v1')]) &&
+                    intent.seq !== undefined && client?.state && client.manifest) {`
+        )
+        code = replaceOnce(
+          code,
           `                    if (source &&
                         unprovenStageSource &&
                         !intent.moveCompleted &&`,
@@ -2486,10 +2495,24 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           `
             for (const [k, run] of verdicts.runs.entries()) {
                 if (k > 0) await fetchRun(this.state, run);
+                if (!peers && run.every(at => {
+                    const op = sending[at], result = results[at];
+                    return op?.op === 'create' &&
+                        result?.status === 'applied' && result.sha === op.sha && result.path === op.path &&
+                        !verdicts.failures?.has(at) && !verdicts.staged.has(at) &&
+                        !verdicts.writes.has(at) && !verdicts.aside.has(at);
+                }) && (await Promise.all(run.map(at => this.state.byFileId(results[at].file_id)))).every(row => row === null)) {
+                    await coordinatePlacement(this.recorder.fs, run.map(at => sending[at].path),
+                        () => transact(this.state, tx => recordRun(tx, run)), []);
+                    for (const change of applied.splice(0)) await notifyApplied(this.opts, change);
+                    if (interrupted) break;
+                    continue;
+                }
                 for (const at of run) {
                     if (interrupted) break;
                     if (peers?.withEffectTurn) await peers.withEffectTurn(() => settleOne(at));
                     else await settleOne(at);
+                    for (const change of applied.splice(0)) await notifyApplied(this.opts, change);
                 }
                 if (interrupted) break;
             }
