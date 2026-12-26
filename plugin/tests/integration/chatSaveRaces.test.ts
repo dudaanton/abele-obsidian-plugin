@@ -164,13 +164,14 @@ async function open(content: string): Promise<{ session: ChatSession; file: TFil
 }
 
 /** What an app started afresh shows for the file the tab was on. */
-async function afterReload(session: ChatSession): Promise<ChatSession> {
+async function afterReload(session: ChatSession, paged = false): Promise<ChatSession> {
   // As the plugin does when it goes away: whatever the coalescing timer still held is written.
   await session.flush()
   const file = session.currentChatFile.value!
   session.destroy()
   file.stat.size = Buffer.byteLength(await app.vault.read(file))
-  ChatStorage.destroy()
+  if (paged) await storage().loadChat(file)
+  else ChatStorage.destroy()
   const again = newSession()
   await again.load(file)
   return again
@@ -876,6 +877,63 @@ describe('the whole way of a conversation', () => {
     expect(contents(again)).toEqual([...said(start.messages), 'later', 'reply to later'])
   })
 
+  it('recovers model text when a paged chat saves over a shorter file', async () => {
+    const start = conversation(3, 80_000)
+    const { session, file } = await open(serializeChat(start))
+    const paged = await afterReload(session, true)
+    expect(paged.historyIsPaged).toBe(true)
+    expect(held(paged).allInternalMessages).toEqual([])
+
+    const shorter = {
+      ...start,
+      internalMessages: start.internalMessages.filter((row) => row.chatMessageId !== 'a2'),
+      messages: start.messages.filter((row) => row.id !== 'a2'),
+    }
+    await arrive(file, serializeChat(shorter))
+    paged.recap.value = 'Sample recap'
+    await paged.save()
+    expect(paged.unsaved.value).toBeNull()
+
+    const whole = await afterReload(paged)
+    expect(contents(whole)).toEqual(said(start.messages))
+    expect(model(whole.getMessagesForModel()).slice(1)).toEqual(said(start.messages).slice(1))
+    const reopened = await afterReload(whole, true)
+    expect(reopened.historyIsPaged).toBe(true)
+    await reopened.ensureCompleteHistory()
+    expect(model(reopened.getMessagesForModel())).toEqual(said(start.messages))
+  })
+
+  it('recovers only visible conversation text from an already incomplete file', async () => {
+    const start = conversation(2)
+    const other = { ...turn(3)[0], parentId: 'a1' }
+    const tool = {
+      id: 'tool',
+      parentId: 'a2',
+      role: 'tool-call' as const,
+      content: 'Sample tool',
+      toolCallId: 'sample-call',
+      timestamp: 5,
+    }
+    const { session } = await open(
+      serializeChat({
+        metadata: { ...start.metadata, activeLeafId: tool.id },
+        messages: [...start.messages, other, tool],
+        internalMessages: [
+          ...start.internalMessages.filter((row) => row.chatMessageId !== 'u2'),
+          { role: 'user', content: 'Removed turn', timestamp: 6, chatMessageId: 'removed' },
+        ],
+      })
+    )
+    expect(model(session.getMessagesForModel())).toEqual(said(start.messages))
+    expect(
+      session
+        .getMessagesForModel()
+        .some(
+          (row) => row.role === 'assistant' && row.content.some((part) => part.type === 'toolCall')
+        )
+    ).toBe(false)
+  })
+
   it('keeps every turn of a paged chat changed elsewhere', async () => {
     const start = conversation(300, 80_000)
     const first = (await open(serializeChat(start))).session
@@ -923,15 +981,18 @@ describe('the whole way of a conversation', () => {
   })
 
   /** Any order of everything that can happen to a chat file, a hundred short lives of one. */
-  const raceBatches = [0, 80_000].flatMap((padding) =>
-    Array.from({ length: 5 }, (_, batch) => ({
-      padding,
-      first: batch * 10 + 1,
-      last: (batch + 1) * 10,
-    }))
+  const raceBatches = [false, true].flatMap((paged) =>
+    [0, 80_000].flatMap((padding) =>
+      Array.from({ length: 5 }, (_, batch) => ({
+        padding,
+        paged,
+        first: batch * 10 + 1,
+        last: (batch + 1) * 10,
+      }))
+    )
   )
-  it.each(raceBatches)('padding $padding keeps order across seeds $first–$last', async (range) => {
-    const { padding, first, last } = range
+  async function runRace(range: (typeof raceBatches)[number]) {
+    const { padding, paged, first, last } = range
     vi.spyOn(console, 'debug').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -959,6 +1020,7 @@ describe('the whole way of a conversation', () => {
       const versions = [serializeChat(start)]
       const mine = said(start.messages)
       const steps: string[] = []
+      let openedRevision = ''
       for (let n = 0; n < 10; n++) {
         const file = session.currentChatFile.value!
         const now = await app.vault.read(file)
@@ -977,8 +1039,13 @@ describe('the whole way of a conversation', () => {
         steps.push(step)
         if (step === 'send') {
           const text = `sent ${seed}-${n}`
-          await session.sendMessage(text)
-          mine.push(text, `reply to ${text}`)
+          if (session.historyIsPaged && openedRevision !== `${file.stat.mtime}:${file.stat.size}`) {
+            await expect(session.sendMessage(text)).rejects.toThrow('changed elsewhere')
+            expect(contents(session)).not.toContain(text)
+          } else {
+            await session.sendMessage(text)
+            mine.push(text, `reply to ${text}`)
+          }
         } else if (step === 'back') await arrive(file, versions[pick(versions.length)])
         else if (step === 'middle') {
           const parsed = parseChat(now)
@@ -1012,9 +1079,18 @@ describe('the whole way of a conversation', () => {
           // Only what the file has is read back: a rollback nobody has written over since is one.
           session.recap.value = `recap ${n}`
           await session.save()
-          session = await afterReload(session)
-          // Whether the page cache was written in time depends on the machine; hold it whole.
-          await session.ensureCompleteHistory()
+          session = await afterReload(session, paged)
+          openedRevision = `${file.stat.mtime}:${file.stat.size}`
+          if (paged && padding && !session.historyIsPaged) {
+            // The desktop cache only pages linear chats. Foreign siblings and missing
+            // parent rows require a whole open so none of the tree is hidden.
+            const { messages, metadata } = await parsedAt(session.currentChatFile.value!)
+            const linear =
+              (!metadata?.activeLeafId || metadata.activeLeafId === messages.at(-1)?.id) &&
+              messages.every((row, index) => row.parentId === messages[index - 1]?.id)
+            expect(linear, `seed ${seed}: ${steps.join(', ')}`).toBe(false)
+          }
+          if (!paged) await session.ensureCompleteHistory()
         }
       }
       session.recap.value = 'last recap'
@@ -1022,17 +1098,25 @@ describe('the whole way of a conversation', () => {
       await session.save()
       const where = `seed ${seed}: ${steps.join(', ')}`
       expect(session.unsaved.value, where).toBeNull()
-      const again = await afterReload(session)
+      const again = await afterReload(session, paged)
       expect(contents(again), where).toEqual(mine)
       // A paged chat reads the model's part only when something is about to use it.
       await again.ensureCompleteHistory()
       expect(
-        model(held(again).allInternalMessages).filter((text) => mine.includes(text)),
+        model(paged ? again.getMessagesForModel() : held(again).allInternalMessages).filter(
+          (text) => mine.includes(text)
+        ),
         where
       ).toEqual(mine)
       const ids = again.allMessages.value.map((m) => m.id)
       expect(new Set(ids).size, where).toBe(ids.length)
       again.destroy()
     }
-  }, 30_000)
+  }
+
+  it.each(raceBatches)(
+    'paged $paged, padding $padding keeps order across seeds $first–$last',
+    runRace,
+    30_000
+  )
 })

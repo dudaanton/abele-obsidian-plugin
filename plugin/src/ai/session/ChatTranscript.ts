@@ -11,7 +11,7 @@ import { indexChatNavigation } from '../chatNavigationIndex'
 import { restoreChatLetters } from '../chatLetterRecovery'
 import { needsDesktop, confirmWholeChat } from '../phoneChatPages'
 import { ChatStorage } from '../ChatStorage'
-import { getPathToLeaf, getInternalMessagesForPath } from '../chatTree'
+import { getPathToLeaf, getInternalMessagesForPath, restoreMissingTurnText } from '../chatTree'
 import { projectBranchCuts } from '../chatBranchCuts'
 import { projectInterruptedTools } from '../client/toolInterruption'
 import { ChatSummarizer } from '../ChatSummarizer'
@@ -367,7 +367,7 @@ export class ChatTranscript {
       path = [...earlier.filter((m) => !ids.has(m.id)), ...path]
     }
     const internal = projectInterruptedTools(
-      withoutUnansweredFailures(this.getBranchInternalMessages(path)),
+      withoutUnansweredFailures(restoreMissingTurnText(path, this.getBranchInternalMessages(path))),
       new Map(
         path.flatMap((m) =>
           m.toolCallId && m.toolExecution ? [[m.toolCallId, m.toolExecution]] : []
