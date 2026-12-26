@@ -443,7 +443,7 @@ describe('tab intent completion boundaries', () => {
     const path = kind === 'chat' ? a : discussion
     await chats.openChatFile(app.vault.getFileByPath(path)!)
     const session = chats.activeSession.value!
-    session.chatTitle.value = 'An unsaved sample title'
+    session.persistence.setTitle('An unsaved sample title')
     const writing = vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockRejectedValue(new Error('Sample write failure'))
     const closing = chats.closeTab(session.id)
     const outcome = await closing.then(() => ({ closed: true }), (error: unknown) => ({ error }))

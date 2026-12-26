@@ -41,13 +41,16 @@ function interceptorFor(defaultId: string) {
 
 /** A session with a file behind it, which is what makes the chat something to delete. */
 function seed(overrides: Record<string, unknown> = {}) {
+  const prompts = { customSystemPrompt: ref(''), customSystemPromptNotePath: ref('') }
   const session = fakeChatSession({
     overrides: {
       currentChatFile: ref({ path: 'AI/Chats/Talk.abchat' }),
       // What this dialog reads and the margin's card never does.
       interceptor: interceptorFor(''),
-      customSystemPrompt: ref(''),
-      customSystemPromptNotePath: ref(''),
+      ...prompts,
+      setPromptField: (field: keyof typeof prompts, value: string) => {
+        prompts[field].value = value
+      },
       activeProviderId: ref(''),
       activeModelId: ref(''),
       isOverridden: () => false,

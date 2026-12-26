@@ -639,7 +639,7 @@ describe('request-local contextual opening', () => {
     await comments.revealForAttention(app.vault.getFileByPath(y)!)
     const previous = chats.activeSession.value!
     previous.draft.value.text = 'A sample draft to preserve'
-    previous.chatTitle.value = 'An unsaved sample title'
+    previous.persistence.setTitle('An unsaved sample title')
     const save = vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockRejectedValue(new Error('Sample write failure'))
     const opening = openChat(app.vault.getFileByPath(x)!)
     const outcome = await opening.then(() => ({ opened: true }), (error: unknown) => ({ error }))

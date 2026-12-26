@@ -428,7 +428,7 @@ describe('discussion identity at actual I/O boundaries', () => {
       return accepted
     })
     const save = vi.spyOn(ChatStorage.getInstance(), 'saveChat')
-    session.chatTitle.value = 'Local compaction'
+    session.persistence.setTitle('Local compaction')
     session.applyCompactSummary('Sample continuation summary')
     await session.save()
     expect(save.mock.calls[0][1].kind).toBe('rewrite')
