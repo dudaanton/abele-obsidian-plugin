@@ -2112,6 +2112,28 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
+          '                    if ((renamedAlias ||',
+          `                    // A portable move may reach its destination before the
+                    // completion marker. Keep an edited destination as a copy,
+                    // then install only against the verified destination bytes.
+                    const preservePortableTarget = !fs.fileIdentity &&
+                        !!fs[Symbol.for('abele.sync.recover-published-pull-v1')] &&
+                        intent.seq !== undefined && intent.from !== null &&
+                        (renamedAlias || (await fs.stat(intent.from)) === null);
+                    if (!preservePortableTarget && (renamedAlias ||`
+        )
+        code = replaceOnce(
+          code,
+          '                            if (!movedByPull) {',
+          '                            if (!movedByPull && !preservePortableTarget) {'
+        )
+        code = replaceOnce(
+          code,
+          '                            if (!renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha',
+          '                            if (movedByPull && !renamedAlias &&\n                                entry &&\n                                intent.sha === intent.base.sha'
+        )
+        code = replaceOnce(
+          code,
           `            if (!adopted && (await placer.pending.matching(change, entry)) === null)
                 throw new ExternalStateError('recovery-required');`,
           `            // Another file has taken this one's place in the ledger since: at the old path of a
