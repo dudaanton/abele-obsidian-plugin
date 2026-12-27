@@ -349,7 +349,7 @@ const checkedNativePort = Symbol('checked-native-port')
 /** Identity evidence belongs at the raw-module boundary, never in diagnostics. */
 function nativeSource(host: object): NativeLstatSource {
   try {
-    if (!Platform.isMobile && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       if (window.require('fs').promises === host) return 'host-fs.promises'
       if (window.require('original-fs').promises === host) return 'host-original-fs.promises'
     }
@@ -364,7 +364,7 @@ function nativeSyscalls<T extends object>(host: T, site: string): T {
 
 /** Substitute only an identified ambient module; decorated policy ports keep their checks. */
 function originalNativeLeaf<T extends object>(port: T): T {
-  if (Platform.isMobile || typeof window === 'undefined' || typeof window.require !== 'function') return port
+  if (typeof window === 'undefined' || typeof window.require !== 'function') return port
   const original = window.require('original-fs').promises
   const patched = window.require('fs').promises
   return (port === patched ? original : port) as T
@@ -815,7 +815,7 @@ function desktopOriginalModule(): typeof import('node:fs') {
       `Native no-follow opens are unavailable (accessor: window.require('original-fs'); missing: ${missing.join(', ')})`
     )
   // isDesktop/isMobile describe the UI and change under desktop phone emulation.
-  if (Platform.isMobile || !Platform.isDesktopApp) throw unavailable(['desktop runtime'])
+  if (!Platform.isDesktopApp) throw unavailable(['desktop runtime'])
   if (typeof window === 'undefined' || typeof window.require !== 'function')
     throw unavailable(['window.require'])
   let module: typeof import('node:fs')

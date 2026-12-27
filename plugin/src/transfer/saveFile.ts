@@ -1,4 +1,3 @@
-import { Platform } from 'obsidian'
 import { t } from '@/i18n'
 /**
  * "Save a file" on the sending screen: where the transfer goes when it goes as a file.
@@ -85,7 +84,6 @@ interface ElectronRemote {
 
 /** What `window.require` hands back on the desktop, and nothing on a phone. */
 function desktopModule<T>(name: string): T | null {
-  if (Platform.isMobile) return null
   try {
     const req = (window as unknown as { require?: (name: string) => unknown }).require
     return (req?.(name) as T | undefined) ?? null

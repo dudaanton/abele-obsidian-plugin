@@ -68,7 +68,7 @@ const PROBE_TIMEOUT = 10_000
 export function obsidianWebCardPorts(app: unknown): WebCardPorts {
   const partition = (app as { getWebviewPartition?: () => string }).getWebviewPartition?.()
   return {
-    desktop: Platform.isDesktopApp && !Platform.isMobile,
+    desktop: Platform.isDesktopApp,
     partition,
     probe: async (url) => {
       const response = await Promise.race([
@@ -136,7 +136,7 @@ export class WebCard {
   private webview(): void {
     // Its session is set before it is given an address, which is when it starts loading.
     const view = this.page.createEl('webview' as 'div') as unknown as Webview
-    if (this.ports.partition && !Platform.isMobile) {
+    if (this.ports.partition) {
       view.partition = this.ports.partition
       // As Obsidian prepares its own web pages' session before the first one opens.
       try {

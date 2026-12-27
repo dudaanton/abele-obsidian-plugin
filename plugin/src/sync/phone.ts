@@ -1,4 +1,4 @@
-import { Platform, type Plugin } from 'obsidian'
+import type { Plugin } from 'obsidian'
 
 /**
  * What a phone does differently: no socket, a shorter clock, and a sync on the way out.
@@ -79,7 +79,7 @@ export function watchTheFront(
   plugin.registerDomEvent(window, 'focus', foreground)
   // Page Lifecycle resume is cheap where supported; other hosts emit nothing.
   plugin.registerDomEvent(document, 'resume', foreground)
-  if (!phone && !Platform.isMobile && plugin.register) {
+  if (!phone && plugin.register) {
     try {
       const host = window as unknown as {
         require?: (name: string) => {

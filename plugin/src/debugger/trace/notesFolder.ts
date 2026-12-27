@@ -100,7 +100,7 @@ export async function saveRunNote(
 
 /** The computer's own folder dialog; undefined on a phone or when the person cancels. */
 export async function chooseOutsideFolder(): Promise<string | undefined> {
-  if (Platform.isMobile || !Platform.isDesktopApp) return undefined
+  if (!Platform.isDesktopApp) return undefined
   try {
     const req = (window as unknown as { require?: (name: string) => unknown }).require
     const remote = req?.('@electron/remote') as

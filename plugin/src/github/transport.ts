@@ -1,4 +1,3 @@
-import { Platform } from 'obsidian'
 /** Single-hop adapters. Obsidian requestUrl follows redirects with Authorization unchanged. */
 import { toBase64 } from '@/secrets/crypto'
 import type {
@@ -245,7 +244,7 @@ export function singleHopRequest(
       })
     return Promise.reject(new Error('A redirect-controlled native HTTP transport is unavailable.'))
   }
-  if (!Platform.isMobile && typeof require === 'function') return desktopRequest(request, limits)
+  if (typeof require === 'function') return desktopRequest(request, limits)
   // Never fall back to the unsafe auto-redirecting transport if a native bridge is absent.
   return Promise.reject(new Error('A redirect-controlled HTTP transport is unavailable.'))
 }

@@ -1,5 +1,5 @@
 import { EngineError } from '@abele/sync-sdk/core'
-import { Notice, Platform } from 'obsidian'
+import { Notice } from 'obsidian'
 import { t } from '@/i18n'
 
 export const NATIVE_READ_DEADLINE_MS = 15000
@@ -102,7 +102,6 @@ function readOnlyOpen(flags: unknown): boolean {
   if (typeof flags === 'string') return ['r', 'rs', 'sr'].includes(flags)
   if (typeof flags !== 'number' || !Number.isSafeInteger(flags)) return false
   // Flag values differ by platform. Use the same native constants as no-follow open.
-  if (Platform.isMobile) return false
   const require = typeof window === 'undefined' ? undefined : Reflect.get(window, 'require')
   if (typeof require !== 'function') return false
   const constants = require('original-fs').constants

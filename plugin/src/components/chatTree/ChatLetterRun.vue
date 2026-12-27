@@ -116,10 +116,9 @@ onUnmounted(() => observer?.disconnect())
 .abele-chat-letter.abele-chat-run > .abele-tree-item__self {
   width: 100%;
 }
+// Named again for a failed row: its wrapping summary rule would otherwise shrink the label.
 .abele-chat-letter.abele-chat-run > .abele-tree-item__self > .abele-tree-item__inner,
-body.is-mobile
-  .abele-chat-msg
-  .abele-chat-letter.abele-chat-run
+.abele-chat-letter.abele-chat-run_failed:not(.abele-chat-run_preview)
   > .abele-tree-item__self
   > .abele-tree-item__inner {
   flex: 1 1 auto;

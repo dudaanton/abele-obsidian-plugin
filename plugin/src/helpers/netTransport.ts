@@ -1,4 +1,4 @@
-import { Platform, type RequestUrlParam, type RequestUrlResponse } from 'obsidian'
+import type { RequestUrlParam, RequestUrlResponse } from 'obsidian'
 
 export type RequestTransport = (params: RequestUrlParam) => Promise<RequestUrlResponse>
 
@@ -123,7 +123,6 @@ export function desktopTransport(
 }
 
 export function getDesktopNet(): DesktopNet | null {
-  if (Platform.isMobile) return null
   try {
     const require = (window as unknown as { require?: (name: string) => unknown }).require
     const electron = require?.('electron') as { remote?: { net?: DesktopNet } } | undefined
