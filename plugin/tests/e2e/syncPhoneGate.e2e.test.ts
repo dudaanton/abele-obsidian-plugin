@@ -18,6 +18,7 @@ import { allowFixtureAttachment } from './helpers/externalAttachmentFixture'
 import {
   assertFreshPhoneLoad,
   assertPhoneGateInventory,
+  auditPhoneGateFiles,
   phoneGateChunk,
   type GateFile,
 } from './helpers/syncPhoneGate'
@@ -332,13 +333,15 @@ liveCase(
         assertPhoneGateInventory(expected, desktopFiles)
       })
       await phase('verify server bytes', async (signal) => {
-        const serverFiles: GateFile[] = []
-        for (const row of await s.items()) {
-          signal.throwIfAborted()
-          if (row.kind === 'directory' || !row.path.startsWith(s.root + '/')) continue
-          const source = await s
-            .client()
-            .openVersion(row.file_id, row.version_id!, { size: row.size!, sha: row.sha! })
+        const client = s.client()
+        const rows = (await s.items()).filter(
+          (row) => row.kind !== 'directory' && row.path.startsWith(s.root + '/')
+        )
+        const serverFiles = await auditPhoneGateFiles(rows, signal, async (row) => {
+          const source = await client.openVersion(row.file_id, row.version_id!, {
+            size: row.size!,
+            sha: row.sha!,
+          })
           const hash = createHash('sha256')
           try {
             for (let offset = 0; offset < row.size!; offset += chunk)
@@ -347,8 +350,8 @@ liveCase(
           } finally {
             await source.close()
           }
-          serverFiles.push({ path: row.path, size: row.size!, sha: hash.digest('hex') })
-        }
+          return { path: row.path, size: row.size!, sha: hash.digest('hex') }
+        })
         assertPhoneGateInventory(expected, serverFiles)
       })
       console.info('[phone gate result]', {

@@ -4,6 +4,28 @@ export interface GateFile {
   size: number
 }
 
+/** Cap the number of open versions and join their cleanup before returning any error. */
+export async function auditPhoneGateFiles<Row, Result>(
+  rows: Row[],
+  signal: AbortSignal,
+  audit: (row: Row) => Promise<Result>
+): Promise<Result[]> {
+  const results: Result[] = []
+  const concurrency = 8
+  for (let offset = 0; offset < rows.length; offset += concurrency) {
+    signal.throwIfAborted()
+    const batch = await Promise.allSettled(
+      rows.slice(offset, offset + concurrency).map(async (row) => audit(row))
+    )
+    for (const result of batch) {
+      if (result.status === 'rejected') throw result.reason
+      results.push(result.value)
+    }
+  }
+  signal.throwIfAborted()
+  return results
+}
+
 export function assertPhoneGateInventory(expected: GateFile[], actual: GateFile[]): void {
   const sorted = (rows: GateFile[]) =>
     rows

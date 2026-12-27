@@ -12,7 +12,22 @@ import {
   assertPhoneGateInventory,
   assertFreshPhoneLoad,
   phoneGateChunk,
+  auditPhoneGateFiles,
 } from '../e2e/helpers/syncPhoneGate'
+
+it('audits every file with at most eight outstanding reads', async () => {
+  const rows = Array.from({ length: 19 }, (_, index) => index)
+  let active = 0
+  let peak = 0
+  const files = await auditPhoneGateFiles(rows, new AbortController().signal, async (row) => {
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    return row
+  })
+  expect(files).toEqual(rows)
+  expect(peak).toBe(8)
+})
 
 const scene = {
   screen: [393, 852] as [number, number],
