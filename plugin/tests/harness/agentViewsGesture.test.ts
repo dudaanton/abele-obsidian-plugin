@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
-import { scrollCompletion } from '../e2e/helpers/scrollCompletion'
+import { settleScrollPosition } from '../e2e/helpers/scrollCompletion'
 
 function emittedProbe() {
   const source = readFileSync('tests/e2e/agentViews.e2e.test.ts', 'utf8')
@@ -14,19 +14,20 @@ function emittedProbe() {
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  const script = new Function('cards', 'SHOTS', 'layout', 'scrollCompletion', `return ${template}`)(
-    '',
-    '',
-    'desktop',
-    scrollCompletion
-  )
+  const script = new Function(
+    'cards',
+    'SHOTS',
+    'layout',
+    'settleScrollPosition',
+    `return ${template}`
+  )('', '', 'desktop', settleScrollPosition)
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   return emitted
 }
 
 it('waits for the swipe to end before allowing the next link tap', async () => {
-  vi.useFakeTimers()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   try {
     const emitted = emittedProbe()
     const text = emitted.text
@@ -46,8 +47,14 @@ it('waits for the swipe to end before allowing the next link tap', async () => {
         scroller.scrollTop += 10
         scroller.dispatchEvent(new Event('scroll'))
       }
-      if (params.type === 'touchEnd')
-        setTimeout(() => scroller.dispatchEvent(new Event('scrollend')), 300)
+      if (params.type === 'touchEnd') {
+        scroller.dispatchEvent(new Event('touchend'))
+        scroller.dispatchEvent(new Event('scrollend'))
+        setTimeout(() => {
+          scroller.scrollTop += 10
+          scroller.dispatchEvent(new Event('scroll'))
+        }, 150)
+      }
     }
     const done = vi.fn()
     const pending = new Function(
@@ -76,7 +83,7 @@ it('waits for the swipe to end before allowing the next link tap', async () => {
     ).then(done)
     await vi.advanceTimersByTimeAsync(100)
     expect(done).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(300)
+    await vi.advanceTimersByTimeAsync(400)
     await pending
     expect(done).toHaveBeenCalledOnce()
   } finally {

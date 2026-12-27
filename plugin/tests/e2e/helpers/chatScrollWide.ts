@@ -1,5 +1,5 @@
 import { script } from './chatScrollMatrix'
-import { scrollCompletion } from './scrollCompletion'
+import { settleScrollPosition } from './scrollCompletion'
 import { wideWheelStep } from './wideWheelStep'
 import { prepareMeasuredLayout } from './freshLayout'
 
@@ -88,7 +88,7 @@ export function wideScript() {
     if (!el.contains(document.elementFromPoint(bounds.left + 100, bounds.top + 400)))
       throw Error('Wide wheel target is obscured')
     const wheelStep = ${wideWheelStep.toString()}
-    const completeScroll = ${scrollCompletion.toString()}
+    const completeScroll = ${settleScrollPosition.toString()}
     const trackWideSweep = ${trackWideSweep.toString()}
     const rowIndex = new Map(records.map((record, index) => [record.id, index]))
     // A compact record should need far fewer than twelve 40px wheel steps,
@@ -116,10 +116,14 @@ export function wideScript() {
       const visible = [...el.querySelectorAll('.abele-chat-msg, .abele-chat-run.is-collapsed')]
         .filter(e => { const r = e.getBoundingClientRect(); return r.top >= bounds.top + 80 && r.bottom <= bounds.bottom - 80 })
         .map(e => ({ e, top: e.getBoundingClientRect().top }))
+      const startTop = el.scrollTop, anchor = visible[0]
       await wheelStep(el, () => cdp('Input.dispatchMouseEvent', {
         type: 'mouseWheel', x: bounds.left + 100, y: bounds.top + 400,
         deltaX: 0, deltaY: delta * wheelScale
-      }), () => receivedInputs, completeScroll, wait)
+      }), () => receivedInputs, completeScroll,
+        () => Math.sign(delta) * (anchor?.e.isConnected
+          ? anchor.top - anchor.e.getBoundingClientRect().top : el.scrollTop - startTop),
+        Math.abs(delta), wait)
       for (const { e, top } of visible) {
         if (!e.isConnected) report.missing.push({ step: n, id: e.dataset.messageId })
         else report.wideDrift = Math.max(report.wideDrift, Math.abs(e.getBoundingClientRect().top - top + delta))

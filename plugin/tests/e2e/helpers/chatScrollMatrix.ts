@@ -2,7 +2,7 @@ import { renderedChatItem } from './renderedChatItem'
 import { shotPath } from './shots'
 import { visibleChatAnchor } from './visibleChatAnchor'
 import { traceScrollInput } from './scrollInputTrace'
-import { scrollCompletion } from './scrollCompletion'
+import { scrollCompletion, settleScrollPosition } from './scrollCompletion'
 import { prepareScrollbarDrag, scrollbarDragPoint } from './scrollbarDragPoint'
 import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
@@ -472,7 +472,7 @@ export const script = (
   let dragTrace, dragCompletion
   let receivedInputs = 0
   let ignoredInputs = 0
-  let deliveredDelta = 0, touchY = null
+  let deliveredDelta = 0, touchY = null, recordTouchEnd
   let measureInputStart, measureFollowingOrigin, measureWheelReceipt, gestureActive = false, boundaryGeometry = null
   const receiveInput = (${nativeInputReceipt.toString()})(box)
   const nativeInput = event => {
@@ -509,6 +509,7 @@ export const script = (
       touchY = nextY
     }
     if (event.type === 'touchend') {
+      recordTouchEnd?.()
       trace.push({ at: performance.now(), move: row?.move, input: event.type, y: nextY, scrollTop: box().scrollTop })
       return
     }
@@ -618,10 +619,13 @@ export const script = (
     report.rows.push(row)
   }
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
-    const completion = (${scrollCompletion.toString()})(box())
-    // Receipt invalidates an earlier page-rebase scrollend before native default scrolling.
+    let receivedAt, atReceipt
+    const recordReceipt = () => {
+      receivedAt = performance.now()
+      atReceipt = position()
+    }
     const receivingWheel = event => {
-      completion.starting()
+      recordReceipt()
       if (traceDesktopWheel()) markWheel('receipt', event.deltaY)
     }
     // Keep the frame and input order even when only the chunk log is retained.
@@ -654,6 +658,15 @@ export const script = (
     // is not a reversal of that input; the receiver marks the gesture's start.
     direction = 0
     let before, first, olderHeight, anchor, at, room, endAtStart
+    const position = () => {
+      const top = el.scrollTop
+      const anchorOffset = anchor?.isConnected ? offset(anchor) : null
+      const tailMounted = !!item(session.messages.value.at(-1)?.id)
+      const boundary = dy < 0 ? top < 1 && !!item('m0') :
+        tailMounted && el.scrollHeight - el.clientHeight - top < 2
+      return { top, anchorOffset, boundary,
+        moved: sign * (at !== null && anchorOffset !== null ? at - anchorOffset : top - before) }
+    }
     const measure = () => {
       before = el.scrollTop
       first = el.querySelector('[data-message-id]')?.dataset.messageId
@@ -700,11 +713,11 @@ export const script = (
     }
     boundaryGeometry = null; gestureActive = true
     if (phone) {
+      recordTouchEnd = recordReceipt
       const touchSteps = fast ? (Math.abs(dy) <= 100 ? 1 : 12) : steps
       await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       touchDown = true
       for (let n = 1; n <= touchSteps; n++) {
-        completion.starting()
         await cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy * n / touchSteps }] })
         await wait(24)
       }
@@ -713,28 +726,24 @@ export const script = (
       touchDown = false
     } else {
       for (let n = 0; n < steps; n++) {
-        completion.starting()
         if (tracingWheel) markWheel('dispatch', dy / steps)
         await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy / steps })
         await wait(24)
       }
     }
     if (!phone) await until(() => Math.abs(deliveredDelta) >= Math.abs(dy) - 0.01)
-    completion.releasing()
-    // CDP acknowledgement precedes compositor completion under load. A no-op at
-    // a real conversation boundary has no scrollend; a virtual page edge must finish.
-    const atBoundary = dy < 0 ? !!item('m0') && el.scrollTop < 1 :
-      !!item(session.messages.value.at(-1)?.id) && el.scrollHeight - el.scrollTop - el.clientHeight < 2
-    if (room > 0 && !atBoundary) await completion.wait()
-    await wait(0)
+    else await until(() => receivedAt !== undefined)
+    const settlement = await (${settleScrollPosition.toString()})(receivedAt, atReceipt, position,
+      sample => !phone && (sample.boundary ||
+        sample.anchorOffset !== null && sample.moved >= Math.abs(dy) - 1))
+    if (phone && settlement.reason === 'deadline')
+      throw Error('Native swipe did not settle: ' + JSON.stringify(settlement))
+    const { top: after, anchorOffset: anchorAfter, boundary, moved } = settlement.sample
     gestureActive = false; measureInputStart = null; measureFollowingOrigin = null; measureWheelReceipt = null
     await Promise.all(frameReads)
-    let moved = sign * (el.scrollTop - before)
-    if (anchor?.isConnected && at !== null) moved = sign * (at - offset(anchor))
     const coveredInitialEnd = dy > 0 && endAtStart &&
       room < Math.abs(dy) && moved >= room - 2
-    const globalBoundary = dy < 0 ? !!item('m0') && el.scrollTop < 1 :
-      coveredInitialEnd || !!boundaryGeometry || (!!item(session.messages.value.at(-1)?.id) && el.scrollHeight - el.scrollTop - el.clientHeight < 2)
+    const globalBoundary = boundary || (dy > 0 && (coveredInitialEnd || !!boundaryGeometry))
     // Inspect candidate row/header heights outside the active gesture, only for
     // long touch histories. This distinguishes actual layout increments
     // from the native touch threshold without adding per-frame subtree walks.
@@ -747,25 +756,27 @@ export const script = (
             top: r.top, height: r.height,
           } }).filter(e => e.height > 0 && (Math.abs(e.height - 15) < 2 || Math.abs(e.height - 30) < 2)) })
     }
-    ;(row.gestures ||= []).push({ gestureIndex, dy, fast, room, before, after: el.scrollTop, globalBoundary,
+    ;(row.gestures ||= []).push({ gestureIndex, dy, fast, room, before, after, globalBoundary,
+      settlement: settlement.reason, settleMs: settlement.elapsedMs,
       boundaryGeometry,
       originUpdates,
       coveredInitialEnd,
       receivedInputs: receivedInputs - beforeInputs,
       deliveredDelta,
-      anchorBefore: at, anchorAfter: anchor?.isConnected ? offset(anchor) : null,
+      anchorBefore: at, anchorAfter,
       firstBefore: first, firstAfter: el.querySelector('[data-message-id]')?.dataset.messageId,
       olderHeightBefore: olderHeight, olderHeightAfter: el.querySelector('.abele-ai-chat__older')?.getBoundingClientRect().height || 0 })
-    row.moved += sign * (el.scrollTop - before)
+    row.moved += sign * (after - before)
     row.requested += Math.abs(dy)
-    if (anchor?.isConnected && at !== null) {
+    if (anchorAfter !== null && at !== null) {
       // Only the actual conversation boundary can consume unused input. A virtual
       // page edge must load the next page rather than discard the gesture's remainder.
       if (!globalBoundary) row.lost = Math.max(row.lost, Math.abs(dy) - moved)
       const lost = Math.abs(dy) - moved
       if (tracingWheel && !globalBoundary && lost > 2 && (!worstWheel || lost > worstWheel.lost)) {
         markWheel('settled')
-        worstWheel = { gestureIndex, lost, start: wheelTraceStart, end: trace.length }
+        worstWheel = { gestureIndex, lost, receivedAt, settleMs: settlement.elapsedMs,
+          start: wheelTraceStart, end: trace.length }
       }
     }
     direction = 0
@@ -776,7 +787,7 @@ export const script = (
         box().removeEventListener('scroll', scroll)
         box().removeEventListener('scrollend', scrollend)
       }
-      completion.stop()
+      recordTouchEnd = null
       gestureActive = false
       await Promise.all(frameReads)
       touchDown = false
@@ -1037,7 +1048,13 @@ export const script = (
       await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: rect.top + 20, button: 'left', buttons: 0, clickCount: 1 })
       dragTrace.mark('release-ack')
       buttonDown = false
-      await dragCompletion.wait()
+      const readDrag = () => ({ top: el.scrollTop, moved: dragStartTop - el.scrollTop })
+      const [dragSettled] = await Promise.all([
+        (${settleScrollPosition.toString()})(performance.now(), readDrag(), readDrag, () => false),
+        dragCompletion.wait(),
+      ])
+      if (dragSettled.reason === 'deadline')
+        throw Error('Native scrollbar drag did not settle: ' + JSON.stringify(dragSettled))
       // History paging rebases scrollTop during a real drag. Require observed
       // upward movement, not a smaller final coordinate in the new page.
       if (dragStartTop > 0 && !dragCompletion.movedUp)
@@ -1134,12 +1151,14 @@ export const script = (
     report.nativeQueueMs = typeof nativeQueuedMs === 'number' ? nativeQueuedMs : 0
     if (worstWheel) report.wheelLossTrace = {
       gestureIndex: worstWheel.gestureIndex, lost: worstWheel.lost,
+      receivedAt: worstWheel.receivedAt, settleMs: worstWheel.settleMs,
       events: worstWheel.end - worstWheel.start <= 100
         ? trace.slice(worstWheel.start, worstWheel.end)
         : [...trace.slice(worstWheel.start, worstWheel.start + 60),
           { omitted: worstWheel.end - worstWheel.start - 100 },
           ...trace.slice(worstWheel.end - 40, worstWheel.end)],
-      after: trace.slice(worstWheel.end, worstWheel.end + 16),
+      after: trace.slice(worstWheel.end, worstWheel.end + 16)
+        .map(event => ({ ...event, sinceReceiptMs: event.at - worstWheel.receivedAt })),
     }
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-frames.json', JSON.stringify(trace))

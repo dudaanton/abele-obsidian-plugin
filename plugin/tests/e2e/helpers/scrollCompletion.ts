@@ -60,3 +60,31 @@ export function scrollCompletion(el: HTMLElement) {
     },
   }
 }
+/** Wait through a delayed wheel animation without trusting a rebase's scrollend.
+ * 250 ms quiet covers the native wheel animation plus scheduling headroom.
+ * Continuous motion gets at most 750 ms from receipt, below the old 1 s wait.
+ * Return the last in-budget sample so a late arrival cannot repair the result.
+ */
+export async function settleScrollPosition<T extends { top: number; moved: number }>(
+  receivedAt: number,
+  atReceipt: T,
+  read: () => T,
+  complete: (sample: T) => boolean,
+  now: () => number = () => performance.now(),
+  pause: (ms: number) => Promise<unknown> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms))
+) {
+  let sample = atReceipt
+  let elapsedMs = Math.max(0, now() - receivedAt)
+  let quietUntil = 250
+  for (;;) {
+    if (elapsedMs >= 750) return { reason: 'deadline', elapsedMs, sample } as const
+    if (elapsedMs >= quietUntil) return { reason: 'quiet', elapsedMs, sample } as const
+    const next = read()
+    if (next.top !== sample.top || next.moved !== sample.moved) quietUntil = elapsedMs + 250
+    sample = next
+    if (complete(sample)) return { reason: 'distance', elapsedMs, sample } as const
+    await pause(Math.min(16, quietUntil - elapsedMs, 750 - elapsedMs))
+    elapsedMs = Math.max(0, now() - receivedAt)
+  }
+}
