@@ -35,12 +35,12 @@ export const approvalScript = (
   const servers = []
   const phoneOrigin = ${JSON.stringify(phoneOrigin)}
   let downloadOrigin = phoneOrigin || 'https://attachments.sample.example'
-  let plan = [], requested = false, stage = ''
+  let plan = [], requested = false, stage = '', checkpoint = ''
   const report = { root, listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
   const surfaces = window.__e2eHost?.surfaces
   const views = selector => surfaces?.all(selector) ?? [...document.querySelectorAll(selector)]
   const menuItems = () => (surfaces?.menus() ?? [...document.querySelectorAll('.menu')]).flatMap(menu => [...menu.querySelectorAll('.menu-item')])
-  const state = () => ({ stage, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
+  const state = () => ({ stage, checkpoint, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
     file:session?.currentChatFile.value?.path,persistFailed:session?.persistFailed,committedAttention:session?.committedAttention,error:session?.error.value,
     actions: [...views('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
   const fake = 'https://sample-provider.invalid/v1'
@@ -291,28 +291,30 @@ export const approvalScript = (
     session.toolModes.value = { ...session.toolModes.value, ['mcp:' + JSON.stringify(['sample-mcp', 'read'])]: 'auto' }
     await config.saveSettings()
     await start('mcp', [toolCall('mcp-first', 'mcp_sample_read', { query: 'sample' })])
-    let entered = false, finishConsentEntry, finishConsentRollback
-    const consentEntry = new Promise(resolve => { finishConsentEntry = resolve })
-    const consentRollback = new Promise(resolve => { finishConsentRollback = resolve })
+    let entered = false, rolledBack = false
     const gate = new Promise(resolve => { releaseSave = resolve })
     // Hold the consent transaction, not a physical main-settings write: unchanged
     // main settings may skip saveData when section storage carries the key change.
     config.saveSettings = async () => {
       if (!entered && config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')) {
-        entered = true; finishConsentEntry(); await gate
+        entered = true; await gate
         return saveSettings.call(config)
       }
       const rollingBack = entered && !config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')
       await saveSettings.call(config)
-      if (rollingBack) finishConsentRollback()
+      if (rollingBack) rolledBack = true
     }
     await click('Allow this address for these keys')
-    await consentEntry
+    checkpoint = 'mcp-consent-entry'
+    await until(() => entered)
+    checkpoint = ''
     config.ai.mcpServers[0].url = 'https://api.sample.example/rpc'
     releaseSave()
     // The failed consent first persists its rollback. Observe that write, rather
     // than spending the UI transition budget while the settings queue drains.
-    await consentRollback
+    checkpoint = 'mcp-consent-rollback'
+    await until(() => rolledBack)
+    checkpoint = ''
     await until(() => card()?.textContent.includes('Could not save key permission'))
     config.saveSettings = saveSettings
     report.mcpChangedPending = session.pendingToolCalls.value[0]?.id === 'mcp-first' && !report.executed.includes('mcp-first')
