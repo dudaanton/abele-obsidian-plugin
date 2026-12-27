@@ -343,6 +343,8 @@ scan()
 .abele-dedup__error-text {
   color: var(--text-error);
   font-size: var(--font-ui-smaller);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 // The copies as Obsidian's own list rows under the group: the one that stays lit.

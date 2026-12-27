@@ -7,13 +7,20 @@
     >
       {{ t('screens.unusedMedia.partial', { count: incompleteSources.length }) }}
     </div>
+    <div
+      v-if="missingSources.length"
+      class="abele-unused-media__missing"
+      :title="missingSources.join('\n')"
+    >
+      {{ t('screens.unusedMedia.missing', { count: missingSources.length }) }}
+    </div>
     <FoundList
       class="abele-unused-media"
       icon="image"
       :state="state"
       :working-title="t('screens.unusedMedia.working')"
       :working-text="t('screens.unusedMedia.inVault', { count: totalFiles })"
-      :progress="{ done: scannedFiles, total: totalFiles }"
+      :progress="{ done: scannedFiles, total: totalSources }"
       :none-title="t('screens.unusedMedia.noneTitle')"
       :none-text="t('screens.unusedMedia.noneText')"
       :error-title="t('screens.unusedMedia.errorTitle')"
@@ -69,7 +76,7 @@
         @click="scan"
       />
       <Button
-        v-if="pendingCount"
+        v-if="pendingCount && !scanError"
         :text="
           deleting
             ? t('screens.unusedMedia.moving')
@@ -87,7 +94,6 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { errorWords } from '@/i18n/saidWords'
 import { ref, computed, reactive } from 'vue'
 import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -99,7 +105,12 @@ import ResultMark from './obsidian/ResultMark.vue'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { vaultUrl } from '@/helpers/vaultUrl'
-import { collectMediaReferences, MediaReferenceCache } from '@/helpers/mediaReferences'
+import {
+  collectMediaReferences,
+  MediaReferenceCache,
+  MediaScanBlocked,
+  type MediaScanReport,
+} from '@/helpers/mediaReferences'
 import { formatBytes as formatSize } from '@/helpers/displayFormat'
 import {
   SCAN_MEDIA_EXTENSIONS as MEDIA_EXT,
@@ -124,8 +135,10 @@ const scanning = ref(false)
 const scanned = ref(false)
 const scanError = ref('')
 const incompleteSources = ref<string[]>([])
+const missingSources = ref<string[]>([])
 const scannedFiles = ref(0)
 const totalFiles = ref(0)
+const totalSources = ref(0)
 const deleting = ref(false)
 
 const pendingCount = computed(() => items.value.filter((i) => i.status === 'pending').length)
@@ -165,6 +178,17 @@ const summary = computed(() => {
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
+const scanReport = (): MediaScanReport => ({ incomplete: new Set(), missing: new Set() })
+const showReport = (report: MediaScanReport) => {
+  incompleteSources.value = [...report.incomplete]
+  missingSources.value = [...report.missing]
+}
+const scanMessage = (error: unknown) => {
+  if (error instanceof MediaScanBlocked) return error.message
+  console.debug('[abele] Could not scan media', error)
+  return t('screens.unusedMedia.operationFailed')
+}
+
 // ── Scanning ──
 
 const scan = async () => {
@@ -172,22 +196,26 @@ const scan = async () => {
   scanned.value = false
   scanError.value = ''
   incompleteSources.value = []
+  missingSources.value = []
   items.value = []
   scannedFiles.value = 0
 
   try {
     totalFiles.value = app.vault.getFiles().length
-    const incomplete = new Set<string>()
-    const referenced = await collectMediaReferences(app, undefined, incomplete)
-    incompleteSources.value = [...incomplete]
-    scannedFiles.value = totalFiles.value
+    const report = scanReport()
+    report.progress = (done, total) => {
+      scannedFiles.value = done
+      totalSources.value = total
+    }
+    const referenced = await collectMediaReferences(app, undefined, report)
+    showReport(report)
 
     // 3. Find unreferenced media files
     const allFiles = app.vault.getFiles()
     for (const file of allFiles) {
       const ext = file.extension.toLowerCase()
       if (!MEDIA_EXT.includes(ext)) continue
-      if (referenced.has(file.path)) continue
+      if (referenced.has(file.path) || report.missing.has(file.path)) continue
 
       items.value.push({
         path: file.path,
@@ -204,7 +232,7 @@ const scan = async () => {
   } catch (err: unknown) {
     items.value = []
     scanError.value = t('screens.unusedMedia.scanFailed', {
-      error: errorWords(err),
+      error: scanMessage(err),
     })
   } finally {
     scanning.value = false
@@ -218,25 +246,22 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
   const file = app.vault.getAbstractFileByPath(item.path)
   if (!(file instanceof TFile)) return
 
+  let error: string | undefined
   try {
-    const incomplete = new Set<string>()
-    const referenced = await collectMediaReferences(app, cache, incomplete)
-    incompleteSources.value = [...incomplete]
+    const report = scanReport()
+    const referenced = await collectMediaReferences(app, cache, report)
+    showReport(report)
     if (referenced.has(file.path)) {
-      throw new Error(t('screens.unusedMedia.nowLinked'))
+      error = t('screens.unusedMedia.nowLinked')
+    } else {
+      await app.fileManager.trashFile(file)
     }
-    await app.fileManager.trashFile(file)
-    const idx = items.value.indexOf(item)
-    if (idx !== -1) items.value[idx] = { ...item, status: 'deleted' }
   } catch (err: unknown) {
-    const idx = items.value.indexOf(item)
-    if (idx !== -1)
-      items.value[idx] = {
-        ...item,
-        status: 'error',
-        error: errorWords(err),
-      }
+    error = scanMessage(err)
+    if (err instanceof MediaScanBlocked) scanError.value = error
   }
+  const idx = items.value.indexOf(item)
+  if (idx !== -1) items.value[idx] = { ...item, status: error ? 'error' : 'deleted', error }
 }
 
 const deleteAll = async () => {
@@ -244,7 +269,10 @@ const deleteAll = async () => {
   // Each file is checked again before it goes, reading only what changed since the last check.
   const cache = new MediaReferenceCache()
   try {
-    for (const item of [...chosenPending.value]) await deleteOne(item, cache)
+    for (const item of [...chosenPending.value]) {
+      await deleteOne(item, cache)
+      if (scanError.value) break
+    }
   } finally {
     deleting.value = false
   }
@@ -269,9 +297,15 @@ scan()
   min-width: min(28em, 100%);
 }
 
-.abele-unused-media__partial {
+.abele-unused-media__partial,
+.abele-unused-media__missing {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+}
+
+.abele-unused-media .abele-empty-state_error .abele-empty-state__description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .abele-unused-media__item {

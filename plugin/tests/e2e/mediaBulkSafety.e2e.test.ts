@@ -45,6 +45,8 @@ const script = `(async (picture) => {
     'sample-broken.md':[text(brokenNote)],
     'sample-broken-cover.png':[[24,62]],
     'sample-unused.png':[[25,63]],
+    'sample-stale.md':[text('![[sample-stale-cover.png]]')],
+    'sample-stale-cover.png':[[26,64]],
     'sample-replace.md':['---\\nlabel: old\\n---\\n\\nSample body\\n','---\\nlabel: new\\n---\\n\\nSample body\\n','---\\nlabel: edited\\n---\\nNew sample body\\n'].map(text),
   }
   await removeOwnedMediaFixture(root, sources)
@@ -67,6 +69,7 @@ const script = `(async (picture) => {
     await until(() => !document.querySelector('.modal'))
   }
   const report = {}
+  let restoreIndex = () => {}
   try {
     phase('setup')
     await app.vault.createFolder(root)
@@ -102,6 +105,30 @@ const script = `(async (picture) => {
     await app.vault.create(root + '/sample-broken.md', brokenNote)
     await app.vault.createBinary(root + '/sample-broken-cover.png', new Uint8Array([24, 62]).buffer)
     await app.vault.createBinary(root + '/sample-unused.png', new Uint8Array([25, 63]).buffer)
+    if (picture) {
+      await app.vault.createBinary(root + '/sample-stale-cover.png', new Uint8Array([26, 64]).buffer)
+      const stale = await app.vault.create(root + '/sample-stale.md', '![[sample-stale-cover.png]]')
+      const cached = await until(() => {
+        const entry = app.metadataCache.getFileCache(stale)
+        return entry?.embeds?.length && entry
+      })
+      await window.__abeleTest.removeMediaScanFixtureNote()
+      // Keep just this fixture's old index entry visible even if the host watcher
+      // notices the removal before the scan reaches it.
+      const getFiles = app.vault.getFiles
+      const getFileCache = app.metadataCache.getFileCache
+      app.vault.getFiles = function () {
+        const files = getFiles.call(this)
+        return files.some(file => file.path === stale.path) ? files : [...files, stale]
+      }
+      app.metadataCache.getFileCache = function (file) {
+        return file === stale ? cached : getFileCache.call(this, file)
+      }
+      restoreIndex = () => {
+        app.vault.getFiles = getFiles
+        app.metadataCache.getFileCache = getFileCache
+      }
+    }
     phase('unused-media')
     window.__abeleTest.openDialog('unused-media')
     // This scans the vault, so budget native filesystem work separately from UI rendering.
@@ -121,6 +148,11 @@ const script = `(async (picture) => {
     const notice = document.querySelector('.abele-unused-media__partial')
     report.partial = notice?.textContent
     report.brokenNoteNamed = notice?.title.split('\\n').includes(root + '/sample-broken.md')
+    if (picture) {
+      report.staleNoteNamed = document.querySelector('.abele-unused-media__missing')?.title
+        .split('\\n').includes(root + '/sample-stale.md')
+      report.staleCoverProtected = !listed.includes(root + '/sample-stale-cover.png')
+    }
     if (picture && notice) {
       const win = require('@electron/remote').getCurrentWindow()
       const image = await win.webContents.capturePage()
@@ -128,6 +160,7 @@ const script = `(async (picture) => {
     }
     await close()
 
+    restoreIndex()
     phase('find-replace')
     const replaceFile = await app.vault.create(root + '/sample-replace.md', '---\\nlabel: old\\n---\\n\\nSample body\\n')
     window.__abeleTest.openDialog('find-replace')
@@ -152,6 +185,7 @@ const script = `(async (picture) => {
     await close()
     return JSON.stringify(report)
   } finally {
+    restoreIndex()
     phase('cleanup')
     try { if (document.querySelector('.modal')) await close() }
     finally { await removeOwnedMediaFixture(root, sources) }
@@ -193,6 +227,10 @@ async function verify(layout: 'desktop' | '390px') {
   expect(report.unusedOffered).toBe(true)
   expect(report.partial).toMatch(/could not be read in full/i)
   expect(report.brokenNoteNamed).toBe(true)
+  if (!onPhone()) {
+    expect(report.staleNoteNamed).toBe(true)
+    expect(report.staleCoverProtected).toBe(true)
+  }
   expect(report.replaced).toContain('label: new')
   expect(report.replaced).toContain('\n\nSample body\n')
   expect(report.stalePreserved).toBe(true)

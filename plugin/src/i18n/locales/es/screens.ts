@@ -70,6 +70,24 @@ export const screens = {
     other:
       'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
   },
+  'screens.unusedMedia.rootUnavailable':
+    'El almacenamiento no está disponible o parece vacío. Comprueba la unidad y vuelve a buscar.',
+  'screens.unusedMedia.folderUnavailable':
+    'La carpeta {path} no está disponible o parece vacía. Comprueba la unidad y vuelve a buscar.',
+  'screens.unusedMedia.manyMissing':
+    'Faltan demasiados archivos indexados. Comprueba la unidad y vuelve a buscar.',
+  'screens.unusedMedia.operationFailed': 'No se pudo completar la operación de almacenamiento.',
+  'screens.unusedMedia.missing': {
+    one: 'Falta {count} archivo indexado en el disco. Se conservan las referencias conocidas.',
+    many: 'Faltan {count} archivos indexados en el disco. Se conservan las referencias conocidas.',
+    other: 'Faltan {count} archivos indexados en el disco. Se conservan las referencias conocidas.',
+  },
+  'screens.unusedMedia.unreadable': {
+    one: 'No se pudo leer del todo {count} archivo. Se ha detenido la limpieza de archivos multimedia.',
+    many: 'No se pudieron leer del todo {count} archivos. Se ha detenido la limpieza de archivos multimedia.',
+    other:
+      'No se pudieron leer del todo {count} archivos. Se ha detenido la limpieza de archivos multimedia.',
+  },
   'screens.unusedMedia.nowLinked':
     'Ahora hay un enlace a este archivo. Vuelve a buscar antes de eliminarlo.',
   'screens.unusedMedia.askTitle': '¿Mover a la papelera?',

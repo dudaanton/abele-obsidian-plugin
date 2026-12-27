@@ -62,6 +62,21 @@ export const screens = {
     one: '{count} file could not be read in full. Media it mentions are kept.',
     other: '{count} files could not be read in full. Media they mention are kept.',
   },
+  'screens.unusedMedia.rootUnavailable':
+    'Vault storage is unavailable or appears empty. Check the drive and scan again.',
+  'screens.unusedMedia.folderUnavailable':
+    'Storage for {path} is unavailable or appears empty. Check the drive and scan again.',
+  'screens.unusedMedia.manyMissing':
+    'Too many indexed files are missing from storage. Check the drive and scan again.',
+  'screens.unusedMedia.operationFailed': 'The storage operation could not be completed.',
+  'screens.unusedMedia.missing': {
+    one: '{count} indexed file is no longer on disk. Known references are kept.',
+    other: '{count} indexed files are no longer on disk. Known references are kept.',
+  },
+  'screens.unusedMedia.unreadable': {
+    one: 'Could not read {count} file completely. Media cleanup is blocked.',
+    other: 'Could not read {count} files completely. Media cleanup is blocked.',
+  },
   'screens.unusedMedia.nowLinked': 'File is now referenced. Scan again before deleting.',
   'screens.unusedMedia.askTitle': 'Move to the trash?',
   'screens.unusedMedia.ask': {

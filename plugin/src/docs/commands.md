@@ -170,10 +170,13 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
 - Import files to vault · Save remote media to vault
 - Find and delete unused media · Deduplicate media attachments
 
-Unused media keeps attachments mentioned in files it can read but cannot parse. The scan lists
-those files in a tooltip and checks references again before each move to the trash. If a
-reference source cannot be read, the scan stops and names the file. Deduplication leaves
-malformed sources alone and keeps any duplicates they mention.
+Unused media keeps attachments mentioned in files it can read but cannot parse. It retries
+failed reads and uses Obsidian's stored links and properties for confirmed missing notes and
+unreadable notes with a cache entry. The dialog names partial and missing sources in tooltips.
+When the storage looks disconnected, or any source is unreadable without usable references,
+cleanup stops. Unreadable sources are reported together. Storage and references are checked
+again before each move to the trash. Deduplication also keeps duplicates referenced by missing
+or unreadable notes in the cache and leaves malformed sources alone.
 
 ## Reading
 

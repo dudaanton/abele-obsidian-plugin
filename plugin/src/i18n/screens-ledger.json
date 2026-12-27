@@ -164,6 +164,36 @@
     "context": "Quiet notice that media mentioned in files with parse errors will be kept",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.unusedMedia.rootUnavailable": {
+    "englishHash": "a4ccf74762ed7483d84d342e4a43bc9987859c4a8f581bf0eb7e401d8e30af62",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.folderUnavailable": {
+    "englishHash": "71a67c5f16411b06a8c39b40bfd7785c661b56ed4af252c54d5d0a8236c81134",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.manyMissing": {
+    "englishHash": "071e8e0d53631edd17becd20a23ad8938da23957221d63200e720657907d306f",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.operationFailed": {
+    "englishHash": "dc1e7674a8de96954f2f31b38dcefb7204618528aaa8a66ad8f6a909e896f8ed",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.missing": {
+    "englishHash": "c66c1d51748657f68d26a0f9986d96966a44cf13a735e5d4220ca51eeb6e0574",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.unreadable": {
+    "englishHash": "795e153069c11574dba9114af7175f22a688668e565128ac0479dedbbc061a43",
+    "context": "Media cleanup storage checks and unreadable reference sources",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.unusedMedia.nowLinked": {
     "englishHash": "5a2a05c02f04df176f660afd71d1318e89eed0ff9027a692df12114fda44606e",
     "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",

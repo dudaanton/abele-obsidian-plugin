@@ -161,6 +161,41 @@ describe('deduplicate media safety', () => {
     expect(state.groups[0].status).toBe('error')
   })
 
+  it('merges duplicates when a stale indexed note is confirmed missing', async () => {
+    const { state, app, vault, files } = await open()
+    vi.spyOn(vault, 'read').mockRejectedValue(new Error('ENOENT'))
+    vi.spyOn(app.vault.adapter, 'list').mockResolvedValue({
+      files: ['sample-marker.txt'],
+      folders: ['media'],
+    })
+    vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
+    await state.mergeAll()
+    expect(state.groups[0].status).toBe('done')
+    expect(vault.getAbstractFileByPath(files[1].path)).toBeNull()
+  })
+
+  it('keeps duplicates when a structured source cannot be read', async () => {
+    const { state, vault, files } = await open({ extra: [{ path: 'sample-chat.json' }] })
+    const read = vault.read.bind(vault)
+    vi.spyOn(vault, 'read').mockImplementation(async (file: any) => {
+      if (file.path === 'sample-chat.json') throw new Error('EACCES')
+      return read(file)
+    })
+    await state.mergeAll()
+    expect(state.groups[0].error).toContain('sample-chat.json')
+    expect(state.groups[0].error).not.toContain('EACCES')
+    expect(vault.getAbstractFileByPath(files[1].path)).not.toBeNull()
+  })
+
+  it('keeps a duplicate still referenced by an unreadable note cache', async () => {
+    const { state, app, vault, note, files } = await open()
+    Object.assign(app.metadataCache.getFileCache(note)!, { embeds: [{ link: files[1].path }] })
+    vi.spyOn(vault, 'read').mockRejectedValue(new Error('EISDIR'))
+    await state.mergeAll()
+    expect(state.groups[0].status).toBe('error')
+    expect(vault.getAbstractFileByPath(files[1].path)).not.toBeNull()
+  })
+
   it('merges duplicates when a broken source does not mention them', async () => {
     const { state, vault, files } = await open({
       extra: [{ path: 'sample-sidecar.json', content: '{"broken":' }],

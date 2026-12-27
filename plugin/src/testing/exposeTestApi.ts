@@ -166,7 +166,7 @@ import { wipePhonePool, wipePool, verifyPoolWipe } from './wipePhonePool'
 import type { PhoneWipeIdentity } from './phonePoolWipe'
 import { ExternalState } from '@/sync/external/state'
 import { ExternalFileHost } from '@/sync/external/ObsidianExternalFileHost'
-import { setGatedAdapterMethod, ungatedAdapterMethod } from '@/sync/vaultPathLinks'
+import { setGatedAdapterMethod, ungatedAdapterMethod, vaultDisk } from '@/sync/vaultPathLinks'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { AttachmentStore } from '@/sync/external/attachmentStore'
 import { pluginRepresentation } from '@/sync/external/pluginRepresentation'
@@ -257,6 +257,7 @@ export interface NoteRenderSample {
 }
 
 interface AbeleTestApi {
+  removeMediaScanFixtureNote(): Promise<void>
   component: typeof testComponent
   setTestLocale: typeof setTestLocale
   syncStartup(): ReturnType<import('@/sync/tokenUi').TokenUi['startupSnapshot']>
@@ -957,6 +958,18 @@ function chatHistoryPaths(): string[] {
 export function exposeTestApi(plugin: Plugin): void {
   plugin.register(closeDesignCatalogue)
   window.__abeleTest = {
+    async removeMediaScanFixtureNote() {
+      const disk = vaultDisk(plugin.app.vault)
+      const root = 'sample-media-bulk-safety'
+      const path = root + '/sample-stale.md'
+      if (
+        (await disk.read(root + '/sample-fixture.txt')) !== 'abele-media-bulk-fixture-v1' ||
+        (await disk.read(path)) !== '![[sample-stale-cover.png]]'
+      ) {
+        throw new Error('Media scan fixture is not owned')
+      }
+      await disk.remove(path)
+    },
     component: testComponent,
     setTestLocale,
     openDesignCatalogue,

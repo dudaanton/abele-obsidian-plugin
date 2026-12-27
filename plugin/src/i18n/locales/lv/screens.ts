@@ -70,6 +70,23 @@ export const screens = {
     other:
       'Neizdevās pilnībā nolasīt {count} failus. Tajos minētie multivides faili tiek saglabāti.',
   },
+  'screens.unusedMedia.rootUnavailable':
+    'Krātuve nav pieejama vai šķiet tukša. Pārbaudi disku un meklē vēlreiz.',
+  'screens.unusedMedia.folderUnavailable':
+    'Mape {path} nav pieejama vai šķiet tukša. Pārbaudi disku un meklē vēlreiz.',
+  'screens.unusedMedia.manyMissing':
+    'Diskā trūkst pārāk daudz indeksēto failu. Pārbaudi disku un meklē vēlreiz.',
+  'screens.unusedMedia.operationFailed': 'Neizdevās pabeigt darbību ar krātuvi.',
+  'screens.unusedMedia.missing': {
+    zero: 'Diskā vairs nav {count} indeksētu failu. Zināmās atsauces tiek saglabātas.',
+    one: 'Diskā vairs nav {count} indeksēta faila. Zināmās atsauces tiek saglabātas.',
+    other: 'Diskā vairs nav {count} indeksētu failu. Zināmās atsauces tiek saglabātas.',
+  },
+  'screens.unusedMedia.unreadable': {
+    zero: 'Neizdevās pilnībā nolasīt {count} failu. Multivides tīrīšana ir apturēta.',
+    one: 'Neizdevās pilnībā nolasīt {count} failu. Multivides tīrīšana ir apturēta.',
+    other: 'Neizdevās pilnībā nolasīt {count} failus. Multivides tīrīšana ir apturēta.',
+  },
   'screens.unusedMedia.nowLinked': 'Uz failu tagad ir saite. Pirms dzēšanas pārbaudiet vēlreiz.',
   'screens.unusedMedia.askTitle': 'Vai pārvietot uz atkritni?',
   'screens.unusedMedia.ask': {

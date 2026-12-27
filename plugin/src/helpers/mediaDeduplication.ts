@@ -2,9 +2,11 @@ import { t } from '@/i18n'
 import { TFile, type App, type ReferenceCache } from 'obsidian'
 import { encodeLinkPath } from '@/drawing/embedRelink'
 import {
+  cachedMediaReferences,
   isMediaReferenceSource,
+  MediaScanBlocked,
+  MediaSourceReader,
   mediaReferencesInText,
-  readMediaReferenceSource,
   resolveMediaTarget,
 } from './mediaReferences'
 import { BrokenMediaReferences } from './brokenMediaReferences'
@@ -72,23 +74,40 @@ export async function mergeMediaFiles(
     return file
   }
   const assertEqual = async (path: string) => {
-    const keep = await app.vault.readBinary(fileAt(keepPath))
-    const duplicate = await app.vault.readBinary(fileAt(path))
+    const keepFile = fileAt(keepPath)
+    const duplicateFile = fileAt(path)
+    const keep = await mediaStorageOperation(() => app.vault.readBinary(keepFile))
+    const duplicate = await mediaStorageOperation(() => app.vault.readBinary(duplicateFile))
     if (!equalMediaBytes(keep, duplicate)) throw new Error(t('screens.dedup.differ'))
   }
-  for (const path of removePaths) await assertEqual(path)
 
   const remove = new Set(removePaths)
   const plans: { file: TFile; before: string; after: string }[] = []
   const expectedSources = new Map<string, string>()
+  const degradedSources = new Map<string, 'missing' | 'cached'>()
   const files = app.vault.getFiles()
+  const reader = new MediaSourceReader(app, files)
+  await reader.checkRoot()
+  for (const path of removePaths) await assertEqual(path)
   const brokenMedia = new BrokenMediaReferences(files)
+  let protectedSource: string | undefined
   // Prepare every rewrite before touching anything. Structured attachments and unsupported
   // references are a reason to keep the duplicate, not to silently break a chat or a property.
   for (const file of files) {
     if (!isMediaReferenceSource(file)) continue
     const ext = file.extension.toLowerCase()
-    const before = await readMediaReferenceSource(app, file)
+    const read = await reader.read(file)
+    if (read.kind !== 'text') {
+      if (read.kind !== 'blocked') {
+        degradedSources.set(file.path, read.kind)
+        if (ext === 'md') {
+          const cached = cachedMediaReferences(app, file, true, read.metadata)
+          if (removePaths.some((path) => cached.has(path))) protectedSource ??= file.path
+        }
+      }
+      continue
+    }
+    const before = read.text
     const originalRefs = await mediaReferencesInText(app, before, file, brokenMedia)
     let after = before
     let remainder = before
@@ -114,28 +133,58 @@ export async function mergeMediaFiles(
         ? originalRefs
         : await mediaReferencesInText(app, remainder, file, brokenMedia)
     if (removePaths.some((path) => remainingRefs.paths.has(path))) {
-      throw new Error(t('screens.dedup.cannotRewrite', { path: file.path }))
+      protectedSource ??= file.path
     }
     expectedSources.set(file.path, after)
     if (after !== before) plans.push({ file, before, after })
   }
+  reader.finish()
+  if (protectedSource) throw new Error(t('screens.dedup.cannotRewrite', { path: protectedSource }))
+  await reader.checkRoot()
   for (const plan of plans) {
-    await app.vault.process(plan.file, (current) => {
-      if (current !== plan.before) throw new Error(t('screens.dedup.noteChanged'))
-      return plan.after
-    })
+    await mediaStorageOperation(() =>
+      app.vault.process(plan.file, (current) => {
+        if (current !== plan.before) throw new MediaScanBlocked(t('screens.dedup.noteChanged'))
+        return plan.after
+      })
+    )
   }
   for (const path of removePaths) {
     // References may have appeared while the note writes were in flight. Fail closed on any
     // changed/new source, including formats for which Obsidian has no metadata index.
-    for (const source of app.vault.getFiles().filter(isMediaReferenceSource)) {
-      if ((await readMediaReferenceSource(app, source)) !== expectedSources.get(source.path)) {
-        throw new Error(t('screens.dedup.refsChanged'))
+    const currentFiles = app.vault.getFiles()
+    const recheck = new MediaSourceReader(app, currentFiles)
+    await recheck.checkRoot()
+    let changed = false
+    for (const source of currentFiles.filter(isMediaReferenceSource)) {
+      const current = await recheck.read(source)
+      if (current.kind === 'blocked') continue
+      if (current.kind === 'text') {
+        changed ||= current.text !== expectedSources.get(source.path)
+      } else {
+        changed ||=
+          current.kind !== degradedSources.get(source.path) ||
+          (source.extension.toLowerCase() === 'md' &&
+            cachedMediaReferences(app, source, true, current.metadata).has(path))
       }
     }
+    recheck.finish()
+    if (changed) throw new Error(t('screens.dedup.refsChanged'))
     // A scan (or the writes above) may have taken a while. Never trust preview-time bytes.
     await assertEqual(path)
-    await app.fileManager.trashFile(fileAt(path))
+    await recheck.checkRoot()
+    const duplicate = fileAt(path)
+    await mediaStorageOperation(() => app.fileManager.trashFile(duplicate))
     expectedSources.delete(path)
+  }
+}
+
+async function mediaStorageOperation<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof MediaScanBlocked) throw error
+    console.debug('[abele] Could not complete media merge storage operation', error)
+    throw new MediaScanBlocked(t('screens.unusedMedia.operationFailed'))
   }
 }

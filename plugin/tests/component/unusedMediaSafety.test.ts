@@ -27,6 +27,7 @@ async function open(
   })
   wrappers.push(wrapper)
   await flushPromises()
+  await vi.waitFor(() => expect((wrapper.vm as any).$.setupState.scanning).toBe(false))
   return { app, wrapper, state: (wrapper.vm as any).$.setupState }
 }
 
@@ -226,12 +227,155 @@ describe('unused media safety', () => {
       [{ path: 'sample-note.md' }, { path: 'sample-orphan.png' }],
       (app) => {
         vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('sample read failure'))
+        vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(null)
       }
     )
     expect(state.items).toEqual([])
     expect(state.scanError).toContain('sample-note.md')
-    expect(state.scanError).toContain('sample read failure')
+    expect(state.scanError).not.toContain('sample read failure')
   })
+
+  it('keeps indexed embeds of a missing note and offers unrelated media', async () => {
+    const { state, wrapper } = await open(
+      ['sample-note.md', 'sample-keep.png', 'sample-unused.png', 'sample-torn.json'].map(
+        (path) => ({ path })
+      ),
+      (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT: sample disk location'))
+        vi.spyOn(app.vault.adapter, 'list').mockResolvedValue({
+          files: ['sample-keep.png', 'sample-unused.png'],
+          folders: [],
+        })
+        vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
+        const note = app.vault.getFileByPath('sample-note.md')!
+        Object.assign(app.metadataCache.getFileCache(note)!, {
+          embeds: [{ link: 'sample-keep.png' }],
+        })
+      }
+    )
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.png'])
+    expect(wrapper.get('.abele-unused-media__missing').attributes('title')).toContain(
+      'sample-note.md'
+    )
+  })
+
+  it('reads a replacement after ENOENT without listing a healthy parent', async () => {
+    let list: ReturnType<typeof vi.spyOn>
+    const { state } = await open(
+      [
+        { path: 'sample-folder/sample-note.md' },
+        { path: 'sample-keep.png' },
+        { path: 'sample-unused.png' },
+      ],
+      (app) => {
+        list = vi.spyOn(app.vault.adapter, 'list')
+        vi.spyOn(app.vault, 'read')
+          .mockRejectedValueOnce(new Error('ENOENT'))
+          .mockResolvedValue('![[sample-keep.png]]')
+      }
+    )
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.png'])
+    expect(list!.mock.calls.some(([path]) => path === 'sample-folder')).toBe(false)
+  })
+
+  it.each(['root', 'parent', 'empty', 'many'])(
+    'blocks cleanup on %s mount evidence',
+    async (failure) => {
+      const notes = Array.from({ length: failure === 'many' ? 5 : 1 }, (_, i) => ({
+        path: `sample-folder/sample-source-${i}.md`,
+      }))
+      const { state } = await open([...notes, { path: 'sample-unused.png' }], (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT'))
+        vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
+        vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) => {
+          if ((failure === 'root' && !path) || (failure === 'parent' && path))
+            throw new Error('EIO')
+          if (!path) return { files: ['sample-unused.png'], folders: ['sample-folder'] }
+          return {
+            files: failure === 'empty' ? [] : ['sample-folder/sample-marker.txt'],
+            folders: [],
+          }
+        })
+      })
+      expect(state.items).toEqual([])
+      expect(state.scanError).toMatch(/storage/i)
+      expect(state.scanError).not.toMatch(/ENOENT|EIO/)
+    }
+  )
+
+  it('uses the cache of an unreadable note and reports every unreadable structured source', async () => {
+    const { state, wrapper } = await open(
+      ['sample-note.md', 'sample-keep.png', 'sample-unused.png'].map((path) => ({ path })),
+      (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('EACCES'))
+        const note = app.vault.getFileByPath('sample-note.md')!
+        Object.assign(app.metadataCache.getFileCache(note)!, {
+          embeds: [{ link: 'sample-keep.png' }],
+        })
+      }
+    )
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.png'])
+    expect(wrapper.get('.abele-unused-media__partial').attributes('title')).toBe('sample-note.md')
+
+    const blocked = await open(
+      ['sample-first.json', 'sample-second.canvas', 'sample-unused.png'].map((path) => ({ path })),
+      (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('EACCES'))
+      }
+    )
+    expect(blocked.state.items).toEqual([])
+    expect(blocked.state.scanError).toContain('Could not read 2 files')
+    expect(blocked.state.scanError).toContain('sample-first.json')
+    expect(blocked.state.scanError).toContain('sample-second.canvas')
+  })
+
+  it('checks for a dropped mount before moving a previewed orphan to the trash', async () => {
+    const { state, app } = await open([{ path: 'sample-unused.png' }])
+    vi.spyOn(app.vault.adapter, 'list').mockRejectedValue(new Error('EIO'))
+    await state.deleteAll()
+    expect(app.vault.getFileByPath('sample-unused.png')).not.toBeNull()
+    expect(state.items[0].error).toContain('storage')
+  })
+
+  it('rechecks nested storage even when the previous delete cached its references', async () => {
+    const { state, app } = await open([
+      { path: 'sample-folder/sample-note.md' },
+      { path: 'sample-first.png' },
+      { path: 'sample-second.png' },
+    ])
+    afterFirstDeletion(app, async () => {
+      vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT'))
+      const list = app.vault.adapter.list.bind(app.vault.adapter)
+      vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) =>
+        path === 'sample-folder' ? { files: [], folders: [] } : list(path)
+      )
+    })
+    await state.deleteAll()
+    expect(state.items.map((item: any) => item.status)).toEqual(['deleted', 'error'])
+    expect(state.items[1].error).toContain('sample-folder')
+  })
+
+  it.each(['file', 'folder'])(
+    'treats a normalised %s entry as present after ENOENT',
+    async (kind) => {
+      const path = 'sample-folder/sample-cafe\u0301.json'
+      const { state } = await open([{ path }, { path: 'sample-unused.png' }], (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT'))
+        const list = app.vault.adapter.list.bind(app.vault.adapter)
+        vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (parent) =>
+          parent === 'sample-folder'
+            ? {
+                files: kind === 'file' ? [path.normalize('NFC')] : [],
+                folders: kind === 'folder' ? [path.normalize('NFC')] : [],
+              }
+            : list(parent)
+        )
+        vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
+      })
+      expect(state.items).toEqual([])
+      expect(state.scanError).toContain(path)
+    }
+  )
 
   it('names a chat blocked by the phone read limit without attempting to read it', async () => {
     const wasPhone = Platform.isPhone
@@ -309,6 +453,9 @@ describe('unused media safety', () => {
     const { state, app } = await open([{ path: 'sample-orphan.pdf' }])
     vi.spyOn(app.fileManager as any, 'trashFile').mockRejectedValue(new Error('sample failure'))
     await state.deleteAll()
-    expect(state.items[0]).toMatchObject({ status: 'error', error: 'sample failure' })
+    expect(state.items[0]).toMatchObject({
+      status: 'error',
+      error: 'The storage operation could not be completed.',
+    })
   })
 })

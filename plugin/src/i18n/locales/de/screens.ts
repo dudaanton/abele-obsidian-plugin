@@ -64,6 +64,24 @@ export const screens = {
     other:
       '{count} Dateien konnten nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
   },
+  'screens.unusedMedia.rootUnavailable':
+    'Der Speicher ist nicht verfügbar oder scheint leer zu sein. Prüfe das Laufwerk und suche erneut.',
+  'screens.unusedMedia.folderUnavailable':
+    'Der Ordner {path} ist nicht erreichbar oder scheint leer zu sein. Prüfe das Laufwerk und suche erneut.',
+  'screens.unusedMedia.manyMissing':
+    'Zu viele indizierte Dateien fehlen. Prüfe das Laufwerk und suche erneut.',
+  'screens.unusedMedia.operationFailed':
+    'Der Zugriff auf den Speicher konnte nicht abgeschlossen werden.',
+  'screens.unusedMedia.missing': {
+    one: '{count} indizierte Datei fehlt auf dem Laufwerk. Bekannte Verweise bleiben erhalten.',
+    other:
+      '{count} indizierte Dateien fehlen auf dem Laufwerk. Bekannte Verweise bleiben erhalten.',
+  },
+  'screens.unusedMedia.unreadable': {
+    one: '{count} Datei konnte nicht vollständig gelesen werden. Die Medienbereinigung wurde gestoppt.',
+    other:
+      '{count} Dateien konnten nicht vollständig gelesen werden. Die Medienbereinigung wurde gestoppt.',
+  },
   'screens.unusedMedia.nowLinked':
     'Auf die Datei wird jetzt verwiesen. Suchen Sie vor dem Löschen erneut.',
   'screens.unusedMedia.askTitle': 'In den Papierkorb verschieben?',
