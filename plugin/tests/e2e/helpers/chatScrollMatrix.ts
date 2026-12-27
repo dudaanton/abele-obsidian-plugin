@@ -733,9 +733,11 @@ export const script = (
     }
     if (!phone) await until(() => Math.abs(deliveredDelta) >= Math.abs(dy) - 0.01)
     else await until(() => receivedAt !== undefined)
+    // At the live end, following streamed content can keep moving the viewport.
+    // A virtual page edge is not a boundary and still has to settle.
     const settlement = await (${settleScrollPosition.toString()})(receivedAt, atReceipt, position,
-      sample => !phone && (sample.boundary ||
-        sample.anchorOffset !== null && sample.moved >= Math.abs(dy) - 1))
+      sample => sample.boundary ||
+        !phone && sample.anchorOffset !== null && sample.moved >= Math.abs(dy) - 1)
     if (phone && settlement.reason === 'deadline')
       throw Error('Native swipe did not settle: ' + JSON.stringify(settlement))
     const { top: after, anchorOffset: anchorAfter, boundary, moved } = settlement.sample
@@ -1027,7 +1029,7 @@ export const script = (
       dragTrace.mark('reveal-request')
       const { x, y } = await (${prepareScrollbarDrag.toString()})(el, cdp, wait, ${scrollbarDragPoint.toString()})
       dragTrace.mark('reveal-ack')
-      // Completion observes only the drag, never the preceding reveal wheel.
+      // Observe upward motion only during the drag, excluding the reveal wheel.
       dragCompletion = (${scrollCompletion.toString()})(el)
       const dragStartTop = el.scrollTop
       direction = -1; previous = undefined; previousAnchor = null
@@ -1044,15 +1046,12 @@ export const script = (
       }
       dragTrace.mark('release-request')
       dragTrace.pointer('release-target', x, rect.top + 20)
-      dragCompletion.releasing()
       await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: rect.top + 20, button: 'left', buttons: 0, clickCount: 1 })
       dragTrace.mark('release-ack')
       buttonDown = false
       const readDrag = () => ({ top: el.scrollTop, moved: dragStartTop - el.scrollTop })
-      const [dragSettled] = await Promise.all([
-        (${settleScrollPosition.toString()})(performance.now(), readDrag(), readDrag, () => false),
-        dragCompletion.wait(),
-      ])
+      const dragSettled = await (${settleScrollPosition.toString()})(performance.now(), readDrag(), readDrag,
+        sample => sample.top < 1 && !!item('m0'))
       if (dragSettled.reason === 'deadline')
         throw Error('Native scrollbar drag did not settle: ' + JSON.stringify(dragSettled))
       // History paging rebases scrollTop during a real drag. Require observed

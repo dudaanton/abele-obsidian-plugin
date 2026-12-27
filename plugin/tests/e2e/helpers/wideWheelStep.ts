@@ -10,10 +10,11 @@ export async function wideWheelStep(
   distance: number,
   wait: (ms: number) => Promise<unknown> = (ms) =>
     new Promise((resolve) => setTimeout(resolve, ms)),
-  now: () => number = () => performance.now()
+  now: () => number = () => performance.now(),
+  atBoundary: () => boolean = () => false
 ) {
   const receipt = received()
-  const read = () => ({ top: el.scrollTop, moved: moved() })
+  const read = () => ({ top: el.scrollTop, moved: moved(), boundary: atBoundary() })
   let at: number | undefined
   let position = read()
   const onWheel = () => {
@@ -29,12 +30,13 @@ export async function wideWheelStep(
       at,
       position,
       read,
-      (sample) => sample.moved >= distance - 1,
+      (sample) => sample.boundary || sample.moved >= distance - 1,
       now,
       wait
     )
     if (result.reason !== 'distance')
       throw Error('Wide wheel input did not complete: ' + JSON.stringify(result))
+    return result.sample
   } finally {
     el.removeEventListener('wheel', onWheel)
   }

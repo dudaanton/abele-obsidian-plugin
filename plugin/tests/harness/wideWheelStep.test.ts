@@ -4,6 +4,36 @@ import { settleScrollPosition } from '../e2e/helpers/scrollCompletion'
 
 afterEach(() => vi.useRealTimers())
 
+it.each([true, false])('allows continuous motion only at the live boundary (%s)', async (boundary) => {
+  const el = document.createElement('div')
+  let now = 0
+  let receipts = 0
+  const result = wideWheelStep(
+    el,
+    async () => {
+      receipts++
+      el.dispatchEvent(new Event('wheel'))
+    },
+    () => receipts,
+    settleScrollPosition,
+    () => el.scrollTop,
+    40,
+    async (ms) => {
+      now += ms
+      el.scrollTop += 0.5
+    },
+    () => now,
+    () => boundary && now >= 32
+  )
+  if (boundary) {
+    await expect(result).resolves.toMatchObject({ boundary: true, moved: 1 })
+    expect(now).toBe(32)
+  } else {
+    await expect(result).rejects.toThrow(/did not complete.*deadline/)
+    expect(now).toBe(750)
+  }
+})
+
 it('waits for renderer receipt and scroll completion after CDP acknowledgement', async () => {
   vi.useFakeTimers()
   const el = document.createElement('div')

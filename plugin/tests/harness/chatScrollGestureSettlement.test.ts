@@ -6,11 +6,17 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it.each([1, 2, 3])(
-  'measures %s wheel steps after the delayed final compositor frame',
-  async (steps) => {
+it.each([
+  { steps: 1, touch: false, boundary: false },
+  { steps: 2, touch: false, boundary: false },
+  { steps: 3, touch: false, boundary: false },
+  { steps: 3, touch: true, boundary: true },
+  { steps: 3, touch: true, boundary: false },
+])(
+  'settles $steps steps (touch=$touch, live boundary=$boundary)',
+  async ({ steps, touch, boundary }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const source = script('long', 'idle', false)
+    const source = script('long', touch ? 'text' : 'idle', touch)
     const gesture = source.slice(
       source.indexOf('  const gesture ='),
       source.indexOf('  const hold =')
@@ -18,27 +24,40 @@ it.each([1, 2, 3])(
     const el = document.createElement('div')
     document.body.append(el)
     Object.defineProperties(el, {
-      scrollHeight: { value: 5000 },
       clientHeight: { value: 500 },
     })
-    el.scrollTop = 1000
+    el.scrollTop = touch ? 3993 : 1000
     const row = { move: 'one screen up', lost: 0, moved: 0, requested: 0 }
+    let height = 5000
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height })
+    const grow = () => { height += 3; el.scrollTop += 3 }
     const run = new Function(
+      'grow',
       'el',
       'row',
       `return (async () => {
-    const box = () => el, item = () => null, session = { messages: { value: [] } }
+    const box = () => el, item = id => id === 'tail' ? el : null, session = { messages: { value: [{ id: 'tail' }] } }
     const anchor = { isConnected: true, dataset: {} }
     const visibleAnchor = () => anchor, offset = () => 1000 - el.scrollTop
     const inputGesture = async run => run(), wait = ms => new Promise(r => setTimeout(r, ms))
     const until = async fn => { for (let n = 0; n < 100; n++) { if (fn()) return; await wait(10) } throw Error("missing receipt") }
-    const frameReads = [], trace = [], phone = false, size = 'long'
+    const frameReads = [], trace = [], phone = ${touch}, state = phone ? 'text' : 'idle', size = 'long'
     const traceDesktopWheel = () => !phone && size === 'long' && row.move === 'expanded tail'
     let worstWheel, recordTouchEnd
     let commands = 0, gestureIndex = 0, receivedInputs = 0, deliveredDelta = 0, touchY = null,
       pendingDirection, direction, gestureAnchor, measureInputStart, measureWheelReceipt,
       measureFollowingOrigin, boundaryGeometry, gestureActive = false, touchDown = false
     const cdp = async (_method, params) => {
+      if (phone) {
+        if (params.type === 'touchEnd') {
+          recordTouchEnd()
+          for (let delay = 32; delay <= 800; delay += 16) setTimeout(() => {
+            if (delay === 32) el.scrollTop = el.scrollHeight - el.clientHeight - (${boundary} ? 0 : 100)
+            grow()
+          }, delay)
+        }
+        return
+      }
       const sent = ++commands
       const receive = () => {
         receivedInputs++
@@ -61,12 +80,24 @@ it.each([1, 2, 3])(
       if (sent > 1) el.dispatchEvent(new Event('scrollend'))
     }
     ${gesture}
-    await gesture(-120, ${steps})
+    await gesture(${touch ? 510 : -120}, ${steps})
   })()`
     )
-    const pending = run(el, row)
+    const pending = run(grow, el, row).then(
+      () => undefined,
+      (error: Error) => error.message
+    )
     await vi.runAllTimersAsync()
-    await pending
+    const error = await pending
+    if (touch && !boundary) {
+      expect(error).toMatch(/Native swipe did not settle.*deadline.*"boundary":false/)
+      return
+    }
+    expect(error).toBeUndefined()
+    if (touch) {
+      expect(row).toMatchObject({ gestures: [{ globalBoundary: true, settleMs: 32 }] })
+      return
+    }
     expect(row.lost).toBeLessThanOrEqual(2)
     expect(row.moved).toBe(120)
   }

@@ -117,16 +117,21 @@ export function wideScript() {
         .filter(e => { const r = e.getBoundingClientRect(); return r.top >= bounds.top + 80 && r.bottom <= bounds.bottom - 80 })
         .map(e => ({ e, top: e.getBoundingClientRect().top }))
       const startTop = el.scrollTop, anchor = visible[0]
-      await wheelStep(el, () => cdp('Input.dispatchMouseEvent', {
+      const settled = await wheelStep(el, () => cdp('Input.dispatchMouseEvent', {
         type: 'mouseWheel', x: bounds.left + 100, y: bounds.top + 400,
         deltaX: 0, deltaY: delta * wheelScale
       }), () => receivedInputs, completeScroll,
         () => Math.sign(delta) * (anchor?.e.isConnected
           ? anchor.top - anchor.e.getBoundingClientRect().top : el.scrollTop - startTop),
-        Math.abs(delta), wait)
+        Math.abs(delta), wait, undefined, () => delta < 0
+          ? el.scrollTop < 1 && !!item(records[0].id)
+          : !!item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 2)
+      // At the actual edge the anchor may move less than the requested step.
+      // Still check that the other rows moved with it.
+      const travel = settled.boundary ? Math.sign(delta) * settled.moved : delta
       for (const { e, top } of visible) {
         if (!e.isConnected) report.missing.push({ step: n, id: e.dataset.messageId })
-        else report.wideDrift = Math.max(report.wideDrift, Math.abs(e.getBoundingClientRect().top - top + delta))
+        else report.wideDrift = Math.max(report.wideDrift, Math.abs(e.getBoundingClientRect().top - top + travel))
       }
       report.wideSteps.push({ pass, delta, step: n })
       })
