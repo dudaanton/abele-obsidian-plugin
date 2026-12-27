@@ -21,6 +21,7 @@ import { isObsidianRunning, evalLong } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { settingsPopoutLifecycle } from './helpers/settingsPopoutLifecycle'
 
 targets('desktop')
 
@@ -67,30 +68,46 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
     const t = setTimeout(r, 250)
     requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r() }))
   })
-  const settingsWindow = () => remote.BrowserWindow.getAllWindows()
-    .find((w) => w.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - '))
+  const lifecycle = (${settingsPopoutLifecycle.toString()})()
+  const known = new Set()
+  const windowIds = () => remote.BrowserWindow.getAllWindows().map(w => w.id)
+  const observeSettings = () => {
+    const modal = app.setting.modalEl
+    const ownerId = app.setting.getPopoutWindow()?.electronWindow?.id
+    const windows = remote.BrowserWindow.getAllWindows().filter(w =>
+      known.has(w.id) || w.id === ownerId ||
+      (!w.isDestroyed() && w.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - ')))
+      .sort((a, b) => a.id - b.id)
+      .map(w => {
+        known.add(w.id)
+        const destroyed = w.isDestroyed()
+        return { id: w.id, visible: !destroyed && w.isVisible(), destroyed }
+      })
+    return { ...lifecycle.observe(windows, !!modal?.isConnected), ownerId }
+  }
   const openAbele = async () => {
     app.setting.open()
     app.setting.openTabById('abele')
     const drawn = await until(() => app.setting.activeTab?.id === 'abele' &&
       app.setting.activeTab.containerEl.querySelector('.abele-settings__nav .abele-tabs__tab'), 10000)
-    if (!drawn) throw new Error('The Abele settings tab never drew')
+    if (!drawn) throw new Error('The Abele settings tab never drew: ' + JSON.stringify(observeSettings()))
     await wait(400)
     const pane = app.setting.activeTab.containerEl
     const edge = pane.getBoundingClientRect().right + 1
     return ![...pane.querySelectorAll('.setting-item')].some((el) => el.getBoundingClientRect().right > edge)
   }
   const closeSettings = async () => {
+    const before = observeSettings()
+    const settingsContainer = window.__abeleTest?.GlobalStore.getInstance().settingsContainer
+    const host = settingsContainer?.value
     app.setting.close()
     let observed
     if (!(await until(() => {
-      const popout = settingsWindow(), modal = app.setting.modalEl
-      observed = {
-        popout: !!popout, visible: popout?.isVisible(), modalConnected: !!modal?.isConnected,
-        mainDocument: modal?.ownerDocument === document, contained: document.contains(modal),
-      }
-      return !observed.popout && !observed.contained
-    }, 5000))) throw new Error('The settings did not close: ' + JSON.stringify(observed))
+      const settingsMounted = Boolean(settingsContainer?.value)
+      const oldTabRendered = Boolean(host?.querySelector('.abele-settings__nav'))
+      observed = { ...observeSettings(), settingsMounted, oldTabRendered }
+      return observed.closed && !settingsMounted && !oldTabRendered
+    }, 5000))) throw new Error('The settings did not close: ' + JSON.stringify({ before, observed }))
   }
   const place = async (rect) => {
     main.setBounds(rect)
@@ -104,6 +121,7 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
   }
 
   const report = { inApp: {}, popout: {}, mobile: {}, drawn: {} }
+  let probeFailed = false
   try {
     await closeSettings()
     if (${JSON.stringify(part)} === 'inApp') {
@@ -145,8 +163,15 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
         ? { x: work.x + 40, y: work.y + 20, width, height }
         : { x: work.x + work.width - width, y: work.y + work.height - height, width, height }
       await place(at)
+      const previous = windowIds()
       report.drawn['window ' + label] = await openAbele()
-      const w = await waitFor(() => ({window: settingsWindow(), titles: remote.BrowserWindow.getAllWindows().map((open) => open.getTitle())}), (seen) => !!seen.window, 'settings popout from ' + label, 20000).then((seen) => seen.window)
+      const { id } = await waitFor(() => {
+        const state = observeSettings()
+        return { ...state, previous, id: lifecycle.fresh(state, previous, state.ownerId) }
+      }, (seen) => seen.id !== null, 'fresh settings popout from ' + label, 20000)
+      const w = remote.BrowserWindow.fromId(id)
+      if (!w || w.isDestroyed() || !w.isVisible())
+        throw Error('Fresh settings popout disappeared: ' + JSON.stringify(observeSettings()))
       report.popout[label] = {
         window: w.getBounds(),
         workArea: remote.screen.getDisplayMatching(w.getBounds()).workArea,
@@ -155,8 +180,14 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
       await closeSettings()
     }
     }
+  } catch (error) {
+    probeFailed = true
+    throw error
   } finally {
-    try { await closeSettings() } finally {
+    try { await closeSettings() } catch (error) {
+      if (!probeFailed) throw error
+      console.error('Settings cleanup after failed probe', error)
+    } finally {
       app.vault.setConfig('settingsPopoutWindow', was)
       main.setBounds(bounds)
     }
@@ -236,12 +267,13 @@ describe.skipIf(!available)("Obsidian's settings on a desktop", () => {
     for (const { modal, container } of Object.values(report.mobile)) expect(modal).toBe(container)
   })
 
-  it('draws the Abele tab with nothing past its pane every time', () => {
+  it('draws the Abele tab with nothing past its pane every time', async () => {
+    await popout()
     expect(report.drawn).toEqual({
       'in-app 1440x900': true,
       'in-app 1024x700': true,
       'window 1440x900': true,
       'window 1024x700': true,
     })
-  })
+  }, 150_000)
 })
