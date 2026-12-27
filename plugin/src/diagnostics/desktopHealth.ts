@@ -1,3 +1,4 @@
+import { Platform } from 'obsidian'
 import { deviceFiles, incidentWriter, loadDeviceFs, type DeviceFs } from './deviceFile'
 import { healthActivity, markHealthAction } from './healthActivity'
 import { installMainRecovery } from './mainRecovery'
@@ -30,6 +31,7 @@ const sources = () => `(function(host, fs, id) {
 })`
 
 export function bindDesktopRecovery(load: Load) {
+  if (Platform.isMobile) return undefined
   try {
     const remote = load('@electron/remote') as {
       require(name: string): unknown

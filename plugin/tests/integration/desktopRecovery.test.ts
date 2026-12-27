@@ -1,3 +1,4 @@
+import { Platform } from 'obsidian'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -235,5 +236,17 @@ it('rotates both device logs and skips an unterminated record on read', async ()
     expect(newSamples.filter(Boolean)).toEqual(['{"kind":"sample","at":0}'])
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('does not request desktop modules in emulated mobile mode', () => {
+  const mobile = Platform.isMobile
+  Platform.isMobile = true
+  const load = vi.fn()
+  try {
+    expect(bindDesktopRecovery(load)).toBeUndefined()
+    expect(load).not.toHaveBeenCalled()
+  } finally {
+    Platform.isMobile = mobile
   }
 })

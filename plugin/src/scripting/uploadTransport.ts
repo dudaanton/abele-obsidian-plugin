@@ -1,3 +1,4 @@
+import { Platform } from 'obsidian'
 import { readTextLimited } from '@/helpers/http'
 import { browserUploadFetch, UploadError } from './uploadFiles'
 
@@ -51,6 +52,7 @@ export async function phoneUpload(request: UploadRequest): Promise<UploadRespons
 // A single Node request has no redirect or retry policy. Wait for each write callback
 // before reusing the file buffer, including when a slow peer fills the socket.
 export async function desktopUpload(request: UploadRequest): Promise<UploadResponse> {
+  if (Platform.isMobile) throw new UploadError('UPLOAD_UNSUPPORTED')
   const load = (window as Window & { require?: (name: string) => unknown }).require
   if (!load) throw new UploadError('UPLOAD_UNSUPPORTED')
   const url = new URL(request.url)

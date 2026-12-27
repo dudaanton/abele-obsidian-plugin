@@ -4,7 +4,7 @@ import type { App, WorkspaceLeaf } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ScopeResolver } from '../ScopeResolver'
 import { appOf, scopeOf } from '../toolContext'
-import { TFile } from 'obsidian'
+import { Platform, TFile } from 'obsidian'
 import domtoimage from 'dom-to-image-more'
 import { findScriptView } from './scriptViewLookup'
 import { saveImageToVault } from './imageUtils'
@@ -86,6 +86,7 @@ export const captureVisible: Capturer = async (el, rect) => {
 }
 
 function electronRemote(): RemoteLike | null {
+  if (Platform.isMobile) return null
   try {
     const req = (window as unknown as { require?: (name: string) => unknown }).require
     const electron = req?.('electron') as { remote?: RemoteLike } | undefined

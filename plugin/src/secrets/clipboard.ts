@@ -39,7 +39,7 @@ function electronClipboard(): ElectronClipboard | null {
 
 /** The clipboard of the window the screen is in. */
 export function platformClipboard(win: Window): SecretClipboard {
-  const electron = Platform.isDesktopApp ? electronClipboard() : null
+  const electron = Platform.isDesktopApp && !Platform.isMobile ? electronClipboard() : null
   if (electron) {
     return {
       write: async (text) => electron.writeText(text),

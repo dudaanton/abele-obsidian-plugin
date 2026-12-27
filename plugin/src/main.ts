@@ -307,7 +307,7 @@ export default class AbelePlugin extends Plugin {
     markLoad('onloadStart')
     this.syncTimeline.mark('onload')
     try {
-      if (Platform.isDesktopApp) {
+      if (Platform.isDesktopApp && !Platform.isMobile) {
         this.stopDesktopHealth = startDesktopHealth(() => ChatService.desktopHealthCounts())
       }
       primeVaultMutationEvents(this.app.vault)

@@ -406,7 +406,7 @@ function openOnDisk() {
   // Obsidian exposes no cross-platform way to reveal a file in the OS file manager, so this
   // reaches for Electron — which exists only on desktop. On mobile, and if anything about the
   // call fails, the path is copied instead.
-  if (Platform.isDesktop) {
+  if (Platform.isDesktop && !Platform.isMobile) {
     try {
       const { app } = GlobalStore.getInstance()
       const basePath = (app.vault.adapter as FileSystemAdapter).getBasePath()
