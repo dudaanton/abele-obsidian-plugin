@@ -1033,8 +1033,8 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          'async prefetch(changes, local) {',
-          `async prefetch(changes, local) {
+          'async prefetch(changes, local, missing) {',
+          `async prefetch(changes, local, missing) {
           if (this.opts.prefetchBytes === 0) return new Map();
           // Sources are hints only; reuse always verifies their current bytes.
           this.placer.initialLocal ??= new Map(local);
