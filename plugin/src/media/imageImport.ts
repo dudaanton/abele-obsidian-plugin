@@ -129,10 +129,17 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
     context.drawImage(bitmap ?? image, 0, 0, width, height)
     const webp = await canvasToBlob(canvas, 'image/webp', 0.85)
     if (webp.type === 'image/webp') return webp
-    const pixels = context.getImageData(0, 0, width, height).data
-    for (let index = 3; index < pixels.length; index += 4) {
-      if (pixels[index] < 255)
-        return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+    const hasAlpha = () => {
+      const pixels = context.getImageData(0, 0, width, height).data
+      for (let index = 3; index < pixels.length; index += 4) if (pixels[index] < 255) return true
+      return false
+    }
+    if (hasAlpha()) {
+      if (!bitmap) return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+      // Check the direct decode before treating resized bitmap alpha as source transparency.
+      context.clearRect(0, 0, width, height)
+      context.drawImage(image, 0, 0, width, height)
+      if (hasAlpha()) return canvasToBlob(canvas, 'image/png')
     }
     return canvasToBlob(canvas, 'image/jpeg', 0.85)
   } finally {
