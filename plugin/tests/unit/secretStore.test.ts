@@ -69,6 +69,15 @@ function device(
 
 afterEach(() => vi.restoreAllMocks())
 
+it('reads a keychain credential without classifying an absent synced entry', () => {
+  const localOnly = vi.fn(() => false)
+  const { store, keychain } = device(shared(), [], undefined, localOnly)
+  keychain.setSecret('sample-provider', 'sample-keychain-value')
+
+  expect(store.get('sample-provider')).toBe('sample-keychain-value')
+  expect(localOnly).not.toHaveBeenCalled()
+})
+
 it('admits the first token of an already saved private entry without restarting', async () => {
   const on = shared()
   let selected = false

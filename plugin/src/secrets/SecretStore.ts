@@ -123,7 +123,7 @@ export class SecretStore {
   /** A device token's id reads as no secret here: see `isReservedSecretId`, and `device`. */
   get(id: string | undefined | null): string {
     if (!id || isReservedSecretId(id)) return ''
-    if (!this.host.localOnly?.(id) && this.status.value === 'unlocked' && this.entries?.[id])
+    if (this.status.value === 'unlocked' && this.entries?.[id] && !this.host.localOnly?.(id))
       return this.entries[id].value
     return this.host.keychain().getSecret(id) ?? ''
   }
