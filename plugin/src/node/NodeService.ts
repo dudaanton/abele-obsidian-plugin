@@ -175,28 +175,21 @@ export class NodeConnection {
         const admissionDescription = this.startingAdmissionDescription && method === 'node.describe'
         const generation = this.transportGeneration
         const hostDeadline = new ChannelError('outcome_unknown')
-        const attempt = async () => {
-          let timer: number | undefined
-          try {
-            return await Promise.race([
-              request(method, params),
-              new Promise<never>((_, reject) => {
-                timer = window.setTimeout(
-                  () => reject(hostDeadline),
-                  waitMs > 0
-                    ? waitMs + 10000
-                    : method === 'lsp.v1.install'
-                      ? 660000
-                      : /^(project|workspace|review|repository)\./.test(method)
-                        ? 60000
-                        : 10000
-                )
-              }),
-            ])
-          } finally {
-            window.clearTimeout(timer)
-          }
-        }
+        let timer: number | undefined
+        const deadline = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(
+            () => reject(hostDeadline),
+            waitMs > 0
+              ? waitMs + 10000
+              : method === 'lsp.v1.install'
+                ? 660000
+                : /^(project|workspace|review|repository)\./.test(method)
+                  ? 60000
+                  : 10000
+          )
+        })
+        // A safe read retry shares the original host deadline with its first wire attempt.
+        const attempt = () => Promise.race([request(method, params), deadline])
         try {
           try {
             return await attempt()
@@ -247,6 +240,7 @@ export class NodeConnection {
           throw error
         } finally {
           settled()
+          window.clearTimeout(timer)
         }
       }
   }
