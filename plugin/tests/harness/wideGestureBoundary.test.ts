@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { trackWideSweep, wideScript } from '../e2e/helpers/chatScrollWide'
+import { trackWideSweep, wideScript, wideTravel } from '../e2e/helpers/chatScrollWide'
 
 vi.mock('../e2e/helpers/shots', () => ({
   shotDir: () => '/sample-shots',
@@ -30,4 +30,11 @@ it('counts progress through a prepend and rejects repeated movement within the s
   expect(progress(1771, 80)).toBe(0)
   expect(progress(1731, 80)).toBe(0)
   expect(progress(1731, 80)).toBe(1)
+})
+
+it('charges boundary overshoot against the requested distance and allows independently measured short travel', () => {
+  expect(Math.abs(80 - wideTravel(40, 80))).toBe(40)
+  expect(wideTravel(40, 12)).toBe(12)
+  expect(wideTravel(-40, 12)).toBe(-12)
+  expect(wideScript()).toContain(')(delta, edgeRoom)')
 })
