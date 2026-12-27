@@ -10,11 +10,13 @@ it.each([
   { steps: 1, touch: false, boundary: false },
   { steps: 2, touch: false, boundary: false },
   { steps: 3, touch: false, boundary: false },
-  { steps: 3, touch: true, boundary: true },
+  { steps: 3, touch: true, boundary: true, idle: false },
+  { steps: 3, touch: true, boundary: true, idle: true },
+  { steps: 3, touch: true, boundary: true, top: true },
   { steps: 3, touch: true, boundary: false },
 ])(
   'settles $steps steps (touch=$touch, live boundary=$boundary)',
-  async ({ steps, touch, boundary }) => {
+  async ({ steps, touch, boundary, idle, top }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const source = script('long', touch ? 'text' : 'idle', touch)
     const gesture = source.slice(
@@ -30,15 +32,18 @@ it.each([
     const row = { move: 'one screen up', lost: 0, moved: 0, requested: 0 }
     let height = 5000
     Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height })
-    const grow = () => { height += 3; el.scrollTop += 3 }
+    const grow = () => {
+      height += 3
+      el.scrollTop += 3
+    }
     const run = new Function(
       'grow',
       'el',
       'row',
       `return (async () => {
-    const box = () => el, item = id => id === 'tail' ? el : null, session = { messages: { value: [{ id: 'tail' }] } }
+    const box = () => el, item = id => id === ${JSON.stringify(top ? 'm0' : 'tail')} ? el : null, session = { isStreaming: { value: ${touch && !idle} }, messages: { value: [{ id: 'tail' }] } }
     const anchor = { isConnected: true, dataset: {} }
-    const visibleAnchor = () => anchor, offset = () => 1000 - el.scrollTop
+    const visibleAnchor = () => anchor, offset = () => 1000 - el.scrollTop + (${top} ? el.scrollHeight : 0)
     const inputGesture = async run => run(), wait = ms => new Promise(r => setTimeout(r, ms))
     const until = async fn => { for (let n = 0; n < 100; n++) { if (fn()) return; await wait(10) } throw Error("missing receipt") }
     const frameReads = [], trace = [], phone = ${touch}, state = phone ? 'text' : 'idle', size = 'long'
@@ -52,8 +57,9 @@ it.each([
         if (params.type === 'touchEnd') {
           recordTouchEnd()
           for (let delay = 32; delay <= 800; delay += 16) setTimeout(() => {
-            if (delay === 32) el.scrollTop = el.scrollHeight - el.clientHeight - (${boundary} ? 0 : 100)
+            if (delay === 32) el.scrollTop = ${top} ? 0 : el.scrollHeight - el.clientHeight - (${boundary} ? 0 : 100)
             grow()
+            if (${top}) el.scrollTop = 0
           }, delay)
         }
         return
@@ -80,7 +86,7 @@ it.each([
       if (sent > 1) el.dispatchEvent(new Event('scrollend'))
     }
     ${gesture}
-    await gesture(${touch ? 510 : -120}, ${steps})
+    await gesture(${touch ? (top ? -510 : 510) : -120}, ${steps})
   })()`
     )
     const pending = run(grow, el, row).then(
@@ -89,8 +95,8 @@ it.each([
     )
     await vi.runAllTimersAsync()
     const error = await pending
-    if (touch && !boundary) {
-      expect(error).toMatch(/Native swipe did not settle.*deadline.*"boundary":false/)
+    if (touch && (!boundary || idle || top)) {
+      expect(error).toMatch(/Native swipe did not settle.*deadline.*"boundary":(?:true|false)/)
       return
     }
     expect(error).toBeUndefined()
@@ -102,3 +108,13 @@ it.each([
     expect(row.moved).toBe(120)
   }
 )
+
+it('requires native completion after releasing the scrollbar drag', () => {
+  const source = script('long', 'idle', false)
+  const beforeRelease = source.slice(
+    source.indexOf("dragTrace.mark('release-request')"),
+    source.indexOf("dragTrace.mark('hold-origin')")
+  )
+  expect(beforeRelease).toContain('dragCompletion.releasing()')
+  expect(beforeRelease).toContain('dragCompletion.wait()')
+})
