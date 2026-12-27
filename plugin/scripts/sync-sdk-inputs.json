@@ -1,8 +1,8 @@
 {
-  "version": "0.3.18-peer.8",
-  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.8.tgz",
-  "sha256": "34735afa623faa5a281a857a3a4547d97a0514cccf853596384a729ca52899a5",
-  "integrity": "sha512-TGQjOTrpH8hr/Al2+si5Sjg7ZJ9qnQhfHiOF+9qpl43hFmgAyJ0RIqNgpereSJpeiRi/nwOKlU1w7cVELtMNLA==",
+  "version": "0.3.18-peer.9",
+  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.9.tgz",
+  "sha256": "470f6bc561f91d6a47ed6c1034fdfd6e13011915296e2b273354a2e7a441a0f8",
+  "integrity": "sha512-DlzBobBCAghdLobqU4+TQUE20jDu/lYtooJ7dEf//BcFaiKmt/PysM7+poxHYkRNJZawR5UNoaB+YqowaREPCw==",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE": "2ccdc235d62bbdb9eb9269c050eff29c98be231d55d4770d0c95acc1e451a650",
@@ -37,7 +37,7 @@
     "dist/internal/core/currentHeadInventory.d.ts": "d8e8c5817120bb479df89ead5ccf411e51167692382bd1e8ecde99f766737176",
     "dist/internal/core/currentHeadInventory.js": "62b03795671c3f309535439b70691d5787dd9743c349429268098460d2e6a0f4",
     "dist/internal/core/cycle.d.ts": "4b1595eee25d550a8b61f059955ef26555b5ef021688d826ffcb7122c3505017",
-    "dist/internal/core/cycle.js": "91dc029020b1c00780551f4f691f2b005e1c603942f6ff24888d1595dbfd2c96",
+    "dist/internal/core/cycle.js": "77c14107023901fcbc3b6de4cad13ef4ba5b5fcee8c1dccd73fdd9c885f296f3",
     "dist/internal/core/defer.d.ts": "57c0215e680d9dee9a985b642fd072976abec68ed4972c5c3ac9e3baa5966ac0",
     "dist/internal/core/defer.js": "7483481d3970c65abc4a9f7bd2e84f1670bcfd9bc58ffcdcf4b119f2b3b09593",
     "dist/internal/core/deferredFile.d.ts": "3564f205be72ea2dcc70dab85cb0cb151ea456bb3457b1151fa2c88dc5a83154",
@@ -183,7 +183,7 @@
     "dist/internal/core/unsyncable.d.ts": "d41e5086720b4edd7063556cd7116805a0ff4e5f9c9745854e71b82196cf0dc9",
     "dist/internal/core/unsyncable.js": "f5153840dd27b88ea2516e2e1e667ff28231fb9cfcac7ae5289b11fbf88afff1",
     "dist/internal/core/v2Client.d.ts": "16b83778558b018aba186e16b184bafdc7918c28160b8d3606c26a26e6e455e5",
-    "dist/internal/core/v2Client.js": "a73e0cce771996a861a33047a55c9f6ac185d5a13b89573c2e48d575963e9442",
+    "dist/internal/core/v2Client.js": "91242e329e12b027536fa26cc7c660a6a0219acaed2dec160d1019709afc7d21",
     "dist/internal/core/v2Directories.d.ts": "2e728cf6338c543f3f15e31aa18e4a6ce6085c06066f23c35f4a08acb38f4eb7",
     "dist/internal/core/v2Directories.js": "3b44c3beba1ec469a54b2750bfc2225bbdf492ca644ba665fe6401cdc3a2583e",
     "dist/internal/core/wake.d.ts": "086f1c46ab52afa78c4692a3d02aa42b52d80969c2c5823123535b804fee9078",
@@ -305,6 +305,6 @@
     "dist/projection-cache.js": "1d00ff7785894c344c2170bdc85b1aa5c65c670c52849714dfa9673d5bb0ddef",
     "dist/replica.d.ts": "c43a90e77625bb8c031b1ec6899b3ee49a06882e5fcc45c7d0ab4cedeb7ebd4c",
     "dist/replica.js": "05d09a2a907348f6533afd06f76201e11338525679d3d6ed68313019fcb75ab3",
-    "package.json": "ee8e772507ef69a081e046c7a344e609c978b2595255a471b00cbadd6bd234ed"
+    "package.json": "2b5e095b194fce2bf61310f8b8e94dc86e955664ca8f65a9f308966facd9288b"
   }
 }

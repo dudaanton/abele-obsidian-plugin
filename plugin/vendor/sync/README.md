@@ -1,11 +1,19 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.8 archive uses core, protocol, and node sources from
-`040e19b4`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.9 archive uses core, protocol, and node sources from
+`37eed282`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.9 host boundaries
+
+The core defers a delete while a held move accounts for its bytes, publishes
+departures already settled by capture recovery, and preserves equal-byte
+recreations during sequenced sealed-move recovery. The host placement
+transforms, reference scan patch, and three node safety patches still apply
+unchanged.
 
 ## Peer.8 host boundaries
 
