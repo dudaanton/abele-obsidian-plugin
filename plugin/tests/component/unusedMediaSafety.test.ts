@@ -162,6 +162,20 @@ describe('unused media safety', () => {
     expect(state.items.map((i: any) => i.status)).toEqual(['deleted', 'error'])
   })
 
+  it('reads complete records in a line-delimited JSON file without a partial notice', async () => {
+    const { state, wrapper } = await open([
+      {
+        path: 'sample-log.json',
+        content:
+          '{"cover":"sample-image.png"}\n{"description":"Discuss sample-image.png.backup later"}\n',
+      },
+      { path: 'sample-image.png' },
+      { path: 'sample-image.png.backup.png' },
+    ])
+    expect(wrapper.find('.abele-unused-media__partial').exists()).toBe(false)
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-image.png.backup.png'])
+  })
+
   it('keeps attachments mentioned in a torn chat while listing unrelated media', async () => {
     const { state } = await open([
       { path: 'sample-torn.abchat', content: '{"attachments":["sample-protected.png"' },

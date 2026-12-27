@@ -179,7 +179,7 @@ export async function mediaReferencesInText(
       collectStrings(value, add)
     } else {
       // Parse complete log records even if a different line was damaged.
-      incomplete = ext !== 'jsonl' && ext !== 'abchat'
+      incomplete = false
       for (const line of text.split(/\r?\n/)) {
         if (line.trim())
           collectStrings(
