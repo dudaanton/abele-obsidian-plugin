@@ -49,8 +49,18 @@ const run = <T>(body: string): T => {
     ? cli.evalAwait<T>(expression, 120_000)
     : evalAsync<T>(`(async()=>JSON.stringify(await ${expression}))()`, 120_000)
 }
+const pageWait = <T>(probe: string) =>
+  run<T>(`
+  const deadline=performance.now()+20000
+  do {
+    const result=await (async()=>{${probe}})()
+    if(result)return result
+    await new Promise(resolve=>setTimeout(resolve,150))
+  } while(performance.now()<deadline)
+  throw Error('Canvas condition did not settle: '+${JSON.stringify(probe)})
+`)
 const until = async (expression: string) => {
-  await expect.poll(() => run<boolean>(`return !!(${expression})`), { timeout: 20_000 }).toBe(true)
+  pageWait(`return !!(${expression})`)
 }
 const input = async (from: number[], to = from) => {
   if (onPhone()) {
@@ -77,52 +87,33 @@ const input = async (from: number[], to = from) => {
 }
 const press = async (expression: string) => {
   const geometry = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);if(!r.width||!r.height||x<0||y<0||x>=innerWidth||y>=innerHeight||!el.contains(document.elementFromPoint(x,y)))return null;return[x,y]`
-  let point: number[] | null = null,
-    stable = 0
-  // Native mobile sheets animate into place. Never touch yesterday's hit rectangle.
-  await expect
-    .poll(
-      () => {
-        const next = run<number[] | null>(geometry)
-        stable = next && JSON.stringify(next) === JSON.stringify(point) ? stable + 1 : 0
-        point = next
-        return stable >= 2 ? point : null
-      },
-      { timeout: 20_000, interval: 150 }
-    )
-    .not.toBeNull()
-  await input(point!)
+  const point = pageWait<number[]>(`
+    const measure=()=>{${geometry}}
+    const first=measure()
+    if(!first)return null
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+    const second=measure()
+    return JSON.stringify(first)===JSON.stringify(second)?second:null
+  `)
+  await input(point)
 }
 const chrome = canvasChrome({ run, press, until, at: (p) => input(p), phone: onPhone() })
 /** Presses what does `label` on the canvas's tool bar, its column or the bar over the picked. */
 const click = (label: string) => chrome.click(label)
 const type = async (text: string, selector: string) => {
   if (onPhone()) {
-    let previous = '',
-      stable = 0
-    await expect
-      .poll(
-        () => {
-          const evidence = run<{
-            focused: boolean
-            keyboard: number
-            viewport: number
-            top: number
-            bottom: number
-          }>(`
+    pageWait(`
+      const measure=()=>{
         const el=document.querySelector(${JSON.stringify(selector)}),r=el?.getBoundingClientRect()
-        return {focused:!!el&&document.activeElement===el,keyboard:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height'))||0,
-          viewport:visualViewport.height,top:r?.top,bottom:r?.bottom}
-      `)
-          const signature = JSON.stringify(evidence)
-          stable =
-            evidence.focused && evidence.keyboard > 0 && signature === previous ? stable + 1 : 0
-          previous = signature
-          return { ...evidence, ready: stable >= 2 }
-        },
-        { timeout: 20_000, interval: 150 }
-      )
-      .toMatchObject({ focused: true, ready: true })
+        const keyboard=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height'))||0
+        return el && document.activeElement===el && keyboard>0
+          ? JSON.stringify([keyboard,visualViewport.height,r.top,r.bottom]) : null
+      }
+      const first=measure()
+      if(!first)return false
+      await new Promise(resolve=>setTimeout(resolve,150))
+      return first===measure()
+    `)
     await typeField(text, {
       type: typeText,
       read: () =>
@@ -162,20 +153,14 @@ const fit = async () => {
   await click('Fit diagram')
   // The first sweep can race the new tab's initial layout. A resize refits the camera and
   // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
-  await expect
-    .poll(
-      () =>
-        run<boolean>(`
+  pageWait(`
     const v=view()?.viewer
     if(!v||v.animation||v.pendingFocus||!v.fitted||!v.stage.clientWidth||!v.stage.clientHeight)return false
     const w=v.stage.clientWidth,h=v.stage.clientHeight,c={...v.camera}
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
     return !v.animation&&!v.pendingFocus&&v.stage.clientWidth===w&&v.stage.clientHeight===h&&
       v.camera.x===c.x&&v.camera.y===c.y&&v.camera.zoom===c.zoom
-  `),
-      { timeout: 20_000 }
-    )
-    .toBe(true)
+  `)
 }
 const notePoint = (): number[] =>
   run(
@@ -263,13 +248,20 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     let stepStarted = performance.now()
     const step = (next: string) => {
       const now = performance.now()
-      console.info('Canvas acceptance step', { completed: activeStep, elapsedMs: now - stepStarted, next })
+      console.info('Canvas acceptance step', {
+        completed: activeStep,
+        elapsedMs: now - stepStarted,
+        next,
+      })
       activeStep = next
       stepStarted = now
     }
     step('create canvas')
     onTestFailed(() => {
-      console.info('Canvas acceptance stopped', { activeStep, elapsedMs: performance.now() - stepStarted })
+      console.info('Canvas acceptance stopped', {
+        activeStep,
+        elapsedMs: performance.now() - stepStarted,
+      })
       console.info(
         'Canvas acceptance failure:',
         run(`return {active:app.workspace.getActiveFile()?.path,
@@ -283,29 +275,25 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     run("app.commands.executeCommandById('abele:new-canvas');return true")
     await press('document.querySelector(\'[aria-label="Canvas name"]\')')
     await type('Sample diagram', '[aria-label="Canvas name"]')
-    await expect
-      .poll(
-        () => run<string>('return document.querySelector(\'[aria-label="Canvas name"]\')?.value'),
-        { timeout: 20_000 }
-      )
-      .toBe('Sample diagram')
     await press(
-      '[...document.querySelectorAll(".abele-canvas-input button")].find(el=>el.textContent==="Create")'
+      `document.querySelector('[aria-label="Canvas name"]')?.value==="Sample diagram"
+        ? [...document.querySelectorAll(".abele-canvas-input button")].find(el=>el.textContent==="Create") : null`
     )
     await until('view()?.editor')
     expect(run<number>('return (await graph()).nodes.length')).toBe(0)
     step('add linked note')
     await click('Add note or attachment')
-    if (!(await typeNativeSearch(run, NOTE))) {
+    if (!(await typeNativeSearch(run, NOTE.slice(12, 20)))) {
       await press('document.querySelector(".prompt-input")')
       await type(NOTE, '.prompt-input')
     }
     await press(
       `[...document.querySelectorAll('.suggestion-item')].find(el=>el.textContent.includes(${JSON.stringify(`${DIR}/${NOTE}.md`)}))`
     )
-    await until('!document.querySelector(".prompt-input")')
-    await saved()
-    expect(run<string>('return (await graph()).nodes[0]?.file')).toBe(`${DIR}/${NOTE}.md`)
+    await until(`!document.querySelector(".prompt-input") &&
+      view()?.documentLease && !view().documentLease.document.session.dirty &&
+      !button('Add text card').disabled &&
+      (await graph()).nodes[0]?.file===${JSON.stringify(`${DIR}/${NOTE}.md`)}`)
     step('draw annotation')
     await click('Canvas drawing tools')
     await click('Draw with pen')
@@ -378,10 +366,11 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await fit()
     await input(notePoint())
     await click('Open selected card')
-    await until(
-      `app.workspace.getActiveFile()?.path===${JSON.stringify(`${DIR}/sample-renamed.md`)}`
-    )
-    run('await app.workspace.revealLeaf(view().leaf);return true')
+    pageWait(`
+      if(app.workspace.getActiveFile()?.path!==${JSON.stringify(`${DIR}/sample-renamed.md`)})return false
+      await app.workspace.revealLeaf(view().leaf)
+      return true
+    `)
     await fit()
     shot('canvas')
 
