@@ -1,3 +1,4 @@
+import { ChannelError } from '@abele/channel-protocol'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 import { initializeLocale } from '@/i18n'
 import { presentUiField } from '@/i18n/streamBErrors'
@@ -515,6 +516,31 @@ it.each([false, true])('waits longer only for authenticated admission (%s)', asy
     expect(budgets[0]).toBeLessThanOrEqual(2500)
     expect(budgets).toHaveLength(admitting ? 2 : 1)
     expect(presenter.draft.value.text).toBe(admitting ? '' : 'Sample reconnect turn')
+  } finally {
+    presenter.destroy()
+  }
+})
+
+it('admits a turn once when the first target lookup loses its reply on a live connection', async () => {
+  const { presenter, client, store, connection } = await setup()
+  connection.state.value = 'connected'
+  vi.spyOn(client, 'connected', 'get').mockReturnValue(true)
+  presenter.nodeDescription.value = { node_version: '0.4.18' }
+  const binding = {
+    project_id: shown.projectId,
+    target: { kind: 'worktree' as const, worktree_id: shown.id },
+    incarnation: 'sample-binding',
+  }
+  const read = vi
+    .spyOn(client.nodePath, 'sessionWorktreeGet')
+    .mockRejectedValueOnce(new ChannelError('outcome_unknown'))
+    .mockResolvedValue(binding)
+  const flush = vi.spyOn(client, 'flush').mockResolvedValue(undefined)
+  try {
+    await presenter.send('Sample turn after reconnect')
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(await store.transaction((s) => s.outbox)).toHaveLength(1)
+    expect(flush).toHaveBeenCalledTimes(1)
   } finally {
     presenter.destroy()
   }

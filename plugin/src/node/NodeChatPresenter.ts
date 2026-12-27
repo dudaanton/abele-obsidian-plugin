@@ -1,6 +1,6 @@
 import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { rememberNodeAgentEffort } from './nodeAgentTools'
-import { responseSchema } from '@abele/channel-protocol'
+import { ChannelError, responseSchema } from '@abele/channel-protocol'
 import { UiError, uiMessage, uiErrorMessage, presentUiError, uiField } from '@/i18n/streamBErrors'
 import { presenterSnapshot } from './presenterSnapshot'
 
@@ -673,12 +673,27 @@ export class NodeChatPresenter implements ChatPresentationSession {
         if (!online())
           throw new OfflineTurnError(uiMessage('streamB.draftNotSentBecauseTheNodeIs.f195f2'))
       }
+      // These reads have no remote side effects. A lost reply can leave the socket
+      // healthy, so recover readiness and repeat the read once before admission.
+      const readBeforeAdmission = async <T>(read: () => Promise<T>): Promise<T> => {
+        try {
+          return await read()
+        } catch (error) {
+          if (
+            !(error instanceof ChannelError) ||
+            !['outcome_unknown', 'disconnected'].includes(error.code)
+          )
+            throw error
+          await recoverBeforeAdmission()
+          return read()
+        }
+      }
       // A closed socket can outlive the displayed state until the next retry tick.
       // Use the connection's bounded recovery lifetime before admission, never replay
       // a send after it has entered the durable outbox.
       await recoverBeforeAdmission()
       if (this.descriptionRequested && this.nodeDescription.value === undefined) {
-        await this.describe()
+        await readBeforeAdmission(() => this.describe())
         if (this.nodeDescription.value === undefined)
           throw new UiError(uiMessage('streamB.theNodeDescriptionIsNotReadyNothing.388d3c'))
       }
@@ -686,7 +701,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       // An unopened target has no identity to pin yet. Resolve only that initial
       // binding; an already displayed target must remain pinned to the click.
       if (guarded && binding === undefined && !captured) {
-        await this.refreshBinding()
+        await readBeforeAdmission(() => this.refreshBinding())
         binding = this.binding.value
         expected = expectedBinding(binding)
       }
@@ -702,9 +717,11 @@ export class NodeChatPresenter implements ChatPresentationSession {
           if (JSON.stringify(expected?.target) !== JSON.stringify(wirePathTarget(captured)))
             throw new UiError(uiMessage('streamBError.f87df21e8e'))
         } else {
-          const actual = await client.nodePath.sessionWorktreeGet({
-            session_id: this.reference.sessionId,
-          })
+          const actual = await readBeforeAdmission(() =>
+            client.nodePath.sessionWorktreeGet({
+              session_id: this.reference.sessionId,
+            })
+          )
           if (
             actual.project_id !== captured.projectId ||
             JSON.stringify(actual.target) !== JSON.stringify(wirePathTarget(captured))
@@ -716,7 +733,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
       const mode = policy?.permission_mode === 'bypassPermissions' ? 'allow-all' : 'confirm-all'
       const refusal = legacyProviderRefusal(
         this.nodeDescription.value ??
-          (this.provider.value === 'codex' ? await client.describe() : undefined),
+          (this.provider.value === 'codex'
+            ? await readBeforeAdmission(() => client.describe())
+            : undefined),
         this.provider.value,
         mode
       )
