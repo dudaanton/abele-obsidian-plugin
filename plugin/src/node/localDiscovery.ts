@@ -15,7 +15,7 @@ export function createLocalNodeDiscovery(
   desktop = Platform.isDesktopApp && !Platform.isMobile
 ): LocalDiscovery {
   return new LocalDiscovery(desktop, () => {
-    if (!desktop) throw new Error('desktop_only')
+    if (!desktop || Platform.isMobile) throw new Error('desktop_only')
     const load = (window as unknown as { require?: (name: string) => unknown }).require
     if (!load) throw new Error('native_runtime_unavailable')
     return {
