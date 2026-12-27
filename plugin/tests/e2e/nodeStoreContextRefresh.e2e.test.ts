@@ -147,7 +147,14 @@ it('refreshes contextual command history without reparsing, payload reads or hea
       const sample = () => heap.push(require('v8').getHeapStatistics().used_heap_size);
       sample(); sampler = setInterval(sample, 100);
       observer.observe({ type: 'longtask' });
+      // A timer tick is not a completed refresh. Keep the observation window
+      // and the workload floor even when the host delays timer callbacks.
+      const refreshStart = fixture.times.length;
       await new Promise(resolve => setTimeout(resolve, 24000));
+      while (fixture.times.length - refreshStart < 15 && !fixture.error) {
+        evalSignal.throwIfAborted();
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
       tasks.push(...observer.takeRecords().map(entry => ({ start: entry.startTime, duration: entry.duration })));
       observer.disconnect(); clearInterval(sampler); sample();
       const { profile } = await debuggerApi.sendCommand('Profiler.stop');
@@ -158,7 +165,7 @@ it('refreshes contextual command history without reparsing, payload reads or hea
       fs.writeFileSync(directory + '/idle-profile.json', JSON.stringify({ profile, tasks, metrics }));
       return JSON.stringify({ tasks, heap, heapStart, heapEnd, heapBeforeSeed: fixture.heapBeforeSeed,
         parses: fixture.parses, puts: fixture.puts, payloadGets: fixture.payloadGets,
-        refreshMs: fixture.times, error: fixture.error });
+        refreshMs: fixture.times.slice(refreshStart), error: fixture.error });
     } finally {
       observer.disconnect(); clearInterval(sampler);
       if (metricsHeld) await (${releasePerformanceMetrics.toString()})(debuggerApi);
