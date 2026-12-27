@@ -5,10 +5,19 @@ since v0.4.47, so the earlier local delegation-reasons patch is no longer applie
 
 ## Current browser payloads
 
-All four packages are built from AbeleNode v0.4.90 at commit
-`b514b1113993946a6ffb4a84fd2b035f0aa2ef5d`,
-using the six source patches below, Zod 4.6.6 and TypeScript 5.9.3.
+The channel client and both protocol packages are built from AbeleNode v0.4.90 at
+`b514b1113993946a6ffb4a84fd2b035f0aa2ef5d`. The node client is built from its direct
+successor `12d6f9126a2aa66e7197a636ed8c479076af1065`. All builds use the six source
+patches below, Zod 4.6.6 and TypeScript 5.9.3.
 The lockfile and `integrity.json` record the exact rebuilt bytes.
+
+The only upstream delta is stream subscription recovery. The client tracks pending
+and acknowledged subscriptions separately, repeats a timed-out subscription from
+the stored cursor on the same connection, and keeps stale outcomes from changing
+the replacement connection's slots. Chat windows and saved-stream replay continue
+to call the same subscription API. The new behavior does not repeat turn sends.
+Only the node-client archive was repacked; the other three builds match the
+retained payloads by content.
 
 After compiling the node client, apply `patches/durable-refusal-details.patch` from its package
 root. It carries forward the structured details of durable refusals, including the folder

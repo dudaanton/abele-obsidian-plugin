@@ -1,3 +1,5 @@
+import { FrameCodec, LIMITS } from '@abele/channel-protocol'
+import { RecordQueue } from '@abele/channel-client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { NodeClient, MemoryClientStore } from '@abele/node-client'
@@ -481,4 +483,84 @@ it('restores discriminated node tabs without instantiating local execution or va
   await chats.closeTab(node!.id)
   expect(chats.activeSession.value).toBe(blank)
   expect(chats.tabOrder.value).toEqual([blank!.id])
+})
+
+it('shows streamed words after a lost subscription reply on the same connection', async () => {
+  vi.useFakeTimers()
+  const records = new RecordQueue()
+  let subscriptions = 0
+  let started!: () => void
+  const firstSubscription = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const client = new NodeClient(
+    { url: 'ws://127.0.0.1:7777/channel', profile: 'local-token-v1', token: 'sample-token' },
+    new MemoryClientStore(),
+    {
+      connect: async () => ({
+        authority: { installation_id: 'sample-installation', profile: 'local-token-v1' },
+        welcome: { node_id: reference.nodeId, instance_id: 'sample-instance', limits: LIMITS },
+        transport: {
+          receive: () => records,
+          close: async () => records.end(),
+          send: async (bytes: Uint8Array) => {
+            const frame = FrameCodec.decode(bytes)
+            if (frame.kind === 'ping') records.push(FrameCodec.encode({ kind: 'pong' }))
+            if (frame.kind !== 'request') return
+            if (frame.method === 'stream.subscribe' && ++subscriptions === 1) {
+              started()
+              return
+            }
+            records.push(
+              FrameCodec.encode({
+                kind: 'response',
+                request_id: frame.request_id,
+                result: { head_seq: 0 },
+              })
+            )
+            if (frame.method === 'stream.subscribe')
+              records.push(
+                FrameCodec.encode({
+                  kind: 'event',
+                  node_id: reference.nodeId,
+                  stream_id: reference.sessionId,
+                  seq: 1,
+                  at: '2025-01-01T00:00:00.000Z',
+                  actor: { kind: 'node' },
+                  type: 'pi.message.delta',
+                  data: {
+                    run_id: 'sample-run',
+                    runtime_generation: 1,
+                    message_id: 'sample-message',
+                    delta: { type: 'text_delta', contentIndex: 0, delta: 'Sample streamed reply' },
+                  },
+                })
+              )
+          },
+        },
+      }),
+    } as never
+  )
+  const presenter = new NodeChatPresenter(reference, {
+    client,
+    state: ref('connected'),
+    connect: () => Promise.resolve(),
+  } as unknown as NodeConnection)
+  try {
+    await client.connect()
+    const loading = presenter.load()
+    await firstSubscription
+    await vi.advanceTimersByTimeAsync(5000)
+    await loading
+    await vi.advanceTimersByTimeAsync(100)
+    expect(client.connected).toBe(true)
+    expect(subscriptions).toBe(2)
+    expect(
+      presenter.messages.value.some((message) => message.content === 'Sample streamed reply')
+    ).toBe(true)
+  } finally {
+    presenter.destroy()
+    await client.disconnect()
+    vi.useRealTimers()
+  }
 })
