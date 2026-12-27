@@ -160,7 +160,7 @@ export class TokenConnectionRegistry {
   static async openCommitted(local: LocalStorage): Promise<TokenConnectionRegistry> {
     // A window can prepare host storage while another window still owns sync.
     // Refresh before repair or initialization can act on its pre-handoff preview.
-    await refreshCommittedRegistry(local)
+    if (!Platform.isMobile) await refreshCommittedRegistry(local)
     return TokenConnectionRegistry.open(local)
   }
   static open(local: LocalStorage): TokenConnectionRegistry {
@@ -177,10 +177,11 @@ export class TokenConnectionRegistry {
     return registry
   }
   async flush(): Promise<void> {
+    const refresh = durableHostOf(this.local)?.hasPendingWrites
     try {
       await flushHostStorage(this.local)
     } finally {
-      await refreshCommittedRegistry(this.local)
+      if (refresh) await refreshCommittedRegistry(this.local)
     }
   }
   async finishForgottenDurably(

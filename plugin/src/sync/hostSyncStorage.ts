@@ -156,6 +156,9 @@ export class HostSyncStorage implements LocalStorage {
   private scheduled = false
   private closed = false
   private shuttingDown = false
+  get hasPendingWrites(): boolean {
+    return !!(this.pending.length || this.retryable.length || this.running)
+  }
   get isClosed(): boolean {
     return this.closed
   }
