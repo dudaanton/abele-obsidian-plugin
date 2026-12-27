@@ -6,9 +6,14 @@ import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 const SHOTS = shotDir('abele-phone')
 const closeDialog = `
-  for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
-  for (let i = 0; i < 50 && document.querySelector('.modal.abele-modal'); i++) await wait(100)
-  if (document.querySelector('.modal.abele-modal')) throw new Error('Agents dialog did not close')
+  {
+    const modal = pages.querySelector('.abele-agents')?.closest('.modal')
+    if (modal) {
+      (${modalDismiss})(modal)?.click()
+      for (let i = 0; i < 50 && modal.isConnected; i++) await wait(100)
+      if (modal.isConnected) throw new Error('Agents dialog did not close')
+    }
+  }
 `
 
 targets('desktop', 'phone')
@@ -19,12 +24,13 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
       await evalLong(
         `(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms))
+      const pages = window.__e2eHost?.surfaces ?? document
       ${closeDialog}
       window.__abeleTest.openDialog('agents', { agentsState: 'many' })
       try {
-        for (let i = 0; i < 50 && !document.querySelector('.abele-agents'); i++) await wait(100)
+        for (let i = 0; i < 50 && !pages.querySelector('.abele-agents'); i++) await wait(100)
         await wait(300)
-        const root = document.querySelector('.abele-agents')
+        const root = pages.querySelector('.abele-agents')
         if (!root) throw new Error('Agents dialog did not open')
         const box = root.getBoundingClientRect()
         const owner = window.__abeleTest.component(root)
@@ -39,7 +45,7 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
         const actionLabels = [...root.querySelectorAll('.abele-agents__seen')].map(e => e.getAttribute('aria-label') ?? '')
         if (window.__e2eHost) await window.__e2eHost.shot(${JSON.stringify(`${SHOTS}/agents-real.png`)})
         return {
-          searchFocused: document.activeElement === root.querySelector('input'),
+          searchFocused: root.ownerDocument.activeElement === root.querySelector('input'),
           sections: [...root.querySelectorAll('.abele-fold-heading__text')].map(e => e.textContent),
           rows: rows.length,
           overflow: [...buttons, ...rows].some(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 }),
@@ -88,11 +94,12 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
       await evalLong(
         `(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms))
+      const pages = window.__e2eHost?.surfaces ?? document
       ${closeDialog}
       window.__abeleTest.openDialog('agents', { agentsState: 'empty' })
       try {
-        for (let i = 0; i < 50 && !document.querySelector('.abele-agents'); i++) await wait(100)
-        const root = document.querySelector('.abele-agents')
+        for (let i = 0; i < 50 && !pages.querySelector('.abele-agents'); i++) await wait(100)
+        const root = pages.querySelector('.abele-agents')
         if (!root) throw new Error('Agents dialog did not open')
         ${modalMotion}
         const box = await modalBounds(root.closest('.modal'))
@@ -123,13 +130,14 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
       await evalLong(
         `(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms))
+      const pages = window.__e2eHost?.surfaces ?? document
       ${closeDialog}
       window.__abeleTest.openDialog('agents-tabs')
       try {
-        for (let i = 0; i < 50 && !document.querySelector('.abele-close-tab'); i++) await wait(100)
+        for (let i = 0; i < 50 && !pages.querySelector('.abele-close-tab'); i++) await wait(100)
         await wait(300)
         // The choice is Obsidian's quick-switcher dialog now; its choices are suggestion rows.
-        const root = document.querySelector('.abele-close-tab')
+        const root = pages.querySelector('.abele-close-tab')
         if (!root) throw new Error('Tab choice did not open')
         const box = root.getBoundingClientRect()
         const buttons = [...root.querySelectorAll('.suggestion-item')]
@@ -137,9 +145,9 @@ describe.skipIf(!available)('agents dialog on a narrow screen', () => {
         return { choices: buttons.length, overflow: buttons.some(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 }) }
       } finally {
         // A quick-switcher dialog has no close button: its backdrop closes it without closing a tab.
-        document.querySelector('.abele-close-tab')?.parentElement?.querySelector('.modal-bg')?.click()
-        for (let i = 0; i < 50 && document.querySelector('.abele-close-tab'); i++) await wait(100)
-        if (document.querySelector('.abele-close-tab')) throw new Error('Tab choice did not close')
+        pages.querySelector('.abele-close-tab')?.parentElement?.querySelector('.modal-bg')?.click()
+        for (let i = 0; i < 50 && pages.querySelector('.abele-close-tab'); i++) await wait(100)
+        if (pages.querySelector('.abele-close-tab')) throw new Error('Tab choice did not close')
         ${closeDialog}
       }
     })()`,
