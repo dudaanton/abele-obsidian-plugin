@@ -104,7 +104,14 @@ it('compresses pictures pasted into a note and a chat on the iPhone', () => {
   })()`)
   expect(result.off).toMatchObject({ extension: 'png', size: result.off.original, longest: 2400 })
   for (const picture of [result.on, result.chat]) {
-    expect(picture.extension).toMatch(/^(webp|jpg)$/)
+    expect(
+      picture.extension,
+      JSON.stringify({
+        size: picture.size,
+        original: picture.original,
+        longest: picture.longest,
+      })
+    ).toMatch(/^(webp|jpg)$/)
     expect(picture.size).toBeLessThan(picture.original * 0.9)
     expect(picture.longest).toBe(2000)
   }

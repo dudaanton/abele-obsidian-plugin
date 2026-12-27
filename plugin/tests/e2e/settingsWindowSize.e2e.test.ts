@@ -82,8 +82,15 @@ const probe = (part: 'inApp' | 'popout') => `(async () => {
   }
   const closeSettings = async () => {
     app.setting.close()
-    if (!(await until(() => !settingsWindow() && !document.contains(app.setting.modalEl), 5000)))
-      throw new Error('The settings did not close')
+    let observed
+    if (!(await until(() => {
+      const popout = settingsWindow(), modal = app.setting.modalEl
+      observed = {
+        popout: !!popout, visible: popout?.isVisible(), modalConnected: !!modal?.isConnected,
+        mainDocument: modal?.ownerDocument === document, contained: document.contains(modal),
+      }
+      return !observed.popout && !observed.contained
+    }, 5000))) throw new Error('The settings did not close: ' + JSON.stringify(observed))
   }
   const place = async (rect) => {
     main.setBounds(rect)

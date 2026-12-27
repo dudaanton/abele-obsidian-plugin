@@ -428,6 +428,10 @@ function openingCases(mobile: boolean): void {
       const owner = title.ownerDocument
       const renameState = () => ({
         focused:owner.activeElement===title, editable:title.isContentEditable,
+        sameView:leaf.view===view, sameFile:view.file===file, titleConnected:title.isConnected,
+        sameHeader:view.containerEl.querySelector('.view-header-title')===title,
+        renameOwnsFile:view.fileBeingRenamed===file, fileDeleted:!!file.deleted,
+        extensionView:app.viewRegistry.getTypeByExtension?.(file.extension),
         keyboard:parseFloat(owner.defaultView.getComputedStyle(owner.documentElement).getPropertyValue('--keyboard-height'))||0,
         visualHeight:owner.defaultView.visualViewport?.height
       })
