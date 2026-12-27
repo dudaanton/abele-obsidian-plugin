@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { declaredTargets } from '../e2e/helpers/target'
 import ts from 'typescript'
+import { SyncDriver } from '../e2e/helpers/syncDriver'
 import {
   capturePhoneForegroundScene,
   terminatePhone,
@@ -14,6 +15,23 @@ import {
   phoneGateChunk,
   auditPhoneGateFiles,
 } from '../e2e/helpers/syncPhoneGate'
+
+it('reports first-sync browser time with the existing driver timeout', async () => {
+  const driver = new SyncDriver(() => {
+    throw new Error('The timing fixture should not access a vault')
+  })
+  const action = vi.spyOn(driver, 'long').mockResolvedValue({ id: 'sample', elapsedMs: 1250 })
+  const observed = vi.fn()
+  await expect(
+    driver.connect('sample-token', undefined, undefined, undefined, observed)
+  ).resolves.toBe('sample')
+  const [, script, , timeout] = action.mock.calls[0]
+  expect(timeout).toBe(driver.timeoutMs)
+  expect(script).toContain("const connectStarted=performance.now();await press(box,'Connect')")
+  expect(script).toContain('const elapsedMs=performance.now()-connectStarted; await closeSettings()')
+  expect(() => new Function(`return async () => {${script}}`)).not.toThrow()
+  expect(observed).toHaveBeenCalledExactlyOnceWith(1250)
+})
 
 it('audits every file with at most eight outstanding reads', async () => {
   const rows = Array.from({ length: 19 }, (_, index) => index)

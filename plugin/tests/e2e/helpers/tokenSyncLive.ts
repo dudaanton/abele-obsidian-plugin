@@ -188,7 +188,8 @@ export class TokenSyncLive {
     token = this.server.rootToken,
     qrImage?: string,
     timeoutMs?: number,
-    firstSyncBudgetMs?: number
+    firstSyncBudgetMs?: number,
+    observeFirstSync?: (elapsedMs: number) => void
   ): Promise<string> {
     const decoded = decodeAccessToken(token)
     const item =
@@ -217,7 +218,7 @@ export class TokenSyncLive {
     try {
       let id: string
       try {
-        id = await device.connect(token, qrImage, timeoutMs, firstSyncBudgetMs)
+        id = await device.connect(token, qrImage, timeoutMs, firstSyncBudgetMs, observeFirstSync)
       } finally {
         // Even a failed activation can have saved a native connection. Own it for teardown.
         const owned = this.ids.get(device)!
@@ -226,7 +227,7 @@ export class TokenSyncLive {
         device.captureTokenOwnership()
       }
       // The timed phone gate already has a receipt for the initial successful sync.
-      if (firstSyncBudgetMs === undefined) await device.syncNow(id)
+      if (firstSyncBudgetMs === undefined && !observeFirstSync) await device.syncNow(id)
       settled = true
       return id
     } finally {

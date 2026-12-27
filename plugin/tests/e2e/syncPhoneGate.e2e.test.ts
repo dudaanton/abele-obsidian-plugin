@@ -354,6 +354,19 @@ liveCase(
         })
         assertPhoneGateInventory(expected, serverFiles)
       })
+      await a.disconnect(id)
+      expect(a.rows()).toHaveLength(0)
+      const downloadsBeforeJoin = s.server.contentGets()
+      // The audits above prove the files on both sides are equal. Disconnect keeps
+      // those bytes and gives this sole connection a fresh ledger.
+      await s.connect(a, s.server.rootToken, undefined, undefined, undefined, (elapsedMs) => {
+        console.info('[phone gate equal-file first sync]', {
+          files: expected.length,
+          seconds: elapsedMs / 1000,
+          downloads: s.server.contentGets() - downloadsBeforeJoin,
+        })
+      })
+      expect(s.server.contentGets()).toBe(downloadsBeforeJoin)
       console.info('[phone gate result]', {
         files: expected.length,
         bytes: expected.reduce((n, file) => n + file.size, 0),

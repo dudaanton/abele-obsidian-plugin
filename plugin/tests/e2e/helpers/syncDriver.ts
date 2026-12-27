@@ -366,9 +366,11 @@ export class SyncDriver {
     token: string,
     qrImage?: string,
     timeoutMs = this.timeoutMs,
-    firstSyncBudgetMs?: number
+    firstSyncBudgetMs?: number,
+    observeFirstSync?: (elapsedMs: number) => void
   ): Promise<string> {
     const observationStarted = Date.now()
+    const measureFirstSync = firstSyncBudgetMs !== undefined || observeFirstSync !== undefined
     if (firstSyncBudgetMs !== undefined)
       console.info('[phone gate phase]', {
         phase: 'connect',
@@ -379,7 +381,7 @@ export class SyncDriver {
       'connect by token',
       // A previous cycle may have failed while a watcher retry is already running.
       // Only terminal states fail the wait; success still requires a completed sync.
-      `${firstSyncBudgetMs === undefined ? '' : 'const connectStarted=performance.now();'}const connectRuntimes = ${connectionRuntimes.toString()}; const connectExchangeProgress = ${startupExchangeProgress.toString()}; const before=new Set(svc.rows.value.map(one=>one.id)); const root=await openSyncTab(); await press(root,'Connect…'); await poll(()=>modal('Connect to a server')); const box=modal('Connect to a server'); ${qrImage ? `const picture=await (await fetch(${JSON.stringify(qrImage)})).blob();const files=new DataTransfer();files.items.add(new File([picture],'access.png',{type:'image/png'}));const input=box.querySelector('input[type=file]');input.files=files.files;input.dispatchEvent(new input.ownerDocument.defaultView.Event('change',{bubbles:true}));await poll(()=>box.querySelector('input[placeholder="Paste your token"]').value===${JSON.stringify(token)})` : `typeInto(box.querySelector('input[placeholder="Paste your token"]'),${JSON.stringify(token)})`}; await press(box,'Connect'); await poll(()=>!modal('Connect to a server')); const added=svc.rows.value.find(one=>!before.has(one.id)); if(!added) throw new Error('No connection added'); await waitForStartup(()=>{const current=app.plugins.plugins.abele.tokenEngines, ui=current.ui, row=ui.rows.value.find(one=>one.id===added.id), activity=ui.connectionActivity(added.id)||{}, phase=activity.startup, runtimes=connectRuntimes(current,added.id), engines=runtimes.map(one=>one?.engine.status), engine=engines.find(one=>one?.lastError||one?.state==="error"||one?.state==="paused")??engines[0];const ready=row?.status==='idle'&&engines.length>0&&engines.every(one=>one?.state==='idle'&&!!one.lastSyncAt&&!one.lastError)&&(!phase||phase.outcome==='complete');return {ready,progress:JSON.stringify([row?.status,engine?.state,!!engine?.lastSyncAt,phase?.stage,phase?.completed,phase?.total,phase?.outcome,activity.startupTimings?.length,activity.inspection?.completed,activity.inspection?.total,activity.transfer?.stage,activity.transfer?.completed,activity.transfer?.total,activity.transfer?.bytes,runtimes.map(one=>connectExchangeProgress({scanProgress:one?.trace?.scanProgress,firstSync:{stages:Object.values(one?.trace?.stages||{})}})),engines.map(one=>[one?.state,!!one?.lastSyncAt,one?.lastError])]),error:ready?undefined:(["error","needs-token","scope_updating","scope_unavailable","paused"].includes(row?.status)||engine?.state==="error"||engine?.state==="paused")?(activity.error||engine?.lastError||"Connection entered "+(row?.status??engine?.state??"an unavailable state")+" before its first successful sync"):undefined}},${this.startupStallMs},undefined,undefined,${startupWaitLimit(timeoutMs, this.startupProgressOnly)}); ${firstSyncBudgetMs === undefined ? 'await closeSettings(); return added.id' : 'const elapsedMs=performance.now()-connectStarted; await closeSettings(); return {id:added.id,elapsedMs}'}`,
+      `${firstSyncBudgetMs === undefined ? '' : 'const connectStarted=performance.now();'}const connectRuntimes = ${connectionRuntimes.toString()}; const connectExchangeProgress = ${startupExchangeProgress.toString()}; const before=new Set(svc.rows.value.map(one=>one.id)); const root=await openSyncTab(); await press(root,'Connect…'); await poll(()=>modal('Connect to a server')); const box=modal('Connect to a server'); ${qrImage ? `const picture=await (await fetch(${JSON.stringify(qrImage)})).blob();const files=new DataTransfer();files.items.add(new File([picture],'access.png',{type:'image/png'}));const input=box.querySelector('input[type=file]');input.files=files.files;input.dispatchEvent(new input.ownerDocument.defaultView.Event('change',{bubbles:true}));await poll(()=>box.querySelector('input[placeholder="Paste your token"]').value===${JSON.stringify(token)})` : `typeInto(box.querySelector('input[placeholder="Paste your token"]'),${JSON.stringify(token)})`}; ${observeFirstSync && firstSyncBudgetMs === undefined ? 'const connectStarted=performance.now();' : ''}await press(box,'Connect'); await poll(()=>!modal('Connect to a server')); const added=svc.rows.value.find(one=>!before.has(one.id)); if(!added) throw new Error('No connection added'); await waitForStartup(()=>{const current=app.plugins.plugins.abele.tokenEngines, ui=current.ui, row=ui.rows.value.find(one=>one.id===added.id), activity=ui.connectionActivity(added.id)||{}, phase=activity.startup, runtimes=connectRuntimes(current,added.id), engines=runtimes.map(one=>one?.engine.status), engine=engines.find(one=>one?.lastError||one?.state==="error"||one?.state==="paused")??engines[0];const ready=row?.status==='idle'&&engines.length>0&&engines.every(one=>one?.state==='idle'&&!!one.lastSyncAt&&!one.lastError)&&(!phase||phase.outcome==='complete');return {ready,progress:JSON.stringify([row?.status,engine?.state,!!engine?.lastSyncAt,phase?.stage,phase?.completed,phase?.total,phase?.outcome,activity.startupTimings?.length,activity.inspection?.completed,activity.inspection?.total,activity.transfer?.stage,activity.transfer?.completed,activity.transfer?.total,activity.transfer?.bytes,runtimes.map(one=>connectExchangeProgress({scanProgress:one?.trace?.scanProgress,firstSync:{stages:Object.values(one?.trace?.stages||{})}})),engines.map(one=>[one?.state,!!one?.lastSyncAt,one?.lastError])]),error:ready?undefined:(["error","needs-token","scope_updating","scope_unavailable","paused"].includes(row?.status)||engine?.state==="error"||engine?.state==="paused")?(activity.error||engine?.lastError||"Connection entered "+(row?.status??engine?.state??"an unavailable state")+" before its first successful sync"):undefined}},${this.startupStallMs},undefined,undefined,${startupWaitLimit(timeoutMs, this.startupProgressOnly)}); ${!measureFirstSync ? 'await closeSettings(); return added.id' : 'const elapsedMs=performance.now()-connectStarted; await closeSettings(); return {id:added.id,elapsedMs}'}`,
       true,
       timeoutMs,
       false,
@@ -408,9 +410,12 @@ export class SyncDriver {
           (diagnostic ? '; observed ' + diagnostic : '')
       )
     })
-    if (firstSyncBudgetMs === undefined && typeof observed === 'string') return observed
-    if (typeof observed === 'string' || firstSyncBudgetMs === undefined)
-      throw new Error('Invalid connection settlement receipt')
+    if (typeof observed === 'string') {
+      if (measureFirstSync) throw new Error('Invalid connection settlement receipt')
+      return observed
+    }
+    observeFirstSync?.(observed.elapsedMs)
+    if (firstSyncBudgetMs === undefined) return observed.id
     const expired = !Number.isFinite(observed.elapsedMs) || observed.elapsedMs >= firstSyncBudgetMs
     console.info('[phone gate phase]', {
       phase: 'connect',
