@@ -48,8 +48,9 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
         const until = ${waitForBrowser}, evidence = ${dialogEvidence}, settle = ${browserCompletion}
         ${modalMotion}
         const dismiss = ${modalDismiss}
-        const existing = new Set(document.querySelectorAll('.modal.abele-modal'))
-        const active = () => [...document.querySelectorAll('.modal.abele-modal')].find(modal => !existing.has(modal) && modal.querySelector('.abele-key-request__facts'))
+        const pages = window.__e2eHost?.surfaces ?? document
+        const existing = new Set(pages.querySelectorAll('.modal.abele-modal'))
+        const active = () => [...pages.querySelectorAll('.modal.abele-modal')].find(modal => !existing.has(modal) && modal.querySelector('.abele-key-request__facts'))
         const controller = new AbortController()
         let pending
         const begin = input => {
