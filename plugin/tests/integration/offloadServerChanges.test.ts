@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -187,4 +187,42 @@ describe('two connections that reach the same files', () => {
       }
     }
   )
+})
+
+it('does not enumerate pending hydration publications on a quiet offloaded exchange', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    await s.add('vault', '/', media.server)
+    await s.host.evict(media.id, path)
+    await media.server.edit(path, 'updated attachment')
+    await s.ui.sync(media.id)
+    const { HYDRATION_PUBLICATION_PREFIX } = await import('@/sync/external/representation')
+    await s.withLedger(media.id, async (ledger) => {
+      expect(await ledger.metadataKeys(HYDRATION_PUBLICATION_PREFIX)).not.toHaveLength(0)
+    })
+    const keys = vi.spyOn(IndexedDbStateStore.prototype, 'metadataKeys')
+    const reads = vi.spyOn(IndexedDbStateStore.prototype, 'getMetaMany')
+    const writes = vi.spyOn(IndexedDbStateStore.prototype, 'setMeta')
+    try {
+      await s.ui.sync(media.id)
+      expect(keys.mock.calls.filter(([prefix]) => prefix === HYDRATION_PUBLICATION_PREFIX)).toEqual(
+        []
+      )
+      expect(
+        reads.mock.calls
+          .flatMap(([requested]) => requested)
+          .filter((key) => key.startsWith(HYDRATION_PUBLICATION_PREFIX))
+      ).toEqual([])
+      expect(
+        writes.mock.calls.filter(([key]) => key.startsWith(HYDRATION_PUBLICATION_PREFIX))
+      ).toEqual([])
+    } finally {
+      reads.mockRestore()
+      writes.mockRestore()
+      keys.mockRestore()
+    }
+  } finally {
+    await s.close()
+  }
 })

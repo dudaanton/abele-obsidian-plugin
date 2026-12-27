@@ -31,6 +31,8 @@ it('retires a durable publication page in one transaction and keeps newer eviden
 it('retires caught-up publications in bounded transactions', async () => {
   const state = new MemoryStateStore()
   const peer = new MemoryStateStore()
+  const unrelated = new MemoryStateStore()
+  const unrelatedRead = vi.spyOn(unrelated, 'getCursor')
   const publications = peerPublications({
     state,
     physical: (path) => path,
@@ -38,7 +40,16 @@ it('retires caught-up publications in bounded transactions', async () => {
     overlaps: () => true,
     hasPeers: () => true,
     indexed: () => undefined,
-    readPeers: async (read) => [await read(peer)],
+    readPeers: async (read) => [await read(peer), await read(unrelated)],
+    readPeerPage: async (paths, read) => {
+      expect(paths.every((path) => path?.startsWith('Sample/'))).toBe(true)
+      return [
+        await read(
+          paths.map((_, index) => index),
+          peer
+        ),
+      ]
+    },
   })
   await peer.setCursor(257)
   await state.transaction(async (tx) => {
@@ -65,6 +76,7 @@ it('retires caught-up publications in bounded transactions', async () => {
   expect(await state.metadataKeys('plugin:peer-publication:')).toHaveLength(129 * 2)
   await publications.prune()
   expect(transaction).toHaveBeenCalledTimes(3)
+  expect(unrelatedRead).not.toHaveBeenCalled()
   expect(peerMetadata.mock.calls.some(([key]) => key.startsWith('pull-applied:'))).toBe(false)
   expect(await state.metadataKeys('plugin:peer-publication:')).toEqual([])
 })

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { IDBDatabase } from 'fake-indexeddb'
+import { stateDatabaseName } from '@/sync/IndexedDbStateStore'
 import { Notice } from '../mocks/obsidian'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -44,6 +46,36 @@ it.each(['scope_deleted', 'unauthorized'] as const)(
     }
   }
 )
+
+it('drops a forgotten overlapping connection from the surviving host after restart', async () => {
+  const s = await offloadConnections(files)
+  try {
+    const media = await s.add('media', 'Media')
+    const vault = await s.add('vault', '/', media.server)
+    for (const [key, scope] of media.server.access)
+      if (scope.path === 'Media') media.server.revoked.set(key, 'unauthorized')
+    await s.restart()
+    await ended(s, media.id)
+    await s.restart()
+    await s.running(vault.id)
+    const peers = () => Reflect.get(s.host, 'peerRecords') as { id: string }[]
+    expect(peers().map((record) => record.id)).toContain(media.id)
+    const forgottenLedger = s.registry.records().find((record) => record.id === media.id)!.ledgerId
+    await s.ui.disconnect(media.id)
+    expect(peers().map((record) => record.id)).toEqual([vault.id])
+    const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    try {
+      await s.ui.sync(vault.id)
+      expect(
+        transactions.mock.contexts.filter((db) => db.name === stateDatabaseName(forgottenLedger))
+      ).toEqual([])
+    } finally {
+      transactions.mockRestore()
+    }
+  } finally {
+    await s.close()
+  }
+})
 
 it('keeps a connection that needs a new token while a file is only on its server', async () => {
   const s = await offloadConnections(files)

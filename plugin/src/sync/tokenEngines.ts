@@ -456,6 +456,7 @@ export class TokenEngines {
       })
     }
     ui.connectionForgotten = async (id) => {
+      this.refreshDestinations()
       await this.engines.remove(id)
       // Not with the runtime: a record that stays is watched through this very port.
       TokenSettingsPort.forget(ui, id)

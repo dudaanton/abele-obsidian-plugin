@@ -677,7 +677,13 @@ export async function tokenOffloadConnection(input: {
     const record = peers?.record?.bind(peers)
     const externalState = external
     if (!withEffectTurn || !record || !externalState) return
-    for (const key of await state.metadataKeys(HYDRATION_PUBLICATION_PREFIX)) {
+    const keys = representation
+      .hydratedPublicationCandidates()
+      .map((id) => HYDRATION_PUBLICATION_PREFIX + id)
+    if (!keys.length) return
+    const pending = await state.getMetaMany(keys)
+    for (const [key, proof] of pending) {
+      if (proof === null) continue
       const id = key.slice(HYDRATION_PUBLICATION_PREFIX.length)
       await run(() =>
         withEffectTurn(async () => {
@@ -957,7 +963,10 @@ export async function tokenOffloadConnection(input: {
           if (blockers.length && blockers.every((blocker) => blocker.endsWith(suffix))) {
             // A peer may have placed the same file at its newer server path.
             // Get that evidence before entering the local departure transaction.
-            const currentHeads = new Map<string, ExternalByteExpectation & { physicalPath: string }>()
+            const currentHeads = new Map<
+              string,
+              ExternalByteExpectation & { physicalPath: string }
+            >()
             for (const blocker of blockers) {
               const id = blocker.slice(0, -suffix.length)
               const current = await input.client().head(id)

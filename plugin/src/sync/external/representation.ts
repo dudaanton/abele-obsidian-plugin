@@ -248,6 +248,17 @@ export class ExternalRepresentation {
   head(fileId: string): StateEntry | undefined {
     return this.entries.get(fileId)
   }
+  hydratedPublicationCandidates(): string[] {
+    return this.document.files
+      .filter(
+        (file) =>
+          file.representation === 'hydrated' &&
+          !file.pendingOperationId &&
+          file.availability === 'active' &&
+          !file.blockingReason
+      )
+      .map((file) => file.fileId)
+  }
   /** One operation concerns one file: only its records are read again. */
   async refresh(only?: readonly string[]): Promise<void> {
     if (this.options.state) this.document = await this.options.state.snapshot()

@@ -420,78 +420,96 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
       pruning = true
       try {
         const { state } = options
-        const candidates = new Map<string, { raw: string; row: StoredPublication }>()
-        for (const [key, raw] of await metadataSnapshot(state, rows))
-          candidates.set(key, { raw, row: JSON.parse(raw) })
+        const candidates = new Map<
+          string,
+          { raw: string; row: StoredPublication; physical: string }
+        >()
+        for (const [key, raw] of await metadataSnapshot(state, rows)) {
+          const row = JSON.parse(raw) as StoredPublication
+          candidates.set(key, { raw, row, physical: row.physical })
+        }
         if (!candidates.size) return
-        const caughtUp = await options.readPeers(async (peer) => {
-          const readCursor = (
-            peer as StateStore & {
-              [cursorMetadata]?(key: string): Promise<{ cursor: number; value: string | null }>
+        const page = [...candidates]
+        const caughtUp = await readPage(
+          page.map(([, { physical }]) => physical),
+          async (indices, peer) => {
+            const passed = new Set<string>()
+            const relevant = new Set(indices)
+            for (const [index, [key]] of page.entries()) {
+              if (!relevant.has(index)) passed.add(key)
             }
-          )[cursorMetadata]
-          const { cursor, value: generation } = readCursor
-            ? await readCursor.call(peer, GENERATION_KEY)
-            : { cursor: await peer.getCursor(), value: await peer.getMeta(GENERATION_KEY) }
-          const passed = new Set<string>()
-          const eligible = [...candidates].filter(
-            ([
-              ,
+            if (!peer) return passed
+            const readCursor = (
+              peer as StateStore & {
+                [cursorMetadata]?(key: string): Promise<{ cursor: number; value: string | null }>
+              }
+            )[cursorMetadata]
+            const { cursor, value: generation } = readCursor
+              ? await readCursor.call(peer, GENERATION_KEY)
+              : { cursor: await peer.getCursor(), value: await peer.getMeta(GENERATION_KEY) }
+            const eligible = indices
+              .map((index) => page[index])
+              .filter(
+                ([
+                  ,
+                  {
+                    row: { row },
+                  },
+                ]) => generation === row.generation && cursor >= row.seq
+              )
+            const batchPeer = peer as StateStore & {
+              [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
+            }
+            const entries =
+              batchPeer[feedEntries] && eligible.length > 1
+                ? new Map(
+                    (
+                      await batchPeer[feedEntries](eligible.map(([, { row }]) => identity(row.row)))
+                    ).map((entry) => [entry.fileId, entry])
+                  )
+                : undefined
+            const unsettled: [string, PeerPublicationRecord][] = []
+            for (const [
+              key,
               {
                 row: { row },
               },
-            ]) => generation === row.generation && cursor >= row.seq
-          )
-          const batchPeer = peer as StateStore & {
-            [feedEntries]?(ids: readonly string[]): Promise<StateEntry[]>
-          }
-          const entries =
-            batchPeer[feedEntries] && eligible.length > 1
-              ? new Map(
-                  (
-                    await batchPeer[feedEntries](eligible.map(([, { row }]) => identity(row.row)))
-                  ).map((entry) => [entry.fileId, entry])
-                )
-              : undefined
-          const unsettled: [string, PeerPublicationRecord][] = []
-          for (const [
-            key,
-            {
-              row: { row },
-            },
-          ] of eligible) {
-            const id = identity(row)
-            const base = entries ? (entries.get(id) ?? null) : await peer.byFileId(id)
-            if (row.status === 'removed' ? base === null : base?.versionId === row.entry.versionId)
-              passed.add(key)
-            else unsettled.push([key, row])
-          }
-          const receipts = new Map<string, NonNullable<ReturnType<typeof laterReceipt>>>()
-          let index = 0
-          for await (const raw of metadataValues(
-            peer,
-            unsettled.map(([, row]) => appliedKey(row))
-          )) {
-            const [key, row] = unsettled[index++]
-            const receipt = laterReceipt(raw, row)
-            if (receipt) receipts.set(key, receipt)
-          }
-          const recheck = unsettled.filter(([key]) => receipts.has(key))
-          const refreshed =
-            batchPeer[feedEntries] && recheck.length > 1
-              ? new Map(
-                  (await batchPeer[feedEntries](recheck.map(([, row]) => identity(row)))).map(
-                    (entry) => [entry.fileId, entry]
+            ] of eligible) {
+              const id = identity(row)
+              const base = entries ? (entries.get(id) ?? null) : await peer.byFileId(id)
+              if (
+                row.status === 'removed' ? base === null : base?.versionId === row.entry.versionId
+              )
+                passed.add(key)
+              else unsettled.push([key, row])
+            }
+            const receipts = new Map<string, NonNullable<ReturnType<typeof laterReceipt>>>()
+            let index = 0
+            for await (const raw of metadataValues(
+              peer,
+              unsettled.map(([, row]) => appliedKey(row))
+            )) {
+              const [key, row] = unsettled[index++]
+              const receipt = laterReceipt(raw, row)
+              if (receipt) receipts.set(key, receipt)
+            }
+            const recheck = unsettled.filter(([key]) => receipts.has(key))
+            const refreshed =
+              batchPeer[feedEntries] && recheck.length > 1
+                ? new Map(
+                    (await batchPeer[feedEntries](recheck.map(([, row]) => identity(row)))).map(
+                      (entry) => [entry.fileId, entry]
+                    )
                   )
-                )
-              : undefined
-          for (const [key, row] of recheck) {
-            const id = identity(row)
-            const base = refreshed ? (refreshed.get(id) ?? null) : await peer.byFileId(id)
-            if (matchesReceipt(receipts.get(key)!, base)) passed.add(key)
+                : undefined
+            for (const [key, row] of recheck) {
+              const id = identity(row)
+              const base = refreshed ? (refreshed.get(id) ?? null) : await peer.byFileId(id)
+              if (matchesReceipt(receipts.get(key)!, base)) passed.add(key)
+            }
+            return passed
           }
-          return passed
-        })
+        )
         const complete = [...candidates].filter(
           ([key]) => caughtUp.length > 0 && caughtUp.every((passed) => passed.has(key))
         )
