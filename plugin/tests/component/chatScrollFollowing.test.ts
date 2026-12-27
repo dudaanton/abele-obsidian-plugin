@@ -671,6 +671,16 @@ async function open() {
   }
 }
 
+it('reuses the scroll range measured by a queued follow', async () => {
+  const { box, measure, scroll } = await open()
+  measure.mockClear()
+  scroll.doScroll()
+  await nextTick()
+  // Two reads by the composable plus the test browser's clamping setter.
+  expect(measure).toHaveBeenCalledTimes(3)
+  expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+})
+
 it('follows a send from just above the end while the window and composer change', async () => {
   const { box, scroll, messages, grow, streamingContent, afterLayout, shrinkComposer } =
     await open()
