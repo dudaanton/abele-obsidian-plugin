@@ -574,7 +574,9 @@ it('refreshes paired authorization without stranding an open presenter or accept
   expect(client.disconnect).toHaveBeenCalledTimes(2)
   expect(store.close).not.toHaveBeenCalled()
   expect(connection.client).toBe(client)
-  client.connect.mockImplementation(async () => {})
+  client.connect.mockImplementation(async () => {
+    client.connected = true
+  })
   await connection.connect()
   expect(connection.state.value).toBe('connected')
   connection.destroy()
@@ -1024,3 +1026,49 @@ it('repeats a timed-out capability read while leaving negotiated writes single-s
     connection.destroy()
   }
 })
+
+it.each([false, true])(
+  'does not publish an invalidated retried description (already connected=%s)',
+  async (connected) => {
+    const retry = deferred<unknown>()
+    const started = deferred<void>()
+    let reads = 0
+    const client = {
+      connected,
+      target: {},
+      request: async (_method: string, _params: unknown) => {
+        if (++reads === 1) return {}
+        if (reads === 2) throw new ChannelError('outcome_unknown')
+        started.resolve()
+        return retry.promise
+      },
+      describe() {
+        return this.request('node.describe', {})
+      },
+      connect: async (admit: () => Promise<void>) => {
+        client.connected = true
+        await admit()
+      },
+      disconnect: async () => {
+        client.connected = false
+      },
+    }
+    const connection = new NodeConnection(client as never, { close() {} } as never)
+    const connectionChanged = vi.fn(async () => {})
+    connection.obsidian = { connectionChanged, destroy: async () => {} } as never
+    try {
+      const opening = connection.connect()
+      await started.promise
+      const repaired = connection.refreshAuthorization()
+      retry.resolve({ node_version: '9.9.9' })
+      await opening
+      await repaired
+      expect(connection.version.value).toBe('')
+      expect(connection.described).toBeUndefined()
+      expect(connectionChanged).not.toHaveBeenCalled()
+    } finally {
+      retry.resolve({})
+      connection.destroy()
+    }
+  }
+)

@@ -325,12 +325,14 @@ export class NodeConnection {
   }
 
   /** What the node can do, read anew on every admitted transport. */
-  private async admitCapabilities(): Promise<void> {
-    if (!this.client.describe) return
+  private async admitCapabilities(current: () => boolean): Promise<boolean> {
+    if (!this.client.describe) return current()
     const description = await this.describeForAdmission()
+    if (!current() || !this.client.connected) return false
     this.recordVersion(description)
     this.admitObsidianTools()
     await this.obsidian?.connectionChanged(description)
+    return current() && this.client.connected
   }
 
   private admitObsidianTools(): void {
@@ -390,16 +392,14 @@ export class NodeConnection {
       return Promise.resolve()
     if (this.client.connected) {
       const generation = this.generation
+      const transport = this.transportGeneration
+      const current = () =>
+        !this.disposed && generation === this.generation && transport === this.transportGeneration
       this.connecting = this.enableExecutionPolicy()
         .then(async () => {
-          if (this.disposed || generation !== this.generation) return
-          this.admitObsidianTools()
-          if (this.client.describe) {
-            const description = await this.describeForAdmission()
-            this.recordVersion(description)
-            await this.obsidian?.connectionChanged(description)
-          }
-          if (this.disposed || generation !== this.generation) return
+          if (!current()) return
+          if (!this.client.describe) this.admitObsidianTools()
+          if (!(await this.admitCapabilities(current)) || !current()) return
           nodeLogAvailable(this)
           this.state.value = 'connected'
           uiField(this.error, 'value', uiErrorMessage(''))
@@ -418,6 +418,9 @@ export class NodeConnection {
     this.executionPolicyReady = false
     ++this.transportGeneration
     const generation = this.generation
+    const transport = this.transportGeneration
+    const current = () =>
+      !this.disposed && generation === this.generation && transport === this.transportGeneration
     this.connecting = this.client
       .connect(() => this.enableExecutionPolicy())
       .then(async () => {
@@ -428,10 +431,8 @@ export class NodeConnection {
         }
         await this.enableExecutionPolicy()
         // Re-negotiate capabilities on every admitted transport, before exposing it.
-        await this.admitCapabilities()
-        if (this.disposed || generation !== this.generation) {
-          console.debug('[Abele node] disconnect: stale capability response')
-          await this.client.disconnect()
+        if (!current() || !(await this.admitCapabilities(current)) || !current()) {
+          console.debug('[Abele node] ignoring stale capability response')
           return
         }
         this.delegation.connectionChanged()
@@ -473,14 +474,15 @@ export class NodeConnection {
           }
           await this.client.flush()
           // The rest of an ordinary admission, or vault tools stay off until the next one.
-          await this.admitCapabilities().catch((failure: unknown) => {
+          if (!current()) return
+          const admitted = await this.admitCapabilities(current).catch((failure: unknown) => {
             // One more refused stream must not take away the node that was just admitted.
             if (!(failure instanceof ChannelError) || failure.code !== 'unauthorized') throw failure
             console.debug('[Abele node] Obsidian tools were refused after recovery', failure)
+            return current() && this.client.connected
           })
-          if (this.disposed || generation !== this.generation) {
-            console.debug('[Abele node] disconnect: stale recovery')
-            await this.client.disconnect()
+          if (!admitted || !current()) {
+            console.debug('[Abele node] ignoring stale recovery')
             return
           }
           this.delegationDirty = true
