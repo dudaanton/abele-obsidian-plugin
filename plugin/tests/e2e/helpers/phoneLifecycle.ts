@@ -20,6 +20,14 @@ export function phoneLifecycle(win: Window, action?: string) {
   const key = 'abele-e2e-phone-lifecycle-v1'
   const actions = new Set([
     'case-start',
+    'chat history open fixture',
+    'chat history stream at tail',
+    'chat history scroll away',
+    'chat history return to tail',
+    'model timeout open settings',
+    'model timeout capture',
+    'model timeout save settings',
+    'model timeout reload settings',
     'type-focus',
     'type-keys',
     'type-driver',

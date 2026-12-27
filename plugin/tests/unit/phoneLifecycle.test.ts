@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest'
 import { phoneLifecycle } from '../e2e/helpers/phoneLifecycle'
 
+it.each(['chat history return to tail', 'model timeout reload settings'])(
+  'retains the long-script step %s across a WebView replacement',
+  (step) => {
+    const storage = new Map<string, string>()
+    phoneLifecycle(page(storage), step)
+    expect(phoneLifecycle(page(storage, 200)).snapshot().previous?.action).toBe(step)
+  }
+)
+
 it('preserves the connection-items action across a WebView replacement', () => {
   const storage = new Map<string, string>()
   phoneLifecycle(page(storage), 'show all four connection items')

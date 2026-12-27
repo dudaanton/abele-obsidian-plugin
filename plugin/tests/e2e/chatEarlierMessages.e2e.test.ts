@@ -229,6 +229,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
           const records = [{ v: 2, k: 'meta', type: 'abele-chat', title: 'Sample bounded scroll', created: '2023-11-14', activeLeafId: 'm1799' }]
           for (let i = 0; i < 1800; i++) records.push({ k: 'msg', id: 'm' + i, parentId: i ? 'm' + (i - 1) : undefined, role: i % 3 === 1 ? 'tool-call' : i % 2 ? 'assistant' : 'user', content: 'Sample garden message ' + i + '. ' + 'Leave space along the path. '.repeat(8), ...(i % 3 === 1 ? { toolName: 'read', toolParams: { path: 'Samples/sample.md' }, toolResult: 'Sample result', toolStatus: 'approved' } : {}), timestamp: 1700000000000 + i * 1000 })
           file = await app.vault.create(path, records.map(JSON.stringify).join('\\n') + '\\n')
+          window.__abelePhoneLifecycle?.mark('chat history open fixture')
           if (!chats.canCreateTab) throw Error('No scratch tab available')
           await chats.openChatInTab(chats.createTab(), file)
           session = chats.getSessionByFile(path)
@@ -239,6 +240,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
           if (!item('m1799')) throw Error('Chat did not open at its end')
           await wait(1800)
           session.isStreaming.value = true
+          window.__abelePhoneLifecycle?.mark('chat history stream at tail')
           for (let n = 0; n < 30; n++) {
             session.streamingContent.value = ('Sample streamed paragraph ' + n + '. ').repeat(20 + n)
             session.updateChatMessage(m => m.id === 'm1798', m => ({ ...m, toolResult: 'Sample updated output. '.repeat(10 + n) }))
@@ -249,6 +251,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
           }
           session.streamingContent.value = ''
           session.isStreaming.value = false
+          window.__abelePhoneLifecycle?.mark('chat history scroll away')
           await wait(1800)
           for (let n = 0; n < 25; n++) {
             const el = box()
@@ -258,6 +261,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
             await wait(120)
           }
           if (item('m1799')) throw Error('Did not leave the tail window')
+          window.__abelePhoneLifecycle?.mark('chat history return to tail')
           for (let n = 0; n < 300 && !item('m1799'); n++) {
             const el = box()
             el.scrollTop = el.scrollHeight

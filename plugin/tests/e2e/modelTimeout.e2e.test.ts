@@ -69,11 +69,14 @@ describe.skipIf(!available)('per-model timeout settings on a real screen', () =>
           const provider = [...doc.querySelectorAll('.modal')].find(el => el.querySelector('.abele-ai-provider__delete'))
           ;[...provider.querySelectorAll('button')].find(el => el.textContent.trim() === 'Done').click()
           if (!await until(() => !provider.isConnected, 5000)) throw Error('Provider editor did not close')
+          window.__abelePhoneLifecycle?.mark('model timeout save settings')
           await config.saveSettings()
           app.setting.close()
+          window.__abelePhoneLifecycle?.mark('model timeout reload settings')
           await config.reloadSettings()
         }
         const capture = async (path) => {
+          window.__abelePhoneLifecycle?.mark('model timeout capture')
           if (window.__e2eHost) return window.__e2eHost.shot(path)
           const fs = require('fs')
           fs.mkdirSync(${JSON.stringify(shotDir('abele-model-settings'))}, {recursive: true})
@@ -81,6 +84,7 @@ describe.skipIf(!available)('per-model timeout settings on a real screen', () =>
           fs.writeFileSync(path, image.toPNG())
           return path
         }
+        window.__abelePhoneLifecycle?.mark('model timeout open settings')
         const first = await open(true)
         const initial = first.input.value
         await edit(first.input, '500')
@@ -101,6 +105,7 @@ describe.skipIf(!available)('per-model timeout settings on a real screen', () =>
         const savedShot = await capture(${JSON.stringify(shot)})
         await save(first)
         const saved = config.ai.providers[0].models[0].requestTimeoutSeconds
+        window.__abelePhoneLifecycle?.mark('model timeout open settings')
         const reopened = await open()
         const displayed = reopened.input.value
         await edit(reopened.input, '')
