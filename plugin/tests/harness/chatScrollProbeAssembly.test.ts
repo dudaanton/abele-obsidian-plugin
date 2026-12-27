@@ -201,6 +201,13 @@ it('assembles the provider failure probe for desktop and phone', () => {
     }
 })
 
+it('retains the desktop wheel loss timeline in the returned report', () => {
+  const source = script('long', 'finished-tool', false)
+  expect(source.includes('report.wheelLossTrace')).toBe(true)
+  expect(source.includes("markWheel('scrollend')")).toBe(true)
+  expect(source.includes("markWheel('receipt', event.deltaY)")).toBe(true)
+})
+
 it('retains the input phase when a matrix command fails', () => {
   const source = script('long', 'finished-reply', true)
   expect(source).toContain('report.failureInput')

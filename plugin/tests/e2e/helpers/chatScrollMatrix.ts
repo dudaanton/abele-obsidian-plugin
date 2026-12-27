@@ -457,11 +457,13 @@ export const script = (
   let streamingAt = 0, stop = false, touchDown = false, buttonDown = false, keyDown = false
   const records = []
   const trace = []
+  const traceDesktopWheel = () => !phone && size === 'long' && row?.move === 'expanded tail'
+  let worstWheel
   // Keep product corrections on the same clock as native receipt and frame geometry.
   // Do not read layout in the logging hook: that would change the race being observed.
   const realDebug = console.debug
   console.debug = (...args) => {
-    if (phone && (size === 'long' && ['to top', 'expanded tail', 'collapsed tail'].includes(row?.move) || row?.move === 'navigation') &&
+    if ((traceDesktopWheel() || phone && (size === 'long' && ['to top', 'expanded tail', 'collapsed tail'].includes(row?.move) || row?.move === 'navigation')) &&
       typeof args[0] === 'string' && args[0].startsWith('[chat-scroll]'))
       trace.push({ at: performance.now(), gestureIndex, product: args })
     realDebug.apply(console, args)
@@ -618,7 +620,26 @@ export const script = (
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
     const completion = (${scrollCompletion.toString()})(box())
     // Receipt invalidates an earlier page-rebase scrollend before native default scrolling.
-    const receivingWheel = () => completion.starting()
+    const receivingWheel = event => {
+      completion.starting()
+      if (traceDesktopWheel()) markWheel('receipt', event.deltaY)
+    }
+    // Keep the frame and input order even when only the chunk log is retained.
+    const markWheel = (event, deltaY) => {
+      const el = box()
+      trace.push({ at: performance.now(), gestureIndex, event, deltaY,
+        scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
+        firstId: el.querySelector('[data-message-id]')?.dataset.messageId,
+        anchorOffset: gestureAnchor?.isConnected ? offset(gestureAnchor) : null })
+    }
+    const scroll = () => markWheel('scroll')
+    const scrollend = () => markWheel('scrollend')
+    const tracingWheel = traceDesktopWheel()
+    const wheelTraceStart = trace.length
+    if (tracingWheel) {
+      box().addEventListener('scroll', scroll)
+      box().addEventListener('scrollend', scrollend)
+    }
     box().addEventListener("wheel", receivingWheel, { passive: true })
     try {
     gestureIndex++
@@ -643,6 +664,7 @@ export const script = (
       endAtStart = !!item(session.messages.value.at(-1)?.id)
     }
     measure()
+    if (tracingWheel) markWheel('start')
     // Distance available in the requested direction is not the distance to the
     // live end: an upward gesture starting at the bottom has a large room value.
     const followingAtStart = endAtStart && el.scrollHeight - el.scrollTop - el.clientHeight < 2
@@ -692,6 +714,7 @@ export const script = (
     } else {
       for (let n = 0; n < steps; n++) {
         completion.starting()
+        if (tracingWheel) markWheel('dispatch', dy / steps)
         await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy / steps })
         await wait(24)
       }
@@ -739,11 +762,20 @@ export const script = (
       // Only the actual conversation boundary can consume unused input. A virtual
       // page edge must load the next page rather than discard the gesture's remainder.
       if (!globalBoundary) row.lost = Math.max(row.lost, Math.abs(dy) - moved)
+      const lost = Math.abs(dy) - moved
+      if (tracingWheel && !globalBoundary && lost > 2 && (!worstWheel || lost > worstWheel.lost)) {
+        markWheel('settled')
+        worstWheel = { gestureIndex, lost, start: wheelTraceStart, end: trace.length }
+      }
     }
     direction = 0
     return moved > 1 || first !== el.querySelector('[data-message-id]')?.dataset.messageId
     } finally {
       box().removeEventListener("wheel", receivingWheel)
+      if (tracingWheel) {
+        box().removeEventListener('scroll', scroll)
+        box().removeEventListener('scrollend', scrollend)
+      }
       completion.stop()
       gestureActive = false
       await Promise.all(frameReads)
@@ -1100,6 +1132,15 @@ export const script = (
     report.inputFps = frameClock.fps
     report.gestureCount = gestureIndex
     report.nativeQueueMs = typeof nativeQueuedMs === 'number' ? nativeQueuedMs : 0
+    if (worstWheel) report.wheelLossTrace = {
+      gestureIndex: worstWheel.gestureIndex, lost: worstWheel.lost,
+      events: worstWheel.end - worstWheel.start <= 100
+        ? trace.slice(worstWheel.start, worstWheel.end)
+        : [...trace.slice(worstWheel.start, worstWheel.start + 60),
+          { omitted: worstWheel.end - worstWheel.start - 100 },
+          ...trace.slice(worstWheel.end - 40, worstWheel.end)],
+      after: trace.slice(worstWheel.end, worstWheel.end + 16),
+    }
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-frames.json', JSON.stringify(trace))
     window.fetch = realFetch
