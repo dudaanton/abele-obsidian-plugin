@@ -73,7 +73,7 @@
     ],
     "junk": [
       "plugin/vendor/node/*.tgz",
-      "plugin/vendor/sync/abele-sync-sdk-0.3.18-peer.16.tgz"
+      "plugin/vendor/sync/abele-sync-sdk-0.3.18-peer.17.tgz"
     ],
     "homePaths": []
   }

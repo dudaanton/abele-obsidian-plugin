@@ -889,12 +889,12 @@ export function syncPlacementPlugin() {
         )
         code =
           code.slice(0, ordinaryStart) +
-          '        await this.placeTaking(taking, local, finish, moveOnly);' +
+          '        await this.placeTaking(taking, local, finish, moveOnly, peers);' +
           code.slice(ordinaryEnd)
         code = replaceOnce(
           code,
           '    async retryFailure',
-          `    async placeTaking(taking, local, finish, moveOnly) {
+          `    async placeTaking(taking, local, finish, moveOnly, peers) {
         // Retain new source hints only for repeated content, not every installed file.
         const remainingSources = new Map();
         const sourceWork = new ScanWork({ ...scanScheduling(this.state), signal: this.opts.signal });
@@ -908,7 +908,7 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          'await this.placeTaking(taking, local, finish, moveOnly);',
+          'await this.placeTaking(taking, local, finish, moveOnly, peers);',
           `
         const installBatch = this.fs[Symbol.for('abele.sync.install-batch-v1')];
         if (installBatch && this.opts.nativeBatch !== false &&
@@ -919,10 +919,10 @@ ${ordinary}\n    }\n    async retryFailure`
             // Cohort staging cannot replay a public local source. Keep local
             // content on the ordinary verified reuse path instead of fetching it.
             if (group.some(change => local.has(change.sha)))
-              return this.placeTaking(group, local, finish, moveOnly);
+              return this.placeTaking(group, local, finish, moveOnly, peers);
             const plans = [];
             const split = async () => {
-              if (group.length === 1) return this.placeTaking(group, local, finish, moveOnly);
+              if (group.length === 1) return this.placeTaking(group, local, finish, moveOnly, peers);
               const middle = Math.floor(group.length / 2);
               await process(group.slice(0, middle));
               await process(group.slice(middle));
@@ -933,13 +933,13 @@ ${ordinary}\n    }\n    async retryFailure`
               // turning a populated-vault pull into one whole setup per file.
               const present = [];
               for (const plan of plans) present.push(await this.fs.stat(plan.path) !== null);
-              if (present.every(Boolean)) return this.placeTaking(group, local, finish, moveOnly);
+              if (present.every(Boolean)) return this.placeTaking(group, local, finish, moveOnly, peers);
               if (!present.some(Boolean)) return split();
               for (let start = 0; start < group.length;) {
                 let end = start + 1;
                 while (end < group.length && present[end] === present[start]) end++;
                 const run = group.slice(start, end);
-                if (present[start]) await this.placeTaking(run, local, finish, moveOnly);
+                if (present[start]) await this.placeTaking(run, local, finish, moveOnly, peers);
                 else await process(run);
                 start = end;
               }
@@ -1022,7 +1022,7 @@ ${ordinary}\n    }\n    async retryFailure`
             await process(group);
           }
           await previousCleanup?.flushCleanup();
-        } else await this.placeTaking(taking, local, finish, moveOnly);`
+        } else await this.placeTaking(taking, local, finish, moveOnly, peers);`
         )
         code = replaceOnce(
           code,

@@ -225,7 +225,7 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
         // The portable point path samples the directory image before validating it
         // against the settlement snapshot, including when that image is absent.
         expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 31)
-        const secondReadSlope = published ? 57 : desktop ? 12.1 : 54
+        const secondReadSlope = published ? 57 : desktop ? 12.1 : 49
         expect(secondSlope.readonly).toBeLessThan(secondReadSlope)
         expect(firstSlope.readwrite).toBeLessThan(desktop ? 0.1 : 1.1)
         expect(secondSlope.readwrite).toBeLessThan(desktop && !published ? 0.1 : 1.1)
