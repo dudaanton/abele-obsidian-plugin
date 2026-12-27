@@ -1,11 +1,17 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.13 archive uses core, protocol, and node sources from
-`4ec9fa4d`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.14 archive uses core, protocol, and node sources from
+`2f1b5439`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.14 host boundaries
+
+Core rechecks manifest adoption eligibility before probing local files and
+fetching file bodies. Core no longer passes page-level missing-path hints
+to prefetch, so the host placement transform no longer forwards them.
 
 ## Peer.13 host boundaries
 

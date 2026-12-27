@@ -883,12 +883,12 @@ export function syncPlacementPlugin() {
         )
         code =
           code.slice(0, ordinaryStart) +
-          '        await this.placeTaking(taking, local, finish, moveOnly, adoption?.missing);' +
+          '        await this.placeTaking(taking, local, finish, moveOnly);' +
           code.slice(ordinaryEnd)
         code = replaceOnce(
           code,
           '    async retryFailure',
-          `    async placeTaking(taking, local, finish, moveOnly, missing) {
+          `    async placeTaking(taking, local, finish, moveOnly) {
         // Retain new source hints only for repeated content, not every installed file.
         const remainingSources = new Map();
         const sourceWork = new ScanWork({ ...scanScheduling(this.state), signal: this.opts.signal });
@@ -898,11 +898,11 @@ export function syncPlacementPlugin() {
           if (change.sha !== null)
             remainingSources.set(change.sha, (remainingSources.get(change.sha) ?? 0) + 1);
         }
-${ordinary.replace('this.prefetch(run, local, adoption?.missing)', 'this.prefetch(run, local, missing)')}\n    }\n    async retryFailure`
+${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          'await this.placeTaking(taking, local, finish, moveOnly, adoption?.missing);',
+          'await this.placeTaking(taking, local, finish, moveOnly);',
           `
         const installBatch = this.fs[Symbol.for('abele.sync.install-batch-v1')];
         if (installBatch && this.opts.nativeBatch !== false &&
@@ -913,10 +913,10 @@ ${ordinary.replace('this.prefetch(run, local, adoption?.missing)', 'this.prefetc
             // Cohort staging cannot replay a public local source. Keep local
             // content on the ordinary verified reuse path instead of fetching it.
             if (group.some(change => local.has(change.sha)))
-              return this.placeTaking(group, local, finish, moveOnly, adoption?.missing);
+              return this.placeTaking(group, local, finish, moveOnly);
             const plans = [];
             const split = async () => {
-              if (group.length === 1) return this.placeTaking(group, local, finish, moveOnly, adoption?.missing);
+              if (group.length === 1) return this.placeTaking(group, local, finish, moveOnly);
               const middle = Math.floor(group.length / 2);
               await process(group.slice(0, middle));
               await process(group.slice(middle));
@@ -927,13 +927,13 @@ ${ordinary.replace('this.prefetch(run, local, adoption?.missing)', 'this.prefetc
               // turning a populated-vault pull into one whole setup per file.
               const present = [];
               for (const plan of plans) present.push(await this.fs.stat(plan.path) !== null);
-              if (present.every(Boolean)) return this.placeTaking(group, local, finish, moveOnly, adoption?.missing);
+              if (present.every(Boolean)) return this.placeTaking(group, local, finish, moveOnly);
               if (!present.some(Boolean)) return split();
               for (let start = 0; start < group.length;) {
                 let end = start + 1;
                 while (end < group.length && present[end] === present[start]) end++;
                 const run = group.slice(start, end);
-                if (present[start]) await this.placeTaking(run, local, finish, moveOnly, adoption?.missing);
+                if (present[start]) await this.placeTaking(run, local, finish, moveOnly);
                 else await process(run);
                 start = end;
               }
@@ -1016,7 +1016,7 @@ ${ordinary.replace('this.prefetch(run, local, adoption?.missing)', 'this.prefetc
             await process(group);
           }
           await previousCleanup?.flushCleanup();
-        } else await this.placeTaking(taking, local, finish, moveOnly, adoption?.missing);`
+        } else await this.placeTaking(taking, local, finish, moveOnly);`
         )
         code = replaceOnce(
           code,
@@ -1033,8 +1033,8 @@ ${ordinary.replace('this.prefetch(run, local, adoption?.missing)', 'this.prefetc
         )
         code = replaceOnce(
           code,
-          'async prefetch(changes, local, missing) {',
-          `async prefetch(changes, local, missing) {
+          'async prefetch(changes, local) {',
+          `async prefetch(changes, local) {
           if (this.opts.prefetchBytes === 0) return new Map();
           // Sources are hints only; reuse always verifies their current bytes.
           this.placer.initialLocal ??= new Map(local);
