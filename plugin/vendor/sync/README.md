@@ -12,8 +12,9 @@ made by the plugin's placement transform.
 Core keeps eligible files in batch adoption on mixed manifest pages. It
 skips unsuitable files before probing host capability and preserves ordinary
 placement after an incomplete presence inventory.
-The host prefetch transform accepts the new presence argument and keeps
-its live destination checks for staged transfers.
+The host placement transform forwards missing-path hints through the
+extracted placement loop and keeps live destination checks for staged
+transfers.
 
 ## Peer.12 host boundaries
 
