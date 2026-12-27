@@ -170,7 +170,8 @@ async function confirmDone(
   retainIssuer = false
 ): Promise<void> {
   if (retainIssuer) {
-    await a.runObserved(
+    await a.longObserved(
+      'confirm issued-share server deletion',
       `await press(${dialog},'Delete from the server');await poll(()=>!(${dialog}));return true`,
       async () => {
         await waitFor('confirmed server deletion after page reload', deletedOnServer, a.timeoutMs)

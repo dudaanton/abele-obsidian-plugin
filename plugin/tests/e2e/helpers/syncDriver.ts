@@ -113,9 +113,13 @@ export class SyncDriver {
   }
   /** After a page replacement, inspect the effect of a mutation in the new page or server.
    * The original action is never sent again: it may already have committed before the reload. */
-  async runObserved<T>(body: string, observeAfterReload: () => Promise<T>): Promise<T> {
+  async longObserved<T>(
+    what: string,
+    body: string,
+    observeAfterReload: () => Promise<T>
+  ): Promise<T> {
     try {
-      return this.run<T>(body)
+      return await this.long<T>(what, body)
     } catch (error) {
       if (!isRendererReload(error)) throw error
       return observeAfterReload()
