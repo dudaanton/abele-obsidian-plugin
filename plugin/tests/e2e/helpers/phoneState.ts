@@ -26,12 +26,16 @@ export async function restorePhoneState(
   let stable = 0
   for (let i = 0; i < attempts; i++) {
     after = read()
+    // A view can restore input focus after the initial blur, including during rotation.
+    if (after.typing) await blur()
     if (after.height > after.width && after.keyboard <= 1 && !after.typing) stable++
     else stable = 0
     if (stable >= 5) return { before, after }
     await wait()
   }
-  throw new Error('phone did not settle in portrait with no keyboard: ' + JSON.stringify(after))
+  throw new Error(
+    'phone did not settle in portrait with no keyboard: ' + JSON.stringify({ before, after })
+  )
 }
 
 export const RESTORE_PHONE_SCRIPT = `(async () => {

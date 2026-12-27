@@ -56,6 +56,25 @@ describe('phone file boundaries', () => {
       )
     ).rejects.toThrow(/portrait.*keyboard.*844.*300/)
   })
+
+  it('clears editor focus restored asynchronously during boundary cleanup', async () => {
+    let current = state()
+    let waits = 0
+    const blur = vi.fn(async () => {
+      current = state()
+    })
+    const report = await restorePhoneState(
+      () => current,
+      async () => {},
+      blur,
+      async () => {
+        if (++waits === 1) current = state(true, 300, true)
+      },
+      10
+    )
+    expect(blur).toHaveBeenCalledTimes(2)
+    expect(report.after).toEqual(state())
+  })
 })
 
 it('blurs a drawer editor even when the main page has no focused input', async () => {
