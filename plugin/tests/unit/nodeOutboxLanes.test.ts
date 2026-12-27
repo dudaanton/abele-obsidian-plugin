@@ -6,7 +6,7 @@ import { MemoryClientStore, NodeClient } from '@abele/node-client'
 import { NodeConnection } from '@/node/NodeService'
 import { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { answerOwnerPrompt } from '@/node/promptAnswers'
-import { flushMessage } from '@/node/nodeOutbox'
+import { flushMessage, installNodeOutbox, retryNodeOutbox } from '@/node/nodeOutbox'
 
 interface Sent {
   request_id: string
@@ -362,4 +362,22 @@ it('sends a message again whose look for its place in the queue failed on a live
   await vi.advanceTimersByTimeAsync(4000)
   expect(node.of('session.send').map((sent) => sent.operation_id)).toEqual(['sample-message'])
   expect(await node.client.pending()).toEqual([])
+})
+
+it('retries an uncertain turn after a different targeted flush succeeds', async () => {
+  const flush = vi
+    .fn<(operation?: string) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('Lost sample receipt'))
+    .mockResolvedValue(undefined)
+  const client = {
+    flush,
+    mutation: vi.fn(),
+    enqueue: vi.fn(),
+    connected: true,
+  } as unknown as NodeClient
+  installNodeOutbox(client)
+  await expect(flushMessage(client, 'sample-turn')).rejects.toThrow('Lost sample receipt')
+  await flushMessage(client, 'sample-other-turn')
+  await retryNodeOutbox(client)
+  expect(flush.mock.calls).toEqual([['sample-turn'], ['sample-other-turn'], ['sample-turn']])
 })

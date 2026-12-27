@@ -28,11 +28,18 @@ const internals = (client: NodeClient) => client as unknown as Internals
 const RETRY_FIRST_MS = 2000
 const RETRY_MAX_MS = 30000
 /** Clients whose last send left an entry queued while the socket may still be up. */
-const unsettled = new WeakMap<object, { at: number; delay: number; busy: boolean }>()
+const unsettled = new WeakMap<
+  object,
+  { at: number; delay: number; busy: boolean; operations: Set<string | undefined> }
+>()
 
-function markUnsettled(client: NodeClient): void {
-  if (!unsettled.has(client))
-    unsettled.set(client, { at: Date.now(), delay: RETRY_FIRST_MS, busy: false })
+function markUnsettled(client: NodeClient, operation?: string): void {
+  let state = unsettled.get(client)
+  if (!state) {
+    state = { at: Date.now(), delay: RETRY_FIRST_MS, busy: false, operations: new Set() }
+    unsettled.set(client, state)
+  }
+  state.operations.add(operation)
 }
 
 type Entry = ClientState['outbox'][number]
@@ -63,7 +70,7 @@ async function deliver(client: NodeClient, entry: Entry): Promise<void> {
       ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(error.code)
     ) {
       // The entry and its ID stay queued: a retry repeats this action, never a new one.
-      markUnsettled(client)
+      markUnsettled(client, operation)
       throw error
     }
     // Context methods explain a refusal in words; the ordinary queue keeps the same form.
@@ -144,9 +151,11 @@ export function installNodeOutbox(client: NodeClient): void {
   client.flush = async (operation) => {
     try {
       await flush(operation)
-      unsettled.delete(client)
+      const state = unsettled.get(client)
+      state?.operations.delete(operation)
+      if (!state?.operations.size) unsettled.delete(client)
     } catch (error) {
-      markUnsettled(client)
+      markUnsettled(client, operation)
       throw error
     }
   }
@@ -187,11 +196,16 @@ export async function retryNodeOutbox(client: NodeClient): Promise<void> {
   if (!state || state.busy || !client.connected || Date.now() < state.at) return
   state.busy = true
   try {
-    await client.flush()
-  } catch (error) {
+    for (const operation of [...state.operations]) {
+      if (!client.connected) break
+      try {
+        await client.flush(operation)
+      } catch (error) {
+        console.debug('[Abele node] queued action still unconfirmed', error)
+      }
+    }
     state.at = Date.now() + state.delay
     state.delay = Math.min(state.delay * 2, RETRY_MAX_MS)
-    console.debug('[Abele node] queued action still unconfirmed', error)
   } finally {
     state.busy = false
   }
