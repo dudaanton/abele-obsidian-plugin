@@ -1,11 +1,19 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.14 archive uses core, protocol, and node sources from
-`2f1b5439`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.15 archive uses core, protocol, and node sources from
+`2ae87eb6`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.15 host boundaries
+
+Core can settle an equal portable file from a single host ledger snapshot.
+The host adds the exact prior peer publication key for the generation
+observed under the effect turn. The placement wrappers forward core
+eligibility to the ordinary adoption path and preserve the key planner
+when the pull runner wraps peer reconciliation.
 
 ## Peer.14 host boundaries
 

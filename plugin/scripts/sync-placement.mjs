@@ -788,11 +788,17 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id)));',
+          'const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay));',
           `attempt.placer.newestPlaces = this.newestPlaces;
-        const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id)));`
+        const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay));`
         )
         // The pinned SDK already imports ScanWork and scanScheduling.
+        code = replaceOnce(
+          code,
+          'record: peers.record?.bind(peers),',
+          `record: peers.record?.bind(peers),
+          pointSettlementKeys: peers.pointSettlementKeys?.bind(peers),`
+        )
         code =
           `import { PendingPullWrites } from './pullWrite.js';\nimport { notifyApplied } from './applied.js';\n` +
           code
@@ -1869,11 +1875,11 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         for (const name of ['adopt', 'adoptExisting']) {
           const args =
             name === 'adoptExisting'
-              ? 'change, entry, newest = false, reconciledMissingSource = false'
+              ? 'change, entry, newest = false, reconciledMissingSource = false, pointSettlement = true'
               : 'change, entry, evidenceOnly = false'
           const forward =
             name === 'adoptExisting'
-              ? 'change, entry, newest, reconciledMissingSource'
+              ? 'change, entry, newest, reconciledMissingSource, pointSettlement'
               : 'change, entry, evidenceOnly'
           code = replaceOnce(
             code,

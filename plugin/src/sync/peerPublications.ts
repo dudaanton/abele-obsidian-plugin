@@ -553,6 +553,12 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
         pruning = false
       }
     },
+    async pointSettlementKeys(entry, generation) {
+      return {
+        absentMetadata: [peerPublicationKey(generation, entry.fileId)],
+        metadata: [],
+      }
+    },
     async record(tx, row) {
       const physical = options.physical(name(row))
       if (!options.overlaps(physical)) return

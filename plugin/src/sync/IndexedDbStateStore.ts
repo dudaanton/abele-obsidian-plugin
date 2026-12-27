@@ -5,10 +5,12 @@ import {
   prepareExternalLedger,
   EXTERNAL_STATE_KEY,
   GENERATION_KEY,
+  POINT_SETTLEMENT,
   ExternalStateError,
   type ExternalPhaseBatch,
   type ExternalStatePort,
   type Journal,
+  type PointSettlementPlan,
   type StateEntry,
   type StateStore,
 } from '@abele/sync-sdk/core'
@@ -57,13 +59,7 @@ const PULL_WRITE = 'pull-write:'
 /** A plugin key, kept clear of the engine's two: `plugin:<key>`, as the daemon writes `daemon:`. */
 const own = (key: string): string => `plugin:${key}`
 
-export const POINT_SETTLEMENT = Symbol.for('abele.sync.point-settlement-v1')
-
-interface PointSettlement {
-  entry: StateEntry
-  absentMetadata: readonly string[]
-  metadata: readonly string[]
-}
+export { POINT_SETTLEMENT }
 
 class PointSettlementUnavailable extends EngineError {
   constructor() {
@@ -1095,7 +1091,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
   }
 
   async [POINT_SETTLEMENT]<T>(
-    plan: PointSettlement,
+    plan: PointSettlementPlan,
     fn: (tx: StateStore) => Promise<T>
   ): Promise<{ committed: true; value: T } | { committed: false }> {
     try {
@@ -1109,7 +1105,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
 
   private async queueScoped<T>(
     fn: (tx: StateStore) => Promise<T>,
-    point?: PointSettlement
+    point?: PointSettlementPlan
   ): Promise<T> {
     this.assertRecovery()
     if (this.externalPhasePending) throw new ExternalStateError('nested-transaction')
@@ -1137,7 +1133,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     }
   }
 
-  private pointSnapshot(plan: PointSettlement) {
+  private pointSnapshot(plan: PointSettlementPlan) {
     const { entry, absentMetadata, metadata } = plan
     const keys = [...new Set([...absentMetadata, ...metadata])]
     return this.read(
@@ -1186,7 +1182,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
   private async runScoped<T>(
     fn: (tx: StateStore) => Promise<T>,
     owner: Error,
-    point?: PointSettlement
+    point?: PointSettlementPlan
   ): Promise<T> {
     const snapshot = point && (await this.pointSnapshot(point))
     const revision = snapshot ? snapshot.revision : ((await this.metaValue('revision')) ?? 0)

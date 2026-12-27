@@ -1,6 +1,9 @@
 import { IDBDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { expect, it, vi } from 'vitest'
 import { IndexedDbStateStore, POINT_SETTLEMENT } from '@/sync/IndexedDbStateStore'
+import { peerPublicationKey, peerPublications } from '@/sync/peerPublications'
+import { GENERATION_KEY } from '@abele/sync-sdk/core'
+import { offloadConnections, SampleServer } from '../helpers/offloadConnections'
 
 const entry = {
   path: 'Sample.md',
@@ -13,6 +16,87 @@ const entry = {
 }
 const publication = 'sample-publication'
 const input = { entry, absentMetadata: [publication], metadata: [] }
+
+it('uses point settlement for both portable connections over equal bytes', async () => {
+  const files = [{ path: 'Sample/example.bin', content: 'equal sample bytes' }]
+  const server = new SampleServer('https://sample.example', {
+    kind: 'folder',
+    id: 'root',
+    path: '/',
+  })
+  await server.create(files[0].path, files[0].content)
+  const fixture = await offloadConnections(files, { desktop: false })
+  const point = vi.spyOn(IndexedDbStateStore.prototype, POINT_SETTLEMENT)
+  try {
+    const first = await fixture.add('root', '/', server)
+    expect(await Promise.all(point.mock.results.map(({ value }) => value))).toContainEqual({
+      committed: true,
+      value: undefined,
+    })
+    point.mockClear()
+    const second = await fixture.add('nested', 'Sample', server)
+    expect(
+      point.mock.calls.some(([plan]) =>
+        plan.absentMetadata.some((key) => key.startsWith('plugin:peer-publication:row:'))
+      )
+    ).toBe(true)
+    expect(await Promise.all(point.mock.results.map(({ value }) => value))).toContainEqual({
+      committed: true,
+      value: undefined,
+    })
+    const read = vi.spyOn(fixture.app.vault.adapter, 'readBinary')
+    await fixture.ui.sync(second.id)
+    await fixture.ui.sync(first.id)
+    expect(read).not.toHaveBeenCalled()
+    expect(server.downloads).toEqual([])
+  } finally {
+    point.mockRestore()
+    await fixture.close()
+  }
+}, 60_000)
+
+it.each(['before snapshot', 'before flush'] as const)(
+  'preserves a real peer publication written %s',
+  async (cut) => {
+    const factory = new IDBFactory()
+    const store = await IndexedDbStateStore.open(factory, 'sample-peer')
+    const writer = await IndexedDbStateStore.open(factory, 'sample-peer')
+    const generation = 'sample-generation'
+    const key = peerPublicationKey(generation, entry.fileId)
+    const port = peerPublications({
+      state: store,
+      physical: (path) => path,
+      local: (path) => path,
+      indexed: () => undefined,
+      hasPeers: () => true,
+      overlaps: () => true,
+      readPeers: async () => [],
+    })
+    const prior = { status: 'published', entry, seq: 2, generation } as const
+    const competing = () => writer.transaction((tx) => port.record!(tx, prior))
+    const notified = vi.fn()
+    try {
+      await store.setMeta(GENERATION_KEY, generation)
+      const keys = await port.pointSettlementKeys!(entry, generation)
+      expect(keys?.absentMetadata).toContain(key)
+      if (cut === 'before snapshot') await competing()
+      const result = await store[POINT_SETTLEMENT]({ entry, ...keys! }, async (tx) => {
+        expect(await tx.getMeta(key)).toBeNull()
+        await tx.put(entry)
+        await port.record!(tx, { ...prior, seq: 1 })
+        tx.afterCommit?.(notified)
+        await competing()
+      })
+      expect(result).toEqual({ committed: false })
+      expect(notified).not.toHaveBeenCalled()
+      expect(await store.byFileId(entry.fileId)).toBeNull()
+      expect(JSON.parse((await store.getMeta(key))!).row).toEqual(prior)
+    } finally {
+      writer.close()
+      store.close()
+    }
+  }
+)
 
 it('declines positive or unplanned evidence without writing', async () => {
   const store = await IndexedDbStateStore.open(new IDBFactory(), 'sample-fallback')
@@ -138,7 +222,7 @@ it.each(['before overlay', 'after overlay', 'before flush'] as const)(
       await writer.setMeta(publication, null)
       first.close()
       second.close()
-      for (const id of ['sample-point-first', 'sample-point-second']) {
+      for (const id of ['sample-point-second', 'sample-point-first']) {
         const replay = await IndexedDbStateStore.open(factory, id)
         try {
           const settle = () =>
@@ -148,8 +232,18 @@ it.each(['before overlay', 'after overlay', 'before flush'] as const)(
               tx.afterCommit?.(notified)
             })
           expect(await settle()).toMatchObject({ committed: true })
-          expect(await settle()).toEqual({ committed: false })
+        } finally {
+          replay.close()
+        }
+      }
+      for (const id of ['sample-point-first', 'sample-point-second']) {
+        const replay = await IndexedDbStateStore.open(factory, id)
+        try {
+          expect(await replay[POINT_SETTLEMENT](input, async () => notified())).toEqual({
+            committed: false,
+          })
           expect(await replay.byFileId(entry.fileId)).toEqual(entry)
+          expect(await replay.getMeta(publication)).toBe(entry.versionId)
         } finally {
           replay.close()
         }

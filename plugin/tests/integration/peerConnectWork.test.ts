@@ -184,8 +184,9 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
         })
       )
       if (previous) {
-        expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 44)
-        expect(secondSlope.readonly).toBeLessThan(desktop ? (published ? 80 : 12.1) : 70)
+        expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 30)
+        const secondReadSlope = published ? 57 : desktop ? 12.1 : 53
+        expect(secondSlope.readonly).toBeLessThan(secondReadSlope)
         expect(firstSlope.readwrite).toBeLessThan(desktop ? 0.1 : 1.1)
         expect(secondSlope.readwrite).toBeLessThan(desktop && !published ? 0.1 : 1.1)
       }
