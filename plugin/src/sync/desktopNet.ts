@@ -54,8 +54,8 @@ let windowNet: SessionNet | undefined
 
 /** Production uses this vault window's actual Chromium session; tests may isolate one. */
 export function sessionAwareNet(overrideSession?: SessionFetch): SessionNet {
-  if (Platform.isMobile) throw new Error('native desktop sync transport is unavailable')
   if (!Platform.isDesktop) throw new Error('native desktop sync transport is unavailable')
+  if (Platform.isMobile) throw new Error('native desktop sync transport is unavailable')
   if (!overrideSession && windowNet) return windowNet
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- desktop guard above; Electron's main-process session is accessed through Obsidian's remote bridge
   const remote = require('@electron/remote') as RemoteBridge

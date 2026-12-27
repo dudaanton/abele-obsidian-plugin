@@ -18,8 +18,8 @@ export interface CredentialCipher {
 
 /** The desktop host uses this OS-backed service for its own secret storage. */
 export function desktopCredentialCipher(): CredentialCipher {
-  if (Platform.isMobile) throw new Error('Desktop credential protection is unavailable')
   if (!Platform.isDesktop) throw new Error('Desktop credential protection is unavailable')
+  if (Platform.isMobile) throw new Error('Desktop credential protection is unavailable')
   const host = window as typeof window & {
     electron?: { remote?: { safeStorage?: {
       isEncryptionAvailable(): boolean
