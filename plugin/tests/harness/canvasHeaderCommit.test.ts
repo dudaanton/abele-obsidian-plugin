@@ -4,8 +4,9 @@ import { expect, it, vi } from 'vitest'
 it('starts native phone header editing by touch before focusing and commits by blur', async () => {
   const source = readFileSync('tests/e2e/canvasOpening.e2e.test.ts', 'utf8')
   const start = source.indexOf('      // The native phone header')
-  const end = source.indexOf('      const renamed =', start)
+  const end = source.indexOf('        await renamed(', start)
   expect(start).toBeGreaterThan(0)
+  expect(end).toBeGreaterThan(start)
   const title = document.createElement('div')
   title.tabIndex = -1
   document.body.append(title)

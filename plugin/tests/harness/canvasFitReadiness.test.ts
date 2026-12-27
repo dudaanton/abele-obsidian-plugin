@@ -44,20 +44,27 @@ it.each([
   const until = async (expression: string) => {
     await expect.poll(() => run(`return !!(await (${expression}))`)).toBe(true)
   }
+  // On a device this wait blocks the caller; here it is collected and awaited after it.
+  let waiting: Promise<void> = Promise.resolve()
+  const pageWait = (probe: string) => {
+    waiting = expect.poll(async () => !!(await run(probe))).toBe(true)
+  }
   const code = ts.transpile(`const fit = ${initializer}`, { target: ts.ScriptTarget.ES2022 })
   const fit = new Function(
     'click',
     'run',
     'until',
+    'pageWait',
     'expect',
     'setTimeout',
     'steps',
     `${code};return fit`
-  )(vi.fn(), run, until, expect, (callback: () => void) => callback(), {
+  )(vi.fn(), run, until, pageWait, expect, (callback: () => void) => callback(), {
     within: (_label: string, action: () => unknown) => action(),
   })
   // Elapsed wall time cannot prove readiness: a loaded renderer may not have painted yet.
   await fit()
+  await waiting
   expect(viewer.animation).toBe(0)
   expect(frames).toBeGreaterThanOrEqual(5)
 })

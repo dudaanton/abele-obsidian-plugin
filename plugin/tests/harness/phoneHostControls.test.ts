@@ -14,8 +14,12 @@ it('preserves the page hit test unless the host has a native header', async () =
   await pressViewAction(run, page, 'Export')
   expect(page).toHaveBeenCalledOnce()
   expect(driver).not.toHaveBeenCalled()
-  driver.mockResolvedValueOnce('{"exists":true}')
+  // Still moving, then standing: only the second place is tapped.
+  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,40,90,40]}')
+  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,80,90,40]}')
+  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,80,90,40]}')
   await pressViewAction(run, page, 'Export')
+  expect(driver.mock.calls.filter(([args]) => args[0] === 'exists')).toHaveLength(3)
   expect(driver).toHaveBeenCalledWith(['tap', '--label', 'Export'])
   expect(page).toHaveBeenCalledOnce()
 })
@@ -73,9 +77,13 @@ it('types into the native rename alert and checks the submitted field value', as
 
 it('waits for header actions to return after closing native search and taps once', async () => {
   driver.mockClear()
-  driver.mockResolvedValueOnce('{"exists":false}').mockResolvedValueOnce('{"exists":true}')
+  driver
+    .mockResolvedValueOnce('{"exists":false}')
+    .mockResolvedValueOnce('{"exists":true,"frame":[0,0,40,40]}')
+    .mockResolvedValueOnce('{"exists":true,"frame":[0,0,40,40]}')
   await pressViewAction(vi.fn().mockReturnValue(true), vi.fn(), 'Export')
   expect(driver.mock.calls).toEqual([
+    [['exists', '--label', 'Export']],
     [['exists', '--label', 'Export']],
     [['exists', '--label', 'Export']],
     [['tap', '--label', 'Export']],

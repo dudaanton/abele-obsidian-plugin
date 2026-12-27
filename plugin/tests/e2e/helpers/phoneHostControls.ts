@@ -14,14 +14,27 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
   const target = ['--label', title]
   // A dismissed native picker can still own the header after its result was delivered.
   const start = Date.now()
-  const exists = async (label: string) =>
-    JSON.parse(await driverAsync(['exists', '--label', label])).exists as boolean
+  const find = async (label: string) =>
+    JSON.parse(await driverAsync(['exists', '--label', label])) as {
+      exists: boolean
+      frame?: number[]
+    }
   let overflow = false
-  while (!(await exists(title))) {
+  let at = ''
+  for (;;) {
+    // A menu still opening moves its rows: a tap on the way lands on the neighbour.
+    const found = await find(title)
+    const frame = JSON.stringify(found.frame)
+    if (found.exists && frame === at) break
+    at = found.exists ? frame : ''
     if (Date.now() >= start + (overflow ? 10_000 : 5000))
-      throw Error('Native view action is missing: ' + title)
+      throw Error(
+        found.exists
+          ? 'Native view action does not stand still: ' + title
+          : 'Native view action is missing: ' + title
+      )
     // Actions that do not fit the bar are folded by the system behind its own button.
-    if (!overflow && Date.now() >= start + 1500 && (await exists('More'))) {
+    if (!found.exists && !overflow && Date.now() >= start + 1500 && (await find('More')).exists) {
       await driverAsync(['tap', '--label', 'More'])
       overflow = true
     }

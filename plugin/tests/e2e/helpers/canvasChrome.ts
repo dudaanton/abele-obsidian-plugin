@@ -64,8 +64,15 @@ export async function openViewActionMenu(
   const { driverAsync } = await import('./phone')
   const target = ['--label', title]
   const deadline = Date.now() + 20_000
+  let at = ''
   do {
-    if (JSON.parse(await driverAsync(['exists', ...target], 5000)).exists) {
+    const found = JSON.parse(await driverAsync(['exists', ...target], 5000))
+    const frame = found.exists ? JSON.stringify(found.frame) : ''
+    if (found.exists && frame !== at) {
+      at = frame
+      continue
+    }
+    if (found.exists) {
       return async () => {
         await driverAsync(['tap', ...target], 5000)
       }
