@@ -101,6 +101,30 @@ it.each(onPhone() ? [true] : [false, true])(
         const label=refusedRow.querySelector('.abele-chat-letter.abele-chat-run > .abele-tree-item__self > .abele-tree-item__inner');
         if(!label)throw Error('Refused letter label missing');
         const labelFlex=getComputedStyle(label).flex;
+        const labelCascade=[];
+        if(labelFlex!=='1 1 auto'){
+          const win=label.ownerDocument.defaultView;
+          const flexDeclarations=style=>['flex','flex-grow','flex-shrink','flex-basis'].flatMap(property=>{
+            const value=style?.getPropertyValue(property);
+            return value?[{property,value,priority:style.getPropertyPriority(property)}]:[];
+          });
+          const visit=rules=>{
+            for(const rule of rules){
+              if(win.CSSMediaRule&&rule instanceof win.CSSMediaRule&&!win.matchMedia(rule.conditionText).matches)continue;
+              if(win.CSSSupportsRule&&rule instanceof win.CSSSupportsRule&&!win.CSS.supports(rule.conditionText))continue;
+              if(rule.selectorText&&label.matches(rule.selectorText)){
+                const declarations=flexDeclarations(rule.style);
+                if(declarations.length)labelCascade.push({selector:rule.selectorText,declarations});
+              }
+              if(rule.cssRules)visit(rule.cssRules);
+            }
+          };
+          for(const sheet of label.ownerDocument.styleSheets){
+            if(sheet.disabled||(sheet.media.mediaText&&!win.matchMedia(sheet.media.mediaText).matches))continue;
+            try{visit(sheet.cssRules)}catch{ /* CSSOM may hide a host stylesheet. */ }
+          }
+          labelCascade.push({selector:'inline',declarations:flexDeclarations(label.style)});
+        }
         const reply=caller.messages.value.find(m=>m.id==='letter').chatLetter.reply,refusal=caller.messages.value.find(m=>m.id==='refused').chatLetter.refusal;
         const targetPath=target.currentChatFile.value.path;
         for(const [id,chatId] of [['unknown','missing-chat'],['closed',target.id]]){
@@ -157,7 +181,7 @@ it.each(onPhone() ? [true] : [false, true])(
         const saved=caller.currentChatFile.value;await chats.closeTab(caller.id);await chats.openChatFile(saved);
         const reopened=chats.getSessionByFile(saved.path);ids.push(reopened.id);
         await until(()=>root().textContent.includes('interrupted by a reload'));root().querySelector('[data-message-id="interrupted"]')?.scrollIntoView({block:'center'});await shot('interrupted-reload');
-        return JSON.stringify({approval,incoming,sent,reply,refusal,noteOffset,replyOffset,replyBorder,nodeIncoming,nodeAnswer,answeredDots,labelFlex,dotColumnOffset,dotColumns});
+        return JSON.stringify({approval,incoming,sent,reply,refusal,noteOffset,replyOffset,replyBorder,nodeIncoming,nodeAnswer,answeredDots,labelFlex,labelCascade,dotColumnOffset,dotColumns});
       } finally {
         if(originalDirectory)chats.listOpenChats=originalDirectory;
         if(nodeFixture)await T.closeNodeSessionFixture();
@@ -179,7 +203,7 @@ it.each(onPhone() ? [true] : [false, true])(
       expect(result.replyOffset).toBeLessThanOrEqual(1)
       expect(result.replyBorder).toBe('0px')
       expect(result.answeredDots).toBe(0)
-      expect(result.labelFlex).toBe('1 1 auto')
+      expect(result.labelFlex, JSON.stringify(result.labelCascade)).toBe('1 1 auto')
       expect(result.dotColumnOffset, JSON.stringify(result.dotColumns)).toBeLessThanOrEqual(1)
       expect(result.nodeIncoming).toContain('Sample request')
       expect(result.nodeAnswer).toContain('only to the sending chat')

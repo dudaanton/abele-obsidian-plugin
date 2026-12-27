@@ -28,4 +28,5 @@ it.each([false, true])('parses the emitted messaging probe; phone layout: %s', (
     () => '/sample/shots'
   )
   expect(() => new Function(`return ${script}`)).not.toThrow()
+  expect(script).toContain('label.ownerDocument.styleSheets')
 })
