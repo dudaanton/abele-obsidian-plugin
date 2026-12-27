@@ -82,3 +82,16 @@ it('blurs a drawer editor even when the main page has no focused input', async (
   )
   expect(blur).toHaveBeenCalledOnce()
 })
+
+it("reports which keyboard measurement kept the phone boundary closed", async () => {
+  const execute = new Function(
+    "window", "document", "innerWidth", "innerHeight", "getComputedStyle",
+    "setTimeout", "return " + RESTORE_PHONE_SCRIPT
+  )
+  const phone = { visualViewport: { height: 844, offsetTop: 0 } }
+  await expect(execute(
+    phone, document, 390, 844,
+    () => ({ getPropertyValue: () => "328px" }),
+    (done: () => void) => done()
+  )).rejects.toThrow(/"nativeKeyboard":328,"visualKeyboard":0/)
+})

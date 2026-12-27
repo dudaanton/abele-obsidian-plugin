@@ -45,7 +45,7 @@ export const RESTORE_PHONE_SCRIPT = `(async () => {
       return !!active && (active.matches('input,textarea') || active.isContentEditable)
     })
     return { width: innerWidth, height: innerHeight, keyboard: Math.max(native, visual),
-      typing }
+      nativeKeyboard: native, visualKeyboard: visual, typing }
   }
   const result = await (${restorePhoneState.toString()})(read,
     () => window.__e2eHost.orientation('portrait'),
