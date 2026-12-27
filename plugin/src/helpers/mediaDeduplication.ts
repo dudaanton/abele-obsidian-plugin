@@ -93,15 +93,13 @@ export async function mergeMediaFiles(
   let protectedSource: string | undefined
   // Prepare every rewrite before touching anything. Structured attachments and unsupported
   // references are a reason to keep the duplicate, not to silently break a chat or a property.
-  for (const file of files) {
-    if (!isMediaReferenceSource(file)) continue
+  for await (const [file, read] of reader.readSources(files.filter(isMediaReferenceSource))) {
     const ext = file.extension.toLowerCase()
-    const read = await reader.read(file)
     if (read.kind !== 'text') {
       if (read.kind !== 'blocked') {
         degradedSources.set(file.path, read.kind)
         if (ext === 'md') {
-          const cached = cachedMediaReferences(app, file, true, read.metadata)
+          const cached = cachedMediaReferences(app, file, true, read.metadata, read.resolved)
           if (removePaths.some((path) => cached.has(path))) protectedSource ??= file.path
         }
       }
@@ -156,16 +154,20 @@ export async function mergeMediaFiles(
     const recheck = new MediaSourceReader(app, currentFiles)
     await recheck.checkRoot()
     let changed = false
-    for (const source of currentFiles.filter(isMediaReferenceSource)) {
-      const current = await recheck.read(source)
+    for await (const [source, current] of recheck.readSources(
+      currentFiles.filter(isMediaReferenceSource)
+    )) {
       if (current.kind === 'blocked') continue
       if (current.kind === 'text') {
         changed ||= current.text !== expectedSources.get(source.path)
       } else {
+        const markdown = source.extension.toLowerCase() === 'md'
+        if (current.kind !== 'missing' || !markdown) {
+          changed ||= current.kind !== degradedSources.get(source.path)
+        }
         changed ||=
-          current.kind !== degradedSources.get(source.path) ||
-          (source.extension.toLowerCase() === 'md' &&
-            cachedMediaReferences(app, source, true, current.metadata).has(path))
+          markdown &&
+          cachedMediaReferences(app, source, true, current.metadata, current.resolved).has(path)
       }
     }
     recheck.finish()

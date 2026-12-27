@@ -33,8 +33,16 @@ interface SourceReferences {
 
 type MediaSourceRead =
   | { kind: 'text'; text: string }
-  | { kind: 'missing' | 'cached'; metadata: CachedMetadata | null }
+  | {
+      kind: 'missing' | 'cached'
+      metadata: CachedMetadata | null
+      resolved?: Record<string, number>
+    }
   | { kind: 'blocked' }
+
+type FolderListing = { files: Set<string>; folders: Set<string> }
+type FolderEvidence = FolderListing | 'gone' | null
+const MEDIA_READ_BATCH_SIZE = 4
 
 export class MediaScanBlocked extends Error {}
 
@@ -51,8 +59,9 @@ function isMissingFile(error: unknown): boolean {
 /** One storage check and one set of read outcomes per scan or pre-trash pass. */
 export class MediaSourceReader {
   private readonly disk: ReturnType<typeof vaultDisk>
-  private readonly missing = new Set<string>()
+  private readonly missingWithoutCache = new Set<string>()
   private readonly blocked = new Set<string>()
+  private readonly folders = new Map<string, Promise<FolderEvidence>>()
   private rootEntries = new Set<string>()
 
   constructor(
@@ -62,38 +71,34 @@ export class MediaSourceReader {
     this.disk = vaultDisk(app.vault)
   }
 
-  private async list(path: string): Promise<{ files: Set<string>; folders: Set<string> }> {
+  private async list(path: string): Promise<FolderListing | null> {
     try {
       const { files, folders } = await boundedNativeRead(this.disk.list(path), 'list media storage')
-      if (!files.length && !folders.length && (path || this.files.length)) {
-        throw new Error('Empty listing for indexed media storage')
-      }
       return {
         files: new Set(files.map((name) => name.normalize('NFC'))),
         folders: new Set(folders.map((name) => name.normalize('NFC'))),
       }
     } catch (error) {
       console.debug('[abele] Could not verify media storage', path, error)
-      throw new MediaScanBlocked(
-        path
-          ? t('screens.unusedMedia.folderUnavailable', { path })
-          : t('screens.unusedMedia.rootUnavailable')
-      )
+      return null
     }
   }
 
   async checkRoot(): Promise<void> {
-    const { files, folders } = await this.list('')
+    // Health probes are fresh. Missing-file evidence is first listed after a failed read.
+    const root = await this.list('')
     if (
-      this.files.length &&
-      !this.files.some((file) => {
-        const [top, nested] = file.path.normalize('NFC').split('/', 2)
-        return nested === undefined ? files.has(top) : folders.has(top)
-      })
+      !root ||
+      (!root.files.size && !root.folders.size) ||
+      (this.files.length &&
+        !this.files.some((file) => {
+          const [top, nested] = file.path.normalize('NFC').split('/', 2)
+          return nested === undefined ? root.files.has(top) : root.folders.has(top)
+        }))
     ) {
       throw new MediaScanBlocked(t('screens.unusedMedia.rootUnavailable'))
     }
-    this.rootEntries = files
+    this.rootEntries = root.files
   }
 
   hasRootFile(file: TFile): boolean {
@@ -111,7 +116,52 @@ export class MediaSourceReader {
     }
   }
 
-  async read(file: TFile): Promise<MediaSourceRead> {
+  private folderEvidence(path: string): Promise<FolderEvidence> {
+    const key = path.normalize('NFC')
+    let evidence = this.folders.get(key)
+    if (!evidence) {
+      evidence = this.inspectFolder(path)
+      this.folders.set(key, evidence)
+    }
+    return evidence
+  }
+
+  private async inspectFolder(path: string): Promise<FolderEvidence> {
+    const listing = await this.list(path)
+    if (listing && (listing.files.size || listing.folders.size)) return listing
+    if (!path) return null
+
+    // A blank listing can be a mount failure. Verify that a live ancestor
+    // still sees the folder, or prove that the entire subtree disappeared.
+    const parent = await this.folderEvidence(parentOf(path))
+    if (!parent || parent === 'gone') return parent
+    const name = path.normalize('NFC')
+    if (parent.folders.has(name)) return listing
+    return !parent.files.has(name) && (await this.absent(path)) ? 'gone' : null
+  }
+
+  async readBatch(files: readonly TFile[]): Promise<Map<TFile, MediaSourceRead>> {
+    let retryPause: Promise<void> | undefined
+    const batch = await Promise.allSettled(
+      files.map(
+        async (file) => [file, await this.read(file, () => (retryPause ??= pause(40)))] as const
+      )
+    )
+    return new Map(
+      batch.map((result) => {
+        if (result.status === 'rejected') throw result.reason
+        return result.value
+      })
+    )
+  }
+
+  async *readSources(files: readonly TFile[]) {
+    for (let start = 0; start < files.length; start += MEDIA_READ_BATCH_SIZE) {
+      yield* await this.readBatch(files.slice(start, start + MEDIA_READ_BATCH_SIZE))
+    }
+  }
+
+  private async read(file: TFile, waitToRetry: () => Promise<void>): Promise<MediaSourceRead> {
     try {
       // The display pager can omit or summarize records, so it cannot prove media is unused.
       requireSmallChat(file)
@@ -120,37 +170,39 @@ export class MediaSourceReader {
       this.blocked.add(file.path)
       return { kind: 'blocked' }
     }
+    const markdown = file.extension.toLowerCase() === 'md'
+    const path = file.path
+    const metadata = markdown ? this.app.metadataCache.getFileCache(file) : null
+    const resolved = markdown ? this.app.metadataCache.resolvedLinks[path] : undefined
     const read = () => boundedNativeRead(this.app.vault.read(file), 'read media source')
     try {
       return { kind: 'text', text: await read() }
     } catch (error) {
       console.debug('[abele] Retrying media source', file.path, error)
     }
-    const metadata =
-      file.extension.toLowerCase() === 'md' ? this.app.metadataCache.getFileCache(file) : null
-    await pause(40)
+    await waitToRetry()
     try {
       return { kind: 'text', text: await read() }
     } catch (error) {
       console.debug('[abele] Could not read media source', file.path, error)
-      const { files, folders } = await this.list(parentOf(file.path))
-      const path = file.path.normalize('NFC')
-      if (
-        isMissingFile(error) &&
-        !files.has(path) &&
-        !folders.has(path) &&
-        (await this.absent(file.path))
-      ) {
-        this.missing.add(file.path)
-        // A handful of stale index entries is plausible. A fifth in the same pass
-        // is enough to distrust the mount, even when its root still lists something.
-        if (this.missing.size > 4) {
-          throw new MediaScanBlocked(t('screens.unusedMedia.manyMissing'))
+      if (isMissingFile(error)) {
+        const path = file.path
+        const parent = await this.folderEvidence(parentOf(path))
+        const name = path.normalize('NFC')
+        if (
+          parent === 'gone' ||
+          (parent &&
+            !parent.files.has(name) &&
+            !parent.folders.has(name) &&
+            (await this.absent(path)))
+        ) {
+          if (!metadata && !resolved) this.missingWithoutCache.add(path)
+          return { kind: 'missing', metadata, resolved }
         }
-        return { kind: 'missing', metadata }
+        if (resolved) return { kind: 'cached', metadata, resolved }
       }
       if (metadata) {
-        return { kind: 'cached', metadata }
+        return { kind: 'cached', metadata, resolved }
       }
       this.blocked.add(file.path)
       return { kind: 'blocked' }
@@ -158,6 +210,14 @@ export class MediaSourceReader {
   }
 
   finish(): void {
+    if (this.missingWithoutCache.size > 20) {
+      const structured = this.files.filter(
+        (file) => isMediaReferenceSource(file) && file.extension.toLowerCase() !== 'md'
+      ).length
+      if (this.missingWithoutCache.size * 5 > structured) {
+        throw new MediaScanBlocked(t('screens.unusedMedia.manyMissing'))
+      }
+    }
     if (this.blocked.size) {
       throw new MediaScanBlocked(
         t('screens.unusedMedia.unreadable', { count: this.blocked.size }) +
@@ -173,12 +233,12 @@ export function cachedMediaReferences(
   app: App,
   file: TFile,
   links: boolean,
-  cache = app.metadataCache.getFileCache(file)
+  cache = app.metadataCache.getFileCache(file),
+  resolved = app.metadataCache.resolvedLinks[file.path]
 ): Set<string> {
   const paths = new Set<string>()
   if (links) {
-    for (const path of Object.keys(app.metadataCache.resolvedLinks[file.path] ?? {}))
-      paths.add(path)
+    for (const path of Object.keys(resolved ?? {})) paths.add(path)
     for (const reference of [...(cache?.links ?? []), ...(cache?.embeds ?? [])]) {
       for (const path of resolveMediaTargets(app, reference.link, file.path)) paths.add(path)
     }
@@ -277,26 +337,25 @@ export async function collectMediaReferences(
   let started = performance.now()
   let scanned = 0
   report?.progress?.(0, sources.length)
-  // Read ahead only on the initial scan. Deletion passes validate each folder before
-  // reusing its cached reads, and parse work is always serial.
-  const batchSize = cache ? 1 : 4
+  // Deletion passes validate each folder before reusing its cached reads.
+  // Read in small batches and keep parse work serial.
+  const batchSize = MEDIA_READ_BATCH_SIZE
   for (let start = 0; start < sources.length; start += batchSize) {
-    const batch = await Promise.allSettled(
-      sources.slice(start, start + batchSize).map(async (file) => {
-        const parent = parentOf(file.path)
-        const canReuse = parent ? checkedFolders.get(parent) : reader.hasRootFile(file)
-        const known = canReuse ? cache?.get(file) : undefined
-        const { mtime, size } = file.stat
-        const read = known ? undefined : await reader.read(file)
-        if (cache && parent && !checkedFolders.has(parent)) {
-          checkedFolders.set(parent, read?.kind === 'text')
-        }
-        return { file, known, read, mtime, size }
-      })
+    const batch = sources.slice(start, start + batchSize).map((file) => {
+      const parent = parentOf(file.path)
+      const canReuse = parent ? checkedFolders.get(parent) : reader.hasRootFile(file)
+      const known = canReuse ? cache?.get(file) : undefined
+      const { mtime, size } = file.stat
+      return { file, parent, known, mtime, size }
+    })
+    const reads = await reader.readBatch(
+      batch.filter(({ known }) => !known).map(({ file }) => file)
     )
-    for (const result of batch) {
-      if (result.status === 'rejected') throw result.reason
-      const { file, known, read, mtime, size } = result.value
+    for (const { file, parent, known, mtime, size } of batch) {
+      const read = reads.get(file)
+      if (cache && parent && read) {
+        checkedFolders.set(parent, read.kind === 'text' && checkedFolders.get(parent) !== false)
+      }
       const markdown = file.extension.toLowerCase() === 'md'
       let found = known
       if (read?.kind === 'text') {
@@ -312,7 +371,8 @@ export async function collectMediaReferences(
       if (markdown) {
         const degraded = read?.kind === 'cached' || read?.kind === 'missing'
         const metadata = degraded ? read.metadata : undefined
-        for (const path of cachedMediaReferences(app, file, degraded, metadata))
+        const resolved = degraded ? read.resolved : undefined
+        for (const path of cachedMediaReferences(app, file, degraded, metadata, resolved))
           referenced.add(path)
       }
       scanned++

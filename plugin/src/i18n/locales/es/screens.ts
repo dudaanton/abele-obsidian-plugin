@@ -72,10 +72,8 @@ export const screens = {
   },
   'screens.unusedMedia.rootUnavailable':
     'El almacenamiento no está disponible o parece vacío. Comprueba la unidad y vuelve a buscar.',
-  'screens.unusedMedia.folderUnavailable':
-    'La carpeta {path} no está disponible o parece vacía. Comprueba la unidad y vuelve a buscar.',
   'screens.unusedMedia.manyMissing':
-    'Faltan demasiados archivos indexados. Comprueba la unidad y vuelve a buscar.',
+    'Faltan demasiados archivos indexados sin referencias guardadas que se puedan usar. Comprueba la unidad y vuelve a buscar.',
   'screens.unusedMedia.operationFailed': 'No se pudo completar la operación de almacenamiento.',
   'screens.unusedMedia.missing': {
     one: 'Falta {count} archivo indexado en el disco. Se conservan las referencias conocidas.',

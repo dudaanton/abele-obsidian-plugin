@@ -161,17 +161,20 @@ describe('deduplicate media safety', () => {
     expect(state.groups[0].status).toBe('error')
   })
 
-  it('merges duplicates when a stale indexed note is confirmed missing', async () => {
-    const { state, app, vault, files } = await open()
+  it('merges duplicates when many cached notes are missing', async () => {
+    const { state, app, vault, files } = await open({
+      extra: Array.from({ length: 40 }, (_, i) => ({ path: `sample-stale/sample-${i}.md` })),
+    })
     vi.spyOn(vault, 'read').mockRejectedValue(new Error('ENOENT'))
-    vi.spyOn(app.vault.adapter, 'list').mockResolvedValue({
-      files: ['sample-marker.txt'],
-      folders: ['media'],
+    const list = vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) => {
+      if (path === 'sample-stale') throw new Error('ENOENT')
+      return { files: ['sample-marker.txt'], folders: ['media'] }
     })
     vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
     await state.mergeAll()
     expect(state.groups[0].status).toBe('done')
     expect(vault.getAbstractFileByPath(files[1].path)).toBeNull()
+    expect(list.mock.calls.filter(([path]) => path === 'sample-stale')).toHaveLength(2)
   })
 
   it('keeps duplicates when a structured source cannot be read', async () => {

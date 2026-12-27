@@ -64,10 +64,8 @@ export const screens = {
   },
   'screens.unusedMedia.rootUnavailable':
     'Vault storage is unavailable or appears empty. Check the drive and scan again.',
-  'screens.unusedMedia.folderUnavailable':
-    'Storage for {path} is unavailable or appears empty. Check the drive and scan again.',
   'screens.unusedMedia.manyMissing':
-    'Too many indexed files are missing from storage. Check the drive and scan again.',
+    'Too many indexed files without usable cached references are missing from storage. Check the drive and scan again.',
   'screens.unusedMedia.operationFailed': 'The storage operation could not be completed.',
   'screens.unusedMedia.missing': {
     one: '{count} indexed file is no longer on disk. Known references are kept.',

@@ -172,9 +172,12 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
 
 Unused media keeps attachments mentioned in files it can read but cannot parse. It retries
 failed reads and uses Obsidian's stored links and properties for confirmed missing notes and
-unreadable notes with a cache entry. The dialog names partial and missing sources in tooltips.
-When the storage looks disconnected, or any source is unreadable without usable references,
-cleanup stops. Unreadable sources are reported together. Storage and references are checked
+unreadable notes with a cache entry, even when whole folders of cached notes have vanished.
+The dialog counts partial and missing sources and shows up to 20 names in each tooltip.
+For files without usable cached references, the scan checks the nearest surviving folder.
+Cleanup stops if the storage looks disconnected, if more than 20 such files are missing
+and they exceed a fifth of the indexed structured sources, or if any source is unreadable
+without usable references. Unreadable sources are reported together. Storage and references are checked
 again before each move to the trash. Deduplication also keeps duplicates referenced by missing
 or unreadable notes in the cache and leaves malformed sources alone.
 

@@ -66,10 +66,8 @@ export const screens = {
   },
   'screens.unusedMedia.rootUnavailable':
     'Der Speicher ist nicht verfügbar oder scheint leer zu sein. Prüfe das Laufwerk und suche erneut.',
-  'screens.unusedMedia.folderUnavailable':
-    'Der Ordner {path} ist nicht erreichbar oder scheint leer zu sein. Prüfe das Laufwerk und suche erneut.',
   'screens.unusedMedia.manyMissing':
-    'Zu viele indizierte Dateien fehlen. Prüfe das Laufwerk und suche erneut.',
+    'Zu viele indizierte Dateien ohne nutzbare zwischengespeicherte Verweise fehlen. Prüfe das Laufwerk und suche erneut.',
   'screens.unusedMedia.operationFailed':
     'Der Zugriff auf den Speicher konnte nicht abgeschlossen werden.',
   'screens.unusedMedia.missing': {

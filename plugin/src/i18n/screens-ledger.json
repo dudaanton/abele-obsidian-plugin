@@ -169,13 +169,8 @@
     "context": "Media cleanup storage checks and unreadable reference sources",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
-  "screens.unusedMedia.folderUnavailable": {
-    "englishHash": "71a67c5f16411b06a8c39b40bfd7785c661b56ed4af252c54d5d0a8236c81134",
-    "context": "Media cleanup storage checks and unreadable reference sources",
-    "reviewedLocales": ["ru", "lv", "es", "de"]
-  },
   "screens.unusedMedia.manyMissing": {
-    "englishHash": "071e8e0d53631edd17becd20a23ad8938da23957221d63200e720657907d306f",
+    "englishHash": "eb06922d9be57d55531ec7c0c2ddfee7267d9b324bf381460000e1371972bb66",
     "context": "Media cleanup storage checks and unreadable reference sources",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

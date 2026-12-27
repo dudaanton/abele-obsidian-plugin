@@ -72,10 +72,8 @@ export const screens = {
   },
   'screens.unusedMedia.rootUnavailable':
     'Krātuve nav pieejama vai šķiet tukša. Pārbaudi disku un meklē vēlreiz.',
-  'screens.unusedMedia.folderUnavailable':
-    'Mape {path} nav pieejama vai šķiet tukša. Pārbaudi disku un meklē vēlreiz.',
   'screens.unusedMedia.manyMissing':
-    'Diskā trūkst pārāk daudz indeksēto failu. Pārbaudi disku un meklē vēlreiz.',
+    'Diskā trūkst pārāk daudz indeksēto failu, kuru saglabātās atsauces nav izmantojamas. Pārbaudi disku un meklē vēlreiz.',
   'screens.unusedMedia.operationFailed': 'Neizdevās pabeigt darbību ar krātuvi.',
   'screens.unusedMedia.missing': {
     zero: 'Diskā vairs nav {count} indeksētu failu. Zināmās atsauces tiek saglabātas.',

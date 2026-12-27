@@ -3,14 +3,14 @@
     <div
       v-if="incompleteSources.length"
       class="abele-unused-media__partial"
-      :title="incompleteSources.join('\n')"
+      :title="sourceTooltip(incompleteSources)"
     >
       {{ t('screens.unusedMedia.partial', { count: incompleteSources.length }) }}
     </div>
     <div
       v-if="missingSources.length"
       class="abele-unused-media__missing"
-      :title="missingSources.join('\n')"
+      :title="sourceTooltip(missingSources)"
     >
       {{ t('screens.unusedMedia.missing', { count: missingSources.length }) }}
     </div>
@@ -179,6 +179,12 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 const scanReport = (): MediaScanReport => ({ incomplete: new Set(), missing: new Set() })
+const sourceTooltip = (paths: string[]) => {
+  const limit = 20
+  const shown = paths.slice(0, limit)
+  if (paths.length > limit) shown.push(t('area.andMore', { count: paths.length - limit }))
+  return shown.join('\n')
+}
 const showReport = (report: MediaScanReport) => {
   incompleteSources.value = [...report.incomplete]
   missingSources.value = [...report.missing]

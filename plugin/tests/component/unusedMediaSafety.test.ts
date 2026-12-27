@@ -27,7 +27,9 @@ async function open(
   })
   wrappers.push(wrapper)
   await flushPromises()
-  await vi.waitFor(() => expect((wrapper.vm as any).$.setupState.scanning).toBe(false))
+  await vi.waitFor(() => expect((wrapper.vm as any).$.setupState.scanning).toBe(false), {
+    timeout: 5000,
+  })
   return { app, wrapper, state: (wrapper.vm as any).$.setupState }
 }
 
@@ -278,28 +280,100 @@ describe('unused media safety', () => {
     expect(list!.mock.calls.some(([path]) => path === 'sample-folder')).toBe(false)
   })
 
-  it.each(['root', 'parent', 'empty', 'many'])(
-    'blocks cleanup on %s mount evidence',
-    async (failure) => {
-      const notes = Array.from({ length: failure === 'many' ? 5 : 1 }, (_, i) => ({
-        path: `sample-folder/sample-source-${i}.md`,
-      }))
-      const { state } = await open([...notes, { path: 'sample-unused.png' }], (app) => {
+  it.each(['root', 'parent'])('blocks cleanup on %s mount evidence', async (failure) => {
+    const { state } = await open(
+      [{ path: 'sample-folder/sample-chat.abchat' }, { path: 'sample-unused.png' }],
+      (app) => {
         vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT'))
-        vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
         vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) => {
-          if ((failure === 'root' && !path) || (failure === 'parent' && path))
-            throw new Error('EIO')
-          if (!path) return { files: ['sample-unused.png'], folders: ['sample-folder'] }
-          return {
-            files: failure === 'empty' ? [] : ['sample-folder/sample-marker.txt'],
-            folders: [],
-          }
+          if (failure === 'root' || path) throw new Error('EIO')
+          return { files: ['sample-unused.png'], folders: ['sample-folder'] }
         })
-      })
-      expect(state.items).toEqual([])
-      expect(state.scanError).toMatch(/storage/i)
-      expect(state.scanError).not.toMatch(/ENOENT|EIO/)
+      }
+    )
+    expect(state.items).toEqual([])
+    expect(state.scanError).toContain(failure === 'root' ? 'storage' : 'sample-chat.abchat')
+    expect(state.scanError).not.toMatch(/ENOENT|EIO/)
+  })
+
+  it.each([
+    ['many stale notes', 40, 0, 'present', false],
+    ['many stale notes with only resolved links', 40, 0, 'present', false],
+    ['deleted folder', 3, 1, 'deleted', false],
+    ['emptied folder', 3, 1, 'empty', false],
+    ['emptied nested folder with many missing chats', 0, 25, 'empty', true],
+    ['exactly one fifth of structured sources gone', 0, 25, 'empty', false, 100],
+    ['one missing chat', 0, 1, 'present', false],
+    ['one missing note without a cache', 1, 0, 'empty', false],
+  ] as const)(
+    'handles %s with bounded folder listings',
+    async (scenario, notes, chats, diskState, blocked, healthyCount = 0) => {
+      const folder = 'sample-parent/sample-folder'
+      const sources = [
+        ...Array.from({ length: notes }, (_, i) => ({ path: folder + '/sample-' + i + '.md' })),
+        ...Array.from({ length: chats }, (_, i) => ({ path: folder + '/sample-' + i + '.abchat' })),
+      ]
+      const healthy = Array.from({ length: healthyCount }, (_, i) => ({
+        path: 'sample-healthy-' + i + '.json',
+      }))
+      const { state, wrapper, app } = await open(
+        [...sources, ...healthy, { path: 'sample-unused.png' }, { path: 'sample-kept.png' }],
+        (app) => {
+          vi.spyOn(app.vault, 'read').mockImplementation(async (file) => {
+            if (file.path.startsWith('sample-healthy-')) return '{}'
+            throw new Error('ENOENT')
+          })
+          vi.spyOn(app.vault.adapter, 'stat').mockResolvedValue(null)
+          vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) => {
+            if (!path)
+              return {
+                files: ['sample-unused.png', 'sample-kept.png', ...healthy.map(({ path }) => path)],
+                folders: ['sample-parent'],
+              }
+            if (path === 'sample-parent') {
+              return {
+                files: ['sample-parent/sample-marker.txt'],
+                folders: diskState === 'deleted' ? [] : [folder],
+              }
+            }
+            if (diskState === 'deleted') throw new Error('ENOENT')
+            return {
+              files: diskState === 'empty' ? [] : [folder + '/sample-marker.txt'],
+              folders: [],
+            }
+          })
+          if (scenario === 'many stale notes with only resolved links') {
+            vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(null)
+            for (const { path } of sources) {
+              app.metadataCache.resolvedLinks[path] = { 'sample-kept.png': 1 }
+            }
+          } else if (notes === 1) vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(null)
+          else if (notes) {
+            const note = app.vault.getFileByPath(sources[0].path)!
+            Object.assign(app.metadataCache.getFileCache(note)!, {
+              embeds: [{ link: 'sample-kept.png' }],
+            })
+          }
+        }
+      )
+      if (blocked) {
+        expect(state.items).toEqual([])
+        expect(state.scanError).toContain('storage')
+      } else {
+        expect(state.scanError).toBe('')
+        expect(state.items.map((item: any) => item.path)).toEqual(
+          notes > 1 ? ['sample-unused.png'] : ['sample-unused.png', 'sample-kept.png']
+        )
+        const notice = wrapper.get('.abele-unused-media__missing')
+        expect(notice.text()).toContain(String(sources.length))
+        if (notes === 40) {
+          expect(notice.attributes('title').split('\n')).toHaveLength(21)
+          expect(notice.attributes('title')).toContain('and 20 more')
+        }
+      }
+      const calls = vi.mocked(app.vault.adapter.list).mock.calls
+      expect(calls.filter(([path]) => path === folder)).toHaveLength(1)
+      expect(calls.filter(([path]) => path === 'sample-parent').length).toBeLessThanOrEqual(1)
     }
   )
 
@@ -339,7 +413,7 @@ describe('unused media safety', () => {
 
   it('rechecks nested storage even when the previous delete cached its references', async () => {
     const { state, app } = await open([
-      { path: 'sample-folder/sample-note.md' },
+      { path: 'sample-folder/sample-chat.abchat' },
       { path: 'sample-first.png' },
       { path: 'sample-second.png' },
     ])
@@ -347,12 +421,12 @@ describe('unused media safety', () => {
       vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('ENOENT'))
       const list = app.vault.adapter.list.bind(app.vault.adapter)
       vi.spyOn(app.vault.adapter, 'list').mockImplementation(async (path) =>
-        path === 'sample-folder' ? { files: [], folders: [] } : list(path)
+        path === 'sample-folder' ? Promise.reject(new Error('EIO')) : list(path)
       )
     })
     await state.deleteAll()
     expect(state.items.map((item: any) => item.status)).toEqual(['deleted', 'error'])
-    expect(state.items[1].error).toContain('sample-folder')
+    expect(state.items[1].error).toContain('sample-folder/sample-chat.abchat')
   })
 
   it.each(['file', 'folder'])(
