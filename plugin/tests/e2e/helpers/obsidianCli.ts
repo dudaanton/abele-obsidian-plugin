@@ -37,7 +37,7 @@ import {
   driverAsync,
   PHONE_VAULT,
 } from './phone'
-import { confirmReload, type ReloadWitness } from './reloadWitness'
+import { confirmReload, recoverReload, type ReloadWitness } from './reloadWitness'
 import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
 import { rendererEvalDeadline } from './rendererEvalDeadline'
 import {
@@ -1324,7 +1324,7 @@ function readReloadWitness(): ReloadWitness {
   )
 }
 
-function invalidateRenderer(before: ReloadWitness, requestId: string): void {
+function invalidateRenderer(before: ReloadWitness, requestId: string, mobile: boolean): void {
   rendererBarrier.invalidate(
     TARGET_VAULT,
     `window reload request=${requestId}`,
@@ -1351,10 +1351,15 @@ function invalidateRenderer(before: ReloadWitness, requestId: string): void {
       rendererControl(
         `(() => {
         const owner = app.vault.getName() + ':' + require('@electron/remote').getCurrentWindow().id
-        if (owner !== ${JSON.stringify(before.owner)}) throw new Error('Recovery refused a foreign renderer')
-        sessionStorage.setItem('${RELOAD_REQUEST}', ${JSON.stringify(requestId)})
-        setTimeout(() => location.reload(), 50)
-        return true
+        return (${recoverReload.toString()})(${JSON.stringify(before)}, {
+          owner, generation: performance.timeOrigin
+        }, () => {
+          sessionStorage.setItem('${MOBILE_WISH}', ${JSON.stringify(mobile ? '1' : '')})
+          if (${mobile}) localStorage.setItem('${MOBILE_KEY}', '1')
+          else localStorage.removeItem('${MOBILE_KEY}')
+          sessionStorage.setItem('${RELOAD_REQUEST}', ${JSON.stringify(requestId)})
+          setTimeout(() => location.reload(), 50)
+        })
       })()`,
         TARGET_VAULT,
         Math.min(2_000, remaining)
@@ -1518,10 +1523,11 @@ async function reloadWindow(
     )
     const before = readReloadWitness()
     owner = before.owner
+    const mobile = asked === undefined ? before.mobile : asked === 'true'
     const outcome = await confirmReload(
       before,
       requestId,
-      asked === undefined ? before.mobile : asked === 'true',
+      mobile,
       {
         request: () => {
           try {
@@ -1539,7 +1545,7 @@ async function reloadWindow(
               5_000
             ).replace(/^['"]|['"]$/g, '')
           } finally {
-            invalidateRenderer(before, requestId)
+            invalidateRenderer(before, requestId, mobile)
           }
         },
         read: () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { confirmReload, type ReloadWitness } from '../e2e/helpers/reloadWitness'
+import { confirmReload, recoverReload, type ReloadWitness } from '../e2e/helpers/reloadWitness'
 
 const initial: ReloadWitness = {
   owner: 'sample-window',
@@ -30,6 +30,22 @@ function ports(request: () => string, witnesses: ReloadWitness[]) {
 }
 
 describe('reload acknowledgment versus document witness', () => {
+  it('lets the new renderer finish starting without interrupting it with another reload', () => {
+    const reload = vi.fn()
+    expect(recoverReload(initial, changed({ apiReady: false }), reload)).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('can recover the original renderer and refuses other windows', () => {
+    const reload = vi.fn()
+    expect(() => recoverReload(initial, { ...initial, owner: 'other-window' }, reload)).toThrow(
+      'foreign renderer'
+    )
+    expect(reload).not.toHaveBeenCalled()
+    expect(recoverReload(initial, initial, reload)).toBe(true)
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
   it('recovers a lost reply only after the exact request caused a proven ready transition', async () => {
     const io = ports(() => {
       throw new Error('sample lost reply')

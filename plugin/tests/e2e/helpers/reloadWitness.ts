@@ -14,6 +14,18 @@ export interface ReloadPorts {
   now(): number
 }
 
+/** Runs in the renderer so the owner check and scheduling share one evaluation. */
+export function recoverReload(
+  before: Pick<ReloadWitness, 'owner' | 'generation'>,
+  current: Pick<ReloadWitness, 'owner' | 'generation'>,
+  reload: () => void
+): boolean {
+  if (current.owner !== before.owner) throw new Error('Recovery refused a foreign renderer')
+  if (current.generation !== before.generation) return false
+  reload()
+  return true
+}
+
 /** Observe a possibly executed request; never replay it after a missing acknowledgment. */
 export async function confirmReload(
   before: ReloadWitness,
