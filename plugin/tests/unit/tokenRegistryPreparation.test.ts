@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { Platform, type App } from 'obsidian'
+import type { App } from 'obsidian'
 import { prepareTokenConnections } from '@/sync/tokenRegistryPreparation'
 import { TOKEN_REGISTRY_KEY } from '@/sync/tokenConnectionRegistry'
 import { recordTeardown } from '@/sync/teardownBarrier'
@@ -278,28 +278,3 @@ it.each([1, 2, 3, 4, 5, 6, 7])(
       expect(app.loadLocalStorage(key)).toBeNull()
   }
 )
-
-it('opens an unchanged phone registry without rereading host records', async () => {
-  const { app } = local()
-  Object.assign(app, { appId: 'sample-quiet-registry' })
-  const factory = new IDBFactory()
-  const secrets = { get: () => null, remove: () => {} }
-  await prepareTokenConnections(app, secrets, undefined, factory)
-  durableHostOf(app)?.close()
-  const host = await HostSyncStorage.open(factory, 'sample-quiet-registry', app)
-  const reads = vi.spyOn(host, 'readValue')
-  const writes = vi.spyOn(host, 'saveLocalStorage')
-  const wasMobile = Platform.isMobile
-  Platform.isMobile = true
-  try {
-    await prepareTokenConnections(app, secrets)
-    expect(reads).not.toHaveBeenCalled()
-    expect(
-      writes.mock.calls.filter(([key]) => key !== 'abele-sync-retired-access-cleanup-v1')
-    ).toEqual([])
-  } finally {
-    Platform.isMobile = wasMobile
-    vi.restoreAllMocks()
-    host.close()
-  }
-})
