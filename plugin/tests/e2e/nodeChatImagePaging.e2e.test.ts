@@ -36,7 +36,6 @@ describe.skipIf(!available)('node images in a long conversation', () => {
           // The recent window is read from this device's journal after the tab is there.
           for(let i=0;i<240&&!(p.hasOlder.value&&p.messages.value.length);i++)await wait(50)
           await wait(600)
-          const client=p.connection.client,session=p.reference.sessionId
           const held=p.messages.value.length
           if(!p.hasOlder.value||p.messages.value.some(message=>message.content.includes(paths[0])))throw Error('The long node fixture did not open on its recent window: '+JSON.stringify({held,hasOlder:p.hasOlder.value,olderState:p.olderState.value,firstImage:p.messages.value.some(message=>message.content.includes(paths[0])),panes:[...pages.querySelectorAll('.abele-node-chat .abele-ai-chat__messages')].map(el=>({height:el.clientHeight,content:el.scrollHeight,top:el.scrollTop}))}))
           await chats.revealSidebar({focus:false})
@@ -48,7 +47,9 @@ describe.skipIf(!available)('node images in a long conversation', () => {
             bytes.push(new Uint8Array(await (await new Promise(r=>canvas.toBlob(r,'image/png'))).arrayBuffer()))
           }
           const reads=[],contentReads=[]
-          pictureState=()=>{const viewer=pages.querySelector('.abele-gallery-viewer'),img=viewer?.querySelector('img');return {reads,contentReads,pathClientMatches:api.NodePathService.getInstance().model(p.reference.registrationId).port.client===client,binding:p.binding.value,viewer:!!viewer,loading:!!viewer?.querySelector('[aria-busy="true"]'),error:viewer?.querySelector('[role="alert"]')?.textContent,image:img&&{src:img.getAttribute('src'),currentSrc:img.currentSrc,complete:img.complete,width:img.naturalWidth,connected:img.isConnected}}}
+          const imagePort=()=>api.NodePathService.getInstance().model(p.reference.registrationId).port
+          const client=imagePort().client
+          pictureState=()=>{const viewer=pages.querySelector('.abele-gallery-viewer'),img=viewer?.querySelector('img');return {reads,contentReads,pathClientMatches:imagePort().client===client,binding:p.binding.value,viewer:!!viewer,loading:!!viewer?.querySelector('[aria-busy="true"]'),error:viewer?.querySelector('[role="alert"]')?.textContent,image:img&&{src:img.getAttribute('src'),currentSrc:img.currentSrc,complete:img.complete,width:img.naturalWidth,connected:img.isConnected}}}
           client.readFile=async(workspace,path)=>{reads.push([workspace,path]);const i=paths.indexOf(path);if(i<0)throw Error('Sample file missing');return {binary:true,content_id:'sample-content-'+i,size:bytes[i].length,too_large:false}}
           client.readContent=async(workspace,id,offset)=>{const i=Number(id.split('-').at(-1));contentReads.push({workspace,id,offset,size:bytes[i]?.length});return {offset,total:bytes[i].length,base64:btoa(String.fromCharCode(...bytes[i].slice(offset)))}}
           client.listFiles=async()=>({entries:paths.map(path=>({path,name:path.split('/').pop(),kind:'file'})),cursor:null})
