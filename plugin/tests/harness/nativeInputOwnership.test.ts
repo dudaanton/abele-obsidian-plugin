@@ -108,12 +108,14 @@ async function broker(ignoreFirstRelease = false) {
   dirs.push(dir)
   const helper = join(dir, 'helper.cjs')
   const log = join(dir, 'events')
+  const owners = join(dir, 'owners')
   writeFileSync(
     helper,
     `
     const fs = require('node:fs')
     require('node:readline').createInterface({input:process.stdin}).on('line', line => {
       fs.appendFileSync(${JSON.stringify(log)}, line+'\\n')
+      if (line === 'acquire') fs.appendFileSync(${JSON.stringify(owners)}, process.pid+'\\n')
       if (${ignoreFirstRelease} && line === 'release' &&
         fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(line => line === 'release').length === 1) return
       process.stdout.write(JSON.stringify({status:line==='acquire'?'acquired':'released'})+'\\n')
@@ -165,7 +167,7 @@ async function broker(ignoreFirstRelease = false) {
     })
     return { result, close: () => close() }
   }
-  return { acquire, log, port, backup: Atomics.load(state, 2) }
+  return { acquire, log, owners, port, backup: Atomics.load(state, 2) }
 }
 
 it('releases a crashed owner process before admitting the next owner', async () => {
@@ -208,9 +210,7 @@ it('releases a crashed owner process before admitting the next owner', async () 
   } finally {
     child.kill('SIGKILL')
   }
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nacquire\n')
 })
 
 it('releases on renderer unload before its replacement requests input', async () => {
@@ -220,9 +220,7 @@ it('releases on renderer unload before its replacement requests input', async ()
   const next = lane.acquire()
   await expect(next.result).resolves.toBeTypeOf('string')
   next.close()
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nacquire\n')
 })
 
 it('releases a host-owned lease when its renderer reloads while the host stays alive', async () => {
@@ -235,9 +233,29 @@ it('releases a host-owned lease when its renderer reloads while the host stays a
   await next.result
   next.close()
   host.close()
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nacquire\n')
+})
+
+it('accepts renderer retirement while the helper is busy and reclaims on owner disconnect', async () => {
+  const lane = await broker(true)
+  const first = lane.acquire()
+  const id = await first.result
+  const firstHelper = Number(readFileSync(lane.owners, 'utf8').trim())
+  await expect(gestureLeaseRequest(lane.port, 'sample', '/retire/' + id, request)).resolves.toBe(
+    'accepted'
+  )
+  await expect(
+    inputQueueAdmission(async (signal) => {
+      await gestureLeaseRequest(lane.port, 'sample', '/acquire', request, signal)
+      throw Error('retiring owner admitted another client')
+    }, 300)
+  ).rejects.toThrow(/input queue busy.*releasing/)
+  const next = lane.acquire()
+  first.close()
+  await expect(next.result).resolves.toBeTypeOf('string')
+  expect(() => process.kill(firstHelper, 0)).toThrow(/ESRCH/)
+  next.close()
+  expect(readFileSync(lane.log, 'utf8')).toBe('acquire\nrelease\nacquire\n')
 })
 
 it('bounds a lost release acknowledgment and serves the next owner with a new helper', async () => {
@@ -252,9 +270,7 @@ it('bounds a lost release acknowledgment and serves the next owner with a new he
   await next.result
   next.close()
   first.close()
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nrelease\nacquire\n')
 }, 12000)
 
 it('cancels a queued connection and reports its owner and queue age without late acquisition', async () => {
@@ -271,9 +287,7 @@ it('cancels a queued connection and reports its owner and queue age without late
   const next = lane.acquire()
   await next.result
   next.close()
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nacquire\n')
 })
 
 it('keeps a legitimate live operation owned and admits waiting owners in order', async () => {
@@ -296,7 +310,5 @@ it('keeps a legitimate live operation owned and admits waiting owners in order',
   await third.result
   expect(order).toEqual([2, 3])
   third.close()
-  await expect
-    .poll(() => readFileSync(lane.log, 'utf8'))
-    .toBe('acquire\nrelease\nacquire\nrelease\nacquire\nrelease\n')
+  await expect.poll(() => readFileSync(lane.log, 'utf8')).toBe('acquire\nacquire\nacquire\n')
 }, 10000)

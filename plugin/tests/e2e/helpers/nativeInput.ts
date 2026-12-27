@@ -529,12 +529,13 @@ function createInputDispatch(
   let retired = false
   const releaseLane = async () => {
     const owner = release
+    const stop = stopObserving
     release = undefined
+    stopObserving = undefined
     try {
-      stopObserving?.()
-    } finally {
-      stopObserving = undefined
       await owner?.()
+    } finally {
+      stop?.()
     }
   }
   const retire = async () => {
@@ -767,7 +768,7 @@ export function nativeInputSource(
             : scoped
               ? `() => admit(target, async signal => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request, signal, ${scoped.backup}))
-              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request, undefined, ${scoped.backup})
+              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/retire/' + id, require('node:http').request, undefined, ${scoped.backup})
             })`
               : `() => admit(target, signal => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, Math.max(1, target.admission.remaining()), require('node:fs'),
           { pid: require('node:process').pid, kill: (...args) => require('node:process').kill(...args) }, signal))`
@@ -872,7 +873,7 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
           try {
             return await inputQueueAdmission(async signal => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request, signal, ${scoped.backup}))
-              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request, undefined, ${scoped.backup})
+              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/retire/' + id, require('node:http').request, undefined, ${scoped.backup})
             }, 1800000,
               typeof evalSignal === 'undefined' ? undefined : evalSignal)
           } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined }

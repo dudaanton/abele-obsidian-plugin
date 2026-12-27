@@ -21,6 +21,7 @@ function startSession() {
     { stdio: ['pipe', 'pipe', 'inherit'] }
   )
   const lines = createInterface({ input: child.stdout })
+  const exited = new Promise((resolve) => child.once('close', resolve))
   const messages = []
   let pending
   let dead = false
@@ -84,6 +85,7 @@ function startSession() {
   }
   return {
     pid: child.pid,
+    exited,
     get dead() {
       return dead
     },
@@ -148,19 +150,28 @@ async function acquireLease(signal, response, waiting) {
     leases.set(id, { session, unlock, response, watches: new Set(), acquiredAt: Date.now() })
     return id
   } catch (error) {
+    if (session?.dead) await session.exited
     unlock()
     throw error
   }
 }
 
-async function releaseLease(id) {
+async function releaseLease(id, ownerGone = false) {
   const lease = leases.get(id)
   if (!lease) return
+  if (ownerGone) {
+    lease.ownerGone = true
+    if (!lease.session.dead) lease.session.cancel()
+  }
   if (!lease.releasing)
     lease.releasing = (async () => {
       try {
-        await lease.session.release()
+        if (!lease.session.dead) await lease.session.release()
+      } catch (error) {
+        if (!lease.ownerGone) throw error
       } finally {
+        // A cancelled helper may still hold the kernel lock until it exits.
+        if (lease.session.dead) await lease.session.exited
         leases.delete(id)
         lease.response?.end()
         for (const watch of lease.watches) watch.end()
@@ -206,6 +217,7 @@ async function handle(request, response) {
           pid: ownerPid,
           file: config.file,
           heldMs: Date.now() - lease.acquiredAt,
+          phase: lease.releasing ? 'releasing' : 'held',
         }))[0]
         // The helper owns the machine-wide kernel lock, including other test workers.
         try {
@@ -230,6 +242,9 @@ async function handle(request, response) {
         }
         return {
           owner: schedule.owner ?? owner ?? 'none',
+          localOwner: [...leases.values()].some((lease) => lease.releasing)
+            ? 'releasing'
+            : undefined,
           queue: schedule.queue,
           localQueue: [...pendingAdmissions.entries()].map(([id, owner]) => ({ id, ...owner })),
           queueAgeMs: Math.max(0, performance.now() - queuedAt),
@@ -260,7 +275,9 @@ async function handle(request, response) {
           clearInterval(timer)
           controller.abort(Error('native input owner connection closed'))
           if (id)
-            void releaseLease(id).catch((error) => console.error('native input release:', error))
+            void releaseLease(id, true).catch((error) =>
+              console.error('native input release:', error)
+            )
         })
       }
       report()
@@ -274,7 +291,7 @@ async function handle(request, response) {
             budgetStarted = performance.now()
           }
         })
-        if (controller.signal.aborted) await releaseLease(id)
+        if (controller.signal.aborted) await releaseLease(id, true)
         else if (streamed) response.write(JSON.stringify({ id }) + '\n')
         else
           response
@@ -299,10 +316,16 @@ async function handle(request, response) {
       response.write(JSON.stringify({ id }) + '\n')
       response.once('close', () => {
         lease.watches.delete(response)
-        void releaseLease(id).catch((error) =>
+        void releaseLease(id, true).catch((error) =>
           console.error('native input renderer release:', error)
         )
       })
+    } else if (request.url?.startsWith('/retire/')) {
+      // The renderer only needs receipt. Keep the FIFO fenced while release
+      // finishes in this worker, even if the input target closes meanwhile.
+      const releasing = releaseLease(request.url.slice('/retire/'.length))
+      response.writeHead(200).end('accepted')
+      await releasing.catch((error) => console.error('native input release:', error))
     } else if (request.url?.startsWith('/release/')) {
       await releaseLease(request.url.slice('/release/'.length))
       response.writeHead(200).end('ok')

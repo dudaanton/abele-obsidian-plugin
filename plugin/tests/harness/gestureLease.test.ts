@@ -146,9 +146,9 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
       Module.createRequire(import.meta.url),
       api
     )
-    expect(readFileSync(log, 'utf8')).toBe(
-      'spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n'
-    )
+    await expect
+      .poll(() => readFileSync(log, 'utf8'))
+      .toBe('spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n')
     const probe = nativeInputProbe(`(async () => {
       const cdp = (method, params) => debuggerApi.sendCommand(method, params)
       return cdp('Input.insertText', { text: 'sample' })
@@ -157,9 +157,9 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     const nodeRequire = Module.createRequire(import.meta.url)
     const probeRequire = (id: string) => (id === '@electron/remote' ? remote : nodeRequire(id))
     await new Function('require', `return ${probe}`)(probeRequire)
-    expect(readFileSync(log, 'utf8')).toBe(
-      'spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n'
-    )
+    await expect
+      .poll(() => readFileSync(log, 'utf8'))
+      .toBe('spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n')
     let firstStarted!: () => void
     let finishFirst!: () => void
     const started = new Promise<void>((resolve) => (firstStarted = resolve))
