@@ -53,7 +53,8 @@ it.each([false, true])(
       'session',
       'receiveInput',
       `
-      let measureInputStart, measureWheelReceipt, measureFollowingOrigin;
+      let measureInputStart, measureWheelReceipt, measureFollowingOrigin, gestureAnchor, position;
+      const tracingWheel = false;
       const box = () => el;
       ${originCode}
       return { frame: () => measureFollowingOrigin?.(), receipt: event => { ${receiptCode} },

@@ -67,6 +67,7 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     sendCommand: async (_method: string, params: { type: string; deltaY?: number }) => {
       expect(existsSync(lock)).toBe(true)
       events.push(params.type)
+      if (params.type === 'touchEnd') nativeEvents.dispatchEvent(new Event('touchend'))
       if (params.type === 'mouseWheel' || params.type === 'touchMove') {
         if (params.type === 'mouseWheel')
           nativeEvents.dispatchEvent(new WheelEvent('wheel', { deltaY: params.deltaY }))
@@ -106,18 +107,22 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     const cdp = (method, params) => debuggerApi.sendCommand(method, params)
     const inputGesture = async run => run()
     const frameReads = pendingFrames
-    const box = () => element, visibleAnchor = () => null, offset = () => 0, item = () => null
+    const box = () => element, visibleAnchor = () => ({ isConnected: true })
+    const offset = () => -element.scrollTop, item = () => null
     const phone = ${phone}, size = 'short', state = 'idle', session = { messages: { value: [] } }
     const row = { move: 'one screen up', moved: 0, requested: 0, lost: 0 }, trace = []
     let gestureIndex = 0, receivedInputs = 0, deliveredDelta, touchY, pendingDirection, direction
     let gestureAnchor, measureInputStart, measureWheelReceipt, measureFollowingOrigin, boundaryGeometry
     let gestureActive = false, touchDown = false
+    const traceDesktopWheel = () => !phone && size === 'long' && row.move === 'expanded tail'
+    let worstWheel, recordTouchEnd
     const wait = async ms => { held(ms); await Promise.resolve() }
     const until = async fn => {
       for (let n = 0; n < 100; n++) { if (fn()) return; await wait(1) }
       throw Error('Native receipt did not arrive')
     }
     element.addEventListener('wheel', event => { deliveredDelta += event.deltaY; receivedInputs++ })
+    element.addEventListener('touchend', () => recordTouchEnd?.())
     ${source.slice(start, end)}
     await between()
     try { await gesture(-120, 3) }
@@ -127,7 +132,7 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
       if (touchDown) await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     await between()
-    return row.gestures.length
+    return row.gestures
   })()`
   const execute = new Function(
     'require',
@@ -142,10 +147,10 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     const result = execute(requireProbe, debuggerApi, element, held, between, pendingFrames)
     if (fail) await expect(result).rejects.toThrow('receipt interrupted')
     else {
-      await expect(result).resolves.toBe(1)
+      await expect(result).resolves.toEqual([
+        expect.objectContaining({ settlement: phone ? 'quiet' : 'distance' }),
+      ])
       expect(events).toContain('wait-24')
-      // Native completion replaces the old fixed 100ms settling delay.
-      expect(events).toContain('wait-0')
     }
   } finally {
     await competing

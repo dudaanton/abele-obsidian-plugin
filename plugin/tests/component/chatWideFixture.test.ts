@@ -3,7 +3,7 @@ import { chatBlocks } from '@/ai/toolRuns'
 import type { ChatMessage } from '@/ai/types'
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import type { wideWheelStep } from '../e2e/helpers/wideWheelStep'
-import { scrollCompletion } from '../e2e/helpers/scrollCompletion'
+import { settleScrollPosition } from '../e2e/helpers/scrollCompletion'
 
 vi.mock('../e2e/helpers/shots', () => ({
   shotDir: () => 'sample-shots',
@@ -29,11 +29,18 @@ const runReceipt = async (deliveryAt: number) => {
       dispatched++
     },
     () => receivedInputs,
-    scrollCompletion,
+    settleScrollPosition,
+    () => el.scrollTop,
+    40,
     async (ms) => {
       elapsed += ms
-      if (elapsed >= deliveryAt) receivedInputs = 1
-    }
+      if (elapsed >= deliveryAt && !receivedInputs) {
+        receivedInputs = 1
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: 40 }))
+      }
+      if (elapsed >= deliveryAt + 16) el.scrollTop = 40
+    },
+    () => elapsed
   )
   return { receivedInputs, elapsed, dispatched }
 }

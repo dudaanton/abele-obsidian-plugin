@@ -619,7 +619,7 @@ export const script = (
     report.rows.push(row)
   }
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
-    let receivedAt, atReceipt
+    let receivedAt, atReceipt, position
     const recordReceipt = () => {
       receivedAt = performance.now()
       atReceipt = position()
@@ -658,7 +658,7 @@ export const script = (
     // is not a reversal of that input; the receiver marks the gesture's start.
     direction = 0
     let before, first, olderHeight, anchor, at, room, endAtStart
-    const position = () => {
+    position = () => {
       const top = el.scrollTop
       const anchorOffset = anchor?.isConnected ? offset(anchor) : null
       const tailMounted = !!item(session.messages.value.at(-1)?.id)
