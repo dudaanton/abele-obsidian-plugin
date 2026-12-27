@@ -315,7 +315,7 @@ export async function assertPhoneHostTransport(): Promise<void> {
         requestUrl({url:'http://127.0.0.1:${port}/health', throw:false, headers:{'Connection':'close'}}),
         new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000) })
       ]);
-      if (!r) return 'unreachable';
+      if (!r) return 'HTTP deadline';
       return r.status === 200 && r.json?.ok === true ? 'ready' : 'unreachable'
     } catch { return 'unreachable' } finally { clearTimeout(timer) } })()`,
     ],
@@ -324,7 +324,7 @@ export async function assertPhoneHostTransport(): Promise<void> {
   const envelope = JSON.parse(result) as { type?: string; value?: unknown }
   if (envelope.type !== 'string' || envelope.value !== 'ready')
     throw new Error(
-      'Phone host infrastructure: page cannot reach the host through its reverse port'
+      `Phone host infrastructure: page cannot reach the host through its reverse port ${port}: ${JSON.stringify(envelope)}`
     )
 }
 

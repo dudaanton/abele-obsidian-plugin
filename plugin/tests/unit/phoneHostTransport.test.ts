@@ -28,7 +28,7 @@ it('answers unreachable before the eval deadline when the native request never s
   })
   try {
     const probe = assertPhoneHostTransport()
-    const rejected = expect(probe).rejects.toThrow('page cannot reach the host')
+    const rejected = expect(probe).rejects.toThrow(/page cannot reach the host.*54321.*HTTP deadline/)
     await vi.advanceTimersByTimeAsync(4000)
     await rejected
     expect(vi.getTimerCount()).toBe(0)
