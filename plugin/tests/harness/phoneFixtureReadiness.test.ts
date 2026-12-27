@@ -10,6 +10,23 @@ vi.mock('node:child_process', () => ({
 import { exposeToPhone } from '../e2e/helpers/phone'
 afterEach(() => vi.useRealTimers())
 
+it('rejects a reverse that exits while its successful HTTP probe is in flight', async () => {
+  const child = Object.assign(new EventEmitter(), {
+    exitCode: null as number | null,
+    signalCode: null,
+    kill: vi.fn(),
+  })
+  fake.spawn.mockReset().mockReturnValue(child)
+  fake.sync.mockReturnValue('{"reverse":[12420]}')
+  fake.async.mockImplementation((_driver, _args, _options, done) => {
+    child.exitCode = 1
+    child.emit('exit', 1)
+    done(null, '{"type":"boolean","value":true}', '')
+  })
+  await expect(exposeToPhone(12420)).rejects.toThrow('exited before readiness')
+  expect(child.kill).not.toHaveBeenCalled()
+})
+
 it('waits for the page route and keeps the reverse until the consumer stops it', async () => {
   const child = Object.assign(new EventEmitter(), {
     exitCode: null,

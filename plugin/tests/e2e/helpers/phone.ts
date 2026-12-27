@@ -448,11 +448,14 @@ async function exposePhonePort(
               Math.max(1, Math.min(7000, deadline - Date.now()))
             )
           ) as { type?: string; value?: unknown }
+          if (child.exitCode !== null || child.signalCode !== null)
+            throw new PhoneReverseExited('Phone reverse exited before readiness')
           if (result.type === 'boolean' && result.value === true) {
             console.debug('[phone-reverse]', { event: 'ready', port, at: Date.now() })
             break
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof PhoneReverseExited) throw error
           // A route that cannot complete an HTTP exchange is not ready yet.
         }
       }
