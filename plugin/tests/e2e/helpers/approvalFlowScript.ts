@@ -291,7 +291,9 @@ export const approvalScript = (
     session.toolModes.value = { ...session.toolModes.value, ['mcp:' + JSON.stringify(['sample-mcp', 'read'])]: 'auto' }
     await config.saveSettings()
     await start('mcp', [toolCall('mcp-first', 'mcp_sample_read', { query: 'sample' })])
-    let entered = false, rolledBack = false
+    let entered = false, finishRollback, failRollback
+    const rollback = new Promise((resolve, reject) => { finishRollback = resolve; failRollback = reject })
+    void rollback.catch(() => {})
     const gate = new Promise(resolve => { releaseSave = resolve })
     // Hold the consent transaction, not a physical main-settings write: unchanged
     // main settings may skip saveData when section storage carries the key change.
@@ -301,8 +303,13 @@ export const approvalScript = (
         return saveSettings.call(config)
       }
       const rollingBack = entered && !config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')
-      await saveSettings.call(config)
-      if (rollingBack) rolledBack = true
+      try {
+        await saveSettings.call(config)
+        if (rollingBack) finishRollback()
+      } catch (error) {
+        if (rollingBack) failRollback(error)
+        throw error
+      }
     }
     await click('Allow this address for these keys')
     checkpoint = 'mcp-consent-entry'
@@ -313,7 +320,7 @@ export const approvalScript = (
     // The failed consent first persists its rollback. Observe that write, rather
     // than spending the UI transition budget while the settings queue drains.
     checkpoint = 'mcp-consent-rollback'
-    await until(() => rolledBack)
+    await rollback
     checkpoint = ''
     await until(() => card()?.textContent.includes('Could not save key permission'))
     config.saveSettings = saveSettings

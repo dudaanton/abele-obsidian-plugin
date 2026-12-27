@@ -49,6 +49,16 @@ it('retains the message fallback when no markdown start is visible', () => {
   expect(visibleChatAnchor(el)).toBe(message)
 })
 
+it('anchors a failure to a stored row when the live reply fills the viewport', () => {
+  const el = box()
+  const message = el.appendChild(document.createElement('div'))
+  message.dataset.messageId = 'sample-stored'
+  message.getBoundingClientRect = () => rect(0, 90)
+  const live = markdown(el, 95, 360, [120])[0]
+  expect(visibleChatAnchor(el)).toBe(live)
+  expect(visibleChatAnchor(el, true)).toBe(message)
+})
+
 it('recognizes a later call inside a collapsed run as the conversation end', () => {
   const el = box()
   const run = document.createElement('div')

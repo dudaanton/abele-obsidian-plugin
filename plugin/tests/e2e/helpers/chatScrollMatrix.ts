@@ -211,7 +211,7 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     `
     ${readingHistory ? "begin('read before failure'); await gesture(-box().clientHeight * 0.6); await hold()" : "begin('fail while following')"}
     const beforeFailureTop = box().scrollTop
-    const failureAnchor = visibleAnchor()?.closest('[data-message-id]')
+    const failureAnchor = visibleAnchor(true)?.closest('[data-message-id]')
     const failureMessageId = failureAnchor?.dataset.messageId
     const beforeFailureOffset = failureAnchor ? offset(failureAnchor) : null
     const beforeFailureHeight = box().scrollHeight
@@ -537,7 +537,7 @@ export const script = (
   records.push({ k: 'msg', id: tail, parentId: 'm' + (count - 1), role: 'tool-call', content: '',
     toolName: 'read', toolParams: { path: 'Samples/tail.md' }, toolResult: 'Tail sample output.\\n'.repeat(80),
     toolStatus: 'approved', timestamp: 1700000400000 })
-  const visibleAnchor = () => (${visibleChatAnchor.toString()})(box())
+  const visibleAnchor = (storedOnly = false) => (${visibleChatAnchor.toString()})(box(), storedOnly)
   const offset = e => e.getBoundingClientRect().top - box().getBoundingClientRect().top
   const readFrame = ${sampleInputFrame.toString()}
   const acquireMetrics = ${acquirePerformanceMetrics.toString()}

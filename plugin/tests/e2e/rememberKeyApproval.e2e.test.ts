@@ -75,9 +75,10 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
           if (modal === first()) throw first().error ?? Error('Initial key question did not open: ' + evidence())
           await modalReady(modal)
           const buttons = [...modal.querySelectorAll('button')]
+          const viewport = modal.ownerDocument.defaultView
           const outside = buttons.filter(button => {
             const r = button.getBoundingClientRect()
-            return r.width <= 0 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight
+            return r.width <= 0 || r.left < 0 || r.right > viewport.innerWidth || r.top < 0 || r.bottom > viewport.innerHeight
           }).map(button => button.textContent)
           const text = modal.textContent
           const shot = ${JSON.stringify(shots + '/' + screen + '.png')}

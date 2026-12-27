@@ -111,6 +111,15 @@ export class SyncDriver {
       this.phaseMemory('inline sync action', 'after')
     }
   }
+  async runObserved<T>(body: string, observeAfterReload: () => Promise<T>): Promise<T> {
+    try {
+      return this.run<T>(body)
+    } catch (error) {
+      if (!isRendererReload(error)) throw error
+      return observeAfterReload()
+    }
+  }
+
   /** After a page replacement, inspect the effect of a mutation in the new page or server.
    * The original action is never sent again: it may already have committed before the reload. */
   async longObserved<T>(
