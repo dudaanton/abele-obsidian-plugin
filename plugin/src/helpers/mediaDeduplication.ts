@@ -1,8 +1,13 @@
 import { t } from '@/i18n'
-import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { TFile, type App, type ReferenceCache } from 'obsidian'
 import { encodeLinkPath } from '@/drawing/embedRelink'
-import { mediaReferencesInText, resolveMediaTarget } from './mediaReferences'
+import {
+  isMediaReferenceSource,
+  mediaReferencesInText,
+  readMediaReferenceSource,
+  resolveMediaTarget,
+} from './mediaReferences'
+import { BrokenMediaReferences } from './brokenMediaReferences'
 import { markdownLinkTargets } from './markdownLinkTargets'
 import { excludedRegions } from '@/editor/commentMarkers'
 
@@ -76,20 +81,18 @@ export async function mergeMediaFiles(
   const remove = new Set(removePaths)
   const plans: { file: TFile; before: string; after: string }[] = []
   const expectedSources = new Map<string, string>()
-  const isSource = (file: TFile) =>
-    ['md', 'svg', 'abchat', 'abcomment', 'json', 'jsonl', 'canvas', 'base', 'yaml', 'yml'].includes(
-      file.extension.toLowerCase()
-    )
+  const files = app.vault.getFiles()
+  const brokenMedia = new BrokenMediaReferences(files)
   // Prepare every rewrite before touching anything. Structured attachments and unsupported
   // references are a reason to keep the duplicate, not to silently break a chat or a property.
-  for (const file of app.vault.getFiles()) {
+  for (const file of files) {
+    if (!isMediaReferenceSource(file)) continue
     const ext = file.extension.toLowerCase()
-    if (!isSource(file)) continue
-    requireSmallChat(file)
-    const before = await app.vault.read(file)
+    const before = await readMediaReferenceSource(app, file)
+    const originalRefs = await mediaReferencesInText(app, before, file, brokenMedia)
     let after = before
     let remainder = before
-    if (ext === 'md') {
+    if (ext === 'md' && !originalRefs.incomplete) {
       const cache = app.metadataCache.getFileCache(file)
       const rewritten = rewriteMediaLinks(
         before,
@@ -106,13 +109,11 @@ export async function mergeMediaFiles(
         if (region.kind !== 'frontmatter')
           remainder = remainder.slice(0, region.from) + remainder.slice(region.to)
     }
-    const remainingRefs = mediaReferencesInText(
-      app,
-      remainder,
-      file.path,
-      ext !== 'md' && ext !== 'svg'
-    )
-    if ([...remove].some((path) => remainingRefs.has(path))) {
+    const remainingRefs =
+      remainder === before
+        ? originalRefs
+        : await mediaReferencesInText(app, remainder, file, brokenMedia)
+    if (removePaths.some((path) => remainingRefs.paths.has(path))) {
       throw new Error(t('screens.dedup.cannotRewrite', { path: file.path }))
     }
     expectedSources.set(file.path, after)
@@ -127,8 +128,8 @@ export async function mergeMediaFiles(
   for (const path of removePaths) {
     // References may have appeared while the note writes were in flight. Fail closed on any
     // changed/new source, including formats for which Obsidian has no metadata index.
-    for (const source of app.vault.getFiles().filter(isSource)) {
-      if ((await app.vault.read(source)) !== expectedSources.get(source.path)) {
+    for (const source of app.vault.getFiles().filter(isMediaReferenceSource)) {
+      if ((await readMediaReferenceSource(app, source)) !== expectedSources.get(source.path)) {
         throw new Error(t('screens.dedup.refsChanged'))
       }
     }

@@ -3,14 +3,19 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import UnusedMediaModal from '@/components/UnusedMediaModal.vue'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { Platform } from 'obsidian'
 
 const wrappers: VueWrapper[] = []
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount())
   vi.restoreAllMocks()
 })
-async function open(specs: Parameters<typeof buildFakeVault>[0]) {
+async function open(
+  specs: Parameters<typeof buildFakeVault>[0],
+  prepare?: (app: ReturnType<typeof buildFakeVault>) => void
+) {
   const app = buildFakeVault(specs)
+  prepare?.(app)
   ;(GlobalStore.getInstance() as any)._app = app
   const wrapper = mount(UnusedMediaModal, {
     shallow: true,
@@ -22,18 +27,20 @@ async function open(specs: Parameters<typeof buildFakeVault>[0]) {
   })
   wrappers.push(wrapper)
   await flushPromises()
-  return { app, state: (wrapper.vm as any).$.setupState }
+  return { app, wrapper, state: (wrapper.vm as any).$.setupState }
 }
 
 describe('unused media safety', () => {
   it('recognizes AVIF while retaining references from chats', async () => {
-    const { state } = await open([
+    const { state, wrapper } = await open([
       { path: 'sample-unused.avif' },
       { path: 'sample-used.avif' },
       { path: 'sample-chat.abchat', content: '{"attachments":["sample-used.avif"]}' },
+      { path: 'sample-divider.md', content: '---\n\nA note starts with a divider.' },
     ])
     expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.avif'])
     expect(state.items[0].mediaType).toBe('image')
+    expect(wrapper.find('.abele-unused-media__partial').exists()).toBe(false)
   })
 
   it('keeps resolved links, HTML attributes and nested properties; lists only media largest first', async () => {
@@ -155,13 +162,122 @@ describe('unused media safety', () => {
     expect(state.items.map((i: any) => i.status)).toEqual(['deleted', 'error'])
   })
 
-  it('fails closed on unreadable structured data rather than offering its attachments for deletion', async () => {
+  it('keeps attachments mentioned in a torn chat while listing unrelated media', async () => {
     const { state } = await open([
-      { path: 'sample-torn.abchat', content: '{"attachments":[' },
+      { path: 'sample-torn.abchat', content: '{"attachments":["sample-protected.png"' },
+      { path: 'sample-protected.png' },
       { path: 'sample-orphan.png' },
     ])
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-orphan.png'])
+    expect(state.scanError).toBe('')
+  })
+
+  it.each([
+    ['sample-note.md', '---\ndescription: sample: invalid\ncover: sample-image.png\n---'],
+    ['sample-data.json', '{/* cover: sample-image.png */}'],
+    ['sample-log.jsonl', '{"cover":"sample-image.png"}\n{"broken":'],
+    ['sample-view.base', 'description: sample: invalid\ncover: sample-image.png'],
+    ['sample-board.canvas', '{"nodes":[{"file":"sample-image.png"'],
+    ['sample-thread.abcomment', '{"unsupported":"sample-image.png"}'],
+    ['sample-data.yaml', 'description: sample: invalid\ncover: sample-image.png'],
+    ['sample-data.yml', 'description: sample: invalid\ncover: sample-image.png'],
+  ])('keeps media mentioned in %s and names the source quietly', async (path, content) => {
+    const { state, wrapper } = await open([
+      { path, content },
+      { path: 'sample-image.png' },
+      { path: 'sample-orphan.png' },
+    ])
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-orphan.png'])
+    const notice = wrapper.get('.abele-unused-media__partial')
+    expect(notice.text()).toContain('1 file')
+    expect(notice.attributes('title')).toBe(path)
+  })
+
+  it('matches encoded, escaped and canonically equivalent names in broken data', async () => {
+    const { state } = await open([
+      {
+        path: 'sample-data.json',
+        content: String.raw`{"broken": ["sample%20caf%C3%A9", "sample\/sample\u0020lake.png", "sample thé", "%FF%73ample%20hill"`,
+      },
+      ...['sample café.png', 'sample/sample lake.png', 'sample thé.png', 'sample hill.png'].map(
+        (path) => ({ path })
+      ),
+      { path: 'sample-orphan.png' },
+    ])
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-orphan.png'])
+  })
+
+  it('names a file that cannot be read and offers nothing', async () => {
+    const { state } = await open(
+      [{ path: 'sample-note.md' }, { path: 'sample-orphan.png' }],
+      (app) => {
+        vi.spyOn(app.vault, 'read').mockRejectedValue(new Error('sample read failure'))
+      }
+    )
     expect(state.items).toEqual([])
-    expect(state.scanError).toContain('Scan failed')
+    expect(state.scanError).toContain('sample-note.md')
+    expect(state.scanError).toContain('sample read failure')
+  })
+
+  it('names a chat blocked by the phone read limit without attempting to read it', async () => {
+    const wasPhone = Platform.isPhone
+    Platform.isPhone = true
+    try {
+      const read = vi.fn(async () => '')
+      const { state } = await open(
+        [{ path: 'sample-chat.abchat' }, { path: 'sample-orphan.png' }],
+        (app) => {
+          app.vault.getFileByPath('sample-chat.abchat')!.stat.size = 5 * 1024 * 1024
+          vi.spyOn(app.vault, 'read').mockImplementation(read)
+        }
+      )
+      expect(state.items).toEqual([])
+      expect(state.scanError).toContain('sample-chat.abchat')
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      Platform.isPhone = wasPhone
+    }
+  })
+
+  it('resolves decoded references in good lines of a damaged log', async () => {
+    const { state } = await open(
+      [
+        {
+          path: 'sample-log.jsonl',
+          content: String.raw`{"cover":"\u005b\u005bsample-alias\u005d\u005d"}` + '\n{"broken":',
+        },
+        { path: 'sample-image.png' },
+        { path: 'sample-orphan.png' },
+      ],
+      (app) => {
+        vi.spyOn(app.metadataCache, 'getFirstLinkpathDest').mockImplementation((target) =>
+          target === 'sample-alias' ? app.vault.getFileByPath('sample-image.png') : null
+        )
+      }
+    )
+    expect(state.items.map((item: any) => item.path)).toEqual(['sample-orphan.png'])
+  })
+
+  it('uses the fallback during deletion and caches an unchanged broken source', async () => {
+    const { state, app } = await open([
+      { path: 'sample-note.md', content: 'Nothing yet' },
+      ...['first', 'second', 'third'].map((name) => ({ path: `sample-${name}.png` })),
+    ])
+    const [, protectedItem] = state.items
+    afterFirstDeletion(app, async () => {
+      const note = app.vault.getFileByPath('sample-note.md')!
+      await app.vault.modify(
+        note,
+        `---\ndescription: sample: invalid\ncover: ${protectedItem.path}\n---`
+      )
+      // The in-memory writer does not update the Obsidian index's stat.
+      note.stat.mtime++
+    })
+    const read = vi.spyOn(app.vault, 'read')
+    await state.deleteAll()
+    expect(state.items.map((item: any) => item.status)).toEqual(['deleted', 'error', 'deleted'])
+    expect(app.vault.getFileByPath(protectedItem.path)).not.toBeNull()
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   it('keeps media referenced by balanced Markdown targets inside chat text', async () => {

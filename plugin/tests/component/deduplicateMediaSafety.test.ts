@@ -161,6 +161,30 @@ describe('deduplicate media safety', () => {
     expect(state.groups[0].status).toBe('error')
   })
 
+  it('merges duplicates when a broken source does not mention them', async () => {
+    const { state, vault, files } = await open({
+      extra: [{ path: 'sample-sidecar.json', content: '{"broken":' }],
+    })
+    await state.mergeAll()
+    expect(state.groups[0].status).toBe('done')
+    expect(vault.getAbstractFileByPath(files[1].path)).toBeNull()
+  })
+
+  it('keeps both a broken note and the duplicate it mentions', async () => {
+    const link = '![[media/sample-copy.png]]'
+    const body = `---\ndescription: sample: invalid\ncover: sample-copy\n---\n${link}`
+    const { state, vault, note, files } = await open({
+      text: body,
+      links: [[link, 'media/sample-copy.png']],
+    })
+    const process = vi.spyOn(vault, 'process')
+    await state.mergeAll()
+    expect(state.groups[0].status).toBe('error')
+    expect(process).not.toHaveBeenCalled()
+    expect(await vault.read(note)).toBe(body)
+    expect(vault.getAbstractFileByPath(files[1].path)).not.toBeNull()
+  })
+
   // BUG: references can appear while the merge's note writes are in flight.
   it('keeps the duplicate if a chat starts using it while note links are rewritten', async () => {
     const text = '![[media/sample-copy.png]]'

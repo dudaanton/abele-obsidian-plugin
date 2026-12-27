@@ -58,6 +58,10 @@ export const screens = {
     other: '{count} in the trash',
   },
   'screens.unusedMedia.scanFailed': 'Scan failed; nothing will be deleted: {error}',
+  'screens.unusedMedia.partial': {
+    one: '{count} file could not be read in full. Media it mentions are kept.',
+    other: '{count} files could not be read in full. Media they mention are kept.',
+  },
   'screens.unusedMedia.nowLinked': 'File is now referenced. Scan again before deleting.',
   'screens.unusedMedia.askTitle': 'Move to the trash?',
   'screens.unusedMedia.ask': {

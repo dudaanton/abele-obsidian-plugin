@@ -170,6 +170,11 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
 - Import files to vault · Save remote media to vault
 - Find and delete unused media · Deduplicate media attachments
 
+Unused media keeps attachments mentioned in files it can read but cannot parse. The scan lists
+those files in a tooltip and checks references again before each move to the trash. If a
+reference source cannot be read, the scan stops and names the file. Deduplication leaves
+malformed sources alone and keeps any duplicates they mention.
+
 ## Reading
 
 - Toggle e-ink mode for books on this device — switches the reader's device-local e-ink presentation

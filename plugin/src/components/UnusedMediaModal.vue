@@ -1,5 +1,12 @@
 <template>
   <ObsidianModal :title="t('screens.unusedMedia.title')" @close="emit('close')">
+    <div
+      v-if="incompleteSources.length"
+      class="abele-unused-media__partial"
+      :title="incompleteSources.join('\n')"
+    >
+      {{ t('screens.unusedMedia.partial', { count: incompleteSources.length }) }}
+    </div>
     <FoundList
       class="abele-unused-media"
       icon="image"
@@ -116,6 +123,7 @@ const items = ref<MediaFileItem[]>([])
 const scanning = ref(false)
 const scanned = ref(false)
 const scanError = ref('')
+const incompleteSources = ref<string[]>([])
 const scannedFiles = ref(0)
 const totalFiles = ref(0)
 const deleting = ref(false)
@@ -163,12 +171,15 @@ const scan = async () => {
   scanning.value = true
   scanned.value = false
   scanError.value = ''
+  incompleteSources.value = []
   items.value = []
   scannedFiles.value = 0
 
   try {
     totalFiles.value = app.vault.getFiles().length
-    const referenced = await collectMediaReferences(app)
+    const incomplete = new Set<string>()
+    const referenced = await collectMediaReferences(app, undefined, incomplete)
+    incompleteSources.value = [...incomplete]
     scannedFiles.value = totalFiles.value
 
     // 3. Find unreferenced media files
@@ -208,7 +219,10 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
   if (!(file instanceof TFile)) return
 
   try {
-    if ((await collectMediaReferences(app, cache)).has(file.path)) {
+    const incomplete = new Set<string>()
+    const referenced = await collectMediaReferences(app, cache, incomplete)
+    incompleteSources.value = [...incomplete]
+    if (referenced.has(file.path)) {
       throw new Error(t('screens.unusedMedia.nowLinked'))
     }
     await app.fileManager.trashFile(file)
@@ -253,6 +267,11 @@ scan()
 <style lang="scss">
 .abele-unused-media {
   min-width: min(28em, 100%);
+}
+
+.abele-unused-media__partial {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 .abele-unused-media__item {

@@ -1,12 +1,20 @@
 import { OWNED_MEDIA_FIXTURE } from './helpers/ownedMediaFixture'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { evalJson, evalLong, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import {
+  enterPhone,
+  evalJson,
+  evalLong,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
+import { shotDir } from './helpers/shots'
 
 targets('desktop', 'phone')
 
 // Use the real metadata parser and vault writer; never operate on pre-existing attachments.
-const script = `(async () => {
+const script = `(async (picture) => {
   const root = 'sample-media-bulk-safety'
   ${OWNED_MEDIA_FIXTURE}
   const loadId = performance.timeOrigin
@@ -14,6 +22,7 @@ const script = `(async () => {
   phase('recover')
   const text = value => [...new TextEncoder().encode(value)]
   const keepPath = root + '/sample-keep.png', copyPath = root + '/sample-copy.png'
+  const brokenNote = '---\\ndescription: sample: invalid\\ncover: sample-broken-cover.png\\n---'
 
   const before = '![[sample-copy.png|120]]\\n[caption](sample-copy.png \\"title\\")\\n![[sample-copy]]\\nProse ' + copyPath + '.backup'
   const linkVersions = []
@@ -33,6 +42,9 @@ const script = `(async () => {
     'sample-ref-two.md':[text('![[sample-keep.png]]')],
     'sample-chat.png':[[41,59]],
     'sample-chat.abchat':[text(JSON.stringify({v:2,k:'meta',title:'Sample chat'})+'\\n'+JSON.stringify({k:'msg',attachments:[root+'/sample-chat.png']})+'\\n')],
+    'sample-broken.md':[text(brokenNote)],
+    'sample-broken-cover.png':[[24,62]],
+    'sample-unused.png':[[25,63]],
     'sample-replace.md':['---\\nlabel: old\\n---\\n\\nSample body\\n','---\\nlabel: new\\n---\\n\\nSample body\\n','---\\nlabel: edited\\n---\\nNew sample body\\n'].map(text),
   }
   await removeOwnedMediaFixture(root, sources)
@@ -87,6 +99,9 @@ const script = `(async () => {
 
     const chatMedia = await app.vault.createBinary(root + '/sample-chat.png', new Uint8Array([41, 59]).buffer)
     await app.vault.create(root + '/sample-chat.abchat', JSON.stringify({ v: 2, k: 'meta', title: 'Sample chat' }) + '\\n' + JSON.stringify({ k: 'msg', attachments: [chatMedia.path] }) + '\\n')
+    await app.vault.create(root + '/sample-broken.md', brokenNote)
+    await app.vault.createBinary(root + '/sample-broken-cover.png', new Uint8Array([24, 62]).buffer)
+    await app.vault.createBinary(root + '/sample-unused.png', new Uint8Array([25, 63]).buffer)
     phase('unused-media')
     window.__abeleTest.openDialog('unused-media')
     // This scans the vault, so budget native filesystem work separately from UI rendering.
@@ -100,6 +115,17 @@ const script = `(async () => {
     }
     report.scanError = document.querySelector('.abele-unused-media .abele-empty-state_error')?.textContent ?? ''
     report.chatProtected = ![...document.querySelectorAll('.abele-unused-media__path')].some((el) => el.title === chatMedia.path)
+    const listed = [...document.querySelectorAll('.abele-unused-media__path')].map((el) => el.title)
+    report.brokenCoverProtected = !listed.includes(root + '/sample-broken-cover.png')
+    report.unusedOffered = listed.includes(root + '/sample-unused.png')
+    const notice = document.querySelector('.abele-unused-media__partial')
+    report.partial = notice?.textContent
+    report.brokenNoteNamed = notice?.title.split('\\n').includes(root + '/sample-broken.md')
+    if (picture && notice) {
+      const win = require('@electron/remote').getCurrentWindow()
+      const image = await win.webContents.capturePage()
+      require('node:fs').writeFileSync(picture, image.toPNG())
+    }
     await close()
 
     phase('find-replace')
@@ -130,13 +156,14 @@ const script = `(async () => {
     try { if (document.querySelector('.modal')) await close() }
     finally { await removeOwnedMediaFixture(root, sources) }
   }
-})()`
+})`
 
-async function verify() {
+async function verify(layout: 'desktop' | '390px') {
   const loadId = evalJson<number>('performance.timeOrigin')
   let answer: string
   try {
-    answer = await evalLong(script, 180_000)
+    const picture = onPhone() ? null : shotDir('abele-unused-media') + '/' + layout + '.png'
+    answer = await evalLong(script + '(' + JSON.stringify(picture) + ')', 180_000)
   } catch (error) {
     let diagnostic: unknown
     try {
@@ -162,6 +189,10 @@ async function verify() {
   expect(report.links).toContain('Prose sample-media-bulk-safety/sample-copy.png.backup')
   expect(report.scanError).toBe('')
   expect(report.chatProtected).toBe(true)
+  expect(report.brokenCoverProtected).toBe(true)
+  expect(report.unusedOffered).toBe(true)
+  expect(report.partial).toMatch(/could not be read in full/i)
+  expect(report.brokenNoteNamed).toBe(true)
   expect(report.replaced).toContain('label: new')
   expect(report.replaced).toContain('\n\nSample body\n')
   expect(report.stalePreserved).toBe(true)
@@ -173,13 +204,17 @@ describe('media cleanup and bulk replacement safety', () => {
     expect(isObsidianRunning()).toBe(true)
     expect(hasTestApi()).toBe(true)
   })
-  it('uses real parsed links, protects chat media and rejects stale replacements', verify, 210_000)
+  it(
+    'uses real parsed links, protects media in chats and broken notes, and rejects stale replacements',
+    () => verify('desktop'),
+    210_000
+  )
   it.skipIf(onPhone())(
     'preserves the same guarantees under phone emulation',
     async () => {
       try {
-        await reloadApp('app.emulateMobile(true)')
-        await verify()
+        await enterPhone(390, 844)
+        await verify('390px')
       } finally {
         await reloadApp('app.emulateMobile(false)')
       }

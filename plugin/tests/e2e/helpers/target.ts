@@ -45,6 +45,7 @@ const EMULATION_ONLY = new Set([
   'bookOverlayReflow',
   'footerTaskClick',
   'githubNotifications',
+  'mediaBulkSafety',
   'taskTimelineScroll',
 ])
 

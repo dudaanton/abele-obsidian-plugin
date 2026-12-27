@@ -159,6 +159,11 @@
     "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.unusedMedia.partial": {
+    "englishHash": "b7c9b8ede7f89ba5e64107f85f60fd51fff07c13873719c8eb5def52e1a038d4",
+    "context": "Quiet notice that media mentioned in files with parse errors will be kept",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.unusedMedia.nowLinked": {
     "englishHash": "5a2a05c02f04df176f660afd71d1318e89eed0ff9027a692df12114fda44606e",
     "context": "Dialog that finds media nothing links to and moves the chosen files to the trash",
