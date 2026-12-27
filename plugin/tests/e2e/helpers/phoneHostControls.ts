@@ -1,5 +1,52 @@
 type Run = <T>(body: string) => T | Promise<T>
 
+const bounds = /\{\{(-?[\d.]+),\s*(-?[\d.]+)\},\s*\{([\d.]+),\s*([\d.]+)\}\}/
+
+export function nativeActionRows(source: string) {
+  const ancestry: { depth: number; kind: string }[] = []
+  const counts = new Map<string, number>()
+  let window: number[] | undefined
+  return source
+    .split(/\nPath to element:/)[0]
+    .split('\n')
+    .flatMap((line) => {
+      const row = /^(\s*)(\w+)[, (]/.exec(line)
+      if (!row) return []
+      const [, indent, kind] = row
+      const depth = indent.length
+      while (ancestry.length && ancestry.at(-1)!.depth >= depth) ancestry.pop()
+      const inPage = ancestry.some((parent) => parent.kind === 'WebView')
+      const inMenu = ancestry.some((parent) => /Menu|Popover/.test(parent.kind))
+      ancestry.push({ depth, kind })
+      const frame = line.match(bounds)?.slice(1).map(Number)
+      if (kind === 'Window' && frame && !window) window = frame
+      const label = line.match(/\blabel: '(.*?)'(?=, (?:\w+:|[A-Z])|$)/)?.[1]
+      if (!label || kind === 'Application' || kind === 'Window') return []
+      const index = counts.get(label) ?? 0
+      counts.set(label, index + 1)
+      if (inPage || !frame || !window || !/^(Button|MenuItem)$/.test(kind)) return []
+      const [x, y, w, h] = frame
+      const [left, top, width, height] = window
+      if (
+        !w ||
+        !h ||
+        x + w / 2 <= left ||
+        y + h / 2 <= top ||
+        x + w / 2 >= left + width ||
+        y + h / 2 >= top + height
+      )
+        return []
+      return [{ label, index, inMenu: inMenu || kind === 'MenuItem', frame }]
+    })
+}
+
+const isMoreOptions = (rows: ReturnType<typeof nativeActionRows>) =>
+  rows.some((row) => row.label === 'Rename...') &&
+  rows.some((row) => row.label === 'Move file to...')
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 150))
+const sameFrame = (a: number[], b: number[]) => a.every((value, i) => value === b[i])
+
 /** The host keeps a copy of the action outside the viewport when it owns the header. */
 export async function pressViewAction(run: Run, page: () => Promise<void>, title: string) {
   if (
@@ -11,37 +58,80 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
     return false
   }
   const { driverAsync } = await import('./phone')
-  const target = ['--label', title]
-  // A dismissed native picker can still own the header after its result was delivered.
-  const start = Date.now()
-  const find = async (label: string) =>
-    JSON.parse(await driverAsync(['exists', '--label', label])) as {
-      exists: boolean
-      frame?: number[]
-    }
-  let overflow = false
-  let at = ''
-  for (;;) {
-    // A menu still opening moves its rows: a tap on the way lands on the neighbour.
-    const found = await find(title)
-    const frame = JSON.stringify(found.frame)
-    if (found.exists && frame === at) break
-    at = found.exists ? frame : ''
-    if (Date.now() >= start + (overflow ? 10_000 : 5000))
-      throw Error(
-        found.exists
-          ? 'Native view action does not stand still: ' + title
-          : 'Native view action is missing: ' + title
-      )
-    // Actions that do not fit the bar are folded by the system behind its own button.
-    if (!found.exists && !overflow && Date.now() >= start + 1500 && (await find('More')).exists) {
-      await driverAsync(['tap', '--label', 'More'])
-      overflow = true
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150))
+  const rows = async () => nativeActionRows(await driverAsync(['source'], 5000))
+  const tap = async ({ label, index }: { label: string; index: number }) => {
+    await driverAsync(['call', '/tap', JSON.stringify({ label, index })], 5000)
   }
-  await driverAsync(['tap', ...target])
-  return true
+  const started = Date.now()
+  let previous: Awaited<ReturnType<typeof rows>> = []
+  let beforeOverflow: typeof previous | undefined
+  let recovery = false
+  let reopened = false
+  while (Date.now() - started < (beforeOverflow ? 10_000 : 5000)) {
+    const current = await rows()
+    const submenuStillOpen = isMoreOptions(current)
+    const matching = current.filter((row) => row.label === title)
+    const scoped = matching.filter((row) => row.inMenu)
+    const candidates = beforeOverflow
+      ? scoped.length
+        ? scoped
+        : matching.filter(
+            (row) =>
+              !beforeOverflow?.some((old) => old.label === title && sameFrame(old.frame, row.frame))
+          )
+      : matching.filter((row) => !row.inMenu)
+    const [candidate] = candidates
+    if (
+      !(recovery && submenuStillOpen) &&
+      candidates.length === 1 &&
+      previous.some(
+        (row) =>
+          row.label === title &&
+          row.index === candidate.index &&
+          sameFrame(row.frame, candidate.frame)
+      )
+    ) {
+      await tap(candidate)
+      if (!beforeOverflow || title === 'More options') return true
+      // Only a positively identified wrong submenu permits another activation.
+      // An absent destination after a normal tap is the caller's failure to diagnose.
+      let after = await rows()
+      if (!isMoreOptions(after) && after.some((row) => row.label === title && row.inMenu)) {
+        await pause()
+        after = await rows()
+      }
+      if (!isMoreOptions(after)) return true
+      const collapse = after.filter((row) => row.label === 'More options').at(-1)
+      if (recovery || !collapse)
+        throw Error('Native view action opened More options instead of ' + title)
+      console.info('Native view action hit More options; collapsing and retrying', { title })
+      await tap(collapse)
+      recovery = true
+      previous = []
+      continue
+    }
+    const more = current.find((row) => row.label === 'More' && !row.inMenu)
+    if (
+      !candidate &&
+      more &&
+      ((!beforeOverflow && Date.now() >= started + 1500) ||
+        (recovery && !reopened && !submenuStillOpen && !current.some((row) => row.inMenu)))
+    ) {
+      if (recovery) reopened = true
+      beforeOverflow = current
+      await tap(more)
+      previous = []
+    } else {
+      previous = current
+    }
+    await pause()
+  }
+  throw Error(
+    'Native view action did not resolve: ' +
+      title +
+      '; visible native actions: ' +
+      previous.map((row) => row.label).join(', ')
+  )
 }
 
 /** A native search field mirrors input to the prompt, but never focuses its HTML input. */

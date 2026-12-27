@@ -1,4 +1,4 @@
-import { pressViewAction } from './phoneHostControls'
+import { nativeActionRows, pressViewAction } from './phoneHostControls'
 import { tapNativeMenuItem } from './nativeMenu'
 
 /**
@@ -62,19 +62,17 @@ export async function openViewActionMenu(
     return () => pressMenuItem(d, title)
   }
   const { driverAsync } = await import('./phone')
-  const target = ['--label', title]
   const deadline = Date.now() + 20_000
-  let at = ''
+  let seen: ReturnType<typeof nativeActionRows> = []
   do {
-    const found = JSON.parse(await driverAsync(['exists', ...target], 5000))
-    const frame = found.exists ? JSON.stringify(found.frame) : ''
-    if (found.exists && frame !== at) {
-      at = frame
-      continue
-    }
-    if (found.exists) {
+    seen = nativeActionRows(await driverAsync(['source'], 5000))
+    const matches = seen.filter((row) => row.label === title)
+    const scoped = matches.filter((row) => row.inMenu)
+    const candidates = scoped.length ? scoped : matches
+    if (candidates.length === 1) {
+      const [{ label, index }] = candidates
       return async () => {
-        await driverAsync(['tap', ...target], 5000)
+        await driverAsync(['call', '/tap', JSON.stringify({ label, index })], 5000)
       }
     }
     if (d.run<boolean>(`return !!(${menuItem(title)})`)) {
@@ -82,7 +80,14 @@ export async function openViewActionMenu(
     }
     await new Promise((resolve) => setTimeout(resolve, 150))
   } while (Date.now() < deadline)
-  throw new Error(`View action "${action}" did not open a menu containing "${title}"`)
+  const pageLabels =
+    d.run<string[]>(`
+    return ${canvasMenus}.flatMap(menu =>
+      [...menu.querySelectorAll('.menu-item-title')].map(entry => entry.textContent.trim()))
+  `) || []
+  throw new Error(
+    `View action "${action}" did not open a menu containing "${title}"; visible native actions: ${[...new Set([...seen.map((row) => row.label), ...pageLabels])].join(', ') || '(none)'}`
+  )
 }
 
 const tools = (label: string) => q(`.abele-canvas-chrome__tools [aria-label="${label}"]`)

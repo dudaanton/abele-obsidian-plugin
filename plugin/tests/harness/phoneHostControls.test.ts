@@ -1,12 +1,16 @@
-import { expect, it, vi } from 'vitest'
+import { openViewActionMenu } from '../e2e/helpers/canvasChrome'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   pressViewAction,
   submitNativeRename,
   typeNativeSearch,
 } from '../e2e/helpers/phoneHostControls'
 
-const driver = vi.hoisted(() => vi.fn(async (_args: string[]) => 'ok'))
+const driver = vi.hoisted(() => vi.fn(async (_args: string[], _timeout?: number) => 'ok'))
 vi.mock('../e2e/helpers/phone', () => ({ driverAsync: driver }))
+
+const nativeExport = (y: number) => `Window, {{0, 0}, {400, 800}}
+  Button, {{0, ${y}}, {90, 40}}, label: 'Export'`
 
 it('preserves the page hit test unless the host has a native header', async () => {
   const page = vi.fn()
@@ -14,13 +18,15 @@ it('preserves the page hit test unless the host has a native header', async () =
   await pressViewAction(run, page, 'Export')
   expect(page).toHaveBeenCalledOnce()
   expect(driver).not.toHaveBeenCalled()
-  // Still moving, then standing: only the second place is tapped.
-  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,40,90,40]}')
-  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,80,90,40]}')
-  driver.mockResolvedValueOnce('{"exists":true,"frame":[0,80,90,40]}')
+  driver.mockResolvedValueOnce(nativeExport(40))
+  driver.mockResolvedValueOnce(nativeExport(80))
+  driver.mockResolvedValueOnce(nativeExport(80))
   await pressViewAction(run, page, 'Export')
-  expect(driver.mock.calls.filter(([args]) => args[0] === 'exists')).toHaveLength(3)
-  expect(driver).toHaveBeenCalledWith(['tap', '--label', 'Export'])
+  expect(driver.mock.calls.filter(([args]) => args[0] === 'source')).toHaveLength(3)
+  expect(driver).toHaveBeenCalledWith(
+    ['call', '/tap', JSON.stringify({ label: 'Export', index: 0 })],
+    5000
+  )
   expect(page).toHaveBeenCalledOnce()
 })
 
@@ -78,15 +84,15 @@ it('types into the native rename alert and checks the submitted field value', as
 it('waits for header actions to return after closing native search and taps once', async () => {
   driver.mockClear()
   driver
-    .mockResolvedValueOnce('{"exists":false}')
-    .mockResolvedValueOnce('{"exists":true,"frame":[0,0,40,40]}')
-    .mockResolvedValueOnce('{"exists":true,"frame":[0,0,40,40]}')
+    .mockResolvedValueOnce('Window, {{0, 0}, {400, 800}}')
+    .mockResolvedValueOnce(nativeExport(40))
+    .mockResolvedValueOnce(nativeExport(40))
   await pressViewAction(vi.fn().mockReturnValue(true), vi.fn(), 'Export')
-  expect(driver.mock.calls).toEqual([
-    [['exists', '--label', 'Export']],
-    [['exists', '--label', 'Export']],
-    [['exists', '--label', 'Export']],
-    [['tap', '--label', 'Export']],
+  expect(driver.mock.calls.map(([args]) => args)).toEqual([
+    ['source'],
+    ['source'],
+    ['source'],
+    ['call', '/tap', JSON.stringify({ label: 'Export', index: 0 })],
   ])
 })
 
@@ -105,4 +111,79 @@ it('bounds each native key sequence and verifies its cumulative echo before cont
     expect(run.mock.calls[i + 2][0]).toContain(JSON.stringify(prefix))
   }
   expect(prefix).toBe(text)
+})
+
+afterEach(() => {
+  driver.mockReset()
+  vi.useRealTimers()
+})
+
+it.each([false, true])(
+  'targets the overflow row and recovers a confirmed wrong submenu (%s)',
+  async (wrong) => {
+    vi.useFakeTimers()
+    const bar = `Window, {{0, 0}, {400, 800}}
+    WebView, {{0, 0}, {400, 800}}
+      Button, {{0, 40}, {40, 40}}, label: 'Export'
+    Button, {{350, 40}, {40, 40}}, label: 'More'`
+    const overflow =
+      bar +
+      `
+    Menu, {{200, 80}, {180, 240}}
+      Button, {{200, 80}, {180, 40}}, label: 'More options'
+      Button, {{200, 120}, {180, 40}}, label: 'Export'`
+    const wrongMenu =
+      overflow +
+      `
+    Menu, {{200, 80}, {180, 300}}
+      Button, {{200, 80}, {180, 40}}, label: 'More options'
+      Button, {{200, 120}, {180, 40}}, label: 'Rename...'
+      Button, {{200, 160}, {180, 40}}, label: 'Move file to...'`
+    let current = bar
+    let taps = 0
+    driver.mockImplementation(async (args) => {
+      if (args[0] === 'source') return current
+      if (args[0] === 'exists') return JSON.stringify({ exists: args[2] === 'More' })
+      if (args[0] === 'call' && args[1] === '/tap') {
+        const target = JSON.parse(args[2])
+        if (['More', 'More options'].includes(target.label)) current = overflow
+        else {
+          expect(target).toEqual({ label: 'Export', index: 1 })
+          current = wrong && ++taps === 1 ? wrongMenu : bar
+        }
+      }
+      return 'ok'
+    })
+    const action = pressViewAction(vi.fn().mockReturnValue(true), vi.fn(), 'Export')
+    const success = expect(action).resolves.toBe(true)
+    await vi.runAllTimersAsync()
+    await success
+    const targets = driver.mock.calls.flatMap(([args]) =>
+      args[0] === 'call' && JSON.parse(args[2]).label !== 'More' ? [JSON.parse(args[2]).label] : []
+    )
+    expect(targets).toEqual(wrong ? ['Export', 'More options', 'Export'] : ['Export'])
+  }
+)
+
+it('fails a missing destination after a normal action without pressing it again', async () => {
+  vi.useFakeTimers()
+  let activated = false
+  driver.mockImplementation(async ([command]) => {
+    if (command === 'source')
+      return activated ? nativeExport(40).replace('Export', 'Attach to chat') : nativeExport(40)
+    if (command === 'exists') return '{"exists":false}'
+    activated = true
+    return 'ok'
+  })
+  const run = vi.fn((body: string) => body.includes('has-native-chrome')) as never
+  const opening = openViewActionMenu(
+    { run, press: vi.fn(), until: vi.fn(), phone: true },
+    'Export',
+    'button',
+    'Export PDF'
+  )
+  const failure = expect(opening).rejects.toThrow(/Export PDF.*Attach to chat/)
+  await vi.runAllTimersAsync()
+  await failure
+  expect(driver.mock.calls.filter(([args]) => args[0] === 'call')).toHaveLength(1)
 })
