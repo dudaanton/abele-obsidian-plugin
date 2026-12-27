@@ -1,14 +1,16 @@
 import { expect, it, vi } from 'vitest'
 import { IDBIndex, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { GENERATION_KEY } from '@abele/sync-sdk/core'
-import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
+import { IndexedDbStateStore, POINT_SETTLEMENT } from '@/sync/IndexedDbStateStore'
 import { peerPublications } from '@/sync/peerPublications'
 import { countTransactions } from '../helpers/nativeRestartVault'
 import { offloadConnections, SampleServer } from '../helpers/offloadConnections'
 
 const sizes = process.env.PEER_CONNECT_SCALE === '1' ? [32, 256, 2048] : [32]
-const hosts =
-  process.env.PEER_CONNECT_DESKTOP === undefined
+const savedDirectories = process.env.PEER_CONNECT_DIRECTORY === '1'
+const hosts = savedDirectories
+  ? [false]
+  : process.env.PEER_CONNECT_DESKTOP === undefined
     ? [false, true]
     : [process.env.PEER_CONNECT_DESKTOP === '1']
 
@@ -31,6 +33,27 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
     for (const file of files) await server.create(file.path, file.content)
     const published = process.env.PEER_CONNECT_PUBLISHED === '1'
     const fixture = await offloadConnections(files, { startupTimeout: 240000, desktop })
+    const observed = new Set<string>()
+    const getMeta = IndexedDbStateStore.prototype.getMeta
+    const directory = savedDirectories
+      ? vi.spyOn(IndexedDbStateStore.prototype, 'getMeta').mockImplementation(async function (
+          this: IndexedDbStateStore,
+          key: string
+        ) {
+          if (key === 'v2-directories' && !observed.has(this.databaseIdentity)) {
+            observed.add(this.databaseIdentity)
+            if ((await getMeta.call(this, key)) === null)
+              await this.setMeta(
+                key,
+                JSON.stringify({ schemaVersion: 2, directories: [], removals: [], refused: [] })
+              )
+          }
+          return getMeta.call(this, key)
+        })
+      : undefined
+    const point = savedDirectories
+      ? vi.spyOn(IndexedDbStateStore.prototype, POINT_SETTLEMENT)
+      : undefined
     vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     const readMethods = [
       'get',
@@ -116,6 +139,14 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
       })
       const first = await fixture.add('sample-root', '/', server)
       const one = snapshot()
+      if (point) {
+        expect(
+          (await Promise.all(point.mock.results.map(({ value }) => value))).filter(
+            (result) => result.committed
+          ).length
+        ).toBe(size)
+        point.mockClear()
+      }
       reportCallers('first')
       const downloads = first.server.downloads.length
       const uploads = first.server.commits.filter((operation) => operation.sha).length
@@ -146,6 +177,12 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
       const beforeSecond = published ? snapshot() : one
       const second = await fixture.add('sample-folder', 'Sample', first.server)
       const two = snapshot()
+      if (point)
+        expect(
+          (await Promise.all(point.mock.results.map(({ value }) => value))).filter(
+            (result) => result.committed
+          ).length
+        ).toBe(size)
       reportCallers('second')
       const added = Object.fromEntries(
         Object.entries(two).map(([name, count]) => [name, count - beforeSecond[name]])
@@ -177,6 +214,7 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
         JSON.stringify({
           desktop,
           published,
+          savedDirectories,
           size,
           from: previous?.size ?? 0,
           first: firstSlope,
@@ -184,8 +222,10 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
         })
       )
       if (previous) {
-        expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 30)
-        const secondReadSlope = published ? 57 : desktop ? 12.1 : 53
+        // The portable point path samples the directory image before validating it
+        // against the settlement snapshot, including when that image is absent.
+        expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 31)
+        const secondReadSlope = published ? 57 : desktop ? 12.1 : 54
         expect(secondSlope.readonly).toBeLessThan(secondReadSlope)
         expect(firstSlope.readwrite).toBeLessThan(desktop ? 0.1 : 1.1)
         expect(secondSlope.readwrite).toBeLessThan(desktop && !published ? 0.1 : 1.1)
@@ -224,6 +264,8 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
       expect(first.server.downloads).toHaveLength(downloads)
       expect(first.server.commits.filter((operation) => operation.sha)).toHaveLength(uploads)
     } finally {
+      point?.mockRestore()
+      directory?.mockRestore()
       for (const restore of [...reads, ...writes, ...logical]) restore()
       try {
         await fixture.close()

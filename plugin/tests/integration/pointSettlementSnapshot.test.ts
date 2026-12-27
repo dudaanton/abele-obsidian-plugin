@@ -2,7 +2,8 @@ import { IDBDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { expect, it, vi } from 'vitest'
 import { IndexedDbStateStore, POINT_SETTLEMENT } from '@/sync/IndexedDbStateStore'
 import { peerPublicationKey, peerPublications } from '@/sync/peerPublications'
-import { GENERATION_KEY } from '@abele/sync-sdk/core'
+import { GENERATION_KEY, type StateStore } from '@abele/sync-sdk/core'
+import { PathCoordinator, pathCoordinationSnapshot } from '@/sync/pathCoordinator'
 import { offloadConnections, SampleServer } from '../helpers/offloadConnections'
 
 const entry = {
@@ -16,6 +17,125 @@ const entry = {
 }
 const publication = 'sample-publication'
 const input = { entry, absentMetadata: [publication], metadata: [] }
+
+it.each(['directory document', 'concurrent writer', 'prior publication'] as const)(
+  'releases the portable placement lease with a %s',
+  async (kind) => {
+    const path = 'Sample/equal.bin'
+    const content = 'equal sample bytes'
+    const server = new SampleServer('https://sample.example', {
+      kind: 'folder',
+      id: 'root',
+      path: '/',
+    })
+    await server.create(path, content)
+    const fixture = await offloadConnections([{ path, content }], {
+      desktop: false,
+      startupTimeout: 8000,
+    })
+    const leases = vi.spyOn(PathCoordinator.prototype, 'run')
+    const events = vi.spyOn(fixture.ui, 'recordEvent')
+    const settle = IndexedDbStateStore.prototype[POINT_SETTLEMENT]
+    const getMeta = IndexedDbStateStore.prototype.getMeta
+    let injected = false
+    let pointCommitted = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let first: string | undefined
+    const { factory } = fixture
+    try {
+      if (kind === 'prior publication') first = (await fixture.add('root', '/', server)).id
+      events.mockClear()
+      if (kind === 'directory document') {
+        vi.spyOn(IndexedDbStateStore.prototype, 'getMeta').mockImplementation(async function (
+          this: IndexedDbStateStore,
+          key: string
+        ) {
+          if (!injected && key === 'v2-directories') {
+            injected = true
+            await this.setMeta(
+              key,
+              JSON.stringify({ schemaVersion: 2, directories: [], removals: [], refused: [] })
+            )
+          }
+          return getMeta.call(this, key)
+        })
+      }
+      vi.spyOn(IndexedDbStateStore.prototype, POINT_SETTLEMENT).mockImplementation(async function <
+        T,
+      >(
+        this: IndexedDbStateStore,
+        plan: Parameters<typeof settle>[0],
+        publish: (tx: StateStore) => Promise<T>
+      ) {
+        const writer = async (work: (ledger: IndexedDbStateStore) => Promise<void>) => {
+          const record = fixture.registry.records().find(({ id }) => id !== first)!
+          const ledger = await IndexedDbStateStore.open(factory, record.ledgerId)
+          try {
+            await work(ledger)
+          } finally {
+            ledger.close()
+          }
+        }
+        if (!injected && kind === 'prior publication') {
+          const key = plan.absentMetadata.find((key) =>
+            key.startsWith('plugin:peer-publication:row:')
+          )!
+          const generation = await this.getMeta(GENERATION_KEY)
+          const head = [...server.items.values()][0]
+          injected = true
+          await writer((ledger) =>
+            ledger.setMeta(
+              key,
+              JSON.stringify({
+                row: { status: 'published', entry: plan.entry, seq: head.seq, generation },
+                physical: path,
+                object: null,
+              })
+            )
+          )
+        }
+        const result = await settle.call(this, plan, async (tx) => {
+          await publish(tx)
+          if (!injected && kind === 'concurrent writer') {
+            injected = true
+            await writer((ledger) => ledger.setMeta('sample-unrelated', 'committed'))
+          }
+        })
+        pointCommitted ||= result.committed
+        return result as { committed: true; value: T } | { committed: false }
+      })
+      const joining = fixture.add(first ? 'nested' : 'root', first ? 'Sample' : '/', server)
+      const connection = await Promise.race([
+        joining,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Portable placement did not finish')), 9000)
+        }),
+      ])
+      expect(injected).toBe(true)
+      expect(pointCommitted).toBe(kind === 'directory document')
+      expect(server.downloads).toEqual([])
+      expect(server.commits.filter((operation) => operation.sha)).toEqual([])
+      expect(
+        events.mock.calls.filter(
+          ([id, message]) =>
+            id === connection.id && /^(Received|Applied remote file) /.test(message)
+        )
+      ).toHaveLength(1)
+      expect(pathCoordinationSnapshot()).toEqual([])
+      const index = leases.mock.calls.findIndex(([paths]) => paths.includes(path))
+      expect(index).toBeGreaterThanOrEqual(0)
+      await expect(leases.mock.contexts[index].run([path], async () => 'placed')).resolves.toBe(
+        'placed'
+      )
+      expect(pathCoordinationSnapshot()).toEqual([])
+    } finally {
+      clearTimeout(timer)
+      vi.restoreAllMocks()
+      if (!pathCoordinationSnapshot().some(({ waiting }) => waiting.length)) await fixture.close()
+    }
+  },
+  30_000
+)
 
 it('uses point settlement for both portable connections over equal bytes', async () => {
   const files = [{ path: 'Sample/example.bin', content: 'equal sample bytes' }]

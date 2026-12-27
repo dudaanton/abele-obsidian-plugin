@@ -788,9 +788,9 @@ export function syncPlacementPlugin() {
         )
         code = replaceOnce(
           code,
-          'const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay));',
+          'const adoption = !attempt.moveOnly &&\n            (await adoptExistingWithFallback(attempt.placer, this.state, change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay, this.opts.signal));',
           `attempt.placer.newestPlaces = this.newestPlaces;
-        const adoption = !attempt.moveOnly &&\n            (await attempt.placer.adoptExisting(change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay));`
+        const adoption = !attempt.moveOnly &&\n            (await adoptExistingWithFallback(attempt.placer, this.state, change, entry, this.latestSnapshot ||\n                (entry === null && this.currentHeadPlacement && this.wantsCurrentHead(change.file_id)), placeAgain && this.recoveryOwners.has(change.file_id), this.latestSnapshot && !this.currentHeadPlacement && !this.stagedReplay, this.opts.signal));`
         )
         // The pinned SDK already imports ScanWork and scanScheduling.
         code = replaceOnce(

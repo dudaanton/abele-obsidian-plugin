@@ -1,11 +1,17 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.15 archive uses core, protocol, and node sources from
-`2ae87eb6`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.16 archive uses core, protocol, and node sources from
+`e5842677`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.16 host boundaries
+
+Core returns declined point settlements through the placement lease before
+retrying. The host transform preserves the retry call. An unchanged saved
+directory document with no refusals can use the point snapshot.
 
 ## Peer.15 host boundaries
 
