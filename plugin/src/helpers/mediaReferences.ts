@@ -43,6 +43,7 @@ type MediaSourceRead =
 type FolderListing = { files: Set<string>; folders: Set<string> }
 type FolderEvidence = FolderListing | 'gone' | null
 const MEDIA_READ_BATCH_SIZE = 4
+const MEDIA_READ_DEADLINE_MS = 120_000
 
 export class MediaScanBlocked extends Error {}
 
@@ -174,7 +175,16 @@ export class MediaSourceReader {
     const path = file.path
     const metadata = markdown ? this.app.metadataCache.getFileCache(file) : null
     const resolved = markdown ? this.app.metadataCache.resolvedLinks[path] : undefined
-    const read = () => boundedNativeRead(this.app.vault.read(file), 'read media source')
+    // A long chat on a network folder takes far longer than the sync deadline allows.
+    const read = () =>
+      boundedNativeRead(
+        this.app.vault.read(file),
+        'read media source',
+        undefined,
+        undefined,
+        false,
+        MEDIA_READ_DEADLINE_MS
+      )
     try {
       return { kind: 'text', text: await read() }
     } catch (error) {
