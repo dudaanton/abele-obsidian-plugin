@@ -185,8 +185,8 @@
      /** Which missing files are here under another name: held, or the source of a move. */
 +    const postponeMoves = deferredPaths.size > 0 && missing.length > 0;
      const pair = async () => {
--        if (opts.pairMoves === false) {
-+        if (opts.pairMoves === false || postponeMoves) {
+-        if (opts.pairMoves === false && !opts.reviewMoveSource) {
++        if (postponeMoves || (opts.pairMoves === false && !opts.reviewMoveSource)) {
              await hold(unclassified);
              return new Map();
          }

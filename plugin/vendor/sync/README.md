@@ -1,11 +1,21 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.7 archive uses core, protocol, and node sources from
-`630c47b7`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.8 archive uses core, protocol, and node sources from
+`040e19b4`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.8 host boundaries
+
+The core can pair a desktop rename during recovery review when a peer proves
+that the old path is absent. The scan transform and its reference patch
+preserve that evidence check while deferring pairing if host discovery is
+incomplete. Core also settles interrupted retained removals against the
+current manifest and records the applied removal with the ledger update.
+The host still supplies the private stage journal, conditional filesystem
+effects and path leases. The three node safety patches apply unchanged.
 
 ## Peer.7 host boundaries
 

@@ -1281,10 +1281,10 @@ ${ordinary}\n    }\n    async retryFailure`
         )
         code = replaceOnce(
           code,
-          '    const pair = async () => {\n        if (opts.pairMoves === false) {',
+          '    const pair = async () => {\n        if (opts.pairMoves === false && !opts.reviewMoveSource) {',
           `    const postponeMoves = deferredPaths.size > 0 && missing.length > 0;
     const pair = async () => {
-        if (opts.pairMoves === false || postponeMoves) {`
+        if (postponeMoves || (opts.pairMoves === false && !opts.reviewMoveSource)) {`
         )
         code = replaceOnce(code, '    const dirty = new Set();', '    const dirty = new Set(deferredPaths);')
         code = replaceOnce(
