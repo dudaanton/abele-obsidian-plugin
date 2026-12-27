@@ -443,7 +443,7 @@ function openingCases(mobile: boolean): void {
           .poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 })
           .toBe(true)
       }
-      await pressViewAction(
+      const native = await pressViewAction(
         run,
         () =>
           press(
@@ -451,7 +451,9 @@ function openingCases(mobile: boolean): void {
           ),
         'More options'
       )
-      await pressMenuItem({ run, press, until, phone }, 'Rename...')
+      // The system's own submenu has no menu in the page to look for.
+      if (native) await pressViewAction(run, async () => {}, 'Rename...')
+      else await pressMenuItem({ run, press, until, phone }, 'Rename...')
       await until("document.querySelector('.mod-native-alert .mod-file-rename')")
       expect(await submitNativeRename(run, phoneName)).toBe(true)
       await until(`(() => {
