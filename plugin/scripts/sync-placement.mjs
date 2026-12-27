@@ -1521,12 +1521,8 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         )
         code = replaceOnce(
           code,
-          `            if (listed.size !== 0)
-                return false;
-            for (const { entry, stat, identity } of prepared) {`,
-          `            if (listed.size !== 0)
-                return false;
-            await tx[Symbol.for('abele.sync.adoption-entries-v1')]?.(
+          `            for (const member of prepared) {`,
+          `            await tx[Symbol.for('abele.sync.adoption-entries-v1')]?.(
                 prepared.map(({ entry }) => entry), this.opts.signal, peers && { generation });
             await tx[Symbol.for('abele.sync.feed-metadata-v1')]?.(
                 prepared.flatMap(({ entry }) => [
@@ -1534,7 +1530,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
                     pullHistoryKey(entry.fileId),
                     'pull-evict:' + entry.fileId,
                 ]), this.opts.signal);
-            for (const { entry, stat, identity } of prepared) {`
+            for (const member of prepared) {`
         )
         code = replaceOnce(
           code,
