@@ -45,9 +45,14 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat follows a failed reply
           expect.soft(report.providerFailure).toContain('Sample provider failure')
           expect.soft(report.failureVisible).toBe(true)
           if (readingHistory) {
+            const anchor = report.failureAnchor
+            const drift =
+              anchor?.before != null && anchor.after != null
+                ? Math.abs(anchor.after - anchor.before)
+                : Infinity
             expect
               .soft(
-                Math.abs(report.readingTop! - report.beforeFailureTop!),
+                drift,
                 JSON.stringify({
                   scrollBefore: report.beforeFailureTop,
                   scrollAfter: report.readingTop,

@@ -211,7 +211,8 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     `
     ${readingHistory ? "begin('read before failure'); await gesture(-box().clientHeight * 0.6); await hold()" : "begin('fail while following')"}
     const beforeFailureTop = box().scrollTop
-    const failureAnchor = visibleAnchor()
+    const failureAnchor = visibleAnchor()?.closest('[data-message-id]')
+    const failureMessageId = failureAnchor?.dataset.messageId
     const beforeFailureOffset = failureAnchor ? offset(failureAnchor) : null
     const beforeFailureHeight = box().scrollHeight
     finishInitial = true
@@ -228,10 +229,13 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     report.failureGap = box().scrollHeight - box().scrollTop - box().clientHeight
     report.readingTop = box().scrollTop
     report.beforeFailureTop = beforeFailureTop
+    const currentFailureAnchor = failureMessageId
+      ? box().querySelector('[data-message-id="' + CSS.escape(failureMessageId) + '"]')
+      : null
     report.failureAnchor = {
-      messageId: failureAnchor?.closest('[data-message-id]')?.dataset.messageId ?? null,
+      messageId: failureMessageId ?? null,
       before: beforeFailureOffset,
-      after: failureAnchor?.isConnected ? offset(failureAnchor) : null,
+      after: currentFailureAnchor?.getClientRects().length ? offset(currentFailureAnchor) : null,
       beforeHeight: beforeFailureHeight,
       afterHeight: box().scrollHeight,
     }

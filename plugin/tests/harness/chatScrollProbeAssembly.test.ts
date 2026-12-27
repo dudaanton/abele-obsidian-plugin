@@ -188,7 +188,10 @@ it('assembles the provider failure probe for desktop and phone', () => {
       expect(source).toContain('Sample provider failure')
       expect(source).toContain('report.failureGap')
       expect(source).toContain('report.failureAnchor')
-      expect(source).toContain('failureAnchor?.isConnected ? offset(failureAnchor) : null')
+      expect(source).toContain('CSS.escape(failureMessageId)')
+      expect(source).toContain(
+        'currentFailureAnchor?.getClientRects().length ? offset(currentFailureAnchor) : null'
+      )
       const failureCheck = source.slice(
         source.indexOf('    finishInitial = true', source.indexOf("begin('fail while following')")),
         source.indexOf("await capture('provider-failure')")
