@@ -211,6 +211,9 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     `
     ${readingHistory ? "begin('read before failure'); await gesture(-box().clientHeight * 0.6); await hold()" : "begin('fail while following')"}
     const beforeFailureTop = box().scrollTop
+    const failureAnchor = visibleAnchor()
+    const beforeFailureOffset = failureAnchor ? offset(failureAnchor) : null
+    const beforeFailureHeight = box().scrollHeight
     finishInitial = true
     await initialTurn.catch(() => undefined)
     report.providerFailure = session.error.value
@@ -225,6 +228,13 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     report.failureGap = box().scrollHeight - box().scrollTop - box().clientHeight
     report.readingTop = box().scrollTop
     report.beforeFailureTop = beforeFailureTop
+    report.failureAnchor = {
+      messageId: failureAnchor?.closest('[data-message-id]')?.dataset.messageId ?? null,
+      before: beforeFailureOffset,
+      after: failureAnchor?.isConnected ? offset(failureAnchor) : null,
+      beforeHeight: beforeFailureHeight,
+      afterHeight: box().scrollHeight,
+    }
     row.bottomGap = ${readingHistory ? 'null' : 'report.failureGap'}
     await capture('provider-failure')
 ` +
@@ -366,6 +376,13 @@ export interface Report {
   failureGap?: number
   readingTop?: number
   beforeFailureTop?: number
+  failureAnchor?: {
+    messageId: string | null
+    before: number | null
+    after: number | null
+    beforeHeight: number
+    afterHeight: number
+  }
 }
 
 // A scripted SSE provider and an inert, controllable tool exercise the ordinary session path.

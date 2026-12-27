@@ -45,7 +45,16 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat follows a failed reply
           expect.soft(report.providerFailure).toContain('Sample provider failure')
           expect.soft(report.failureVisible).toBe(true)
           if (readingHistory) {
-            expect.soft(Math.abs(report.readingTop! - report.beforeFailureTop!)).toBeLessThan(2)
+            expect
+              .soft(
+                Math.abs(report.readingTop! - report.beforeFailureTop!),
+                JSON.stringify({
+                  scrollBefore: report.beforeFailureTop,
+                  scrollAfter: report.readingTop,
+                  anchor: report.failureAnchor,
+                })
+              )
+              .toBeLessThan(2)
             expect.soft(report.failureGap).toBeGreaterThan(20)
           } else expect.soft(report.failureGap).toBeLessThan(2)
         },
