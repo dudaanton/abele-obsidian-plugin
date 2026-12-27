@@ -264,9 +264,9 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
       expect(first.server.downloads).toHaveLength(downloads)
       expect(first.server.commits.filter((operation) => operation.sha)).toHaveLength(uploads)
     } finally {
+      for (const restore of [...reads, ...writes, ...logical]) restore()
       point?.mockRestore()
       directory?.mockRestore()
-      for (const restore of [...reads, ...writes, ...logical]) restore()
       try {
         await fixture.close()
       } finally {
