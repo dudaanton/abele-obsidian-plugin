@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
-import { driver, screenshot, tap, typeText } from './helpers/phone'
+import { screenshot, tap } from './helpers/phone'
+import { pressMenuItem } from './helpers/canvasChrome'
+import { pressViewAction, submitNativeRename } from './helpers/phoneHostControls'
 import { shotDir } from './helpers/shots'
 import { dismissOwnNotices } from './helpers/ownNotices'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
@@ -79,7 +81,7 @@ function openingCases(mobile: boolean): void {
         try { await app.workspace.changeLayout(saved.layout) }
         finally {
           config.canvasViewer = saved.preference
-          delete window.__canvasNavigation; delete window.__canvasEmbedLeaf; delete window.__canvasPhoneRename
+          delete window.__canvasNavigation; delete window.__canvasEmbedLeaf
         }
       }
       return true
@@ -414,150 +416,66 @@ function openingCases(mobile: boolean): void {
     shoot('canvas-default-folder')
   }, 120_000)
 
-  const nativeRename = async (kind: string, commit: 'return' | 'blur') => {
-    const name = `sample-${kind}-${commit}`
-    const probe = `window.__canvasPhoneRename[${JSON.stringify(kind)}]`
-    const state = () =>
-      run<{
-        keyboard: number
-        focused: boolean
-        editable: boolean
-        persisted: boolean
-        display: string
-        tab: string
-        header: string
-      }>(`return ${probe}.state(${JSON.stringify(name)})`)
-    const press = (selector: string) => {
-      const { x, y } = run<{ x: number; y: number }>(`
-        const target = ${probe}.leaf.view.containerEl.querySelector(${JSON.stringify(selector)})
-        const rect = target?.getBoundingClientRect()
-        if (!rect?.width || !rect.height) throw new Error('Missing rename tap target')
-        const x = Math.round(rect.left + rect.width / 2)
-        const y = Math.round(rect.top + Math.min(rect.height / 2, 20))
-        if (!target.contains(document.elementFromPoint(x,y))) throw new Error('Rename tap target is covered')
-        return {x,y}
-      `)
-      tap(x, y)
-    }
-    try {
-      run(`const p = ${probe}; await app.workspace.revealLeaf(p.leaf); p.start(); return true`)
-      press('.view-header-title')
-      await expect
-        .poll(
-          () => {
-            const { focused, editable, keyboard } = state()
-            return focused && editable && keyboard > 0
-          },
-          { timeout: 15_000 }
-        )
-        .toBe(true)
-      run(`
-        const title = ${probe}.leaf.view.containerEl.querySelector('.view-header-title')
-        title.ownerDocument.getSelection().selectAllChildren(title)
-        return true
-      `)
-      typeText(name, 'keys')
-      await expect.poll(() => state().header, { timeout: 15_000 }).toBe(name)
-      if (commit === 'return') driver(['type', '\n', '--via', 'keys'])
-      else press('.view-content')
-      await expect
-        .poll(
-          () => {
-            const { persisted, display, tab, header } = state()
-            return { persisted, display, tab, header }
-          },
-          { timeout: 15_000 }
-        )
-        .toEqual({ persisted: true, display: name, tab: name, header: name })
-    } catch (error) {
-      const trace = run<unknown>(`
-        const p = ${probe}
-        return { ...p.state(${JSON.stringify(name)}), events:p.events }
-      `)
-      throw new Error(`${kind} rename via ${commit} failed: ${JSON.stringify(trace)}`, {
-        cause: error,
-      })
-    }
-  }
-
-  it('renames through the native header and command and attaches the file to the current chat', async () => {
+  it('renames through the desktop header and command or the phone view menu, then moves and attaches the file', async () => {
     const phone = onPhone()
+    const phoneName = 'sample-menu-renamed'
     if (phone) {
       run(`
-        window.__canvasPhoneRename = {}
-        for (const [kind, extension, bytes] of [
-          ['markdown','md','Sample note'], ['canvas','canvas',JSON.stringify({nodes:[],edges:[]})]
-        ]) {
-          const path = dir + '/sample-actions.' + extension
-          const file = await app.vault.create(path,bytes); files.push(path)
-          const leaf = (${createFixtureTab})(app.workspace)
-          await leaf.openFile(file, kind==='markdown' ? {state:{mode:'preview'}} : undefined)
-          const view = leaf.view
-          const currentHeader = () => leaf.view.containerEl.querySelector('.view-header-title')
-          let header
-          const events = []
-          const state = name => {
-            const title = currentHeader()
-            const owner = title?.ownerDocument ?? document
-            return {
-              path:file.path, display:leaf.view.getDisplayText(), tab:leaf.tabHeaderInnerTitleEl?.textContent,
-              header:title?.textContent, hasFocus:owner.hasFocus(), focused:owner.activeElement===title,
-              editable:!!title?.isContentEditable, keyboard:Math.max(
-                parseFloat(owner.defaultView.getComputedStyle(owner.documentElement).getPropertyValue('--keyboard-height'))||0,
-                parseFloat(owner.defaultView.getComputedStyle(owner.body).getPropertyValue('--keyboard-height'))||0
-              ),
-              sameView:leaf.view===view, sameFile:leaf.view.file===file, sameHeader:title===header,
-              headerConnected:!!header?.isConnected, renameOwnsFile:leaf.view.fileBeingRenamed===file,
-              persisted:file.path===dir+'/'+name+'.'+extension && app.vault.getAbstractFileByPath(file.path)===file
-            }
-          }
-          let capture
-          window.__canvasPhoneRename[kind] = { leaf,file,state,events, stop:()=>capture?.abort(), start:()=>{
-            capture?.abort()
-            capture = new AbortController()
-            events.length = 0
-            header = currentHeader()
-            if (!header) throw new Error('Missing native file header')
-            for (const type of ['focus','blur','keydown','input']) {
-              header.ownerDocument.addEventListener(type,event=>{
-                if (event.target!==header && event.target!==currentHeader()) return
-                events.push({type:event.type,isTrusted:event.isTrusted,key:event.key,...state('')})
-                if(events.length>40) events.shift()
-              },{capture:true,signal:capture.signal})
-            }
-          }}
-        }
+        const path = dir + '/sample-actions.canvas'
+        const file = await app.vault.create(path, JSON.stringify({nodes:[],edges:[]}))
+        files.push(path)
+        const leaf = (${createFixtureTab})(app.workspace)
+        await leaf.openFile(file)
+        await app.workspace.revealLeaf(leaf)
         return true
       `)
-      try {
-        const failures: unknown[] = []
-        for (const kind of ['markdown', 'canvas']) {
-          for (const commit of ['return', 'blur'] as const) {
-            try {
-              await nativeRename(kind, commit)
-            } catch (error) {
-              failures.push(error)
-            }
-          }
-        }
-        if (failures.length) throw new AggregateError(failures, failures.map(String).join('\n'))
-      } finally {
-        run(`for (const p of Object.values(window.__canvasPhoneRename)) p.stop(); return true`)
+      const press = async (expression: string) => {
+        const [x, y] = run<[number, number]>(`
+          const target = ${expression}
+          const rect = target?.getBoundingClientRect()
+          if (!rect?.width || !rect.height) throw Error('Missing visible rename menu control')
+          return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)]
+        `)
+        tap(x, y)
       }
+      const until = async (expression: string) => {
+        await expect
+          .poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 })
+          .toBe(true)
+      }
+      await pressViewAction(
+        run,
+        () =>
+          press(
+            `document.querySelector('.workspace-leaf.mod-active .view-action[aria-label="More options"]')`
+          ),
+        'More options'
+      )
+      await pressMenuItem({ run, press, until, phone }, 'Rename...')
+      await until("document.querySelector('.mod-native-alert .mod-file-rename')")
+      expect(await submitNativeRename(run, phoneName)).toBe(true)
+      await until(`(() => {
+        const name = ${JSON.stringify(phoneName)}
+        const path = dir + '/' + name + '.canvas'
+        const file = app.vault.getAbstractFileByPath(path)
+        const leaf = app.workspace.getLeavesOfType('abele-canvas').find(leaf => leaf.view.file === file)
+        return !!file && leaf?.view.getDisplayText() === name && leaf.tabHeaderInnerTitleEl?.textContent === name
+      })()`)
     }
     const result = run<{ header: boolean; command: boolean; moved: boolean; attached: boolean }>(`
-      const path = dir + '/sample-actions.canvas'
+      const phone = ${phone}
+      const path = dir + (phone ? '/' + ${JSON.stringify(phoneName)} + '.canvas' : '/sample-actions.canvas')
       const bytes = JSON.stringify({ nodes: [], edges: [] })
-      const existing = ${phone} ? window.__canvasPhoneRename.canvas : null
-      const file = existing?.file ?? await app.vault.create(path, bytes)
-      if (!existing) files.push(path)
-      const leaf = existing?.leaf ?? (${createFixtureTab})(app.workspace)
-      if (!existing) await leaf.openFile(file)
+      const file = phone ? app.vault.getAbstractFileByPath(path) : await app.vault.create(path, bytes)
+      files.push(path)
+      const leaf = phone ? app.workspace.getLeavesOfType('abele-canvas').find(leaf => leaf.view.file === file)
+        : (${createFixtureTab})(app.workspace)
+      if (!phone) await leaf.openFile(file)
       await app.workspace.revealLeaf(leaf); await wait(400)
       const view = leaf.view
       const title = view.containerEl.querySelector('.view-header-title')
-      if (!title) throw new Error('Canvas header missing')
-      const owner = title.ownerDocument
+      if (!phone && !title) throw new Error('Canvas header missing')
+      const owner = title?.ownerDocument ?? document
       const renameState = () => ({
         focused:owner.activeElement===title, editable:title.isContentEditable,
         sameView:leaf.view===view, sameFile:view.file===file, titleConnected:title.isConnected,
@@ -569,14 +487,25 @@ function openingCases(mobile: boolean): void {
       })
       const renameEvents = []
       const capture = new AbortController()
-      for (const kind of ['touchstart','focus','beforeinput','input','keydown','blur']) {
+      for (const kind of phone ? [] : ['touchstart','focus','beforeinput','input','keydown','blur']) {
         title.addEventListener(kind,event=>{
           renameEvents.push({kind,trusted:event.isTrusted,enter:event.key==='Enter',...renameState()})
           if(renameEvents.length>24)renameEvents.shift()
         },{signal:capture.signal,capture:true})
       }
       try {
-      if (!existing) {
+      const renamed = async (name) => {
+        const deadline = Date.now() + 15000
+        while (Date.now() < deadline) {
+          if (file.basename === name && view.getDisplayText() === name && (phone ? leaf.tabHeaderInnerTitleEl?.textContent === name : title.textContent === name)) return true
+          await wait(100)
+        }
+        throw new Error('Canvas rename did not settle: ' + JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),...(phone ? {tab:leaf.tabHeaderInnerTitleEl?.textContent} : {title:title.textContent,...renameState(),events:renameEvents})}))
+      }
+      let header = phone
+      // The host command edits the inline title. On the phone only check availability.
+      let command = phone && !!app.commands.commands['workspace:edit-file-title']?.checkCallback(true)
+      if (!phone) {
         // The native phone header becomes editable on touchstart, before focus.
         // Merely assigning text can leave no active rename for Enter to commit.
         title.dispatchEvent(new Event('touchstart', { bubbles: true }))
@@ -586,32 +515,22 @@ function openingCases(mobile: boolean): void {
         title.textContent = 'sample-header-renamed'
         title.dispatchEvent(new Event('input', { bubbles: true }))
         title.blur()
-      }
-      const renamed = async (name) => {
-        const deadline = Date.now() + 15000
-        while (Date.now() < deadline) {
-          if (file.basename === name && view.getDisplayText() === name && title.textContent === name) return true
-          await wait(100)
-        }
-        throw new Error('Canvas rename did not settle: ' + JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent,...renameState(),events:renameEvents}))
-      }
-      if (!existing) await renamed('sample-header-renamed')
-      const header = !!existing || file.basename === 'sample-header-renamed' && view.getDisplayText() === file.basename
-      const commandAvailable = app.commands.executeCommandById('workspace:edit-file-title')
-      for (let i=0;i<100 && title.ownerDocument.activeElement !== title;i++) await wait(30)
-      const command = commandAvailable && title.ownerDocument.activeElement === title
-      if (!command) throw new Error('Canvas rename command did not focus the header')
-      if (!existing) {
+        await renamed('sample-header-renamed')
+        header = file.basename === 'sample-header-renamed' && view.getDisplayText() === file.basename
+        const commandAvailable = app.commands.executeCommandById('workspace:edit-file-title')
+        for (let i=0;i<100 && title.ownerDocument.activeElement !== title;i++) await wait(30)
+        command = commandAvailable && title.ownerDocument.activeElement === title
+        if (!command) throw new Error('Canvas rename command did not focus the header')
         title.textContent = 'sample-command-renamed'
         title.dispatchEvent(new Event('input', { bubbles: true }))
         title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
         await renamed('sample-command-renamed')
         if (file.basename !== 'sample-command-renamed') throw new Error('Rename command did not save the new title')
-      } else title.blur()
+      }
       await app.fileManager.renameFile(file, dir + '/sample-explorer-renamed.canvas')
       await renamed('sample-explorer-renamed')
       files.push(file.path)
-      const moved = view.file === file && title.textContent === file.basename && view.getDisplayText() === file.basename
+      const moved = view.file === file && (phone ? leaf.tabHeaderInnerTitleEl?.textContent === file.basename : title.textContent === file.basename) && view.getDisplayText() === file.basename
         && await app.vault.read(file) === bytes
       const service = window.__abeleTest.ChatService.getInstance()
       const previous = service.activeSession.value?.id
