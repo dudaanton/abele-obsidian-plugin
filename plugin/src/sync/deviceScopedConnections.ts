@@ -506,12 +506,12 @@ export class DeviceScopedConnections {
   private leavingSources(id: string, items: ShareItem[]): string[] {
     return items.some((item) => item.kind === 'vault') ? [] : this.sourceRecords(id)
   }
-  /** Bring back what these connections keep only on the server while they still run. Nothing of
-   * the change is saved yet: if one file cannot come back, they all go on as before. */
+  /** Bring back the current server versions while the existing connections still have access.
+   * If a file cannot come back, leave the scope change unapplied. */
   private async release(ids: string[]): Promise<void> {
     try {
       for (const id of ids)
-        if ((await this.ui.offloadedFiles(id)).length) await this.ui.prepareDisconnect(id)
+        if ((await this.ui.offloadedFiles(id)).length) await this.ui.prepareDisconnect(id, true)
     } catch (error) {
       for (const id of ids) await this.ui.disconnectRuntime(id)
       await this.ui.connectionsChanged()

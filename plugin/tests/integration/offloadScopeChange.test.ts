@@ -38,19 +38,67 @@ const settled = (s: Connections, id: string) =>
   })
 
 describe('choosing less to sync on this device while files are only on the server', () => {
-  it('restores the current bytes when a paused connection drops an offloaded path', async () => {
-    const s = await sample()
-    try {
-      await s.ui.pause(s.vault, true)
-      await server(s).edit(path, 'new sample attachment bytes')
-      await s.restart()
-      const choice = s.ui.deviceScopes.change(s.vault, narrow(s))
-      await expect(choice).rejects.toThrow('Resume this connection before uploading the selected files')
-      expect(await s.app.vault.adapter.read(path)).toBe('new sample attachment bytes')
-    } finally {
-      await s.close()
-    }
-  }, 30000)
+  it.each(['known before pause', 'first seen during departure'] as const)(
+    'restores the current bytes during a paused scope change with a server edit %s',
+    async (when) => {
+      const s = await sample()
+      const remote = server(s)
+      const current = 'new sample attachment bytes'
+      const original = [...remote.items.values()].find((item) => item.path === path)!
+      const commits = remote.commits.length
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const respond = remote.respond.bind(remote)
+      let checking = false
+      const requests = vi.spyOn(remote, 'respond').mockImplementation(async (url, init) => {
+        if (checking && url.pathname.endsWith('/head')) {
+          entered.resolve()
+          await release.promise
+        }
+        return respond(url, init)
+      })
+      try {
+        if (when === 'known before pause') {
+          await remote.edit(path, current)
+          await s.ui.sync(s.vault)
+        }
+        await s.ui.pause(s.vault, true)
+        requests.mockClear()
+        await s.restart()
+        if (when === 'known before pause') await s.running(s.vault)
+        checking = true
+        const choice = s.ui.deviceScopes.change(s.vault, narrow(s))
+        const refused = expect(choice).rejects.toThrow(
+          'Resume this connection before uploading the selected files'
+        )
+        await Promise.race([
+          entered.promise,
+          refused.then(() => {
+            throw new Error('Scope change finished before checking the head')
+          }),
+        ])
+        expect(await s.app.vault.adapter.exists(path)).toBe(false)
+        const knownVersion = [...remote.items.values()].find((item) => item.path === path)!
+        expect(
+          await s.withLedger(s.vault, (ledger) => ledger.byFileId(original.file_id))
+        ).toMatchObject({ versionId: knownVersion.version_id })
+        if (when === 'first seen during departure')
+          expect(knownVersion.version_id).toBe(original.version_id)
+        if (when === 'first seen during departure') await remote.edit(path, current)
+        release.resolve()
+        await refused
+        expect(await s.app.vault.adapter.read(path)).toBe(current)
+        expect(remote.bytes.get(original.sha)).toEqual(new TextEncoder().encode(content))
+        expect(s.registry.records().find((record) => record.id === s.vault)?.paused).toBe(true)
+        expect(remote.commits).toHaveLength(commits)
+      } finally {
+        release.resolve()
+        requests.mockRestore()
+        await s.close()
+      }
+    },
+    30000
+  )
 
   it('brings the files back before the connection is replaced', async () => {
     const s = await sample()

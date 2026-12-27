@@ -355,6 +355,30 @@ export async function tokenOffloadConnection(input: {
       stagingMtimes.delete(staging)
     }
   }
+  // Explicit departure recovery can read the server while exchanges are paused.
+  const currentOffloadedHead = async (fileId: string, path: string): Promise<StateEntry> => {
+    const before = await state.byFileId(fileId)
+    const current = await input.client().head(fileId)
+    return run(async () => {
+      const previous = await state.byFileId(fileId)
+      if (previous?.versionId !== current.version_id || previous.wirePath !== current.path) {
+        // An exchange can settle while the head request is in flight.
+        if (previous?.versionId !== before?.versionId || previous?.wirePath !== before?.wirePath)
+          throw new OnlyOnServer(path)
+        const accepted = await representation.accept({
+          ...current,
+          op: previous && previous.wirePath !== current.path ? 'move' : 'modify',
+          prev_path: previous?.wirePath ?? null,
+          actor: { kind: 'system', id: 'recovery', name: 'Sync recovery' },
+          at: new Date().toISOString(),
+        })
+        if (!accepted) throw new OnlyOnServer(path)
+      }
+      const updated = await state.byFileId(fileId)
+      if (updated?.versionId !== current.version_id) throw new OnlyOnServer(path)
+      return updated
+    })
+  }
   /** Returns where the file is now, which after a rename elsewhere is not where it was asked for. */
   const hydrate = async (
     path: string,
@@ -903,7 +927,7 @@ export async function tokenOffloadConnection(input: {
           throw new OnlyOnServer(shown)
       }
     },
-    prepareDisconnect: async () => {
+    prepareDisconnect: async (refreshOffloadedHead = false) => {
       if (!external) return
       await (await store()).settleInterrupted()
       for (const file of (await external.snapshot()).files)
@@ -913,28 +937,12 @@ export async function tokenOffloadConnection(input: {
           !deletionSettled(file)
         ) {
           const path = toLocal(file.lastProvenLocalBase.path)
-          if (!input.hasPeers?.()) {
+          if (!refreshOffloadedHead && !input.hasPeers?.()) {
             const entry = (await state.byFileId(file.fileId)) ?? (await head(path))
             await download(path, entry, undefined, true)
             continue
           }
-          const current = await input.client().head(file.fileId)
-          const entry = await run(async () => {
-            const previous = await state.byFileId(file.fileId)
-            if (previous?.versionId !== current.version_id || previous.wirePath !== current.path) {
-              const accepted = await representation.accept({
-                ...current,
-                op: previous && previous.wirePath !== current.path ? 'move' : 'modify',
-                prev_path: previous?.wirePath ?? null,
-                actor: { kind: 'system', id: 'recovery', name: 'Sync recovery' },
-                at: new Date().toISOString(),
-              })
-              if (!accepted) throw new OnlyOnServer(path)
-            }
-            const updated = await state.byFileId(file.fileId)
-            if (updated?.versionId !== current.version_id) throw new OnlyOnServer(path)
-            return updated
-          })
+          const entry = await currentOffloadedHead(file.fileId, path)
           await download(path, entry, undefined, true)
         }
       const api = await store(),

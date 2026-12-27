@@ -213,7 +213,7 @@ export class TokenEngines {
     }
     /** Only a connection that has started can bring files back or prove that they all are. */
     const startedForDeparture = async (id: string) => {
-      if (!this.startupCancels.has(id) || this.offloadPorts.has(id)) return
+      if (!this.startupCancels.has(id) || this.live.has(id)) return
       if ((await externalDocument(id))?.files.length) await this.engines.started(id)
     }
     ui.offloadedFiles = async (id) => {
@@ -360,7 +360,7 @@ export class TokenEngines {
       this.activityEpoch.delete(id)
       this.activityReports.delete(id)
     }
-    ui.stopRuntime = async (id, leaving = false) => {
+    ui.stopRuntime = async (id, leaving = false, refreshOffloadedHead = false) => {
       if (leaving) await startedForDeparture(id)
       const runtime = this.live.get(id)
       // Cancel producers before hydration waits for the engine's exclusive queue.
@@ -370,7 +370,7 @@ export class TokenEngines {
       // Remote-only files still need authenticated hydration before transport is revoked.
       // This preparation shares the bounded deletion wait and retains every recovery guard.
       // A connection that only pauses for a change elsewhere keeps its files on the server.
-      if (leaving) await this.offloadPorts.get(id)?.prepareDisconnect()
+      if (leaving) await this.offloadPorts.get(id)?.prepareDisconnect(refreshOffloadedHead)
       // Abort network work, but keep the host's ownership and recovery ports until the
       // writer drains and departure safety is checked. Only disconnect removes the host.
       if (runtime) {
@@ -385,7 +385,7 @@ export class TokenEngines {
       !!ui.registry.records().find((one) => one.id === id)?.state[
         'abele-sync-token-state:scope-deleted'
       ]
-    ui.prepareDisconnect = async (id) => {
+    ui.prepareDisconnect = async (id, refreshOffloadedHead = false) => {
       await startedForDeparture(id)
       // Unpublished startup has no UI claim to retain: cancel and drain it before
       // inspecting departure safety, so a late start cannot revoke that claim.
@@ -395,7 +395,7 @@ export class TokenEngines {
         // port. Removing startup first would close it before the safety guard.
         await this.offloadPorts
           .get(id)
-          ?.prepareDisconnect()
+          ?.prepareDisconnect(refreshOffloadedHead)
           .catch((error: unknown) => {
             if (!accessDeleted(id)) throw error
             console.debug('[Abele Sync] Offloaded files stay on the server', id, error)
@@ -405,7 +405,7 @@ export class TokenEngines {
         return
       }
       if (this.live.has(id) && !this.drained.has(id)) {
-        await ui.stopRuntime(id, true).catch(async (error: unknown) => {
+        await ui.stopRuntime(id, true, refreshOffloadedHead).catch(async (error: unknown) => {
           // Often this very attempt finds out that the access is over.
           if (!accessDeleted(id)) throw error
           console.debug('[Abele Sync] Offloaded files stay on the server', id, error)

@@ -467,10 +467,14 @@ export class TokenUi {
   disconnectRuntime: (id: string) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
   }
-  prepareDisconnect: (id: string) => Promise<void> = async () => {}
+  prepareDisconnect: (id: string, refreshOffloadedHead?: boolean) => Promise<void> = async () => {}
   /** Stop a connection's sync: abort its requests and wait for its effects to drain. One that
    * is leaving brings its offloaded files back first; any other keeps them where they are. */
-  stopRuntime: (id: string, leaving?: boolean) => Promise<void> = async (id) => {
+  stopRuntime: (
+    id: string,
+    leaving?: boolean,
+    refreshOffloadedHead?: boolean
+  ) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
   }
   private readonly fences: DeletionFences
