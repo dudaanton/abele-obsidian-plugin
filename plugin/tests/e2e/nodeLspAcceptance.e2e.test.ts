@@ -162,8 +162,20 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
           await shot(theme+'-short');
           alt(false);
           await until(()=>!document.querySelector('.abele-lsp-message'),'Alt release after move');
+          inputTrace.length=0;
           move(short,true);
-          await until(()=>document.querySelector('.abele-lsp-message pre code'),'Control hover');
+          await until(()=>document.querySelector('.abele-lsp-message pre code'),'Control hover').catch(error=>{
+            const content = document.querySelector('.abele-lsp-root .cm-content');
+            const cm = content && api.codeView(content);
+            const hit = document.elementFromPoint(short.x,short.y);
+            throw Error(error.message+' '+JSON.stringify({
+              inputTrace, focused:document.hasFocus(),
+              targetConnected:short.target.isConnected, hitEditor:content?.contains(hit),
+              position:cm?.posAtCoords(short), pointer:{x:short.x,y:short.y},
+              modifiers:cm?.plugins.map(p=>p.value).filter(p=>p && 'active' in p && 'revision' in p)
+                .map(p=>({active:p.active,revision:p.revision,pointer:!!p.pointer}))
+            }));
+          });
           web.sendInputEvent({type:'keyUp',keyCode:'Control'});
           const problem=point('broken',3);move(problem);
           await until(()=>document.querySelector('.abele-lsp-problem'),'Plain diagnostic');
