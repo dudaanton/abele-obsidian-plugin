@@ -21,7 +21,7 @@ it('reports a geometry deadline even when the WebView stops delivering frames', 
   const ready = modalReady(modal)
   const settled = vi.fn()
   void ready.then(settled, settled)
-  await vi.advanceTimersByTimeAsync(5000)
+  await vi.advanceTimersByTimeAsync(6000)
   expect(settled).toHaveBeenCalledWith(
     expect.objectContaining({ message: expect.stringMatching(/animation frame/) })
   )

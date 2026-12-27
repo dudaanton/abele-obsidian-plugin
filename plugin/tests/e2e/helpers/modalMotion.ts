@@ -21,7 +21,8 @@ export function modalFrame(deadline: number): Promise<void> {
     const timer = setTimeout(() => {
       cancelAnimationFrame(frame)
       reject(new Error('Modal animation frame did not arrive before the geometry deadline'))
-    }, Math.max(0, deadline - Date.now()))
+      // A second past the deadline: while frames still come, the caller names what did not settle.
+    }, Math.max(0, deadline - Date.now()) + 1000)
     const frame = requestAnimationFrame(() => {
       clearTimeout(timer)
       resolve()

@@ -59,6 +59,7 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
     'document',
     'getComputedStyle',
     'requestAnimationFrame',
+    'cancelAnimationFrame',
     'target',
     `return (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); ${script}; return await tap(target) })()`
   )
@@ -67,6 +68,7 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
     document,
     () => ({ getPropertyValue: () => '0' }),
     (callback: () => void) => setTimeout(callback, 16),
+    clearTimeout,
     target
   )
   const outcome = result.catch((error: Error) => error)
