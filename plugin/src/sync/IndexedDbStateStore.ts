@@ -57,6 +57,20 @@ const PULL_WRITE = 'pull-write:'
 /** A plugin key, kept clear of the engine's two: `plugin:<key>`, as the daemon writes `daemon:`. */
 const own = (key: string): string => `plugin:${key}`
 
+export const POINT_SETTLEMENT = Symbol.for('abele.sync.point-settlement-v1')
+
+interface PointSettlement {
+  entry: StateEntry
+  absentMetadata: readonly string[]
+  metadata: readonly string[]
+}
+
+class PointSettlementUnavailable extends EngineError {
+  constructor() {
+    super('conflict', 'plain point settlement evidence is unavailable')
+  }
+}
+
 /**
  * The database one device's ledger lives in. One local vault, one database, one name.
  *
@@ -1077,6 +1091,26 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
   readonly transactionScoped = true
 
   async transaction<T>(fn: (tx: StateStore) => Promise<T>): Promise<T> {
+    return this.queueScoped(fn)
+  }
+
+  async [POINT_SETTLEMENT]<T>(
+    plan: PointSettlement,
+    fn: (tx: StateStore) => Promise<T>
+  ): Promise<{ committed: true; value: T } | { committed: false }> {
+    try {
+      return { committed: true, value: await this.queueScoped(fn, plan) }
+    } catch (error) {
+      if (error instanceof PointSettlementUnavailable || error instanceof RevisionConflict)
+        return { committed: false }
+      throw error
+    }
+  }
+
+  private async queueScoped<T>(
+    fn: (tx: StateStore) => Promise<T>,
+    point?: PointSettlement
+  ): Promise<T> {
     this.assertRecovery()
     if (this.externalPhasePending) throw new ExternalStateError('nested-transaction')
     // Retain lazy caller provenance; format it only when a real revision conflict occurs.
@@ -1091,9 +1125,9 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
       await previous
       for (let attempt = 0; ; attempt++) {
         try {
-          return await this.runScoped(fn, owner)
+          return await this.runScoped(fn, owner, point)
         } catch (error) {
-          if (!(error instanceof RevisionConflict) || attempt === 2) throw error
+          if (point || !(error instanceof RevisionConflict) || attempt === 2) throw error
           console.debug('[abele-sync] retrying state transaction', error.message)
         }
       }
@@ -1103,20 +1137,78 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     }
   }
 
-  private async runScoped<T>(fn: (tx: StateStore) => Promise<T>, owner: Error): Promise<T> {
-    const revision = (await this.metaValue('revision')) ?? 0
+  private pointSnapshot(plan: PointSettlement) {
+    const { entry, absentMetadata, metadata } = plan
+    const keys = [...new Set([...absentMetadata, ...metadata])]
+    return this.read(
+      'cannot read point settlement',
+      [META, ENTRIES, PATH_CANDIDATES],
+      async (tx) => {
+        const done = completion(tx, 'cannot read point settlement')
+        void done.catch(() => {})
+        const meta = tx.objectStore(META)
+        const entries = tx.objectStore(ENTRIES)
+        const candidates = tx.objectStore(PATH_CANDIDATES).index('bucket')
+        const [revision, cursor, id, wire, path, values] = await Promise.all([
+          wait<MetaRow | undefined>(meta.get('revision')),
+          wait<MetaRow | undefined>(meta.get(CURSOR_KEY)),
+          wait(entries.index(BY_FILE_ID).getKey(entry.fileId)),
+          wait(entries.index(BY_WIRE_PATH).getKey(entry.wirePath)),
+          wait(candidates.getKey(portableCandidateKey(entry.path))),
+          Promise.all(
+            keys.map(async (key) => {
+              const row = await wait<MetaRow | undefined>(meta.get(own(key)))
+              const value = row?.value ?? null
+              if (value !== null && typeof value !== 'string')
+                throw new PointSettlementUnavailable()
+              return [key, value] as const
+            })
+          ),
+        ])
+        await done
+        const prefetched = new Map(values)
+        if (
+          id !== undefined ||
+          wire !== undefined ||
+          path !== undefined ||
+          absentMetadata.some((key) => prefetched.get(key) !== null)
+        )
+          throw new PointSettlementUnavailable()
+        return {
+          revision: revision?.value ?? 0,
+          cursor: this.validateCursor(cursor?.value ?? null),
+          prefetched,
+        }
+      }
+    )
+  }
+
+  private async runScoped<T>(
+    fn: (tx: StateStore) => Promise<T>,
+    owner: Error,
+    point?: PointSettlement
+  ): Promise<T> {
+    const snapshot = point && (await this.pointSnapshot(point))
+    const revision = snapshot ? snapshot.revision : ((await this.metaValue('revision')) ?? 0)
     const reads = new Set<string>()
     const prefixes = new Set<string>()
-    const prefetched = new Map<string, string | null>()
+    const prefetched = snapshot?.prefetched ?? new Map<string, string | null>()
     const absentIds = new Set<string>()
     const absentPaths = new Set<string>()
     const absentWires = new Set<string>()
+    if (point) {
+      absentIds.add(point.entry.fileId)
+      absentWires.add(point.entry.wirePath)
+      absentPaths.add(portableCandidateKey(point.entry.path))
+    }
     const parent = new Proxy(this, {
       get: (target, key) => {
+        if (key === 'getCursor' && snapshot) return () => Promise.resolve(snapshot.cursor)
         if (key === 'getMeta')
           return (name: string) => {
             reads.add(own(name))
             if (prefetched.has(name)) return Promise.resolve(prefetched.get(name))
+            if (point) throw new PointSettlementUnavailable()
             return target.getMeta(name)
           }
         if (key === 'metadataKeys')
@@ -1153,6 +1245,8 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     let prefetchOpen = true
     const prefetchMetadata = async (keys: readonly string[], signal?: AbortSignal) => {
       if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
+      if (point && keys.some((key) => !prefetched.has(key))) throw new PointSettlementUnavailable()
+      if (point) return new Map(keys.map((key) => [key, prefetched.get(key) ?? null]))
       const rows = await this.feedMetadata(keys, signal)
       if (!prefetchOpen) throw new EngineError('conflict', 'state transaction handle has expired')
       // These are ordinary transaction reads: an overlapping writer forces a fresh retry.
@@ -1251,7 +1345,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
             break
         }
       }
-      await this.flush(overlay, revision, reads, prefixes, owner)
+      await this.flush(overlay, revision, reads, prefixes, owner, point !== undefined)
       acknowledgements.acknowledgeCommit()
       await this.committedEntryObserver?.(
         [...overlay.entries.values()].filter((entry): entry is StateEntry => entry !== null)
@@ -1271,7 +1365,8 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
     revision: unknown,
     reads: Set<string>,
     prefixes: Set<string>,
-    owner: Error
+    owner: Error,
+    strictRevision = false
   ): Promise<void> {
     await this.write(
       'cannot commit the state transaction',
@@ -1282,6 +1377,7 @@ export class IndexedDbStateStore implements StateStore, ExternalStatePort {
         const latest = current?.value ?? 0
         if (latest !== revision) {
           let independent =
+            !strictRevision &&
             typeof revision === 'number' &&
             typeof latest === 'number' &&
             latest > revision &&
