@@ -12,6 +12,10 @@ const hosts =
     ? [false, true]
     : [process.env.PEER_CONNECT_DESKTOP === '1']
 
+type Work = Record<string, number>
+const prior = new Map<boolean, { size: number; one: Work; added: Work }>()
+const modes = ['readonly', 'readwrite'] as const
+
 it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
   'counts overlapping connection work for $size equal files (desktop: $desktop)',
   async ({ size, desktop }) => {
@@ -157,6 +161,34 @@ it.each(hosts.flatMap((desktop) => sizes.map((size) => ({ size, desktop }))))(
         'Overlapping connection work',
         JSON.stringify({ size, desktop, published, one, added, quiet })
       )
+      const previous = prior.get(desktop)
+      prior.set(desktop, { size, one, added })
+      const slope = (current: Work, before?: Work) =>
+        Object.fromEntries(
+          modes.map((mode) => [
+            mode,
+            (current[mode] - (before?.[mode] ?? 0)) / (size - (previous?.size ?? 0)),
+          ])
+        )
+      const firstSlope = slope(one, previous?.one)
+      const secondSlope = slope(added, previous?.added)
+      console.debug(
+        'Native transactions per file',
+        JSON.stringify({
+          desktop,
+          published,
+          size,
+          from: previous?.size ?? 0,
+          first: firstSlope,
+          second: secondSlope,
+        })
+      )
+      if (previous) {
+        expect(firstSlope.readonly).toBeLessThan(desktop ? 6.1 : 44)
+        expect(secondSlope.readonly).toBeLessThan(desktop ? (published ? 80 : 12.1) : 70)
+        expect(firstSlope.readwrite).toBeLessThan(desktop ? 0.1 : 1.1)
+        expect(secondSlope.readwrite).toBeLessThan(desktop && !published ? 0.1 : 1.1)
+      }
       expect(one.readwrite).toBeGreaterThan(0)
       expect(added.readonly).toBeGreaterThan(0)
       expect(one.readonly / size).toBeLessThan(64)
