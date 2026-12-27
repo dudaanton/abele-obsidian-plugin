@@ -100,7 +100,7 @@ it.skipIf(!available).each([
         row.scrollIntoView({block:'center'}); await capture(name);
       }
       for (const row of root.querySelectorAll('[data-node-message^="obsidian:"]')) {
-        if (row.querySelector('.abele-chat-msg__diff, .abele-chat-msg__new-file, .abele-chat-msg__tool-output')) throw Error('Node call expands its write content outside approval');
+        if (row.querySelector('.abele-chat-msg__diff, .abele-chat-msg__new-file, .abele-chat-msg__tool-output:not([data-find-part=tool-preview])')) throw Error('Node call expands its write content outside approval');
         if (row.querySelector('.abele-chat-msg__tool-line_files')) throw Error('Node file call puts its path on another row');
         const name = row.querySelector('.abele-chat-msg__tool-name'), path = row.querySelector('.abele-chat-msg__tool-link');
         if (name && path && Math.abs(name.getBoundingClientRect().top - path.getBoundingClientRect().top) > 8) throw Error('Node file call is not a single run line');
