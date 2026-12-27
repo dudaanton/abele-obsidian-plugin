@@ -97,8 +97,11 @@ it.each([
 })
 
 it.each([true, false])('uses the WebP fallback with alpha=%s', async (alpha) => {
-  const blob = new Blob([new Uint8Array([255, 216]), 'x'.repeat(100)], { type: 'image/jpeg' })
+  const blob = new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), 'x'.repeat(100)], {
+    type: 'image/png',
+  })
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+    clearRect: vi.fn(),
     drawImage: vi.fn(),
     getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, alpha ? 120 : 255]) }),
   } as unknown as CanvasRenderingContext2D)
@@ -106,7 +109,7 @@ it.each([true, false])('uses the WebP fallback with alpha=%s', async (alpha) => 
   vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done, mime) =>
     done(mime === 'image/jpeg' ? jpeg : png)
   )
-  expect(await normalizeImageImport('sample.jpeg', blob, 0)).toEqual(
+  expect(await normalizeImageImport('sample.png', blob, 0)).toEqual(
     alpha ? { name: 'sample.png', blob: png } : { name: 'sample.jpg', blob: jpeg }
   )
 })
@@ -117,7 +120,10 @@ it('keeps the original when savings are below ten percent', async () => {
   const larger = new Blob(['x'.repeat(91)], { type: 'image/webp' })
   vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done) => done(larger))
   try {
-    expect(await normalizeImageImport('sample.jpg', blob, 2000)).toEqual({ name: 'sample.jpg', blob })
+    expect(await normalizeImageImport('sample.jpg', blob, 2000)).toEqual({
+      name: 'sample.jpg',
+      blob,
+    })
     expect(debug).toHaveBeenCalledWith('[Abele image import] Kept original bytes', {
       reason: 'insufficient savings',
       originalBytes: 100,

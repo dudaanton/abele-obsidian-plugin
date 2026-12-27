@@ -1,44 +1,62 @@
 import { expect, it, vi } from 'vitest'
 import { normalizeImageImport } from '@/media/imageImport'
 
-it('uses the opaque original decode when the resized bitmap introduces transparent pixels', async () => {
-  vi.stubGlobal('createEl', (tag: string) => document.createElement(tag))
-  const bitmap = { close: vi.fn() }
-  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
-  vi.stubGlobal(
-    'Image',
-    class {
-      naturalWidth = 48
-      naturalHeight = 32
-      onload?: () => void
-      set src(_value: string) {
-        this.onload?.()
+it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
+  'uses a bounded source scan for %s pictures',
+  async (kind) => {
+    const keepPng = kind === 'transparent' || kind === 'unreadable'
+    vi.stubGlobal('createEl', (tag: string) => document.createElement(tag))
+    const bitmap = { close: vi.fn() }
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 2048
+        naturalHeight = 64
+        onload?: () => void
+        set src(_value: string) {
+          this.onload?.()
+        }
       }
-    }
-  )
-  let lastImage: unknown
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    clearRect: vi.fn(),
-    drawImage: (image: unknown) => {
-      lastImage = image
-    },
-    getImageData: () => ({
-      data: new Uint8ClampedArray([0, 0, 0, lastImage === bitmap ? 120 : 255]),
-    }),
-  } as unknown as CanvasRenderingContext2D)
-  const png = new Blob(['sample PNG'], { type: 'image/png' })
-  const jpeg = new Blob(['sample JPEG'], { type: 'image/jpeg' })
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, mime) =>
-    done(mime === 'image/jpeg' ? jpeg : png)
-  )
-  const source = new Blob([new Uint8Array([255, 216]), 'x'.repeat(100)], { type: 'image/jpeg' })
-  try {
-    expect(await normalizeImageImport('sample.jpg', source, 24)).toEqual({
-      name: 'sample.jpg',
-      blob: jpeg,
+    )
+    let lastImage: unknown
+    let sourceY: unknown
+    const readbacks: number[][] = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: (image: unknown, ...coords: unknown[]) => {
+        lastImage = image
+        sourceY = coords.length === 8 ? coords[1] : undefined
+      },
+      getImageData: (_x: number, _y: number, width: number, height: number) => {
+        if (lastImage !== bitmap) readbacks.push([width, height])
+        if (lastImage !== bitmap && kind === 'unreadable') throw Error('Readback unavailable')
+        const alpha =
+          lastImage === bitmap ? 120 : kind === 'transparent' && sourceY === 32 ? 0 : 255
+        return { data: new Uint8ClampedArray([0, 0, 0, alpha]) }
+      },
+    } as unknown as CanvasRenderingContext2D)
+    const png = new Blob(['sample PNG'], { type: 'image/png' })
+    const jpeg = new Blob(['sample JPEG'], { type: 'image/jpeg' })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, mime) =>
+      done(mime === 'image/jpeg' ? jpeg : png)
+    )
+    const signature = kind === 'jpeg' ? [255, 216] : [137, 80, 78, 71, 13, 10, 26, 10]
+    const source = new Blob([new Uint8Array(signature), 'x'.repeat(100)], {
+      type: kind === 'jpeg' ? 'image/jpeg' : 'image/png',
     })
-  } finally {
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
+    try {
+      expect(await normalizeImageImport('sample.png', source, 24)).toEqual({
+        name: keepPng ? 'sample.png' : 'sample.jpg',
+        blob: keepPng ? png : jpeg,
+      })
+      expect(readbacks).toHaveLength({ opaque: 4, transparent: 3, unreadable: 1, jpeg: 0 }[kind])
+      expect(readbacks.every(([width, height]) => width <= 1024 && height <= 32)).toBe(true)
+      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(kind === 'jpeg' ? 1 : 2)
+      expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledTimes(keepPng ? 1 : 2)
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
   }
-})
+)

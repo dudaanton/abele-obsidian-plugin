@@ -78,24 +78,52 @@ export function canCompressImport(name: string, mime: string): boolean {
   )
 }
 
-async function isStillImage(blob: Blob): Promise<boolean> {
+async function stillImageKind(blob: Blob): Promise<'jpeg' | 'png' | 'webp' | undefined> {
   const bytes = new DataView(await blob.arrayBuffer())
-  if (bytes.byteLength < 12) return false
-  if (bytes.getUint16(0) === 0xffd8) return true
+  if (bytes.byteLength < 12) return undefined
+  if (bytes.getUint16(0) === 0xffd8) return 'jpeg'
   const png = bytes.getUint32(0) === 0x89504e47 && bytes.getUint32(4) === 0x0d0a1a0a
   const webp = bytes.getUint32(0) === 0x52494646 && bytes.getUint32(8) === 0x57454250
-  if (!png && !webp) return false
+  if (!png && !webp) return undefined
   for (let offset = png ? 8 : 12; offset + 8 <= bytes.byteLength; ) {
     const kind = bytes.getUint32(offset + (png ? 4 : 0))
-    if (kind === 0x6163544c || kind === 0x414e494d || kind === 0x414e4d46) return false
+    if (kind === 0x6163544c || kind === 0x414e494d || kind === 0x414e4d46) return undefined
     const length = bytes.getUint32(offset + (png ? 0 : 4), webp)
     offset += png ? 12 + length : 8 + length + (length % 2)
   }
-  return true
+  return png ? 'png' : 'webp'
+}
+
+/** Test the decoded source at 1:1, without a second full-size canvas or readback. */
+function sourceIsOpaque(image: HTMLImageElement): boolean {
+  const tileWidth = Math.min(1024, image.naturalWidth)
+  const stripHeight = Math.min(32, image.naturalHeight)
+  try {
+    const strip = createEl('canvas')
+    strip.width = tileWidth
+    strip.height = stripHeight
+    const context = strip.getContext('2d', { willReadFrequently: true })
+    if (!context) return false
+    for (let y = 0; y < image.naturalHeight; y += stripHeight) {
+      const height = Math.min(stripHeight, image.naturalHeight - y)
+      for (let x = 0; x < image.naturalWidth; x += tileWidth) {
+        const width = Math.min(tileWidth, image.naturalWidth - x)
+        context.clearRect(0, 0, width, height)
+        context.drawImage(image, x, y, width, height, 0, 0, width, height)
+        const pixels = context.getImageData(0, 0, width, height).data
+        for (let index = 3; index < pixels.length; index += 4)
+          if (pixels[index] !== 255) return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | null> {
-  if (!(await isStillImage(blob))) return null
+  const kind = await stillImageKind(blob)
+  if (!kind) return null
   const url = URL.createObjectURL(blob)
   let bitmap: ImageBitmap | undefined
   try {
@@ -126,20 +154,18 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
     canvas.height = height
     const context = canvas.getContext('2d')
     if (!context) return null
+    const usedBitmap = !!bitmap
     context.drawImage(bitmap ?? image, 0, 0, width, height)
+    bitmap?.close()
+    bitmap = undefined
     const webp = await canvasToBlob(canvas, 'image/webp', 0.85)
     if (webp.type === 'image/webp') return webp
-    const hasAlpha = () => {
-      const pixels = context.getImageData(0, 0, width, height).data
-      for (let index = 3; index < pixels.length; index += 4) if (pixels[index] < 255) return true
-      return false
-    }
-    if (hasAlpha()) {
-      if (!bitmap) return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
-      // Check the direct decode before treating resized bitmap alpha as source transparency.
+    if (kind !== 'jpeg' && !sourceIsOpaque(image))
+      return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+    // Some resized bitmaps introduce alpha even when the source is opaque.
+    if (usedBitmap) {
       context.clearRect(0, 0, width, height)
       context.drawImage(image, 0, 0, width, height)
-      if (hasAlpha()) return canvasToBlob(canvas, 'image/png')
     }
     return canvasToBlob(canvas, 'image/jpeg', 0.85)
   } finally {
