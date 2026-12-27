@@ -425,6 +425,21 @@ function openingCases(mobile: boolean): void {
       const view = leaf.view
       const title = view.containerEl.querySelector('.view-header-title')
       if (!title) throw new Error('Canvas header missing')
+      const owner = title.ownerDocument
+      const renameState = () => ({
+        focused:owner.activeElement===title, editable:title.isContentEditable,
+        keyboard:parseFloat(owner.defaultView.getComputedStyle(owner.documentElement).getPropertyValue('--keyboard-height'))||0,
+        visualHeight:owner.defaultView.visualViewport?.height
+      })
+      const renameEvents = []
+      const capture = new AbortController()
+      for (const kind of ['touchstart','focus','beforeinput','input','keydown','blur']) {
+        title.addEventListener(kind,event=>{
+          renameEvents.push({kind,trusted:event.isTrusted,enter:event.key==='Enter',...renameState()})
+          if(renameEvents.length>24)renameEvents.shift()
+        },{signal:capture.signal,capture:true})
+      }
+      try {
       // The native phone header becomes editable on touchstart, before focus.
       // Merely assigning text can leave no active rename for Enter to commit.
       title.dispatchEvent(new Event('touchstart', { bubbles: true }))
@@ -440,7 +455,7 @@ function openingCases(mobile: boolean): void {
           if (file.basename === name && view.getDisplayText() === name && title.textContent === name) return true
           await wait(100)
         }
-        throw new Error('Canvas rename did not settle: ' + JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent}))
+        throw new Error('Canvas rename did not settle: ' + JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent,...renameState(),events:renameEvents}))
       }
       await renamed('sample-header-renamed')
       const header = file.basename === 'sample-header-renamed' && view.getDisplayText() === file.basename
@@ -478,6 +493,9 @@ function openingCases(mobile: boolean): void {
         await service.closeTab(session.id)
         if (previous) service.switchTab(previous)
         window.__abeleTest.AbeleConfig.getInstance().ai.enabled = enabled
+      }
+      } finally {
+        capture.abort()
       }
     `)
     expect(result).toEqual({ header: true, command: true, moved: true, attached: true })
