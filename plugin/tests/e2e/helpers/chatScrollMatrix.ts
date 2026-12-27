@@ -364,6 +364,16 @@ export interface Report {
   blockingCalls?: { operation: string; caller: string }[]
   idleLongTasks?: number[]
   error?: string
+  failureInput?: {
+    move?: string
+    gestureIndex: number
+    receivedInputs: number
+    touchDown: boolean
+    buttonDown: boolean
+    keyDown: boolean
+    focused: boolean
+    visibility: string
+  }
   rows: Row[]
   streamMs: number
   evicted: boolean
@@ -1056,7 +1066,12 @@ export const script = (
     if (session.error.value) throw Error(session.error.value)
     await wait(500)
     row.bottomGap = box().scrollHeight - box().scrollTop - box().clientHeight
-  } catch (e) { report.error = String(e?.stack || e) }
+  } catch (e) { report.error = String(e?.stack || e)
+    report.failureInput = {
+      move: row?.move, gestureIndex, receivedInputs, touchDown, buttonDown, keyDown,
+      focused: document.hasFocus(), visibility: document.visibilityState,
+    }
+  }
   finally {
     ${
       navigationCpuRate > 1

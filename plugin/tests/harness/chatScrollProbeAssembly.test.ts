@@ -198,6 +198,13 @@ it('assembles the provider failure probe for desktop and phone', () => {
     }
 })
 
+it('retains the input phase when a matrix command fails', () => {
+  const source = script('long', 'finished-reply', true)
+  expect(source).toContain('report.failureInput')
+  expect(source).toContain('move: row?.move')
+  expect(source).toContain('receivedInputs, touchDown')
+})
+
 it('assembles the node failure geometry probe', () => {
   const source = nodeFailureScript()
   expect(() => new Function(source)).not.toThrow()

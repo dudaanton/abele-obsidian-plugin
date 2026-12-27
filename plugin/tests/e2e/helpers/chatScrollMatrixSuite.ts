@@ -105,14 +105,21 @@ export function chatScrollMatrixSuite(
                 console.log('scroll-matrix', JSON.stringify({ phone, size, state, ...result }))
                 expect.soft(result.frameClockError, 'renderer CPU clock evidence').toBeUndefined()
                 expect
-                  .soft(() =>
-                    assertInputFrameDelay(
-                      result.maxInputFrameCpuMs!,
-                      measure,
-                      frameBudgetMs,
-                      result.inputFps,
-                      result.inputFrameCpuSamples ?? 0
-                    )
+                  .soft(
+                    () =>
+                      assertInputFrameDelay(
+                        result.maxInputFrameCpuMs!,
+                        measure,
+                        frameBudgetMs,
+                        result.inputFps,
+                        result.inputFrameCpuSamples ?? 0
+                      ),
+                    JSON.stringify({
+                      wallMs: result.maxInputFrameMs,
+                      cpuMs: result.maxInputFrameCpuMs,
+                      samples: result.inputFrameCpuSamples,
+                      fps: result.inputFps,
+                    })
                   )
                   .not.toThrow()
                 if (measure && frameBudgetMs !== undefined) {
@@ -124,7 +131,7 @@ export function chatScrollMatrixSuite(
                 }
                 // Idle task wall times are diagnostic; the owning suite checks
                 // executing plugin samples and direct blocking calls instead.
-                expect.soft(result.error).toBeUndefined()
+                expect.soft(result.error, JSON.stringify(result.failureInput)).toBeUndefined()
                 expect.soft(result.rows).toHaveLength(13)
                 if (size === 'short') expect.soft(result.initialPages).toBeLessThanOrEqual(1)
                 if (size === 'medium') {
