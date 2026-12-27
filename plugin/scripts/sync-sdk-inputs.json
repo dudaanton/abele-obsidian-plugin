@@ -1,8 +1,8 @@
 {
-  "version": "0.3.18-peer.10",
-  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.10.tgz",
-  "sha256": "f750a96c8ae52e0ba0fe1d1a09dd99e667b13c12fd3a1f6552cb88982f2aef51",
-  "integrity": "sha512-m8dbba9EBtsck/FcIEI1rPW0h1AHWBGW2pNEhaKTVhjWiCHNdClwLwhEg3mv/jOhTHv816Bro4xu9BeebnwV2A==",
+  "version": "0.3.18-peer.11",
+  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.11.tgz",
+  "sha256": "590953eba0b6deb1c4584eb82620d58d155d3d369f86b5ddce84a407bf0e4377",
+  "integrity": "sha512-TmoXs9cNaKAyE+gQkpW90N/Rs1NTtXnoAV6BP8LIBvoxCbHLfWhKOefnt3KuQWpvoqa30U2aPkgyN0eFS12BjQ==",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE": "2ccdc235d62bbdb9eb9269c050eff29c98be231d55d4770d0c95acc1e451a650",
@@ -94,8 +94,8 @@
     "dist/internal/core/journalOrigin.js": "afa6dd740a4195c1b3adbe59a8fbe9e92dca7b565452c247dc84f5d32d7b6924",
     "dist/internal/core/likeness.d.ts": "79294b1e2dfb5d4f9267ec297eb75a9f4ec0e347706a706bed94d87cdbf90ba2",
     "dist/internal/core/likeness.js": "d00ac26f9917ef6923faf4db46bc364e9e39ce6da030c32cb534b96105f053df",
-    "dist/internal/core/localPaths.d.ts": "8f083315228369ceac3ebdaac70202cc9d7fac2428a5e41ded1ab8e73a11de7c",
-    "dist/internal/core/localPaths.js": "be5bc3672c7f2f7dd90ddec80bb9bd50cf5b80ba17a4ac6a554aba04745a51a0",
+    "dist/internal/core/localPaths.d.ts": "22d74ed81fafe064e90f71aecbd7fd5387966e104c895f4784c53d50f6cd2118",
+    "dist/internal/core/localPaths.js": "481624867482218734a9c8e8b65c617b39d74a101ba3157734874aa2e5441484",
     "dist/internal/core/pathAdmission.d.ts": "118c9ae5b6f0d81c3dc21d7f9b9055d81eb9275fd0512753dbfca161aad22016",
     "dist/internal/core/pathAdmission.js": "41124adb945aecdc184fd3933575849cabefc463c1d25f3e59a2e1295bfc414a",
     "dist/internal/core/pathOccupant.d.ts": "c7496cc58a3b87af944060a3b1afe8098c2e97a37b5e5e201b4e5a6632afb85b",
@@ -114,8 +114,8 @@
     "dist/internal/core/pullHistory.js": "8b7f2003cd2259126cd1d5075a3d081dfd0a474cf5c90130ae2201d6f6deed2c",
     "dist/internal/core/pullHolds.d.ts": "2b58fda4c26dd22841d3f21f96105cf5edf12efcd8cf2cbf1760a5764f7f8351",
     "dist/internal/core/pullHolds.js": "9bbba4d9d1948eac7182553163e25c1c05d540da70410c399c4fdd8c51fc9a1c",
-    "dist/internal/core/pullPlace.d.ts": "d1cdcb5db5d07a29ed710b400c0d804046498a96e30188e7d17447421e9599c1",
-    "dist/internal/core/pullPlace.js": "8af88897aa4be533861d218cda6a2d241e682abcd8650c83074d35941e962417",
+    "dist/internal/core/pullPlace.d.ts": "ffd852974644259644e207d45d75630e748d73da935fe1bed8f6d31297d21a12",
+    "dist/internal/core/pullPlace.js": "b750ff15593797b78e1a1bd2d2b92a587a952e8113a809a289bde1127354afc0",
     "dist/internal/core/pullReconciliation.d.ts": "996d1e85301871c79d5ba0ff00e5330170564b74b9d0d38c81091a8e4bc30bf6",
     "dist/internal/core/pullReconciliation.js": "295d81e8cbedf7a97f143aa3e6119b911cd67157d9a2fba673aa6c1e63afd158",
     "dist/internal/core/pullRecovery.d.ts": "cbc16f7389cc7107351aa53fde41efdca7ca253e4c2e129570084c634c9c699d",
@@ -305,6 +305,6 @@
     "dist/projection-cache.js": "1d00ff7785894c344c2170bdc85b1aa5c65c670c52849714dfa9673d5bb0ddef",
     "dist/replica.d.ts": "c43a90e77625bb8c031b1ec6899b3ee49a06882e5fcc45c7d0ab4cedeb7ebd4c",
     "dist/replica.js": "05d09a2a907348f6533afd06f76201e11338525679d3d6ed68313019fcb75ab3",
-    "package.json": "456d744b66584d894088902e3dd581424e4e482c0ee9b6bad463af6d5557efbc"
+    "package.json": "b30134aedd43af7ff4f659dcc90d0edfdd31b56a19945255e40ff210de1c0081"
   }
 }
