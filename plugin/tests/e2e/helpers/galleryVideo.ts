@@ -20,6 +20,10 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
   const mediaRequests: { method?: string; destination?: string; range?: string; video: boolean }[] =
     []
   let videoRequests = 0
+  let releaseImage!: () => void
+  const imageMeasured = new Promise<void>((resolve) => {
+    releaseImage = resolve
+  })
   const server = createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
     if (req.url === '/picture.png') {
@@ -30,6 +34,11 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           'base64'
         )
       )
+      return
+    }
+    if (req.url === mediaPath + '/measured') {
+      releaseImage()
+      res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
       return
     }
     if (req.url !== mediaPath) {
@@ -49,9 +58,12 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
     if (!video && !marked) {
       // Hold the invalid image response open so eager video requests overlap it.
       const timer = setTimeout(() => {
-        imageReleased = true
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
-        res.end('invalid image')
+        void imageMeasured.then(() => {
+          if (res.destroyed) return
+          imageReleased = true
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
+          res.end('invalid image')
+        })
       }, 400)
       res.once('close', () => clearTimeout(timer))
       return
@@ -99,13 +111,12 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       let openingReplacements = 0
       let openingStage = 'find a connected player'
       let imageFailedBeforeVideo = false
-      let imageHeight
+      let imageSlot, imageGeometry, videoGeometry
       const onError = event => {
         const image = event.target
         if (!image.matches?.('.abele-gallery img') || image.getAttribute('src') !== address) return
         const item = image.closest('[data-gallery-index]')
-        imageHeight = item?.getBoundingClientRect().height
-        imageFailedBeforeVideo = !item?.querySelector('video')
+        if (item === imageSlot && !item.querySelector('video')) imageFailedBeforeVideo = true
       }
       document.addEventListener('error', onError, true)
       // A note keeps its hidden editor beside the reading view, with a gallery of its own in it.
@@ -131,7 +142,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         }
       }
       const diagnostic = () => JSON.stringify({
-        openingStage, openingReplacements, opening: playerState(openingVideo),
+        openingStage, openingReplacements, imageGeometry, videoGeometry, opening: playerState(openingVideo),
         gallery: playerState(galleryVideo()), viewer: playerState(viewer?.querySelector('video')),
       })
       const until = async (step, predicate) => {
@@ -157,6 +168,20 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode, source: false }, active: true })
         app.workspace.revealLeaf(leaf)
         if (mode === 'source') leaf.view.editor.setCursor({ line: 0, ch: 0 })
+        if (!${marked}) {
+          const image = await until('measure the visible image slot before releasing the image error', () =>
+            [...leaf.view.containerEl.querySelectorAll('.abele-gallery img')].find(element => {
+              if (element.getAttribute('src') !== address) return false
+              const slot = element.closest('[data-gallery-index]')
+              const rect = slot?.getBoundingClientRect()
+              return rect?.width > 0 && rect.height > 0 && element.getClientRects().length > 0
+            })
+          )
+          imageSlot = image.closest('[data-gallery-index]')
+          imageGeometry = { slot: size(imageSlot), image: size(image) }
+          const response = await fetch(address + '/measured')
+          if (!response.ok) throw Error('Could not release the measured image fixture')
+        }
         let stableSince = 0
         let initialSliderScroll
         const video = await until('settle the gallery and seek the video', () => {
@@ -191,7 +216,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         if (${onPhone()} && !${marked}) await window.__e2eHost.shot(shots + '/unmarked-before-play.png')
         const initialTime = video.currentTime
         const slide = video.closest('[data-gallery-index]')
-        const videoHeight = slide?.getBoundingClientRect().height
+        videoGeometry = { slot: size(slide), video: size(video), sameSlot: slide === imageSlot }
         const slider = video.closest('.abele-gallery__slider-wrap')
         const track = slider?.querySelector('.abele-gallery__slider')
         video.muted = true
@@ -259,7 +284,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
           Math.abs(frame.right - box.right), Math.abs(frame.bottom - box.bottom)
         )
         return {
-          initialTime, imageFailedBeforeVideo, imageHeight, videoHeight, sliderControlGap, sliderState,
+          initialTime, imageFailedBeforeVideo, imageGeometry, videoGeometry, sliderControlGap, sliderState,
           frameSize, frameInset, videoFit: getComputedStyle(viewerVideo).objectFit, openingReplacements,
         }
       } finally {
@@ -276,8 +301,8 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       initialTime: number
       openingReplacements: number
       imageFailedBeforeVideo: boolean
-      imageHeight: number
-      videoHeight: number
+      imageGeometry?: { slot: { width: number; height: number } }
+      videoGeometry: { slot: { width: number; height: number }; sameSlot: boolean }
       sliderControlGap: number | null
       sliderState: {
         initialScrollLeft: number
@@ -307,11 +332,16 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       expect(result.sliderControlGap, state).toBeGreaterThanOrEqual(32)
     }
     if (!marked) {
-      expect(result.imageFailedBeforeVideo).toBe(true)
-      expect(result.imageHeight).toBeGreaterThan(0)
-      expect(result.videoHeight).toBeCloseTo(result.imageHeight, 0)
+      const geometry = JSON.stringify({ image: result.imageGeometry, video: result.videoGeometry })
+      expect(result.imageFailedBeforeVideo, geometry).toBe(true)
+      expect(result.imageGeometry?.slot.height, geometry).toBeGreaterThan(0)
+      expect(result.videoGeometry.slot.height, geometry).toBeCloseTo(
+        result.imageGeometry!.slot.height,
+        0
+      )
     }
   } finally {
+    releaseImage()
     try {
       await stop?.()
     } finally {
