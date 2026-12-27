@@ -165,11 +165,12 @@ export function registerZen(plugin: Plugin): void {
     if (!side) return show(leaf, defaultSide(leaf.getViewState().type))
     entering = true
     try {
-      const tab = await movePanel(workspace, leaf, () => alive)
+      const mobile = Platform.isMobile
+      const tab = await movePanel(workspace, leaf, () => alive, undefined, mobile)
       if (!tab || !alive) return
-      if (Platform.isMobile)
+      if (mobile)
         (side === 'left' ? workspace.leftSplit : workspace.rightSplit).collapse()
-      workspace.setActiveLeaf(tab, { focus: true })
+      workspace.setActiveLeaf(tab, { focus: !mobile })
       show(tab, side)
     } finally {
       entering = false

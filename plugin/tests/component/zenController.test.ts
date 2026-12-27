@@ -132,6 +132,25 @@ describe('window zen controller', () => {
     expect(document.body.classList).toContain('abele-zen')
   })
 
+  it('activates the relocated phone panel without requesting text focus', async () => {
+    const mobile = Platform.isMobile
+    Platform.isMobile = true
+    try {
+      const { workspace, toggle } = fixture()
+      workspace.rightSplit.collapse = vi.fn()
+      const sidebar = workspace.activeLeaf
+      sidebar.getRoot = () => workspace.rightSplit
+      const activate = vi.spyOn(workspace, 'setActiveLeaf')
+      await toggle()
+      expect(workspace.activeLeaf.setViewState).toHaveBeenCalledWith(
+        expect.objectContaining({ active: false })
+      )
+      expect(activate).toHaveBeenCalledWith(workspace.activeLeaf, { focus: false })
+    } finally {
+      Platform.isMobile = mobile
+    }
+  })
+
   it('keeps the original zen tab when sidebars activate and layout changes', async () => {
     const { workspace, events, makeLeaf, toggle } = fixture()
     const tab = workspace.activeLeaf
