@@ -741,7 +741,9 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     120_000
   )
 
-  it('honestly blocks a changed-source draft after native handoff and discards only local pending work', async ({ signal }) => {
+  it('honestly blocks a changed-source draft after native handoff and discards only local pending work', async ({
+    signal,
+  }) => {
     await discardPending()
     signal.throwIfAborted()
     failSave()
@@ -751,6 +753,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       run(`window.__humanCanvas.handoffClicks=0;
         view().containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
           .addEventListener('click',()=>window.__humanCanvas.handoffClicks++,{once:true});return true`)
+      signal.throwIfAborted()
       await pressViewAction(
         run,
         () => press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')'),
