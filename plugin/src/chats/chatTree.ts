@@ -65,6 +65,7 @@ export interface ChatTreeSource {
   newFolder(parent: string, name: string): void
   renameFolder(path: string, name?: string): void
   deleteFolder(path: string): void
+  isFolderHidden?(path: string): boolean
   hideFolder?(path: string): void
   showFolder?(path: string): void
   /** Opens the folder's access, the tools its chats get on top of the default. */

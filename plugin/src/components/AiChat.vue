@@ -679,6 +679,7 @@ const localTreeSource: ChatTreeSource = {
   newFolder: (parent, name) => tree.newFolder(parent, name),
   renameFolder: (path, name) => tree.renameFolder(path, name),
   deleteFolder: (path) => tree.deleteFolder(path),
+  isFolderHidden: (path) => tree.isFolderHidden(path),
   hideFolder: (path) => tree.hideFolder(path),
   showFolder: (path) => tree.showFolder(path),
   folderAccess: (path) => {

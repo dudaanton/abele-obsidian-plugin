@@ -253,26 +253,26 @@ const drop = (path: string) => {
 /** A folder's own actions: a chat or a folder in it, its access, its name, removing it. */
 function folderMenu(event: MouseEvent, folder: ChatTreeFolder) {
   const menu = new Menu()
+  // The catalogue can change before the asynchronous tree refresh replaces this row.
+  const hidden = source.value.isFolderHidden?.(folder.path) ?? folder.hidden
   const addVisibilityAction = () =>
     menu.addItem((i) =>
       i
         .setTitle(
           t(
-            folder.hidden
+            hidden
               ? 'chatTree.showFolder'
               : chatsOf(folder.children).some((chat) => chat.open)
                 ? 'chatTree.hideFolderAndClose'
                 : 'chatTree.hideFolder'
           )
         )
-        .setIcon(folder.hidden ? 'eye' : 'eye-off')
+        .setIcon(hidden ? 'eye' : 'eye-off')
         .onClick(() =>
-          folder.hidden
-            ? source.value.showFolder?.(folder.path)
-            : source.value.hideFolder?.(folder.path)
+          hidden ? source.value.showFolder?.(folder.path) : source.value.hideFolder?.(folder.path)
         )
     )
-  if (folder.hidden) addVisibilityAction()
+  if (hidden) addVisibilityAction()
   menu.addItem((i) =>
     i
       .setTitle(t('chatTree.newChat'))
@@ -303,7 +303,7 @@ function folderMenu(event: MouseEvent, folder: ChatTreeFolder) {
       })
   )
   menu.addSeparator()
-  if (!folder.hidden) {
+  if (!hidden) {
     addVisibilityAction()
     menu.addSeparator()
   }

@@ -503,6 +503,9 @@ export class ChatTreeModel implements ChatTreeSource {
   deleteFolder(path: string): void {
     this.run(() => this.service.folders.remove(path))
   }
+  isFolderHidden(path: string): boolean {
+    return this.service.folders.isHidden(path)
+  }
   hideFolder(path: string): void {
     this.run(async () => {
       await this.refresh()
