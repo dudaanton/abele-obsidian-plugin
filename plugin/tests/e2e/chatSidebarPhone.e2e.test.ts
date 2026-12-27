@@ -41,14 +41,19 @@ const script = `(async () => {
     const keyboard = () => css('--keyboard-height')
     const native = doc.body.matches('.is-sidebar-web-view.has-native-chrome')
     const visible = () => panel.isConnected && panel.offsetWidth && !leaf.getRoot().collapsed
-    const point = el => {
+    const point = (el, pending = false) => {
       if (!el) throw Error('Missing chat control')
       const box = el.getBoundingClientRect()
       const x = Math.round(box.left + box.width / 2), y = Math.round(box.top + box.height / 2)
       // An empty composer disables Send through pointer-events, so its row takes the hit there.
       const target = win.getComputedStyle(el).pointerEvents === 'none' ? el.parentElement : el
-      if (!box.width || !box.height || !target.contains(doc.elementFromPoint(x,y)))
-        throw Error('Covered chat control ' + el.className)
+      const hit = doc.elementFromPoint(x,y)
+      if (!box.width || !box.height || !target.contains(hit)) {
+        if (pending) return null
+        throw Error('Covered chat control ' + el.className + ': ' + JSON.stringify({
+          x,y,keyboard:keyboard(),hit:hit?.tagName,hitClass:hit?.getAttribute('class')
+        }))
+      }
       return {x,y,bottom:box.bottom}
     }
     const tap = async el => {
@@ -95,8 +100,11 @@ const script = `(async () => {
     if (!visible()) throw Error('Chat closed under menu')
     await window.__e2eHost.surfaces.hideMenus()
     menu = null
-    await wait(500)
-    await tap(panel.querySelector('.abele-chat-input__scope'))
+    const access = await until('access control after menu', () => {
+      const control = panel.querySelector('.abele-chat-input__scope')
+      return visible() && control && point(control, true) && control
+    })
+    await tap(access)
     dialog = await until('access dialog', () => [doc, window.activeDocument, document]
       .map(d => d?.querySelector('.abele-chat-setup')?.closest('.modal')).find(Boolean))
     const dismiss = await until('visible access dismiss control', () => (${modalDismiss})(dialog))
