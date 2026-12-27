@@ -1337,7 +1337,10 @@ function invalidateRenderer(before: ReloadWitness, requestId: string): void {
         !!app.workspace.layoutReady && !!window.__abeleTest
       if (!ready) throw new Error('Window readiness handshake: ' + JSON.stringify({
         owner, generation: performance.timeOrigin, requestId: sessionStorage.getItem('${RELOAD_REQUEST}'),
-        apiReady: !!window.__abeleTest, layoutReady: !!app.workspace.layoutReady
+        apiReady: !!window.__abeleTest, layoutReady: !!app.workspace.layoutReady,
+        startupSteps: performance.getEntriesByType('measure')
+          .filter(entry => entry.name.startsWith('abele:start:'))
+          .slice(-5).map(entry => ({ name: entry.name, endMs: Math.round(entry.startTime + entry.duration) }))
       }))
       return true
     })()`,
