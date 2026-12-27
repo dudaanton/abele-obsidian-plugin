@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -13,6 +14,11 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
   const clip = readFileSync(new URL('../../fixtures/video/sample-clip.mp4', import.meta.url))
   let imageReleased = false
   let earlyVideo = false
+  // A new listener may get a port that WebKit previously used for another fixture.
+  // Keep the extensionless URL unique even when the reverse port is reused.
+  const mediaPath = '/original/' + randomUUID()
+  const mediaRequests: { method?: string; destination?: string; range?: string; video: boolean }[] =
+    []
   let videoRequests = 0
   const server = createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
@@ -26,12 +32,20 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       )
       return
     }
-    if (req.url !== '/original') {
+    if (req.url !== mediaPath) {
       res.end('ready')
       return
     }
     const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
     const video = req.headers['sec-fetch-dest'] === 'video' || !!range
+    if (mediaRequests.length < 20) {
+      mediaRequests.push({
+        method: req.method,
+        destination: req.headers['sec-fetch-dest']?.toString(),
+        range: req.headers.range,
+        video,
+      })
+    }
     if (!video && !marked) {
       // Hold the invalid image response open so eager video requests overlap it.
       const timer = setTimeout(() => {
@@ -73,7 +87,7 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
         return port
       })
     }
-    const address = 'http://127.0.0.1:' + port + '/original' + (marked ? '#video&t=1' : '')
+    const address = 'http://127.0.0.1:' + port + mediaPath + (marked ? '#video&t=1' : '')
     const shots = shotDir('gallery-remote-video')
     const result = JSON.parse(
       await evalLong(
@@ -276,8 +290,9 @@ export async function proveGalleryVideo(marked: boolean, mode: 'preview' | 'sour
       frameInset: number
       videoFit: string
     }
-    expect(videoRequests).toBeGreaterThan(0)
-    expect(earlyVideo).toBe(false)
+    const requestEvidence = JSON.stringify({ imageReleased, videoRequests, mediaRequests })
+    expect(videoRequests, requestEvidence).toBeGreaterThan(0)
+    expect(earlyVideo, requestEvidence).toBe(false)
     expect(result.initialTime).toBeCloseTo(marked ? 1 : 0, 1)
     expect(result.frameSize.width).toBeGreaterThan(0)
     expect(result.frameSize.height).toBeGreaterThan(0)
