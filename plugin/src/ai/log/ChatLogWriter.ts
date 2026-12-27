@@ -785,11 +785,14 @@ export class ChatLogWriter {
   }
 
   planCooperatively(snapshot: ChatSnapshot): Promise<ChatWritePlan> {
+    // Compaction can leave few visible messages while private records still
+    // need serializing. Include the unwritten suffix in the immediate budget.
+    const pendingPrivate = Math.max(0, snapshot.internalMessages.length - this.internalCount)
     if (
       this.legacySnapshot === null &&
       !this.compactOnNextWrite &&
       !this.reorderOnNextWrite &&
-      snapshot.messages.length <= 500
+      snapshot.messages.length + pendingPrivate <= 500
     )
       return Promise.resolve(this.plan(snapshot))
     return finishChatWorkCooperatively(

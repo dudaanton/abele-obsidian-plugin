@@ -549,6 +549,32 @@ describe('append preparation work', () => {
   })
 })
 
+it('yields before planning a large private append with few visible messages', async () => {
+  const writer = new ChatLogWriter()
+  const original = snapshot()
+  const bytes = serializeChat(original)
+  writer.adopt(parseChat(bytes))
+  const readContent = vi.fn(() => 'Sample private output')
+  const pendingMessages = Array.from({ length: 600 }, () => ({
+    ...internal(''),
+    get content() {
+      return readContent()
+    },
+  }))
+  const next = snapshot({ internalMessages: [...original.internalMessages, ...pendingMessages] })
+
+  const pending = writer.planCooperatively(next)
+  const readsBeforeYield = readContent.mock.calls.length
+  const plan = await pending
+
+  expect(readsBeforeYield).toBe(0)
+  if (plan.kind !== 'append') throw Error('Expected private records to append')
+  const committed = parseChat(bytes + plan.data)
+  expect(committed.internalMessages).toEqual(next.internalMessages)
+  writer.commit(next, plan)
+  expect(writer.plan(next).kind).toBe('noop')
+})
+
 it('yields before checkpointing a large append and publishes only committed records', async () => {
   const writer = new ChatLogWriter()
   const original = snapshot()
