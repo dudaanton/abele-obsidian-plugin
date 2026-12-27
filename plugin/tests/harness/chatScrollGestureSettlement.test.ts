@@ -101,7 +101,7 @@ it.each([
     }
     expect(error).toBeUndefined()
     if (touch) {
-      expect(row).toMatchObject({ gestures: [{ globalBoundary: true, settleMs: 32 }] })
+      expect(row).toMatchObject({ gestures: [{ globalBoundary: true, settleMs: 48 }] })
       return
     }
     expect(row.lost).toBeLessThanOrEqual(2)

@@ -733,12 +733,20 @@ export const script = (
     }
     if (!phone) await until(() => Math.abs(deliveredDelta) >= Math.abs(dy) - 0.01)
     else await until(() => receivedAt !== undefined)
-    // At the live end, following streamed content can keep moving the viewport.
-    // A virtual page edge is not a boundary and still has to settle.
+    // A streaming tail can keep moving, but only observed growth while pinned proves following.
+    let followedHeight
     const settlement = await (${settleScrollPosition.toString()})(receivedAt, atReceipt, position,
-      sample => phone
-        ? dy > 0 && sample.boundary && session.isStreaming.value
-        : sample.boundary || sample.anchorOffset !== null && sample.moved >= Math.abs(dy) - 1)
+      sample => {
+        if (!phone) return sample.boundary || sample.anchorOffset !== null && sample.moved >= Math.abs(dy) - 1
+        if (dy <= 0 || !sample.boundary || !session.isStreaming.value) {
+          followedHeight = undefined
+          return false
+        }
+        const height = el.scrollHeight
+        const followedGrowth = followedHeight !== undefined && height > followedHeight
+        followedHeight = height
+        return followedGrowth
+      })
     if (phone && settlement.reason === 'deadline')
       throw Error('Native swipe did not settle: ' + JSON.stringify(settlement))
     const { top: after, anchorOffset: anchorAfter, boundary, moved } = settlement.sample
