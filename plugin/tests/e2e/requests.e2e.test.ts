@@ -263,7 +263,10 @@ it('shows a late answer live, after changing tabs and after reopening without re
     if(!notice().includes('No answer'))throw Error('Expected an unknown outcome before the late answer');
     const sendId=model.entry(state.id).latestSend;
     await until(()=>facts().includes('200')&&tab().textContent.includes('late sample answer'),'late answer shown live',300);
-    if(model.entry(state.id).history[0]?.status!==200)throw Error('History disagrees with the tab: '+JSON.stringify(model.entry(state.id)));
+    // The late outcome renders before the model finishes refreshing history.
+    await until(()=>model.entry(state.id).history[0]?.status===200 &&
+      model.entry(state.id).history[0]?.id===sendId,'late answer recorded in history',300)
+      .catch(error=>{throw Error(error.message+'; history: '+JSON.stringify(model.entry(state.id).history))});
     await shot('late-answer-live');
     const other=(${createFixtureTab})(app.workspace);await other.setViewState({type:'empty',active:true});
     await app.workspace.revealLeaf(shown);
