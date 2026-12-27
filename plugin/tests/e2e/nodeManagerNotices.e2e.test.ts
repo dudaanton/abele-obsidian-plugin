@@ -58,10 +58,16 @@ async function inspectEscalation(label: string) {
     await evalLong("window.__abeleTest.openDialog('node-manager-run', {managerCodexApproval:true})")
     const report = JSON.parse(
       await evalLong(`(async()=>{
-      for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-command]');i++)await new Promise(r=>setTimeout(r,50));
-      const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval');
-      const folder=root?.querySelector('[data-command-folder] .abele-command-folder');
-      if(!folder)throw Error('Command folder missing');
+      const pages=window.__e2eHost?.surfaces ?? document;
+      let root,folder;
+      for(let i=0;i<100;i++){
+        const command=pages.querySelector('[data-manager-command]');
+        root=command?.closest('.abele-tool-approval');
+        folder=root?.querySelector('[data-command-folder] .abele-command-folder');
+        if(folder)break;
+        await new Promise(r=>setTimeout(r,50));
+      }
+      if(!folder)throw Error('Command folder missing: '+JSON.stringify({approval:!!root,command:!!pages.querySelector('[data-manager-command]')}));
       const short=folder.textContent,full=folder.title,text=root.textContent;
       root.querySelector('[data-manager-evidence] .abele-disclosure__control').click();
       await new Promise(r=>setTimeout(r,100));
