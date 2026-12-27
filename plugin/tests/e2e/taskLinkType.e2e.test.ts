@@ -57,8 +57,11 @@ describe.runIf(isObsidianRunning() && hasTestApi())('linked checklist target typ
       const capture = async label => {
         await wait(600)
         const path = ${JSON.stringify(shots)} + '/' + label + '.png'
-        if (window.__e2eHost) await window.__e2eHost.shot(path)
-        else {
+        if (${onPhone()}) {
+          const host = window.__e2eHost
+          if (!host?.shot) throw Error("Phone screenshot bridge unavailable: " + label)
+          await host.shot(path)
+        } else {
           const win = require('@electron/remote').getCurrentWindow()
           require('fs').writeFileSync(path, (await win.webContents.capturePage()).toPNG())
         }
