@@ -324,11 +324,14 @@ export function peerPublications(options: Options): Omit<PeerPublications, 'with
             )
             return requested.map((index, offset) => [index, rows[offset]] as const)
           } catch {
-            return requested.map((index) => [index, null] as const)
+            return requested.map((index): readonly [number, StoredPublication[] | null] => [
+              index,
+              null,
+            ])
           }
         }
       )
-      const evidence: StoredPublication[][] = keys.map(() => [])
+      const evidence = keys.map((): StoredPublication[] => [])
       for (const [index, rows] of pages.flat()) {
         if (!rows) results[index] = unavailable
         else evidence[index].push(...rows)
