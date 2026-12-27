@@ -15,12 +15,26 @@ export function modalIsMoving(modal: HTMLElement): boolean {
   })
 }
 
+/** A suspended WebView can stop delivering frames before the geometry loop checks its clock. */
+export function modalFrame(deadline: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      reject(new Error('Modal animation frame did not arrive before the geometry deadline'))
+    }, Math.max(0, deadline - Date.now()))
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
 export async function modalReady(modal: HTMLElement): Promise<void> {
   const deadline = Date.now() + 5000
   let previous = '',
     stable = 0
   do {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await modalFrame(deadline)
     const r = modal.getBoundingClientRect()
     const geometry = JSON.stringify([r.left, r.top, r.width, r.height])
     stable = !modalIsMoving(modal) && geometry === previous ? stable + 1 : 0
@@ -48,7 +62,7 @@ export async function modalDetached(container: HTMLElement | null): Promise<void
   const deadline = Date.now() + 5000
   while (container?.isConnected) {
     if (Date.now() > deadline) throw Error('Modal backdrop did not detach')
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await modalFrame(deadline)
   }
 }
 
@@ -70,6 +84,7 @@ export async function menuAction(
 export const modalMotion = `
   const newModal = ${newModal.toString()}
   const modalIsMoving = ${modalIsMoving.toString()}
+  const modalFrame = ${modalFrame.toString()}
   const modalReady = ${modalReady.toString()}
   const modalBounds = ${modalBounds.toString()}
   const modalDetached = ${modalDetached.toString()}

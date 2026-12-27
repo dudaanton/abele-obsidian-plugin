@@ -8,8 +8,24 @@ import {
 } from '../e2e/helpers/modalMotion'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.replaceChildren()
+})
+
+it('reports a geometry deadline even when the WebView stops delivering frames', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(42)
+  const cancel = vi.spyOn(globalThis, 'cancelAnimationFrame')
+  const modal = document.body.appendChild(document.createElement('div'))
+  const ready = modalReady(modal)
+  const settled = vi.fn()
+  void ready.then(settled, settled)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(settled).toHaveBeenCalledWith(
+    expect.objectContaining({ message: expect.stringMatching(/animation frame/) })
+  )
+  expect(cancel).toHaveBeenCalledWith(42)
 })
 
 it('measures a native sheet after its opening translation ends, without hiding real overflow', async () => {
