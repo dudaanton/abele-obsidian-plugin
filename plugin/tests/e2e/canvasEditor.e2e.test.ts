@@ -741,8 +741,9 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     120_000
   )
 
-  it('honestly blocks a changed-source draft after native handoff and discards only local pending work', async () => {
+  it('honestly blocks a changed-source draft after native handoff and discards only local pending work', async ({ signal }) => {
     await discardPending()
+    signal.throwIfAborted()
     failSave()
     try {
       await addText('Retained 731 text', false)
@@ -762,6 +763,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
           cause: error,
         })
       }
+      signal.throwIfAborted()
       await press(textButton('.abele-canvas-choice', 'Retain draft and open native'))
       try {
         await until(
@@ -776,6 +778,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     } finally {
       restoreProcess()
     }
+    signal.throwIfAborted()
     // A deliberate source revision makes this scenario independent of native formatting on unload.
     run(`
       app.workspace.getLeavesOfType('canvas').find(leaf=>leaf.view.file?.path===path).detach()
@@ -794,7 +797,9 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     const blocked = run<boolean>(
       "return button('Retry save').disabled&&view().contentEl.textContent.includes('source changed')"
     )
+    signal.throwIfAborted()
     await click('Discard local draft')
+    signal.throwIfAborted()
     await press(textButton('.abele-canvas-choice', 'Discard local draft'))
     await saved()
     const sourceSame = run<boolean>(
