@@ -4,7 +4,7 @@
  * reversed port for screenshots and real touches (`installPhoneHost`), and the plugin build
  * installed in the phone's vault. See docs/Testing.md.
  */
-import { execFile, execFileSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -12,7 +12,7 @@ import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
+import { dismissObstructingSystemAlertAsync } from './nativeSheetCleanup'
 import { shotPath } from './shots'
 import { rebindFixtureListener } from './fixtureRebind'
 import {
@@ -342,21 +342,21 @@ const hostLog = (line: string): void => {
   }
 }
 
-const run = (args: string[]): Promise<string> => {
+const checkHostAlert = async (): Promise<boolean> => {
   try {
-    if (
-      ['tap', 'longpress', 'swipe', 'pinch'].includes(args[0] ?? '') ||
-      (args[0] === 'call' && args[1] === '/swipe')
-    )
-      dismissObstructingSystemAlert((alertArgs) => driver(alertArgs, 10_000))
-  } catch (error) {
-    return Promise.reject(error)
+    return await dismissObstructingSystemAlertAsync((args) => driverAsync(args, 10_000))
+  } catch (cause) {
+    throw new Error('Phone native alert check failed: ' + String(cause), { cause })
   }
-  return new Promise((done, fail) =>
-    execFile(DRIVER, args, { timeout: 60_000 }, (err, stdout, stderr) =>
-      err ? fail(new Error(String(stderr || err.message))) : done(stdout)
-    )
+}
+
+const run = async (args: string[]): Promise<string> => {
+  if (
+    ['tap', 'longpress', 'swipe', 'pinch'].includes(args[0] ?? '') ||
+    (args[0] === 'call' && args[1] === '/swipe')
   )
+    await checkHostAlert()
+  return driverAsync(args)
 }
 
 /** The server the page's `__e2eHost` talks to; see `installPhoneHost`. */
@@ -378,16 +378,13 @@ export async function startHost(): Promise<void> {
         let args: string[]
         let answer = '{"ok":true}'
         if (what === 'alert-check') {
-          try {
-            answer = JSON.stringify({
-              dismissed: dismissObstructingSystemAlert((args) => driver(args, 10_000)),
-            })
-            res
-              .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
-              .end(answer)
-          } catch (error) {
-            res.writeHead(500, { Connection: 'close' }).end(String(error))
-          }
+          void checkHostAlert().then(
+            (dismissed) =>
+              res
+                .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+                .end(JSON.stringify({ dismissed })),
+            (error) => res.writeHead(500, { Connection: 'close' }).end(String(error))
+          )
           return
         }
         if (what === 'shot') {

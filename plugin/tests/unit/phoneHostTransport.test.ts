@@ -7,6 +7,7 @@ const phone = vi.hoisted(() => ({
   installPhoneHost: vi.fn(),
   phoneEval: vi.fn(),
   driverAsync: vi.fn(),
+  driver: vi.fn(() => '{"alert":null}'),
 }))
 vi.mock('../e2e/helpers/phone', async (original) => {
   const actual = await original<typeof import('../e2e/helpers/phone')>()
@@ -14,6 +15,25 @@ vi.mock('../e2e/helpers/phone', async (original) => {
 })
 
 import { startHost, stopHost, assertPhoneHostTransport } from '../e2e/helpers/phoneHost'
+
+it('uses the asynchronous driver for the native alert endpoint', async () => {
+  phone.driverAsync.mockResolvedValueOnce('{"type":"string","value":"ready"}')
+  phone.driverAsync.mockResolvedValueOnce('{"alert":null}')
+  await startHost()
+  const url = `http://127.0.0.1:${process.env.ABELE_PHONE_HOST_PORT}/alert-check`
+  const body = await new Promise<string>((resolve, reject) => {
+    get(url, (response) => {
+      let raw = ''
+      response.on('data', (chunk) => {
+        raw += String(chunk)
+      })
+      response.on('end', () => resolve(raw))
+    }).on('error', reject)
+  })
+  expect(JSON.parse(body)).toEqual({ dismissed: false })
+  expect(phone.driverAsync).toHaveBeenLastCalledWith(['alert'], 10_000)
+  expect(phone.driver).not.toHaveBeenCalled()
+})
 
 it('answers unreachable before the eval deadline when the native request never settles', async () => {
   vi.useFakeTimers()

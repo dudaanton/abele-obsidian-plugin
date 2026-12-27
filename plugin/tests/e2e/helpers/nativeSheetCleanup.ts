@@ -49,21 +49,36 @@ export async function closeHiddenNativePreview(
 const dismissButton = (buttons: string[] = []): string | undefined =>
   buttons.find((one) => /^(close|cancel|done|not now|later|remind me later)$/i.test(one))
 
-/** A known iOS setup prompt can cover the page without appearing in WebView hit tests. */
-export function dismissObstructingSystemAlert(run: NativeSheetDriver): boolean {
-  const state = JSON.parse(run(['alert'])) as {
+function obstructingAlertButton(response: string): string | undefined {
+  const state = JSON.parse(response) as {
     alert?: unknown
     text?: string[]
     buttons?: string[]
   }
-  if (state.alert === null) return false
+  if (state.alert === null) return
   const description = [state.alert, ...(state.text ?? [])].join(' ')
-  if (!/finish setting up iphone/i.test(description)) return false
+  if (!/finish setting up iphone/i.test(description)) return
   const button = state.buttons?.find((one) =>
     /^(close|cancel|not now|later|remind me later)$/i.test(one)
   )
   if (!button) throw new Error('System alert has no dismiss button: ' + JSON.stringify(state))
+  return button
+}
+
+/** A known iOS setup prompt can cover the page without appearing in WebView hit tests. */
+export function dismissObstructingSystemAlert(run: NativeSheetDriver): boolean {
+  const button = obstructingAlertButton(run(['alert']))
+  if (!button) return false
   run(['alert', button])
+  return true
+}
+
+export async function dismissObstructingSystemAlertAsync(
+  run: (args: string[]) => Promise<string>
+): Promise<boolean> {
+  const button = obstructingAlertButton(await run(['alert']))
+  if (!button) return false
+  await run(['alert', button])
   return true
 }
 
