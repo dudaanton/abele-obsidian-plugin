@@ -13,9 +13,18 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
   const { driverAsync } = await import('./phone')
   const target = ['--label', title]
   // A dismissed native picker can still own the header after its result was delivered.
-  const deadline = Date.now() + 5000
-  while (!JSON.parse(await driverAsync(['exists', ...target])).exists) {
-    if (Date.now() >= deadline) throw Error('Native view action is missing: ' + title)
+  const start = Date.now()
+  const exists = async (label: string) =>
+    JSON.parse(await driverAsync(['exists', '--label', label])).exists as boolean
+  let overflow = false
+  while (!(await exists(title))) {
+    if (Date.now() >= start + (overflow ? 10_000 : 5000))
+      throw Error('Native view action is missing: ' + title)
+    // Actions that do not fit the bar are folded by the system behind its own button.
+    if (!overflow && Date.now() >= start + 1500 && (await exists('More'))) {
+      await driverAsync(['tap', '--label', 'More'])
+      overflow = true
+    }
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
   await driverAsync(['tap', ...target])
