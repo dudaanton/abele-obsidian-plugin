@@ -184,8 +184,18 @@ export async function normalizeImageImport(name: string, blob: Blob, largestSide
       ) {
         return { name: name.replace(/\.[^./]+$/, '') + '.' + extension, blob: encoded }
       }
+      console.debug('[Abele image import] Kept original bytes', {
+        reason:
+          encoded && extension && encoded.size > 0 ? 'insufficient savings' : 'no usable encoding',
+        originalBytes: incoming.blob.size,
+        encodedBytes: encoded?.size,
+        encodedType: encoded?.type,
+      })
     } catch {
-      return incoming
+      console.debug('[Abele image import] Kept original bytes', {
+        reason: 'image processing failed',
+        originalBytes: incoming.blob.size,
+      })
     }
     return incoming
   })

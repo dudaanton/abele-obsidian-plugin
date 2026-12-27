@@ -112,10 +112,21 @@ it.each([true, false])('uses the WebP fallback with alpha=%s', async (alpha) => 
 })
 
 it('keeps the original when savings are below ten percent', async () => {
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
   const blob = new Blob([new Uint8Array([255, 216]), 'x'.repeat(98)], { type: 'image/jpeg' })
   const larger = new Blob(['x'.repeat(91)], { type: 'image/webp' })
   vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done) => done(larger))
-  expect(await normalizeImageImport('sample.jpg', blob, 2000)).toEqual({ name: 'sample.jpg', blob })
+  try {
+    expect(await normalizeImageImport('sample.jpg', blob, 2000)).toEqual({ name: 'sample.jpg', blob })
+    expect(debug).toHaveBeenCalledWith('[Abele image import] Kept original bytes', {
+      reason: 'insufficient savings',
+      originalBytes: 100,
+      encodedBytes: 91,
+      encodedType: 'image/webp',
+    })
+  } finally {
+    debug.mockRestore()
+  }
 })
 
 it('enforces the longest side without changing the aspect ratio', async () => {
