@@ -1,5 +1,5 @@
-import { nativeActionRows, pressViewAction } from './phoneHostControls'
-import { tapNativeMenuItem } from './nativeMenu'
+import { pressViewAction } from './phoneHostControls'
+import { frontNativeMenu, nativeActionRows, tapNativeMenuItem } from './nativeMenu'
 
 /**
  * Pressing the canvas's controls the way a person does, by real input on what is on screen: the
@@ -67,8 +67,8 @@ export async function openViewActionMenu(
   do {
     seen = nativeActionRows(await driverAsync(['source'], 5000))
     const matches = seen.filter((row) => row.label === title)
-    const scoped = matches.filter((row) => row.inMenu)
-    const candidates = scoped.length ? scoped : matches
+    const menu = frontNativeMenu(seen)
+    const candidates = menu.length ? menu.filter((row) => row.label === title) : matches
     if (candidates.length === 1) {
       const [{ label, index }] = candidates
       return async () => {

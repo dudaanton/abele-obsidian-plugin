@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { tapNativeMenuItem } from '../e2e/helpers/nativeMenu'
+import { nativeLabelTapArgs, tapNativeMenuItem } from '../e2e/helpers/nativeMenu'
 
 const windowFrame = 'Window (Main), {{0, 0}, {393, 852}}'
 const visibleMenu = [
@@ -97,4 +97,45 @@ it('taps the checked menu row', async () => {
   })
   await tapNativeMenuItem(driver, 'Duplicate sample', labels, pause)
   expect(driver.mock.calls.map(([[command]]) => command)).toEqual(['source', 'exists', 'tap'])
+})
+
+it.each([false, true])('keeps swipes and taps inside the popover (closes=%s)', async (closes) => {
+  const page = [windowFrame, "  Button, {{0, 40}, {100, 40}}, label: 'Open sample'"].join('\n')
+  const menu = (target: boolean) =>
+    [
+      target ? page + "\n  Button, {{0, 85}, {100, 40}}, label: 'Remove sample'" : page,
+      '  Popover, {{180, 400}, {200, 200}}',
+      "    Button, {{190, 450}, {160, 40}}, label: 'Open sample'",
+      "    Button, {{190, 525}, {160, 40}}, label: 'Duplicate sample'",
+      target
+        ? "    Button, {{190, 420}, {160, 30}}, label: 'Remove sample'"
+        : "    Button, {{190, 600}, {160, 40}}, label: 'Remove sample'",
+    ].join('\n')
+  let swiped = false
+  const driver = vi.fn(async (args: string[]) => {
+    if (args[0] === 'source') return swiped && closes ? page : menu(swiped)
+    if (args[0] === 'swipe') {
+      expect(args.slice(1).map(Number)).toEqual([270, 545, 270, 470])
+      swiped = true
+    } else {
+      expect(args).toEqual(['call', '/tap', JSON.stringify({ label: 'Remove sample', index: 1 })])
+    }
+    return 'ok'
+  })
+  const press = tapNativeMenuItem(driver, 'Remove sample', labels, pause)
+  if (closes) await expect(press).rejects.toThrow(/menu closed after swipe 1/)
+  else await press
+  expect(swiped).toBe(true)
+})
+
+it('scopes a direct label tap to the front menu and preserves the ancestry-free driver path', () => {
+  const page = windowFrame + "\n  Button, {{0, 40}, {100, 40}}, label: 'Copy'"
+  const menu =
+    page + "\n  Menu, {{180, 400}, {200, 200}}\n    Button, {{190, 450}, {160, 40}}, label: 'Copy'"
+  expect(nativeLabelTapArgs(menu, 'Copy')).toEqual([
+    'call',
+    '/tap',
+    JSON.stringify({ label: 'Copy', index: 1 }),
+  ])
+  expect(nativeLabelTapArgs(page, 'Copy')).toEqual(['tap', '--label', 'Copy'])
 })

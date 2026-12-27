@@ -1,3 +1,4 @@
+import { nativeLabelTapArgs } from './nativeMenu'
 /**
  * The machine side of a phone run, started once by `globalSetup`: the phone taken for the run
  * (a lock other users of the phone respect), a small HTTP server the page reaches through a
@@ -416,7 +417,11 @@ export async function startHost(): Promise<void> {
         }
         const started = Date.now()
         hostLog(`${what} arrived`)
-        run(args).then(
+        const input =
+          what === 'tap-label'
+            ? run(['source']).then((source) => run(nativeLabelTapArgs(source, args[2])))
+            : run(args)
+        input.then(
           // No keep-alive: a connection the phone kept for its next request was one the reversed
           // port had already closed, and that request timed out.
           (out) => {

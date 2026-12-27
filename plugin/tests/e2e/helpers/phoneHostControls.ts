@@ -1,44 +1,6 @@
+import { frontNativeMenu, nativeActionRows } from './nativeMenu'
+
 type Run = <T>(body: string) => T | Promise<T>
-
-const bounds = /\{\{(-?[\d.]+),\s*(-?[\d.]+)\},\s*\{([\d.]+),\s*([\d.]+)\}\}/
-
-export function nativeActionRows(source: string) {
-  const ancestry: { depth: number; kind: string }[] = []
-  const counts = new Map<string, number>()
-  let window: number[] | undefined
-  return source
-    .split(/\nPath to element:/)[0]
-    .split('\n')
-    .flatMap((line) => {
-      const row = /^(\s*)(\w+)[, (]/.exec(line)
-      if (!row) return []
-      const [, indent, kind] = row
-      const depth = indent.length
-      while (ancestry.length && ancestry.at(-1)!.depth >= depth) ancestry.pop()
-      const inPage = ancestry.some((parent) => parent.kind === 'WebView')
-      const inMenu = ancestry.some((parent) => /Menu|Popover/.test(parent.kind))
-      ancestry.push({ depth, kind })
-      const frame = line.match(bounds)?.slice(1).map(Number)
-      if (kind === 'Window' && frame && !window) window = frame
-      const label = line.match(/\blabel: '(.*?)'(?=, (?:\w+:|[A-Z])|$)/)?.[1]
-      if (!label || kind === 'Application' || kind === 'Window') return []
-      const index = counts.get(label) ?? 0
-      counts.set(label, index + 1)
-      if (inPage || !frame || !window || !/^(Button|MenuItem)$/.test(kind)) return []
-      const [x, y, w, h] = frame
-      const [left, top, width, height] = window
-      if (
-        !w ||
-        !h ||
-        x + w / 2 <= left ||
-        y + h / 2 <= top ||
-        x + w / 2 >= left + width ||
-        y + h / 2 >= top + height
-      )
-        return []
-      return [{ label, index, inMenu: inMenu || kind === 'MenuItem', frame }]
-    })
-}
 
 const isMoreOptions = (rows: ReturnType<typeof nativeActionRows>) =>
   rows.some((row) => row.label === 'Rename...') &&
@@ -71,9 +33,10 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
     const current = await rows()
     const submenuStillOpen = isMoreOptions(current)
     const matching = current.filter((row) => row.label === title)
-    const scoped = matching.filter((row) => row.inMenu)
+    const menu = frontNativeMenu(current)
+    const scoped = menu.filter((row) => row.label === title)
     const candidates = beforeOverflow
-      ? scoped.length
+      ? menu.length
         ? scoped
         : matching.filter(
             (row) =>
@@ -101,7 +64,10 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
         after = await rows()
       }
       if (!isMoreOptions(after)) return true
-      const collapse = after.filter((row) => row.label === 'More options').at(-1)
+      const visibleMenu = frontNativeMenu(after)
+      const collapse = (visibleMenu.length ? visibleMenu : after)
+        .filter((row) => row.label === 'More options')
+        .at(-1)
       if (recovery || !collapse)
         throw Error('Native view action opened More options instead of ' + title)
       console.info('Native view action hit More options; collapsing and retrying', { title })

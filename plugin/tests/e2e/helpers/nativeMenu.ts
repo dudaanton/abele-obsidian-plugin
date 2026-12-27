@@ -1,30 +1,90 @@
 type Driver = (args: string[], timeoutMs: number) => Promise<string>
 
-const frame = /\{\{(-?[\d.]+),\s*(-?[\d.]+)\},\s*\{([\d.]+),\s*([\d.]+)\}\}/
+const bounds = /\{\{(-?[\d.]+),\s*(-?[\d.]+)\},\s*\{([\d.]+),\s*([\d.]+)\}\}/
 
-function visibleRows(source: string, labels: ReadonlySet<string>) {
-  const lines = source.split('\n')
-  const windowFrame = lines.find((line) => /^\s*Window\b/.test(line))?.match(frame)
-  if (!windowFrame) return []
-  const [, left, top, width, height] = windowFrame.map(Number)
-  return lines
-    .flatMap((line) => {
-      // A checked row ends in a bare trait: label: 'Sample', Selected
+export function nativeActionRows(source: string, legacy = false) {
+  const ancestry: { depth: number; kind: string; menuFrame?: number[]; menuId?: number }[] = []
+  const counts = new Map<string, number>()
+  let window: number[] | undefined
+  return source
+    .split(/\nPath to element:/)[0]
+    .split('\n')
+    .flatMap((line, lineIndex) => {
+      const row = /^(\s*)(\w+)[, (]/.exec(line)
+      if (!row) return []
+      const [, indent, kind] = row
+      const depth = indent.length
+      while (ancestry.length && ancestry.at(-1)!.depth >= depth) ancestry.pop()
+      const inPage = ancestry.some((parent) => parent.kind === 'WebView')
+      const menu = ancestry.findLast((parent) => parent.menuId !== undefined)
+      const frame = line.match(bounds)?.slice(1).map(Number)
+      ancestry.push({
+        depth,
+        kind,
+        ...(/Menu|Popover/.test(kind) && kind !== 'MenuItem'
+          ? { menuFrame: frame, menuId: lineIndex }
+          : {}),
+      })
+      if (kind === 'Window' && frame && !window) window = frame
       const label = line.match(/\blabel: '(.*?)'(?=, (?:\w+:|[A-Z])|$)/)?.[1]
-      const bounds = line.match(frame)
-      if (!label || !labels.has(label) || !bounds || /\bWebView,/.test(line)) return []
-      const [, x, y, w, h] = bounds.map(Number)
-      const center = { label, x: Math.round(x + w / 2), y: Math.round(y + h / 2) }
-      return w > 0 &&
-        h > 0 &&
-        center.x > left &&
-        center.x < left + width &&
-        center.y > top &&
-        center.y < top + height
-        ? [center]
-        : []
+      if (!label || kind === 'Application' || kind === 'Window') return []
+      const index = counts.get(label) ?? 0
+      counts.set(label, index + 1)
+      if (!frame || !window || kind === 'WebView') return []
+      if ((!legacy || menu) && (inPage || !/^(Button|MenuItem)$/.test(kind))) return []
+      const [x, y, w, h] = frame
+      const [left, top, width, height] = window
+      if (
+        !w ||
+        !h ||
+        x + w / 2 <= left ||
+        y + h / 2 <= top ||
+        x + w / 2 >= left + width ||
+        y + h / 2 >= top + height
+      )
+        return []
+      const center = { x: Math.round(x + w / 2), y: Math.round(y + h / 2) }
+      if (menu?.menuFrame) {
+        const [mx, my, mw, mh] = menu.menuFrame
+        if (center.x <= mx || center.x >= mx + mw || center.y <= my || center.y >= my + mh)
+          return []
+      }
+      return [
+        {
+          label,
+          index,
+          inMenu: !!menu || kind === 'MenuItem',
+          menuId: menu?.menuId,
+          frame,
+          ...center,
+        },
+      ]
     })
-    .sort((a, b) => a.y - b.y)
+}
+
+type NativeRow = ReturnType<typeof nativeActionRows>[number]
+
+export function frontNativeMenu(rows: NativeRow[]): NativeRow[] {
+  const front = rows.findLast((row) => row.inMenu)
+  return front ? rows.filter((row) => row.inMenu && row.menuId === front.menuId) : []
+}
+
+export function nativeLabelTapArgs(source: string, label: string): string[] {
+  const menu = frontNativeMenu(nativeActionRows(source))
+  if (!menu.length) return ['tap', '--label', label]
+  const matches = menu.filter((row) => row.label === label)
+  if (matches.length !== 1)
+    throw Error(
+      'Native menu does not have one visible "' +
+        label +
+        '" row. Visible labels: ' +
+        menu.map((row) => row.label).join(', ')
+    )
+  return indexedTap(matches[0])
+}
+
+function indexedTap({ label, index }: NativeRow): string[] {
+  return ['call', '/tap', JSON.stringify({ label, index })]
 }
 
 /** Search the native viewport using the opened menu's labels from its page mirror. */
@@ -41,22 +101,35 @@ export async function tapNativeMenuItem(
   let swipes = 0
   let beforeSwipe = ''
   let direction: 'up' | 'down' = 'up'
+  let hasMenuScope = false
+  let closed = false
   for (let observation = 0; observation < 12; observation++) {
-    const rows = visibleRows(await run(['source'], 5_000), labels)
+    const all = nativeActionRows(await run(['source'], 5_000), true)
+    const menu = frontNativeMenu(all)
+    hasMenuScope ||= menu.length > 0
+    const rows = (hasMenuScope ? menu : all)
+      .filter((row) => labels.has(row.label))
+      .sort((a, b) => a.y - b.y)
     const snapshot = rows.map((row) => row.label).join(', ') || '(none)'
     if (views.length <= swipes && (rows.length || swipes)) {
       views.push(swipes ? `after swipe ${swipes} (${direction}): ${snapshot}` : snapshot)
     }
     // A row activation can dismiss the menu. Never continue swiping on the exposed page.
-    if (swipes && !rows.length) break
-    if (rows.some((row) => row.label === title)) {
+    if (swipes && (hasMenuScope ? !menu.length : !rows.length)) {
+      closed = true
+      break
+    }
+    const matches = rows.filter((row) => row.label === title)
+    if (hasMenuScope && matches.length > 1)
+      throw Error('Native menu has multiple visible "' + title + '" rows: ' + snapshot)
+    if (matches.length) {
       // Scrolling cannot help the driver resolve a row already in the viewport.
-      if (!JSON.parse(await run(['exists', ...target], 5_000)).exists) {
+      if (!hasMenuScope && !JSON.parse(await run(['exists', ...target], 5_000)).exists) {
         if (observation < 11) await pause()
         continue
       }
       try {
-        await run(['tap', ...target], 5_000)
+        await run(hasMenuScope ? indexedTap(matches[0]) : ['tap', ...target], 5_000)
       } catch (error) {
         throw new Error(
           `Native menu tap failed for "${title}". Visible labels: ${views.join(' | ')}`,
@@ -88,6 +161,6 @@ export async function tapNativeMenuItem(
     if (observation < 11) await pause()
   }
   throw new Error(
-    `Native menu item "${title}" was not reachable after ${swipes} swipes. Visible labels: ${views.join(' | ') || '(none)'}`
+    `Native menu item "${title}" was not reachable after ${swipes} swipes. Visible labels: ${views.join(' | ') || '(none)'}${closed ? '; menu closed after swipe ' + swipes : ''}`
   )
 }
