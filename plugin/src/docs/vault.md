@@ -3285,6 +3285,11 @@ the former paths and version as tombstones. The publication and its path index s
 same transaction as the file ledger. They travel neither with vault files nor with a connection
 export. A peer can open an existing ledger after restart without creating or migrating it.
 
+A parent-folder connection and a nested-folder connection in the same server space
+share the local files in their overlap. Each follows its own scope and ignore rules.
+When one applies a server change, the other can use that result to catch up without
+downloading the same version again.
+
 On an adapter without file identity, a matching indexed size and modification time preserves
 the published baseline. A changed stamp counts as a local edit and a missing indexed path
 counts as a subsequent absence. Desktop lookup can check the object identity for a matching

@@ -27,6 +27,15 @@ Accounts are made by whoever runs the server; the plugin signs in to one, it doe
    server is told first — for up to ten seconds, with the dialog saying "Telling *server* that
    *device* left…" — and the enrolment goes ahead either way.
 
+### Connecting overlapping folders
+
+You can connect a vault to both a parent folder and a folder inside it in the
+same server space. In their overlap, both connections use the same local files.
+Each connection keeps its own sync progress and applies its own scope and ignore
+rules. Edits and renames in the overlap can sync through either connection. When
+one connection has already applied a change, the other can pick up that result
+without downloading the same version again.
+
 ### Joining a vault that already has files
 
 The join dialog counts both sides first — "Here: 1240 files · On the server: 1180 files in all",
