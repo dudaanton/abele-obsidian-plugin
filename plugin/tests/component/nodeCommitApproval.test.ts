@@ -1,3 +1,5 @@
+import { ChannelError } from '@abele/channel-protocol'
+import { NodeConnection } from '@/node/NodeService'
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
@@ -199,5 +201,46 @@ it('shows staged files on the commit approval with patches folded until opened',
     expect(wrapper.text()).toContain('+after')
   } finally {
     wrapper.unmount()
+  }
+})
+
+it('keeps waiting for staged evidence when its first read loses the reply', async () => {
+  useVault([])
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: { permissionMode: ref('confirm-all'), getToolMode: () => 'ask' },
+  } as never)
+  const request = vi
+    .fn()
+    .mockRejectedValueOnce(new ChannelError('outcome_unknown'))
+    .mockResolvedValue({ files: [{ path: 'sample.txt', patch: 'sample staged patch' }] })
+  const client = { target: {}, connected: true, request, disconnect: vi.fn(async () => {}) }
+  const connection = new NodeConnection(client as never, { close() {} } as never)
+  vi.mocked(nodeCommitPreview).mockImplementation(
+    async () =>
+      (await connection.client.request('repository.v1.compare', {})) as Awaited<
+        ReturnType<typeof nodeCommitPreview>
+      >
+  )
+  const wrapper = mount(AiToolApproval, {
+    props: {
+      message: {
+        id: 'sample-commit',
+        role: 'tool-call',
+        toolName: 'node_git_commit',
+        toolStatus: 'pending',
+        toolParams: {},
+        content: '',
+        timestamp: 1,
+      } as ChatMessage,
+    },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.text()).toContain('sample.txt')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(client.disconnect).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    connection.destroy()
   }
 })

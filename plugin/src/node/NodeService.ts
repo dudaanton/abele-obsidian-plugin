@@ -174,6 +174,7 @@ export class NodeConnection {
         const waitMs = nodeRequestWaitMs(method, params)
         const admissionDescription = this.startingAdmissionDescription && method === 'node.describe'
         const generation = this.transportGeneration
+        const hostDeadline = new ChannelError('outcome_unknown')
         const attempt = async () => {
           let timer: number | undefined
           try {
@@ -181,7 +182,7 @@ export class NodeConnection {
               request(method, params),
               new Promise<never>((_, reject) => {
                 timer = window.setTimeout(
-                  () => reject(new ChannelError('outcome_unknown')),
+                  () => reject(hostDeadline),
                   waitMs > 0
                     ? waitMs + 10000
                     : method === 'lsp.v1.install'
@@ -200,9 +201,13 @@ export class NodeConnection {
           try {
             return await attempt()
           } catch (error) {
-            const read = admissionDescription || method === 'job.get'
+            const read =
+              admissionDescription ||
+              method === 'job.get' ||
+              /^repository\.v1\.(resolve|compare|patch|content)$/.test(method)
             if (
               !read ||
+              error === hostDeadline ||
               !(error instanceof ChannelError) ||
               error.code !== 'outcome_unknown' ||
               this.disposed ||
