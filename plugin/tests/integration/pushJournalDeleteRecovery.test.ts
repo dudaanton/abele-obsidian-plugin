@@ -301,6 +301,8 @@ it.each([
       head_seq: 2,
       next_since: 2,
     }),
+    // At head 2 the deletion has committed and the server has no live files.
+    manifest: async () => ({ items: [], head_seq: 2, next: null }),
     versions: async () => [
       { ...deletion },
       {

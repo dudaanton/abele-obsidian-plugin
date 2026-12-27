@@ -137,7 +137,7 @@ it('requires fresh bytes for a present journal payload despite a cached fingerpr
 })
 
 it('keeps freshly proven later create bytes despite a cached prior fingerprint', async () => {
-  const { app, state } = await fixture()
+  const { app, state, journal } = await fixture()
   const fs = new ObsidianFileSystem(app as never)
   await app.vault.adapter.writeBinary(
     'unsent.bin',
@@ -155,9 +155,10 @@ it('keeps freshly proven later create bytes despite a cached prior fingerprint',
     path === 'unsent.bin' ? Promise.resolve(stale) : fingerprint(path, ...args)
   )
   const read = vi.spyOn(fs, 'openRead')
-  await expect(fenceRestoredJournal(state, 11, fs, undefined, client)).resolves.toBeUndefined()
+  await expect(fenceRestoredJournal(state, 11, fs, undefined, client)).resolves.toEqual(journal)
   expect(read).toHaveBeenCalled()
   expect(await state.getJournal()).toBeNull()
+  expect(JSON.parse((await state.getMeta('reconciliation-journal:sample-key'))!)).toEqual(journal)
   expect(new TextDecoder().decode(await app.vault.adapter.readBinary('unsent.bin'))).toBe(
     'other sample!'
   )
