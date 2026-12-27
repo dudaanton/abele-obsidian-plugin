@@ -1,5 +1,5 @@
-import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
-import { pressMenuItem } from './helpers/canvasChrome'
+import { typeNativeSearch } from './helpers/phoneHostControls'
+import { openViewActionMenu } from './helpers/canvasChrome'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
@@ -58,18 +58,17 @@ const shot = (name: string) => {
       `const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(path)},image.toPNG());return true`
     )
 }
-const openMenu = () =>
-  pressViewAction(
-    run,
-    () => press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')'),
-    'Export diagram picture'
+const openMenu = (title: string) =>
+  openViewActionMenu(
+    { run, press, until, phone: onPhone() },
+    'Export diagram picture',
+    `view().containerEl.querySelector('[aria-label="Export diagram picture"]')`,
+    title
   )
 const chooseExport = async (format: string) => {
-  await openMenu()
-  await pressMenuItem(
-    { run, press, until, phone: onPhone() },
-    `Export whole canvas as ${format.toUpperCase()}`
-  )
+  await (
+    await openMenu(`Export whole canvas as ${format.toUpperCase()}`)
+  )()
   await until(`view().lastExport?.extension===${JSON.stringify(format)}&&!view().exportController`)
   return run<string>('return view().lastExport.path')
 }
@@ -155,9 +154,9 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     await until('view().viewer.step===1')
     expect(run<string[]>('return view().viewer.scene().graph.nodes.map(n=>n.id)')).toEqual(['near'])
     shot('first-card')
-    await openMenu()
+    const choosePng = await openMenu('Export whole canvas as PNG')
     shot('export-menu')
-    await pressMenuItem({ run, press, until, phone: onPhone() }, 'Export whole canvas as PNG')
+    await choosePng()
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
     console.info(
@@ -189,8 +188,9 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     run('await app.workspace.revealLeaf(view().leaf);return true')
   }, 120_000)
   it('inserts a PNG snapshot using the native note picker and preserves the original note', async () => {
-    await openMenu()
-    await pressMenuItem({ run, press, until, phone: onPhone() }, 'Insert exported file into note…')
+    await (
+      await openMenu('Insert exported file into note…')
+    )()
     if (!(await typeNativeSearch(run, TARGET))) {
       await press('document.querySelector(".prompt-input")')
       if (onPhone()) {
@@ -206,7 +206,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
       `[...document.querySelectorAll(".suggestion-item")].find(el=>el.textContent.includes(${JSON.stringify(TARGET)}))`
     )
     await until(
-      `(await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/${TARGET}.md`)}))).includes('![[')`
+      `!document.querySelector(".prompt-input") && (await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/${TARGET}.md`)}))).includes('![[')`
     )
     expect(
       run<string>(

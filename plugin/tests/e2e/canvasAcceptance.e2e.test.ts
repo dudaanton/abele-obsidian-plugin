@@ -1,4 +1,4 @@
-import { pressViewAction, submitNativeRename, typeNativeSearch } from './helpers/phoneHostControls'
+import { submitNativeRename, typeNativeSearch } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -18,7 +18,7 @@ import { screenshot, swipe, tap, typeText } from './helpers/phone'
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
-import { canvasChrome } from './helpers/canvasChrome'
+import { canvasChrome, openViewActionMenu } from './helpers/canvasChrome'
 import { typeField } from './helpers/typeField'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
@@ -166,15 +166,17 @@ const notePoint = (): number[] =>
   run(
     `const v=view().viewer,c=v.camera,r=v.stage.getBoundingClientRect(),n=v.graph.nodes.find(n=>n.type==='file');return[Math.round(r.left+(n.x+n.width*0.3-c.x)*c.zoom),Math.round(r.top+(n.y+n.height*0.7-c.y)*c.zoom)]`
   )
-const openMenu = () =>
-  pressViewAction(
-    run,
-    () => press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')'),
-    'Export diagram picture'
+const openMenu = (title: string) =>
+  openViewActionMenu(
+    { run, press, until, phone: onPhone() },
+    'Export diagram picture',
+    `view().containerEl.querySelector('[aria-label="Export diagram picture"]')`,
+    title
   )
 const exportWhole = async (format: string) => {
-  await openMenu()
-  await chrome.pressMenu(`Export whole canvas as ${format.toUpperCase()}`)
+  await (
+    await openMenu(`Export whole canvas as ${format.toUpperCase()}`)
+  )()
   await until(`view().lastExport?.extension===${JSON.stringify(format)}&&!view().exportController`)
   return run<string>('return view().lastExport.path')
 }
@@ -408,10 +410,10 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     expect(run<number>('return view().viewer.scene().graph.nodes.length')).toBe(1)
     const source = run<string>('return await app.vault.read(app.vault.getAbstractFileByPath(path))')
     step('open export menu')
-    await openMenu()
+    const choosePng = await openMenu('Export whole canvas as PNG')
     shot('export-menu')
     step('export and compare PNG')
-    await chrome.pressMenu('Export whole canvas as PNG')
+    await choosePng()
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
     expect(

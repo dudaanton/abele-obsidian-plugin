@@ -5,8 +5,8 @@ import { evalAsync } from './helpers/githubLive'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { screenshot, tap } from './helpers/phone'
-import { pressMenuItem } from './helpers/canvasChrome'
-import { pressViewAction, submitNativeRename } from './helpers/phoneHostControls'
+import { openViewActionMenu } from './helpers/canvasChrome'
+import { submitNativeRename } from './helpers/phoneHostControls'
 import { shotDir } from './helpers/shots'
 import { dismissOwnNotices } from './helpers/ownNotices'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
@@ -443,17 +443,14 @@ function openingCases(mobile: boolean): void {
           .poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 })
           .toBe(true)
       }
-      const native = await pressViewAction(
-        run,
-        () =>
-          press(
-            `document.querySelector('.workspace-leaf.mod-active .view-action[aria-label="More options"]')`
-          ),
-        'More options'
-      )
-      // The system's own submenu has no menu in the page to look for.
-      if (native) await pressViewAction(run, async () => {}, 'Rename...')
-      else await pressMenuItem({ run, press, until, phone }, 'Rename...')
+      await (
+        await openViewActionMenu(
+          { run, press, until, phone },
+          'More options',
+          `document.querySelector('.workspace-leaf.mod-active .view-action[aria-label="More options"]')`,
+          'Rename...'
+        )
+      )()
       await until("document.querySelector('.mod-native-alert .mod-file-rename')")
       expect(await submitNativeRename(run, phoneName)).toBe(true)
       await until(`(() => {

@@ -1,3 +1,4 @@
+import { pressViewAction } from './phoneHostControls'
 import { tapNativeMenuItem } from './nativeMenu'
 
 /**
@@ -48,6 +49,35 @@ export async function pressMenuItem(
   await d.until(item)
   await d.press(item)
 }
+/** Open the action and resolve the requested entry on the surface that owns it. */
+export async function openViewActionMenu(
+  d: Pick<CanvasChromeDriver, 'until' | 'run' | 'press' | 'phone'>,
+  action: string,
+  control: string,
+  title: string
+): Promise<() => Promise<void>> {
+  const native = await pressViewAction(d.run, () => d.press(control), action)
+  if (!native) {
+    await d.until(menuItem(title))
+    return () => pressMenuItem(d, title)
+  }
+  const { driverAsync } = await import('./phone')
+  const target = ['--label', title]
+  const deadline = Date.now() + 20_000
+  do {
+    if (JSON.parse(await driverAsync(['exists', ...target], 5000)).exists) {
+      return async () => {
+        await driverAsync(['tap', ...target], 5000)
+      }
+    }
+    if (d.run<boolean>(`return !!(${menuItem(title)})`)) {
+      return () => pressMenuItem(d, title)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  } while (Date.now() < deadline)
+  throw new Error(`View action "${action}" did not open a menu containing "${title}"`)
+}
+
 const tools = (label: string) => q(`.abele-canvas-chrome__tools [aria-label="${label}"]`)
 const picked = (label: string) => q(`.abele-canvas-chrome__picked [aria-label="${label}"]`)
 const column = (label: string) => q(`.abele-canvas-chrome__view [aria-label="${label}"]`)
