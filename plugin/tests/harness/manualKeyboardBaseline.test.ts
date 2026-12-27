@@ -8,7 +8,9 @@ function sampleAt(innerHeight: number, visualHeight: number, nativeKeyboard: num
   const start = code.indexOf('    const sample=')
   const end = code.indexOf('    s.prepare=', start)
   const source = code.slice(start, end) + 'return sample'
+  const ownerDocument = { activeElement: null as object | null }
   const control = {
+    ownerDocument,
     parentElement: null,
     getBoundingClientRect: () => ({
       left: 20,
@@ -19,7 +21,8 @@ function sampleAt(innerHeight: number, visualHeight: number, nativeKeyboard: num
       height: 40,
     }),
   }
-  const doc = { activeElement: control, documentElement: {} }
+  ownerDocument.activeElement = control
+  const doc = { activeElement: null, documentElement: {} }
   const s = {
     physical: true,
     modal: { modalEl: control },

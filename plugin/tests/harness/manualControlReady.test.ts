@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { manualControlReady, type ManualControlWitness } from '../helpers/manualControlReady'
 import { settledGeometry } from '../helpers/settledGeometry'
+import { manualKeyConsentProbe } from '../helpers/manualKeyConsentProbe'
+
+it('observes focus and input events in the consent control document', () => {
+  const script = manualKeyConsentProbe('/sample', 'sample-token', true)
+  expect(script).toContain('focused:c.control.ownerDocument.activeElement===c.control')
+  expect(script).toContain('observeEvents(s.modal.modalEl.ownerDocument)')
+})
 
 const witness = (extra: Partial<ManualControlWitness> = {}): ManualControlWitness => ({
   kind: 'editable',

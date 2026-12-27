@@ -33,12 +33,18 @@ export function manualKeyConsentProbe(shots: string, token: string, physical: bo
       const p=e.touches?.[0]||e.changedTouches?.[0]||e
       const near=Number.isFinite(p.clientX)&&Math.abs(p.clientX-c.point.x)<50&&Math.abs(p.clientY-c.point.y)<50
       if(!s.modal.modalEl.contains(e.target)&&!near)return
-      s.events.push({type:e.type,trusted:e.isTrusted,matched:e.target===c.control,focused:document.activeElement===c.control,
+      s.events.push({type:e.type,trusted:e.isTrusted,matched:e.target===c.control,focused:c.control.ownerDocument.activeElement===c.control,
         x:Number.isFinite(p.clientX)?p.clientX:null,y:Number.isFinite(p.clientY)?p.clientY:null,
         targetTag:e.target.tagName,targetClass:String(e.target.className||''),at:Date.now(),field:rect(c.control),nativeKeyboard:keyboard()})
     }
     const eventNames=['pointerdown','touchstart','pointerup','touchend','focusin','focusout','click']
-    for(const type of eventNames)document.addEventListener(type,event,true)
+    const observedDocuments=new Set()
+    const observeEvents=doc=>{
+      if(observedDocuments.has(doc))return
+      observedDocuments.add(doc)
+      for(const type of eventNames)doc.addEventListener(type,event,true)
+    }
+    observeEvents(document)
     s.cleanup=async()=>{
       await (${consentCleanupStages.toString()})([
         {name:'modal-close',run:()=>{s.modal?.close();document.activeElement?.blur()}},
@@ -46,7 +52,7 @@ export function manualKeyConsentProbe(shots: string, token: string, physical: bo
         {name:'fake-key',run:async()=>{if(!s.keyId&&s.installed)s.keyId=config.ai.secrets.find(key=>key.name===name)?.keyId;if(s.keyId&&store.get(s.keyId)===value){store.remove(s.keyId);await store.flush()}}},
         {name:'config',run:async()=>{config.ai=s.oldAi;await config.saveSettings()}},
         ...s.keys.map((key,i)=>({name:'owned-storage-'+i,run:()=>app.saveLocalStorage(key,s.local[i])})),
-        {name:'events',run:()=>{for(const type of eventNames)document.removeEventListener(type,event,true)}},
+        {name:'events',run:()=>{for(const doc of observedDocuments)for(const type of eventNames)doc.removeEventListener(type,event,true)}},
         {name:'modal-settled',run:()=>until(()=>!s.modal?.modalEl.isConnected)},
         {name:'original-owner',run:()=>(${restoreConsentOwner.toString()})(app.workspace,s.active)},
         {name:'keyboard',run:async()=>{document.activeElement?.blur();await settle(()=>({keyboard:keyboard(),inner:[innerWidth,innerHeight],visual:[visualViewport?.height||innerHeight,visualViewport?.offsetTop||0],
@@ -74,6 +80,7 @@ export function manualKeyConsentProbe(shots: string, token: string, physical: bo
     try{await fetchLiteral();s.out.blockedBefore=false}catch{s.out.blockedBefore=true}
     s.out.callsBefore=s.calls
     s.modal=t.networkSecurity.reviewKeyDestinations();s.out.empty=!s.modal.bodyEl.querySelector('[data-key-destination]')
+    observeEvents(s.modal.modalEl.ownerDocument)
     field('Recipient address',origin+'/status')
     const picker=s.modal.bodyEl.querySelector('select[aria-label="Saved key"]')||s.modal.bodyEl.querySelector('select:not(.is-measuring)')
     picker.value='new';picker.dispatchEvent(new Event('change',{bubbles:true}))
@@ -97,7 +104,8 @@ export function manualKeyConsentProbe(shots: string, token: string, physical: bo
       const effectiveKeyboard=Math.max(0,nativeKeyboard,baselineInnerHeight-innerHeight,baselineVisualHeight-visualHeight),cuts=[]
       for(let el=c.control.parentElement;reach>0&&el&&el!==document.documentElement;el=el.parentElement){const style=getComputedStyle(el);if(style.overflowX==='visible'&&style.overflowY==='visible')continue;const box=el.getBoundingClientRect(),left=box.left+el.clientLeft;if(Math.max(left-(r.left-reach),r.right+reach-left-el.clientWidth)>.5)cuts.push(c.label)}
       const events=s.events.slice()
-      return {label:c.label,kind:c.kind,physical:s.physical,focused:document.activeElement===c.control,
+      return {label:c.label,kind:c.kind,physical:s.physical,focused:c.control.ownerDocument.activeElement===c.control,
+        mainDocument:c.control.ownerDocument===document,activeTag:c.control.ownerDocument.activeElement?.tagName,
         nativeKeyboard,fullHeight,baselineInnerHeight,baselineVisualHeight,innerHeight,visualTop,visualHeight,keyboard:effectiveKeyboard,acknowledged,
         initialTarget:events.some(e=>(e.type==='pointerdown'||e.type==='touchstart')&&e.trusted&&e.matched),
         trustedFocus:events.some(e=>e.type==='focusin'&&e.trusted&&e.matched&&e.focused),
@@ -115,7 +123,7 @@ export function manualKeyConsentProbe(shots: string, token: string, physical: bo
         state=>!s.physical||c.kind!=='editable'||(state.nativeKeyboard===0&&!state.focused))
       // A real keyboard-free baseline for this control/window, not a static screen inset.
       s.baseline={innerHeight:before.innerHeight,visualHeight:before.visualHeight,visualTop:before.visualTop}
-      const r=before.field,x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y)===c.control
+      const r=before.field,x=r.left+r.width/2,y=r.top+r.height/2,hit=c.control.ownerDocument.elementFromPoint(x,y)===c.control
       s.current={...c,point:{x,y}}
       s.events=[]
       return {id,label:c.label,kind:c.kind,x,y,hit:hit&&r.width>0&&r.height>0&&x>=0&&y>=0&&x<=innerWidth&&y<=innerHeight,
