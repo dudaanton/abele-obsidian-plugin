@@ -73,6 +73,7 @@ export class NodeConnection {
   private timer?: number
   private connecting?: Promise<void>
   private transportGeneration = 0
+  private startingAdmissionDescription = false
   private retryGeneration = 0
   private retryStarted = false
   private retryDelay = 2000
@@ -171,24 +172,47 @@ export class NodeConnection {
       client.request = async (method, params) => {
         const settled = this.activity.start(method, params)
         const waitMs = nodeRequestWaitMs(method, params)
+        const admissionDescription = this.startingAdmissionDescription && method === 'node.describe'
         const generation = this.transportGeneration
-        let timer: number | undefined
+        const attempt = async () => {
+          let timer: number | undefined
+          try {
+            return await Promise.race([
+              request(method, params),
+              new Promise<never>((_, reject) => {
+                timer = window.setTimeout(
+                  () => reject(new ChannelError('outcome_unknown')),
+                  waitMs > 0
+                    ? waitMs + 10000
+                    : method === 'lsp.v1.install'
+                      ? 660000
+                      : /^(project|workspace|review|repository)\./.test(method)
+                        ? 60000
+                        : 10000
+                )
+              }),
+            ])
+          } finally {
+            window.clearTimeout(timer)
+          }
+        }
         try {
-          return await Promise.race([
-            request(method, params),
-            new Promise<never>((_, reject) => {
-              timer = window.setTimeout(
-                () => reject(new ChannelError('outcome_unknown')),
-                waitMs > 0
-                  ? waitMs + 10000
-                  : method === 'lsp.v1.install'
-                    ? 660000
-                    : /^(project|workspace|review|repository)\./.test(method)
-                      ? 60000
-                      : 10000
-              )
-            }),
-          ])
+          try {
+            return await attempt()
+          } catch (error) {
+            const read = admissionDescription || method === 'job.get'
+            if (
+              !read ||
+              !(error instanceof ChannelError) ||
+              error.code !== 'outcome_unknown' ||
+              this.disposed ||
+              generation !== this.transportGeneration ||
+              !client.connected
+            )
+              throw error
+            console.debug('[Abele node] repeating unconfirmed read', { method })
+            return await attempt()
+          }
         } catch (error) {
           if (
             error instanceof ChannelError &&
@@ -218,7 +242,6 @@ export class NodeConnection {
           throw error
         } finally {
           settled()
-          window.clearTimeout(timer)
         }
       }
   }
@@ -293,10 +316,19 @@ export class NodeConnection {
     }))
   }
 
+  private describeForAdmission(): ReturnType<NodeClient['describe']> {
+    this.startingAdmissionDescription = true
+    try {
+      return this.client.describe()
+    } finally {
+      this.startingAdmissionDescription = false
+    }
+  }
+
   /** What the node can do, read anew on every admitted transport. */
   private async admitCapabilities(): Promise<void> {
     if (!this.client.describe) return
-    const description = await this.client.describe()
+    const description = await this.describeForAdmission()
     this.recordVersion(description)
     this.admitObsidianTools()
     await this.obsidian?.connectionChanged(description)
@@ -328,7 +360,7 @@ export class NodeConnection {
       this.executionPolicyReady = true
       return
     }
-    const description = (await this.client.describe()) as {
+    const description = (await this.describeForAdmission()) as {
       capabilities?: { capabilities?: Record<string, { status?: string }> }
     }
     if (description.capabilities?.capabilities?.command_context_v1?.status === 'supported')
@@ -342,7 +374,7 @@ export class NodeConnection {
     const result = await this.client.request('execution.policy.v1.enable', {})
     if (!(result as { enabled?: boolean }).enabled) throw new Error('execution_policy_not_enabled')
     // Extended descriptions must be fetched after this connection opts in.
-    await this.client.describe()
+    await this.describeForAdmission()
     this.executionPolicyReady = true
     console.debug('[Abele node] execution policy enabled')
   }
@@ -364,7 +396,7 @@ export class NodeConnection {
           if (this.disposed || generation !== this.generation) return
           this.admitObsidianTools()
           if (this.client.describe) {
-            const description = await this.client.describe()
+            const description = await this.describeForAdmission()
             this.recordVersion(description)
             await this.obsidian?.connectionChanged(description)
           }

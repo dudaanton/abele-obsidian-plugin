@@ -990,3 +990,37 @@ it('retires path watchers on removal from a recreated node service', async () =>
     service.mockRestore()
   }
 })
+
+it('repeats a timed-out capability read while leaving negotiated writes single-shot', async () => {
+  let reads = 0
+  const request = vi.fn(async (method: string, _params: unknown) => {
+    if (method === 'node.describe') {
+      if (++reads === 2) throw new ChannelError('outcome_unknown')
+      return { capabilities: { capabilities: { command_context_v1: { status: 'supported' } } } }
+    }
+    return {}
+  })
+  const client = {
+    connected: true,
+    target: {},
+    request,
+    describe() {
+      return this.request('node.describe', {})
+    },
+    disconnect: vi.fn(async () => {
+      client.connected = false
+    }),
+  }
+  const connection = new NodeConnection(client as never, { close() {} } as never)
+  try {
+    await connection.connect()
+    expect(connection.state.value).toBe('connected')
+    expect(reads).toBe(3)
+    expect(
+      request.mock.calls.filter(([method]) => method === 'command.context.v1.enable')
+    ).toHaveLength(1)
+    expect(client.disconnect).not.toHaveBeenCalled()
+  } finally {
+    connection.destroy()
+  }
+})
