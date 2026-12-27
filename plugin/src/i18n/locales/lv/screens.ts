@@ -67,7 +67,8 @@ export const screens = {
   'screens.unusedMedia.partial': {
     zero: 'Neizdevās pilnībā nolasīt {count} failu. Tajos minētie multivides faili tiek saglabāti.',
     one: 'Neizdevās pilnībā nolasīt {count} failu. Tajā minētie multivides faili tiek saglabāti.',
-    other: 'Neizdevās pilnībā nolasīt {count} failus. Tajos minētie multivides faili tiek saglabāti.',
+    other:
+      'Neizdevās pilnībā nolasīt {count} failus. Tajos minētie multivides faili tiek saglabāti.',
   },
   'screens.unusedMedia.nowLinked': 'Uz failu tagad ir saite. Pirms dzēšanas pārbaudiet vēlreiz.',
   'screens.unusedMedia.askTitle': 'Vai pārvietot uz atkritni?',

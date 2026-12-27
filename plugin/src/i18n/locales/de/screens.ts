@@ -61,7 +61,8 @@ export const screens = {
   'screens.unusedMedia.scanFailed': 'Suche fehlgeschlagen; es wird nichts gelöscht: {error}',
   'screens.unusedMedia.partial': {
     one: '{count} Datei konnte nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
-    other: '{count} Dateien konnten nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
+    other:
+      '{count} Dateien konnten nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
   },
   'screens.unusedMedia.nowLinked':
     'Auf die Datei wird jetzt verwiesen. Suchen Sie vor dem Löschen erneut.',

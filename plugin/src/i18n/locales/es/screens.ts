@@ -67,7 +67,8 @@ export const screens = {
   'screens.unusedMedia.partial': {
     one: 'No se pudo leer del todo {count} archivo. Se conservan los archivos multimedia que menciona.',
     many: 'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
-    other: 'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
+    other:
+      'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
   },
   'screens.unusedMedia.nowLinked':
     'Ahora hay un enlace a este archivo. Vuelve a buscar antes de eliminarlo.',

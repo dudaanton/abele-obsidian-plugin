@@ -23,7 +23,7 @@ function decodePercentEscapes(text: string): string {
   })
 }
 
-const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+const nextTask = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 
 /** Match literal mentions, including substrings and ambiguous names, only when parsing fails. */
 export class BrokenMediaReferences {

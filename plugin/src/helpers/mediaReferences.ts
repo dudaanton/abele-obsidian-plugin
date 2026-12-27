@@ -138,7 +138,7 @@ export async function collectMediaReferences(
       })
     }
     if (++scanned % 128 === 0 && performance.now() - started > 8) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
       started = performance.now()
     }
   }
