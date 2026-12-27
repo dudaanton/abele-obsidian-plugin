@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   ExpectedWrites,
   MemoryFileSystem,
@@ -91,4 +91,67 @@ it('commits a completed bounded push run before a later download fails and resum
     expect((await state.get(name + '.md'))?.versionId).toBe('received-' + name)
     expect(await disk.read(name + '.md')).toEqual(incoming)
   }
+})
+
+it('settles acknowledged modifications and clears the journal in one transaction', async () => {
+  const disk = new MemoryFileSystem()
+  const state = new MemoryStateStore()
+  const bytes = new TextEncoder().encode('edited bytes')
+  const sha = await sha256(bytes)
+  const names = ['one', 'two', 'three']
+  for (const name of names) {
+    await disk.writeAtomic(name + '.md', bytes, 10)
+    await state.put({
+      path: name + '.md',
+      wirePath: name + '.md',
+      fileId: name,
+      versionId: 'base',
+      sha,
+      size: bytes.length,
+      mtime: 10,
+    })
+  }
+  await state.setJournal({
+    batchId: 'sample-batch',
+    idempotencyKey: 'sample-request',
+    commitAttempted: true,
+    startedAt: new Date().toISOString(),
+    ops: names.map((name) => ({
+      op: 'modify',
+      file_id: name,
+      base_version_id: 'base',
+      sha,
+      size: bytes.length,
+      mtime: 10,
+    })),
+  })
+  const results = names.map((name) => ({
+    status: 'applied',
+    file_id: name,
+    version_id: 'ack-' + name,
+    path: name + '.md',
+    sha,
+    size: bytes.length,
+    mtime: 10,
+  }))
+  const transaction = vi.spyOn(state, 'transaction')
+  const download = vi.fn()
+  const write = vi.spyOn(disk, 'writeAtomic')
+  await resumeJournal(
+    {
+      hasBlob: async () => true,
+      getBlob: download,
+      commitRaw: async () => ({ replayed: true, body: { head_seq: 3, results } }),
+    } as never,
+    coordinatedFileSystem(disk, new PathCoordinator()),
+    state,
+    {
+      expected: new ExpectedWrites(),
+    }
+  )
+  expect(transaction).toHaveBeenCalledTimes(1)
+  expect(download).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+  expect(await state.getJournal()).toBeNull()
+  for (const name of names) expect((await state.get(name + '.md'))?.versionId).toBe('ack-' + name)
 })

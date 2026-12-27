@@ -2574,17 +2574,31 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
         code =
           code.slice(0, settleStart) +
           `
+            let finished = false;
             for (const [k, run] of verdicts.runs.entries()) {
                 if (k > 0) await fetchRun(this.state, run);
-                if (!peers && run.every(at => {
+                const metadataOnly = !peers && run.every(at => {
                     const op = sending[at], result = results[at];
-                    return op?.op === 'create' &&
-                        result?.status === 'applied' && result.sha === op.sha && result.path === op.path &&
+                    return (op?.op === 'create' || op?.op === 'modify') &&
+                        result?.status === 'applied' && result.sha === op.sha &&
                         !verdicts.failures?.has(at) && !verdicts.staged.has(at) &&
                         !verdicts.writes.has(at) && !verdicts.aside.has(at);
-                }) && (await Promise.all(run.map(at => this.state.byFileId(results[at].file_id)))).every(row => row === null)) {
-                    await coordinatePlacement(this.recorder.fs, run.map(at => sending[at].path),
-                        () => transact(this.state, tx => recordRun(tx, run)), []);
+                }) && await Promise.all(run.map(async at => {
+                    const op = sending[at], result = results[at];
+                    const previous = await this.state.byFileId(result.file_id);
+                    if (op.op === 'create') return previous === null && result.path === op.path;
+                    const target = await this.recorder.disk.targetOf(result.path, result.file_id);
+                    return result.file_id === op.file_id && previous?.path === target;
+                }));
+                if (metadataOnly && metadataOnly.every(Boolean)) {
+                    await coordinatePlacement(this.recorder.fs, run.map(at => results[at].path),
+                        () => transact(this.state, async tx => {
+                            await recordRun(tx, run);
+                            if (!interrupted && k === verdicts.runs.length - 1) {
+                                await finish(tx);
+                                finished = true;
+                            }
+                        }), []);
                     for (const change of applied.splice(0)) await notifyApplied(this.opts, change);
                     if (interrupted) break;
                     continue;
@@ -2597,7 +2611,7 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
                 }
                 if (interrupted) break;
             }
-            if (!interrupted) await transact(this.state, finish);
+            if (!interrupted && !finished) await transact(this.state, finish);
 ` +
           code.slice(settleEnd)
       } else if (file.endsWith('/v2Directories.js')) {
