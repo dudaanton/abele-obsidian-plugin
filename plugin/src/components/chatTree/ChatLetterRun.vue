@@ -116,7 +116,12 @@ onUnmounted(() => observer?.disconnect())
 .abele-chat-letter.abele-chat-run > .abele-tree-item__self {
   width: 100%;
 }
-.abele-chat-letter.abele-chat-run > .abele-tree-item__self > .abele-tree-item__inner {
+.abele-chat-letter.abele-chat-run > .abele-tree-item__self > .abele-tree-item__inner,
+body.is-mobile
+  .abele-chat-msg
+  .abele-chat-letter.abele-chat-run
+  > .abele-tree-item__self
+  > .abele-tree-item__inner {
   flex: 1 1 auto;
 }
 body.is-phone

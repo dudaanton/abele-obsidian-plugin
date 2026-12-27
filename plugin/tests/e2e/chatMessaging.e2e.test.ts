@@ -98,7 +98,9 @@ it.each(onPhone() ? [true] : [false, true])(
         const refusedRow=root().querySelector('[data-message-id="refused"]');
         const noteOffset=Math.abs(textStart(refusedRow.querySelector('.abele-tree-item__text'))-textStart(refusedRow.querySelector('.abele-call-note')));
         if(!refusedRow.querySelector('.abele-status-dot_red'))throw Error('Refused letter has no state dot');
-        const labelFlex=getComputedStyle(refusedRow.querySelector('.abele-tree-item__inner')).flex;
+        const label=refusedRow.querySelector('.abele-chat-letter.abele-chat-run > .abele-tree-item__self > .abele-tree-item__inner');
+        if(!label)throw Error('Refused letter label missing');
+        const labelFlex=getComputedStyle(label).flex;
         const reply=caller.messages.value.find(m=>m.id==='letter').chatLetter.reply,refusal=caller.messages.value.find(m=>m.id==='refused').chatLetter.refusal;
         const targetPath=target.currentChatFile.value.path;
         for(const [id,chatId] of [['unknown','missing-chat'],['closed',target.id]]){
