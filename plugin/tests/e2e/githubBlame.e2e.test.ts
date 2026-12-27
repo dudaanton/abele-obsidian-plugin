@@ -120,9 +120,20 @@ describe.skipIf(!available)('file blame on a phone', () => {
       ${PRELUDE}
       const button = githubLeaves()[0].view.containerEl.querySelector('.abele-github-blame-range__open')
       button.scrollIntoView({ block: 'center' })
-      if (!(await until(() => placeInView(button).inView))) throw Error('Range not visible')
-      const r = button.getBoundingClientRect()
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      let previous = '', observed
+      const point = await until(() => {
+        const r = button.getBoundingClientRect()
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
+        const hit = button.ownerDocument.elementFromPoint(x, y)
+        const hittable = button.isConnected && placeInView(button).inView && button.contains(hit)
+        observed = { x, y, hittable, hit: hit?.getAttribute('class') }
+        const current = hittable ? x + ',' + y : ''
+        const stable = current && current === previous
+        previous = current
+        return stable && { x, y }
+      })
+      if (!point) throw Error('Range did not receive a stable hit: ' + JSON.stringify(observed))
+      return point
     })()`)
     if (onPhone()) longPress(at.x, at.y)
     else
@@ -138,7 +149,8 @@ describe.skipIf(!available)('file blame on a phone', () => {
       sideways: number
     }>(`(async () => {
       ${PRELUDE}
-      const modal = await until(() => document.querySelector('.modal:has(.abele-github-blame-details)'))
+      const pages = window.__e2eHost?.surfaces ?? document
+      const modal = await until(() => pages.querySelector('.modal:has(.abele-github-blame-details)'))
       ${modalMotion}
       if (!modal) throw Error('Long press did not show details')
       const details = modal.textContent
@@ -156,7 +168,7 @@ describe.skipIf(!available)('file blame on a phone', () => {
       const open = [...modal.querySelectorAll('button')].find(b => b.textContent === 'Open commit')
       const container = modal.closest('.modal-container')
       open.click()
-      if (!(await until(() => leaf.view.model.url.includes('/commit/') && !document.querySelector('.abele-github-blame-details')))) throw Error('Commit did not open')
+      if (!(await until(() => leaf.view.model.url.includes('/commit/') && !pages.querySelector('.abele-github-blame-details')))) throw Error('Commit did not open')
       await modalDetached(container)
       return { details, sideways, sameLeaf: githubLeaves()[0] === leaf, url: leaf.view.model.url }
     })()`)
