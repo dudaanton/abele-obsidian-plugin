@@ -1,3 +1,4 @@
+import { canvasCondition } from './helpers/canvasCondition'
 import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -26,7 +27,7 @@ const run = <T>(body: string): T =>
     120_000
   )
 const until = async (expression: string) => {
-  await expect.poll(() => run<boolean>(`return !!(${expression})`), { timeout: 20_000 }).toBe(true)
+  run(canvasCondition(`return !!(${expression})`, 20_000))
 }
 const saved = async () => {
   try {
@@ -84,8 +85,7 @@ async function enter() {
 }
 async function press(expression: string) {
   const probe = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||!el.contains(document.elementFromPoint(x,y)))return null;return[x,y]`
-  await expect.poll(() => run<number[] | null>(probe), { timeout: 15_000 }).not.toBeNull()
-  await input([run<number[]>(probe)])
+  await input([run<number[]>(canvasCondition(probe, 15_000))])
 }
 const chrome = canvasChrome({
   run,
@@ -102,20 +102,19 @@ const fit = async () => {
   await click('Fit diagram')
   // The first sweep can race the new tab's initial layout. A resize refits the camera and
   // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
-  await expect
-    .poll(
-      () =>
-        run<boolean>(`
+  run(
+    canvasCondition(
+      `
     const v=view()?.viewer
     if(!v||v.animation||v.pendingFocus||!v.fitted||!v.stage.clientWidth||!v.stage.clientHeight)return false
     const w=v.stage.clientWidth,h=v.stage.clientHeight,c={...v.camera}
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
     return !v.animation&&!v.pendingFocus&&v.stage.clientWidth===w&&v.stage.clientHeight===h&&
       v.camera.x===c.x&&v.camera.y===c.y&&v.camera.zoom===c.zoom
-  `),
-      { timeout: 20_000 }
+  `,
+      20_000
     )
-    .toBe(true)
+  )
 }
 const point = (x: number, y: number): number[] =>
   run(
