@@ -259,7 +259,17 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
   }, 120_000)
 
   it('creates, annotates, moves, continues, renames, embeds and exports one evolving diagram', async () => {
+    let activeStep = ''
+    let stepStarted = performance.now()
+    const step = (next: string) => {
+      const now = performance.now()
+      console.info('Canvas acceptance step', { completed: activeStep, elapsedMs: now - stepStarted, next })
+      activeStep = next
+      stepStarted = now
+    }
+    step('create canvas')
     onTestFailed(() => {
+      console.info('Canvas acceptance stopped', { activeStep, elapsedMs: performance.now() - stepStarted })
       console.info(
         'Canvas acceptance failure:',
         run(`return {active:app.workspace.getActiveFile()?.path,
@@ -284,6 +294,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     )
     await until('view()?.editor')
     expect(run<number>('return (await graph()).nodes.length')).toBe(0)
+    step('add linked note')
     await click('Add note or attachment')
     if (!(await typeNativeSearch(run, NOTE))) {
       await press('document.querySelector(".prompt-input")')
@@ -295,6 +306,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await until('!document.querySelector(".prompt-input")')
     await saved()
     expect(run<string>('return (await graph()).nodes[0]?.file')).toBe(`${DIR}/${NOTE}.md`)
+    step('draw annotation')
     await click('Canvas drawing tools')
     await click('Draw with pen')
     await fit()
@@ -306,6 +318,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     )
     expect(before.points.length).toBeGreaterThan(6)
     expect(run<number>('return (await graph()).nodes[0].abele.ink.length')).toBe(1)
+    step('move annotated card')
     const originalNode = run<{ x: number; y: number }>('return (await graph()).nodes[0]')
     await click('Canvas drawing tools')
     const move = notePoint()
@@ -323,6 +336,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     expect(Math.abs(moved.dy)).toBeGreaterThan(1)
     expect(moved.inkDx).toBeCloseTo(moved.dx)
     expect(moved.inkDy).toBeCloseTo(moved.dy)
+    step('continue with agent')
     run(`
       const n=(await graph()).nodes[0];window.__canvasAcceptance.node=n.id
       await call('canvas_edit',{path,revision:(await read()).revision,ops:[
@@ -340,6 +354,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     expect(run<string[]>('return (await read()).ink.map(s=>s.id)')).toEqual(
       expect.arrayContaining([before.id, 'agent-ink'])
     )
+    step('rename linked note')
     // Rename via the host's normal rename UI, then open through the canvas action.
     expect(run<boolean>("return app.vault.getConfig('alwaysUpdateLinks')")).toBe(true)
     run(
@@ -358,6 +373,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await until(
       `view().viewer.graph.nodes.some(n=>n.file===${JSON.stringify(`${DIR}/sample-renamed.md`)})`
     )
+    step('open linked note')
     await until('!document.querySelector(".notice")')
     await fit()
     await input(notePoint())
@@ -369,6 +385,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await fit()
     shot('canvas')
 
+    step('render reading embed')
     run(`
       const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-embed.md`)},${JSON.stringify(`# Living explanation\n\n![[${DIR}/Sample diagram.canvas]]\n\nThe picture follows the diagram.\n`)})
       const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasAcceptance.embedLeaf=leaf;return true
@@ -388,19 +405,23 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     `)
     ).toBe(true)
     shot('embedded-reading')
+    step('render live preview embed')
     run(
       'await window.__canvasAcceptance.embedLeaf.view.setState({mode:"source",source:false},{});window.__canvasAcceptance.embedLeaf.view.editor.setCursor({line:4,ch:0});return true'
     )
     await until('embed()?.complete&&embed()?.naturalWidth>0')
     shot('embedded-live-preview')
 
+    step('play walkthrough')
     run('await app.workspace.revealLeaf(view().leaf);return true')
     await click('Play walkthrough')
     await until('view().viewer.step===1')
     expect(run<number>('return view().viewer.scene().graph.nodes.length')).toBe(1)
     const source = run<string>('return await app.vault.read(app.vault.getAbstractFileByPath(path))')
+    step('open export menu')
     await openMenu()
     shot('export-menu')
+    step('export and compare PNG')
     await chrome.pressMenu('Export whole canvas as PNG')
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
@@ -411,6 +432,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       return result.visible.length===2&&a.length===b.length&&a.every((v,i)=>v===b[i])
     `)
     ).toBe(true)
+    step('export PDF')
     const pdf = await exportWhole('pdf')
     expect(
       run<string>(
@@ -420,6 +442,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     expect(run<string>('return await app.vault.read(app.vault.getAbstractFileByPath(path))')).toBe(
       source
     )
+    step('open exported image')
     run(
       `const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
     )
@@ -427,5 +450,6 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await new Promise((r) => setTimeout(r, 700))
     await until('!document.querySelector(".notice")')
     shot('exported-image')
+    step('complete')
   }, 180_000)
 })
