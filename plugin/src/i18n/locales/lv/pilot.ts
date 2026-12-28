@@ -507,6 +507,7 @@ export const lv = {
     'Meklēt un aizstāt visu nosacījumiem atbilstošo piezīmju priekšdaļā un saturā',
   'commands.import-files': 'Importēt failus krātuvē',
   'commands.save-media': 'Saglabāt attālos multivides failus krātuvē',
+  'commands.shrink-pictures': 'Samazināt attēlus glabātavā',
   'commands.unused-media': 'Atrast un izdzēst neizmantotos multivides failus',
   'commands.deduplicate-media': 'Noņemt multivides pielikumu dublikātus',
   'commands.migrate-from-dataview': 'Pārvietot uzdevumus no Dataview',

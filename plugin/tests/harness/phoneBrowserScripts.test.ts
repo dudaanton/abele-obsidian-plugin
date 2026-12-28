@@ -82,6 +82,7 @@ const files = [
   'canvasRecovery',
   'scriptReviewSwitch',
   'imageImportCompression',
+  'helpers/shrinkPicturesScenario',
 ]
 
 const cases = files.flatMap((file) =>
@@ -101,9 +102,14 @@ const cases = files.flatMap((file) =>
 )
 
 /** Files whose scripts are also held to naming nothing the page does not have. */
-const selfContained = new Set(['scriptReviewSwitch', 'physicsPlots', 'scene3dPhone'])
+const selfContained = new Set([
+  'scriptReviewSwitch',
+  'physicsPlots',
+  'scene3dPhone',
+  'helpers/shrinkPicturesScenario',
+])
 const pageGlobals =
-  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand'
+  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL'
 
 const unresolved = (script: string) =>
   new Linter()
@@ -138,6 +144,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     waitForRelationCleanup,
     rootChatOwnerVisible,
     JSON,
+    body: '',
     phone,
     include: false,
     Array,
@@ -236,9 +243,14 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     ) {
       const name = node.name.getText(tree)
       if (
-        ['PRELUDE', 'PANEL', 'REMOVE_TIMELINE_FIXTURE', 'renderProbe', 'inputCleanup'].includes(
-          name
-        )
+        [
+          'PRELUDE',
+          'PANEL',
+          'REMOVE_TIMELINE_FIXTURE',
+          'renderProbe',
+          'inputCleanup',
+          'helpers',
+        ].includes(name)
       )
         scope[name] = emit(node.initializer.getText(tree))
     }
@@ -250,14 +262,19 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         ['canvasEmbedPhone', 'canvasRecovery', 'scene3dPhone'].includes(file) &&
         ts.isCallExpression(node.parent) &&
         node.parent.expression.getText(tree) === 'run'
+      const shrinkBody =
+        file === 'helpers/shrinkPicturesScenario' &&
+        ((ts.isCallExpression(node.parent) && node.parent.expression.getText(tree) === 'step') ||
+          (ts.isVariableDeclaration(node.parent) && node.parent.name.getText(tree) === 'setup'))
       // Page-local programs, rather than URL/copy templates or host diagnostics.
       if (
         canvasRunBody ||
+        shrinkBody ||
         /^(?:`\(async|`\(\(\) =>)/.test(text) ||
         text.includes('const probe=window.__abeleSelectionProbe')
       ) {
         const body = emit((raw ? 'String.raw' : '') + text) as string
-        let script = body
+        let script = shrinkBody ? `(async () => {${scope.helpers}${body}})()` : body
         if (canvasRunBody && file === 'canvasRecovery') script = String(scope.PRELUDE) + body
         if (canvasRunBody && file === 'scene3dPhone') {
           script = `(async () => {${scope.PRELUDE}${body}})()`

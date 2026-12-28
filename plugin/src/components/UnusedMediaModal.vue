@@ -1,19 +1,19 @@
 <template>
   <ObsidianModal :title="t('screens.unusedMedia.title')" @close="emit('close')">
-    <div
-      v-if="incompleteSources.length"
-      class="abele-unused-media__partial"
-      :title="sourceTooltip(incompleteSources)"
-    >
-      {{ t('screens.unusedMedia.partial', { count: incompleteSources.length }) }}
-    </div>
-    <div
-      v-if="missingSources.length"
-      class="abele-unused-media__missing"
-      :title="sourceTooltip(missingSources)"
-    >
-      {{ t('screens.unusedMedia.missing', { count: missingSources.length }) }}
-    </div>
+    <template v-for="group in sourceGroups" :key="group.key">
+      <Disclosure
+        v-if="group.paths.length"
+        v-model="openSources[group.key]"
+        :class="group.className"
+        :label="group.label"
+        :title="sourceTooltip(group.paths)"
+      >
+        <EntryRow v-for="path in group.paths" :key="path">
+          <Button quiet :text="nameOf(path)" :tooltip="path" @click="openSource(path)" />
+          <template v-if="folderOf(path)" #meta>{{ folderOf(path) }}</template>
+        </EntryRow>
+      </Disclosure>
+    </template>
     <FoundList
       class="abele-unused-media"
       icon="image"
@@ -69,6 +69,7 @@
       </EntryRow>
     </FoundList>
     <template #footer>
+      <Button quiet :text="t('screens.shrink.title')" :disabled="deleting" @click="showShrink" />
       <Button
         :text="t('screens.unusedMedia.again')"
         :tooltip="t('screens.unusedMedia.againTip')"
@@ -98,6 +99,8 @@ import { ref, computed, reactive } from 'vue'
 import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
+import Disclosure from './obsidian/Disclosure.vue'
+import { openUtilityDialog } from '@/commands/utilityDialogs'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
 import FoundList from './obsidian/FoundList.vue'
@@ -136,6 +139,38 @@ const scanned = ref(false)
 const scanError = ref('')
 const incompleteSources = ref<string[]>([])
 const missingSources = ref<string[]>([])
+const openSources = reactive({ partial: false, missing: false })
+const sourceGroups = computed(() => [
+  {
+    key: 'partial' as const,
+    className: 'abele-unused-media__partial',
+    paths: incompleteSources.value,
+    label:
+      t('screens.unusedMedia.partial', { count: incompleteSources.value.length }) +
+      ' ' +
+      t('screens.unusedMedia.partialDetail'),
+  },
+  {
+    key: 'missing' as const,
+    className: 'abele-unused-media__missing',
+    paths: missingSources.value,
+    label: t('screens.unusedMedia.missing', { count: missingSources.value.length }),
+  },
+])
+async function openSource(path: string) {
+  const file = app.vault.getFileByPath(path)
+  if (!file) return
+  try {
+    await app.workspace.getLeaf(false).openFile(file)
+    emit('close')
+  } catch (error) {
+    console.debug('[abele] Could not open media scan source', error)
+  }
+}
+function showShrink() {
+  emit('close')
+  void openUtilityDialog('shrinkPictures')
+}
 const scannedFiles = ref(0)
 const totalFiles = ref(0)
 const totalSources = ref(0)
@@ -295,7 +330,7 @@ const askToDelete = async () => {
   if (yes) await deleteAll()
 }
 
-scan()
+void scan()
 </script>
 
 <style lang="scss">

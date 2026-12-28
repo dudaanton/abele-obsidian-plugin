@@ -29610,5 +29610,10 @@
       "es",
       "de"
     ]
+  },
+  "commands.shrink-pictures": {
+    "englishHash": "9a04139bde1cc9dbfb53566a0ab49462beb178a81045a45de67221cdf52b37a3",
+    "context": "Command palette label for shrinking vault pictures",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

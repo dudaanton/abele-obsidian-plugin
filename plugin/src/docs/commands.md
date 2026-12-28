@@ -168,7 +168,12 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
 - Insert image gallery · Convert images on page to galleries
 - Set cover from first image/video in note
 - Import files to vault · Save remote media to vault
-- Find and delete unused media · Deduplicate media attachments
+- Find and delete unused media · Shrink pictures in vault · Deduplicate media attachments
+
+Shrink pictures in vault filters indexed JPEG, PNG and WebP files by type, folder and
+minimum size. Choose individual pictures or all matches, set the longest side and confirm.
+The command keeps the file name and format and replaces a picture only when it saves at
+least 10% and 32 KiB. Stop finishes the current file before ending the batch.
 
 Unused media keeps attachments mentioned in files it can read but cannot parse. It retries
 failed reads and uses Obsidian's stored links and properties for confirmed missing notes and

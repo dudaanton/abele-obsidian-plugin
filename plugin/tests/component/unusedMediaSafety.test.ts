@@ -22,6 +22,11 @@ async function open(
     global: {
       stubs: {
         ObsidianModal: { template: '<div><slot /></div>' },
+        Disclosure: {
+          props: ['label', 'modelValue'],
+          emits: ['update:modelValue'],
+          template: `<div><button @click="$emit('update:modelValue', !modelValue)">{{ label }}</button><slot v-if="modelValue" /></div>`,
+        },
       },
     },
   })
@@ -34,6 +39,20 @@ async function open(
 }
 
 describe('unused media safety', () => {
+  it('opens the files named in a partial scan', async () => {
+    const { app, wrapper } = await open([
+      { path: 'Sample/sample-data.json', content: '{"cover":"sample-image.png"' },
+      { path: 'sample-image.png' },
+    ])
+    const openFile = vi.fn()
+    Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
+    const notice = wrapper.get('.abele-unused-media__partial')
+    expect(notice.find('button-stub').exists()).toBe(false)
+    await notice.get('button').trigger('click')
+    await notice.get('button-stub').trigger('click')
+    expect(openFile).toHaveBeenCalledWith(app.vault.getFileByPath('Sample/sample-data.json'))
+  })
+
   it('recognizes AVIF while retaining references from chats', async () => {
     const { state, wrapper } = await open([
       { path: 'sample-unused.avif' },

@@ -1,5 +1,37 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.title': 'Ужать изображения в хранилище',
+  'screens.shrink.filters': 'Фильтры',
+  'screens.shrink.types': 'Типы файлов',
+  'screens.shrink.minimum': 'Размер от (МБ)',
+  'screens.shrink.folder': 'Папка',
+  'screens.shrink.longest': 'Длинная сторона (пкс)',
+  'screens.shrink.empty': 'Нет изображений с такими параметрами',
+  'screens.shrink.selection': 'Выбрано {chosen} из {total} · {size}',
+  'screens.shrink.confirm':
+    'Заменить выбранные изображения уменьшенными версиями, где это возможно? Имена и ссылки сохранятся.',
+  'screens.shrink.keep': 'Сохранить оригиналы',
+  'screens.shrink.keepDetail':
+    'Копии попадут в корзину хранилища. Место на диске освободится после её очистки.',
+  'screens.shrink.progress': 'Обработано {done} из {total}',
+  'screens.shrink.saved': 'Ужато: {count} · Сэкономлено {size}',
+  'screens.shrink.stopped': 'Обработка остановлена. Выполненные замены сохранены.',
+  'screens.shrink.storage':
+    'Не удалось выполнить операцию с файлами. Обработка остановлена. Проверьте диск и свободное место.',
+  'screens.shrink.skipped': 'Изображения без изменений',
+  'screens.shrink.changed': 'Файл изменился или был перемещён',
+  'screens.shrink.animated': 'Анимированное изображение',
+  'screens.shrink.tooLarge': 'Слишком большое для безопасного открытия на этом устройстве',
+  'screens.shrink.small': 'Уже достаточно маленькое',
+  'screens.shrink.unsupported':
+    'Не удалось прочитать изображение или сохранить его в том же формате',
+  'screens.shrink.allFolders': 'Всё хранилище',
+  'screens.shrink.review': 'Проверить выбранное',
+  'screens.shrink.back': 'Назад',
+  'screens.shrink.start': 'Ужать изображения',
+  'screens.shrink.stop': 'Остановить',
+  'screens.unusedMedia.partialDetail':
+    'В свойствах или содержимом может быть ошибка, либо файл сейчас недоступен.',
   'screens.circuit.path':
     'Укажите в via горизонтальные и вертикальные отрезки в обход компонентов или удалите via.',
   'screens.circuit.annotationTarget':

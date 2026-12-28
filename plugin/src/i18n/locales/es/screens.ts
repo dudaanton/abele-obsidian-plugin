@@ -1,5 +1,36 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.title': 'Reducir imágenes de la bóveda',
+  'screens.shrink.filters': 'Filtros',
+  'screens.shrink.types': 'Tipos de archivo',
+  'screens.shrink.minimum': 'Tamaño mínimo (MB)',
+  'screens.shrink.folder': 'Carpeta',
+  'screens.shrink.longest': 'Lado más largo (px)',
+  'screens.shrink.empty': 'Ninguna imagen coincide con los filtros',
+  'screens.shrink.selection': 'Selección: {chosen} de {total} · {size}',
+  'screens.shrink.confirm':
+    '¿Sustituir las imágenes seleccionadas por versiones más pequeñas cuando sea posible? Se conservarán sus nombres y enlaces.',
+  'screens.shrink.keep': 'Conservar originales',
+  'screens.shrink.keepDetail':
+    'Las copias irán a la papelera de la bóveda. El espacio en disco se libera al vaciarla.',
+  'screens.shrink.progress': 'Procesadas {done} de {total}',
+  'screens.shrink.saved': 'Imágenes reducidas: {count} · Ahorro de {size}',
+  'screens.shrink.stopped': 'Proceso detenido. Se han guardado las sustituciones completadas.',
+  'screens.shrink.storage':
+    'Falló una operación con los archivos. El proceso se ha detenido. Comprueba el disco y el espacio disponible.',
+  'screens.shrink.skipped': 'Imágenes sin modificar',
+  'screens.shrink.changed': 'El archivo ha cambiado o se ha movido',
+  'screens.shrink.animated': 'Imagen animada',
+  'screens.shrink.tooLarge': 'Demasiado grande para abrirla con seguridad en este dispositivo',
+  'screens.shrink.small': 'Ya es suficientemente pequeña',
+  'screens.shrink.unsupported': 'No se pudo leer la imagen o guardarla en el mismo formato',
+  'screens.shrink.allFolders': 'Toda la bóveda',
+  'screens.shrink.review': 'Revisar selección',
+  'screens.shrink.back': 'Volver',
+  'screens.shrink.start': 'Reducir imágenes',
+  'screens.shrink.stop': 'Detener',
+  'screens.unusedMedia.partialDetail':
+    'Puede haber un error en las propiedades o el contenido, o el archivo puede no estar disponible.',
   'screens.circuit.path':
     'Use segmentos via horizontales y verticales que eviten los componentes o quite via.',
   'screens.circuit.annotationTarget':

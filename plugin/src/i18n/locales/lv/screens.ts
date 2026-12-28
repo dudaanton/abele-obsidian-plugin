@@ -1,5 +1,36 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.title': 'Samazināt attēlus glabātavā',
+  'screens.shrink.filters': 'Filtri',
+  'screens.shrink.types': 'Failu veidi',
+  'screens.shrink.minimum': 'Minimālais izmērs (MB)',
+  'screens.shrink.folder': 'Mape',
+  'screens.shrink.longest': 'Garākā mala (pikseļos)',
+  'screens.shrink.empty': 'Filtriem neatbilst neviens attēls',
+  'screens.shrink.selection': 'Atlasīti {chosen} no {total} · {size}',
+  'screens.shrink.confirm':
+    'Vai aizstāt atlasītos attēlus ar mazākām versijām, ja iespējams? Nosaukumi un saites saglabāsies.',
+  'screens.shrink.keep': 'Saglabāt oriģinālus',
+  'screens.shrink.keepDetail':
+    'Kopijas nonāks glabātavas atkritnē. Vieta diskā atbrīvosies pēc tās iztukšošanas.',
+  'screens.shrink.progress': 'Apstrādāti {done} no {total}',
+  'screens.shrink.saved': 'Samazināti attēli: {count} · Ietaupīti {size}',
+  'screens.shrink.stopped': 'Apstrāde apturēta. Pabeigtās izmaiņas ir saglabātas.',
+  'screens.shrink.storage':
+    'Darbība ar failiem neizdevās. Apstrāde apturēta. Pārbaudiet disku un brīvo vietu.',
+  'screens.shrink.skipped': 'Nemainītie attēli',
+  'screens.shrink.changed': 'Fails mainīts vai pārvietots',
+  'screens.shrink.animated': 'Animēts attēls',
+  'screens.shrink.tooLarge': 'Pārāk liels, lai droši atvērtu šajā ierīcē',
+  'screens.shrink.small': 'Jau pietiekami mazs',
+  'screens.shrink.unsupported': 'Neizdevās nolasīt attēlu vai saglabāt to tajā pašā formātā',
+  'screens.shrink.allFolders': 'Visa glabātava',
+  'screens.shrink.review': 'Pārskatīt atlasi',
+  'screens.shrink.back': 'Atpakaļ',
+  'screens.shrink.start': 'Samazināt attēlus',
+  'screens.shrink.stop': 'Apturēt',
+  'screens.unusedMedia.partialDetail':
+    'Rekvizītos vai saturā var būt kļūda, vai fails pašlaik nav pieejams.',
   'screens.circuit.path':
     'Norādiet via horizontālus un vertikālus posmus, kas apiet komponentus, vai noņemiet via.',
   'screens.circuit.annotationTarget':

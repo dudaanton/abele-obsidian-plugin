@@ -4669,3 +4669,11 @@ in the fence define the still picture used in the note and in PDF.
 
 An `abele-3d` block with `look: drawing` also stores named points, linework and formula notes
 in its YAML. The block projects the drawing into SVG when rendered.
+
+### Originals from Shrink pictures in vault
+
+By default, the command copies each original into a dated folder under the vault's
+`.trash` before replacing it. The copy keeps its original path relative to that folder.
+Abele Sync ignores these copies. Exclude `.trash` in any separate file-sync tool that
+copies hidden files. To recover a picture, move its copy out of the trash and restore it
+at the original path. Disk space is reclaimed when the trash is emptied.

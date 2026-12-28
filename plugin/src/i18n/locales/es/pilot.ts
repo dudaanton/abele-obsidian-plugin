@@ -525,6 +525,7 @@ export const es = {
     'Buscar y reemplazar en los metadatos y el contenido de todas las notas que cumplan los criterios',
   'commands.import-files': 'Importar archivos a la bóveda',
   'commands.save-media': 'Guardar archivos multimedia remotos en la bóveda',
+  'commands.shrink-pictures': 'Reducir imágenes de la bóveda',
   'commands.unused-media': 'Buscar y eliminar archivos multimedia sin usar',
   'commands.deduplicate-media': 'Eliminar duplicados de adjuntos multimedia',
   'commands.migrate-from-dataview': 'Migrar tareas de Dataview',

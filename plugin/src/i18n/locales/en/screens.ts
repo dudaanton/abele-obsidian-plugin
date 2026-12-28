@@ -1,5 +1,36 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.title': 'Shrink pictures in vault',
+  'screens.shrink.filters': 'Filters',
+  'screens.shrink.types': 'File types',
+  'screens.shrink.minimum': 'Minimum size (MB)',
+  'screens.shrink.folder': 'Folder',
+  'screens.shrink.longest': 'Longest side (px)',
+  'screens.shrink.empty': 'No pictures match these filters',
+  'screens.shrink.selection': 'Selected {chosen} of {total} · {size}',
+  'screens.shrink.confirm':
+    'Replace the selected pictures with smaller versions where possible? Their names and links will stay the same.',
+  'screens.shrink.keep': 'Keep originals',
+  'screens.shrink.keepDetail':
+    'Copies go to the vault trash. Disk space is freed when you empty it.',
+  'screens.shrink.progress': 'Processed {done} of {total}',
+  'screens.shrink.saved': 'Pictures shrunk: {count} · Saved {size}',
+  'screens.shrink.stopped': 'Stopped. Completed replacements have been kept.',
+  'screens.shrink.storage':
+    'Storage operation failed. The batch stopped. Check the drive and available space.',
+  'screens.shrink.skipped': 'Pictures left as they were',
+  'screens.shrink.changed': 'The file changed or moved',
+  'screens.shrink.animated': 'Animated image',
+  'screens.shrink.tooLarge': 'Too large to decode safely on this device',
+  'screens.shrink.small': 'Already small',
+  'screens.shrink.unsupported': 'Could not read the image or encode it in the same format',
+  'screens.shrink.allFolders': 'Entire vault',
+  'screens.shrink.review': 'Review selection',
+  'screens.shrink.back': 'Back',
+  'screens.shrink.start': 'Shrink pictures',
+  'screens.shrink.stop': 'Stop',
+  'screens.unusedMedia.partialDetail':
+    'There may be an error in the properties or contents, or the file may be unavailable.',
   'screens.circuit.path':
     'Use horizontal and vertical via segments that clear other components, or remove via.',
   'screens.circuit.annotationTarget':

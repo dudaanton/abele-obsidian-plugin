@@ -497,6 +497,7 @@ export const en = {
     'Find and replace in frontmatter and content of all notes, matching the criteria',
   'commands.import-files': 'Import files to vault',
   'commands.save-media': 'Save remote media to vault',
+  'commands.shrink-pictures': 'Shrink pictures in vault',
   'commands.unused-media': 'Find and delete unused media',
   'commands.deduplicate-media': 'Deduplicate media attachments',
   'commands.migrate-from-dataview': 'Migrate tasks from Dataview',

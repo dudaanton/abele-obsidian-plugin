@@ -8228,5 +8228,140 @@
     "englishHash": "8f404b2c0ddcddbb92c5e3fd6ec14d13fcf5eee6bc2e71dd024eb09dac07fffd",
     "context": "Why a comment on a note or a media file could not be saved",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.title": {
+    "englishHash": "0bb0ea03117a890290752d9d510242e57f946581788912735b9c13dea045fcbe",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.filters": {
+    "englishHash": "a41dd98a3f4155de4494f878d47e163338bb7125918437d3d21a84b358c3be2f",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.types": {
+    "englishHash": "2d781ba190370fbe919f3afd6caf1e93bc773a83ce9af3ed691e50b506a13677",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.minimum": {
+    "englishHash": "f9b72b1a6e84d94e99ee0b7cbe0a69f4cc30b2e279b21d5cbea5a0b8b4d7eaef",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.folder": {
+    "englishHash": "5342e7c2f415db2aed6987e4b5ed76d05009864a95c9af13715eea27db6e994b",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.longest": {
+    "englishHash": "538fb775f9d0aa5efd58507426569354891b3c7339891090e7c69e2784301704",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.empty": {
+    "englishHash": "e0b2b33fe6c66283b79bad66fb3f735d7eeb4ebc7e65d7807cb47bf2c0aa422d",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.selection": {
+    "englishHash": "139eecb634da421468cbd1ac1e676791b710400b2126cd38f08d17a4f99cec1b",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.confirm": {
+    "englishHash": "86f86c4778e6f1c36b46342522455089b545dbf1ef70e2ad09c725002a04fcdb",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.keep": {
+    "englishHash": "420df1134d1b5f4210647b2d2666e1afb7ddf82824e708d32ae9bd0bf5a7826d",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.keepDetail": {
+    "englishHash": "99062ca869804aa2e92f812179d5c336e5f1e4407d9390390af479eb5d65c50b",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.progress": {
+    "englishHash": "b03ad97b1322ad1c1b0f95f2cdac5d56f9e5f7f053220c92f33fdac2ab84eb3e",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.saved": {
+    "englishHash": "38261c85b3beae0c80b64891c97785ba69d9c4b0f3bad58b155ea33f197d2cd2",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.stopped": {
+    "englishHash": "214661bd1a1e491778479888caf8215d6164d8eb9ba8d08f8c85c0ae838d72dc",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.storage": {
+    "englishHash": "e1c16aacefa262da12ac589fce94257a6ed680536c3a7b43167f40953f04f934",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.skipped": {
+    "englishHash": "54aef5af6f0ba328ec962638187b3c1724cf128c03f8ebf6b9336472a98861d1",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.changed": {
+    "englishHash": "7b0dfaaed628b3bcdb59e3edc536294114bbe6a97106e8257f9e2f8c582e2658",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.animated": {
+    "englishHash": "f1fb86275bd6d22d2e491b80dfb747624cef6af61f606879317ba3e8220b1b69",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.tooLarge": {
+    "englishHash": "8b807019baea8e6495cf8330f17e9b21edc4375601c1648a4a02d3460431c3e3",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.small": {
+    "englishHash": "117d788c57301494dab0370e865261c77f408dfa8d3e77ee53740411bf0db7d8",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.unsupported": {
+    "englishHash": "316d84824d780c530a65ec4fdf52372e44a6a3be37eabb3a8a72570f3cecbe6d",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.allFolders": {
+    "englishHash": "b63b92a2f993546984b7dc06505a034cbd4032f1a49ac9a0c251e5f797637080",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.review": {
+    "englishHash": "0896297645f5a5d079eb9b81d267990727d902f897c72d5ad17599e1b60d8027",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.back": {
+    "englishHash": "7ceade8f25b58fe9436d9068b6235f8fe4539810f8bc835341078afadb75042a",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.start": {
+    "englishHash": "bbe7ee1a1cb43c9ca61517c7f162fd508739b8ebc949c9f6bbcf54d239352acd",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.stop": {
+    "englishHash": "4a784e3e95a08715513ca46cee31eccacff2cae8533a976da4e173138d137776",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.unusedMedia.partialDetail": {
+    "englishHash": "487562c7665e568c7f3a0f765e62dd03ce6508f5ff0567b748687e10f4c186ea",
+    "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

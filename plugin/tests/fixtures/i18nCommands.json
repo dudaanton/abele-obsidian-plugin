@@ -82,6 +82,7 @@
     "import-files": "Import files to vault",
     "save-media": "Save remote media to vault",
     "unused-media": "Find and delete unused media",
+    "shrink-pictures": "Shrink pictures in vault",
     "deduplicate-media": "Deduplicate media attachments",
     "migrate-from-dataview": "Migrate tasks from Dataview",
     "migrate-from-firefly": "Migrate data from Firefly III",

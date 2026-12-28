@@ -11,6 +11,7 @@ const dialogs = {
   saveMedia: () => import('@/components/SaveMediaModal.vue'),
   importFiles: () => import('@/components/ImportFilesModal.vue'),
   unusedMedia: () => import('@/components/UnusedMediaModal.vue'),
+  shrinkPictures: () => import('@/components/ShrinkPicturesModal.vue'),
   deduplicateMedia: () => import('@/components/DeduplicateMediaModal.vue'),
   migrateFromFirefly: () => import('@/components/MigrateFromFireflyModal.vue'),
   migrateDataviewFields: () => import('@/components/MigrateDataviewFieldsModal.vue'),

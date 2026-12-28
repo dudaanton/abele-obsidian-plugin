@@ -1,5 +1,37 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.title': 'Bilder im Tresor verkleinern',
+  'screens.shrink.filters': 'Filter',
+  'screens.shrink.types': 'Dateitypen',
+  'screens.shrink.minimum': 'Mindestgröße (MB)',
+  'screens.shrink.folder': 'Ordner',
+  'screens.shrink.longest': 'Längste Seite (px)',
+  'screens.shrink.empty': 'Keine Bilder entsprechen diesen Filtern',
+  'screens.shrink.selection': '{chosen} von {total} ausgewählt · {size}',
+  'screens.shrink.confirm':
+    'Ausgewählte Bilder wenn möglich durch kleinere Versionen ersetzen? Namen und Links bleiben erhalten.',
+  'screens.shrink.keep': 'Originale behalten',
+  'screens.shrink.keepDetail':
+    'Kopien landen im Papierkorb des Tresors. Speicherplatz wird beim Leeren freigegeben.',
+  'screens.shrink.progress': '{done} von {total} verarbeitet',
+  'screens.shrink.saved': 'Bilder verkleinert: {count} · {size} gespart',
+  'screens.shrink.stopped': 'Vorgang gestoppt. Abgeschlossene Ersetzungen sind gespeichert.',
+  'screens.shrink.storage':
+    'Ein Dateivorgang ist fehlgeschlagen. Die Verarbeitung wurde gestoppt. Prüfe das Laufwerk und den freien Speicher.',
+  'screens.shrink.skipped': 'Unveränderte Bilder',
+  'screens.shrink.changed': 'Die Datei wurde geändert oder verschoben',
+  'screens.shrink.animated': 'Animiertes Bild',
+  'screens.shrink.tooLarge': 'Zu groß, um es auf diesem Gerät sicher zu öffnen',
+  'screens.shrink.small': 'Bereits klein genug',
+  'screens.shrink.unsupported':
+    'Das Bild konnte nicht gelesen oder im gleichen Format gespeichert werden',
+  'screens.shrink.allFolders': 'Gesamter Tresor',
+  'screens.shrink.review': 'Auswahl prüfen',
+  'screens.shrink.back': 'Zurück',
+  'screens.shrink.start': 'Bilder verkleinern',
+  'screens.shrink.stop': 'Stoppen',
+  'screens.unusedMedia.partialDetail':
+    'Die Eigenschaften oder der Inhalt können fehlerhaft sein, oder die Datei ist gerade nicht verfügbar.',
   'screens.circuit.path':
     'Verwenden Sie waagerechte und senkrechte via-Abschnitte, die Bauteile umgehen, oder entfernen Sie via.',
   'screens.circuit.annotationTarget':

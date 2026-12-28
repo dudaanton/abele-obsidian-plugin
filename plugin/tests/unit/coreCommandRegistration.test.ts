@@ -1,6 +1,5 @@
 import { withPluginLifecycle } from '../helpers/pluginHost'
 import { copyMapLocation } from '@/maps/copyLocation'
-import { createTimeEntry } from '@/commands/createTimeEntry'
 import { describe, expect, it, vi } from 'vitest'
 import { createTimeEntry } from '@/commands/createTimeEntry'
 import { registerCoreCommands } from '@/startup/registerCoreCommands'
@@ -56,6 +55,7 @@ describe('core command registration', () => {
       'import-files',
       'save-media',
       'unused-media',
+      'shrink-pictures',
       'deduplicate-media',
       'migrate-from-dataview',
       'migrate-from-firefly',

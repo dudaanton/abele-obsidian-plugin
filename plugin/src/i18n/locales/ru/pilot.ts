@@ -517,6 +517,7 @@ export const ru = {
     'Найти и заменить в свойствах и содержимом всех заметок, соответствующих условиям',
   'commands.import-files': 'Импортировать файлы в хранилище',
   'commands.save-media': 'Сохранить медиафайлы из интернета в хранилище',
+  'commands.shrink-pictures': 'Ужать изображения в хранилище',
   'commands.unused-media': 'Найти и удалить неиспользуемые медиафайлы',
   'commands.deduplicate-media': 'Удалить дубликаты медиавложений',
   'commands.migrate-from-dataview': 'Перенести задачи из Dataview',

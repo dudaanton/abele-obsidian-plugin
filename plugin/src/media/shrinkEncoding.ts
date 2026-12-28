@@ -1,0 +1,245 @@
+import { canvasToBlob, loadImage } from './imageImport'
+import { normalizedExif } from './shrinkExif'
+import type { PictureKind, PictureReason } from './shrinkBatch'
+
+const MARKER = 0x41425331 // ABS1
+const EXIF = 0x45786966
+const PNG = 0x89504e47
+const RIFF = 0x52494646
+const WEBP = 0x57454250
+
+interface Header {
+  width: number
+  height: number
+  animated?: boolean
+  marked?: boolean
+  exif?: Uint8Array<ArrayBuffer>
+}
+
+function jpegHeader(view: DataView): Header | undefined {
+  if (view.getUint16(0) !== 0xffd8) return
+  const header: Header = { width: 0, height: 0 }
+  for (let offset = 2; offset + 4 <= view.byteLength; ) {
+    if (view.getUint8(offset++) !== 0xff) return
+    while (offset < view.byteLength && view.getUint8(offset) === 0xff) offset++
+    const code = view.getUint8(offset++)
+    if (code === 0xda || code === 0xd9) break
+    const length = view.getUint16(offset)
+    if (length < 2 || offset + length > view.byteLength) return
+    const data = offset + 2
+    if (code === 0xfe && length === 6 && view.getUint32(data) === MARKER) header.marked = true
+    if (code === 0xe2 && length >= 6 && view.getUint32(data) === 0x4d504600) header.animated = true
+    if (
+      code === 0xe1 &&
+      length >= 16 &&
+      view.getUint32(data) === EXIF &&
+      view.getUint16(data + 4) === 0
+    ) {
+      header.exif ??= new Uint8Array(view.buffer.slice(data, offset + length) as ArrayBuffer)
+    }
+    if (code >= 0xc0 && code <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(code) && length >= 8) {
+      header.height = view.getUint16(data + 1)
+      header.width = view.getUint16(data + 3)
+    }
+    offset += length
+  }
+  if (header.width && header.height) return header
+}
+
+function pngHeader(view: DataView): Header | undefined {
+  if (
+    view.getUint32(0) !== PNG ||
+    view.getUint32(4) !== 0x0d0a1a0a ||
+    view.getUint32(8) !== 13 ||
+    view.getUint32(12) !== 0x49484452
+  )
+    return
+  const header: Header = { width: view.getUint32(16), height: view.getUint32(20) }
+  for (let offset = 8; offset + 12 <= view.byteLength; ) {
+    const kind = view.getUint32(offset + 4)
+    if (kind === 0x6163544c || kind === 0x6663544c || kind === 0x66644154) header.animated = true
+    offset += 12 + view.getUint32(offset)
+  }
+  return header
+}
+
+function webpHeader(view: DataView): Header | undefined {
+  if (view.getUint32(0) !== RIFF || view.getUint32(8) !== WEBP) return
+  const end = view.getUint32(4, true) + 8
+  if (end > view.byteLength) return
+  const header: Header = { width: 0, height: 0 }
+  const uint24 = (offset: number) =>
+    view.getUint16(offset, true) + view.getUint8(offset + 2) * 65536
+  for (let offset = 12; offset + 8 <= end; ) {
+    const kind = view.getUint32(offset)
+    const length = view.getUint32(offset + 4, true)
+    const data = offset + 8
+    if (data + length > end) return
+    if (kind === 0x414e494d || kind === 0x414e4d46) header.animated = true
+    if (kind === MARKER && length === 0) header.marked = true
+    if (kind === 0x56503858 && length >= 10) {
+      header.animated ||= !!(view.getUint8(data) & 2)
+      header.width = uint24(data + 4) + 1
+      header.height = uint24(data + 7) + 1
+    }
+    if (!header.width && kind === 0x5650384c && length >= 5 && view.getUint8(data) === 0x2f) {
+      const packed = view.getUint32(data + 1, true)
+      header.width = (packed & 0x3fff) + 1
+      header.height = ((packed >>> 14) & 0x3fff) + 1
+    }
+    if (!header.width && kind === 0x56503820 && length >= 10 && uint24(data + 3) === 0x2a019d) {
+      header.width = view.getUint16(data + 6, true) & 0x3fff
+      header.height = view.getUint16(data + 8, true) & 0x3fff
+    }
+    offset = data + length + (length % 2)
+  }
+  return header
+}
+
+export function pictureHeader(bytes: ArrayBuffer, kind: PictureKind): Header | undefined {
+  try {
+    const view = new DataView(bytes)
+    const header =
+      kind === 'jpeg' ? jpegHeader(view) : kind === 'png' ? pngHeader(view) : webpHeader(view)
+    if (header?.width && header.height) return header
+  } catch {
+    // Invalid or truncated header.
+  }
+}
+
+export function worthwhile(before: number, after: number): boolean {
+  return after > 0 && before - after >= 32 * 1024 && after <= before * 0.9
+}
+
+export function markPicture(
+  bytes: ArrayBuffer,
+  kind: PictureKind,
+  exif?: Uint8Array<ArrayBuffer>
+): ArrayBuffer {
+  if (kind === 'png') return bytes
+  if (kind === 'webp') {
+    const output = new Uint8Array(bytes.byteLength + 8)
+    output.set(new Uint8Array(bytes))
+    const view = new DataView(output.buffer)
+    view.setUint32(4, output.length - 8, true)
+    view.setUint32(bytes.byteLength, MARKER)
+    return output.buffer
+  }
+  const exifLength = exif ? exif.length + 4 : 0
+  const prefix = 10 + exifLength
+  const output = new Uint8Array(bytes.byteLength - 2 + prefix)
+  const view = new DataView(output.buffer)
+  view.setUint16(0, 0xffd8)
+  view.setUint16(2, 0xfffe)
+  view.setUint16(4, 6)
+  view.setUint32(6, MARKER)
+  if (exif) {
+    view.setUint16(10, 0xffe1)
+    view.setUint16(12, exif.length + 2)
+    output.set(exif, 14)
+  }
+  output.set(new Uint8Array(bytes, 2), prefix)
+  return output.buffer
+}
+
+async function withImage<T>(
+  bytes: ArrayBuffer,
+  mime: string,
+  use: (image: HTMLImageElement) => T
+): Promise<Awaited<T>> {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+  let image: HTMLImageElement | undefined
+  try {
+    image = await loadImage(url)
+    return await use(image)
+  } finally {
+    image?.removeAttribute('src')
+    URL.revokeObjectURL(url)
+  }
+}
+
+function exceedsDecodeBudget(header: Header, mobile: boolean): boolean {
+  return (
+    Math.max(header.width, header.height) > 16384 ||
+    header.width * header.height > (mobile ? 16_777_216 : 40_000_000)
+  )
+}
+
+export async function encodeSmaller(
+  source: ArrayBuffer,
+  kind: PictureKind,
+  largest: number,
+  mobile: boolean
+): Promise<{ bytes: ArrayBuffer } | { reason: PictureReason }> {
+  const header = pictureHeader(source, kind)
+  if (!header) return { reason: 'unsupported' }
+  if (header.animated) return { reason: 'animated' }
+  const side = Math.max(header.width, header.height)
+  if (header.marked && side <= largest) return { reason: 'small' }
+  if (exceedsDecodeBudget(header, mobile)) return { reason: 'tooLarge' }
+  const mime = 'image/' + kind
+  try {
+    const encoded = await withImage(source, mime, async (image) => {
+      // The decoder applies EXIF orientation. The canvas writes its oriented pixels in sRGB.
+      const ratio = Math.min(1, largest / Math.max(image.naturalWidth, image.naturalHeight))
+      const canvas = createEl('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
+      try {
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Canvas unavailable')
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        const blob = await canvasToBlob(canvas, mime, kind === 'png' ? undefined : 0.85)
+        if (blob.type !== mime) return null
+        const bytes = await blob.arrayBuffer()
+        const actual = pictureHeader(bytes, kind)
+        if (actual?.width !== canvas.width || actual.height !== canvas.height || actual.animated)
+          return null
+        const exif = header.exif && normalizedExif(header.exif, canvas.width, canvas.height)
+        return {
+          bytes: markPicture(bytes, kind, exif),
+          width: canvas.width,
+          height: canvas.height,
+        }
+      } finally {
+        canvas.width = canvas.height = 0
+      }
+    })
+    if (!encoded) return { reason: 'unsupported' }
+    if (!worthwhile(source.byteLength, encoded.bytes.byteLength)) return { reason: 'small' }
+    const valid = await withImage(encoded.bytes, mime, async (image) => {
+      if (typeof image.decode === 'function') await image.decode()
+      return image.naturalWidth === encoded.width && image.naturalHeight === encoded.height
+    })
+    return valid ? { bytes: encoded.bytes } : { reason: 'unsupported' }
+  } catch (error) {
+    console.debug('[abele] Could not encode picture', error)
+    return { reason: 'unsupported' }
+  }
+}
+
+export async function picturePreview(source: ArrayBuffer, kind: PictureKind, mobile: boolean) {
+  const header = pictureHeader(source, kind)
+  if (!header) return
+  const dimensions = `${header.width} × ${header.height}`
+  if (header.animated || exceedsDecodeBudget(header, mobile)) return { dimensions }
+  return withImage(source, 'image/' + kind, async (image) => {
+    const canvas = createEl('canvas')
+    const ratio = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight))
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
+    try {
+      const context = canvas.getContext('2d')
+      if (!context) return { dimensions }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const blob = await canvasToBlob(canvas, 'image/png')
+      return {
+        dimensions: `${image.naturalWidth} × ${image.naturalHeight}`,
+        url: URL.createObjectURL(blob),
+      }
+    } finally {
+      canvas.width = canvas.height = 0
+    }
+  })
+}

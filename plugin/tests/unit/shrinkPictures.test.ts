@@ -1,0 +1,199 @@
+import { expect, it, vi } from 'vitest'
+import { normalizedExif } from '@/media/shrinkExif'
+import { shrinkBatch, type PictureSnapshot } from '@/media/shrinkBatch'
+import { encodeSmaller, markPicture, pictureHeader, worthwhile } from '@/media/shrinkEncoding'
+import * as imageImport from '@/media/imageImport'
+
+const first = { path: 'Images/one.jpg', size: 400_000, mtime: 1, kind: 'jpeg' } as const
+const second = { ...first, path: 'Images/two.jpg' }
+const setup = () => ({
+  current: vi.fn(async (_item: PictureSnapshot) => true),
+  read: vi.fn(async () => new ArrayBuffer(first.size)),
+  encode: vi.fn(async () => ({ bytes: new ArrayBuffer(300_000) })),
+  backup: vi.fn(async () => {}),
+  replace: vi.fn(async () => true),
+  stopped: vi.fn(() => false),
+  report: vi.fn(),
+})
+
+it('requires both the relative and the absolute saving', () => {
+  expect(worthwhile(1_000_000, 950_000)).toBe(false)
+  expect(worthwhile(40_000, 30_000)).toBe(false)
+  expect(worthwhile(400_000, 360_000)).toBe(true)
+})
+
+function png(width: number, height: number, size = 33) {
+  const bytes = new Uint8Array(size)
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+  const view = new DataView(bytes.buffer)
+  view.setUint32(16, width)
+  view.setUint32(20, height)
+  return bytes
+}
+
+function animatedPng() {
+  const bytes = png(3000, 2000, 53)
+  bytes.set([0, 0, 0, 8, 97, 99, 84, 76], 33)
+  return bytes.buffer
+}
+
+it('reads PNG dimensions and detects animation without decoding', () => {
+  expect(pictureHeader(animatedPng(), 'png')).toMatchObject({
+    width: 3000,
+    height: 2000,
+    animated: true,
+  })
+})
+
+it('redraws a PNG on a transparent canvas and requests lossless PNG bytes', async () => {
+  const original = png(1000, 800, 100_000).buffer
+  const output = png(500, 400).buffer
+  const drawImage = vi.fn()
+  const getContext = vi.fn(() => ({ drawImage }))
+  const canvas = { width: 0, height: 0, getContext }
+  const decodeOutput = vi.fn(async () => {})
+  const image = { naturalWidth: 1000, naturalHeight: 800, removeAttribute: vi.fn() }
+  const decode = vi
+    .spyOn(imageImport, 'loadImage')
+    .mockResolvedValueOnce(image as unknown as HTMLImageElement)
+    .mockResolvedValueOnce({
+      ...image,
+      naturalWidth: 500,
+      naturalHeight: 400,
+      decode: decodeOutput,
+    } as unknown as HTMLImageElement)
+  const encode = vi
+    .spyOn(imageImport, 'canvasToBlob')
+    .mockResolvedValue({ type: 'image/png', arrayBuffer: async () => output } as Blob)
+  vi.stubGlobal('createEl', () => canvas)
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:sample', revokeObjectURL: vi.fn() })
+  try {
+    expect(await encodeSmaller(original, 'png', 500, true)).toEqual({ bytes: output })
+    expect(getContext).toHaveBeenCalledWith('2d')
+    expect(drawImage).toHaveBeenCalledWith(image, 0, 0, 500, 400)
+    expect(encode).toHaveBeenCalledWith(canvas, 'image/png', undefined)
+    expect(decode).toHaveBeenCalledTimes(2)
+    expect(decodeOutput).toHaveBeenCalledOnce()
+    expect(canvas.width).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
+it('backs up the original before replacing it and stops after the current file', async () => {
+  const port = setup()
+  port.replace.mockImplementationOnce(async () => {
+    port.stopped.mockReturnValue(true)
+    return true
+  })
+  expect(await shrinkBatch([first, second], port)).toBe('stopped')
+  expect(port.backup).toHaveBeenCalledOnce()
+  expect(port.backup.mock.invocationCallOrder[0]).toBeLessThan(
+    port.replace.mock.invocationCallOrder[0]
+  )
+  expect(port.report).toHaveBeenCalledWith(first, { saved: 100_000 })
+  expect(port.read).toHaveBeenCalledOnce()
+})
+
+it('skips a file changed while it was being encoded', async () => {
+  const port = setup()
+  port.current.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+  await shrinkBatch([first], port)
+  expect(port.backup).not.toHaveBeenCalled()
+  expect(port.replace).not.toHaveBeenCalled()
+  expect(port.report).toHaveBeenCalledWith(first, { reason: 'changed' })
+})
+
+it('continues past a picture removed between the stat and the read', async () => {
+  const port = setup()
+  port.current.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+  port.read.mockRejectedValueOnce(new Error('File disappeared'))
+  expect(await shrinkBatch([first, second], port)).toBe('complete')
+  expect(port.report).toHaveBeenNthCalledWith(1, first, { reason: 'changed' })
+  expect(port.report).toHaveBeenNthCalledWith(2, second, { saved: 100_000 })
+})
+
+it.each(['backup', 'read'] as const)(
+  'stops without replacing anything if %s fails',
+  async (step) => {
+    const port = setup()
+    port[step].mockRejectedValue(new Error('volume unavailable'))
+    expect(await shrinkBatch([first, second], port)).toBe('storage')
+    expect(port.replace).not.toHaveBeenCalled()
+    expect(port.read).toHaveBeenCalledOnce()
+  }
+)
+
+function jpeg(width: number, height: number) {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, 0, 0, 0, 0, 0, 0xff, 0xd9])
+  const view = new DataView(bytes.buffer)
+  view.setUint16(7, height)
+  view.setUint16(9, width)
+  return bytes.buffer
+}
+
+it('skips marked JPEGs at the same size before trying to decode them', async () => {
+  const bytes = markPicture(jpeg(2400, 1600), 'jpeg')
+  expect(pictureHeader(bytes, 'jpeg')).toEqual({ width: 2400, height: 1600, marked: true })
+  expect(await encodeSmaller(bytes, 'jpeg', 2560, false)).toEqual({ reason: 'small' })
+})
+
+it('rejects pictures beyond the phone decode budget and never opens an animated image', async () => {
+  expect(await encodeSmaller(jpeg(5000, 4000), 'jpeg', 2000, true)).toEqual({ reason: 'tooLarge' })
+  expect(await encodeSmaller(animatedPng(), 'png', 2000, true)).toEqual({ reason: 'animated' })
+})
+
+it.each([true, false])(
+  'normalizes EXIF orientation and dimensions, keeps capture date and GPS, and unlinks the old preview (little-endian: %s)',
+  (little) => {
+    const exif = new Uint8Array(166)
+    exif.set([69, 120, 105, 102, 0, 0])
+    const view = new DataView(exif.buffer, 6)
+    const set16 = (offset: number, value: number) => view.setUint16(offset, value, little)
+    const set32 = (offset: number, value: number) => view.setUint32(offset, value, little)
+    function entry(offset: number, tag: number, type: number, count: number, value: number) {
+      set16(offset, tag)
+      set16(offset + 2, type)
+      set32(offset + 4, count)
+      if (type === 3) set16(offset + 8, value)
+      else set32(offset + 8, value)
+    }
+    set16(0, little ? 0x4949 : 0x4d4d)
+    set16(2, 42)
+    set32(4, 8)
+    set16(8, 3)
+    entry(10, 0x0112, 3, 1, 6)
+    entry(22, 0x8769, 4, 1, 52)
+    entry(34, 0x8825, 4, 1, 94)
+    set32(46, 112)
+    set16(52, 3)
+    entry(54, 0x9003, 2, 20, 130)
+    entry(66, 0xa002, 4, 1, 3000)
+    entry(78, 0xa003, 4, 1, 2000)
+    set16(94, 1)
+    entry(96, 1, 2, 2, little ? 78 : 78 << 24)
+    exif.set(new TextEncoder().encode('2020:01:02 03:04:05'), 136)
+    const clean = normalizedExif(exif, 1200, 1800)
+    const result = new DataView(clean.buffer, 6)
+    const field = (ifd: number, tag: number) => {
+      for (let i = 0; i < result.getUint16(ifd, little); i++) {
+        const pos = ifd + 2 + i * 12
+        if (result.getUint16(pos, little) === tag) return pos + 8
+      }
+      throw new Error('Missing capture field')
+    }
+    const primary = result.getUint32(4, little)
+    const capture = result.getUint32(field(primary, 0x8769), little)
+    const gps = result.getUint32(field(primary, 0x8825), little)
+    const dateOffset = result.getUint32(field(capture, 0x9003), little)
+    const nextPrimary = primary + 2 + result.getUint16(primary, little) * 12
+    expect(result.getUint16(field(primary, 0x0112), little)).toBe(1)
+    expect(result.getUint32(field(capture, 0xa002), little)).toBe(1200)
+    expect(result.getUint32(field(capture, 0xa003), little)).toBe(1800)
+    expect(result.getUint8(field(gps, 1))).toBe(78)
+    expect(result.getUint32(nextPrimary, little)).toBe(0)
+    expect(clean.slice(6 + dateOffset, 26 + dateOffset)).toEqual(exif.slice(136, 156))
+    expect(pictureHeader(markPicture(jpeg(1200, 1800), 'jpeg', clean), 'jpeg')?.exif).toEqual(clean)
+  }
+)

@@ -113,6 +113,15 @@ export function registerCoreCommands(plugin: CoreCommandHost) {
   })
 
   plugin.addCommand({
+    id: 'shrink-pictures',
+    name: t('commands.shrink-pictures'),
+    icon: 'image-down',
+    callback: () => {
+      void openUtilityDialog('shrinkPictures')
+    },
+  })
+
+  plugin.addCommand({
     id: 'deduplicate-media',
     name: t('commands.deduplicate-media'),
     icon: 'copy-check',
