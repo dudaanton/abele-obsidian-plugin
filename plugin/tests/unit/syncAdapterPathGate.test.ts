@@ -8,6 +8,7 @@ import {
   nativeOf,
   folderMutations,
   guardedVaultAdapter,
+  vaultPathKey,
 } from '@/sync/vaultPathLinks'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { applyRestore, planRestore } from '@/ai/rewind/restore'
@@ -18,6 +19,33 @@ import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
 import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
+
+it('can install and open a rewind scope on a vault whose root cannot be probed', async () => {
+  const app = buildFakeVault([{ path: 'Sample.md', content: 'original' }])
+  const base = vi.fn(() => '/sample-vault')
+  Object.assign(app.vault.adapter, { getBasePath: base })
+  const probe = vi.fn(() => {
+    throw Error('Sample root is read-only')
+  })
+  vi.stubGlobal(
+    'require',
+    vi.fn(() => ({ mkdtempSync: probe }))
+  )
+  try {
+    const tracker = ChangeTracker.install(app as never)
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    await scope.app.vault.modify(app.vault.getFileByPath('Sample.md')!, 'changed')
+    scope.close()
+    expect(record).toHaveBeenCalledOnce()
+    expect(base).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalled()
+    expect(() => vaultPathKey(app.vault as never)).toThrow('Sample root is read-only')
+  } finally {
+    ChangeTracker.get()?.uninstall()
+    vi.unstubAllGlobals()
+  }
+})
 
 it.each(['public parent', 'native parent', 'native empty'] as const)(
   'keeps a child edit certain during %s mkdir',

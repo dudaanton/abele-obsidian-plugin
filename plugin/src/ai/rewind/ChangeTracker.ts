@@ -6,7 +6,8 @@
  * root observes unowned mutations only to invalidate overlapping snapshots; it does not send
  * them to a chat. Configuration, trash and chat files are never recorded.
  */
-import type { App, TAbstractFile } from 'obsidian'
+import { Platform, type App, type TAbstractFile } from 'obsidian'
+import { caseKey } from '@abele/sync-sdk/protocol'
 import { guardTrashRevision, registerRevisionTrash } from '@/services/revisionTrash'
 import { nanoid } from 'nanoid'
 import { contentHash } from '../readGuard'
@@ -15,6 +16,7 @@ import type { After, Before, Change } from './types'
 import { checkedMutation } from './checkedMutation'
 import {
   adapterEngineReceiver,
+  adapterInstallationEpoch,
   adapterPathGate,
   folderMutations,
   hasAdapterPathGate,
@@ -23,8 +25,6 @@ import {
   UNGATED_ADAPTER,
   TRACKER_ORIGINAL,
   ungatedAdapterMethod,
-  vaultInstallationEpoch,
-  vaultPathKey,
 } from '@/sync/vaultPathLinks'
 
 /** Where an operation's changes go: a chat's log, which also keeps the copies of binaries. */
@@ -73,6 +73,12 @@ type AnyFn = (...args: unknown[]) => unknown
 
 const pathOf = (file: unknown): string =>
   typeof file === 'string' ? file : ((file as TAbstractFile | null)?.path ?? '')
+
+// A conservative overlap key may refuse an ambiguous alias, but never probes the vault.
+const overlapKey = (path: string): string => {
+  const folded = caseKey(path)
+  return Platform.isWin ? folded.replace(/[. ]+(?=\/|$)/g, '') : folded
+}
 
 const wholeWrite = (args: unknown[]): Spec => ({ paths: [pathOf(args[0])], issued: args[1] })
 const processWrite = (args: unknown[]): Spec => ({ paths: [pathOf(args[0])], process: true })
@@ -153,7 +159,7 @@ export class ChangeTracker {
   scope(recording: Recording): { app: App; close: () => void } {
     // The facade can outlive a sync connection. Capture the lifetime entries now
     // so enabling sync later never leaves the facade outside its observation or gate.
-    vaultInstallationEpoch(this.app.vault)
+    adapterInstallationEpoch(this.app.vault.adapter)
     adapterPathGate(this.app.vault.adapter)
     folderMutations(this.app.vault)
     const app = Object.create(this.app) as App
@@ -205,7 +211,6 @@ export class ChangeTracker {
   }
 
   private readonly fs: VaultFs
-  private readonly pathKey: (path: string) => string
   private readonly recordings = new Map<Recording, number>()
   private readonly inFlight = new Map<string, InFlight>()
   /** Moves under way, each with the recordings that took it. */
@@ -215,7 +220,6 @@ export class ChangeTracker {
 
   private constructor(private readonly app: App) {
     this.fs = new VaultFs(app)
-    this.pathKey = vaultPathKey(app.vault)
   }
 
   /** Wraps the app's file layers. Once per app; a second call returns the first tracker. */
@@ -421,7 +425,7 @@ export class ChangeTracker {
   }
 
   private overlapping(paths: readonly string[], exact?: boolean) {
-    const keys = paths.map(this.pathKey)
+    const keys = paths.map(overlapKey)
     return this.ownerRoot.active.filter((active) =>
       active.paths.some((a) =>
         keys.some(
@@ -438,7 +442,7 @@ export class ChangeTracker {
 
   private beginUnowned(paths: readonly string[], exact?: boolean): () => void {
     for (const other of this.overlapping(paths, exact)) other.uncertain = true
-    const active = { paths: paths.map(this.pathKey), exact, uncertain: true }
+    const active = { paths: paths.map(overlapKey), exact, uncertain: true }
     this.ownerRoot.active.push(active)
     return () => this.endMutation(active)
   }
@@ -490,7 +494,7 @@ export class ChangeTracker {
     if (op === 'fileManager.renameFile') this.moving.add(recordings)
     for (const other of others) other.uncertain = true
     const active = {
-      paths: mine.map(this.pathKey),
+      paths: mine.map(overlapKey),
       exact: spec.exact,
       uncertain: others.length > 0,
     }
