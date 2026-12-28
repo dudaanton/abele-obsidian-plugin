@@ -45,9 +45,32 @@ describe.skipIf(!available).each(modes)(
       const code = (action: string) => `(() => {
       const s=window.__sampleManualConsent
       if(!s||s.token!==${JSON.stringify(token)})throw Error('Sample consent owner mismatch')
-      return (async()=>JSON.stringify(await ${action}))()
+      return (async()=>{
+        const steps=[]
+        const step=async(label,work)=>{
+          const started=performance.now()
+          try{return await work()}finally{steps.push({label,ms:Math.round(performance.now()-started)})}
+        }
+        try {
+          const value=await ${action}
+          return JSON.stringify({value,steps})
+        }catch(error){throw new Error('Consent steps: '+JSON.stringify(steps),{cause:error})}
+      })()
     })()`
-      const invoke = async (action: string) => JSON.parse(await evalLong(code(action), allowance()))
+      const timed = async <T>(label: string, work: () => T | Promise<T>): Promise<T> => {
+        const started = performance.now()
+        try {
+          return await work()
+        } finally {
+          console.info('manual consent host step', label, Math.round(performance.now() - started))
+        }
+      }
+      const invoke = async (label: string, action: string) =>
+        timed(label, async () => {
+          const { value, steps } = JSON.parse(await evalLong(code(action), allowance()))
+          console.info('manual consent page steps', label, JSON.stringify(steps))
+          return value
+        })
       let report: Record<string, any> | undefined
       let failure: unknown
       let hasFailure = false
@@ -77,9 +100,11 @@ describe.skipIf(!available).each(modes)(
           deadline = Date.now() + 90_000
         }
         const controls = JSON.parse(
-          await evalLong(manualKeyConsentProbe(shots, token, physical), allowance())
+          await timed('setup', () =>
+            evalLong(manualKeyConsentProbe(shots, token, physical), allowance())
+          )
         ) as Control[]
-        const identity = await invoke('s.identity()')
+        const identity = await invoke('identity', "step('identity',()=>s.identity())")
         const build = physical ? (process.env.ABELE_PHONE_BUILD ?? 'build') : 'build'
         for (const asset of identity.assets) {
           let path = join(build, asset.name)
@@ -90,39 +115,63 @@ describe.skipIf(!available).each(modes)(
           )
         }
         console.info('manual consent installed development identity', JSON.stringify(identity))
-        const status = physical ? JSON.parse(driver(['status'])) : null
+        const status = physical
+          ? await timed('driver status', () => JSON.parse(driver(['status'])))
+          : null
         const screen = status?.screen ?? status?.driver?.screen
         const nativeFrame = physical ? nativeControlFrame(screen) : null
         for (const control of controls) {
           let geometry
           if (physical && control.kind === 'editable') {
             geometry = await stagedNativeControl({
-              prepare: async () => invoke(`s.prepare(${control.id})`),
+              prepare: async () =>
+                invoke(control.label, `step('prepare',()=>s.prepare(${control.id}))`),
               tap: async (point) =>
-                JSON.parse(driver(['tap', String(point.x), String(point.y)], allowance())),
+                timed('native tap: ' + control.label, () =>
+                  JSON.parse(driver(['tap', String(point.x), String(point.y)], allowance()))
+                ),
               measure: async (point, acknowledgment) => {
-                const measured = await invoke(`s.measure(${control.id},${acknowledgment.ok})`)
+                const shot = 'focus-' + control.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                const measured = await invoke(
+                  control.label,
+                  `(async()=>{
+                  const geometry=await step('measure',()=>s.measure(${control.id},${acknowledgment.ok}))
+                  geometry.shot=await step('screenshot',()=>s.shot(${JSON.stringify(shot)}))
+                  await step('blur',()=>s.blur(${control.id}))
+                  return geometry
+                })()`
+                )
                 return { ...measured, before: point, nativeFrame }
               },
             })
             expect(geometry.initialTarget, control.label).toBe(true)
             expect(geometry.trustedFocus, control.label).toBe(true)
             expect(geometry.keyboard, control.label).toBeGreaterThan(0)
-            geometry.shot = await invoke(
-              `s.shot(${JSON.stringify('focus-' + control.label.toLowerCase().replace(/[^a-z0-9]+/g, '-'))})`
-            )
           } else {
-            await invoke(`s.prepare(${control.id})`)
-            geometry = await invoke(`s.measure(${control.id},false)`)
+            geometry = await invoke(
+              control.label,
+              `(async()=>{
+              await step('prepare',()=>s.prepare(${control.id}))
+              const geometry=await step('measure',()=>s.measure(${control.id},false))
+              await step('blur',()=>s.blur(${control.id}))
+              return geometry
+            })()`
+            )
           }
           console.info('manual consent actual control geometry', JSON.stringify(geometry))
-          await invoke(`s.blur(${control.id})`)
         }
-        const formShot = await invoke(`s.shot('new-key-masked')`)
-        await invoke('s.sequence()')
-        const allowedShot = await invoke(`s.shot('recipient-allowed')`)
-        report = await invoke('s.remove()')
-        console.info(formShot, allowedShot)
+        const finished = await invoke(
+          'consent and removal',
+          `(async()=>{
+          const formShot=await step('masked screenshot',()=>s.shot('new-key-masked'))
+          await step('approve and retry',()=>s.sequence())
+          const allowedShot=await step('allowed screenshot',()=>s.shot('recipient-allowed'))
+          const report=await step('remove',()=>s.remove())
+          return {formShot,allowedShot,report}
+        })()`
+        )
+        report = finished.report
+        console.info(finished.formShot, finished.allowedShot)
       } catch (error) {
         failure = error
         hasFailure = true

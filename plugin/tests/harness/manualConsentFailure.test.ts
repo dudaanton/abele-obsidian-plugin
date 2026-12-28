@@ -37,9 +37,8 @@ function actualConsumer(faults: {
         panesRestored: true,
       })
     }
-    if (code.includes('identity')) return JSON.stringify({ assets: [] })
-    if (code.includes('s.shot')) return JSON.stringify('/sample.png')
-    return JSON.stringify({
+    if (code.includes('identity')) return JSON.stringify({ value: { assets: [] }, steps: [] })
+    const report = {
       blockedBefore: true,
       callsBefore: 0,
       empty: true,
@@ -58,7 +57,8 @@ function actualConsumer(faults: {
       callsAfterRetry: 1,
       blockedAfterRemoval: true,
       callsAfterRemoval: 1,
-    })
+    }
+    return JSON.stringify({ value: { report }, steps: [] })
   })
   const evalRaw = vi.fn((code: string) => {
     if (code.includes('1280,800') && faults.resize) throw faults.resize
@@ -119,4 +119,14 @@ it('keeps browser-cleanup failure primary when reload later fails after an other
 it('fails a sole restoration error instead of hiding it behind successful checks', async () => {
   const reload = new Error('sample sole reload failure')
   await expect(actualConsumer({ reload }).run()).rejects.toBe(reload)
+})
+
+it('keeps screenshots, approval and removal in a single renderer job', async () => {
+  const c = actualConsumer({})
+  await c.run()
+  const jobs = c.evalLong.mock.calls.filter(([code]) => /s\.(shot|sequence|remove)\(/.test(code))
+  expect(jobs).toHaveLength(1)
+  expect(jobs[0][0]).toMatch(
+    /s\.shot\('new-key-masked'\)[\s\S]*s\.sequence\(\)[\s\S]*s\.shot\('recipient-allowed'\)[\s\S]*s\.remove\(\)/
+  )
 })
