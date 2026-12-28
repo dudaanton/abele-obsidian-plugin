@@ -814,6 +814,20 @@ it('pauses independently and disconnects only the selected connection and its ke
   expect(registry.records()).toEqual([second])
   expect(keys.size).toBe(1)
 })
+it('pauses a stored item whose ID matches a synthetic scope row', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const [{ id }] = registry.records()
+  const itemId = 'scope:' + id
+  ui.itemSets.store.create(id, 'Sample set', [
+    { id: itemId, kind: 'folder', scopeId: 'root', path: 'Sample' },
+  ], { [itemId]: id })
+  await ui.pause(id, true)
+  expect(ui.itemSets.store.get(id)?.items[0].paused).toBe(true)
+  await ui.itemSets.pauseItem(id, itemId, false)
+  expect(ui.itemSets.store.get(id)?.items[0].paused).toBe(false)
+})
+
 it('lets the global command pause a bound engine during the exchange it resumed', async () => {
   const { ui, registry } = setup()
   await ui.connect(token)

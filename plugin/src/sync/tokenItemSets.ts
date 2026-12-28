@@ -748,7 +748,7 @@ export class TokenItemSets implements ShareSetSource {
     paused: boolean,
     options?: SyncPauseOptions
   ): Promise<void> {
-    if (itemId === 'scope:' + id) return this.ui.pause(id, paused, options)
+    if (itemId === 'scope:' + id && !this.store.get(id)) return this.ui.pause(id, paused, options)
     return this.queuePause(id, () => this.pauseItemUnlocked(id, itemId, paused, options))
   }
   queuePause(id: string, action: () => Promise<void>): Promise<void> {

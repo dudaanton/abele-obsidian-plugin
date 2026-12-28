@@ -2023,7 +2023,7 @@ export class TokenUi {
     const set = this.itemSets.store.get(id)
     if (set) {
       for (const item of set.items)
-        if (!item.detached && item.id !== 'scope:' + id)
+        if (!item.detached)
           await this.itemSets.pauseItemUnlocked(id, item.id, paused, options)
       return
     }
