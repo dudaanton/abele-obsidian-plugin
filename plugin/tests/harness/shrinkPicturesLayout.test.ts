@@ -5,8 +5,8 @@ const source = readFileSync('tests/e2e/helpers/shrinkPicturesScenario.ts', 'utf8
 const helpers = source.split('const helpers = `')[1].split('\n`')[0]
 
 it('ignores the measuring select and records layout failures without stopping the scenario', () => {
-  const page = document.implementation.createHTMLDocument()
-  page.body.innerHTML = `
+  const page = new DOMParser().parseFromString(
+    `
     <div class="abele-shrink-pictures">
       <div class="abele-shrink-filters">
         <div class="abele-shrink-filters__field">
@@ -26,7 +26,9 @@ it('ignores the measuring select and records layout failures without stopping th
         </div>
       </div>
       <div class="abele-found-list__summary">Selected 0 of 2</div>
-    </div>`
+    </div>`,
+    'text/html'
+  )
   const layoutIssues: string[] = []
   const browser = {
     __sampleShrink: { layoutIssues },
@@ -56,5 +58,31 @@ it('ignores the measuring select and records layout failures without stopping th
     ])
   } finally {
     box.mockRestore()
+  }
+})
+
+it('waits for the dialog host to release after the close control disappears', async () => {
+  const page = new DOMParser().parseFromString(
+    '<div data-abele-dialog-host></div><div class="modal"><button class="modal-close-button"></button></div>',
+    'text/html'
+  )
+  const host = page.querySelector('[data-abele-dialog-host]')!
+  const modal = page.querySelector('.modal')!
+  const browser = { __sampleShrink: { dialog: { host, modal } } }
+  page.querySelector('button')!.addEventListener('click', () => modal.remove())
+  vi.useFakeTimers()
+  try {
+    const close = new Function('window', 'document', helpers + '\nreturn close()')
+    const closed = vi.fn()
+    const pending = close(browser, page).then(closed)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(modal.isConnected).toBe(false)
+    expect(closed).not.toHaveBeenCalled()
+    host.remove()
+    await vi.advanceTimersByTimeAsync(50)
+    await pending
+    expect(closed).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
   }
 })

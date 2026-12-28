@@ -22,12 +22,22 @@ const helpers = `
     field.value = value;
     field.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const openDialog = async (command, selector) => {
+    const hosts = new Set(document.querySelectorAll('[data-abele-dialog-host]'));
+    if (!app.commands.executeCommandById(command)) throw new Error('Command unavailable: ' + command);
+    const content = await until(() => document.querySelector(selector), command + ' content');
+    const host = [...document.querySelectorAll('[data-abele-dialog-host]')].find(el => !hosts.has(el));
+    window.__sampleShrink.dialog = { modal: content.closest('.modal'), host };
+  };
   const close = async () => {
-    const control = document.querySelector('.modal-close-button');
-    if (control) {
-      control.click();
-      await until(() => !document.querySelector('.modal-close-button'), 'modal to close');
-    }
+    const state = window.__sampleShrink;
+    const dialog = state?.dialog;
+    const modal = dialog?.modal ?? document.querySelector('.abele-shrink-pictures, .abele-unused-media')?.closest('.modal');
+    const control = modal?.querySelector('.modal-close-button, .modal-header-button');
+    control?.click();
+    // The animation can remove the close control before the Vue host releases the dialog key.
+    await until(() => !modal?.isConnected && !dialog?.host?.isConnected, 'dialog release');
+    if (state) state.dialog = undefined;
   };
   const layout = (ok, message) => {
     if (!ok) window.__sampleShrink.layoutIssues.push(message);
@@ -160,7 +170,7 @@ const setup = `
   state.files.push(state.note);
   await readyPicture(state.picture.path, state.before);
   await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
-  app.commands.executeCommandById('abele:shrink-pictures');
+  await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
   await until(() => document.querySelector('.abele-shrink-pictures .abele-found-list__summary'), 'indexed picture list');
 `
 
@@ -341,7 +351,8 @@ export async function verifyShrinkPictures() {
     await step(`
       const state = window.__sampleShrink;
       await close();
-      app.commands.executeCommandById('abele:shrink-pictures');
+      await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
+      await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
       const heading = await until(() => document.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
       if (heading.getAttribute('aria-expanded') === 'false') heading.click();
       const folder = await until(folderSelect, 'folder filter');
@@ -387,7 +398,7 @@ export async function verifyShrinkPictures() {
 
     await step(`
       await close();
-      app.commands.executeCommandById('abele:unused-media');
+      await openDialog('abele:unused-media', '.abele-unused-media');
       const notice = await until(() => document.querySelector('.abele-unused-media__partial'), 'partial scan');
       (await until(() => notice.querySelector('[aria-expanded="false"]'), 'closed scan details')).click();
       const file = await until(() => button('sample-malformed.md', notice), 'opened scan details');
