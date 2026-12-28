@@ -2023,8 +2023,7 @@ export class TokenUi {
     const set = this.itemSets.store.get(id)
     if (set) {
       for (const item of set.items)
-        if (!item.detached)
-          await this.itemSets.pauseItemUnlocked(id, item.id, paused, options)
+        if (!item.detached) await this.itemSets.pauseItemUnlocked(id, item.id, paused, options)
       return
     }
     // Save intent before affecting the engine; status acknowledges durability.
