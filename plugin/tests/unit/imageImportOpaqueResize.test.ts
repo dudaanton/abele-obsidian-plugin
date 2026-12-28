@@ -21,21 +21,40 @@ it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
     )
     let lastImage: unknown
     let sourceY: unknown
+    let pixel = [0, 0]
+    const output = {
+      globalCompositeOperation: 'source-over',
+      clearRect() {
+        pixel = [0, 0]
+      },
+      drawImage(source: unknown) {
+        if (source === bitmap) pixel = [240, kind === 'jpeg' ? 240 : 0]
+        else if (this.globalCompositeOperation === 'destination-over')
+          pixel = pixel.map((colour) => colour || 180)
+        else pixel = [180, 180]
+      },
+    }
     const readbacks: number[][] = []
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      clearRect: vi.fn(),
-      drawImage: (image: unknown, ...coords: unknown[]) => {
-        lastImage = image
-        sourceY = coords.length === 8 ? coords[1] : undefined
-      },
-      getImageData: (_x: number, _y: number, width: number, height: number) => {
-        if (lastImage !== bitmap) readbacks.push([width, height])
-        if (lastImage !== bitmap && kind === 'unreadable') throw Error('Readback unavailable')
-        const alpha =
-          lastImage === bitmap ? 120 : kind === 'transparent' && sourceY === 32 ? 0 : 255
-        return { data: new Uint8ClampedArray([0, 0, 0, alpha]) }
-      },
-    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement
+    ) {
+      return (this.width === 24
+        ? output
+        : {
+            clearRect: vi.fn(),
+            drawImage: (image: unknown, ...coords: unknown[]) => {
+              lastImage = image
+              sourceY = coords.length === 8 ? coords[1] : undefined
+            },
+            getImageData: (_x: number, _y: number, width: number, height: number) => {
+              if (lastImage !== bitmap) readbacks.push([width, height])
+              if (lastImage !== bitmap && kind === 'unreadable') throw Error('Readback unavailable')
+              const alpha =
+                lastImage === bitmap ? 120 : kind === 'transparent' && sourceY === 32 ? 0 : 255
+              return { data: new Uint8ClampedArray([0, 0, 0, alpha]) }
+            },
+          }) as unknown as CanvasRenderingContext2D
+    })
     const png = new Blob(['sample PNG'], { type: 'image/png' })
     const jpeg = new Blob(['sample JPEG'], { type: 'image/jpeg' })
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, mime) =>
@@ -50,6 +69,8 @@ it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
         name: keepPng ? 'sample.png' : 'sample.jpg',
         blob: keepPng ? png : jpeg,
       })
+      if (!keepPng) expect(pixel).toEqual(kind === 'jpeg' ? [240, 240] : [240, 180])
+      expect(output.globalCompositeOperation).toBe('source-over')
       expect(readbacks).toHaveLength({ opaque: 4, transparent: 3, unreadable: 1, jpeg: 0 }[kind])
       expect(readbacks.every(([width, height]) => width <= 1024 && height <= 32)).toBe(true)
       expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(kind === 'jpeg' ? 1 : 2)

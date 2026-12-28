@@ -164,8 +164,13 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
       return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
     // Some resized bitmaps introduce alpha even when the source is opaque.
     if (usedBitmap) {
-      context.clearRect(0, 0, width, height)
-      context.drawImage(image, 0, 0, width, height)
+      const operation = context.globalCompositeOperation
+      try {
+        context.globalCompositeOperation = 'destination-over'
+        context.drawImage(image, 0, 0, width, height)
+      } finally {
+        context.globalCompositeOperation = operation
+      }
     }
     return canvasToBlob(canvas, 'image/jpeg', 0.85)
   } finally {
