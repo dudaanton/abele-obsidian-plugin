@@ -8,6 +8,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { genid } from '@/helpers/vueUtils'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ShellModal, type ShellSize } from '@/modal/ShellModal'
@@ -57,8 +58,61 @@ watch(
     shell.modalEl.classList.toggle('abele-modal_single-line-title', Boolean(singleLine))
     if (singleLine && title) shell.titleEl.title = title
     else shell.titleEl.removeAttribute('title')
+    observeTitle()
   }
 )
+let titleObserver: ResizeObserver | undefined
+
+function observeTitle() {
+  titleObserver?.disconnect()
+  const shell = modal.value
+  if (!shell) return
+  const { titleEl, modalEl } = shell
+  const header = titleEl.closest<HTMLElement>('.modal-header')
+  const clipped = 'abele-modal_title-clipped'
+  titleEl.classList.remove(clipped)
+  titleEl.style.removeProperty('--abele-modal-title-width')
+  if (!props.singleLineTitle || !header) return
+
+  // Native controls are absolutely positioned outside the header's flow.
+  const controls = modalEl.querySelectorAll<HTMLElement>(
+    ':scope > :is(.modal-close-button, .modal-header-button):not(.mod-start), ' +
+      ':scope > .modal-header > :is(.modal-close-button, .modal-header-button):not(.mod-start)'
+  )
+  const win = viewWindow(header)
+  const measure = () => {
+    const bounds = header.getBoundingClientRect()
+    if (!bounds.width) return
+    const style = win.getComputedStyle(header)
+    const rtl = style.direction === 'rtl'
+    const inset = Number.parseFloat(style.paddingInlineStart) || 0
+    const endInset = Number.parseFloat(style.paddingInlineEnd) || 0
+    const controlEdges = [...controls].flatMap((control) => {
+      const box = control.getBoundingClientRect()
+      if (!box.width || !box.height) return []
+      return [rtl ? bounds.right - box.right : box.left - bounds.left]
+    })
+    const width = Math.max(0, Math.min(bounds.width - endInset, ...controlEdges) - inset)
+    titleEl.classList.remove(clipped)
+    const text = titleEl.ownerDocument.createRange()
+    text.selectNodeContents(titleEl)
+    const nativeText = text.getBoundingClientRect()
+    const textEnd = rtl ? bounds.right - nativeText.left : nativeText.right - bounds.left
+    if (
+      text.getClientRects().length <= 1 &&
+      textEnd <= inset + width &&
+      titleEl.scrollWidth <= titleEl.clientWidth
+    )
+      return
+    titleEl.style.setProperty('--abele-modal-title-width', `${Math.floor(width)}px`)
+    titleEl.classList.add(clipped)
+  }
+  measure()
+  titleObserver = new win.ResizeObserver(measure)
+  titleObserver.observe(header)
+  for (const control of controls) titleObserver.observe(control)
+}
+
 let unmounting = false
 
 const id = ref(genid())
@@ -117,6 +171,7 @@ onBeforeMount(() => {
   footer.value = modal.value.footerEl
 
   modal.value.open()
+  observeTitle()
 })
 
 onMounted(() => {
@@ -125,6 +180,7 @@ onMounted(() => {
 
 let destroying = false
 onUnmounted(() => {
+  titleObserver?.disconnect()
   unmounting = true
   destroying = true
   modal.value?.close()
@@ -151,20 +207,22 @@ body.is-phone .modal.abele-modal .modal-title {
   text-overflow: clip;
 }
 
-.modal.abele-modal.abele-modal_single-line-title .modal-title,
-body.is-phone .modal.abele-modal.abele-modal_single-line-title .modal-title {
-  // The host positions its controls outside the title's flow on both layouts.
-  --abele-modal-title-gutter: calc(
-    var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) + var(--frame-right-space, 0px) +
-      var(--frame-ribbon-right, 0px)
-  );
+.modal.abele-modal .modal-title.abele-modal_title-clipped,
+body.is-phone .modal.abele-modal .modal-title.abele-modal_title-clipped {
   box-sizing: border-box;
-  max-width: calc(100% - 2 * var(--abele-modal-title-gutter));
-  margin-inline: auto;
+  width: var(--abele-modal-title-width);
+  max-width: none;
+  margin-inline: 0;
+  text-align: start;
   white-space: nowrap;
   overflow-wrap: normal;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+// Phone headers already supply their content inset, including in desktop emulation.
+body.is-phone .modal.abele-modal .modal-title.abele-modal_title-clipped {
+  padding-inline-start: 0;
 }
 
 /**

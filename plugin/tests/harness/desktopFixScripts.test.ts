@@ -1,3 +1,4 @@
+import { modalMotion } from '../e2e/helpers/modalMotion'
 import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
@@ -27,6 +28,7 @@ it.each(files)('parses %s browser programs without executing the app', (file) =>
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
+    modalMotion,
     createFixtureTab,
     JSON,
     String,

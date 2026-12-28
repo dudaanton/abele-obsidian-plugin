@@ -21,6 +21,7 @@ import {
   useDomMenus,
 } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { modalMotion } from './helpers/modalMotion'
 import { shotDir } from './helpers/shots'
 
 const available = isObsidianRunning() && hasTestApi()
@@ -28,6 +29,8 @@ const DIR = 'Gallery viewer e2e'
 const NOTE = `${DIR}/sample-gallery.md`
 const PICTURE_NAME = 'sample-picture-with-a-long-file-name-'.repeat(6) + '.png'
 const PICTURE = `${DIR}/${PICTURE_NAME}`
+const SHORT_NAME = 'sample.png'
+const SHORT_PICTURE = `${DIR}/${SHORT_NAME}`
 const PHONE = { width: 390, height: 844 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -120,6 +123,10 @@ const expectTitleFits = (layout: 'desktop' | 'phone') => {
     tooltip?: string
     clipped?: boolean
     clear?: boolean
+    leftSpace?: number
+    contentInset?: number
+    rightGap?: number
+    shortMatchesDefault?: boolean
   }>(
     `(async () => {
       ${PRELUDE}
@@ -127,26 +134,62 @@ const expectTitleFits = (layout: 'desktop' | 'phone') => {
       if (opened.error) return opened
       const modal = opened.viewer.closest('.modal')
       const title = modal.querySelector('.modal-title')
+      ${modalMotion}
+      await modalReady(modal)
       const bounds = title.getBoundingClientRect()
+      const header = title.closest('.modal-header')
+      const dialogBounds = modal.getBoundingClientRect()
+      const headerBounds = header.getBoundingClientRect()
+      const contentInset = headerBounds.left - dialogBounds.left + parseFloat(getComputedStyle(header).paddingLeft)
       const controls = [...modal.querySelectorAll('.modal-close-button, .modal-header-button')]
         .map(button => button.getBoundingClientRect()).filter(rect => rect.width && rect.height)
       const style = getComputedStyle(title)
-      const height = Math.min(innerHeight, Math.ceil(Math.max(bounds.bottom, ...controls.map(rect => rect.bottom))))
-      const shot = await require('@electron/remote').getCurrentWebContents()
-        .capturePage({ x: 0, y: 0, width: innerWidth, height })
-      if (shot.isEmpty()) throw Error('The picture viewer header was not captured')
-
-      require('fs').writeFileSync(${JSON.stringify(screenshot)}, shot.toPNG())
-      return {
+      const rightControls = [...modal.querySelectorAll('.modal-close-button:not(.mod-start), .modal-header-button:not(.mod-start)')]
+        .map(button => button.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+      const result = {
         tooltip: title.title,
         clipped: title.scrollWidth > title.clientWidth && style.textOverflow === 'ellipsis' &&
           style.overflowX === 'hidden' && style.whiteSpace === 'nowrap',
         clear: controls.length > 0 && controls.every(rect =>
           rect.left >= bounds.right || rect.right <= bounds.left),
+        leftSpace: bounds.left - dialogBounds.left,
+        contentInset,
+        rightGap: Math.min(...rightControls.map(rect => rect.left)) - bounds.right,
       }
+      const y = Math.max(0, Math.floor(dialogBounds.top))
+      const bottom = Math.min(innerHeight, Math.ceil(Math.max(bounds.bottom, ...controls.map(rect => rect.bottom))))
+      const shot = await require('@electron/remote').getCurrentWebContents()
+        .capturePage({ x: 0, y, width: innerWidth, height: bottom - y })
+      if (shot.isEmpty()) throw Error('The picture viewer header was not captured')
+      require('fs').writeFileSync(${JSON.stringify(screenshot)}, shot.toPNG())
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      if (!await until(() => title.textContent === ${JSON.stringify(SHORT_NAME)}))
+        throw Error('The short picture title did not open')
+      await modalReady(modal)
+      const titleGeometry = () => {
+        const range = document.createRange()
+        range.selectNodeContents(title)
+        const box = title.getBoundingClientRect()
+        const text = range.getBoundingClientRect()
+        return [box.left, box.right, text.left, text.right]
+      }
+      const short = titleGeometry()
+      title.classList.remove('abele-modal_title-clipped')
+      const ordinary = titleGeometry()
+      return { ...result, shortMatchesDefault: short.every((value, i) => Math.abs(value - ordinary[i]) < 1) }
     })()`
   )
-  expect(result).toEqual({ tooltip: PICTURE_NAME, clipped: true, clear: true })
+  expect(result).toMatchObject({
+    tooltip: PICTURE_NAME,
+    clipped: true,
+    clear: true,
+    shortMatchesDefault: true,
+  })
+  expect(result.leftSpace).toBeGreaterThanOrEqual(result.contentInset! - 1)
+  expect(result.leftSpace).toBeLessThanOrEqual(result.contentInset! + 4)
+  expect(result.rightGap).toBeGreaterThanOrEqual(0)
+  expect(result.rightGap).toBeLessThanOrEqual(24)
 }
 
 const windowSize = (): [number, number] =>
@@ -171,8 +214,9 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
       const x = c.getContext('2d'); x.fillStyle = '#2a7ab0'; x.fillRect(0, 0, 320, 200)
       const bytes = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), (ch) => ch.charCodeAt(0))
       await app.vault.createBinary(${JSON.stringify(PICTURE)}, bytes.buffer)
+      await app.vault.createBinary(${JSON.stringify(SHORT_PICTURE)}, bytes.buffer)
       await app.vault.create(${JSON.stringify(NOTE)},
-        '# Sample\\n\\n::abele-gallery::\\n![[${PICTURE}]]\\n\\nAfter.\\n')
+        '# Sample\\n\\n::abele-gallery::\\n![[${PICTURE}]]\\n![[${SHORT_PICTURE}]]\\n\\nAfter.\\n')
       return { ok: true }
     })()`)
   })
