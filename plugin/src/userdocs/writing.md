@@ -254,6 +254,11 @@ is skipped with an explanation; search or preview again to apply changes to its 
   note at the copies.
 - **Find and delete unused media** lists attachments no note, chat or structured vault file uses.
   A scan stops if a reference-bearing file cannot be read, rather than risking its attachments.
+- **Shrink pictures in vault** makes large JPEG, PNG and WebP files smaller. Filter by type, size
+  and folder, tick the pictures or select all, set the longest side and confirm. File names, formats
+  and links stay the same. With **Keep originals** on, the full pictures wait in the vault trash; put
+  them back or delete them in the same window. The HDR layer of a phone photo is not kept in the
+  smaller version.
 - **Deduplicate media attachments** compares file bytes, keeps the identical copy used most and
   redirects parsed note links to it. It keeps duplicates when a reference cannot be safely
   rewritten (for example, a chat attachment or a plain property path), and reports why.
