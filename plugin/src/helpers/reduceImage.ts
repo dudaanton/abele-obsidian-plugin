@@ -58,10 +58,12 @@ export async function replacePicture(
   current?: () => Promise<boolean>
 ): Promise<boolean> {
   const { vault } = GlobalStore.getInstance().app
-  const actual = await vault.readBinary(file).catch(async (error: unknown) => {
-    if (current && !(await current())) return null
-    throw error
-  })
+  const actual = await vault
+    .readBinary(file)
+    .catch(async (error: unknown): Promise<ArrayBuffer | null> => {
+      if (current && !(await current())) return null
+      throw error
+    })
   if (!actual || !equalMediaBytes(actual, from)) return false
   if (current && !(await current())) return false
   await vault.modifyBinary(file, redrawn)

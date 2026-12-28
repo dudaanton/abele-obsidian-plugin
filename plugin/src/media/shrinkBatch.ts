@@ -47,10 +47,12 @@ export function pictureKind(extension: string): PictureKind | undefined {
 
 async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<PictureResult> {
   if (!(await port.current(item))) return { reason: 'changed' }
-  const source = await port.read(item).catch(async (error: unknown) => {
-    if (await port.current(item)) throw error
-    return null
-  })
+  const source = await port
+    .read(item)
+    .catch(async (error: unknown): Promise<ArrayBuffer | null> => {
+      if (await port.current(item)) throw error
+      return null
+    })
   if (!source || source.byteLength !== item.size) return { reason: 'changed' }
   const result = await port.encode(item, source)
   if ('reason' in result) return result
