@@ -814,6 +814,106 @@ it('pauses independently and disconnects only the selected connection and its ke
   expect(registry.records()).toEqual([second])
   expect(keys.size).toBe(1)
 })
+it('reconciles the runtime when a scoped item is resumed under a paused parent', async () => {
+  const { ui, registry, keys, transport } = setup()
+  await ui.connect(token)
+  await ui.connect(secondToken)
+  const [parent, child] = registry.records()
+  const siblingScope = { kind: 'folder' as const, id: 'sibling', path: 'Sibling' }
+  const sibling = registry.add(true)
+  const secrets = {
+    get: (id: string) => keys.get(id) ?? null,
+    set: (id: string, value: string) => void keys.set(id, value),
+    remove: (id: string) => void keys.delete(id),
+  }
+  registry.attach(
+    sibling,
+    {
+      v: 1,
+      address: 'https://sync.example',
+      key: 'c'.repeat(43),
+      scope: siblingScope,
+    },
+    {
+      protocol: 2,
+      token_id: 'sample-sibling',
+      space_id: 'sample-space',
+      scope: siblingScope,
+      status: 'active',
+      limits: { max_file_bytes: 1000, quota_bytes: null },
+    },
+    secrets
+  )
+  transport.mockClear()
+  ui.itemSets.store.create(
+    parent.id,
+    'Sample set',
+    [
+      { id: 'sample', kind: 'folder', scopeId: child.scope!.id, path: '/Sample' },
+      { id: 'sibling', kind: 'folder', scopeId: siblingScope.id, path: siblingScope.path },
+    ],
+    { sample: child.id, sibling }
+  )
+  registry.storage(child.id).saveLocalStorage('abele-sync-token-state:scope-owned-by', parent.id)
+  registry.setPaused(parent.id, true)
+  registry.storage(sibling).saveLocalStorage('abele-sync-token-state:scope-owned-by', parent.id)
+  registry.setPaused(child.id, true)
+  registry.setPaused(sibling, true)
+  ui.itemSets.store.pause(parent.id, 'sample', true)
+  ui.itemSets.store.pause(parent.id, 'sibling', true)
+  const lease = {
+    current: { records: [child.id, sibling] },
+    cleanup: [],
+  } as ReturnType<typeof ui.deviceScopes.state>
+  const reopen = () => {
+    const restored = new TokenUi(
+      TokenConnectionRegistry.open(registry.localStorage),
+      secrets,
+      transport
+    )
+    vi.spyOn(restored.deviceScopes, 'state').mockReturnValue(lease)
+    return restored
+  }
+  const restored = reopen()
+  expect(restored.deviceScopes.runnable(child.id)).toBe(false)
+  expect(restored.deviceScopes.runnable(sibling)).toBe(false)
+  restored.connectionsChanged = vi.fn(async () => {
+    expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
+    expect(reopen().deviceScopes.runnable(sibling)).toBe(false)
+  })
+  await restored.itemSets.pauseItem(parent.id, 'sample', false)
+  expect(restored.connectionsChanged).toHaveBeenCalledOnce()
+  const restarted = reopen()
+  expect(restarted.deviceScopes.runnable(child.id)).toBe(true)
+  expect(restarted.deviceScopes.runnable(sibling)).toBe(false)
+  await expect(restarted.sync(sibling)).rejects.toThrow(/paused/i)
+  // The legacy reader can still open the registry and sees its ordinary pause fields.
+  const legacy = TokenConnectionRegistry.open(registry.localStorage)
+  expect(legacy.records().find((record) => record.id === parent.id)?.paused).toBe(true)
+  expect(legacy.records().find((record) => record.id === sibling)?.paused).toBe(true)
+  // Lease replacement installs the records paused before calling its activation port.
+  restarted.registry.setPaused(child.id, true)
+  restarted.registry.setPaused(sibling, true)
+  await restarted.deviceScopes['lease'](parent.id)['ports'].activate([child.id, sibling])
+  expect(restarted.registry.records().find((record) => record.id === child.id)?.paused).toBe(false)
+  expect(restarted.registry.records().find((record) => record.id === sibling)?.paused).toBe(true)
+  expect(
+    restarted.itemSets.items(parent.id)?.find((item) => item.id === 'sibling')?.state.kind
+  ).toBe('paused')
+  expect(restarted.deviceScopes.effectivePause(parent.id, child.scope!, true)).toBe(false)
+  expect(restarted.deviceScopes.effectivePause(parent.id, siblingScope)).toBe(true)
+  expect(
+    restarted.deviceScopes.effectivePause(parent.id, { kind: 'folder', id: 'new-folder' })
+  ).toBe(true)
+  await restarted.itemSets.pauseItem(parent.id, 'sibling', true)
+  await restarted.pause(parent.id, true)
+  expect(reopen().deviceScopes.runnable(child.id)).toBe(false)
+  await restarted.pause(parent.id, false)
+  expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
+  expect(reopen().deviceScopes.runnable(sibling)).toBe(false)
+  expect(transport).not.toHaveBeenCalled()
+})
+
 it('uses plain reasons for connection errors', () => {
   expect(connectionError({ code: 'bad-token' })).toContain('incomplete')
   expect(connectionError({ code: 'unreachable' })).toContain('reachable')

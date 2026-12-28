@@ -3,7 +3,7 @@ import { DEVICE_SCOPE_LEASE } from './deviceScopeLease'
 import { t } from '@/i18n'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { deviceScopeMatcher } from './deviceScope'
-import { SCOPE_SOURCE, SCOPE_BOOTSTRAP } from './deviceScopedConnections'
+import { SCOPE_SOURCE, SCOPE_BOOTSTRAP, SCOPE_OWNED_BY } from './deviceScopedConnections'
 import { connectionBusy } from './connectionLine'
 import { encodeAccessToken, type V2AccessToken } from '@abele/sync-sdk/protocol'
 import {
@@ -96,6 +96,12 @@ export class TokenItemSets implements ShareSetSource {
     this.departed.set(recordId, items)
     this.changed()
   }
+  itemPaused(id: string, item: ConnectionSet['items'][number]): boolean {
+    const record = this.ui.registry.records().find((one) => one.id === item.recordId)
+    return record?.scope && record.state[SCOPE_OWNED_BY] === id
+      ? this.ui.deviceScopes.effectivePause(id, record.scope, item.paused)
+      : item.paused
+  }
   constructor(
     private readonly ui: TokenUi,
     private readonly secrets: DeviceTokenSecrets & { remove(reference: string): void },
@@ -108,8 +114,9 @@ export class TokenItemSets implements ShareSetSource {
     for (const connection of this.store.all())
       for (const item of connection.items) {
         const record = records.get(item.recordId)
-        if (!item.detached && record && record.paused !== item.paused)
-          ui.registry.setPaused(record.id, item.paused)
+        const paused = this.itemPaused(connection.id, item)
+        if (!item.detached && record && record.paused !== paused)
+          ui.registry.setPaused(record.id, paused)
       }
     this.refreshUploadBindings()
   }
@@ -246,7 +253,7 @@ export class TokenItemSets implements ShareSetSource {
           ...this.counts.get(item.id),
           state: item.detached
             ? { kind: 'detached' }
-            : item.paused && (!row || row.status === 'paused')
+            : this.itemPaused(id, item) && (!row || row.status === 'paused')
               ? { kind: 'paused' }
               : row?.rootIssue?.kind === 'server-renamed'
                 ? { kind: 'moved', to: row.rootIssue.to }
@@ -760,10 +767,17 @@ export class TokenItemSets implements ShareSetSource {
     const item = this.store.get(id)?.items.find((one) => one.id === itemId)
     if (!item?.recordId || item.detached) throw new Error('Item is no longer shared')
     if (paused) await this.ui.pausableRuntime(item.recordId)?.pause(true)
+    const record = this.ui.registry.records().find((one) => one.id === item.recordId)
+    const scoped = record?.scope && record.state[SCOPE_OWNED_BY] === id
+    if (scoped) this.ui.deviceScopes.setItemPause(id, record.scope!, paused)
     this.store.pause(id, itemId, paused)
     this.ui.registry.setPaused(item.recordId, paused)
-    if (!paused) await this.ui.pausableRuntime(item.recordId)?.pause(false, options)
+    if (scoped) await this.ui.registry.flush()
+    const runtime = this.ui.pausableRuntime(item.recordId)
+    if (!paused) await runtime?.pause(false, options)
     if (!paused) await this.ui.resumeStartupStop(item.recordId)
+    if (!paused && scoped && !runtime && !this.ui.runtimes.has(item.recordId))
+      await this.ui.connectionsChanged()
     this.changed()
   }
   async followItem(id: string, itemId: string): Promise<void> {

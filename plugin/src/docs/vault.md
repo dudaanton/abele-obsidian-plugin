@@ -4120,6 +4120,12 @@ Follow matches absolute desktop backup paths against the adapter’s exact owned
 
 Bounded local edit history captures use owned private outbox stage targets, while their history records retain the original file path and immutable source handle. They are retained sources rather than pending installs into that file, so following a moved root leaves those stages and bytes intact. Unfinished ordinary target installs still stop Follow.
 
+Device-scoped connections store explicit item pause and resume choices in
+`abele-sync-token-state:item-pause-overrides` on the parent record. Choices are keyed by
+scope kind and ID so they survive replacement of the item's connection record. The parent's
+pause is the default for items without a choice. Pausing the whole connection clears its
+explicit resumes and keeps individually paused items paused. These choices are device-local.
+
 Deleting a connection's server scope stores a device-local request UUID and, after confirmation,
 the server receipt in that connection's state before disconnecting. An uncertain attempt stays
 stopped across restart and retries the same request; it never removes local files. A server

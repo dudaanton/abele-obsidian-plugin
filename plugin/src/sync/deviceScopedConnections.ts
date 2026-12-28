@@ -20,6 +20,7 @@ export const SCOPE_BOOTSTRAP = 'abele-sync-token-state:scope-bootstrap'
 const SOURCE_SET = 'abele-sync-token-state:scope-original-set'
 export const SCOPE_STOPPED = 'abele-sync-token-state:scope-stopped'
 const SCOPE_PAUSES = 'abele-sync-token-state:scope-pauses'
+const ITEM_PAUSE_OVERRIDES = 'abele-sync-token-state:item-pause-overrides'
 
 /** Scoped keys use the ordinary Share machinery; source credentials are management only. */
 export class DeviceScopedConnections {
@@ -40,12 +41,26 @@ export class DeviceScopedConnections {
   halt(id: string): Promise<void> {
     return this.lease(id).halt()
   }
-  private pauseFor(parent: string, scope: { kind: string; id: string }): boolean {
+  private pauseOverrides(parent: string) {
+    return (this.ui.registry.storage(parent).loadLocalStorage(ITEM_PAUSE_OVERRIDES) ??
+      {}) as Record<string, boolean>
+  }
+  effectivePause(parent: string, scope: { kind: string; id: string }, fallback?: boolean): boolean {
     const saved = this.ui.registry.storage(parent).loadLocalStorage(SCOPE_PAUSES) as Record<
       string,
       boolean
     > | null
-    return this.source(parent).paused || saved?.[scope.kind + ':' + scope.id] === true
+    const key = scope.kind + ':' + scope.id
+    return (
+      this.pauseOverrides(parent)[key] ??
+      (this.source(parent).paused || (fallback ?? saved?.[key] === true))
+    )
+  }
+  setItemPause(parent: string, scope: { kind: string; id: string }, paused: boolean): void {
+    this.ui.registry.storage(parent).saveLocalStorage(ITEM_PAUSE_OVERRIDES, {
+      ...this.pauseOverrides(parent),
+      [scope.kind + ':' + scope.id]: paused,
+    })
   }
   private source(id: string) {
     const record = this.ui.registry.records().find((one) => one.id === id)
@@ -147,7 +162,7 @@ export class DeviceScopedConnections {
     )
       return false
     if (typeof parent !== 'string') return true
-    if (this.source(parent).paused) return false
+    if (!record.scope || this.effectivePause(parent, record.scope, record.paused)) return false
     const state = this.state(parent)
     return !!state?.current?.records.includes(id) && !state.pending && !state.cleanup.length
   }
@@ -268,7 +283,7 @@ export class DeviceScopedConnections {
           if (original) this.ui.registry.inheritScopePlacement(recordId, original.id)
           this.ui.registry.setPaused(recordId, true)
           const membership = set.items.find((item) => item.recordId === recordId)
-          this.ui.itemSets.store.pause(leader, membership.id, this.pauseFor(id, child.scope))
+          this.ui.itemSets.store.pause(leader, membership.id, this.effectivePause(id, child.scope))
           this.ui.registry.setSelective(recordId, this.source(id).selective)
           if (this.source(id).trusted) this.ui.registry.setTrusted(recordId, true)
         }
@@ -285,7 +300,7 @@ export class DeviceScopedConnections {
           if (!item) throw new Error('Scoped connection enrollment is incomplete')
           // Enrollment seeds the requested pause; later user changes live in this
           // durable item, while the registry is only its engine projection.
-          const paused = this.source(id).paused || item.paused
+          const paused = this.effectivePause(id, this.source(recordId).scope, item.paused)
           this.ui.registry.setPaused(recordId, paused)
         }
         await this.ui.registry.flush()
@@ -579,7 +594,7 @@ export class DeviceScopedConnections {
         const parent = this.source(id)
         const restored = this.sourceRecords(id).map((recordId) => ({
           recordId,
-          paused: this.pauseFor(id, this.source(recordId).scope),
+          paused: this.effectivePause(id, this.source(recordId).scope),
         }))
         for (const { recordId, paused } of restored) {
           this.ui.registry.setPaused(recordId, paused)
@@ -629,20 +644,43 @@ export class DeviceScopedConnections {
     }
   }
   async pauseAuxiliary(id: string, paused: boolean, options?: SyncPauseOptions) {
+    if (paused) {
+      const overrides = this.pauseOverrides(id)
+      // Older records held individual choices only in the item set.
+      if (!this.source(id).paused)
+        for (const item of this.ui.itemSets.store.get(id)?.items ?? []) {
+          if (item.detached || !item.paused) continue
+          const scope = this.ui.registry.records().find((one) => one.id === item.recordId)?.scope
+          if (scope) overrides[scope.kind + ':' + scope.id] ??= true
+        }
+      this.ui.registry
+        .storage(id)
+        .saveLocalStorage(
+          ITEM_PAUSE_OVERRIDES,
+          Object.fromEntries(Object.entries(overrides).filter(([, value]) => value))
+        )
+    }
+    this.ui.registry.setPaused(id, paused)
     const desired: Record<string, boolean> = {}
+    const transitions = new Map<string, boolean>()
     for (const record of this.ui.registry.records()) {
       if (record.state[SCOPE_BOOTSTRAP] !== id && record.state[SCOPE_OWNED_BY] !== id) continue
-      this.ui.registry.setPaused(record.id, paused)
       const item = this.ui.itemSets.store.get(id)?.items.find((one) => one.recordId === record.id)
+      const effective = record.scope ? this.effectivePause(id, record.scope, paused) : paused
+      this.ui.registry.setPaused(record.id, effective)
       if (item) {
-        this.ui.itemSets.store.pause(id, item.id, paused)
-        desired[item.kind + ':' + record.scope.id] = paused
+        this.ui.itemSets.store.pause(id, item.id, effective)
+        desired[item.kind + ':' + record.scope.id] = effective
       }
-      await this.ui.runtimes.get(record.id)?.pause(paused, options)
+      transitions.set(record.id, effective)
     }
-    await this.ui.registry.flush()
     if (!this.source(id).state[SCOPE_STOPPED])
       this.ui.registry.storage(id).saveLocalStorage(SCOPE_PAUSES, desired)
+    await this.ui.registry.flush()
+    for (const [recordId, effective] of transitions) {
+      await this.ui.runtimes.get(recordId)?.pause(effective, options)
+      if (!effective) await this.ui.resumeStartupStop(recordId)
+    }
     if (!paused) await this.ui.connectionsChanged()
   }
   async remove(id: string) {

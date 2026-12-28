@@ -470,13 +470,10 @@ export class TokenUi {
   prepareDisconnect: (id: string, refreshOffloadedHead?: boolean) => Promise<void> = async () => {}
   /** Stop a connection's sync: abort its requests and wait for its effects to drain. One that
    * is leaving brings its offloaded files back first; any other keeps them where they are. */
-  stopRuntime: (
-    id: string,
-    leaving?: boolean,
-    refreshOffloadedHead?: boolean
-  ) => Promise<void> = async (id) => {
-    await this.runtimes.get(id)?.disconnect()
-  }
+  stopRuntime: (id: string, leaving?: boolean, refreshOffloadedHead?: boolean) => Promise<void> =
+    async (id) => {
+      await this.runtimes.get(id)?.disconnect()
+    }
   private readonly fences: DeletionFences
   /** How long after it was sent a request without an answer may still be applied. */
   deletionArrivalLimitMs = 600000
@@ -581,8 +578,8 @@ export class TokenUi {
     // Vue must observe the exposed refs, never proxy IndexedDB/state/runtime host objects.
     markRaw(this)
     this.fences = new DeletionFences(this.registry)
-    this.itemSets = new TokenItemSets(this, this.secrets, this.transport)
     this.deviceScopes = new DeviceScopedConnections(this, this.secrets, this.transport)
+    this.itemSets = new TokenItemSets(this, this.secrets, this.transport)
     this.registry.finishForgotten(this.secrets)
     this.refresh()
     const activity: Record<string, ConnectionActivity> = {}
@@ -632,7 +629,9 @@ export class TokenUi {
    */
   private syncedItems(id: string): { id: string; paused: boolean }[] {
     const items = (this.itemSets.store.get(id)?.items ?? []).flatMap((item) =>
-      item.recordId && !item.detached ? [{ id: item.recordId, paused: item.paused }] : []
+      item.recordId && !item.detached
+        ? [{ id: item.recordId, paused: this.itemSets.itemPaused(id, item) }]
+        : []
     )
     return items.length ? items : [{ id, paused: false }]
   }
@@ -743,7 +742,12 @@ export class TokenUi {
           'paused',
         ]
         const status = rank.find((status) => statuses.includes(status)) ?? 'paused'
-        return { ...row, status, paused: active.length > 0 && active.every((item) => item.paused) }
+        return {
+          ...row,
+          status,
+          paused:
+            active.length > 0 && active.every((item) => this.itemSets.itemPaused(row.id, item)),
+        }
       })
     for (const connection of this.itemSets.store.all()) {
       const children = connection.items
@@ -1912,7 +1916,9 @@ export class TokenUi {
       )
       if (
         selected.length &&
-        selected.every((item) => item.paused || paused.has(item.recordId ?? ''))
+        selected.every(
+          (item) => this.itemSets.itemPaused(id, item) || paused.has(item.recordId ?? '')
+        )
       )
         throw new Error('Sync connection is paused')
       const affected = new Set([
@@ -1943,7 +1949,7 @@ export class TokenUi {
       if (changed) await this.connectionsChanged()
       const failures: unknown[] = []
       for (const item of this.itemSets.store.get(id).items) {
-        if (!item.recordId || item.detached || item.paused) continue
+        if (!item.recordId || item.detached || this.itemSets.itemPaused(id, item)) continue
         try {
           await this.syncRecord(item.recordId)
         } catch (error) {
@@ -1983,13 +1989,14 @@ export class TokenUi {
   }
   async pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
     if (!paused) await this.cancelServerDeletion(id)
-    if (this.deviceScopes.state(id)) {
-      this.registry.setPaused(id, paused)
-      await this.deviceScopes.pauseAuxiliary(id, paused, options)
-    }
     const state = this.registry.records().find((one) => one.id === id)?.state
     if (state?.['abele-sync-token-state:scope-deleted'] || state?.[SERVER_DELETE])
       throw new Error('This connection is stopped. Disconnect or finish the server deletion.')
+    if (this.deviceScopes.state(id)) {
+      await this.deviceScopes.pauseAuxiliary(id, paused, options)
+      this.refresh()
+      return
+    }
     const set = this.itemSets.store.get(id)
     if (set) {
       for (const item of set.items)
