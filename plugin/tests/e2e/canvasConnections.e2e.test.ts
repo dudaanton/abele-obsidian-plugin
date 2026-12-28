@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
-import { tap, swipe, screenshot, driver, swipeDriverArgs, typeText } from './helpers/phone'
+import { swipe, screenshot, driver, swipeDriverArgs, typeText } from './helpers/phone'
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { canvasChrome, menuItem } from './helpers/canvasChrome'
@@ -54,7 +54,8 @@ const saved = () =>
   )
 const input = async (from: number[], to = from) => {
   if (onPhone()) {
-    if (from[0] === to[0] && from[1] === to[1]) tap(from[0], from[1])
+    if (from[0] === to[0] && from[1] === to[1])
+      run(`await window.__e2eHost.tap(${from[0]},${from[1]});return true`)
     else swipe(from[0], from[1], to[0], to[1])
   } else
     await withNativeInput(() =>
