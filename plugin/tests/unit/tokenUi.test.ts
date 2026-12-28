@@ -819,9 +819,12 @@ it('pauses a stored item whose ID matches a synthetic scope row', async () => {
   await ui.connect(token)
   const [{ id }] = registry.records()
   const itemId = 'scope:' + id
-  ui.itemSets.store.create(id, 'Sample set', [
-    { id: itemId, kind: 'folder', scopeId: 'root', path: 'Sample' },
-  ], { [itemId]: id })
+  ui.itemSets.store.create(
+    id,
+    'Sample set',
+    [{ id: itemId, kind: 'folder', scopeId: 'root', path: 'Sample' }],
+    { [itemId]: id }
+  )
   await ui.pause(id, true)
   expect(ui.itemSets.store.get(id)?.items[0].paused).toBe(true)
   await ui.itemSets.pauseItem(id, itemId, false)

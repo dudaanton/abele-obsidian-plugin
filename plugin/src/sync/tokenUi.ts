@@ -2063,7 +2063,7 @@ export class TokenUi {
       if (options?.waitForExchange === false)
         void retry.catch((error: unknown) => {
           if (this.effectiveRuntimePause(id) === false)
-            this.publish(id, { error: connectionError(error) })
+            this.publish(id, { error: connectionError(error, true) })
         })
       else await retry
     }
