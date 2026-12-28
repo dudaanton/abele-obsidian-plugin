@@ -171,13 +171,18 @@ describe('connection item sets', () => {
     ui.itemSets.store.pause(id, 'folder-a', true)
     registry.setPaused(id, true)
     registry.storage(id).saveLocalStorage(STARTUP_STOP, 'Missing files; Resume required')
-    const retry = vi.fn(async () => {})
+    const retry = vi.fn(async (_id: string, guard: () => void, prepare?: () => void) => {
+      guard()
+      expect(ui.startupApprovals.has(id)).toBe(false)
+      expect(registry.records()[0].state[STARTUP_STOP]).toBe('Missing files; Resume required')
+      prepare?.()
+    })
     ui.retryConnection = retry
     await ui.itemSets.pauseItem(id, 'folder-a', false)
     expect(registry.records()[0].paused).toBe(false)
     expect(registry.records()[0].state[STARTUP_STOP]).toBeNull()
     expect(ui.startupApprovals.has(id)).toBe(true)
-    expect(retry).toHaveBeenCalledWith(id, expect.any(Function))
+    expect(retry).toHaveBeenCalledExactlyOnceWith(id, expect.any(Function), expect.any(Function))
   })
   it.each([true, false])(
     'keeps the latest overlapping item pause request (first=%s)',
