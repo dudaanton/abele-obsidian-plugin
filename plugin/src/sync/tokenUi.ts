@@ -1219,7 +1219,7 @@ export class TokenUi {
       )
       for (const recordId of ids) this.registry.setAddress(recordId, patch.address)
     }
-    if (patch.paused !== undefined) await this.pause(id, patch.paused)
+    if (patch.paused !== undefined) await this.pause(id, patch.paused, { waitForExchange: false })
     if (patch.selective !== undefined) {
       if (this.deviceScopes.state(id)) this.registry.setSelective(id, patch.selective)
       for (const recordId of ids) this.registry.setSelective(recordId, patch.selective)
@@ -1995,6 +1995,13 @@ export class TokenUi {
       throw new Error('Sync connection is paused')
     await runtime.sync()
     this.refresh()
+  }
+  togglePauseFromCommand(): Promise<PromiseSettledResult<void>[]> {
+    const rows = this.rows.value
+    const paused = !rows.every((row) => row.paused)
+    return Promise.allSettled(
+      rows.map((row) => this.pause(row.id, paused, { waitForExchange: false }))
+    )
   }
   pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
     return this.itemSets.queuePause(id, () => this.pauseUnlocked(id, paused, options))

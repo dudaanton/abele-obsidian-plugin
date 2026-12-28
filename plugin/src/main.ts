@@ -275,13 +275,10 @@ export default class AbelePlugin extends Plugin {
       callback: () => {
         const ui = tokenUi.value
         if (ui) {
-          const paused = !ui.rows.value.every((one) => one.paused)
-          void Promise.allSettled(ui.rows.value.map((one) => ui.pause(one.id, paused))).then(
-            (results) => {
-              if (results.some((one) => one.status === 'rejected'))
-                new Notice(t('screens.startup.syncPauseFailed'))
-            }
-          )
+          void ui.togglePauseFromCommand().then((results) => {
+            if (results.some((one) => one.status === 'rejected'))
+              new Notice(t('screens.startup.syncPauseFailed'))
+          })
         }
       },
     })

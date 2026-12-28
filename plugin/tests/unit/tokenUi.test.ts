@@ -814,6 +814,28 @@ it('pauses independently and disconnects only the selected connection and its ke
   expect(registry.records()).toEqual([second])
   expect(keys.size).toBe(1)
 })
+it('lets the global command pause a bound engine during the exchange it resumed', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const [{ id }] = registry.records()
+  registry.setPaused(id, true)
+  registry.setStatus(id, 'paused')
+  const exchange = deferred<void>()
+  const pause = vi.fn(async (paused: boolean, options?: { waitForExchange?: boolean }) => {
+    if (!paused && options?.waitForExchange !== false) await exchange.promise
+  })
+  ui.bind(id, { pause } as never)
+  try {
+    const resuming = ui.togglePauseFromCommand()
+    await vi.waitFor(() => expect(pause).toHaveBeenCalledWith(false, { waitForExchange: false }))
+    await ui.togglePauseFromCommand()
+    expect(pause).toHaveBeenCalledWith(true, { waitForExchange: false })
+    await resuming
+  } finally {
+    exchange.resolve()
+  }
+})
+
 it('retries a safety-stopped runtime without holding the interactive pause queue', async () => {
   const { ui, registry } = setup()
   await ui.connect(token)
@@ -892,7 +914,11 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   expect(restored.deviceScopes.runnable(child.id)).toBe(false)
   expect(restored.deviceScopes.runnable(sibling)).toBe(false)
   registry.setStatus(sibling, 'syncing')
-  expect(reopen().registry.records().find((record) => record.id === sibling)?.status).toBe('paused')
+  expect(
+    reopen()
+      .registry.records()
+      .find((record) => record.id === sibling)?.status
+  ).toBe('paused')
   restored.connectionsChanged = vi.fn(async (assertCurrent?: () => void) => {
     expect(typeof assertCurrent).toBe('function')
     expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
