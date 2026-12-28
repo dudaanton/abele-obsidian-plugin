@@ -25,7 +25,8 @@ import { evalAsync } from './helpers/githubLive'
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Gallery viewer e2e'
 const NOTE = `${DIR}/sample-gallery.md`
-const PICTURE = `${DIR}/sample-picture.png`
+const PICTURE_NAME = 'sample-picture-with-a-long-file-name-'.repeat(6) + '.png'
+const PICTURE = `${DIR}/${PICTURE_NAME}`
 const PHONE = { width: 390, height: 844 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -111,6 +112,30 @@ const expectOnTop = (r: Hit) => {
   expect(r.hit === null ? 'nothing' : r.onTop ? 'the menu' : r.hit).toBe('the menu')
 }
 
+const expectTitleFits = () => {
+  const result = evalAsync<{ error?: string; tooltip?: string; clipped?: boolean; clear?: boolean }>(
+    `(async () => {
+      ${PRELUDE}
+      const opened = await openViewer()
+      if (opened.error) return opened
+      const modal = opened.viewer.closest('.modal')
+      const title = modal.querySelector('.modal-title')
+      const bounds = title.getBoundingClientRect()
+      const controls = [...modal.querySelectorAll('.modal-close-button, .modal-header-button')]
+        .map(button => button.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+      const style = getComputedStyle(title)
+      return {
+        tooltip: title.title,
+        clipped: title.scrollWidth > title.clientWidth && style.textOverflow === 'ellipsis' &&
+          style.overflowX === 'hidden' && style.whiteSpace === 'nowrap',
+        clear: controls.length > 0 && controls.every(rect =>
+          rect.left >= bounds.right || rect.right <= bounds.left),
+      }
+    })()`
+  )
+  expect(result).toEqual({ tooltip: PICTURE_NAME, clipped: true, clear: true })
+}
+
 const windowSize = (): [number, number] =>
   evalJson<[number, number]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
 
@@ -177,6 +202,16 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     expectOnTop(moreMenu())
   })
 
+  it('clips a long picture title before the close button', async () => {
+    const size = windowSize()
+    try {
+      await setWindowSize(800, 700)
+      expectTitleFits()
+    } finally {
+      await setWindowSize(...size)
+    }
+  })
+
   describe('on a phone', () => {
     let size: [number, number] = [0, 0]
 
@@ -196,5 +231,7 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     it('shows the "More" menu above the viewer', () => {
       expectOnTop(moreMenu())
     })
+
+    it('clips a long picture title before the close button', expectTitleFits)
   })
 })

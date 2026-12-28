@@ -43,6 +43,15 @@ let wrapper: VueWrapper | null = null
 const container = () => document.querySelector<HTMLElement>('.modal-container')!
 const body = () => document.querySelector<HTMLElement>('.abele-modal__body')!
 
+it('keeps the full title in the tooltip when an opted-in dialog changes titles', async () => {
+  const name = 'Long-picture-name-'.repeat(10) + '.png'
+  wrapper = mount(ObsidianModal, { props: { title: name, titleTooltip: true } })
+  const title = container().querySelector<HTMLElement>('.modal-title')!
+  expect(title.title).toBe(name)
+  await wrapper.setProps({ title: 'Next picture.png' })
+  expect(title.title).toBe('Next picture.png')
+})
+
 const settle = async () => {
   await nextTick()
   await advance(400)

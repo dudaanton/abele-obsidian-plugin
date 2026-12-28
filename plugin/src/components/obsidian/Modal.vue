@@ -20,6 +20,8 @@ import { onBeforeMount, onMounted, onUnmounted, ref, shallowRef, useSlots, watch
  */
 const props = defineProps<{
   title?: string
+  /** Show the whole title when the dialog clips it to one line. */
+  titleTooltip?: boolean
   /** A form's Cancel/Close is the dismiss action instead of the native header button. */
   closeInFooter?: boolean
   /** Dirty forms may refuse Escape, backdrop and the close button alike. */
@@ -47,8 +49,14 @@ const props = defineProps<{
 // Native dialogs reach the host app and vault; Vue only needs their identity.
 const modal = shallowRef<ShellModal | null>(null)
 watch(
-  () => props.title,
-  (title) => modal.value?.setTitle(title ?? '')
+  () => [props.title, props.titleTooltip] as const,
+  ([title, tooltip]) => {
+    const shell = modal.value
+    if (!shell) return
+    shell.setTitle(title ?? '')
+    if (tooltip && title) shell.titleEl.title = title
+    else shell.titleEl.removeAttribute('title')
+  }
 )
 let unmounting = false
 
@@ -95,6 +103,7 @@ onBeforeMount(() => {
     cls: props.modalClass ? [props.modalClass].flat() : [],
   })
 
+  if (props.titleTooltip && props.title) modal.value.titleEl.title = props.title
   modal.value.modalEl.addClass('abele-modal')
   if (props.phoneSheet) modal.value.modalEl.addClass('mod-lg')
   if (props.contentSized) modal.value.modalEl.addClass('abele-modal_content-sized')

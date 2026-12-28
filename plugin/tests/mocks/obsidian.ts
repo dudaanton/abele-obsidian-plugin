@@ -750,6 +750,7 @@ export function setTooltip(el: HTMLElement, tooltip: string): void {
 export class Modal {
   containerEl: HTMLElement = document.createElement('div')
   modalEl: HTMLElement = document.createElement('div')
+  titleEl: HTMLElement = document.createElement('div')
   contentEl: HTMLElement = document.createElement('div')
   titleText = ''
   isOpen = false
@@ -760,13 +761,15 @@ export class Modal {
     // Obsidian's own class names, so that code finding its dialog from inside finds it here.
     this.containerEl.className = 'modal-container'
     this.modalEl.className = 'modal'
+    this.titleEl.className = 'modal-title'
     this.contentEl.className = 'modal-content'
-    this.modalEl.appendChild(this.contentEl)
+    this.modalEl.append(this.titleEl, this.contentEl)
     this.containerEl.appendChild(this.modalEl)
   }
 
   setTitle(title: string): this {
     this.titleText = title
+    this.titleEl.textContent = title
     return this
   }
 
