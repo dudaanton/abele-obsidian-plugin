@@ -64,6 +64,18 @@ it('drains before issuing and retains the scoped key before enrolling and activa
   expect(f.lease.snapshot()?.current?.id).toBe('owned-0')
 })
 
+it('uses a supplied resolution after stopping the previous lease', async () => {
+  const f = fixture()
+  await f.lease.change(selection)
+  const next = [{ kind: 'group' as const, id: 'group-b', path: 'Sample.md' }]
+  f.ports.resolve = vi.fn(async () => {
+    throw Error('Resolution was repeated')
+  })
+  await f.lease.change(next, undefined, next)
+  expect(f.ports.resolve).not.toHaveBeenCalled()
+  expect(f.lease.snapshot()?.resolved).toEqual(next)
+})
+
 it('recovers an uncertain issuance by revoking only its durable unique label before retry', async () => {
   const f = fixture()
   const issue = f.ports.issue

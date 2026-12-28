@@ -84,7 +84,7 @@ export class DeviceScopeLease {
       this.save(state)
     }
   }
-  change(selection: ShareItem[], signal?: AbortSignal): Promise<void> {
+  change(selection: ShareItem[], signal?: AbortSignal, prepared?: ShareItem[]): Promise<void> {
     const chosen = checkedDeviceScope(selection)
     return this.serialize(async () => {
       const active = () => signal?.throwIfAborted()
@@ -125,7 +125,7 @@ export class DeviceScopeLease {
       active()
       if (!state.pending) {
         // Save the choice before bootstrap or issuance. A failed preparation stays narrow.
-        const resolved = await this.ports.resolve(chosen)
+        const resolved = prepared ?? (await this.ports.resolve(chosen))
         active()
         state.resolved = chosen.map((item, index) => ({ ...item, id: resolved[index].id }))
         state.pending = { label: 'Device scope ' + crypto.randomUUID(), resolved }
