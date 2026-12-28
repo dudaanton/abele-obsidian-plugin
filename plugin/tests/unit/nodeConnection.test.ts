@@ -672,7 +672,9 @@ it('does not overwrite refreshed authorization with a late old admission failure
   await expect(pending).rejects.toThrow('old revoked key')
   await refreshed
   expect(connection.error.value).toBe('')
-  client.connect.mockImplementation(async () => {})
+  client.connect.mockImplementation(async () => {
+    client.connected = true
+  })
   await connection.connect()
   expect(connection.state.value).toBe('connected')
   expect(connection.client).toBe(client)
@@ -1069,6 +1071,90 @@ it.each([false, true])(
     } finally {
       retry.resolve({})
       connection.destroy()
+    }
+  }
+)
+
+it.each(['dispose', 'drop', 'drop with caller', 're-pair', 'invalidation'] as const)(
+  'handles %s during admission without publishing the old description',
+  async (exit) => {
+    const description = deferred<unknown>()
+    const started = deferred<void>()
+    let reads = 0
+    const client = {
+      connected: false,
+      target: {},
+      request: vi.fn(async (_method: string, _params: unknown) => {
+        throw new ChannelError('disconnected')
+      }),
+      describe: vi.fn(async () => {
+        if (++reads !== 2) return { node_version: '1.2.3' }
+        started.resolve()
+        return description.promise
+      }),
+      connect: vi.fn(async (admit: () => Promise<void>) => {
+        client.connected = true
+        await admit()
+      }),
+      disconnect: vi.fn(async () => {
+        client.connected = false
+      }),
+    }
+    const close = vi.fn()
+    const connection = new NodeConnection(client as never, { close } as never)
+    vi.spyOn(connection, 'refreshDelegations').mockResolvedValue()
+    vi.useFakeTimers()
+    try {
+      const opening = connection.connect()
+      await started.promise
+      if (exit === 'dispose') {
+        connection.destroy()
+        expect(client.connected).toBe(false)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(close).not.toHaveBeenCalled()
+      }
+      if (exit === 'drop' || exit === 'drop with caller') client.connected = false
+      let replacement: Promise<void> | undefined
+      if (exit === 'invalidation') {
+        await expect(client.request('sample.read', {})).rejects.toThrow(/^disconnected:/)
+      }
+      if (exit === 'invalidation' || exit === 'drop with caller') {
+        replacement = connection.connect()
+        expect(replacement).not.toBe(opening)
+        expect(client.connect).toHaveBeenCalledOnce()
+      }
+      const refresh = exit === 're-pair' ? connection.refreshAuthorization() : undefined
+      const duringRefresh = refresh
+        ? expect(connection.connect()).rejects.toThrow(/authorization/i)
+        : undefined
+      description.resolve({ node_version: '9.9.9' })
+      await opening
+      await refresh
+      await duringRefresh
+      await replacement
+      expect(connection.version.value).not.toBe('9.9.9')
+      if (exit === 'drop' || exit === 'drop with caller' || exit === 'invalidation') {
+        await vi.advanceTimersByTimeAsync(2500)
+        expect(client.connect).toHaveBeenCalledTimes(2)
+        expect(connection.state.value).toBe('connected')
+      } else {
+        expect(client.connected).toBe(false)
+        expect(connection.state.value).toBe('offline')
+        if (exit === 'dispose') {
+          await vi.advanceTimersByTimeAsync(0)
+          expect(close).toHaveBeenCalledOnce()
+          await vi.advanceTimersByTimeAsync(2500)
+          expect(client.connect).toHaveBeenCalledOnce()
+        }
+        if (exit === 're-pair') {
+          await connection.connect()
+          expect(connection.state.value).toBe('connected')
+        }
+      }
+    } finally {
+      description.resolve({})
+      if (exit !== 'dispose') connection.destroy()
+      vi.useRealTimers()
     }
   }
 )

@@ -72,6 +72,10 @@ export class NodeConnection {
   private generation = 0
   private timer?: number
   private connecting?: Promise<void>
+  private authorizationRefresh?: Promise<void>
+  private admissionTransport = 0
+  private admissionHadTransport = false
+  private transportClosing?: Promise<void>
   private transportGeneration = 0
   private startingAdmissionDescription = false
   private retryGeneration = 0
@@ -233,7 +237,11 @@ export class NodeConnection {
               this.state.value = 'offline'
               uiField(this.error, 'value', uiErrorMessage(failure))
               console.debug('[Abele node] request lost; reconnecting', { method })
-              void this.client.disconnect().catch(() => {})
+              const closing = this.client.disconnect().catch(() => {})
+              this.transportClosing = closing
+              void closing.then(() => {
+                if (this.transportClosing === closing) this.transportClosing = undefined
+              })
             }
             throw failure
           }
@@ -326,7 +334,8 @@ export class NodeConnection {
 
   /** What the node can do, read anew on every admitted transport. */
   private async admitCapabilities(current: () => boolean): Promise<boolean> {
-    if (!this.client.describe) return current()
+    if (!current() || !this.client.connected) return false
+    if (!this.client.describe) return true
     const description = await this.describeForAdmission()
     if (!current() || !this.client.connected) return false
     this.recordVersion(description)
@@ -355,8 +364,8 @@ export class NodeConnection {
 
   private executionPolicyReady = false
 
-  private async enableExecutionPolicy(): Promise<void> {
-    if (this.executionPolicyReady) return
+  private async enableExecutionPolicy(current: () => boolean): Promise<void> {
+    if (this.executionPolicyReady || !current() || !this.client.connected) return
     if (!this.client.describe) {
       this.executionPolicyReady = true
       return
@@ -364,25 +373,41 @@ export class NodeConnection {
     const description = (await this.describeForAdmission()) as {
       capabilities?: { capabilities?: Record<string, { status?: string }> }
     }
+    if (!current() || !this.client.connected) return
     if (description.capabilities?.capabilities?.command_context_v1?.status === 'supported')
       await this.client.request('command.context.v1.enable', {})
+    if (!current() || !this.client.connected) return
     if (description.capabilities?.capabilities?.integration_context_v1?.status === 'supported')
       await this.client.request('integration.context.v1.enable', {})
+    if (!current() || !this.client.connected) return
     if (description.capabilities?.capabilities?.['execution.policy.v1']?.status !== 'supported') {
       this.executionPolicyReady = true
       return
     }
     const result = await this.client.request('execution.policy.v1.enable', {})
+    if (!current() || !this.client.connected) return
     if (!(result as { enabled?: boolean }).enabled) throw new Error('execution_policy_not_enabled')
     // Extended descriptions must be fetched after this connection opts in.
     await this.describeForAdmission()
+    if (!current() || !this.client.connected) return
     this.executionPolicyReady = true
     console.debug('[Abele node] execution policy enabled')
   }
 
   connect(reason = 'explicit'): Promise<void> {
     if (this.disposed) return Promise.reject(new Error('Node connection closed'))
-    if (this.connecting) return this.connecting
+    if (this.authorizationRefresh !== undefined)
+      return Promise.reject(new Error('Node authorization is being refreshed'))
+    if (this.connecting !== undefined) {
+      if (
+        this.admissionTransport === this.transportGeneration &&
+        (!this.admissionHadTransport || this.client.connected)
+      )
+        return this.connecting
+      return this.connecting.catch(() => {}).then(() => this.connect(reason))
+    }
+    if (this.transportClosing !== undefined)
+      return this.transportClosing.then(() => this.connect(reason))
     if (
       this.client.connected &&
       this.executionPolicyReady &&
@@ -390,48 +415,70 @@ export class NodeConnection {
       !this.error.value
     )
       return Promise.resolve()
-    if (this.client.connected) {
-      const generation = this.generation
-      const transport = this.transportGeneration
-      const current = () =>
-        !this.disposed && generation === this.generation && transport === this.transportGeneration
-      this.connecting = this.enableExecutionPolicy()
+    const alreadyConnected = this.client.connected
+    if (!alreadyConnected) {
+      console.debug('[Abele node] connect/reconnect', {
+        reason,
+        backgroundAudio: mobileBackground.active,
+      })
+      this.state.value = 'connecting'
+      this.executionPolicyReady = false
+      ++this.transportGeneration
+    }
+    const generation = this.generation
+    const transport = this.transportGeneration
+    this.admissionTransport = transport
+    const current = () =>
+      !this.disposed && generation === this.generation && transport === this.transportGeneration
+    this.admissionHadTransport = alreadyConnected
+    // Keep the shared attempt until its socket cleanup finishes. Authorization
+    // replacement and disposal own their own cleanup and may outlive this attempt.
+    const finish = async () => {
+      if (this.disposed || generation !== this.generation) return
+      const lost = !this.client.connected || !current()
+      if (lost) {
+        this.executionPolicyReady = false
+        if (this.state.value === 'connecting' || this.state.value === 'connected')
+          this.state.value = 'offline'
+        if (current()) await this.client.disconnect().catch(() => {})
+        else await this.transportClosing
+        if (this.disposed || generation !== this.generation) return
+      }
+      this.connecting = undefined
+      if (lost && (this.admissionHadTransport || !current()) && !this.retryStarted) this.start()
+    }
+    if (alreadyConnected) {
+      this.connecting = this.enableExecutionPolicy(current)
         .then(async () => {
           if (!current()) return
-          if (!this.client.describe) this.admitObsidianTools()
-          if (!(await this.admitCapabilities(current)) || !current()) return
+          if (this.client.connected && !this.client.describe) this.admitObsidianTools()
+          if (!(await this.admitCapabilities(current)) || !current() || !this.client.connected)
+            return
           nodeLogAvailable(this)
           this.state.value = 'connected'
           uiField(this.error, 'value', uiErrorMessage(''))
           ++this.healthEpoch.value
         })
-        .finally(() => {
-          if (generation === this.generation) this.connecting = undefined
-        })
+        .finally(finish)
       return this.connecting
     }
-    console.debug('[Abele node] connect/reconnect', {
-      reason,
-      backgroundAudio: mobileBackground.active,
-    })
-    this.state.value = 'connecting'
-    this.executionPolicyReady = false
-    ++this.transportGeneration
-    const generation = this.generation
-    const transport = this.transportGeneration
-    const current = () =>
-      !this.disposed && generation === this.generation && transport === this.transportGeneration
     this.connecting = this.client
-      .connect(() => this.enableExecutionPolicy())
+      .connect(async () => {
+        if (!current()) throw new ChannelError('disconnected')
+        this.admissionHadTransport = this.client.connected
+        await this.enableExecutionPolicy(current)
+        if (!current() || !this.client.connected) throw new ChannelError('disconnected')
+      })
       .then(async () => {
         if (this.disposed || generation !== this.generation) {
           console.debug('[Abele node] disconnect: stale admission')
           await this.client.disconnect()
           return
         }
-        await this.enableExecutionPolicy()
+        if (!current()) return
+        await this.enableExecutionPolicy(current)
         // Re-negotiate capabilities on every admitted transport, before exposing it.
-        if (!current() || !(await this.admitCapabilities(current)) || !current()) {
+        if (!(await this.admitCapabilities(current)) || !current() || !this.client.connected) {
           console.debug('[Abele node] ignoring stale capability response')
           return
         }
@@ -449,8 +496,7 @@ export class NodeConnection {
         // This applies only AFTER authenticated admission; failed admission never sets
         // client.connected, and all requests still undergo node-side authorization.
         if (
-          !this.disposed &&
-          generation === this.generation &&
+          current() &&
           this.client.connected &&
           error instanceof ChannelError &&
           error.code === 'unauthorized'
@@ -481,7 +527,7 @@ export class NodeConnection {
             console.debug('[Abele node] Obsidian tools were refused after recovery', failure)
             return current() && this.client.connected
           })
-          if (!admitted || !current()) {
+          if (!admitted || !current() || !this.client.connected) {
             console.debug('[Abele node] ignoring stale recovery')
             return
           }
@@ -494,7 +540,7 @@ export class NodeConnection {
         console.debug('[Abele node] connect failed', {
           reason: error instanceof ChannelError ? error.code : 'connection_failed',
         })
-        if (generation === this.generation) {
+        if (current()) {
           this.state.value = 'offline'
           uiField(
             this.error,
@@ -504,9 +550,7 @@ export class NodeConnection {
         }
         throw error
       })
-      .finally(() => {
-        if (generation === this.generation) this.connecting = undefined
-      })
+      .finally(finish)
     return this.connecting
   }
 
@@ -518,7 +562,14 @@ export class NodeConnection {
   /** Keep the client, subscriptions and store alive across same-principal re-pairing.
    * Settle the old admission before reusing NodeClient; a late channel is discarded.
    */
-  async refreshAuthorization(): Promise<void> {
+  refreshAuthorization(): Promise<void> {
+    this.authorizationRefresh ??= this.replaceAuthorization().finally(() => {
+      this.authorizationRefresh = undefined
+    })
+    return this.authorizationRefresh
+  }
+
+  private async replaceAuthorization(): Promise<void> {
     ++this.generation
     ++this.transportGeneration
     this.retryStarted = false
@@ -528,9 +579,13 @@ export class NodeConnection {
     uiField(this.error, 'value', uiErrorMessage(''))
     const old = this.connecting
     await old?.catch(() => {})
+    await this.transportClosing
     console.debug('[Abele node] disconnect: authorization refresh')
-    await this.client.disconnect()
-    this.connecting = undefined
+    try {
+      await this.client.disconnect()
+    } finally {
+      this.connecting = undefined
+    }
   }
 
   /** Authenticated transport still completing policy/cursor admission, not retry backoff. */
@@ -586,6 +641,7 @@ export class NodeConnection {
 
   /** Plugin-owned retry/foreground lifetime, independent of which tab is visible. */
   start(): void {
+    if (this.disposed || this.authorizationRefresh !== undefined) return
     this.retryStarted = true
     window.clearTimeout(this.timer)
     const retryGeneration = ++this.retryGeneration
@@ -597,28 +653,39 @@ export class NodeConnection {
         generation !== this.generation
       )
         return
+      let attemptTransport = this.transportGeneration
       try {
-        if (!this.client.connected || !this.executionPolicyReady) {
-          this.obsidian?.disconnected()
-          this.state.value = 'connecting'
-          await this.connect('retry_tick')
+        if (this.connecting !== undefined || !this.client.connected || !this.executionPolicyReady) {
+          if (this.connecting === undefined) {
+            this.obsidian?.disconnected()
+            this.state.value = 'connecting'
+          }
+          const attempt = this.connect('retry_tick')
+          attemptTransport = this.transportGeneration
+          await attempt
         } else if (Date.now() - this.lastHealthCheck >= 15000) {
           this.lastHealthCheck = Date.now()
           // A live socket alone does not prove the peer is answering requests.
           const transportGeneration = this.transportGeneration
+          const current = () =>
+            !this.disposed &&
+            generation === this.generation &&
+            retryGeneration === this.retryGeneration &&
+            transportGeneration === this.transportGeneration
           await this.client
             .describe()
             .then(async (description) => {
-              if (!this.disposed && transportGeneration === this.transportGeneration) {
+              if (current() && this.client.connected) {
                 const changed = this.capabilities !== this.capabilityKey(description)
                 this.recordVersion(description)
                 if (changed) {
                   this.executionPolicyReady = false
-                  await this.enableExecutionPolicy()
+                  await this.enableExecutionPolicy(current)
+                  if (!current() || !this.client.connected) return
                   this.admitObsidianTools()
                   await this.obsidian?.connectionChanged(description)
                 }
-                if (this.disposed || transportGeneration !== this.transportGeneration) return
+                if (!current() || !this.client.connected) return
                 this.state.value = 'connected'
                 uiField(this.error, 'value', uiErrorMessage(''))
                 ++this.healthEpoch.value
@@ -630,33 +697,38 @@ export class NodeConnection {
       } catch (error) {
         console.debug('[Abele node] retry pending', error)
         if (
+          !this.disposed &&
+          generation === this.generation &&
+          retryGeneration === this.retryGeneration &&
+          attemptTransport === this.transportGeneration &&
+          this.connecting === undefined &&
           error instanceof ChannelError &&
           ['disconnected', 'outcome_unknown'].includes(error.code)
         )
-          void this.client.disconnect().catch(() => {})
+          await this.client.disconnect().catch(() => {})
       } finally {
-        const connected = this.client.connected && this.state.value === 'connected'
-        const delay = connected ? 2000 : this.retryDelay
-        if (!connected) this.retryDelay = Math.min(this.retryDelay * 2, 30000)
         if (
           !this.disposed &&
           generation === this.generation &&
           retryGeneration === this.retryGeneration
         ) {
+          const connected = this.client.connected && this.state.value === 'connected'
+          const delay = connected ? 2000 : this.retryDelay
+          if (!connected) this.retryDelay = Math.min(this.retryDelay * 2, 30000)
           if (!connected) this.state.value = 'connecting'
           this.timer = window.setTimeout((): void => {
             void tick()
           }, delay)
+          // A reply lost on a live socket leaves its entry queued; only this sends it again.
+          void retryNodeOutbox(this.client)
+          // Mailbox restoration must never own the transport retry lifetime.
+          void this.refreshDelegations(false).catch(() => {})
+          void this.obsidian
+            ?.tick()
+            .catch((error: unknown) =>
+              console.debug('[Abele node] Obsidian tools synchronization pending', error)
+            )
         }
-        // A reply lost on a live socket leaves its entry queued; only this sends it again.
-        void retryNodeOutbox(this.client)
-        // Mailbox restoration must never own the transport retry lifetime.
-        void this.refreshDelegations(false).catch(() => {})
-        void this.obsidian
-          ?.tick()
-          .catch((error: unknown) =>
-            console.debug('[Abele node] Obsidian tools synchronization pending', error)
-          )
       }
     }
     void tick()
@@ -671,7 +743,19 @@ export class NodeConnection {
     this.state.value = 'offline'
     window.clearTimeout(this.timer)
     console.debug('[Abele node] disconnect: connection destroyed')
-    void Promise.allSettled([this.obsidian?.destroy(), this.client.disconnect()]).finally(() =>
+    const opening = this.connecting
+    const closeTransport = async () => {
+      await this.client.disconnect().catch(() => {})
+      if (opening !== undefined) {
+        // The connector may have been opening a channel when the first close ran.
+        await opening.catch(() => {})
+        await this.client.disconnect()
+      }
+      await this.transportClosing
+      await this.authorizationRefresh
+      this.connecting = undefined
+    }
+    void Promise.allSettled([this.obsidian?.destroy(), closeTransport()]).finally(() =>
       this.store.close()
     )
   }
