@@ -1,4 +1,4 @@
-import type { App } from 'obsidian'
+import type { App, DataAdapter } from 'obsidian'
 import { sha256 } from '@/sync/external/hash'
 import { pictureKind } from './shrinkBatch'
 
@@ -74,6 +74,53 @@ export async function copyPaths(root: string, path: string) {
 export const parent = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const summaryPath = (root: string) => root + '/.summary.json'
 export const confirmation = (written: string) => JSON.stringify({ confirmed: true, written })
+
+export function displacedStem(name: string) {
+  const encoder = new TextEncoder()
+  let stem = ''
+  let length = 0
+  for (const character of name) {
+    length += encoder.encode(character).byteLength
+    if (length > 200) break
+    stem += character
+  }
+  return stem
+}
+
+export async function displacedMarker(root: string, relative: string) {
+  const key = await sha256(new TextEncoder().encode(relative))
+  return root + '/.displaced/' + key + '.json'
+}
+
+export async function listDisplaced(
+  roots: readonly string[],
+  disk: Pick<DataAdapter, 'stat' | 'list'> & {
+    sidecar(path: string, limit: number): Promise<string | undefined>
+  },
+  stopped: () => boolean
+) {
+  const result: string[] = []
+  for (const root of roots) {
+    if (stopped()) break
+    const directory = root + '/.displaced'
+    if ((await disk.stat(directory))?.type !== 'folder') continue
+    for (const marker of (await disk.list(directory)).files) {
+      if (stopped()) return result
+      if (!marker.startsWith(directory + '/') || !marker.endsWith('.json')) continue
+      const text = await disk.sidecar(marker, 64_000)
+      let relative: unknown
+      try {
+        relative = text === undefined ? undefined : JSON.parse(text)
+      } catch {
+        continue
+      }
+      if (!picturePath(relative) || marker !== (await displacedMarker(root, relative))) continue
+      const path = root + '/' + relative
+      if ((await disk.stat(path))?.type === 'file') result.push(path)
+    }
+  }
+  return result
+}
 
 export function canRestorePicture(current: string | null, written: string | undefined) {
   return current === null || (written !== undefined && current === written)

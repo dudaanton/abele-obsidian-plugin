@@ -223,6 +223,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const reasons = {
   changed: t('screens.shrink.changed'),
+  separately: t('screens.shrink.separately'),
   animated: t('screens.shrink.animated'),
   tooLarge: t('screens.shrink.tooLarge'),
   small: t('screens.shrink.small'),

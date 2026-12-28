@@ -3,6 +3,9 @@ import type { App } from 'obsidian'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { shrinkVaultPictures } from '@/media/shrinkVaultPictures'
 import { encodeSmaller } from '@/media/shrinkEncoding'
+import { shrinkOriginals } from '@/media/shrinkOriginals'
+import { GlobalStore } from '@/stores/GlobalStore'
+import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
 
 vi.mock('@/media/shrinkEncoding', () => ({ encodeSmaller: vi.fn() }))
 
@@ -35,3 +38,121 @@ it.each([false, true])(
     if (changed) expect(fraction).toBe(0.75)
   }
 )
+
+it('restores the first Unicode spelling and leaves the second for a separate run', async () => {
+  const paths = ['sample-\u00e9.jpg', 'sample-e\u0301.jpg']
+  const fake = buildFakeVault(
+    paths.map((path) => ({ path, content: path })),
+    { sensitiveNames: true }
+  )
+  const app = fake as unknown as App
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const items = app.vault
+    .getFiles()
+    .map((file) => ({ ...file.stat, path: file.path, kind: 'jpeg' as const }))
+  const report = vi.fn()
+  vi.mocked(encodeSmaller).mockResolvedValue({ bytes: Uint8Array.of(1).buffer })
+  await shrinkVaultPictures(
+    app,
+    items,
+    { largest: 320, mobile: false, keep: true, stopped: () => false },
+    report
+  )
+  expect(report).toHaveBeenLastCalledWith(items[1], { reason: 'separately' })
+  const store = shrinkOriginals(app)
+  const [copy, ...others] = await store.collect()
+  expect(others).toEqual([])
+  expect(copy).toMatchObject({ root: expect.any(String), path: paths[0] })
+  expect(await fake.vault.adapter.stat(copy.root + '/' + paths[1])).toBeNull()
+  expect((await store.restore([copy])).restored).toBe(1)
+  for (const path of paths)
+    expect(await fake.vault.adapter.readBinary(path)).toEqual(new TextEncoder().encode(path).buffer)
+})
+
+it.each([true, false])(
+  'skips finalization after a root storage read timeout (keep: %s)',
+  async (keep) => {
+    const paths = ['sample-complete.jpg', 'sample-missing.jpg']
+    const fake = buildFakeVault(paths.map((path) => ({ path, content: 'sample picture' })))
+    const app = fake as unknown as App
+    Object.assign(GlobalStore.getInstance(), { _app: app })
+    const { adapter } = fake.vault
+    const stat = adapter.stat.bind(adapter)
+    const list = adapter.list.bind(adapter)
+    vi.spyOn(adapter, 'stat').mockImplementation((path) =>
+      path === paths[1] ? Promise.resolve(null) : stat(path)
+    )
+    const listed = vi
+      .spyOn(adapter, 'list')
+      .mockImplementation((path) => (path === '' ? new Promise(() => {}) : list(path)))
+    const write = vi.spyOn(adapter, 'write')
+    const prune = vi.spyOn(adapter, 'rmdir')
+    vi.mocked(encodeSmaller).mockResolvedValue({ bytes: Uint8Array.of(1).buffer })
+    const items = app.vault
+      .getFiles()
+      .map((file) => ({ ...file.stat, path: file.path, kind: 'jpeg' as const }))
+    vi.useFakeTimers()
+    try {
+      const report = vi.fn()
+      const run = shrinkVaultPictures(
+        app,
+        items,
+        { largest: 320, mobile: false, keep, stopped: () => false },
+        report
+      )
+      await vi.waitFor(() => expect(listed).toHaveBeenCalledWith(''))
+      await vi.advanceTimersByTimeAsync(NATIVE_READ_DEADLINE_MS)
+      expect((await run).finish).toBe('storage')
+      expect(report).toHaveBeenCalledWith(items[0], { saved: items[0].size - 1 })
+      expect(write.mock.calls.some(([name]) => name.endsWith('.summary.json'))).toBe(false)
+      expect(prune).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('rediscovers and restores a late original after another picture keeps the folder listed', async () => {
+  const paths = ['sample-kept.jpg', 'sample-late.jpg']
+  const source = 'sample picture'
+  const fake = buildFakeVault(paths.map((path) => ({ path, content: source })))
+  const app = fake as unknown as App
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const originals = new TextEncoder().encode(source).buffer
+  const partial = Uint8Array.of(7, 8).buffer
+  const modify = fake.vault.modifyBinary.bind(fake.vault)
+  vi.spyOn(fake.vault, 'modifyBinary').mockImplementation(async (file, bytes) =>
+    modify(file, file.path === paths[1] ? partial : bytes)
+  )
+  vi.mocked(encodeSmaller).mockResolvedValue({ bytes: Uint8Array.of(1).buffer })
+  const items = app.vault
+    .getFiles()
+    .map((file) => ({ ...file.stat, path: file.path, kind: 'jpeg' as const }))
+  const result = await shrinkVaultPictures(
+    app,
+    items,
+    { largest: 320, mobile: false, keep: true, stopped: () => false },
+    vi.fn()
+  )
+  expect(result.finish).toBe('storage')
+  vi.mocked(fake.vault.modifyBinary).mockRestore()
+
+  const store = shrinkOriginals(app)
+  const listed = await store.collect()
+  const late = listed.find((item) => item.path === paths[1])!
+  const retained = listed.find((item) => item.path === paths[0])!
+  expect(listed).toHaveLength(2)
+  expect(late.root).toBe(retained.root)
+  const archive = late.root + '/' + late.path
+  const { adapter } = fake.vault
+  await adapter.remove(archive)
+  await adapter.writeBinary(retained.path, partial)
+  expect(await store.remove(listed)).toBe(1)
+  expect(await shrinkOriginals(app).collect()).toEqual([retained])
+  await adapter.writeBinary(archive, originals)
+  const reopened = shrinkOriginals(app)
+  expect(await reopened.collect()).toEqual(expect.arrayContaining([retained, late]))
+  expect(await reopened.restore([late])).toEqual({ left: [], restored: 1 })
+  expect(await shrinkOriginals(app).collect()).toEqual([retained])
+  expect(await adapter.readBinary(late.path)).toEqual(originals)
+})

@@ -44,6 +44,7 @@ export const screens = {
   'screens.shrink.storage':
     'Falló una operación con los archivos. El proceso se ha detenido. Comprueba el disco y el espacio disponible.',
   'screens.shrink.skipped': 'Imágenes sin modificar',
+  'screens.shrink.separately': 'Reducir esta imagen por separado',
   'screens.shrink.changed': 'El archivo ha cambiado o se ha movido',
   'screens.shrink.animated': 'Imagen animada',
   'screens.shrink.tooLarge': 'Demasiado grande para abrirla con seguridad en este dispositivo',

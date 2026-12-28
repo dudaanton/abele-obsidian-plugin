@@ -86,7 +86,17 @@ it('shows where a restore saved the displaced destination bytes', async () => {
     await putBack().trigger('click')
     await putBack().trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain(root + '/sample (before restore).jpg'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Originals restored: 1'))
   } finally {
     wrapper.unmount()
+  }
+  const reopened = mount(KeptPictureOriginals, {
+    props: { app: app as never, revision: 0, busy: false },
+  })
+  try {
+    await vi.waitFor(() => expect(reopened.text()).toContain(root + '/sample (before restore).jpg'))
+    expect(reopened.text()).not.toContain('Delete originals')
+  } finally {
+    reopened.unmount()
   }
 })

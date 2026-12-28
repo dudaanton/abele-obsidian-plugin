@@ -44,6 +44,7 @@ export const screens = {
   'screens.shrink.storage':
     'Ein Dateivorgang ist fehlgeschlagen. Die Verarbeitung wurde gestoppt. Prüfe das Laufwerk und den freien Speicher.',
   'screens.shrink.skipped': 'Unveränderte Bilder',
+  'screens.shrink.separately': 'Dieses Bild separat verkleinern',
   'screens.shrink.changed': 'Die Datei wurde geändert oder verschoben',
   'screens.shrink.animated': 'Animiertes Bild',
   'screens.shrink.tooLarge': 'Zu groß, um es auf diesem Gerät sicher zu öffnen',

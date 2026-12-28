@@ -44,6 +44,7 @@ export const screens = {
   'screens.shrink.storage':
     'Не удалось выполнить операцию с файлами. Обработка остановлена. Проверьте диск и свободное место.',
   'screens.shrink.skipped': 'Изображения без изменений',
+  'screens.shrink.separately': 'Ужмите этот файл отдельно',
   'screens.shrink.changed': 'Файл изменился или был перемещён',
   'screens.shrink.animated': 'Анимированное изображение',
   'screens.shrink.tooLarge': 'Слишком большое для безопасного открытия на этом устройстве',

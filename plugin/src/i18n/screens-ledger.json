@@ -8309,6 +8309,11 @@
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.shrink.separately": {
+    "englishHash": "530136d7c567fe37412da50452d553f8bc55220fe0aa8dfb699c9bde67260aea",
+    "context": "Picture needs a separate batch because another name has the same Unicode form",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.shrink.changed": {
     "englishHash": "7b0dfaaed628b3bcdb59e3edc536294114bbe6a97106e8257f9e2f8c582e2658",
     "context": "Vault picture shrinking and media scan details",

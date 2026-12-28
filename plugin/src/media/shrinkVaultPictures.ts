@@ -38,7 +38,7 @@ export async function shrinkVaultPictures(
   async function current(item: PictureSnapshot) {
     const file = vault.getFileByPath(item.path)
     const stat = await boundedNativeRead(disk.stat(item.path), 'check picture before replacement')
-    if (!stat && file) await root.checkRoot()
+    if (!stat && file) await root.checkRoot({ preserveTimeout: true })
     if (
       !file ||
       file.stat.mtime !== item.mtime ||

@@ -3,6 +3,7 @@ import { equalMediaBytes } from '@/helpers/mediaDeduplication'
 export type PictureKind = 'jpeg' | 'png' | 'webp'
 export type PictureReason =
   | 'changed'
+  | 'separately'
   | 'animated'
   | 'tooLarge'
   | 'small'
@@ -92,8 +93,16 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
 }
 
 export async function shrinkBatch(items: readonly PictureSnapshot[], port: BatchPort) {
+  const paths = new Map<string, string>()
   for (const item of items) {
     if (port.stopped() || port.cancelled?.()) return 'stopped'
+    const normalized = item.path.normalize('NFC')
+    const previous = paths.get(normalized)
+    if (previous !== undefined && previous !== item.path) {
+      port.report(item, { reason: 'separately' })
+      continue
+    }
+    paths.set(normalized, item.path)
     try {
       port.report(item, await shrinkOne(item, port))
     } catch (error) {

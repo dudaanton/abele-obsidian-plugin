@@ -43,6 +43,7 @@ export const screens = {
   'screens.shrink.storage':
     'Darbība ar failiem neizdevās. Apstrāde apturēta. Pārbaudiet disku un brīvo vietu.',
   'screens.shrink.skipped': 'Nemainītie attēli',
+  'screens.shrink.separately': 'Samaziniet šo attēlu atsevišķi',
   'screens.shrink.changed': 'Fails mainīts vai pārvietots',
   'screens.shrink.animated': 'Animēts attēls',
   'screens.shrink.tooLarge': 'Pārāk liels, lai droši atvērtu šajā ierīcē',

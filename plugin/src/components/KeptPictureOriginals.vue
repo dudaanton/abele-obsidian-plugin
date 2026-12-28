@@ -104,8 +104,11 @@ async function refresh() {
   usable.value = false
   try {
     const found = await storage.collect(stopped)
+    const keptDisplaced = await storage.collectDisplaced(stopped)
     if (!stopped()) {
       items.value = found
+      if (!displaced.value.length && keptDisplaced.length) showDisplaced.value = true
+      displaced.value = keptDisplaced
       usable.value = true
     }
   } catch (reason) {
@@ -133,7 +136,6 @@ async function apply() {
   error.value = false
   left.value = []
   shown.value = 60
-  displaced.value = []
   shownDisplacedCount.value = 60
   restored.value = 0
   unconfirmed.value = 0

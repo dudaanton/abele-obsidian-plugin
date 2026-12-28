@@ -41,6 +41,7 @@ export const screens = {
   'screens.shrink.storage':
     'Storage operation failed. The batch stopped. Check the drive and available space.',
   'screens.shrink.skipped': 'Pictures left as they were',
+  'screens.shrink.separately': 'Shrink it separately',
   'screens.shrink.changed': 'The file changed or moved',
   'screens.shrink.animated': 'Animated image',
   'screens.shrink.tooLarge': 'Too large to decode safely on this device',

@@ -6,7 +6,7 @@ import { SCAN_MEDIA_EXTENSIONS as MEDIA_EXTENSIONS } from '@/media/extensions'
 import { decodeThread } from '@/comments/model'
 import { t } from '@/i18n'
 import { vaultDisk } from '@/sync/vaultPathLinks'
-import { boundedNativeRead } from '@/sync/nativeReadDeadline'
+import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { BrokenMediaReferences } from './brokenMediaReferences'
 import type { MediaReferenceCache, SourceReferences } from './mediaReferenceCache'
 
@@ -70,7 +70,7 @@ export class MediaSourceReader {
     this.disk = vaultDisk(app.vault)
   }
 
-  private async list(path: string): Promise<FolderListing | null> {
+  private async list(path: string, preserveTimeout = false): Promise<FolderListing | null> {
     try {
       const { files, folders } = await boundedNativeRead(this.disk.list(path), 'list media storage')
       return {
@@ -79,13 +79,14 @@ export class MediaSourceReader {
       }
     } catch (error) {
       console.debug('[abele] Could not verify media storage', path, error)
+      if (preserveTimeout && error instanceof NativeReadTimeout) throw error
       return null
     }
   }
 
-  async checkRoot(): Promise<void> {
+  async checkRoot(options?: { preserveTimeout: boolean }): Promise<void> {
     // Health probes are fresh. Missing-file evidence is first listed after a failed read.
-    const root = await this.list('')
+    const root = await this.list('', options?.preserveTimeout)
     if (
       !root ||
       (!root.files.size && !root.folders.size) ||

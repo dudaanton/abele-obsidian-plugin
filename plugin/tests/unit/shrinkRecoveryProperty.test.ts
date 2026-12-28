@@ -111,20 +111,24 @@ async function exercise(phase: Phase, keep: boolean, at: number, fault: Fault) {
   ).toBe(true)
   const reopened = shrinkOriginals(app as never)
   const retained = await reopened.collect()
-  if (phase === 'shrink' && keep && smallAtPath) {
-    expect(wholeInArchive, scenario).toBe(true)
-    expect(
-      retained.map((item) => item.path),
-      scenario
-    ).toContain(path)
-  }
+  if (phase === 'shrink' && keep && smallAtPath) expect(wholeInArchive, scenario).toBe(true)
+  const member = expect.objectContaining({ root, path })
+  if (!wholeAtPath && wholeInArchive) expect(retained, scenario).toContainEqual(member)
   if (!wholeAtPath && !smallAtPath) {
-    expect(
-      retained.map((item) => item.path),
-      scenario
-    ).toContain(path)
+    expect(retained, scenario).toContainEqual(member)
     expect(await reopened.remove(retained), scenario).toBeGreaterThan(0)
     expect(await adapter.readBinary(copy), scenario).toEqual(original)
+  }
+  if (retained.some((item) => item.root === root && item.path === path)) {
+    let remaining = await shrinkOriginals(app as never).collect()
+    // Reopen between attempts and fail on a permanent recovery dead end.
+    for (let attempt = 0; remaining.length && attempt < 3; attempt++) {
+      const retry = shrinkOriginals(app as never)
+      await retry.restore(remaining)
+      remaining = await shrinkOriginals(app as never).collect()
+    }
+    expect(remaining, scenario).toEqual([])
+    expect(await adapter.readBinary(path), scenario).toEqual(original)
   }
   return calls
 }

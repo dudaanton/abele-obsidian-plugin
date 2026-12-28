@@ -19,6 +19,9 @@ import {
   confirmation,
   hashPicture,
   canRestorePicture,
+  displacedStem,
+  displacedMarker,
+  listDisplaced,
   type ShrinkOriginal,
 } from './shrinkRecoveryRecords'
 export {
@@ -142,18 +145,25 @@ export function shrinkOriginals(app: App) {
     return result
   }
 
-  async function collect(stopped = () => false): Promise<ShrinkOriginal[]> {
+  async function roots(stopped: () => boolean) {
     if (stopped() || !(await stat(trash))) return []
-    const roots = (await list(trash)).folders
+    return (await list(trash)).folders
       .filter((root) => datedFolder.test(root))
       .sort()
       .reverse()
+  }
+
+  async function collect(stopped = () => false): Promise<ShrinkOriginal[]> {
     const originals: ShrinkOriginal[] = []
-    for (const root of roots) {
+    for (const root of await roots(stopped)) {
       if (stopped()) break
       originals.push(...(await inventory(root, stopped)))
     }
     return originals
+  }
+
+  async function collectDisplaced(stopped = () => false) {
+    return listDisplaced(await roots(stopped), { stat, list, sidecar }, stopped)
   }
 
   async function editing(root: string) {
@@ -244,7 +254,9 @@ export function shrinkOriginals(app: App) {
       await disk.remove(copy)
     } catch (error) {
       uncertainSummary.add(root)
-      throw error
+      if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(copy))) throw error
+      entries.delete(path)
+      return
     }
     entries.delete(path)
     for (const sidecar of [record, receipt, restoring]) {
@@ -290,6 +302,7 @@ export function shrinkOriginals(app: App) {
   }
 
   async function forgetAbsent(item: ShrinkOriginal) {
+    uncertainSummary.add(item.root)
     if (await stat(item.root)) (await editing(item.root)).delete(item.path)
   }
 
@@ -312,31 +325,27 @@ export function shrinkOriginals(app: App) {
     await flush(path)
   }
 
-  async function preserveDisplaced(copy: string, bytes: ArrayBuffer, hash: string) {
+  async function preserveDisplaced(root: string, copy: string, bytes: ArrayBuffer, hash: string) {
     const dot = copy.lastIndexOf('.')
-    const name = copy.slice(parent(copy).length + 1, dot)
-    const encoder = new TextEncoder()
-    let stem = name
-    if (encoder.encode(stem).byteLength > 200) {
-      stem = ''
-      let length = 0
-      for (const character of name) {
-        length += encoder.encode(character).byteLength
-        if (length > 200) break
-        stem += character
-      }
-    }
-    const base = parent(copy) + '/' + stem + ' (before restore'
+    const base =
+      parent(copy) +
+      '/' +
+      displacedStem(copy.slice(parent(copy).length + 1, dot)) +
+      ' (before restore'
     const extension = copy.slice(dot)
     for (let attempt = 1; ; attempt++) {
       const held = base + (attempt === 1 ? '' : ' ' + attempt) + ')' + extension
-      const info = await stat(held)
-      if (!info) await disk.writeBinary(held, bytes)
-      else continue
+      const relative = held.slice(root.length + 1)
+      const { record } = await copyPaths(root, relative)
+      if ((await stat(held)) || (await stat(record))) continue
+      await disk.writeBinary(held, bytes)
       if ((await hashPicture(await read(held))) !== hash) {
         throw new Error('Displaced picture verification failed')
       }
       await flush(held)
+      const marker = await displacedMarker(root, relative)
+      await writeRecord(marker, JSON.stringify(relative))
+      await flush(marker)
       return held
     }
   }
@@ -372,7 +381,7 @@ export function shrinkOriginals(app: App) {
       }
       if (!canRestorePicture(hash, saved.facts.written)) {
         if (wasConfirmed) return false
-        onDisplaced(await preserveDisplaced(saved.copy, current, hash))
+        onDisplaced(await preserveDisplaced(root, saved.copy, current, hash))
       }
       if (stopped()) return false
       await protectRestore(saved.restoring)
@@ -485,5 +494,5 @@ export function shrinkOriginals(app: App) {
     return unconfirmed
   }
 
-  return { collect, backup, confirm, discard, restore, remove, flush, finish }
+  return { collect, collectDisplaced, backup, confirm, discard, restore, remove, flush, finish }
 }

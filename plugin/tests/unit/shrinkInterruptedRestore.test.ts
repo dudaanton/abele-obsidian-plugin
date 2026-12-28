@@ -60,8 +60,35 @@ it.each([true, false])(
     expect(displaced).toEqual([expect.stringMatching(/\/sample.+\.jpg$/)])
     expect(await vault.adapter.readBinary(displaced[0])).toEqual(partial)
     expect(await reopened.collect()).toEqual([])
+    expect(await reopen().collectDisplaced()).toEqual(displaced)
+    const deletion = reopen()
+    await deletion.remove(await deletion.collect())
+    expect(await vault.adapter.readBinary(displaced[0])).toEqual(partial)
   }
 )
+
+it('continues past a late ENOENT on unlink and rescans when the copy arrives again', async () => {
+  const { app, reopen } = await fixture()
+  const store = reopen()
+  const next = 'second.jpg'
+  await store.backup(root, next, original, written, () => {})
+  await store.confirm(root, next)
+  await store.finish()
+  const { adapter } = app.vault
+  await adapter.writeBinary(next, written)
+  const items = await store.collect()
+  const remove = adapter.remove.bind(adapter)
+  const copy = root + '/' + path
+  vi.spyOn(adapter, 'remove').mockImplementation(async (name) => {
+    await remove(name)
+    if (name === copy) throw Object.assign(new Error('File disappeared'), { code: 'ENOENT' })
+  })
+  await store.remove(items)
+  expect(await adapter.stat(root + '/' + next)).toBeNull()
+  expect(await adapter.stat(root + '/.summary.json')).toBeNull()
+  await adapter.writeBinary(copy, original)
+  expect(await reopen().collect()).toEqual([expect.objectContaining({ root, path })])
+})
 
 it.each(['restore', 'remove'] as const)(
   'refreshes the summary after an absent archive member during %s',
