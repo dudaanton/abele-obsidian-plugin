@@ -2076,9 +2076,11 @@ export class TokenUi {
       )
       return {
         done: this.finishPauseActions(
-          decisions.map((decision) =>
-            decision.status === 'fulfilled' ? decision.value.done : Promise.reject(decision.reason)
-          )
+          decisions.map(async (decision) => {
+            if (decision.status === 'fulfilled') return decision.value.done
+            const reason: unknown = decision.reason
+            throw reason instanceof Error ? reason : new Error(String(reason))
+          })
         ),
       }
     }
