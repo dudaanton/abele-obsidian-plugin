@@ -8280,7 +8280,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.keepDetail": {
-    "englishHash": "70a8bcb64eeccbd92448d4477b46ac092fd2272c932946c16168ae12dac19e2c",
+    "englishHash": "17a0606cbdfdb68d8bd3cdeaf61670e4f8f70b6be115e7fbaf2313e66b7b5f40",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8295,12 +8295,12 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.stopped": {
-    "englishHash": "214661bd1a1e491778479888caf8215d6164d8eb9ba8d08f8c85c0ae838d72dc",
+    "englishHash": "01e858664ba612b50502978f9d249a20e32632736960b87fc70efb9a6578a0a2",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.storage": {
-    "englishHash": "e1c16aacefa262da12ac589fce94257a6ed680536c3a7b43167f40953f04f934",
+    "englishHash": "9db3ad717642ad13bd8c94f5f19fac684043a6c5855fabdff29299fa3b2851a3",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8325,7 +8325,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.tooLarge": {
-    "englishHash": "8b807019baea8e6495cf8330f17e9b21edc4375601c1648a4a02d3460431c3e3",
+    "englishHash": "9830549e3e7f68ab57321132520ed70beb6779b131e533637516de2f917580c1",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8335,7 +8335,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.unsupported": {
-    "englishHash": "316d84824d780c530a65ec4fdf52372e44a6a3be37eabb3a8a72570f3cecbe6d",
+    "englishHash": "db53fd010f10961089d063669d3b3aeef54fb62f97fff165fe815e2d9e9353a8",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8375,7 +8375,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.orientation": {
-    "englishHash": "eaa66ddea4cf72d39d60debdda5a5d3e22af0464d8e3b52119cf11cb90273a22",
+    "englishHash": "019767eec08f9140a3f14572533deba069f7a6bb3b6e23d3d6a895e02b181675",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8400,12 +8400,12 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.askRestore": {
-    "englishHash": "a38bc2bef4cd02614eb072d28f5e7646c68d6f7b8d003e28c6294e7352f0424c",
+    "englishHash": "38ac4f52c28d7e0a3dd2fbf7e5f317081a4791ec3688bf060aeb2377342045cc",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.askRemove": {
-    "englishHash": "ec62c279aba2668d0876b390552fa3987bb38cc15e4cbddc5064dbdc8ab95d28",
+    "englishHash": "cfb1069c2248cbd5463b8bde9b7f3007df1e5912cf98909f686f575493dc723d",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8415,12 +8415,12 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.originalsError": {
-    "englishHash": "48428401304faa169d0af4eb298995a0233be89fffd23b673b4aff19cbdf757e",
+    "englishHash": "1a98ce8fdad6a910160fd1ee5c9793677015f0ae07a2c9c2f8fc1096421ee570",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.restoreLeft": {
-    "englishHash": "19a55f4f24cf7706b5ddeb6cfefcab0e89b52a4be5c24f94d61c3c0eb2bb8a4d",
+    "englishHash": "e9371f6b827297cd1eb9e1226686d7b00a18f05f55423f0add8286ba38f8a178",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8450,33 +8450,53 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.displaced": {
-    "englishHash": "37ef611161c2686c98a992acbfa9a923340a2e77620b9ce8674dba5d69f7ff47",
+    "englishHash": "4987c6beb267c8fb0b65504ed4bbbbd363c195d31929a1805486b91dc0f5ebbf",
     "context": "Picture recovery and fidelity",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.xmpCaptureMetadata": {
-    "englishHash": "9974cd8d39486864664838b1ae593cf0f6ad8eccdcb87c7655ef4a1ff5c88ddf",
+    "englishHash": "3a1e16fd7ff9c8f294311973f0945e4ad1d5178352c0d55df792f73a3fd7a687",
     "context": "Picture recovery and fidelity",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.captureMetadata": {
-    "englishHash": "70f27ef869b8e92f35f469dc94a476b4f15673331fdb32cba3880574a9f8edcf",
+    "englishHash": "14aa266f42a059612b1af7c1a86d3b7ceeaf7c890d7507afade307b1715394bc",
     "context": "Picture fidelity skips and retained recovery copies",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.highPrecision": {
-    "englishHash": "7c8e82fc2f2e026e4df051eb644b13c83ced913ea7ae0cff15599b0042c5fcca",
+    "englishHash": "3bc608d7a5473f99c6539d4f57c440b101ccbd7aa893eb7935b2694537751e0d",
     "context": "Picture fidelity skips and retained recovery copies",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.cmyk": {
-    "englishHash": "42e7efa9ae4fd020ece755a0881f51c00cfe4849ec0f984bdf8544b83afd0190",
+    "englishHash": "9a7088cfb8ce40ca0a0c5b3ba7cc53d5b51c44f9a0e29ae96afdee29079b57a0",
     "context": "Picture fidelity skips and retained recovery copies",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.unconfirmedLeft": {
-    "englishHash": "5e3f76f062bb04a33d36eeced1b880f46c2d3f96f86b52fdd3243cf7477fefaf",
+    "englishHash": "3eec15c39ccd708bf100fdb48f242269ecba6a08eed21ded9bbfc3bac5b11c4d",
     "context": "Picture fidelity skips and retained recovery copies",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.changedLeft": {
+    "englishHash": "7baf9944ebebe6b1182431e26430497308d518a7f3e9b47935f6b3ac0bf467ba",
+    "context": "Explanation for an original that stays in picture recovery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.restoreChanged": {
+    "englishHash": "bab30ebe4afc5722265de34a719f5cbdb58a535a047984d2caf085d2a128010a",
+    "context": "Explanation for an original that stays in picture recovery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.restoreUnavailable": {
+    "englishHash": "8119196bbf763f8d17a95f1934e456d505cd95a28db6c0c18d57a63bee35c184",
+    "context": "Explanation for an original that stays in picture recovery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.restoreNewer": {
+    "englishHash": "1df373dbedfa0bb1be07e1712f3c275fa94ff94f5e599905e39a991b88c0c7e3",
+    "context": "Explanation for an original that stays in picture recovery",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

@@ -16,6 +16,9 @@ export interface ShrinkOriginal {
   size: number
 }
 
+export type RestoreSkipReason = 'changed' | 'unavailable' | 'newer'
+export type UnrestoredOriginal = ShrinkOriginal & { reason: RestoreSkipReason }
+
 interface RecoveryRecord {
   path: string
   size: number
@@ -74,6 +77,17 @@ export async function copyPaths(root: string, path: string) {
 export const parent = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const summaryPath = (root: string) => root + '/.summary.json'
 export const confirmation = (written: string) => JSON.stringify({ confirmed: true, written })
+
+export async function pictureOriginalRoots(
+  disk: Pick<DataAdapter, 'stat' | 'list'>,
+  stopped: () => boolean
+) {
+  if (stopped() || !(await disk.stat(trash))) return []
+  return (await disk.list(trash)).folders
+    .filter((root) => datedFolder.test(root))
+    .sort()
+    .reverse()
+}
 
 export function displacedStem(name: string) {
   const encoder = new TextEncoder()

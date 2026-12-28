@@ -84,6 +84,9 @@ it('shows where a restore saved the displaced destination bytes', async () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Put back'))
     const putBack = () => wrapper.findAll('button').find((button) => button.text() === 'Put back')!
     await putBack().trigger('click')
+    expect(wrapper.text()).toContain(
+      'Put the originals back in place of the smaller pictures? Pictures you changed since then stay as they are.'
+    )
     await putBack().trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain(root + '/sample (before restore).jpg'))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Originals restored: 1'))
@@ -98,5 +101,43 @@ it('shows where a restore saved the displaced destination bytes', async () => {
     expect(reopened.text()).not.toContain('Delete originals')
   } finally {
     reopened.unmount()
+  }
+})
+
+it('explains separately why incomplete and changed pictures keep their originals', async () => {
+  const paths = ['sample-incomplete.jpg', 'sample-edited.jpg']
+  const app = buildFakeVault(paths.map((path) => ({ path })))
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const root = newOriginalsFolder()
+  const store = shrinkOriginals(app as never)
+  for (const path of paths) {
+    await store.backup(root, path, Uint8Array.of(1, 2).buffer, Uint8Array.of(3).buffer, () => {})
+    await app.vault.modifyBinary(app.vault.getFileByPath(path)!, Uint8Array.of(4).buffer)
+  }
+  await store.confirm(root, paths[1])
+  await store.finish()
+  const wrapper = mount(KeptPictureOriginals, {
+    props: { app: app as never, revision: 0, busy: false },
+  })
+  try {
+    const remove = () =>
+      wrapper.findAll('button').find((button) => button.text() === 'Delete originals')!
+    await vi.waitFor(() => expect(remove()).toBeDefined())
+    await remove().trigger('click')
+    expect(wrapper.text()).toContain(
+      'Delete the originals for good? You will not be able to put them back.'
+    )
+    expect(wrapper.text()).not.toContain('not saved completely')
+    await remove().trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        '1 original stays: its picture was not saved completely. Put it back first.'
+      )
+    )
+    expect(wrapper.text()).toContain(
+      '1 original stays because its picture has changed or is missing.'
+    )
+  } finally {
+    wrapper.unmount()
   }
 })

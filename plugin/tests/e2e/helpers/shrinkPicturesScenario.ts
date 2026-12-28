@@ -336,7 +336,7 @@ export async function verifyShrinkPictures() {
     await step(`
       const originals = document.querySelector('.abele-shrink-originals');
       await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
-      await until(() => originals.textContent.includes('Originals kept for recovery: 1'), 'edited destination kept');
+      await until(() => originals.textContent.includes('1 original stays because its picture has changed or is missing.'), 'edited picture kept');
     `)
     shot('11-delete-protected')
     await step(`
@@ -382,6 +382,10 @@ export async function verifyShrinkPictures() {
       const state = window.__sampleShrink;
       const originals = await until(() => document.querySelector('.abele-shrink-originals'), 'failure copy');
       await until(() => originals.textContent.includes('Originals: 1 ·'), 'retained failure copy');
+      await click('Delete originals', originals);
+      await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
+      await until(() => originals.textContent.includes('1 original stays: its picture was not saved completely. Put it back first.'),
+        'original kept after incomplete save');
       const path = state.jpeg.path;
       await app.vault.delete(state.jpeg);
       await until(async () => !app.vault.getAbstractFileByPath(path) && !(await app.vault.adapter.stat(path)),

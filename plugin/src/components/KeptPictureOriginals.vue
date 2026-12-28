@@ -1,6 +1,14 @@
 <template>
   <div
-    v-if="items.length || left.length || displaced.length || restored || unconfirmed || error"
+    v-if="
+      items.length ||
+      left.length ||
+      displaced.length ||
+      restored ||
+      incomplete ||
+      otherKept ||
+      error
+    "
     class="abele-shrink-originals"
   >
     <EntryRow v-if="items.length">
@@ -25,7 +33,8 @@
       />
     </div>
     <p v-if="restored" role="status">{{ t('screens.shrink.restored', { count: restored }) }}</p>
-    <p v-if="unconfirmed">{{ t('screens.shrink.unconfirmedLeft', { count: unconfirmed }) }}</p>
+    <p v-if="incomplete">{{ t('screens.shrink.unconfirmedLeft', { count: incomplete }) }}</p>
+    <p v-if="otherKept">{{ t('screens.shrink.changedLeft', { count: otherKept }) }}</p>
     <p v-if="error" role="alert">{{ t('screens.shrink.originalsError') }}</p>
     <Disclosure
       v-if="displaced.length"
@@ -46,9 +55,10 @@
       :label="t('screens.shrink.restoreLeft')"
       :count="left.length"
     >
-      <EntryRow v-for="item in shownLeft" :key="item.root + '/' + item.path">{{
-        item.path
-      }}</EntryRow>
+      <EntryRow v-for="item in shownLeft" :key="item.root + '/' + item.path">
+        {{ item.path }}
+        <template #meta>{{ restoreReasons[item.reason] }}</template>
+      </EntryRow>
       <ScrollMore
         v-if="shownLeft.length < left.length"
         :shown="shownLeft.length"
@@ -64,7 +74,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
 import { withPictureWork } from '@/media/shrinkWork'
-import { shrinkOriginals, type ShrinkOriginal } from '@/media/shrinkOriginals'
+import {
+  shrinkOriginals,
+  type ShrinkOriginal,
+  type UnrestoredOriginal,
+} from '@/media/shrinkOriginals'
 import Button from './obsidian/Button.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import EntryRow from './obsidian/EntryRow.vue'
@@ -75,13 +89,19 @@ const actionSlot = Platform.isMobile ? 'detail' : 'actions'
 const emit = defineEmits<{ restored: [] }>()
 const busy = defineModel<boolean>('busy', { required: true })
 const items = ref<ShrinkOriginal[]>([])
-const left = ref<ShrinkOriginal[]>([])
+const left = ref<UnrestoredOriginal[]>([])
+const restoreReasons = {
+  changed: t('screens.shrink.restoreChanged'),
+  unavailable: t('screens.shrink.restoreUnavailable'),
+  newer: t('screens.shrink.restoreNewer'),
+}
 const displaced = ref<string[]>([])
 const showDisplaced = ref(false)
 const shownDisplacedCount = ref(60)
 const shownDisplaced = computed(() => displaced.value.slice(0, shownDisplacedCount.value))
 const restored = ref(0)
-const unconfirmed = ref(0)
+const incomplete = ref(0)
+const otherKept = ref(0)
 const shown = ref(60)
 const shownLeft = computed(() => left.value.slice(0, shown.value))
 const loading = ref(false)
@@ -138,7 +158,8 @@ async function apply() {
   shown.value = 60
   shownDisplacedCount.value = 60
   restored.value = 0
-  unconfirmed.value = 0
+  incomplete.value = 0
+  otherKept.value = 0
   const stopped = () => closed
   try {
     await withPictureWork(props.app.vault, async () => {
@@ -154,8 +175,14 @@ async function apply() {
         restored.value = result.restored
         if (result.restored) emit('restored')
       } else {
-        const count = await storage.remove(selected, stopped)
-        if (!closed) unconfirmed.value = count
+        let notSaved = 0
+        const count = await storage.remove(selected, stopped, () => {
+          notSaved++
+        })
+        if (!closed) {
+          incomplete.value = notSaved
+          otherKept.value = count - notSaved
+        }
       }
     })
   } catch (reason) {

@@ -139,6 +139,7 @@ it('restores matching and missing files, leaves a changed file, and only deletes
   const result = await store.restore(copies)
   expect(result.restored).toBe(2)
   expect(result.left.map((item) => item.path)).toEqual([paths[1]])
+  expect(result.left[0]).toMatchObject({ reason: 'changed' })
   for (const path of [paths[0], paths[2]])
     expect(await app.vault.readBinary(app.vault.getFileByPath(path)!)).toEqual(original)
   expect(await app.vault.readBinary(app.vault.getFileByPath(paths[1])!)).toEqual(changed)

@@ -4,10 +4,8 @@ import { createVaultResource } from '@/helpers/vaultUtils'
 import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { ensureVaultDirectory, nativeOf, vaultDisk } from '@/sync/vaultPathLinks'
 import { pictureByteLimit } from './shrinkBatch'
-
 import {
-  trash,
-  datedFolder,
+  pictureOriginalRoots,
   unsupportedFlush,
   warnedFlush,
   picturePath,
@@ -23,12 +21,15 @@ import {
   displacedMarker,
   listDisplaced,
   type ShrinkOriginal,
+  type RestoreSkipReason,
+  type UnrestoredOriginal,
 } from './shrinkRecoveryRecords'
 export {
   newOriginalsFolder,
   hashPicture,
   canRestorePicture,
   type ShrinkOriginal,
+  type UnrestoredOriginal,
 } from './shrinkRecoveryRecords'
 
 export function shrinkOriginals(app: App) {
@@ -39,7 +40,6 @@ export function shrinkOriginals(app: App) {
   const prune = new Set<string>()
   const uncertainSummary = new Set<string>()
   const maxBytes = pictureByteLimit(Platform.isMobile)
-
   const stat = (path: string) => boundedNativeRead(disk.stat(path), 'check picture recovery path')
   const list = (path: string) => boundedNativeRead(disk.list(path), 'list picture originals')
   const text = (path: string) => boundedNativeRead(disk.read(path), 'read picture recovery record')
@@ -145,17 +145,9 @@ export function shrinkOriginals(app: App) {
     return result
   }
 
-  async function roots(stopped: () => boolean) {
-    if (stopped() || !(await stat(trash))) return []
-    return (await list(trash)).folders
-      .filter((root) => datedFolder.test(root))
-      .sort()
-      .reverse()
-  }
-
   async function collect(stopped = () => false): Promise<ShrinkOriginal[]> {
     const originals: ShrinkOriginal[] = []
-    for (const root of await roots(stopped)) {
+    for (const root of await pictureOriginalRoots({ stat, list }, stopped)) {
       if (stopped()) break
       originals.push(...(await inventory(root, stopped)))
     }
@@ -163,7 +155,11 @@ export function shrinkOriginals(app: App) {
   }
 
   async function collectDisplaced(stopped = () => false) {
-    return listDisplaced(await roots(stopped), { stat, list, sidecar }, stopped)
+    return listDisplaced(
+      await pictureOriginalRoots({ stat, list }, stopped),
+      { stat, list, sidecar },
+      stopped
+    )
   }
 
   async function editing(root: string) {
@@ -354,38 +350,38 @@ export function shrinkOriginals(app: App) {
     item: ShrinkOriginal,
     stopped: () => boolean,
     onDisplaced: (path: string) => void
-  ) {
+  ): Promise<true | RestoreSkipReason | null> {
     const { root, path } = item
     const saved = await archived(item)
     if (saved === null) return null
-    if (!saved || saved.facts.size > maxBytes || stopped()) return false
+    if (!saved || saved.facts.size > maxBytes || stopped()) return 'unavailable'
     const original = await read(saved.copy).catch(async (error: unknown): Promise<null> => {
       if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(saved.copy))) throw error
       await forgetAbsent(item)
       return null
     })
     if (!original) return null
-    if ((await hashPicture(original)) !== saved.facts.original) return false
+    if ((await hashPicture(original)) !== saved.facts.original) return 'unavailable'
     const wasConfirmed = await confirmed(saved)
     const before = await stat(path)
     if (before) {
-      if (before.type !== 'file' || before.size > maxBytes) return false
+      if (before.type !== 'file' || before.size > maxBytes) return 'unavailable'
       const file = vault.getFileByPath(path)
       const current = await read(path)
       const hash = await hashPicture(current)
-      if (stopped()) return false
+      if (stopped()) return 'unavailable'
       if (hash === saved.facts.original) {
         await flush(path)
         await discard(root, path)
         return true
       }
       if (!canRestorePicture(hash, saved.facts.written)) {
-        if (wasConfirmed) return false
+        if (wasConfirmed) return 'changed'
         onDisplaced(await preserveDisplaced(root, saved.copy, current, hash))
       }
-      if (stopped()) return false
+      if (stopped()) return 'unavailable'
       await protectRestore(saved.restoring)
-      if (stopped()) return false
+      if (stopped()) return 'unavailable'
       if (file) {
         if (
           !(await replacePicture(
@@ -399,7 +395,7 @@ export function shrinkOriginals(app: App) {
               (await stat(path))?.size === current.byteLength
           ))
         )
-          return false
+          return 'changed'
       } else {
         // A failed create can leave an on-disk file before Obsidian indexes it.
         await disk.writeBinary(path, original)
@@ -407,15 +403,15 @@ export function shrinkOriginals(app: App) {
     } else {
       const parts = path.split('/').slice(0, -1)
       for (let n = 1; n <= parts.length; n++) {
-        if (stopped()) return false
+        if (stopped()) return 'unavailable'
         const folder = parts.slice(0, n).join('/')
         const status = await stat(folder)
         if (!status) await vault.createFolder(folder)
-        else if (status.type !== 'folder') return false
+        else if (status.type !== 'folder') return 'unavailable'
       }
-      if ((await stat(path)) || vault.getAbstractFileByPath(path) || stopped()) return false
+      if ((await stat(path)) || vault.getAbstractFileByPath(path) || stopped()) return 'unavailable'
       await protectRestore(saved.restoring)
-      if (stopped()) return false
+      if (stopped()) return 'unavailable'
       await createVaultResource(app, path, original)
     }
     if ((await hashPicture(await read(path))) !== saved.facts.original)
@@ -430,7 +426,7 @@ export function shrinkOriginals(app: App) {
     stopped = () => false,
     onDisplaced: (path: string) => void = () => {}
   ) {
-    const left: ShrinkOriginal[] = []
+    const left: UnrestoredOriginal[] = []
     let restored = 0
     const seen = new Set<string>()
     let timedOut = false
@@ -438,10 +434,10 @@ export function shrinkOriginals(app: App) {
       for (const item of items) {
         if (stopped()) break
         // Restore only the newest copy per path.
-        const result = seen.has(item.path) ? false : await restoreOne(item, stopped, onDisplaced)
+        const result = seen.has(item.path) ? 'newer' : await restoreOne(item, stopped, onDisplaced)
         if (result === null) continue
-        if (result) restored++
-        else left.push(item)
+        if (result === true) restored++
+        else left.push({ ...item, reason: result })
         seen.add(item.path)
       }
     } catch (error) {
@@ -453,7 +449,11 @@ export function shrinkOriginals(app: App) {
     return { left, restored }
   }
 
-  async function remove(items: readonly ShrinkOriginal[], stopped = () => false) {
+  async function remove(
+    items: readonly ShrinkOriginal[],
+    stopped = () => false,
+    onIncomplete?: () => void
+  ) {
     let unconfirmed = 0
     let timedOut = false
     try {
@@ -462,6 +462,7 @@ export function shrinkOriginals(app: App) {
         const saved = await archived(item)
         if (!saved) continue
         if (!(await confirmed(saved))) {
+          onIncomplete?.()
           unconfirmed++
           continue
         }

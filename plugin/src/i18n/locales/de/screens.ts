@@ -1,30 +1,43 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.shrink.unconfirmedLeft': 'Zur Wiederherstellung behaltene Originale: {count}',
-  'screens.shrink.cmyk': 'CMYK-JPEG',
-  'screens.shrink.highPrecision': '16-Bit-PNG',
-  'screens.shrink.displaced': 'Vorheriger Inhalt gespeichert unter',
-  'screens.shrink.xmpCaptureMetadata': 'Aufnahmedatum oder Aufnahmeort steht nur in den XMP-Daten',
-  'screens.shrink.captureMetadata': 'EXIF-Daten können in diesem Format nicht erhalten werden',
+  'screens.shrink.unconfirmedLeft': {
+    one: '{count} Original bleibt erhalten: Das Bild wurde nicht vollständig gespeichert. Stellen Sie es zuerst wieder her.',
+    other:
+      '{count} Originale bleiben erhalten: Die Bilder wurden nicht vollständig gespeichert. Stellen Sie sie zuerst wieder her.',
+  },
+  'screens.shrink.cmyk': 'Die Farben des Bildes konnten nicht erhalten werden.',
+  'screens.shrink.highPrecision': 'Das Bild würde Farbabstufungen verlieren.',
+  'screens.shrink.displaced': 'Bild vor der Wiederherstellung, hier gespeichert',
+  'screens.shrink.xmpCaptureMetadata':
+    'Das Aufnahmedatum oder der Aufnahmeort würde verloren gehen.',
+  'screens.shrink.captureMetadata': 'Einige Bildinformationen würden verloren gehen.',
   'screens.unusedMedia.missingDetail': 'Bekannte Verweise wurden berücksichtigt.',
   'screens.shrink.sizeHidden':
     'Die Mindestgröße blendet Bilder aus, die den übrigen Filtern entsprechen.',
   'screens.shrink.filterSummary': 'Filter · Ab {minimum} MB · {types} · {folder}',
   'screens.shrink.noTypes': 'Keine Typen',
   'screens.shrink.allTypes': 'Alle Typen',
-  'screens.shrink.restoreLeft': 'Im Papierkorb verbliebene Originale',
+  'screens.shrink.changedLeft': {
+    one: '{count} Original bleibt erhalten, weil sein Bild geändert wurde oder fehlt.',
+    other: '{count} Originale bleiben erhalten, weil ihre Bilder geändert wurden oder fehlen.',
+  },
+  'screens.shrink.restoreChanged': 'Dieses Bild wurde seit dem Verkleinern geändert.',
+  'screens.shrink.restoreUnavailable': 'Das Original oder das Bild konnte nicht geprüft werden.',
+  'screens.shrink.restoreNewer': 'Für dieses Bild gibt es ein neueres Original.',
+  'screens.shrink.restoreLeft': 'Nicht wiederhergestellt',
   'screens.shrink.originalsError':
-    'Der Vorgang für die Originale konnte nicht abgeschlossen werden. Prüfen Sie den Speicher des Vaults.',
+    'Der Vorgang konnte nicht abgeschlossen werden. Prüfen Sie, ob der Vault erreichbar ist und freien Speicherplatz hat.',
   'screens.shrink.restored': 'Originale wiederhergestellt: {count}',
   'screens.shrink.askRemove':
-    'Die aufgelisteten bestätigten Originale endgültig löschen? Kopien unbestätigter Schreibvorgänge bleiben erhalten.',
+    'Die Originale endgültig löschen? Sie können sie danach nicht wiederherstellen.',
   'screens.shrink.askRestore':
-    'Originale wiederherstellen, wenn die Datei fehlt oder noch der verkleinerten Version entspricht? Bei einem unbestätigten Schreibvorgang werden abweichende Daten zuerst gesichert.',
+    'Die kleineren Bilder durch die Originale ersetzen? Bilder, die Sie seitdem geändert haben, bleiben so, wie sie sind.',
   'screens.shrink.deleteOriginals': 'Originale löschen',
   'screens.shrink.putBack': 'Originale wiederherstellen',
   'screens.shrink.originals': 'Originale: {count} · {size}',
   'screens.shrink.recoveryAt': 'Originalkopie: {path}',
-  'screens.shrink.orientation': 'Die JPEG-Ausrichtung konnte nicht ermittelt werden',
+  'screens.shrink.orientation':
+    'Es konnte nicht bestimmt werden, wie das Bild ausgerichtet sein soll.',
   'screens.shrink.title': 'Bilder im Vault verkleinern',
   'screens.shrink.filters': 'Filter',
   'screens.shrink.types': 'Dateitypen',
@@ -37,20 +50,20 @@ export const screens = {
     'Ausgewählte Bilder wenn möglich durch kleinere Versionen ersetzen? Namen und Links bleiben erhalten.',
   'screens.shrink.keep': 'Originale behalten',
   'screens.shrink.keepDetail':
-    'Aufbewahrte Kopien belegen Platz im Papierkorb des Vaults, bis Sie sie löschen.',
+    'Originale belegen Platz im Papierkorb des Vaults, bis Sie sie löschen.',
   'screens.shrink.progress': '{done} von {total} verarbeitet',
   'screens.shrink.saved': 'Bilder verkleinert: {count} · {size} gespart',
-  'screens.shrink.stopped': 'Vorgang gestoppt. Abgeschlossene Ersetzungen sind gespeichert.',
+  'screens.shrink.stopped': 'Angehalten. Bereits verkleinerte Bilder bleiben kleiner.',
   'screens.shrink.storage':
-    'Ein Dateivorgang ist fehlgeschlagen. Die Verarbeitung wurde gestoppt. Prüfe das Laufwerk und den freien Speicher.',
+    'Das Verkleinern wurde angehalten. Prüfen Sie, ob der Vault erreichbar ist und freien Speicherplatz hat.',
   'screens.shrink.skipped': 'Unveränderte Bilder',
   'screens.shrink.separately': 'Dieses Bild separat verkleinern',
   'screens.shrink.changed': 'Die Datei wurde geändert oder verschoben',
   'screens.shrink.animated': 'Animiertes Bild',
-  'screens.shrink.tooLarge': 'Zu groß, um es auf diesem Gerät sicher zu öffnen',
+  'screens.shrink.tooLarge': 'Zu groß, um es auf diesem Gerät sicher zu öffnen.',
   'screens.shrink.small': 'Bereits klein genug',
   'screens.shrink.unsupported':
-    'Das Bild konnte nicht gelesen oder im gleichen Format gespeichert werden',
+    'Das Bild konnte nicht geöffnet oder im gleichen Format gespeichert werden.',
   'screens.shrink.allFolders': 'Gesamter Vault',
   'screens.shrink.reviewCount': 'Auswahl prüfen ({count})',
   'screens.shrink.review': 'Auswahl prüfen',
