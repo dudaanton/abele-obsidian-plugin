@@ -550,16 +550,24 @@ it('bounds a silent peer and reconnects despite stalled delegation restore', asy
 })
 
 it('refreshes paired authorization without stranding an open presenter or accepting a late old transport', async () => {
-  let finish!: () => void
+  const attach = deferred<void>()
+  const replay = vi.fn()
   const client = {
     connected: false,
-    connect: vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve
-        })
-    ),
-    disconnect: vi.fn(async () => {}),
+    connect: vi.fn(async (admit: () => Promise<void>) => {
+      await attach.promise
+      client.connected = true
+      try {
+        await admit()
+      } catch (error) {
+        await client.disconnect()
+        throw error
+      }
+      replay()
+    }),
+    disconnect: vi.fn(async () => {
+      client.connected = false
+    }),
     describe: vi.fn(async () => ({})),
   }
   const store = { close: vi.fn() }
@@ -567,10 +575,12 @@ it('refreshes paired authorization without stranding an open presenter or accept
   const oldAttempt = connection.connect()
   const refreshed = connection.refreshAuthorization()
   expect(connection.state.value).toBe('offline')
-  finish()
-  await oldAttempt
+  attach.resolve()
+  await expect(oldAttempt).rejects.toMatchObject({ code: 'disconnected' })
   await refreshed
   expect(client.describe).not.toHaveBeenCalled()
+  expect(replay).not.toHaveBeenCalled()
+  expect(client.connected).toBe(false)
   expect(client.disconnect).toHaveBeenCalledTimes(2)
   expect(store.close).not.toHaveBeenCalled()
   expect(connection.client).toBe(client)
@@ -1113,14 +1123,14 @@ it.each(['dispose', 'drop', 'drop with caller', 're-pair', 'invalidation'] as co
         await vi.advanceTimersByTimeAsync(0)
         expect(close).not.toHaveBeenCalled()
       }
+      const recovers = exit === 'drop' || exit === 'drop with caller' || exit === 'invalidation'
+      if (recovers) connection.start()
       if (exit === 'drop' || exit === 'drop with caller') client.connected = false
-      let replacement: Promise<void> | undefined
       if (exit === 'invalidation') {
         await expect(client.request('sample.read', {})).rejects.toThrow(/^disconnected:/)
       }
       if (exit === 'invalidation' || exit === 'drop with caller') {
-        replacement = connection.connect()
-        expect(replacement).not.toBe(opening)
+        expect(connection.connect()).toBe(opening)
         expect(client.connect).toHaveBeenCalledOnce()
       }
       const refresh = exit === 're-pair' ? connection.refreshAuthorization() : undefined
@@ -1131,9 +1141,8 @@ it.each(['dispose', 'drop', 'drop with caller', 're-pair', 'invalidation'] as co
       await opening
       await refresh
       await duringRefresh
-      await replacement
       expect(connection.version.value).not.toBe('9.9.9')
-      if (exit === 'drop' || exit === 'drop with caller' || exit === 'invalidation') {
+      if (recovers) {
         await vi.advanceTimersByTimeAsync(2500)
         expect(client.connect).toHaveBeenCalledTimes(2)
         expect(connection.state.value).toBe('connected')
@@ -1158,3 +1167,44 @@ it.each(['dispose', 'drop', 'drop with caller', 're-pair', 'invalidation'] as co
     }
   }
 )
+
+it('does not repeat a job poll on a socket retiring during authorization refresh', async () => {
+  const save = deferred<void>()
+  const started = deferred<void>()
+  const request = vi.fn(async (method: string, _params: unknown) => {
+    if (method === 'job.get') throw new ChannelError('outcome_unknown')
+    return {}
+  })
+  const client = {
+    connected: true,
+    target: {},
+    request,
+    describe() {
+      return this.request('node.describe', {})
+    },
+    disconnect: vi.fn(async () => {
+      client.connected = false
+    }),
+  }
+  const connection = new NodeConnection(client as never, { close() {} } as never)
+  connection.obsidian = {
+    connectionChanged: async () => {
+      started.resolve()
+      await save.promise
+    },
+    destroy: async () => {},
+  } as never
+  const opening = connection.connect()
+  await started.promise
+  const refresh = connection.refreshAuthorization()
+  try {
+    await expect(client.request('job.get', {})).rejects.toThrow(/^outcome_unknown:/)
+    expect(request.mock.calls.filter(([method]) => method === 'job.get')).toHaveLength(1)
+    expect(client.connected).toBe(true)
+  } finally {
+    save.resolve()
+    await opening
+    await refresh
+    connection.destroy()
+  }
+})

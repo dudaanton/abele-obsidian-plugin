@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { normalizeImageImport } from '@/media/imageImport'
 
-it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
+it.each(['opaque', 'opaque output', 'transparent', 'unreadable', 'jpeg'] as const)(
   'uses a bounded source scan for %s pictures',
   async (kind) => {
     const keepPng = kind === 'transparent' || kind === 'unreadable'
@@ -22,13 +22,17 @@ it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
     let lastImage: unknown
     let sourceY: unknown
     let pixel = [0, 0]
+    const outputRead = vi.fn(() => ({
+      data: new Uint8ClampedArray([0, 0, 0, kind === 'opaque output' ? 255 : 0]),
+    }))
     const output = {
+      getImageData: outputRead,
       globalCompositeOperation: 'source-over',
       clearRect() {
         pixel = [0, 0]
       },
       drawImage(source: unknown) {
-        if (source === bitmap) pixel = [240, kind === 'jpeg' ? 240 : 0]
+        if (source === bitmap) pixel = [240, kind === 'jpeg' || kind === 'opaque output' ? 240 : 0]
         else if (this.globalCompositeOperation === 'destination-over')
           pixel = pixel.map((colour) => colour || 180)
         else pixel = [180, 180]
@@ -69,11 +73,16 @@ it.each(['opaque', 'transparent', 'unreadable', 'jpeg'] as const)(
         name: keepPng ? 'sample.png' : 'sample.jpg',
         blob: keepPng ? png : jpeg,
       })
-      if (!keepPng) expect(pixel).toEqual(kind === 'jpeg' ? [240, 240] : [240, 180])
+      if (!keepPng) expect(pixel).toEqual(kind === 'opaque' ? [240, 180] : [240, 240])
       expect(output.globalCompositeOperation).toBe('source-over')
-      expect(readbacks).toHaveLength({ opaque: 4, transparent: 3, unreadable: 1, jpeg: 0 }[kind])
+      expect(readbacks).toHaveLength(
+        { opaque: 4, 'opaque output': 0, transparent: 3, unreadable: 1, jpeg: 0 }[kind]
+      )
+      expect(outputRead).toHaveBeenCalledTimes(kind === 'jpeg' ? 0 : 1)
       expect(readbacks.every(([width, height]) => width <= 1024 && height <= 32)).toBe(true)
-      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(kind === 'jpeg' ? 1 : 2)
+      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(
+        kind === 'jpeg' || kind === 'opaque output' ? 1 : 2
+      )
       expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledTimes(keepPng ? 1 : 2)
     } finally {
       vi.restoreAllMocks()

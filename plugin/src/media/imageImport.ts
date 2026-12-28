@@ -94,6 +94,12 @@ async function stillImageKind(blob: Blob): Promise<'jpeg' | 'png' | 'webp' | und
   return png ? 'png' : 'webp'
 }
 
+function canvasIsOpaque(context: CanvasRenderingContext2D, width: number, height: number): boolean {
+  const pixels = context.getImageData(0, 0, width, height).data
+  for (let index = 3; index < pixels.length; index += 4) if (pixels[index] !== 255) return false
+  return true
+}
+
 /** Test the decoded source at 1:1, without a second full-size canvas or readback. */
 function sourceIsOpaque(image: HTMLImageElement): boolean {
   const tileWidth = Math.min(1024, image.naturalWidth)
@@ -110,9 +116,7 @@ function sourceIsOpaque(image: HTMLImageElement): boolean {
         const width = Math.min(tileWidth, image.naturalWidth - x)
         context.clearRect(0, 0, width, height)
         context.drawImage(image, x, y, width, height, 0, 0, width, height)
-        const pixels = context.getImageData(0, 0, width, height).data
-        for (let index = 3; index < pixels.length; index += 4)
-          if (pixels[index] !== 255) return false
+        if (!canvasIsOpaque(context, width, height)) return false
       }
     }
     return true
@@ -154,16 +158,15 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
     canvas.height = height
     const context = canvas.getContext('2d')
     if (!context) return null
-    const usedBitmap = !!bitmap
     context.drawImage(bitmap ?? image, 0, 0, width, height)
     bitmap?.close()
     bitmap = undefined
     const webp = await canvasToBlob(canvas, 'image/webp', 0.85)
     if (webp.type === 'image/webp') return webp
-    if (kind !== 'jpeg' && !sourceIsOpaque(image))
-      return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
-    // Some resized bitmaps introduce alpha even when the source is opaque.
-    if (usedBitmap) {
+    if (kind !== 'jpeg' && !canvasIsOpaque(context, width, height)) {
+      if (!sourceIsOpaque(image))
+        return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+      // A resize can introduce alpha even when the source is opaque.
       const operation = context.globalCompositeOperation
       try {
         context.globalCompositeOperation = 'destination-over'
