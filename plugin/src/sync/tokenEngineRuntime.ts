@@ -3257,6 +3257,7 @@ export class TokenEngineRuntime
   private pausePending = false
   private pauseFailure: unknown
   private pauseDrain: Promise<void> | undefined
+  private pauseRequest?: { paused: boolean }
   private runFailure: unknown
   /** Inspect on host resume without retrying held decisions or bypassing upload pacing. */
   async inspect(watchGap = true): Promise<void> {
@@ -3621,9 +3622,12 @@ export class TokenEngineRuntime
   }
   async pause(paused: boolean, { waitForExchange = true } = {}): Promise<void> {
     this.assertHeld()
+    const request = { paused }
+    this.pauseRequest = request
     if (this.pauseDrain !== undefined) {
       if (paused) return this.pauseDrain
       await this.pauseDrain.catch(() => {})
+      if (this.pauseRequest !== request) return
     }
     this.userPaused = paused
     this.pauseFailure = undefined
@@ -3643,7 +3647,7 @@ export class TokenEngineRuntime
       } finally {
         this.pausePending = false
         this.pauseDrain = undefined
-        this.options.changed(this.engine.status)
+        if (this.pauseRequest.paused) this.options.changed(this.engine.status)
       }
     } else {
       this.renewIndexWait()

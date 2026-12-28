@@ -751,38 +751,35 @@ export class TokenItemSets implements ShareSetSource {
     if (itemId === 'scope:' + id && !this.store.get(id)) return this.ui.pause(id, paused, options)
     return this.queuePause(id, () => this.pauseItemUnlocked(id, itemId, paused, options))
   }
-  queuePause(id: string, action: () => Promise<void>): Promise<void> {
+  queuePause(id: string, action: () => Promise<{ done: Promise<void> }>): Promise<void> {
     const previous = this.pauseTransitions.get(id) ?? Promise.resolve()
-    const work = previous.catch(() => {}).then(action)
+    const decision = previous.catch(() => {}).then(action)
+    const work = decision.then(() => {})
     this.pauseTransitions.set(id, work)
     void work
       .finally(() => {
         if (this.pauseTransitions.get(id) === work) this.pauseTransitions.delete(id)
       })
       .catch(() => {})
-    return work
+    return decision.then(({ done }) => done)
   }
   async pauseItemUnlocked(
     id: string,
     itemId: string,
     paused: boolean,
     options?: SyncPauseOptions
-  ): Promise<void> {
+  ): Promise<{ done: Promise<void> }> {
     const item = this.store.get(id)?.items.find((one) => one.id === itemId)
     if (!item?.recordId || item.detached) throw new Error('Item is no longer shared')
-    if (paused) await this.ui.pausableRuntime(item.recordId)?.pause(true)
     const record = this.ui.registry.records().find((one) => one.id === item.recordId)
     const scoped = record?.scope && record.state[SCOPE_OWNED_BY] === id
     if (scoped) this.ui.deviceScopes.setItemPause(id, record.scope, paused)
     this.store.pause(id, itemId, paused)
-    this.ui.registry.setPaused(item.recordId, paused)
-    if (scoped) await this.ui.registry.flush()
-    const runtime = this.ui.pausableRuntime(item.recordId)
-    if (!paused) await runtime?.pause(false, options)
-    if (!paused) await this.ui.resumeStartupStop(item.recordId, options)
-    if (!paused && scoped && !runtime && !this.ui.runtimes.has(item.recordId))
-      await this.ui.reconcileResume(options)
+    const signal = this.ui.recordPauseIntent(item.recordId, paused, options, !!scoped)
+    await this.ui.registry.flush()
+    const done = signal()
     this.changed()
+    return { done }
   }
   async followItem(id: string, itemId: string): Promise<void> {
     const item = this.store.get(id)?.items.find((one) => one.id === itemId)

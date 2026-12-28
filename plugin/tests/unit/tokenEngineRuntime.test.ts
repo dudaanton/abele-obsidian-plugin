@@ -526,6 +526,33 @@ it('can acknowledge resume without joining the exchange', async () => {
   }
 })
 
+it('keeps the final pause when a resume is waiting for the same drain', async () => {
+  const release = deferred<void>()
+  const one = runtime(
+    await server('Notes/sample.md', ''),
+    new MemoryFileSystem(),
+    undefined,
+    undefined,
+    null,
+    {
+      settleDurability: () => release.promise,
+    }
+  )
+  const resume = vi.spyOn(one.runtime.engine, 'resume')
+  try {
+    const first = one.runtime.pause(true)
+    const middle = one.runtime.pause(false, { waitForExchange: false })
+    const last = one.runtime.pause(true)
+    release.resolve()
+    await Promise.all([first, middle, last])
+    expect(resume).not.toHaveBeenCalled()
+    expect(one.runtime.statusWithQuiet().state).toBe('paused')
+  } finally {
+    release.resolve()
+    await one.runtime.close()
+  }
+})
+
 it('keeps offload effects behind publication pruning', async () => {
   const wire = await server('Notes/sample.md', '')
   const entered = deferred<void>()

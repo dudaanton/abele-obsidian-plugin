@@ -311,6 +311,35 @@ it('does not publish a pause acknowledgement before the runtime durability drain
   }
 })
 
+it('does not acknowledge an older pause after a newer resume reaches the runtime', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const [{ id }] = registry.records()
+  const drain = deferred<void>()
+  const stopping = deferred<void>()
+  const resuming = deferred<void>()
+  ui.runtimes.set(id, {
+    pause: async (paused: boolean) => {
+      if (paused) stopping.resolve()
+      else resuming.resolve()
+      await drain.promise
+    },
+  } as never)
+  const pause = ui.pause(id, true)
+  await stopping.promise
+  const resume = ui.pause(id, false, { waitForExchange: false })
+  try {
+    await resuming.promise
+    expect(registry.records()[0].status).toBe('syncing')
+    drain.resolve()
+    await Promise.all([pause, resume])
+    expect(registry.records()[0]).toMatchObject({ paused: false, status: 'syncing' })
+  } finally {
+    drain.resolve()
+    await Promise.allSettled([pause, resume])
+  }
+})
+
 it('keeps item and scope rows syncing while a saved pause intent is not yet acknowledged', async () => {
   const { ui, registry } = setup()
   await ui.connect(token)
@@ -998,7 +1027,7 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   ).toBe(true)
   await restarted.itemSets.pauseItem(parent.id, 'sibling', true)
   const drain = deferred<void>()
-  const stop = vi.fn((paused: boolean) => (paused ? drain.promise : Promise.resolve()))
+  const stop = vi.fn((paused: boolean) => (paused ? drain.promise : drain.promise.catch(() => {})))
   const siblingReached = deferred<void>()
   restarted.startingRuntimes.set(child.id, { pause: stop })
   const siblingStop = vi.fn(async () => {
@@ -1013,7 +1042,7 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   const queuedResume = restarted.itemSets.pauseItem(parent.id, 'sample', false, {
     waitForExchange: false,
   })
-  expect(stop).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledWith(false, { waitForExchange: false }))
   drain.reject(Error('First drain failed'))
   await failedPause
   await queuedResume

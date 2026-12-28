@@ -207,21 +207,23 @@ describe('connection item sets', () => {
         runtimePaused = false
       ui.runtimes.set(id, {
         pause: async (paused: boolean) => {
+          runtimePaused = paused
           if (++calls === 1) {
             entered.resolve()
             await resume.promise
           }
-          runtimePaused = paused
         },
       } as never)
       const earlier = ui.itemSets.pauseItem(id, 'folder-a', first)
       await entered.promise
       const latest = ui.itemSets.pauseItem(id, 'folder-a', !first)
+      await vi.waitFor(() => expect(calls).toBe(2))
       resume.resolve()
       await Promise.all([earlier, latest])
       expect(ui.itemSets.store.get(id)?.items[0].paused).toBe(!first)
       expect(registry.records()[0].paused).toBe(!first)
       expect(runtimePaused).toBe(!first)
+      expect(registry.records()[0].status).toBe('needs-token')
     }
   )
   it('continues a queued item transition after an earlier runtime failure', async () => {
@@ -263,43 +265,49 @@ describe('connection item sets', () => {
     expect(registry.records()[0].paused).toBe(false)
     expect(ui.itemSets.store.get(id)?.items[0].paused).toBe(false)
   })
-  it('does not block another item behind an awaited pause', async () => {
-    const { storage, data } = setup()
-    data.delete(TOKEN_REGISTRY_KEY)
-    const registry = TokenConnectionRegistry.open(storage),
-      id = registry.add(),
-      other = registry.add(true)
-    const ui = new TokenUi(
-      registry,
-      { get: () => null, set: () => {}, remove: () => {} },
-      async () => {
-        throw new Error('No network')
+  it.each([false, true])(
+    'does not block another item behind an awaited pause (whole=%s)',
+    async (whole) => {
+      const { storage, data } = setup()
+      data.delete(TOKEN_REGISTRY_KEY)
+      const registry = TokenConnectionRegistry.open(storage),
+        id = registry.add(),
+        other = registry.add(true)
+      const ui = new TokenUi(
+        registry,
+        { get: () => null, set: () => {}, remove: () => {} },
+        async () => {
+          throw new Error('No network')
+        }
+      )
+      ui.itemSets.store.create(
+        id,
+        'Sample share',
+        [folder('folder-a', 'First'), folder('folder-b', 'Second')],
+        { 'folder-a': id, 'folder-b': other }
+      )
+      const entered = deferred<void>(),
+        resume = deferred<void>()
+      ui.runtimes.set(id, {
+        pause: async () => {
+          entered.resolve()
+          await resume.promise
+        },
+      } as never)
+      const first = ui.itemSets.pauseItem(id, 'folder-a', true)
+      await entered.promise
+      const next = whole ? ui.pause(id, true) : ui.itemSets.pauseItem(id, 'folder-b', true)
+      try {
+        if (!whole) await next
+        await vi.waitFor(() =>
+          expect(registry.records().find((record) => record.id === other)?.paused).toBe(true)
+        )
+      } finally {
+        resume.resolve()
+        await Promise.all([first, next])
       }
-    )
-    ui.itemSets.store.create(
-      id,
-      'Sample share',
-      [folder('folder-a', 'First'), folder('folder-b', 'Second')],
-      { 'folder-a': id, 'folder-b': other }
-    )
-    const entered = deferred<void>(),
-      resume = deferred<void>()
-    ui.runtimes.set(id, {
-      pause: async () => {
-        entered.resolve()
-        await resume.promise
-      },
-    } as never)
-    const first = ui.itemSets.pauseItem(id, 'folder-a', true)
-    await entered.promise
-    try {
-      await ui.itemSets.pauseItem(id, 'folder-b', true)
-      expect(registry.records().find((record) => record.id === other)?.paused).toBe(true)
-    } finally {
-      resume.resolve()
-      await first
     }
-  })
+  )
   it('reconciles a pause persisted before its runtime registry write failed', async () => {
     const { storage, data } = setup()
     data.delete(TOKEN_REGISTRY_KEY)

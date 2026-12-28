@@ -2016,38 +2016,84 @@ export class TokenUi {
   pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
     return this.itemSets.queuePause(id, () => this.pauseUnlocked(id, paused, options))
   }
+  private readonly pauseIntents = new Map<string, symbol>()
+  recordPauseIntent(id: string, paused: boolean, options?: SyncPauseOptions, reconcile = false) {
+    const intent = Symbol()
+    const enrolled = !!this.registry.records().find((record) => record.id === id)?.secretReference
+    this.registry.setPaused(id, paused, {
+      settling: paused && enrolled && !!this.pausableRuntime(id),
+    })
+    this.pauseIntents.set(id, intent)
+    const current = () => this.pauseIntents.get(id) === intent
+    return () => {
+      const done = (async () => {
+        try {
+          const runtime = this.pausableRuntime(id)
+          await runtime?.pause(paused, options)
+          if (!current()) return
+          const record = this.registry.records().find((row) => row.id === id)
+          if (!record) return
+          if (
+            paused &&
+            enrolled &&
+            (runtime || (record.status === 'syncing' && !record.rootIssue))
+          ) {
+            this.registry.setStatus(id, 'paused')
+            await this.registry.flush()
+            this.refresh()
+          } else if (!paused) {
+            await this.resumeStartupStop(id, options)
+            if (current() && reconcile && !runtime && !this.runtimes.has(id))
+              await this.reconcileResume(options)
+          }
+        } finally {
+          if (current()) this.pauseIntents.delete(id)
+        }
+      })()
+      // The decision queue hands this promise to the caller after issuing its signals.
+      void done.catch(() => {})
+      return done
+    }
+  }
   private async pauseUnlocked(
     id: string,
     paused: boolean,
     options?: SyncPauseOptions
-  ): Promise<void> {
+  ): Promise<{ done: Promise<void> }> {
     if (!paused) await this.cancelServerDeletion(id)
     const state = this.registry.records().find((one) => one.id === id)?.state
     if (state?.['abele-sync-token-state:scope-deleted'] || state?.[SERVER_DELETE])
       throw new Error('This connection is stopped. Disconnect or finish the server deletion.')
     if (this.deviceScopes.state(id)) {
-      await this.deviceScopes.pauseAuxiliary(id, paused, options)
-      this.refresh()
-      return
+      return this.deviceScopes.pauseAuxiliary(id, paused, options)
     }
     const set = this.itemSets.store.get(id)
     if (set) {
-      for (const item of set.items)
-        if (!item.detached) await this.itemSets.pauseItemUnlocked(id, item.id, paused, options)
-      return
+      const decisions = await Promise.allSettled(
+        set.items
+          .filter((item) => !item.detached)
+          .map((item) => this.itemSets.pauseItemUnlocked(id, item.id, paused, options))
+      )
+      return {
+        done: this.finishPauseActions(
+          decisions.map((decision) =>
+            decision.status === 'fulfilled' ? decision.value.done : Promise.reject(decision.reason)
+          )
+        ),
+      }
     }
     // Save intent before affecting the engine; status acknowledges durability.
-    const runtime = this.pausableRuntime(id)
-    this.registry.setPaused(id, paused, { settling: paused && !!runtime })
+    const signal = this.recordPauseIntent(id, paused, options)
     await this.registry.flush()
     this.refresh()
-    await runtime?.pause(paused, options)
-    if (paused && runtime) {
-      this.registry.setStatus(id, 'paused')
-      await this.registry.flush()
-      this.refresh()
-    }
-    if (!paused) await this.resumeStartupStop(id, options)
+    return { done: signal() }
+  }
+  async finishPauseActions(actions: Promise<void>[]): Promise<void> {
+    const outcomes = await Promise.allSettled(actions)
+    const failures = outcomes.flatMap((outcome) =>
+      outcome.status === 'rejected' ? [String(outcome.reason)] : []
+    )
+    if (failures.length) throw new Error(failures.join('\n'))
   }
   async reconcileResume(options?: SyncPauseOptions): Promise<void> {
     // The host schedules startup when a caller supplies a check, then returns before exchange.

@@ -631,9 +631,9 @@ export class DeviceScopedConnections {
     }
     const cancel = () => {
       this.ui.registry.storage(id).saveLocalStorage(SCOPE_STOPPED, true)
-      void this.pauseAuxiliary(id, true).catch((error) =>
-        console.debug('[Abele Sync] scope cancellation', error)
-      )
+      void this.ui.itemSets
+        .queuePause(id, () => this.pauseAuxiliary(id, true))
+        .catch((error) => console.debug('[Abele Sync] scope cancellation', error))
     }
     signal?.addEventListener('abort', cancel, { once: true })
     try {
@@ -657,36 +657,27 @@ export class DeviceScopedConnections {
     this.ui.registry.storage(id).saveLocalStorage(ITEM_PAUSE_OVERRIDES, null)
     this.ui.registry.setPaused(id, paused)
     const desired: Record<string, boolean> = {}
-    const transitions: string[] = []
+    const transitions: (() => Promise<void>)[] = []
     for (const record of this.ui.registry.records()) {
       if (record.state[SCOPE_BOOTSTRAP] !== id && record.state[SCOPE_OWNED_BY] !== id) continue
       const item = this.ui.itemSets.store.get(id)?.items.find((one) => one.recordId === record.id)
-      this.ui.registry.setPaused(record.id, paused, {
-        settling: paused && !!this.ui.pausableRuntime(record.id),
-      })
+      transitions.push(this.ui.recordPauseIntent(record.id, paused, options))
       if (item) {
         this.ui.itemSets.store.pause(id, item.id, paused)
         desired[item.kind + ':' + record.scope.id] = paused
       }
-      transitions.push(record.id)
     }
     if (!this.source(id).state[SCOPE_STOPPED])
       this.ui.registry.storage(id).saveLocalStorage(SCOPE_PAUSES, desired)
     await this.ui.registry.flush()
-    const results = await Promise.allSettled(
-      transitions.map(async (recordId) => {
-        await this.ui.pausableRuntime(recordId)?.pause(paused, options)
-        if (paused) this.ui.registry.setStatus(recordId, 'paused')
-        else await this.ui.resumeStartupStop(recordId, options)
+    const done = this.ui
+      .finishPauseActions(transitions.map((signal) => signal()))
+      .then(async () => {
+        if (!paused) await this.ui.reconcileResume(options)
       })
-    )
-    await this.ui.registry.flush()
+    void done.catch(() => {})
     this.ui.refresh()
-    const failures = results.flatMap((result) =>
-      result.status === 'rejected' ? [String(result.reason)] : []
-    )
-    if (failures.length) throw new Error(failures.join('\n'))
-    if (!paused) await this.ui.reconcileResume(options)
+    return { done }
   }
   async remove(id: string) {
     if (!this.ui.registry.records().some((record) => record.id === id)) return
