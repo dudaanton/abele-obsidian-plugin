@@ -2269,13 +2269,13 @@ class FolderMutations {
   }
 }
 
-const byVault = new WeakMap<Vault, FolderMutations>()
+const FOLDER_MUTATIONS = Symbol.for('abele.sync.folder-mutation-dispatcher-v1')
 
 export function folderMutations(vault: Vault): FolderMutations {
-  let mutations = byVault.get(vault)
+  let mutations = Reflect.get(vault, FOLDER_MUTATIONS) as FolderMutations | undefined
   if (mutations === undefined) {
     mutations = new FolderMutations(vault)
-    byVault.set(vault, mutations)
+    Object.defineProperty(vault, FOLDER_MUTATIONS, { value: mutations })
   }
   return mutations
 }
@@ -2516,6 +2516,10 @@ function inheritedGate(adapter: object) {
     const gate = gates.get(at)
     if (gate) return gate
   }
+}
+
+export function hasAdapterPathGate(adapter: object): boolean {
+  return inheritedGate(adapter) !== undefined
 }
 
 /** Cooperating wrappers keep exclusion installed while replacing or restoring their layer. */

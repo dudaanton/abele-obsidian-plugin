@@ -17,6 +17,7 @@ import {
   adapterEngineReceiver,
   adapterPathGate,
   folderMutations,
+  hasAdapterPathGate,
   observeNativeMutations,
   setGatedAdapterMethod,
   UNGATED_ADAPTER,
@@ -352,8 +353,20 @@ export class ChangeTracker {
         Reflect.set(wrapped, TRACKER_ORIGINAL, raw)
       if (layer === 'adapter') setGatedAdapterMethod(target, name, wrapped)
       else target[name] = wrapped
+      const installed = target[name]
       this.restores.push(() => {
-        if (own && layer === 'adapter') setGatedAdapterMethod(target, name, original)
+        const current = target[name]
+        if (current !== installed) {
+          // A cooperating observer installed later supplies its entry without
+          // this tracker. Keep that layer rather than restoring the old host method.
+          const entry = typeof current === 'function' && Reflect.get(current, TRACKER_ORIGINAL)
+          if (typeof entry !== 'function') return
+          if (layer === 'adapter') setGatedAdapterMethod(target, name, entry)
+          else target[name] = entry
+          return
+        }
+        if (layer === 'adapter' && (own || hasAdapterPathGate(target)))
+          setGatedAdapterMethod(target, name, original)
         else if (own) target[name] = original
         else delete target[name]
       })

@@ -18,6 +18,60 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('retains the gate, epochs and live folder dispatcher across tracker removal and reload', async () => {
+  const path = '.sample/log.bin'
+  const app = buildFakeVault(
+    [
+      { path, content: 'original' },
+      { path: 'Sample/Note.md', content: 'original' },
+    ],
+    { appendBinary: true }
+  )
+  const adapter = app.vault.adapter
+  const prototype = Object.create(Object.getPrototypeOf(adapter), {
+    appendBinary: { value: adapter.appendBinary, configurable: true, writable: true },
+  })
+  delete adapter.appendBinary
+  Object.setPrototypeOf(adapter, prototype)
+  expect(app.vault.getAbstractFileByPath(path)).toBeNull()
+  const first = ChangeTracker.install(app as never)
+  const epoch = vaultInstallationEpoch(app.vault as never)
+  const gate = adapterPathGate(adapter)
+  const notify = vi.fn()
+  const stop = folderMutations(app.vault as never).watch(notify)
+  first.uninstall()
+  const before = epoch(path)
+  try {
+    const entered = deferred()
+    const release = deferred()
+    const held = gate.run([path], async () => {
+      entered.resolve()
+      await release.promise
+    })
+    await entered.promise
+    let written = false
+    const pending = adapter.appendBinary!(path, bytes).then(() => {
+      written = true
+    })
+    await tick()
+    const wroteUnderLease = written
+    release.resolve()
+    await Promise.all([held, pending])
+    expect.soft(wroteUnderLease).toBe(false)
+    expect.soft(epoch(path)).not.toBe(before)
+
+    ChangeTracker.install(app as never)
+    const afterReload = epoch(path)
+    await adapter.appendBinary!(path, bytes)
+    expect.soft(epoch(path)).not.toBe(afterReload)
+    await app.vault.rename(app.vault.getAbstractFileByPath('Sample')!, 'Moved')
+    expect(notify.mock.calls).toEqual([['Sample', 'Moved']])
+  } finally {
+    stop()
+    ChangeTracker.get()?.uninstall()
+  }
+})
+
 it('keeps an existing scope behind a later lease and inside the later folder watch', async () => {
   const app = buildFakeVault([{ path: 'Sample/Note.md', content: 'original' }])
   const folder = app.vault.getAbstractFileByPath('Sample')!
@@ -92,6 +146,36 @@ async function refusesRestore(app: App, tracker: ChangeTracker, record: ReturnTy
   const result = await applyRestore(plan, {}, fs, async (hash) => blobs.get(hash) ?? null)
   expect(result.skipped).toEqual([changes[0].path])
 }
+
+it('still restores a binary edit owned by the invocation with sync observation active', async () => {
+  const app = buildFakeVault([])
+  const path = 'sample.bin'
+  const file = await app.vault.createBinary(path, bytes)
+  queueBinaryAdapter(app.vault.adapter)
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    try {
+      await scope.app.vault.modifyBinary(file, new Uint8Array([1, 2]).buffer)
+    } finally {
+      scope.close()
+    }
+    const [op, changes, blobs] = record.mock.calls[0]
+    const fs = new VaultFs(app as unknown as App, (expected) => tracker.checkedApp(expected))
+    const plan = await planRestore(
+      [{ id: 'entry', chat: 'chat', turn: 'turn', at: 0, op, changes }],
+      fs
+    )
+    expect(plan.items).toMatchObject([{ conflict: false }])
+    expect(
+      (await applyRestore(plan, {}, fs, async (hash) => blobs.get(hash) ?? null)).restored
+    ).toEqual([path])
+    expect(await app.vault.readBinary(file)).toEqual(bytes)
+  } finally {
+    tracker.uninstall()
+  }
+})
 
 it('marks a direct binary append after the scoped adapter lease as uncertain', async () => {
   const app = buildFakeVault([], { appendBinary: true })
