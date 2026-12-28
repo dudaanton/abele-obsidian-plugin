@@ -1,8 +1,12 @@
 <template>
   <ObsidianModal size="tall" :title="t('screens.shrink.title')" @close="emit('close')">
     <div class="abele-shrink-pictures">
+      <p v-if="phase === 'result'" class="abele-shrink-pictures__result" role="status">
+        {{ savingLabel }}
+      </p>
       <KeptPictureOriginals
         v-if="phase === 'select' || phase === 'result'"
+        :key="phase"
         v-model:busy="originalsBusy"
         :app="app"
         :revision="originalsRevision"
@@ -96,7 +100,6 @@
       />
 
       <template v-else>
-        <p role="status">{{ savingLabel }}</p>
         <p v-if="finish === 'stopped'">{{ t('screens.shrink.stopped') }}</p>
         <p v-if="finish === 'storage'" role="alert">
           {{ t('screens.shrink.storage') }}
@@ -158,6 +161,12 @@
         :text="t('screens.shrink.stop')"
         :disabled="stop"
         @click="stop = true"
+      />
+      <Button
+        v-else
+        :text="t('screens.shrink.backToPictures')"
+        :disabled="originalsBusy"
+        @click="backToPictures"
       />
     </template>
   </ObsidianModal>
@@ -248,6 +257,13 @@ const indexedPictures = () =>
 const items = ref(indexedPictures())
 function refreshIndex() {
   items.value = indexedPictures()
+}
+
+function backToPictures() {
+  chosen.clear()
+  keep.value = true
+  refreshIndex()
+  phase.value = 'select'
 }
 
 const folders = computed(() => {
@@ -399,6 +415,13 @@ onBeforeUnmount(() => {
 async function run() {
   if (phase.value !== 'confirm' || !validLargest.value) return
   const batch = selected.value
+  stop.value = false
+  saved.value = 0
+  replaced.value = 0
+  done.value = 0
+  skipped.value = []
+  shownSkippedCount.value = pageSize
+  showSkipped.value = false
   total.value = batch.length
   phase.value = 'running'
   await previewWork
@@ -435,6 +458,9 @@ async function run() {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
+}
+.abele-shrink-pictures__result {
+  margin-block: 0 var(--size-4-2);
 }
 .abele-shrink-pictures > [role='alert'] {
   overflow-wrap: anywhere;

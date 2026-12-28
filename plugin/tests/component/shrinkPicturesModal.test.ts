@@ -3,8 +3,64 @@ import { expect, it, vi } from 'vitest'
 import ShrinkPicturesModal from '@/components/ShrinkPicturesModal.vue'
 import KeptPictureOriginals from '@/components/KeptPictureOriginals.vue'
 import { newOriginalsFolder, shrinkOriginals } from '@/media/shrinkOriginals'
+import * as pictureBatch from '@/media/shrinkVaultPictures'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { buildFakeVault } from '../helpers/fakeVault'
+
+it('shows the result before the originals and starts a fresh batch from Back to pictures', async () => {
+  const paths = ['Images/sample-one.jpg', 'Images/sample-two.jpg']
+  const app = buildFakeVault(paths.map((path) => ({ path, content: 'sample picture' })))
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const run = vi
+    .spyOn(pictureBatch, 'shrinkVaultPictures')
+    .mockImplementation(async (_app, items, options, report) => {
+      expect(options.stopped()).toBe(false)
+      for (const item of items) report(item, { saved: 7 })
+      return { finish: 'complete', recoveryPath: undefined }
+    })
+  const view = mount(ShrinkPicturesModal, {
+    shallow: true,
+    global: {
+      stubs: { ObsidianModal: { template: '<div><slot /><slot name="footer" /></div>' } },
+    },
+  })
+  try {
+    const state = (view.vm as any).$.setupState
+    state.minimum = '0'
+    state.folder = 'Images'
+    state.toggle(paths[0])
+    state.phase = 'confirm'
+    await state.run()
+    await view.vm.$nextTick()
+    expect(view.get('.abele-shrink-pictures').element.firstElementChild?.getAttribute('role')).toBe(
+      'status'
+    )
+    const back = view
+      .findAllComponents({ name: 'Button' })
+      .find((button) => button.props('text') === 'Back to pictures')
+    expect(back).toBeDefined()
+    state.stop = true
+    state.keep = false
+    back!.vm.$emit('click')
+    await view.vm.$nextTick()
+    expect(state.phase).toBe('select')
+    expect(state.folder).toBe('Images')
+    expect(state.selected).toEqual([])
+    expect(state.keep).toBe(true)
+    state.toggle(paths[1])
+    state.phase = 'confirm'
+    await state.run()
+    await view.vm.$nextTick()
+    expect(run.mock.calls.map(([, items]) => items.map((item) => item.path))).toEqual([
+      [paths[0]],
+      [paths[1]],
+    ])
+    expect(view.get('[role="status"]').text()).toBe('Pictures shrunk: 1 · Saved 7 B')
+  } finally {
+    view.unmount()
+    run.mockRestore()
+  }
+})
 
 it('indexes pictures by size, filters by folder and selects only matching pictures without reading them', async () => {
   const app = buildFakeVault([
@@ -124,6 +180,12 @@ it('explains separately why incomplete and changed pictures keep their originals
       wrapper.findAll('button').find((button) => button.text() === 'Delete originals')!
     await vi.waitFor(() => expect(remove()).toBeDefined())
     await remove().trigger('click')
+    expect(
+      wrapper
+        .get('.abele-shrink-originals__confirm-actions')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['Back', 'Delete originals'])
     expect(wrapper.text()).toContain(
       'Delete the originals for good? You will not be able to put them back.'
     )

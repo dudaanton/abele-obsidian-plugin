@@ -67,6 +67,7 @@ export const screens = {
   'screens.shrink.allFolders': 'Gesamter Vault',
   'screens.shrink.reviewCount': 'Auswahl prüfen ({count})',
   'screens.shrink.review': 'Auswahl prüfen',
+  'screens.shrink.backToPictures': 'Zurück zu den Bildern',
   'screens.shrink.back': 'Zurück',
   'screens.shrink.start': 'Bilder verkleinern',
   'screens.shrink.stop': 'Stoppen',

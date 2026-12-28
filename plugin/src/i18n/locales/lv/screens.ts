@@ -64,6 +64,7 @@ export const screens = {
   'screens.shrink.allFolders': 'Visa glabātava',
   'screens.shrink.reviewCount': 'Pārskatīt atlasi ({count})',
   'screens.shrink.review': 'Pārskatīt atlasi',
+  'screens.shrink.backToPictures': 'Atpakaļ pie attēliem',
   'screens.shrink.back': 'Atpakaļ',
   'screens.shrink.start': 'Samazināt attēlus',
   'screens.shrink.stop': 'Apturēt',

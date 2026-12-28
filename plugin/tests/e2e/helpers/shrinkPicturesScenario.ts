@@ -399,6 +399,12 @@ export async function verifyShrinkPictures() {
       state.files[state.files.indexOf(state.jpeg)] = restored;
     `)
     shot('13-missing-picture-restored')
+    await step(`
+      await click('Back to pictures');
+      await until(() => document.querySelector('.abele-shrink-pictures .abele-found-list__summary')
+        ?.textContent.includes('Selected 0 of 2'), 'unselected picture list after returning from the result');
+    `)
+    shot('13a-back-to-pictures')
 
     await step(`
       await close();

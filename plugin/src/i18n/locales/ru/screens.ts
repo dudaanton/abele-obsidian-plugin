@@ -68,6 +68,7 @@ export const screens = {
   'screens.shrink.allFolders': 'Всё хранилище',
   'screens.shrink.reviewCount': 'Проверить выбранное ({count})',
   'screens.shrink.review': 'Проверить выбранное',
+  'screens.shrink.backToPictures': 'К списку изображений',
   'screens.shrink.back': 'Назад',
   'screens.shrink.start': 'Ужать изображения',
   'screens.shrink.stop': 'Остановить',

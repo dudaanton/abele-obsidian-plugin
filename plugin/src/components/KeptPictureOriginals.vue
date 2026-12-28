@@ -14,23 +14,27 @@
     <EntryRow v-if="items.length">
       {{ t('screens.shrink.originals', { count: items.length, size }) }}
       <template v-if="!action && !busy && !loading && usable" #[actionSlot]>
-        <Button quiet :text="t('screens.shrink.putBack')" @click="action = 'restore'" />
-        <Button quiet :text="t('screens.shrink.deleteOriginals')" @click="action = 'remove'" />
+        <div class="abele-shrink-originals__links">
+          <Button quiet :text="t('screens.shrink.putBack')" @click="action = 'restore'" />
+          <Button quiet :text="t('screens.shrink.deleteOriginals')" @click="action = 'remove'" />
+        </div>
       </template>
     </EntryRow>
     <div v-if="action" class="abele-shrink-originals__confirm">
       <p>
         {{ t(action === 'restore' ? 'screens.shrink.askRestore' : 'screens.shrink.askRemove') }}
       </p>
-      <Button :text="t('screens.shrink.back')" :disabled="busy" @click="action = undefined" />
-      <Button
-        :text="
-          t(action === 'restore' ? 'screens.shrink.putBack' : 'screens.shrink.deleteOriginals')
-        "
-        :disabled="busy"
-        :warning="action === 'remove'"
-        @click="apply"
-      />
+      <div class="abele-shrink-originals__confirm-actions">
+        <Button :text="t('screens.shrink.back')" :disabled="busy" @click="action = undefined" />
+        <Button
+          :text="
+            t(action === 'restore' ? 'screens.shrink.putBack' : 'screens.shrink.deleteOriginals')
+          "
+          :disabled="busy"
+          :warning="action === 'remove'"
+          @click="apply"
+        />
+      </div>
     </div>
     <p v-if="restored" role="status">{{ t('screens.shrink.restored', { count: restored }) }}</p>
     <p v-if="incomplete">{{ t('screens.shrink.unconfirmedLeft', { count: incomplete }) }}</p>
@@ -204,7 +208,17 @@ async function apply() {
   font-size: var(--font-ui-small);
   overflow-wrap: anywhere;
 }
-.abele-shrink-originals__confirm > button {
-  margin-inline-end: var(--size-4-2);
+.abele-shrink-originals__links,
+.abele-shrink-originals__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.abele-shrink-originals__links {
+  column-gap: var(--size-4-3);
+}
+.abele-shrink-originals__confirm-actions {
+  justify-content: flex-end;
 }
 </style>

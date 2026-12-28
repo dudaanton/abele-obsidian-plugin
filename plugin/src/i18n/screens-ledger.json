@@ -8354,6 +8354,11 @@
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.shrink.backToPictures": {
+    "englishHash": "09174fd4acb975851c2b7a11ed18206cd031738ac6cbb470c1c3af561ff670c3",
+    "context": "Return to the list after shrinking pictures",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.shrink.back": {
     "englishHash": "7ceade8f25b58fe9436d9068b6235f8fe4539810f8bc835341078afadb75042a",
     "context": "Vault picture shrinking and media scan details",

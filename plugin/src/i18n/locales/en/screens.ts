@@ -62,6 +62,7 @@ export const screens = {
   'screens.shrink.allFolders': 'Entire vault',
   'screens.shrink.reviewCount': 'Review selection ({count})',
   'screens.shrink.review': 'Review selection',
+  'screens.shrink.backToPictures': 'Back to pictures',
   'screens.shrink.back': 'Back',
   'screens.shrink.start': 'Shrink pictures',
   'screens.shrink.stop': 'Stop',

@@ -65,6 +65,7 @@ export const screens = {
   'screens.shrink.allFolders': 'Toda la bóveda',
   'screens.shrink.reviewCount': 'Revisar selección ({count})',
   'screens.shrink.review': 'Revisar selección',
+  'screens.shrink.backToPictures': 'Volver a las imágenes',
   'screens.shrink.back': 'Volver',
   'screens.shrink.start': 'Reducir imágenes',
   'screens.shrink.stop': 'Detener',
