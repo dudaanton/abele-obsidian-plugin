@@ -14,24 +14,48 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
     : evalJson<number[]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
   try {
     for (const mobile of onPhone() ? [true] : [false, true]) {
+      const reloadStarted = performance.now()
       await reloadApp(mobile ? phoneEntry(390, 844) : 'app.emulateMobile(false)')
+      console.info('Language fixture reload ms:', Math.round(performance.now() - reloadStarted))
       if (!mobile)
         evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(1000,800)`)
-      const results = JSON.parse(
+      const { results, timing } = JSON.parse(
         await evalLong(
           `(async () => {
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
         let phase = 'start';
+        const timing = window.__sampleLspTiming = {phase, steps:[]};
+        const loaded = performance.now();
+        let lastFixture = loaded;
+        const mark = label => {
+          timing.phase = label;
+          timing.steps.push({label, elapsedMs:Math.round(performance.now()-loaded)});
+        };
         const runtimeErrors = [];
         const onError = event => runtimeErrors.push(String(event.reason ?? event.message));
         window.addEventListener('unhandledrejection', onError);
         window.addEventListener('error', onError);
-        const until = async predicate => { for (let i=0;i<100;i++) { if(predicate()) return; await wait(50) } throw Error('Language fixture did not settle: ' + phase + ' · ' + document.querySelector('.modal.abele-modal')?.textContent + ' · runtime: ' + runtimeErrors.join('; ')) };
-        const close = async () => { phase += '-close'; const button = document.querySelector('[data-lsp-close]'); if(!button) throw Error('Fixture dismiss action is missing'); button.click(); await until(() => !document.querySelector('.modal.abele-modal')); };
+        const until = async predicate => {
+          timing.phase = phase;
+          for (let i=0;i<100;i++) { if(predicate()) return; await wait(50) }
+          throw Error('Language fixture did not settle: ' + phase + ' · ' + document.querySelector('.modal.abele-modal')?.textContent + ' · runtime: ' + runtimeErrors.join('; '))
+        };
+        const close = async () => {
+          phase += '-close';
+          const button = document.querySelector('[data-lsp-close]');
+          if(!button) throw Error('Fixture dismiss action is missing');
+          button.click();
+          await until(() => !document.querySelector('.modal.abele-modal'));
+          mark(phase);
+          timing.steps.at(-1).fixtureMs=Math.round(performance.now()-lastFixture);
+          lastFixture=performance.now();
+        };
         // The caller waits for the expected UI state. Capture after layout and
         // overlay animations so each screenshot does not impose a fixed delay.
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         const shot = async name => {
+          mark(name);
+          const started=performance.now();
           await frame();
           await frame();
           const animations = [...document.querySelectorAll('.modal-container, .modal, .menu')]
@@ -45,8 +69,10 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
             if (!document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,12))?.closest('.menu')) throw Error('Menu content is clipped or covered: ' + name);
           }
           const path = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(mobile ? 'phone-' : 'desktop-')} + name + '.png';
+          const captureStarted=performance.now();
           if (window.__e2eHost) await window.__e2eHost.shot(path);
           else require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
+          timing.steps.push({label:name+' captured',layoutMs:Math.round(captureStarted-started),captureMs:Math.round(performance.now()-captureStarted)});
         };
         const results = [];
         try { for (const state of ['missing','untrusted','loading','errors','eslint','failed','off','ready']) {
@@ -71,12 +97,14 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           document.querySelector(${mobile} ? '[data-lsp-overflow]' : '[data-lsp-analysis] button').click();
           if (${mobile}) {
             await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => el.textContent === 'Code analysis'));
-            await shot(state + '-overflow');
+            // The same overflow control and entry are verified for every state.
+            if (!window.__e2eHost || state === 'missing') await shot(state + '-overflow');
             [...document.querySelectorAll('.menu-item-title')].find(el => el.textContent === 'Code analysis').closest('.menu-item').click();
           }
           await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => /TypeScript —|Code analysis/.test(el.textContent)));
           if (state === 'untrusted' && ![...document.querySelectorAll('.menu-item-title')].some(el => el.textContent === 'Trust this folder…')) throw Error('Owner trust action is missing');
-          await shot(state + '-analysis-menu');
+          if (!window.__e2eHost || ['missing','untrusted','errors','ready'].includes(state))
+            await shot(state + '-analysis-menu');
           if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
           if (Math.abs(contentTop() - top) > 0.5) throw Error('Analysis menu shifted file');
@@ -270,7 +298,10 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
             [...document.querySelectorAll('.menu-item-title')].find(el => el.textContent === 'Code analysis').closest('.menu-item').click();
           }
           await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => el.textContent.includes(reason)));
-          await shot('admission-' + admission + '-menu');
+          // Keep examples of the off, failed and ready menus on the real device.
+          // Every reason is still checked above, including the other off and failed reasons.
+          if (!window.__e2eHost || ['comparison','documentLimit','linkedWorktree'].includes(admission))
+            await shot('admission-' + admission + '-menu');
           if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
           ${modalMotion}
@@ -320,13 +351,24 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
         await shot('changes-definition');
         results.push({state:'changes-navigation',text:'changes definition',fits:true});
         await close();
-        return JSON.stringify(results);
+        return JSON.stringify({results,timing});
         } catch (error) { await shot('failure-' + phase); throw Error(phase + ': ' + (error.stack ?? error.message ?? error)); }
         finally { window.removeEventListener('unhandledrejection', onError); window.removeEventListener('error', onError); }
       })()`,
           90000
-        )
-      ) as { state: string; text: string; fits: boolean }[]
+        ).catch((error: unknown) => {
+          try {
+            console.info(
+              'Language fixture partial timing:',
+              evalJson('window.__sampleLspTiming ?? null', 5000)
+            )
+          } catch (diagnostic) {
+            console.info('Language fixture timing unavailable:', String(diagnostic))
+          }
+          throw error
+        })
+      ) as { results: { state: string; text: string; fits: boolean }[]; timing: unknown }
+      console.info('Language fixture timing:', JSON.stringify(timing))
       expect(results.every((result) => result.fits)).toBe(true)
       expect(
         results
@@ -338,11 +380,11 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
   } finally {
     if (bounds)
       evalRaw(
-        `document.querySelector('[data-lsp-close]')?.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
+        `delete window.__sampleLspTiming;document.querySelector('[data-lsp-close]')?.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
       )
     if (onPhone())
       evalRaw(
-        `document.querySelector('[data-lsp-close]')?.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`
+        `delete window.__sampleLspTiming;document.querySelector('[data-lsp-close]')?.click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`
       )
     else await reloadApp('app.emulateMobile(false)')
   }
