@@ -3589,6 +3589,12 @@ record links and temporary restricted upload records use the `scope-original-set
 `scope-source`, `scope-owned-by` and `scope-bootstrap` slots under the same token-state prefix.
 `scope-stopped` prevents an interrupted or cancelled setup from restarting unnoticed.
 `scope-pauses` retains the chosen per-item pause states when owned keys are replaced.
+
+Device-scoped connections store explicit item pause and resume choices in
+`abele-sync-token-state:item-pause-overrides` on the parent record. Choices are keyed by
+scope kind and ID so they survive replacement of the item's connection record. The parent's
+pause is the default for items without a choice. Pausing the whole connection clears its
+explicit resumes and keeps individually paused items paused. These choices are device-local.
 These records never sync or transfer. Changing scope retires only device-owned keys and
 engine records; local files and server files remain. Offloaded files of the connections being
 replaced are brought back before any of these records is saved; if one cannot come back, the
@@ -4119,12 +4125,6 @@ Explicitly following a moved connection root updates the target labels of that c
 Follow matches absolute desktop backup paths against the adapter’s exact owned private recovery directory. Only settled evidence target labels change; archive paths and bytes remain unchanged. Foreign archives, sibling prefixes and traversal aliases remain refused.
 
 Bounded local edit history captures use owned private outbox stage targets, while their history records retain the original file path and immutable source handle. They are retained sources rather than pending installs into that file, so following a moved root leaves those stages and bytes intact. Unfinished ordinary target installs still stop Follow.
-
-Device-scoped connections store explicit item pause and resume choices in
-`abele-sync-token-state:item-pause-overrides` on the parent record. Choices are keyed by
-scope kind and ID so they survive replacement of the item's connection record. The parent's
-pause is the default for items without a choice. Pausing the whole connection clears its
-explicit resumes and keeps individually paused items paused. These choices are device-local.
 
 Deleting a connection's server scope stores a device-local request UUID and, after confirmation,
 the server receipt in that connection's state before disconnecting. An uncertain attempt stays
