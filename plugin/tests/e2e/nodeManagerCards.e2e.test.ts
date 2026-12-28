@@ -72,9 +72,6 @@ async function closeFixture() {
 }
 
 async function inspectCards(label: string) {
-}
-
-async function inspectRuns(label: string) {
   for (const state of [
     'working',
     'done',
@@ -201,6 +198,9 @@ async function inspectApprovals(label: string) {
       await closeFixture()
     }
   }
+}
+
+async function inspectRuns(label: string) {
   for (const state of [
     'pending_approval',
     'running',
