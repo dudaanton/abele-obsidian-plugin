@@ -18,6 +18,70 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it.each([
+  ['vault', 'modify', false],
+  ['vault', 'modifyBinary', true],
+  ['vault', 'create', false],
+  ['vault', 'createBinary', true],
+  ['vault', 'process', false],
+  ['adapter', 'write', false],
+  ['adapter', 'writeBinary', true],
+  ['adapter', 'process', false],
+] as const)('refuses foreign bytes after %s.%s', async (layer, method, binary) => {
+  const path = binary ? 'sample.bin' : 'sample.md'
+  const creating = method.startsWith('create')
+  const app = buildFakeVault(creating ? [] : [{ path, content: 'original' }])
+  const rawWrite = app.vault.adapter.writeBinary.bind(app.vault.adapter)
+  const target = layer === 'vault' ? app.vault : app.vault.adapter
+  if (layer === 'adapter' && method === 'process') {
+    Reflect.set(target, method, async (path: string, update: (text: string) => string) => {
+      const text = update(await app.vault.adapter.read(path))
+      await rawWrite(path, new TextEncoder().encode(text).buffer)
+      return text
+    })
+  }
+  const original = Reflect.get(target, method)
+  Reflect.set(target, method, async function (this: unknown, ...args: unknown[]) {
+    const result = await original.apply(this, args)
+    await rawWrite(path, new TextEncoder().encode('external editor').buffer)
+    return result
+  })
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    const receiver = layer === 'vault' ? scope.app.vault : scope.app.vault.adapter
+    const file = layer === 'vault' && !creating ? app.vault.getFileByPath(path) : path
+    const input = binary ? bytes : method === 'process' ? () => 'agent edit' : 'agent edit'
+    await Reflect.get(receiver, method).call(receiver, file, input)
+    scope.close()
+    expect(await app.vault.adapter.read(path)).toBe('external editor')
+    await refusesRestore(app as unknown as App, tracker, record)
+  } finally {
+    tracker.uninstall()
+  }
+})
+
+it('accepts a whole-text write with CRLF and an initial BOM hidden by the text reader', async () => {
+  const path = 'sample.md'
+  const app = buildFakeVault([{ path, content: 'original' }])
+  const read = app.vault.read.bind(app.vault)
+  app.vault.read = async (file) => (await read(file)).replace(/^\uFEFF/, '')
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    const content = '\uFEFFfirst\r\nsecond\r\n'
+    const file = app.vault.getFileByPath(path)!
+    await scope.app.vault.modify(file, content)
+    scope.close()
+    expect(await app.vault.readBinary(file)).toEqual(new TextEncoder().encode(content).buffer)
+    expect(record.mock.calls[0][1][0].uncertain).toBeUndefined()
+  } finally {
+    tracker.uninstall()
+  }
+})
+
 it('retains the gate, epochs and live folder dispatcher across tracker removal and reload', async () => {
   const path = '.sample/log.bin'
   const app = buildFakeVault(

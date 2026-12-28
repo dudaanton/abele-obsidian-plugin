@@ -45,6 +45,19 @@ interface Spec {
   move?: { from: string; to: string }
   /** Removes whatever is at these paths: a folder's files are captured with it. */
   removes?: boolean
+  issued?: unknown
+  process?: boolean
+}
+
+interface IssuedWrite {
+  bytes: string
+  text?: string
+  withoutBom?: string
+}
+
+interface InFlight {
+  prepared: boolean
+  issued?: IssuedWrite
 }
 
 interface PreparedBinary {
@@ -59,15 +72,33 @@ type AnyFn = (...args: unknown[]) => unknown
 const pathOf = (file: unknown): string =>
   typeof file === 'string' ? file : ((file as TAbstractFile | null)?.path ?? '')
 
+const wholeWrite = (args: unknown[]): Spec => ({ paths: [pathOf(args[0])], issued: args[1] })
+const processWrite = (args: unknown[]): Spec => ({ paths: [pathOf(args[0])], process: true })
+
+function issuedWrite(path: string, value: unknown): IssuedWrite | undefined {
+  const data = typeof value === 'string' ? new TextEncoder().encode(value).buffer : value
+  if (!(data instanceof ArrayBuffer)) return undefined
+  const bytes = bytesHash(data)
+  if (!isTextPath(path)) return { bytes }
+  // The text reader can hide an initial BOM. The byte comparison still checks it,
+  // along with the exact line endings, independently of the text fingerprint.
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)
+  return {
+    bytes,
+    text: contentHash(text),
+    ...(text.startsWith('\uFEFF') ? { withoutBom: contentHash(text.slice(1)) } : {}),
+  }
+}
+
 const VAULT_OPS: Record<string, (args: unknown[]) => Spec> = {
-  create: (a) => ({ paths: [pathOf(a[0])] }),
-  createBinary: (a) => ({ paths: [pathOf(a[0])] }),
+  create: wholeWrite,
+  createBinary: wholeWrite,
   createFolder: (a) => ({ paths: [pathOf(a[0])] }),
-  modify: (a) => ({ paths: [pathOf(a[0])] }),
-  modifyBinary: (a) => ({ paths: [pathOf(a[0])] }),
+  modify: wholeWrite,
+  modifyBinary: wholeWrite,
   append: (a) => ({ paths: [pathOf(a[0])] }),
   appendBinary: (a) => ({ paths: [pathOf(a[0])] }),
-  process: (a) => ({ paths: [pathOf(a[0])] }),
+  process: processWrite,
   delete: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   trash: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   rename: (a) => ({ paths: [], move: { from: pathOf(a[0]), to: pathOf(a[1]) } }),
@@ -75,11 +106,11 @@ const VAULT_OPS: Record<string, (args: unknown[]) => Spec> = {
 }
 
 const ADAPTER_OPS: Record<string, (args: unknown[]) => Spec> = {
-  write: (a) => ({ paths: [pathOf(a[0])] }),
-  writeBinary: (a) => ({ paths: [pathOf(a[0])] }),
+  write: wholeWrite,
+  writeBinary: wholeWrite,
   append: (a) => ({ paths: [pathOf(a[0])] }),
   appendBinary: (a) => ({ paths: [pathOf(a[0])] }),
-  process: (a) => ({ paths: [pathOf(a[0])] }),
+  process: processWrite,
   mkdir: (a) => ({ paths: [pathOf(a[0])] }),
   remove: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   rmdir: (a) => ({ paths: [pathOf(a[0])], removes: true }),
@@ -174,7 +205,7 @@ export class ChangeTracker {
   private readonly fs: VaultFs
   private readonly pathKey: (path: string) => string
   private readonly recordings = new Map<Recording, number>()
-  private readonly inFlight = new Map<string, number>()
+  private readonly inFlight = new Map<string, InFlight>()
   /** Moves under way, each with the recordings that took it. */
   private readonly moving = new Set<Recording[]>()
   private readonly restores: (() => void)[] = []
@@ -428,7 +459,12 @@ export class ChangeTracker {
     const mine = [...direct, ...(move ? [move.from, move.to] : [])].filter(
       (p) => !this.inFlight.has(p)
     )
-    if (!mine.length) return run()
+    const issuedPath = spec.paths[0]
+    if (!mine.length) {
+      // Prepared writes own the snapshot while their nested vault call issues the bytes.
+      const flight = this.inFlight.get(issuedPath)
+      return flight?.prepared && !flight.issued ? this.withIssuedWrite(spec, flight, run) : run()
+    }
     const others = this.overlapping(mine)
 
     // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
@@ -440,7 +476,7 @@ export class ChangeTracker {
     for (const other of others) other.uncertain = true
     const active = { paths: mine.map(this.pathKey), uncertain: others.length > 0 }
     this.ownerRoot.active.push(active)
-    for (const p of mine) this.inFlight.set(p, (this.inFlight.get(p) ?? 0) + 1)
+    for (const p of mine) this.inFlight.set(p, { prepared: prepared?.path === p })
     try {
       const blobs = new Map<string, ArrayBuffer>()
       const befores = new Map<string, Before>()
@@ -471,7 +507,8 @@ export class ChangeTracker {
 
       let completed = false
       try {
-        const result = await run()
+        const flight = mine.includes(issuedPath) ? this.inFlight.get(issuedPath) : undefined
+        const result = await (flight ? this.withIssuedWrite(spec, flight, run) : run())
         completed = true
         return result
       } finally {
@@ -480,12 +517,14 @@ export class ChangeTracker {
           const changes: Change[] = []
           for (const [path, before] of befores) {
             const after = await this.fingerprint(path).catch((): After => null)
-            if (after !== afterOf(before))
+            const issued = this.inFlight.get(path)?.issued
+            const different = issued && !(await this.matchesIssued(path, after, issued))
+            if (after !== afterOf(before) || different)
               changes.push({
                 path,
                 before,
                 after,
-                ...(active.uncertain || !completed || (spec.removes && after !== null)
+                ...(active.uncertain || different || !completed || (spec.removes && after !== null)
                   ? { uncertain: true }
                   : {}),
               })
@@ -497,12 +536,28 @@ export class ChangeTracker {
     } finally {
       this.moving.delete(recordings)
       this.endMutation(active)
-      for (const p of mine) {
-        const left = (this.inFlight.get(p) ?? 1) - 1
-        if (left > 0) this.inFlight.set(p, left)
-        else this.inFlight.delete(p)
-      }
+      for (const p of mine) this.inFlight.delete(p)
     }
+  }
+
+  private async withIssuedWrite<T>(
+    spec: Spec,
+    flight: InFlight,
+    run: () => Promise<T>
+  ): Promise<T> {
+    if (spec.issued !== undefined) flight.issued = issuedWrite(spec.paths[0], spec.issued)
+    const result = await run()
+    if (spec.process) flight.issued = issuedWrite(spec.paths[0], result)
+    return result
+  }
+
+  private async matchesIssued(path: string, after: After, issued: IssuedWrite): Promise<boolean> {
+    if (issued.text === undefined) return after === issued.bytes
+    if (after !== issued.text && after !== issued.withoutBom) return false
+    return this.fs.readBinary(path).then(
+      (data) => bytesHash(data) === issued.bytes,
+      () => false
+    )
   }
 
   /** The path as it is, kept well enough to be put back. */
