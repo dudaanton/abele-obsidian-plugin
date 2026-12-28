@@ -16,6 +16,14 @@ import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { probePrelude } from '../e2e/helpers/layoutProbe'
 import { horizontalOverflow } from '../e2e/helpers/horizontalOverflow'
+import {
+  BINDING_CARD,
+  BINDING_CHAT,
+  BINDING_CLEANUP,
+  BINDING_PRELUDE,
+  BINDING_RESET,
+  BINDING_SETUP,
+} from '../e2e/helpers/chatBindings'
 import { SCRIPT_FIXTURE } from '../e2e/helpers/scriptFixture'
 import { openChatSetup } from '../helpers/chatProbeInteractions'
 import { settledGeometry } from '../helpers/settledGeometry'
@@ -74,6 +82,7 @@ const files = [
   'autoRetrySettings',
   'chatOpenPhone',
   'chatSidebarPhone',
+  'chatSelectionBindings',
   'helpers/listenerFixture',
   'pdfExport',
   'physicsPlots',
@@ -207,6 +216,14 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     mobile: file === 'physicsPlots' ? phone : true,
     count: 5,
     native: false,
+    nativeChrome: { nativeSelector: '.sample-host-row' },
+    BINDING_CARD,
+    BINDING_CHAT,
+    BINDING_CLEANUP,
+    BINDING_PRELUDE,
+    BINDING_RESET,
+    BINDING_SETUP,
+    saved: '{}',
     visible: false,
     pick: { owner: 'sample-owner' },
     profile: 'sample',

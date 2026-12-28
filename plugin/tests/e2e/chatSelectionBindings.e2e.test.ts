@@ -12,6 +12,7 @@ import {
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { measureDesign } from './helpers/designLint'
 import {
@@ -32,9 +33,10 @@ const nativeChrome = {
   nativeSelector:
     '.mobile-navbar-action, .workspace-tab-header-inner, .view-header-title, .workspace-drawer-header-name, .inline-title, .nav-file-title',
 }
-const revealNativeChrome = async () => {
-  const result = await evalLong(
-    `(async()=>{
+const revealNativeChrome = async (label: string) => {
+  try {
+    const result = await evalLong(
+      `(async()=>{
     const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(leaf=>leaf.view.containerEl.querySelector('.abele-chat-bindings'))
     if(!leaf)throw Error('Binding chat leaf is missing')
     await app.workspace.revealLeaf(leaf)
@@ -44,11 +46,43 @@ const revealNativeChrome = async () => {
       if([...(window.__e2eHost?.surfaces ?? document).querySelectorAll(selector)].some(visible))return 'visible'
       await new Promise(resolve=>setTimeout(resolve,100))
     }
-    throw Error('Native chrome did not become visible beside binding chat')
+    const panel=leaf.view.containerEl
+    const root=leaf.getRoot()
+    const pages=window.__e2eHost?.surfaces.pages() ?? [document]
+    const state={
+      activeView:app.workspace.activeLeaf?.view.getViewType(),
+      drawer:root===app.workspace.rightSplit?'right':root===app.workspace.leftSplit?'left':null,
+      collapsed:root.collapsed,
+      panel:panel.getBoundingClientRect().toJSON(),
+      bindings:[...panel.querySelectorAll('.abele-chat-bindings')].map(el=>el.getBoundingClientRect().toJSON()),
+      nativeShown:app.nativeChrome?.isShown?.(),
+      pages:pages.map(doc=>({
+        body:doc.body.className,
+        width:doc.defaultView.innerWidth,
+        height:doc.defaultView.innerHeight,
+        visualHeight:doc.defaultView.visualViewport?.height,
+        keyboard:doc.defaultView.getComputedStyle(doc.body).getPropertyValue('--keyboard-height'),
+        focus:doc.activeElement?.tagName,
+        matches:[...doc.querySelectorAll(selector)].slice(0,20).map(el=>({
+          className:el.className,visible:visible(el),box:el.getBoundingClientRect().toJSON()
+        }))
+      }))
+    }
+    throw Error('Native chrome did not become visible beside binding chat: '+JSON.stringify(state))
   })()`,
-    10000
-  )
-  expect(result).toBe('visible')
+      10000
+    )
+    expect(result).toBe('visible')
+  } catch (error) {
+    if (onPhone()) {
+      try {
+        screenshot(`${SHOTS}/native-chrome-${label}/failure.png`)
+      } catch (captureError) {
+        console.info('Could not capture native chrome failure', String(captureError))
+      }
+    }
+    throw error
+  }
 }
 const run = async <T>(code: string): Promise<T> =>
   JSON.parse(
@@ -145,7 +179,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await run<any>(
         `const choice=(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Copy source link');choice.click();await wait(400);return JSON.stringify({closed:true})`
       )
-      await revealNativeChrome()
+      await revealNativeChrome('applied')
       const stateDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-applied`,
@@ -182,7 +216,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         return JSON.stringify({content:owner.allMessages.value[0].content,card:!!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)})})`)
       expect(removed.error).toBeUndefined()
       expect(removed).toMatchObject({ content: 'echo **echo**', card: true })
-      await revealNativeChrome()
+      await revealNativeChrome('undone')
       const undoneDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-undone`,
@@ -222,7 +256,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       expect(report.error).toBeUndefined()
       expect(report.missing).toBe(true)
       expect(report.notice).toContain('unavailable')
-      await revealNativeChrome()
+      await revealNativeChrome('missing')
       const design = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-missing`,
@@ -267,7 +301,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       )
       expect(failed.error).toBeUndefined()
       expect(failed.status).toBe('known-not-written')
-      await revealNativeChrome()
+      await revealNativeChrome('recovery')
       const failureDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-recovery`,
@@ -300,7 +334,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await run<any>(
         `if(window.__e2eHost)await window.__e2eHost.surfaces.hideMenus();else document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));await wait(400);return JSON.stringify({closed:true})`
       )
-      await revealNativeChrome()
+      await revealNativeChrome('uncertain')
       const uncertainDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-uncertain`,
