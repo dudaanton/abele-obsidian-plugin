@@ -6,7 +6,6 @@ import { encodeSmaller } from '@/media/shrinkEncoding'
 import { shrinkOriginals } from '@/media/shrinkOriginals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
-import { adapterPathGate } from '@/sync/vaultPathLinks'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 import { pictureRun, unloadPictureRun } from '@/media/pictureRun'
 import { unfinishedPictureWrite, withPictureWork } from '@/media/shrinkWork'
@@ -20,6 +19,10 @@ it('publishes through the checked receiver with rewind tracking installed', asyn
   const file = fake.vault.getFileByPath('sample.jpg')!
   const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
   const tracker = ChangeTracker.install(app)
+  const modify = fake.vault.modifyBinary.bind(fake.vault)
+  vi.spyOn(fake.vault, 'modifyBinary').mockImplementation((target, bytes) =>
+    pathCoordinatorOf(app.vault).run([target.path], () => modify(target, bytes))
+  )
   try {
     vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
     const report = vi.fn()
@@ -42,8 +45,8 @@ it('publishes through the checked receiver with rewind tracking installed', asyn
   }
 })
 
-it.each(['deadline', 'stop'] as const)(
-  'reports an unsettled write on %s and keeps both leases until it drains',
+it.each(['deadline', 'stop', 'backup'] as const)(
+  'reports an unsettled write on %s and keeps exclusion until it drains',
   async (mode) => {
     const fake = buildFakeVault([{ path: 'sample.jpg', content: 'original' }])
     const app = fake as unknown as App
@@ -51,7 +54,15 @@ it.each(['deadline', 'stop'] as const)(
     const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
     const held = Promise.withResolvers<void>()
     const stop = new AbortController()
-    const write = vi.spyOn(fake.vault, 'modifyBinary').mockReturnValue(held.promise)
+    const write = vi.spyOn(fake.vault, 'modifyBinary')
+    const writeBackup = fake.vault.adapter.writeBinary.bind(fake.vault.adapter)
+    const backup = vi.spyOn(fake.vault.adapter, 'writeBinary')
+    if (mode === 'backup')
+      backup.mockImplementationOnce(async (path, bytes) => {
+        await held.promise
+        await writeBackup(path, bytes)
+      })
+    else write.mockReturnValue(held.promise)
     const report = vi.fn()
     vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
     vi.useFakeTimers()
@@ -68,16 +79,21 @@ it.each(['deadline', 'stop'] as const)(
         },
         report
       )
-      await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
-      expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(true)
-      expect(adapterPathGate(fake.vault.adapter).held(item.path)).toBe(true)
-      if (mode === 'stop') stop.abort()
-      await vi.advanceTimersByTimeAsync(mode === 'stop' ? 5_000 : 120_000)
+      await vi.waitFor(() => expect(mode === 'backup' ? backup : write).toHaveBeenCalledOnce())
+      if (mode === 'stop') {
+        stop.abort()
+        let finished = false
+        void pending.then(() => {
+          finished = true
+        })
+        await vi.advanceTimersByTimeAsync(NATIVE_READ_DEADLINE_MS - 1)
+        expect(finished).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+      } else await vi.advanceTimersByTimeAsync(120_000)
       expect(await pending).toMatchObject({
         finish: 'storage',
-        recoveryPath: expect.stringContaining(item.path),
+        recoveryPath: mode === 'backup' ? undefined : expect.stringContaining(item.path),
       })
-      expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(true)
       unloadPictureRun(app.vault)
       expect(unfinishedPictureWrite(app.vault)).toBe(true)
       const reopened = pictureRun(app.vault)
@@ -87,10 +103,11 @@ it.each(['deadline', 'stop'] as const)(
       await expect(withPictureWork(app.vault, otherAction)).rejects.toThrow('has not settled')
       expect(otherAction).not.toHaveBeenCalled()
       held.resolve()
-      await vi.waitFor(() => expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(false))
+      await vi.waitFor(() => expect(unfinishedPictureWrite(app.vault)).toBe(false))
       expect(unfinishedPictureWrite(app.vault)).toBe(false)
       expect(report).not.toHaveBeenCalled()
-      expect(await shrinkOriginals(app).collect()).toHaveLength(1)
+      expect(await shrinkOriginals(app).collect()).toHaveLength(mode === 'backup' ? 0 : 1)
+      if (mode === 'backup') expect(write).not.toHaveBeenCalled()
     } finally {
       held.resolve()
       vi.useRealTimers()
@@ -98,7 +115,7 @@ it.each(['deadline', 'stop'] as const)(
   }
 )
 
-it.each(['pre-write timeout', 'sidecar cleanup'] as const)(
+it.each(['pre-write timeout', 'backup verification timeout', 'sidecar cleanup'] as const)(
   'accounts for %s without offering a false original',
   async (mode) => {
     const fake = buildFakeVault([{ path: 'sample.jpg', content: 'original' }])
@@ -106,6 +123,15 @@ it.each(['pre-write timeout', 'sidecar cleanup'] as const)(
     const file = fake.vault.getFileByPath('sample.jpg')!
     const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
     const adapter = fake.vault.adapter
+    const readText = adapter.read.bind(adapter)
+    let verifyingBackup = false
+    vi.spyOn(adapter, 'read').mockImplementation((path) => {
+      if (mode === 'backup verification timeout' && path.includes('/.records/')) {
+        verifyingBackup = true
+        return new Promise(() => {})
+      }
+      return readText(path)
+    })
     const read = adapter.readBinary.bind(adapter)
     const remove = adapter.remove.bind(adapter)
     let sourceReads = 0
@@ -129,8 +155,10 @@ it.each(['pre-write timeout', 'sidecar cleanup'] as const)(
         { largest: 320, mobile: false, keep: false, stopped: () => false },
         report
       )
-      if (mode === 'pre-write timeout') {
-        await vi.waitFor(() => expect(sourceReads).toBe(2))
+      if (mode !== 'sidecar cleanup') {
+        await vi.waitFor(() =>
+          expect(mode === 'pre-write timeout' ? sourceReads === 2 : verifyingBackup).toBe(true)
+        )
         await vi.advanceTimersByTimeAsync(NATIVE_READ_DEADLINE_MS)
       }
       expect(await pending).toEqual({ finish: 'storage', recoveryPath: undefined })

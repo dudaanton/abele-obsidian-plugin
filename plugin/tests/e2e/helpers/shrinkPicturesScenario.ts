@@ -433,6 +433,7 @@ export async function verifyShrinkPictures() {
       await close();
       await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
       await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
+      await click("Back to pictures");
       const heading = await until(() => document.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
       if (heading.getAttribute('aria-expanded') === 'false') heading.click();
       const folder = await until(folderSelect, 'folder filter');

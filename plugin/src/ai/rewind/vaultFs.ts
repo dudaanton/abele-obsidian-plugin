@@ -11,7 +11,6 @@ import { TFile, TFolder, type App, type DataAdapter } from 'obsidian'
 import { contentHash } from '../readGuard'
 import type { After, Before, Current } from './types'
 import { noteLocalScriptWrite } from '@/scripting/ScriptTrust'
-import { nativeOf } from '@/sync/nativeVaultFs'
 
 /** Extensions read and kept as text. Anything else is bytes. */
 const TEXT_EXTENSIONS = new Set([
@@ -230,9 +229,7 @@ export class VaultFs {
     }
     const listed = await this.adapter.list?.(path)
     if (!listed || listed.files.length || listed.folders.length) return false
-    const native = nativeOf(this.adapter)
-    if (native) await native.rmdirEmpty(path)
-    else await this.adapter.rmdir(path, false)
+    await this.adapter.rmdir(path, false)
     return true
   }
 

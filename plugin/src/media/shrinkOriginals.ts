@@ -205,8 +205,9 @@ export function shrinkOriginals(app: App) {
     await flush(paths.record)
   }
 
-  async function writeRecord(path: string, value: string) {
+  async function writeRecord(path: string, value: string, assertActive?: () => void) {
     await ensureVaultDirectory(disk, parent(path))
+    assertActive?.()
     await disk.write(path, value)
     const bytes = new TextEncoder().encode(value).byteLength
     if ((await sidecar(path, bytes)) !== value)
@@ -227,11 +228,11 @@ export function shrinkOriginals(app: App) {
       }
   }
 
-  async function confirm(root: string, path: string) {
+  async function confirm(root: string, path: string, assertActive?: () => void) {
     const saved = await recordFor(root, path)
     if (!saved) throw new Error('Picture recovery record is missing')
     // Keep the original record intact even if writing the confirmation is interrupted.
-    await writeRecord(saved.receipt, confirmation(saved.facts.written))
+    await writeRecord(saved.receipt, confirmation(saved.facts.written), assertActive)
     await flush(saved.receipt)
   }
 

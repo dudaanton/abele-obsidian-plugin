@@ -1,3 +1,4 @@
+import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
 import type { Vault } from 'obsidian'
 import { ref, type Ref } from 'vue'
 
@@ -45,38 +46,32 @@ export function pictureWriteWatchdog(vault: Vault, stop?: AbortSignal) {
   let deadline: ReturnType<typeof setTimeout> | undefined
   let stopDeadline: ReturnType<typeof setTimeout> | undefined
   let abandoned = false
-  let writing = false
   const expire = () => {
     if (abandoned) return
     abandoned = true
-    rejectVisible(new PictureWriteUnsettled('Picture write has not settled'))
+    rejectVisible(new PictureWriteUnsettled('Picture storage has not settled'))
   }
   const stopping = () => {
-    stopDeadline ??= setTimeout(expire, 3_000)
+    stopDeadline ??= setTimeout(expire, NATIVE_READ_DEADLINE_MS)
   }
   return {
-    async write(work: () => Promise<void>) {
-      writing = true
+    assertActive() {
+      if (abandoned) throw new PictureWriteUnsettled('Picture storage settled after its deadline')
+    },
+    wait<T>(work: () => Promise<T>): Promise<T> {
       setPending(vault, true)
       deadline = setTimeout(expire, 120_000)
       stop?.addEventListener('abort', stopping, { once: true })
       if (stop?.aborted) stopping()
-      try {
-        await work()
-        if (abandoned) throw new PictureWriteUnsettled('Picture write settled after its deadline')
-      } finally {
-        clearTimeout(deadline)
-        clearTimeout(stopDeadline)
-        stop?.removeEventListener('abort', stopping)
-      }
-    },
-    wait<T>(work: Promise<T>): Promise<T> {
-      return Promise.race([
-        expired,
-        work.finally(() => {
-          if (writing) setPending(vault, false)
-        }),
-      ])
+      const task = Promise.resolve()
+        .then(work)
+        .finally(() => {
+          clearTimeout(deadline)
+          clearTimeout(stopDeadline)
+          stop?.removeEventListener('abort', stopping)
+          setPending(vault, false)
+        })
+      return Promise.race([expired, task])
     },
   }
 }

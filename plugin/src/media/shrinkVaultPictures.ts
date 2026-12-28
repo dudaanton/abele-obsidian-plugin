@@ -2,8 +2,7 @@ import type { App } from 'obsidian'
 import { writePictureBytes } from '@/helpers/reduceImage'
 import { MediaSourceReader } from '@/helpers/mediaReferences'
 import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
-import { vaultDisk, withVaultAdapterWriteLease } from '@/sync/vaultPathLinks'
-import { pathCoordinatorOf } from '@/sync/pathCoordinator'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 import { newOriginalsFolder, shrinkOriginals } from './shrinkOriginals'
 import { encodeSmaller } from './shrinkEncoding'
 import { comparePictureBytes } from './comparePictureBytes'
@@ -38,7 +37,6 @@ export async function shrinkVaultPictures(
   let recoveryItem: string | undefined
   let timedOut = false
   let watchdog = pictureWriteWatchdog(vault, options.stopSignal)
-  let writeVault = vault
   const nativeMtimes = new Map<string, number>()
 
   async function current(item: PictureSnapshot) {
@@ -96,9 +94,12 @@ export async function shrinkVaultPictures(
           recoveryPath = backupRoot + '/' + item.path
         })
       } catch (error) {
-        if (recoveryPath && !(error instanceof NativeReadTimeout)) {
+        const readTimedOut =
+          error instanceof NativeReadTimeout &&
+          (error.cause as { code?: string })?.code === 'native-read-timeout'
+        if (readTimedOut || (recoveryPath && !(error instanceof NativeReadTimeout))) {
           try {
-            await discard(item)
+            await discard(item, true)
           } catch (cleanupError) {
             console.debug('[abele] Could not discard unused picture backup', cleanupError)
             if (cleanupError instanceof NativeReadTimeout) throw cleanupError
@@ -110,22 +111,17 @@ export async function shrinkVaultPictures(
     readBack: (item) => readPicture(item.path, 'verify written picture'),
     async confirm(item) {
       await originals.flush(item.path)
-      await originals.confirm(backupRoot, item.path)
+      watchdog.assertActive()
+      await originals.confirm(backupRoot, item.path, () => watchdog.assertActive())
     },
     discard,
     settled: () => {
       recoveryPath = undefined
     },
-    withTarget(item, work) {
+    assertActive: () => watchdog.assertActive(),
+    withStorage(work) {
       watchdog = pictureWriteWatchdog(vault, options.stopSignal)
-      return watchdog.wait(
-        pathCoordinatorOf(vault).run([item.path], () =>
-          withVaultAdapterWriteLease(vault, item.path, (receiver) => {
-            writeVault = receiver
-            return work()
-          })
-        )
-      )
+      return watchdog.wait(work)
     },
     async replace(item, source, bytes) {
       const file = vault.getFileByPath(item.path)
@@ -147,12 +143,13 @@ export async function shrinkVaultPictures(
           file.stat.mtime !== item.mtime
         )
           return false
+        watchdog.assertActive()
       } catch (error) {
         throw new PictureWriteNotStarted('Could not check the picture before writing', {
           cause: error,
         })
       }
-      await watchdog.write(() => writePictureBytes(writeVault, file, bytes))
+      await writePictureBytes(vault, file, bytes)
       return true
     },
     stopped: options.stopped,
