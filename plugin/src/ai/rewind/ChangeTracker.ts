@@ -45,6 +45,8 @@ interface Spec {
   move?: { from: string; to: string }
   /** Removes whatever is at these paths: a folder's files are captured with it. */
   removes?: boolean
+  /** Folder creation affects the entry itself, including when its parent already exists. */
+  exact?: boolean
   issued?: unknown
   process?: boolean
 }
@@ -93,7 +95,7 @@ function issuedWrite(path: string, value: unknown): IssuedWrite | undefined {
 const VAULT_OPS: Record<string, (args: unknown[]) => Spec> = {
   create: wholeWrite,
   createBinary: wholeWrite,
-  createFolder: (a) => ({ paths: [pathOf(a[0])] }),
+  createFolder: (a) => ({ paths: [pathOf(a[0])], exact: true }),
   modify: wholeWrite,
   modifyBinary: wholeWrite,
   append: (a) => ({ paths: [pathOf(a[0])] }),
@@ -111,7 +113,7 @@ const ADAPTER_OPS: Record<string, (args: unknown[]) => Spec> = {
   append: (a) => ({ paths: [pathOf(a[0])] }),
   appendBinary: (a) => ({ paths: [pathOf(a[0])] }),
   process: processWrite,
-  mkdir: (a) => ({ paths: [pathOf(a[0])] }),
+  mkdir: (a) => ({ paths: [pathOf(a[0])], exact: true }),
   remove: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   rmdir: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   trashSystem: (a) => ({ paths: [pathOf(a[0])], removes: true }),
@@ -133,7 +135,7 @@ export class ChangeTracker {
   private static instance: ChangeTracker | null = null
   private static readonly scopes = new WeakMap<App, ChangeTracker>()
   private static readonly originals = new WeakMap<AnyFn, AnyFn>()
-  private active: { paths: string[]; uncertain: boolean }[] = []
+  private active: { paths: string[]; exact?: boolean; uncertain: boolean }[] = []
   private ownerRoot: ChangeTracker = this
   private checks: Map<string, After> | null = null
   private emptyFolders = new Set<string>()
@@ -230,7 +232,9 @@ export class ChangeTracker {
     )
     tracker.restores.push(registerRevisionTrash(app.vault.adapter))
     tracker.restores.push(
-      observeNativeMutations(app.vault.adapter, (paths) => tracker.beginUnowned(paths))
+      observeNativeMutations(app.vault.adapter, (paths, exact) =>
+        tracker.beginUnowned(paths, exact)
+      )
     )
     ChangeTracker.instance = tracker
     return tracker
@@ -416,18 +420,25 @@ export class ChangeTracker {
     )
   }
 
-  private overlapping(paths: readonly string[]) {
+  private overlapping(paths: readonly string[], exact?: boolean) {
     const keys = paths.map(this.pathKey)
     return this.ownerRoot.active.filter((active) =>
       active.paths.some((a) =>
-        keys.some((b) => !a || !b || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`))
+        keys.some(
+          (b) =>
+            a &&
+            b &&
+            (a === b ||
+              (!exact && a.startsWith(`${b}/`)) ||
+              (!active.exact && b.startsWith(`${a}/`)))
+        )
       )
     )
   }
 
-  private beginUnowned(paths: readonly string[]): () => void {
-    for (const other of this.overlapping(paths)) other.uncertain = true
-    const active = { paths: paths.map(this.pathKey), uncertain: true }
+  private beginUnowned(paths: readonly string[], exact?: boolean): () => void {
+    for (const other of this.overlapping(paths, exact)) other.uncertain = true
+    const active = { paths: paths.map(this.pathKey), exact, uncertain: true }
     this.ownerRoot.active.push(active)
     return () => this.endMutation(active)
   }
@@ -449,7 +460,8 @@ export class ChangeTracker {
     const excludedMove = move && (this.excluded(move.from) || this.excluded(move.to))
     if (excludedMove || this.muted > 0 || this.recordings.size === 0) {
       const end = this.beginUnowned(
-        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched.filter(Boolean)
+        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched.filter(Boolean),
+        spec.exact
       )
       try {
         return await run()
@@ -468,7 +480,7 @@ export class ChangeTracker {
       const flight = this.inFlight.get(issuedPath)
       return flight?.prepared && !flight.issued ? this.withIssuedWrite(spec, flight, run) : run()
     }
-    const others = this.overlapping(mine)
+    const others = this.overlapping(mine, spec.exact)
 
     // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
     // stop came between them, or taking the move back would leave every link behind.
@@ -477,7 +489,11 @@ export class ChangeTracker {
     )
     if (op === 'fileManager.renameFile') this.moving.add(recordings)
     for (const other of others) other.uncertain = true
-    const active = { paths: mine.map(this.pathKey), uncertain: others.length > 0 }
+    const active = {
+      paths: mine.map(this.pathKey),
+      exact: spec.exact,
+      uncertain: others.length > 0,
+    }
     this.ownerRoot.active.push(active)
     for (const p of mine) this.inFlight.set(p, { prepared: prepared?.path === p })
     try {

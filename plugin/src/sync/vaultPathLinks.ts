@@ -351,7 +351,7 @@ function pathArgument(value: unknown): string {
 const GUARDED = Symbol('sync guarded filesystem')
 const adapterOrigins = new WeakMap<DataAdapter, DataAdapter>()
 const nativeOrigins = new WeakMap<object, object>()
-type NativeMutationObserver = (paths: readonly string[]) => () => void
+type NativeMutationObserver = (paths: readonly string[], exact: boolean) => () => void
 const nativeMutationObservers = new WeakMap<DataAdapter, Set<NativeMutationObserver>>()
 // Observation follows the backing adapter without changing any guard or lease receiver.
 const mutationOrigins = new WeakMap<DataAdapter, DataAdapter>()
@@ -373,11 +373,12 @@ export function observeNativeMutations(
 function nativeMutation<T>(
   adapter: DataAdapter,
   paths: readonly string[],
-  work: () => Promise<T>
+  work: () => Promise<T>,
+  exact = false
 ): Promise<T> {
   const observers = nativeMutationObservers.get(mutationOrigin(adapter))
   if (!observers?.size || !paths.length) return work()
-  const end = [...observers].map((observe) => observe(paths))
+  const end = [...observers].map((observe) => observe(paths, exact))
   return (async () => {
     try {
       return await work()
@@ -635,8 +636,11 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
                 ? [localPaths[0].slice(0, Math.max(0, localPaths[0].lastIndexOf('/')))]
                 : []
           const issue = (work: () => Promise<unknown>) =>
-            nativeMutation(adapter, changed, () =>
-              namespace ? entryEffect(durability, effectPaths, work) : work()
+            nativeMutation(
+              adapter,
+              changed,
+              () => (namespace ? entryEffect(durability, effectPaths, work) : work()),
+              key === 'mkdir'
             )
           const open = async <T extends object>(work: () => Promise<T>) => {
             const flags = args[1]
@@ -775,7 +779,7 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
             try {
               return await nativeMutation(
                 adapter,
-                key === 'copy' ? changed.slice(1) : changed,
+                key === 'mkdir' ? [] : key === 'copy' ? changed.slice(1) : changed,
                 () =>
                   desktopOperation(
                     String(key),
@@ -866,12 +870,16 @@ export async function ensureVaultDirectory(adapter: DataAdapter, path: string): 
         if ((error as { code?: string }).code !== 'ENOENT') throw error
         try {
           if (direct.mkdir)
-            await nativeMutation(adapter, [component], () =>
-              entryEffect(directEntryDurability(adapter), [component], () =>
-                direct.mkdir(
-                  pinned ? physicalPath(pinned.path, component) : raw.getFullPath(component)
-                )
-              )
+            await nativeMutation(
+              adapter,
+              [component],
+              () =>
+                entryEffect(directEntryDurability(adapter), [component], () =>
+                  direct.mkdir(
+                    pinned ? physicalPath(pinned.path, component) : raw.getFullPath(component)
+                  )
+                ),
+              true
             )
           else await adapter.mkdir(component)
         } catch (occupied) {

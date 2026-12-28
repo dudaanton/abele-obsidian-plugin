@@ -7,6 +7,7 @@ import {
   vaultInstallationEpoch,
   nativeOf,
   folderMutations,
+  guardedVaultAdapter,
 } from '@/sync/vaultPathLinks'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { applyRestore, planRestore } from '@/ai/rewind/restore'
@@ -17,6 +18,93 @@ import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
 import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
+
+it.each(['public parent', 'native parent', 'native empty'] as const)(
+  'keeps a child edit certain during %s mkdir',
+  async (kind) => {
+    const path = 'Sample/Note.md'
+    const app = buildFakeVault([{ path, content: 'original' }])
+    const mkdir = vi.fn(async () => {})
+    if (kind.startsWith('native')) {
+      Object.assign(app.vault.adapter, {
+        getFullPath: (local: string) => (local ? '/sample-vault/' + local : '/sample-vault'),
+        fsPromises: {
+          realpath: async (path: string) => path,
+          lstat: async () => ({
+            dev: 1,
+            ino: 1,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          }),
+          open: async () => {
+            throw Error('mkdir should not open a file')
+          },
+          mkdir,
+        },
+      })
+    }
+    const entered = deferred()
+    const release = deferred()
+    const modify = app.vault.modify
+    app.vault.modify = async function (...args) {
+      await modify.apply(this, args)
+      entered.resolve()
+      await release.promise
+    }
+    const tracker = ChangeTracker.install(app as never)
+    try {
+      const record = vi.fn()
+      const scope = tracker.scope({ record })
+      const editing = scope.app.vault.modify(app.vault.getFileByPath(path)!, 'agent edit')
+      await entered.promise
+      try {
+        const adapter = app.vault.adapter
+        if (kind === 'public parent') await adapter.mkdir('Sample')
+        else await guardedVaultAdapter(adapter).mkdir(kind === 'native empty' ? '' : 'Sample')
+      } finally {
+        release.resolve()
+        await editing
+        scope.close()
+      }
+      expect(mkdir).not.toHaveBeenCalled()
+      expect(record.mock.calls[0][1][0].uncertain).toBeUndefined()
+    } finally {
+      tracker.uninstall()
+    }
+  }
+)
+
+it('keeps the folder recording protected when another caller creates that same folder', async () => {
+  const app = buildFakeVault([])
+  const entered = deferred()
+  const release = deferred()
+  const create = app.vault.createFolder
+  app.vault.createFolder = async function (...args) {
+    const folder = await create.apply(this, args)
+    entered.resolve()
+    await release.promise
+    return folder
+  }
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    const creating = scope.app.vault.createFolder('Sample')
+    await entered.promise
+    try {
+      await app.vault.adapter.mkdir('Sample')
+    } finally {
+      release.resolve()
+      await creating
+      scope.close()
+    }
+    expect(record.mock.calls[0][1]).toEqual([
+      expect.objectContaining({ path: 'Sample', uncertain: true }),
+    ])
+  } finally {
+    tracker.uninstall()
+  }
+})
 
 it('holds the folder barrier when a delete starts between watches', async () => {
   const first = 'Sample/First.md'
