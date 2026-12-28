@@ -49,9 +49,9 @@ const run = <T>(body: string): T => {
     ? cli.evalAwait<T>(expression, 120_000)
     : evalAsync<T>(`(async()=>JSON.stringify(await ${expression}))()`, 120_000)
 }
-const pageWait = <T>(probe: string) =>
+const pageWait = <T>(probe: string, budgetMs = 20_000) =>
   run<T>(`
-  const deadline=performance.now()+20000
+  const deadline=performance.now()+${budgetMs}
   do {
     const result=await (async()=>{${probe}})()
     if(result)return result
@@ -204,16 +204,10 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     `)
     // A new canvas goes beside the note in front. After the reload the restored layout can take
     // the front back for a moment, and the canvas then lands in the vault's root.
-    // Waited for by hand: expect.poll belongs to a test, not to its setup.
-    for (let i = 0; i < 100; i++) {
-      if (
-        run<boolean>(
-          `return app.workspace.getActiveFile()?.path===${JSON.stringify(`${DIR}/${NOTE}.md`)}`
-        )
-      )
-        break
-      await new Promise((r) => setTimeout(r, 150))
-    }
+    pageWait(
+      `return app.workspace.getActiveFile()?.path===${JSON.stringify(`${DIR}/${NOTE}.md`)}`,
+      15_000
+    )
   }, 120_000)
   afterAll(async () => {
     try {
@@ -245,25 +239,21 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     }
   }, 120_000)
 
-  it('creates, annotates, moves, continues, renames, embeds and exports one evolving diagram', async () => {
-    let activeStep = ''
+  let linked = false
+  let annotated = false
+  const timeSteps = (first: string) => {
+    let activeStep = first
     let stepStarted = performance.now()
     const step = (next: string) => {
       const now = performance.now()
-      console.info('Canvas acceptance step', {
-        completed: activeStep,
-        elapsedMs: now - stepStarted,
-        next,
-      })
+      console.info(`Canvas acceptance: ${activeStep} ${Math.round(now - stepStarted)} ms`)
       activeStep = next
       stepStarted = now
     }
-    step('create canvas')
     onTestFailed(() => {
-      console.info('Canvas acceptance stopped', {
-        activeStep,
-        elapsedMs: performance.now() - stepStarted,
-      })
+      console.info(
+        `Canvas acceptance: ${activeStep} stopped at ${Math.round(performance.now() - stepStarted)} ms`
+      )
       console.info(
         'Canvas acceptance failure:',
         run(`return {active:app.workspace.getActiveFile()?.path,
@@ -274,6 +264,11 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       )
       shot('failure')
     })
+    return step
+  }
+
+  it('creates the diagram and links a note', async () => {
+    const step = timeSteps('create canvas')
     run("app.commands.executeCommandById('abele:new-canvas');return true")
     await press('document.querySelector(\'[aria-label="Canvas name"]\')')
     await type('Sample diagram', '[aria-label="Canvas name"]')
@@ -281,8 +276,11 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       `document.querySelector('[aria-label="Canvas name"]')?.value==="Sample diagram"
         ? [...document.querySelectorAll(".abele-canvas-input button")].find(el=>el.textContent==="Create") : null`
     )
-    await until('view()?.editor')
-    expect(run<number>('return (await graph()).nodes.length')).toBe(0)
+    expect(
+      pageWait<{ count: number }>(
+        'if (!view()?.editor) return false; return {count:(await graph()).nodes.length}'
+      )
+    ).toEqual({ count: 0 })
     step('add linked note')
     await click('Add note or attachment')
     if (!(await typeNativeSearch(run, NOTE.slice(12, 20)))) {
@@ -296,7 +294,13 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       view()?.documentLease && !view().documentLease.document.session.dirty &&
       !button('Add text card').disabled &&
       (await graph()).nodes[0]?.file===${JSON.stringify(`${DIR}/${NOTE}.md`)}`)
-    step('draw annotation')
+    step('complete')
+    linked = true
+  }, 180_000)
+
+  it('annotates and moves the linked card, continues with the agent and opens the renamed note', async () => {
+    expect(linked, 'The diagram and linked note are required').toBe(true)
+    const step = timeSteps('draw annotation')
     await click('Canvas drawing tools')
     await click('Draw with pen')
     await fit()
@@ -358,10 +362,9 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       await press('document.querySelector(".mod-file-rename button.mod-cta")')
     }
     await until(
-      `!document.querySelector('.mod-file-rename') && !!app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/sample-renamed.md`)})`
-    )
-    await until(
-      `view().viewer.graph.nodes.some(n=>n.file===${JSON.stringify(`${DIR}/sample-renamed.md`)})`
+      `!document.querySelector('.mod-file-rename') &&
+        !!app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/sample-renamed.md`)}) &&
+        view().viewer.graph.nodes.some(n=>n.file===${JSON.stringify(`${DIR}/sample-renamed.md`)})`
     )
     step('open linked note')
     await until('!document.querySelector(".notice")')
@@ -376,13 +379,20 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await fit()
     shot('canvas')
 
-    step('render reading embed')
+    step('complete')
+    annotated = true
+  }, 180_000)
+
+  it('embeds, plays and exports the annotated diagram', async () => {
+    expect(annotated, 'The annotated and renamed diagram is required').toBe(true)
+    const step = timeSteps('render reading embed')
     run(`
       const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-embed.md`)},${JSON.stringify(`# Living explanation\n\n![[${DIR}/Sample diagram.canvas]]\n\nThe picture follows the diagram.\n`)})
       const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasAcceptance.embedLeaf=leaf;return true
     `)
-    await until('embed()?.complete&&embed()?.naturalWidth>0')
-    run('window.__canvasAcceptance.oldPicture=embed().src;return true')
+    pageWait(
+      'if(!embed()?.complete||!embed()?.naturalWidth)return false;window.__canvasAcceptance.oldPicture=embed().src;return true'
+    )
     run(
       `await call('canvas_edit',{path,revision:(await read()).revision,ops:[{op:'update',id:'result',patch:{text:'Updated agent continuation'}}]});return true`
     )
@@ -438,7 +448,6 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       `const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
     )
     await until(`app.workspace.getActiveFile()?.path===${JSON.stringify(png)}`)
-    await new Promise((r) => setTimeout(r, 700))
     await until('!document.querySelector(".notice")')
     shot('exported-image')
     step('complete')
