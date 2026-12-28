@@ -151,7 +151,8 @@ body.is-phone .modal.abele-modal .modal-title {
   text-overflow: clip;
 }
 
-.modal.abele-modal.abele-modal_single-line-title .modal-title {
+.modal.abele-modal.abele-modal_single-line-title .modal-title,
+body.is-phone .modal.abele-modal.abele-modal_single-line-title .modal-title {
   // The host positions its controls outside the title's flow on both layouts.
   --abele-modal-title-gutter: calc(
     var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) + var(--frame-right-space, 0px) +
@@ -161,6 +162,7 @@ body.is-phone .modal.abele-modal .modal-title {
   max-width: calc(100% - 2 * var(--abele-modal-title-gutter));
   margin-inline: auto;
   white-space: nowrap;
+  overflow-wrap: normal;
   overflow: hidden;
   text-overflow: ellipsis;
 }

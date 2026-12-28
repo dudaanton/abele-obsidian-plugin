@@ -21,6 +21,7 @@ import {
   useDomMenus,
 } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { shotDir } from './helpers/shots'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Gallery viewer e2e'
@@ -112,7 +113,8 @@ const expectOnTop = (r: Hit) => {
   expect(r.hit === null ? 'nothing' : r.onTop ? 'the menu' : r.hit).toBe('the menu')
 }
 
-const expectTitleFits = () => {
+const expectTitleFits = (layout: 'desktop' | 'phone') => {
+  const screenshot = shotDir('gallery-viewer-title') + '/' + layout + '.png'
   const result = evalAsync<{
     error?: string
     tooltip?: string
@@ -129,6 +131,12 @@ const expectTitleFits = () => {
       const controls = [...modal.querySelectorAll('.modal-close-button, .modal-header-button')]
         .map(button => button.getBoundingClientRect()).filter(rect => rect.width && rect.height)
       const style = getComputedStyle(title)
+      const height = Math.min(innerHeight, Math.ceil(Math.max(bounds.bottom, ...controls.map(rect => rect.bottom))))
+      const shot = await require('@electron/remote').getCurrentWebContents()
+        .capturePage({ x: 0, y: 0, width: innerWidth, height })
+      if (shot.isEmpty()) throw Error('The picture viewer header was not captured')
+
+      require('fs').writeFileSync(${JSON.stringify(screenshot)}, shot.toPNG())
       return {
         tooltip: title.title,
         clipped: title.scrollWidth > title.clientWidth && style.textOverflow === 'ellipsis' &&
@@ -211,7 +219,7 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
     const size = windowSize()
     try {
       await setWindowSize(800, 700)
-      expectTitleFits()
+      expectTitleFits('desktop')
     } finally {
       await setWindowSize(...size)
     }
@@ -237,6 +245,6 @@ describe.skipIf(!available)('menus in the picture viewer', () => {
       expectOnTop(moreMenu())
     })
 
-    it('clips a long picture title before the close button', expectTitleFits)
+    it('clips a long picture title before the close button', () => expectTitleFits('phone'))
   })
 })
