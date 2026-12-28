@@ -157,7 +157,12 @@ export function installFixtureHttpTrace(write, closeConnections = false) {
             durationMs: Date.now() - startedAt,
           })
       })
-      if (closeConnections) {
+      const audit =
+        request.method === 'GET' &&
+        route === '/v2/files/:id/content' &&
+        request.socket.remoteAddress === '127.0.0.1' &&
+        request.headers['x-abele-fixture-audit'] === '1'
+      if (closeConnections && !audit) {
         response.shouldKeepAlive = false
         response.setHeader('Connection', 'close')
       }

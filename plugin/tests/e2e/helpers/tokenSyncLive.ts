@@ -180,6 +180,9 @@ export class TokenSyncLive {
   client(server = this.server): V2EngineClient {
     return new V2EngineClient(server.rootToken, { fetch: fixtureFetch })
   }
+  auditClient(): V2EngineClient {
+    return new V2EngineClient(this.server.rootToken, { fetch: this.server.auditFetch })
+  }
   connectWithinPhoneBudget(budgetMs: number): Promise<string> {
     return this.connect(this.primary, this.server.rootToken, undefined, budgetMs, budgetMs)
   }

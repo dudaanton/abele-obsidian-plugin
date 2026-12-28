@@ -100,14 +100,17 @@ it('records server arrivals and finishes without credentials and prevents phone 
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as import('node:net').AddressInfo).port
-  const send = () =>
+  const send = (audit = false) =>
     new Promise<string | undefined>((resolve, reject) => {
       const req = request(
-        `http://127.0.0.1:${port}/v2/commit?secret=private`,
+        `http://127.0.0.1:${port}${audit ? '/v2/files/sample/content' : '/v2/commit'}?secret=private`,
         {
           agent,
-          method: 'POST',
-          headers: { Authorization: 'Bearer private' },
+          method: audit ? 'GET' : 'POST',
+          headers: {
+            Authorization: 'Bearer private',
+            ...(audit ? { 'x-abele-fixture-audit': '1' } : {}),
+          },
         },
         (response) => {
           response.resume()
@@ -115,7 +118,7 @@ it('records server arrivals and finishes without credentials and prevents phone 
         }
       )
       req.on('error', reject)
-      req.end('private body')
+      req.end(audit ? undefined : 'private body')
     })
   try {
     expect(await send()).toBe('close')
@@ -124,6 +127,11 @@ it('records server arrivals and finishes without credentials and prevents phone 
     expect(arrivals).toHaveLength(2)
     expect(arrivals[0].connection).not.toBe(arrivals[1].connection)
     expect(entries.filter((one) => one.event === 'finish')).toHaveLength(2)
+    expect(await send(true)).toBe('keep-alive')
+    expect(await send(true)).toBe('keep-alive')
+    const audit = entries.filter((one) => one.event === 'arrival').slice(2)
+    expect(audit).toHaveLength(2)
+    expect(audit[0].connection).toBe(audit[1].connection)
     expect(JSON.stringify(entries)).not.toContain('private')
     expect(entries[1]).toMatchObject({
       route: '/v2/commit',

@@ -54,6 +54,7 @@ export interface SyncServer {
   url: string
   /** Provisioned locally with user create; never logged. */
   rootToken: string
+  auditFetch: typeof fetch
   /** Server-side content arrivals survive replacement of a client's WebView. */
   contentGets(): number
   contentFiles(): string[]
@@ -201,6 +202,19 @@ export async function spawnSyncServer(dir: string): Promise<SyncServer> {
       await kill()
     },
     rootToken,
+    auditFetch: (input, init) => {
+      const original = new Request(input, init)
+      const route = new URL(original.url)
+      if (route.origin !== new URL(url).origin || original.method !== 'GET')
+        throw new Error('Unexpected request in the fixture byte audit')
+      const headers = new Headers(original.headers)
+      headers.set('x-abele-fixture-audit', '1')
+      return globalThis.fetch(backend + route.pathname + route.search, {
+        headers,
+        signal: original.signal,
+        redirect: 'error',
+      })
+    },
     contentGets: () => contentGets,
     contentFiles: () => [...contentFiles],
     holdTransfer: (phase) => {

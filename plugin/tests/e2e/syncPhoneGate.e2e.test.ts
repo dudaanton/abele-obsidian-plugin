@@ -333,7 +333,7 @@ liveCase(
         assertPhoneGateInventory(expected, desktopFiles)
       })
       await phase('verify server bytes', async (signal) => {
-        const client = s.client()
+        const client = s.auditClient()
         const rows = (await s.items()).filter(
           (row) => row.kind !== 'directory' && row.path.startsWith(s.root + '/')
         )
