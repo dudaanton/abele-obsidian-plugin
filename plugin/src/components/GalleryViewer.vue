@@ -716,8 +716,8 @@ useViewWindow(frame, (_, { document: doc }) => {
 .modal.abele-modal.abele-modal_full.abele-gallery-viewer-modal .modal-title {
   // The host positions its controls outside the title's flow on both layouts.
   --abele-viewer-title-gutter: calc(
-    var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) +
-      var(--frame-right-space, 0px) + var(--frame-ribbon-right, 0px)
+    var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) + var(--frame-right-space, 0px) +
+      var(--frame-ribbon-right, 0px)
   );
   box-sizing: border-box;
   max-width: calc(100% - 2 * var(--abele-viewer-title-gutter));

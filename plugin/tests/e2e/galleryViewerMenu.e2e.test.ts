@@ -113,7 +113,12 @@ const expectOnTop = (r: Hit) => {
 }
 
 const expectTitleFits = () => {
-  const result = evalAsync<{ error?: string; tooltip?: string; clipped?: boolean; clear?: boolean }>(
+  const result = evalAsync<{
+    error?: string
+    tooltip?: string
+    clipped?: boolean
+    clear?: boolean
+  }>(
     `(async () => {
       ${PRELUDE}
       const opened = await openViewer()
