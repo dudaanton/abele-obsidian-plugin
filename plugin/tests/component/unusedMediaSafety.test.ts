@@ -22,6 +22,7 @@ async function open(
     global: {
       stubs: {
         ObsidianModal: { template: '<div><slot /></div>' },
+        EntryRow: { template: '<div><slot /><slot name="meta" /></div>' },
         Disclosure: {
           props: ['label', 'modelValue'],
           emits: ['update:modelValue'],
@@ -38,6 +39,14 @@ async function open(
   return { app, wrapper, state: (wrapper.vm as any).$.setupState }
 }
 
+async function disclosedPaths(wrapper: VueWrapper, section: 'partial' | 'missing') {
+  const notice = wrapper.get('.abele-unused-media__' + section)
+  expect(notice.attributes('title')).toBeUndefined()
+  expect(notice.find('.abele-unused-media__source').exists()).toBe(false)
+  await notice.get('button').trigger('click')
+  return notice.findAll('.abele-unused-media__source').map((row) => row.attributes('data-path'))
+}
+
 describe('unused media safety', () => {
   it('opens the files named in a partial scan', async () => {
     const { app, wrapper } = await open([
@@ -47,8 +56,11 @@ describe('unused media safety', () => {
     const openFile = vi.fn()
     Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
     const notice = wrapper.get('.abele-unused-media__partial')
+    expect(notice.text()).toContain('1 file could not be read in full')
+    expect(notice.text()).not.toContain('properties')
     expect(notice.find('button-stub').exists()).toBe(false)
     await notice.get('button').trigger('click')
+    expect(notice.text()).toContain('properties')
     await notice.get('button-stub').trigger('click')
     expect(openFile).toHaveBeenCalledWith(app.vault.getFileByPath('Sample/sample-data.json'))
   })
@@ -226,7 +238,7 @@ describe('unused media safety', () => {
     expect(state.items.map((item: any) => item.path)).toEqual(['sample-orphan.png'])
     const notice = wrapper.get('.abele-unused-media__partial')
     expect(notice.text()).toContain('1 file')
-    expect(notice.attributes('title')).toBe(path)
+    expect(await disclosedPaths(wrapper, 'partial')).toEqual([path])
   })
 
   it('matches encoded, escaped and canonically equivalent names in broken data', async () => {
@@ -275,9 +287,7 @@ describe('unused media safety', () => {
       }
     )
     expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.png'])
-    expect(wrapper.get('.abele-unused-media__missing').attributes('title')).toContain(
-      'sample-note.md'
-    )
+    expect(await disclosedPaths(wrapper, 'missing')).toContain('sample-note.md')
   })
 
   it('reads a replacement after ENOENT without listing a healthy parent', async () => {
@@ -386,8 +396,9 @@ describe('unused media safety', () => {
         const notice = wrapper.get('.abele-unused-media__missing')
         expect(notice.text()).toContain(String(sources.length))
         if (notes === 40) {
-          expect(notice.attributes('title').split('\n')).toHaveLength(21)
-          expect(notice.attributes('title')).toContain('and 20 more')
+          expect((await disclosedPaths(wrapper, 'missing')).sort()).toEqual(
+            sources.map(({ path }) => path).sort()
+          )
         }
       }
       const calls = vi.mocked(app.vault.adapter.list).mock.calls
@@ -408,7 +419,7 @@ describe('unused media safety', () => {
       }
     )
     expect(state.items.map((item: any) => item.path)).toEqual(['sample-unused.png'])
-    expect(wrapper.get('.abele-unused-media__partial').attributes('title')).toBe('sample-note.md')
+    expect(await disclosedPaths(wrapper, 'partial')).toEqual(['sample-note.md'])
 
     const blocked = await open(
       ['sample-first.json', 'sample-second.canvas', 'sample-unused.png'].map((path) => ({ path })),

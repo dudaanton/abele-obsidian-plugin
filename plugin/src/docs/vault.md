@@ -4672,8 +4672,13 @@ in its YAML. The block projects the drawing into SVG when rendered.
 
 ### Originals from Shrink pictures in vault
 
-By default, the command copies each original into a dated folder under the vault's
-`.trash` before replacing it. The copy keeps its original path relative to that folder.
-Abele Sync ignores these copies. Exclude `.trash` in any separate file-sync tool that
-copies hidden files. To recover a picture, move its copy out of the trash and restore it
-at the original path. Disk space is reclaimed when the trash is emptied.
+Before each replacement, the command verifies an original copy in a dated folder under
+the vault's `.trash`. It reads the replacement back before discarding a temporary copy.
+With **Keep originals** enabled, the copies stay in the trash. Abele Sync ignores them.
+Exclude `.trash` in separate file-sync tools that copy hidden files.
+
+The command records fingerprints of the original and the intended replacement in a
+small record alongside the copies. **Put back** can recreate a missing file or restore
+one that still matches the replacement. Other copies stay in the trash and are listed
+after the operation. **Delete originals** permanently removes the command's dated
+recovery folders. A write failure stops the batch and shows the copy's location.

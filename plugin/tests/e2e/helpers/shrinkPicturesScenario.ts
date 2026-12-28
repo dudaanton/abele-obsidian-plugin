@@ -52,13 +52,16 @@ const setup = `
   }
   ctx.putImageData(pixels, 0, 0);
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  const longName = 'sample-' + 'long-picture-name-'.repeat(7) + 'transparent.png';
+  const longName = 'sample-' + 'long-picture-name-'.repeat(7) + 'transparent.jpg';
   state.picture = await app.vault.createBinary(root + '/' + longName, await blob.arrayBuffer());
   state.files.push(state.picture);
   state.before = state.picture.stat.size;
   const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
   const plain = new Uint8Array(await jpeg.arrayBuffer());
-  const tagged = new Uint8Array(plain.length + 96);
+  const extra = new Uint8Array(await jpeg.arrayBuffer());
+  const mpfSize = 78;
+  const mainSize = plain.length + 96 + mpfSize;
+  const tagged = new Uint8Array(mainSize + extra.length);
   tagged.set(plain.subarray(0, 2));
   tagged.set([255, 225, 0, 94, 69, 120, 105, 102, 0, 0], 2);
   const tiff = new DataView(tagged.buffer, 12, 86);
@@ -77,7 +80,27 @@ const setup = `
   tiff.setUint16(38, 1);
   field(40, 0x9003, 2, 20, 66);
   tagged.set(new TextEncoder().encode('2020:01:02 03:04:05'), 78);
-  tagged.set(plain.subarray(2), 98);
+  tagged.set([255, 226, 0, mpfSize - 2, 77, 80, 70, 0], 98);
+  const mpf = new DataView(tagged.buffer, 106, mpfSize - 8);
+  mpf.setUint16(0, 0x4d4d);
+  mpf.setUint16(2, 42);
+  mpf.setUint32(4, 8);
+  mpf.setUint16(8, 2);
+  mpf.setUint16(10, 0xb001);
+  mpf.setUint16(12, 4);
+  mpf.setUint32(14, 1);
+  mpf.setUint32(18, 2);
+  mpf.setUint16(22, 0xb002);
+  mpf.setUint16(24, 7);
+  mpf.setUint32(26, 32);
+  mpf.setUint32(30, 38);
+  mpf.setUint32(38, 0x20030000);
+  mpf.setUint32(42, mainSize);
+  mpf.setUint32(58, extra.length);
+  mpf.setUint32(62, mainSize - 106);
+  tagged.set(plain.subarray(2), 98 + mpfSize);
+  tagged.set(extra, mainSize);
+  state.jpegSource = tagged.buffer;
   state.jpeg = await app.vault.createBinary(root + '/sample-rotated.jpg', tagged.buffer);
   state.files.push(state.jpeg);
   state.note = await app.vault.create(
@@ -103,8 +126,14 @@ export async function verifyShrinkPictures() {
     await step(setup)
     shot('01-list')
     await step(`
-      await click('Filters');
-      const folder = document.querySelector('select[aria-label="Folder"]');
+      const field = () => document.querySelector('select[aria-label="Folder"]');
+      const heading = document.querySelector('.abele-shrink-filters [aria-expanded]');
+      if (!field()) {
+        if (!heading.textContent.includes('From 1 MB') || !heading.textContent.includes('All types'))
+          throw new Error('Collapsed filters do not show their settings');
+        heading.click();
+      }
+      const folder = await until(field, 'folder filter input');
       folder.value = window.__sampleShrink.root;
       folder.dispatchEvent(new Event('change', { bubbles: true }));
       input('Longest side (px)', '320');
@@ -114,13 +143,13 @@ export async function verifyShrinkPictures() {
       }, 'folder filter');
     `)
     shot('02-filters')
-    await step("await click('Filters')")
+    await step("document.querySelector('.abele-shrink-filters [aria-expanded=true]').click()")
     shot('03-long-name')
     await step(`
-      await click('Filters');
+      document.querySelector('.abele-shrink-filters [aria-expanded=false]').click();
       await until(() => document.querySelector('input[aria-label="Minimum size (MB)"]'), 'filter fields');
       input('Minimum size (MB)', '500');
-      await until(() => document.querySelector('.abele-shrink-pictures').textContent.includes('No pictures match'), 'empty state');
+      await until(() => document.querySelector('.abele-shrink-pictures').textContent.includes('minimum size hides'), 'size-filter empty state');
     `)
     shot('04-empty')
     await step(`
@@ -142,7 +171,6 @@ export async function verifyShrinkPictures() {
         }
         return modify.call(this, file, ...args);
       };
-      document.querySelector('[aria-label="Keep originals"]').click();
       await click('Shrink pictures');
       await until(() => state.waiting, 'picture ready to replace');
     `)
@@ -171,8 +199,10 @@ export async function verifyShrinkPictures() {
         URL.revokeObjectURL(url);
       }
       const jpeg = await app.vault.readBinary(state.jpeg);
-      if (!new TextDecoder().decode(jpeg).includes('2020:01:02 03:04:05'))
+      const jpegText = new TextDecoder().decode(jpeg);
+      if (!jpegText.includes('2020:01:02 03:04:05'))
         throw new Error('JPEG capture date was lost');
+      if (jpegText.includes('MPF\\0')) throw new Error('JPEG kept its MPF extra picture');
       const jpegUrl = URL.createObjectURL(new Blob([jpeg], {type:'image/jpeg'}));
       try {
         const image = new Image();
@@ -186,6 +216,84 @@ export async function verifyShrinkPictures() {
     `)
     shot('07-result')
     await step(`
+      const state = window.__sampleShrink;
+      const originals = await until(() => {
+        const row = document.querySelector('.abele-shrink-originals');
+        return row?.textContent.includes('Originals: 2 ·') && row;
+      }, 'two kept originals');
+      await app.vault.modifyBinary(state.picture, Uint8Array.of(12, 34, 56).buffer);
+      await click('Put back', originals);
+      await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'restore confirmation');
+    `)
+    shot('08-put-back-confirm')
+    await step(`
+      const state = window.__sampleShrink;
+      const originals = document.querySelector('.abele-shrink-originals');
+      await click('Put back', originals.querySelector('.abele-shrink-originals__confirm'));
+      await until(() => originals.textContent.includes('Originals restored: 1') &&
+        originals.textContent.includes('Originals: 1 ·'), 'restore result');
+      if ((await app.vault.readBinary(state.picture)).byteLength !== 3 ||
+          (await app.vault.readBinary(state.jpeg)).byteLength !== state.jpegSource.byteLength)
+        throw new Error('Restore changed an edited picture or missed the original JPEG');
+      (await until(() => originals.querySelector('[aria-expanded=false]'), 'left originals')).click();
+    `)
+    shot('09-put-back-result')
+    await step(`
+      const originals = document.querySelector('.abele-shrink-originals');
+      await click('Delete originals', originals);
+      await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation');
+    `)
+    shot('10-delete-originals-confirm')
+    await step(`
+      const originals = document.querySelector('.abele-shrink-originals');
+      await click('Delete originals', originals.querySelector('.abele-shrink-originals__confirm'));
+      await until(() => !document.querySelector('.abele-shrink-originals'), 'deleted originals');
+    `)
+    shot('11-delete-originals-result')
+    await step(`
+      const state = window.__sampleShrink;
+      await close();
+      app.commands.executeCommandById('abele:shrink-pictures');
+      const heading = await until(() => document.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
+      if (heading.getAttribute('aria-expanded') === 'false') heading.click();
+      const folder = await until(() => document.querySelector('select[aria-label="Folder"]'), 'folder filter');
+      folder.value = state.root;
+      folder.dispatchEvent(new Event('change', { bubbles: true }));
+      input('Minimum size (MB)', '0');
+      input('Longest side (px)', '320');
+      const box = await until(() => [...document.querySelectorAll('.abele-shrink-pictures__row input')].find(
+        el => el.getAttribute('aria-label').includes('sample-rotated.jpg')), 'JPEG checkbox');
+      box.click();
+      await click('Review selection');
+      await until(() => document.querySelector('[aria-label="Keep originals"]'), 'retention switch');
+      document.querySelector('[aria-label="Keep originals"]').click();
+      const modify = app.vault.modifyBinary;
+      state.restore = () => { app.vault.modifyBinary = modify };
+      app.vault.modifyBinary = async function(file, bytes) {
+        return modify.call(this, file, file === state.jpeg ? Uint8Array.of(1, 2).buffer : bytes);
+      };
+      await click('Shrink pictures');
+      await until(() => document.querySelector('.abele-shrink-pictures > [role="alert"]')?.textContent.includes('Original copy:'), 'write mismatch result');
+      state.restore();
+    `)
+    shot('12-write-verification-failure')
+    await step(`
+      const state = window.__sampleShrink;
+      const originals = await until(() => document.querySelector('.abele-shrink-originals'), 'failure copy');
+      await until(() => originals.textContent.includes('Originals: 1 ·'), 'retained failure copy');
+      const path = state.jpeg.path;
+      await app.vault.delete(state.jpeg);
+      await click('Put back', originals);
+      await click('Put back', originals.querySelector('.abele-shrink-originals__confirm'));
+      await until(() => originals.textContent.includes('Originals restored: 1'), 'missing JPEG restored');
+      const restored = app.vault.getFileByPath(path);
+      if (!restored || (await app.vault.readBinary(restored)).byteLength !== state.jpegSource.byteLength)
+        throw new Error('Missing JPEG was not recreated from the failure copy');
+      state.files[state.files.indexOf(state.jpeg)] = restored;
+    `)
+    shot('13-missing-picture-restored')
+
+    await step(`
       await close();
       app.commands.executeCommandById('abele:unused-media');
       const notice = await until(() => document.querySelector('.abele-unused-media__partial'), 'partial scan');
@@ -193,7 +301,7 @@ export async function verifyShrinkPictures() {
       const file = await until(() => button('sample-malformed.md', notice), 'opened scan details');
       if (!file) throw new Error('Malformed note was missing from details');
     `)
-    shot('08-unused-media-details')
+    shot('14-unused-media-details')
     await step(`
       const notice = document.querySelector('.abele-unused-media__partial');
       await click('sample-malformed.md', notice);
@@ -206,7 +314,10 @@ export async function verifyShrinkPictures() {
         state.restore?.();
         await until(() => !document.querySelector('.abele-shrink-pictures [aria-busy="true"]'), 'batch to settle');
         await close();
-        for (const file of state.files) await app.vault.delete(file);
+        for (const file of state.files) {
+          const present = app.vault.getFileByPath(file.path);
+          if (present) await app.vault.delete(present);
+        }
         if (state.folder && !state.folder.children.length) await app.vault.delete(state.folder);
         delete window.__sampleShrink;
       }

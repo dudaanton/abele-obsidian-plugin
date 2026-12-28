@@ -140,3 +140,27 @@ export function normalizedExif(
   if (result.length > 65533) throw new Error('Capture metadata is too large for JPEG')
   return result
 }
+
+/** Read IFD0 only. Broken GPS and capture directories cannot make orientation ambiguous. */
+export function exifOrientation(exif: Uint8Array<ArrayBuffer>): number | undefined {
+  try {
+    const view = new DataView(exif.buffer, exif.byteOffset + 6, exif.byteLength - 6)
+    const order = view.getUint16(0)
+    if (order !== 0x4949 && order !== 0x4d4d) return
+    const little = order === 0x4949
+    if (view.getUint16(2, little) !== 42) return
+    const offset = view.getUint32(4, little)
+    if (offset < 8) return
+    const count = view.getUint16(offset, little)
+    for (let index = 0; index < count; index++) {
+      const field = offset + 2 + index * IFD_BYTES
+      if (view.getUint16(field, little) !== 0x0112) continue
+      if (view.getUint16(field + 2, little) !== 3 || view.getUint32(field + 4, little) !== 1) return
+      const value = view.getUint16(field + 8, little)
+      return value >= 1 && value <= 8 ? value : undefined
+    }
+    return 1
+  } catch {
+    return undefined
+  }
+}

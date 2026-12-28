@@ -1,9 +1,9 @@
 import type { App } from 'obsidian'
 import { replacePicture } from '@/helpers/reduceImage'
 import { MediaSourceReader } from '@/helpers/mediaReferences'
-import { equalMediaBytes } from '@/helpers/mediaDeduplication'
 import { boundedNativeRead } from '@/sync/nativeReadDeadline'
-import { ensureVaultDirectory, vaultDisk } from '@/sync/vaultPathLinks'
+import { vaultDisk } from '@/sync/vaultPathLinks'
+import { newOriginalsFolder, shrinkOriginals } from './shrinkOriginals'
 import { encodeSmaller } from './shrinkEncoding'
 import { shrinkBatch, type PictureResult, type PictureSnapshot } from './shrinkBatch'
 
@@ -16,7 +16,9 @@ export async function shrinkVaultPictures(
   const { vault } = app
   const disk = vaultDisk(vault)
   const root = new MediaSourceReader(app, vault.getFiles())
-  const backupRoot = `.trash/shrink-pictures-${new Date().toISOString().replaceAll(':', '-')}-${crypto.randomUUID()}`
+  const backupRoot = newOriginalsFolder()
+  const originals = shrinkOriginals(app)
+  let recoveryPath: string | undefined
 
   async function current(item: PictureSnapshot) {
     const file = vault.getFileByPath(item.path)
@@ -25,22 +27,23 @@ export async function shrinkVaultPictures(
     return !!file && stat?.type === 'file' && stat.size === item.size && stat.mtime === item.mtime
   }
 
-  return shrinkBatch(items, {
+  const finish = await shrinkBatch(items, {
     current,
     async read(item) {
       return boundedNativeRead(disk.readBinary(item.path), 'read picture for shrinking')
     },
-    encode: (item, source) => encodeSmaller(source, item.kind, options.largest, options.mobile),
-    backup: options.keep
-      ? async (item, source) => {
-          const target = backupRoot + '/' + item.path
-          await ensureVaultDirectory(disk, target.slice(0, target.lastIndexOf('/')))
-          await disk.writeBinary(target, source)
-          const backup = await boundedNativeRead(disk.readBinary(target), 'verify picture backup')
-          if (!equalMediaBytes(backup, source))
-            throw new Error('Picture backup differs from source')
-        }
-      : undefined,
+    encode: (_item, source) => encodeSmaller(source, options.largest, options.mobile),
+    keep: options.keep,
+    async backup(item, source, bytes) {
+      await originals.backup(backupRoot, item.path, source, bytes, () => {
+        recoveryPath = backupRoot + '/' + item.path
+      })
+    },
+    readBack: (item) => boundedNativeRead(disk.readBinary(item.path), 'verify written picture'),
+    async discard(item) {
+      await originals.flush(item.path)
+      await originals.discard(backupRoot, item.path)
+    },
     async replace(item, source, bytes) {
       if (!(await current(item))) return false
       const file = vault.getFileByPath(item.path)
@@ -58,6 +61,10 @@ export async function shrinkVaultPictures(
       )
     },
     stopped: options.stopped,
-    report,
+    report(item, result) {
+      recoveryPath = undefined
+      report(item, result)
+    },
   })
+  return { finish, recoveryPath: finish === 'storage' ? recoveryPath : undefined }
 }

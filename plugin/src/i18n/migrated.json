@@ -716,6 +716,8 @@
     "components/GalleryViewer.vue",
     "components/TextCommentDialog.vue",
     "components/ShrinkPicturesModal.vue",
+    "components/ShrinkPictureFilters.vue",
+    "components/KeptPictureOriginals.vue",
     "components/UnusedMediaModal.vue",
     "components/sync/RemoveCopyModal.vue",
     "composables/useGalleryImports.ts",

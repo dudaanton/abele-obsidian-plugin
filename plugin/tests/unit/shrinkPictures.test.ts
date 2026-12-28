@@ -11,6 +11,9 @@ const setup = () => ({
   read: vi.fn(async () => new ArrayBuffer(first.size)),
   encode: vi.fn(async () => ({ bytes: new ArrayBuffer(300_000) })),
   backup: vi.fn(async () => {}),
+  readBack: vi.fn(async () => new ArrayBuffer(300_000)),
+  discard: vi.fn(async () => {}),
+  keep: true,
   replace: vi.fn(async () => true),
   stopped: vi.fn(() => false),
   report: vi.fn(),
@@ -68,7 +71,7 @@ it('redraws a PNG on a transparent canvas and requests lossless PNG bytes', asyn
   vi.stubGlobal('createEl', () => canvas)
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:sample', revokeObjectURL: vi.fn() })
   try {
-    expect(await encodeSmaller(original, 'png', 500, true)).toEqual({ bytes: output })
+    expect(await encodeSmaller(original, 500, true)).toEqual({ bytes: output })
     expect(getContext).toHaveBeenCalledWith('2d')
     expect(drawImage).toHaveBeenCalledWith(image, 0, 0, 500, 400)
     expect(encode).toHaveBeenCalledWith(canvas, 'image/png', undefined)
@@ -136,12 +139,12 @@ function jpeg(width: number, height: number) {
 it('skips marked JPEGs at the same size before trying to decode them', async () => {
   const bytes = markPicture(jpeg(2400, 1600), 'jpeg')
   expect(pictureHeader(bytes, 'jpeg')).toEqual({ width: 2400, height: 1600, marked: true })
-  expect(await encodeSmaller(bytes, 'jpeg', 2560, false)).toEqual({ reason: 'small' })
+  expect(await encodeSmaller(bytes, 2560, false)).toEqual({ reason: 'small' })
 })
 
 it('rejects pictures beyond the phone decode budget and never opens an animated image', async () => {
-  expect(await encodeSmaller(jpeg(5000, 4000), 'jpeg', 2000, true)).toEqual({ reason: 'tooLarge' })
-  expect(await encodeSmaller(animatedPng(), 'png', 2000, true)).toEqual({ reason: 'animated' })
+  expect(await encodeSmaller(jpeg(6000, 5000), 2000, true)).toEqual({ reason: 'tooLarge' })
+  expect(await encodeSmaller(animatedPng(), 2000, true)).toEqual({ reason: 'animated' })
 })
 
 it.each([true, false])(

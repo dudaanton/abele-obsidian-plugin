@@ -1,5 +1,23 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.unusedMedia.missingDetail': 'Zināmās atsauces tika saglabātas.',
+  'screens.shrink.sizeHidden': 'Minimālais izmērs paslēpj attēlus, kas atbilst pārējiem filtriem.',
+  'screens.shrink.filterSummary': 'Filtri · No {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.noTypes': 'Nav atlasīts neviens veids',
+  'screens.shrink.allTypes': 'Visi veidi',
+  'screens.shrink.restoreLeft': 'Atkritnē atstātie oriģināli',
+  'screens.shrink.originalsError':
+    'Neizdevās pabeigt darbību ar oriģināliem. Pārbaudiet glabātavu.',
+  'screens.shrink.restored': 'Atjaunoti oriģināli: {count}',
+  'screens.shrink.askRemove':
+    'Neatgriezeniski izdzēst šīs oriģinālu kopijas no glabātavas atkritnes?',
+  'screens.shrink.askRestore':
+    'Atjaunot oriģinālus, ja fails trūkst vai joprojām atbilst samazinātajam attēlam? Pārējie faili paliks nemainīti.',
+  'screens.shrink.deleteOriginals': 'Dzēst oriģinālus',
+  'screens.shrink.putBack': 'Atlikt atpakaļ',
+  'screens.shrink.originals': 'Oriģināli: {count} · {size}',
+  'screens.shrink.recoveryAt': 'Oriģināla kopija: {path}',
+  'screens.shrink.orientation': 'Neizdevās noteikt JPEG orientāciju',
   'screens.shrink.title': 'Samazināt attēlus glabātavā',
   'screens.shrink.filters': 'Filtri',
   'screens.shrink.types': 'Failu veidi',
@@ -12,7 +30,7 @@ export const screens = {
     'Vai aizstāt atlasītos attēlus ar mazākām versijām, ja iespējams? Nosaukumi un saites saglabāsies.',
   'screens.shrink.keep': 'Saglabāt oriģinālus',
   'screens.shrink.keepDetail':
-    'Kopijas nonāks glabātavas atkritnē. Vieta diskā atbrīvosies pēc tās iztukšošanas.',
+    'Saglabātās kopijas aizņem vietu glabātavas atkritnē, līdz tās izdzēšat.',
   'screens.shrink.progress': 'Apstrādāti {done} no {total}',
   'screens.shrink.saved': 'Samazināti attēli: {count} · Ietaupīti {size}',
   'screens.shrink.stopped': 'Apstrāde apturēta. Pabeigtās izmaiņas ir saglabātas.',
@@ -30,7 +48,7 @@ export const screens = {
   'screens.shrink.start': 'Samazināt attēlus',
   'screens.shrink.stop': 'Apturēt',
   'screens.unusedMedia.partialDetail':
-    'Rekvizītos vai saturā var būt kļūda, vai fails pašlaik nav pieejams.',
+    'Rekvizītos vai saturā var būt kļūda, vai fails pašlaik nav pieejams. Tajā norādītie attēli ir saglabāti.',
   'screens.circuit.path':
     'Norādiet via horizontālus un vertikālus posmus, kas apiet komponentus, vai noņemiet via.',
   'screens.circuit.annotationTarget':
@@ -96,10 +114,9 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'Pārbaude neizdevās; nekas netiks dzēsts: {error}',
   'screens.unusedMedia.partial': {
-    zero: 'Neizdevās pilnībā nolasīt {count} failu. Tajos minētie multivides faili tiek saglabāti.',
-    one: 'Neizdevās pilnībā nolasīt {count} failu. Tajā minētie multivides faili tiek saglabāti.',
-    other:
-      'Neizdevās pilnībā nolasīt {count} failus. Tajos minētie multivides faili tiek saglabāti.',
+    zero: 'Neizdevās pilnībā nolasīt {count} failu',
+    one: 'Neizdevās pilnībā nolasīt {count} failu',
+    other: 'Neizdevās pilnībā nolasīt {count} failus',
   },
   'screens.unusedMedia.rootUnavailable':
     'Krātuve nav pieejama vai šķiet tukša. Pārbaudi disku un meklē vēlreiz.',
@@ -107,9 +124,9 @@ export const screens = {
     'Diskā trūkst pārāk daudz indeksēto failu, kuru saglabātās atsauces nav izmantojamas. Pārbaudi disku un meklē vēlreiz.',
   'screens.unusedMedia.operationFailed': 'Neizdevās pabeigt darbību ar krātuvi.',
   'screens.unusedMedia.missing': {
-    zero: 'Diskā vairs nav {count} indeksētu failu. Zināmās atsauces tiek saglabātas.',
-    one: 'Diskā vairs nav {count} indeksēta faila. Zināmās atsauces tiek saglabātas.',
-    other: 'Diskā vairs nav {count} indeksētu failu. Zināmās atsauces tiek saglabātas.',
+    zero: 'Diskā vairs nav {count} indeksētu failu',
+    one: 'Diskā vairs nav {count} indeksēta faila',
+    other: 'Diskā vairs nav {count} indeksētu failu',
   },
   'screens.unusedMedia.unreadable': {
     zero: 'Neizdevās pilnībā nolasīt {count} failu. Multivides tīrīšana ir apturēta.',

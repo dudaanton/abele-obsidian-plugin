@@ -2,46 +2,31 @@
   <ObsidianModal
     size="tall"
     :title="t('screens.shrink.title')"
-    :can-close="() => phase !== 'running'"
+    :can-close="() => phase !== 'running' && !originalsBusy"
     @close="emit('close')"
   >
     <div class="abele-shrink-pictures">
+      <KeptPictureOriginals
+        v-if="phase === 'select' || phase === 'result'"
+        v-model:busy="originalsBusy"
+        :app="app"
+        :revision="originalsRevision"
+        @restored="refreshIndex"
+      />
       <template v-if="phase === 'select'">
-        <Disclosure v-model="filters" :label="t('screens.shrink.filters')">
-          <Setting :name="t('screens.shrink.types')">
-            <label v-for="kind in kinds" :key="kind" class="abele-shrink-pictures__type">
-              <input v-model="included" type="checkbox" :value="kind" />{{ kind.toUpperCase() }}
-            </label>
-          </Setting>
-          <Setting :name="t('screens.shrink.minimum')">
-            <Input
-              v-model="minimum"
-              type="number"
-              min="0"
-              :aria-label="t('screens.shrink.minimum')"
-            />
-          </Setting>
-          <Setting :name="t('screens.shrink.folder')">
-            <Dropdown
-              v-model="folder"
-              :options="folders"
-              :aria-label="t('screens.shrink.folder')"
-            />
-          </Setting>
-          <Setting :name="t('screens.shrink.longest')">
-            <Input
-              v-model="largest"
-              type="number"
-              min="1"
-              max="16384"
-              :aria-label="t('screens.shrink.longest')"
-            />
-          </Setting>
-        </Disclosure>
+        <ShrinkPictureFilters
+          v-model:included="included"
+          v-model:minimum="minimum"
+          v-model:folder="folder"
+          v-model:largest="largest"
+          :kinds="kinds"
+          :folders="folders"
+        />
         <FoundList
           :state="matches.length ? 'list' : 'none'"
           icon="image"
           :none-title="t('screens.shrink.empty')"
+          :none-text="hiddenBySize ? t('screens.shrink.sizeHidden') : undefined"
           :summary="selectionLabel"
           selectable
           :chosen="selected.length"
@@ -51,7 +36,7 @@
         >
           <EntryRow
             v-for="item in rendered"
-            :key="item.path"
+            :key="item.path + '|' + item.mtime + '|' + item.size"
             v-visible-picture="item"
             class="abele-shrink-pictures__row"
             role="listitem"
@@ -110,7 +95,12 @@
       <template v-else>
         <p role="status">{{ savingLabel }}</p>
         <p v-if="finish === 'stopped'">{{ t('screens.shrink.stopped') }}</p>
-        <p v-if="finish === 'storage'" role="alert">{{ t('screens.shrink.storage') }}</p>
+        <p v-if="finish === 'storage'" role="alert">
+          {{ t('screens.shrink.storage') }}
+          <span v-if="recoveryPath">{{
+            t('screens.shrink.recoveryAt', { path: recoveryPath })
+          }}</span>
+        </p>
         <Disclosure
           v-if="skipped.length"
           v-model="showSkipped"
@@ -137,7 +127,7 @@
       <Button
         v-if="phase === 'select'"
         :text="t('screens.shrink.review')"
-        :disabled="!selected.length || !validLargest"
+        :disabled="!selected.length || !validLargest || originalsBusy"
         @click="phase = 'confirm'"
       />
       <template v-else-if="phase === 'confirm'">
@@ -175,13 +165,13 @@ import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import Checkbox from './obsidian/Checkbox.vue'
 import Disclosure from './obsidian/Disclosure.vue'
-import Dropdown from './obsidian/Dropdown.vue'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
 import FoundList from './obsidian/FoundList.vue'
-import Input from './obsidian/Input.vue'
 import Setting from './obsidian/Setting.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
+import ShrinkPictureFilters from './ShrinkPictureFilters.vue'
+import KeptPictureOriginals from './KeptPictureOriginals.vue'
 
 const emit = defineEmits<{ close: [] }>()
 const { app } = GlobalStore.getInstance()
@@ -192,7 +182,9 @@ const included = ref([...kinds])
 const folder = ref('')
 const minimum = ref('1')
 const largest = ref(String((config.compressPastedImages && config.pastedImageLargestSide) || 2560))
-const filters = ref(false)
+const originalsBusy = ref(false)
+const originalsRevision = ref(0)
+const recoveryPath = ref<string>()
 const keep = ref(true)
 const phase = ref<'select' | 'confirm' | 'running' | 'result'>('select')
 const finish = ref<'complete' | 'stopped' | 'storage'>()
@@ -212,40 +204,57 @@ const reasons = {
   tooLarge: t('screens.shrink.tooLarge'),
   small: t('screens.shrink.small'),
   unsupported: t('screens.shrink.unsupported'),
+  orientation: t('screens.shrink.orientation'),
 }
 
-const items = app.vault
-  .getFiles()
-  .flatMap((file): PictureSnapshot[] => {
-    const kind = pictureKind(file.extension)
-    if (!kind || file.path.split('/').some((part) => part.startsWith('.'))) return []
-    return [{ path: file.path, kind, size: file.stat.size, mtime: file.stat.mtime }]
-  })
-  .sort((a, b) => b.size - a.size || a.path.localeCompare(b.path))
+const indexedPictures = () =>
+  app.vault
+    .getFiles()
+    .flatMap((file): PictureSnapshot[] => {
+      const kind = pictureKind(file.extension)
+      if (!kind || file.path.split('/').some((part) => part.startsWith('.'))) return []
+      return [{ path: file.path, kind, size: file.stat.size, mtime: file.stat.mtime }]
+    })
+    .sort((a, b) => b.size - a.size || a.path.localeCompare(b.path))
 
-const folders = [{ value: '', display: t('screens.shrink.allFolders') }]
-const folderPaths = new Set<string>()
-for (const item of items) {
-  for (
-    let parent = folderOf(item.path);
-    parent && !folderPaths.has(parent);
-    parent = folderOf(parent)
-  )
-    folderPaths.add(parent)
+const items = ref(indexedPictures())
+function refreshIndex() {
+  items.value = indexedPictures()
 }
-for (const path of [...folderPaths].sort((a, b) => a.localeCompare(b)))
-  folders.push({ value: path, display: path })
+
+const folders = computed(() => {
+  const options = [{ value: '', display: t('screens.shrink.allFolders') }]
+  const folderPaths = new Set<string>()
+  for (const item of items.value) {
+    for (
+      let parent = folderOf(item.path);
+      parent && !folderPaths.has(parent);
+      parent = folderOf(parent)
+    )
+      folderPaths.add(parent)
+  }
+  for (const path of [...folderPaths].sort((a, b) => a.localeCompare(b)))
+    options.push({ value: path, display: path })
+  return options
+})
 
 const validLargest = computed(
   () => Number.isInteger(+largest.value) && +largest.value > 0 && +largest.value <= 16384
 )
-const matches = computed(() =>
-  items.filter(
+const matchingTypesAndFolder = computed(() =>
+  items.value.filter(
     (item) =>
       included.value.includes(item.kind) &&
-      item.size >= Math.max(0, Number(minimum.value) || 0) * 1024 * 1024 &&
       (!folder.value || item.path.startsWith(folder.value + '/'))
   )
+)
+const matches = computed(() =>
+  matchingTypesAndFolder.value.filter(
+    (item) => item.size >= Math.max(0, Number(minimum.value) || 0) * 1024 * 1024
+  )
+)
+const hiddenBySize = computed(
+  () => !matches.value.length && matchingTypesAndFolder.value.length > 0
 )
 const pageSize = 60
 const shown = ref(pageSize)
@@ -307,7 +316,7 @@ async function previewVisible() {
     let preview
     try {
       const bytes = await boundedNativeRead(disk.readBinary(item.path), 'read visible picture')
-      if (visible.has(item)) preview = await picturePreview(bytes, item.kind, Platform.isMobile)
+      if (visible.has(item)) preview = await picturePreview(bytes, Platform.isMobile)
     } catch (error) {
       console.debug('[abele] Picture preview unavailable', error)
     }
@@ -354,7 +363,7 @@ async function run() {
   total.value = batch.length
   phase.value = 'running'
   await previewWork
-  finish.value = await shrinkVaultPictures(
+  const result = await shrinkVaultPictures(
     app,
     batch,
     {
@@ -371,11 +380,17 @@ async function run() {
       } else skipped.value.push({ item, reason: result.reason })
     }
   )
+  finish.value = result.finish
+  recoveryPath.value = result.recoveryPath
+  originalsRevision.value++
   phase.value = 'result'
 }
 </script>
 
 <style lang="scss">
+.abele-shrink-pictures > [role='alert'] {
+  overflow-wrap: anywhere;
+}
 .abele-shrink-pictures__name {
   display: block;
   overflow: hidden;
@@ -386,9 +401,5 @@ async function run() {
   cursor: var(--cursor);
   content-visibility: auto;
   contain-intrinsic-block-size: auto var(--size-4-10);
-}
-.abele-shrink-pictures__type {
-  display: inline-flex;
-  align-items: center;
 }
 </style>

@@ -1,5 +1,24 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.unusedMedia.missingDetail': 'Известные ссылки учтены.',
+  'screens.shrink.sizeHidden':
+    'Минимальный размер скрывает изображения, подходящие под остальные условия.',
+  'screens.shrink.filterSummary': 'Фильтры · От {minimum} МБ · {types} · {folder} · {largest} пкс',
+  'screens.shrink.noTypes': 'Типы не выбраны',
+  'screens.shrink.allTypes': 'Все типы',
+  'screens.shrink.restoreLeft': 'Оригиналы, оставшиеся в корзине',
+  'screens.shrink.originalsError':
+    'Не удалось завершить операцию с оригиналами. Проверьте хранилище.',
+  'screens.shrink.restored': 'Восстановлено оригиналов: {count}',
+  'screens.shrink.askRemove':
+    'Удалить эти копии оригиналов из корзины без возможности восстановления?',
+  'screens.shrink.askRestore':
+    'Вернуть оригиналы там, где файла нет или он по-прежнему совпадает с результатом сжатия? Остальные файлы останутся как есть.',
+  'screens.shrink.deleteOriginals': 'Удалить оригиналы',
+  'screens.shrink.putBack': 'Вернуть оригиналы',
+  'screens.shrink.originals': 'Оригиналы: {count} · {size}',
+  'screens.shrink.recoveryAt': 'Копия оригинала: {path}',
+  'screens.shrink.orientation': 'Не удалось определить ориентацию JPEG',
   'screens.shrink.title': 'Ужать изображения в хранилище',
   'screens.shrink.filters': 'Фильтры',
   'screens.shrink.types': 'Типы файлов',
@@ -12,7 +31,7 @@ export const screens = {
     'Заменить выбранные изображения уменьшенными версиями, где это возможно? Имена и ссылки сохранятся.',
   'screens.shrink.keep': 'Сохранить оригиналы',
   'screens.shrink.keepDetail':
-    'Копии попадут в корзину хранилища. Место на диске освободится после её очистки.',
+    'Сохранённые копии занимают место в корзине хранилища, пока вы их не удалите.',
   'screens.shrink.progress': 'Обработано {done} из {total}',
   'screens.shrink.saved': 'Ужато: {count} · Сэкономлено {size}',
   'screens.shrink.stopped': 'Обработка остановлена. Выполненные замены сохранены.',
@@ -31,7 +50,7 @@ export const screens = {
   'screens.shrink.start': 'Ужать изображения',
   'screens.shrink.stop': 'Остановить',
   'screens.unusedMedia.partialDetail':
-    'В свойствах или содержимом может быть ошибка, либо файл сейчас недоступен.',
+    'В свойствах или содержимом может быть ошибка, либо файл сейчас недоступен. Изображения, на которые он ссылается, сохранены.',
   'screens.circuit.path':
     'Укажите в via горизонтальные и вертикальные отрезки в обход компонентов или удалите via.',
   'screens.circuit.annotationTarget':
@@ -102,10 +121,10 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'Проверка не удалась; ничего не будет удалено: {error}',
   'screens.unusedMedia.partial': {
-    one: 'Не удалось полностью прочитать {count} файл. Упомянутые в нём медиафайлы сохранены.',
-    few: 'Не удалось полностью прочитать {count} файла. Упомянутые в них медиафайлы сохранены.',
-    many: 'Не удалось полностью прочитать {count} файлов. Упомянутые в них медиафайлы сохранены.',
-    other: 'Не удалось полностью прочитать {count} файла. Упомянутые в них медиафайлы сохранены.',
+    one: 'Не удалось полностью прочитать {count} файл',
+    few: 'Не удалось полностью прочитать {count} файла',
+    many: 'Не удалось полностью прочитать {count} файлов',
+    other: 'Не удалось полностью прочитать {count} файла',
   },
   'screens.unusedMedia.rootUnavailable':
     'Хранилище недоступно или выглядит пустым. Проверьте диск и повторите поиск.',
@@ -113,10 +132,10 @@ export const screens = {
     'На диске не хватает слишком многих файлов из индекса, для которых нет сохранённых ссылок. Проверьте диск и повторите поиск.',
   'screens.unusedMedia.operationFailed': 'Не удалось завершить операцию с хранилищем.',
   'screens.unusedMedia.missing': {
-    one: 'На диске больше нет {count} файла из индекса. Известные ссылки учтены.',
-    few: 'На диске больше нет {count} файлов из индекса. Известные ссылки учтены.',
-    many: 'На диске больше нет {count} файлов из индекса. Известные ссылки учтены.',
-    other: 'На диске больше нет {count} файла из индекса. Известные ссылки учтены.',
+    one: 'На диске больше нет {count} файла из индекса',
+    few: 'На диске больше нет {count} файлов из индекса',
+    many: 'На диске больше нет {count} файлов из индекса',
+    other: 'На диске больше нет {count} файла из индекса',
   },
   'screens.unusedMedia.unreadable': {
     one: 'Не удалось полностью прочитать {count} файл. Очистка медиафайлов остановлена.',

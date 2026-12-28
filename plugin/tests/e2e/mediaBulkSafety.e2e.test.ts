@@ -147,10 +147,17 @@ const script = `(async (picture) => {
     report.unusedOffered = listed.includes(root + '/sample-unused.png')
     const notice = document.querySelector('.abele-unused-media__partial')
     report.partial = notice?.textContent
-    report.brokenNoteNamed = notice?.title.split('\\n').includes(root + '/sample-broken.md')
+    const disclosed = async (group, path) => {
+      if (!group || group.hasAttribute('title') || group.querySelector('.abele-unused-media__source'))
+        return false
+      group.querySelector('[aria-expanded=false]').click()
+      return Boolean(await until(() => [...group.querySelectorAll('.abele-unused-media__source')]
+        .find(row => row.getAttribute('data-path') === path)))
+    }
+    report.brokenNoteNamed = await disclosed(notice, root + '/sample-broken.md')
     if (picture) {
-      report.staleNoteNamed = document.querySelector('.abele-unused-media__missing')?.title
-        .split('\\n').includes(root + '/sample-stale.md')
+      report.staleNoteNamed = await disclosed(document.querySelector('.abele-unused-media__missing'),
+        root + '/sample-stale.md')
       report.staleCoverProtected = !listed.includes(root + '/sample-stale-cover.png')
     }
     if (picture && notice) {

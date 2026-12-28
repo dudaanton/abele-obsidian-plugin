@@ -1,5 +1,21 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.unusedMedia.missingDetail': 'Known references were kept.',
+  'screens.shrink.sizeHidden': 'The minimum size hides the pictures that match the other filters.',
+  'screens.shrink.filterSummary': 'Filters · From {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.noTypes': 'No types',
+  'screens.shrink.allTypes': 'All types',
+  'screens.shrink.restoreLeft': 'Originals left in the trash',
+  'screens.shrink.originalsError': 'Could not finish managing the originals. Check vault storage.',
+  'screens.shrink.restored': 'Originals restored: {count}',
+  'screens.shrink.askRemove': 'Permanently delete these original copies from the vault trash?',
+  'screens.shrink.askRestore':
+    'Put back originals where the file is missing or still matches what Shrink pictures wrote? Other files will be left as they are.',
+  'screens.shrink.deleteOriginals': 'Delete originals',
+  'screens.shrink.putBack': 'Put back',
+  'screens.shrink.originals': 'Originals: {count} · {size}',
+  'screens.shrink.recoveryAt': 'Original copy: {path}',
+  'screens.shrink.orientation': 'Could not determine the JPEG orientation',
   'screens.shrink.title': 'Shrink pictures in vault',
   'screens.shrink.filters': 'Filters',
   'screens.shrink.types': 'File types',
@@ -11,8 +27,7 @@ export const screens = {
   'screens.shrink.confirm':
     'Replace the selected pictures with smaller versions where possible? Their names and links will stay the same.',
   'screens.shrink.keep': 'Keep originals',
-  'screens.shrink.keepDetail':
-    'Copies go to the vault trash. Disk space is freed when you empty it.',
+  'screens.shrink.keepDetail': 'Kept copies use space in the vault trash until you delete them.',
   'screens.shrink.progress': 'Processed {done} of {total}',
   'screens.shrink.saved': 'Pictures shrunk: {count} · Saved {size}',
   'screens.shrink.stopped': 'Stopped. Completed replacements have been kept.',
@@ -30,7 +45,7 @@ export const screens = {
   'screens.shrink.start': 'Shrink pictures',
   'screens.shrink.stop': 'Stop',
   'screens.unusedMedia.partialDetail':
-    'There may be an error in the properties or contents, or the file may be unavailable.',
+    'There may be an error in the properties or contents, or the file may be unavailable. Pictures it mentions are kept.',
   'screens.circuit.path':
     'Use horizontal and vertical via segments that clear other components, or remove via.',
   'screens.circuit.annotationTarget':
@@ -90,8 +105,8 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'Scan failed; nothing will be deleted: {error}',
   'screens.unusedMedia.partial': {
-    one: '{count} file could not be read in full. Media it mentions are kept.',
-    other: '{count} files could not be read in full. Media they mention are kept.',
+    one: '{count} file could not be read in full',
+    other: '{count} files could not be read in full',
   },
   'screens.unusedMedia.rootUnavailable':
     'Vault storage is unavailable or appears empty. Check the drive and scan again.',
@@ -99,8 +114,8 @@ export const screens = {
     'Too many indexed files without usable cached references are missing from storage. Check the drive and scan again.',
   'screens.unusedMedia.operationFailed': 'The storage operation could not be completed.',
   'screens.unusedMedia.missing': {
-    one: '{count} indexed file is no longer on disk. Known references are kept.',
-    other: '{count} indexed files are no longer on disk. Known references are kept.',
+    one: '{count} indexed file is no longer on disk',
+    other: '{count} indexed files are no longer on disk',
   },
   'screens.unusedMedia.unreadable': {
     one: 'Could not read {count} file completely. Media cleanup is blocked.',

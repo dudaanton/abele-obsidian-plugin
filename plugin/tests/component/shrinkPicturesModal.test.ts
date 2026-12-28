@@ -20,7 +20,10 @@ it('indexes pictures by size, filters by folder and selects only matching pictur
     },
   })
   try {
+    expect(wrapper.findComponent({ name: 'ShrinkPictureFilters' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'KeptPictureOriginals' }).exists()).toBe(true)
     const state = (wrapper.vm as any).$.setupState
+    expect(state.hiddenBySize).toBe(true)
     state.minimum = '0'
     await wrapper.vm.$nextTick()
     expect(state.matches.map((item: { path: string }) => item.path)).toEqual([

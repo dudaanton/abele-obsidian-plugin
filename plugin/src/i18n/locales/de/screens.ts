@@ -1,5 +1,24 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.unusedMedia.missingDetail': 'Bekannte Verweise wurden berücksichtigt.',
+  'screens.shrink.sizeHidden':
+    'Die Mindestgröße blendet Bilder aus, die den übrigen Filtern entsprechen.',
+  'screens.shrink.filterSummary': 'Filter · Ab {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.noTypes': 'Keine Typen',
+  'screens.shrink.allTypes': 'Alle Typen',
+  'screens.shrink.restoreLeft': 'Im Papierkorb verbliebene Originale',
+  'screens.shrink.originalsError':
+    'Der Vorgang für die Originale konnte nicht abgeschlossen werden. Prüfe den Speicher des Tresors.',
+  'screens.shrink.restored': 'Originale wiederhergestellt: {count}',
+  'screens.shrink.askRemove':
+    'Diese Originalkopien endgültig aus dem Papierkorb des Tresors löschen?',
+  'screens.shrink.askRestore':
+    'Originale wiederherstellen, wenn die Datei fehlt oder noch der verkleinerten Version entspricht? Andere Dateien bleiben unverändert.',
+  'screens.shrink.deleteOriginals': 'Originale löschen',
+  'screens.shrink.putBack': 'Originale wiederherstellen',
+  'screens.shrink.originals': 'Originale: {count} · {size}',
+  'screens.shrink.recoveryAt': 'Originalkopie: {path}',
+  'screens.shrink.orientation': 'Die JPEG-Ausrichtung konnte nicht ermittelt werden',
   'screens.shrink.title': 'Bilder im Tresor verkleinern',
   'screens.shrink.filters': 'Filter',
   'screens.shrink.types': 'Dateitypen',
@@ -12,7 +31,7 @@ export const screens = {
     'Ausgewählte Bilder wenn möglich durch kleinere Versionen ersetzen? Namen und Links bleiben erhalten.',
   'screens.shrink.keep': 'Originale behalten',
   'screens.shrink.keepDetail':
-    'Kopien landen im Papierkorb des Tresors. Speicherplatz wird beim Leeren freigegeben.',
+    'Aufbewahrte Kopien belegen Platz im Papierkorb des Tresors, bis du sie löschst.',
   'screens.shrink.progress': '{done} von {total} verarbeitet',
   'screens.shrink.saved': 'Bilder verkleinert: {count} · {size} gespart',
   'screens.shrink.stopped': 'Vorgang gestoppt. Abgeschlossene Ersetzungen sind gespeichert.',
@@ -31,7 +50,7 @@ export const screens = {
   'screens.shrink.start': 'Bilder verkleinern',
   'screens.shrink.stop': 'Stoppen',
   'screens.unusedMedia.partialDetail':
-    'Die Eigenschaften oder der Inhalt können fehlerhaft sein, oder die Datei ist gerade nicht verfügbar.',
+    'Die Eigenschaften oder der Inhalt können fehlerhaft sein, oder die Datei ist vorübergehend nicht verfügbar. Erwähnte Bilder bleiben erhalten.',
   'screens.circuit.path':
     'Verwenden Sie waagerechte und senkrechte via-Abschnitte, die Bauteile umgehen, oder entfernen Sie via.',
   'screens.circuit.annotationTarget':
@@ -92,9 +111,8 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'Suche fehlgeschlagen; es wird nichts gelöscht: {error}',
   'screens.unusedMedia.partial': {
-    one: '{count} Datei konnte nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
-    other:
-      '{count} Dateien konnten nicht vollständig gelesen werden. Erwähnte Mediendateien bleiben erhalten.',
+    one: '{count} Datei konnte nicht vollständig gelesen werden',
+    other: '{count} Dateien konnten nicht vollständig gelesen werden',
   },
   'screens.unusedMedia.rootUnavailable':
     'Der Speicher ist nicht verfügbar oder scheint leer zu sein. Prüfe das Laufwerk und suche erneut.',
@@ -103,9 +121,8 @@ export const screens = {
   'screens.unusedMedia.operationFailed':
     'Der Zugriff auf den Speicher konnte nicht abgeschlossen werden.',
   'screens.unusedMedia.missing': {
-    one: '{count} indizierte Datei fehlt auf dem Laufwerk. Bekannte Verweise bleiben erhalten.',
-    other:
-      '{count} indizierte Dateien fehlen auf dem Laufwerk. Bekannte Verweise bleiben erhalten.',
+    one: '{count} indizierte Datei fehlt auf dem Laufwerk',
+    other: '{count} indizierte Dateien fehlen auf dem Laufwerk',
   },
   'screens.unusedMedia.unreadable': {
     one: '{count} Datei konnte nicht vollständig gelesen werden. Die Medienbereinigung wurde gestoppt.',

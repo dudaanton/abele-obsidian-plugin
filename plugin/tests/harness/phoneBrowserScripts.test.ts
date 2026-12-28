@@ -39,6 +39,7 @@ import { CALENDAR_TASK_INPUT } from '../helpers/calendarTaskProbe'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
 import { waitForRelationCleanup } from '../e2e/helpers/relationCleanup'
 import { rootChatOwnerVisible } from '../e2e/contracts/rootChatOwner'
+import { OWNED_MEDIA_FIXTURE } from '../e2e/helpers/ownedMediaFixture'
 import {
   isOwnedRecurrenceFixture,
   recurrenceFixtureMarker,
@@ -83,6 +84,7 @@ const files = [
   'scriptReviewSwitch',
   'imageImportCompression',
   'helpers/shrinkPicturesScenario',
+  'mediaBulkSafety',
 ]
 
 const cases = files.flatMap((file) =>
@@ -143,6 +145,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     label: 'sample',
     waitForRelationCleanup,
     rootChatOwnerVisible,
+    OWNED_MEDIA_FIXTURE,
     JSON,
     body: '',
     phone,

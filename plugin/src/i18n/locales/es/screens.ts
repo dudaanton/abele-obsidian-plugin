@@ -1,5 +1,25 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.unusedMedia.missingDetail': 'Se conservaron las referencias conocidas.',
+  'screens.shrink.sizeHidden':
+    'El tamaño mínimo oculta las imágenes que cumplen los demás filtros.',
+  'screens.shrink.filterSummary':
+    'Filtros · Desde {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.noTypes': 'Ningún tipo',
+  'screens.shrink.allTypes': 'Todos los tipos',
+  'screens.shrink.restoreLeft': 'Originales que siguen en la papelera',
+  'screens.shrink.originalsError':
+    'No se pudo completar la operación con los originales. Comprueba el almacenamiento de la bóveda.',
+  'screens.shrink.restored': 'Originales restaurados: {count}',
+  'screens.shrink.askRemove':
+    '¿Eliminar definitivamente estas copias originales de la papelera de la bóveda?',
+  'screens.shrink.askRestore':
+    '¿Restaurar los originales si el archivo falta o sigue siendo la versión reducida? Los demás archivos se conservarán tal como están.',
+  'screens.shrink.deleteOriginals': 'Eliminar originales',
+  'screens.shrink.putBack': 'Restaurar originales',
+  'screens.shrink.originals': 'Originales: {count} · {size}',
+  'screens.shrink.recoveryAt': 'Copia original: {path}',
+  'screens.shrink.orientation': 'No se pudo determinar la orientación del JPEG',
   'screens.shrink.title': 'Reducir imágenes de la bóveda',
   'screens.shrink.filters': 'Filtros',
   'screens.shrink.types': 'Tipos de archivo',
@@ -12,7 +32,7 @@ export const screens = {
     '¿Sustituir las imágenes seleccionadas por versiones más pequeñas cuando sea posible? Se conservarán sus nombres y enlaces.',
   'screens.shrink.keep': 'Conservar originales',
   'screens.shrink.keepDetail':
-    'Las copias irán a la papelera de la bóveda. El espacio en disco se libera al vaciarla.',
+    'Las copias conservadas ocupan espacio en la papelera de la bóveda hasta que las elimines.',
   'screens.shrink.progress': 'Procesadas {done} de {total}',
   'screens.shrink.saved': 'Imágenes reducidas: {count} · Ahorro de {size}',
   'screens.shrink.stopped': 'Proceso detenido. Se han guardado las sustituciones completadas.',
@@ -30,7 +50,7 @@ export const screens = {
   'screens.shrink.start': 'Reducir imágenes',
   'screens.shrink.stop': 'Detener',
   'screens.unusedMedia.partialDetail':
-    'Puede haber un error en las propiedades o el contenido, o el archivo puede no estar disponible.',
+    'Puede haber un error en las propiedades o el contenido, o el archivo puede no estar disponible. Se conservaron las imágenes que menciona.',
   'screens.circuit.path':
     'Use segmentos via horizontales y verticales que eviten los componentes o quite via.',
   'screens.circuit.annotationTarget':
@@ -96,10 +116,9 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'La búsqueda falló; no se eliminará nada: {error}',
   'screens.unusedMedia.partial': {
-    one: 'No se pudo leer del todo {count} archivo. Se conservan los archivos multimedia que menciona.',
-    many: 'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
-    other:
-      'No se pudieron leer del todo {count} archivos. Se conservan los archivos multimedia que mencionan.',
+    one: 'No se pudo leer del todo {count} archivo',
+    many: 'No se pudieron leer del todo {count} archivos',
+    other: 'No se pudieron leer del todo {count} archivos',
   },
   'screens.unusedMedia.rootUnavailable':
     'El almacenamiento no está disponible o parece vacío. Comprueba la unidad y vuelve a buscar.',
@@ -107,9 +126,9 @@ export const screens = {
     'Faltan demasiados archivos indexados sin referencias guardadas que se puedan usar. Comprueba la unidad y vuelve a buscar.',
   'screens.unusedMedia.operationFailed': 'No se pudo completar la operación de almacenamiento.',
   'screens.unusedMedia.missing': {
-    one: 'Falta {count} archivo indexado en el disco. Se conservan las referencias conocidas.',
-    many: 'Faltan {count} archivos indexados en el disco. Se conservan las referencias conocidas.',
-    other: 'Faltan {count} archivos indexados en el disco. Se conservan las referencias conocidas.',
+    one: 'Falta {count} archivo indexado en el disco',
+    many: 'Faltan {count} archivos indexados en el disco',
+    other: 'Faltan {count} archivos indexados en el disco',
   },
   'screens.unusedMedia.unreadable': {
     one: 'No se pudo leer del todo {count} archivo. Se ha detenido la limpieza de archivos multimedia.',

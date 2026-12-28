@@ -1,5 +1,5 @@
 import { canvasToBlob, loadImage } from './imageImport'
-import { normalizedExif } from './shrinkExif'
+import { exifOrientation, normalizedExif } from './shrinkExif'
 import type { PictureKind, PictureReason } from './shrinkBatch'
 
 const MARKER = 0x41425331 // ABS1
@@ -28,10 +28,9 @@ function jpegHeader(view: DataView): Header | undefined {
     if (length < 2 || offset + length > view.byteLength) return
     const data = offset + 2
     if (code === 0xfe && length === 6 && view.getUint32(data) === MARKER) header.marked = true
-    if (code === 0xe2 && length >= 6 && view.getUint32(data) === 0x4d504600) header.animated = true
     if (
       code === 0xe1 &&
-      length >= 16 &&
+      length >= 8 &&
       view.getUint32(data) === EXIF &&
       view.getUint16(data + 4) === 0
     ) {
@@ -158,21 +157,36 @@ async function withImage<T>(
   }
 }
 
-function exceedsDecodeBudget(header: Header, mobile: boolean): boolean {
+export function detectPicture(bytes: ArrayBuffer) {
+  const magic = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength))
+  const kind: PictureKind | undefined =
+    magic[0] === 255 && magic[1] === 216
+      ? 'jpeg'
+      : magic[0] === 137
+        ? 'png'
+        : magic[0] === 82
+          ? 'webp'
+          : undefined
+  const header = kind && pictureHeader(bytes, kind)
+  if (kind && header) return { kind, header }
+}
+
+export function exceedsDecodeBudget(header: Header, mobile: boolean): boolean {
   return (
     Math.max(header.width, header.height) > 16384 ||
-    header.width * header.height > (mobile ? 16_777_216 : 40_000_000)
+    header.width * header.height > (mobile ? 25_000_000 : 50_000_000)
   )
 }
 
 export async function encodeSmaller(
   source: ArrayBuffer,
-  kind: PictureKind,
   largest: number,
   mobile: boolean
 ): Promise<{ bytes: ArrayBuffer } | { reason: PictureReason }> {
-  const header = pictureHeader(source, kind)
-  if (!header) return { reason: 'unsupported' }
+  const detected = detectPicture(source)
+  if (!detected) return { reason: 'unsupported' }
+  const { header, kind } = detected
+  if (header.exif && exifOrientation(header.exif) === undefined) return { reason: 'orientation' }
   if (header.animated) return { reason: 'animated' }
   const side = Math.max(header.width, header.height)
   if (header.marked && side <= largest) return { reason: 'small' }
@@ -181,7 +195,14 @@ export async function encodeSmaller(
   try {
     const encoded = await withImage(source, mime, async (image) => {
       // The decoder applies EXIF orientation. The canvas writes its oriented pixels in sRGB.
-      const ratio = Math.min(1, largest / Math.max(image.naturalWidth, image.naturalHeight))
+      const pixelRatio = mobile
+        ? Math.sqrt(16_000_000 / (image.naturalWidth * image.naturalHeight))
+        : 1
+      const ratio = Math.min(
+        1,
+        pixelRatio,
+        largest / Math.max(image.naturalWidth, image.naturalHeight)
+      )
       const canvas = createEl('canvas')
       canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
       canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
@@ -196,7 +217,15 @@ export async function encodeSmaller(
         const actual = pictureHeader(bytes, kind)
         if (actual?.width !== canvas.width || actual.height !== canvas.height || actual.animated)
           return null
-        const exif = header.exif && normalizedExif(header.exif, canvas.width, canvas.height)
+        let exif: Uint8Array<ArrayBuffer> | undefined
+        if (header.exif) {
+          try {
+            exif = normalizedExif(header.exif, canvas.width, canvas.height)
+          } catch (error) {
+            // Orientation is known independently. The decoded pixels already have it applied.
+            console.debug('[abele] Could not retain damaged capture metadata', error)
+          }
+        }
         return {
           bytes: markPicture(bytes, kind, exif),
           width: canvas.width,
@@ -219,9 +248,10 @@ export async function encodeSmaller(
   }
 }
 
-export async function picturePreview(source: ArrayBuffer, kind: PictureKind, mobile: boolean) {
-  const header = pictureHeader(source, kind)
-  if (!header) return
+export async function picturePreview(source: ArrayBuffer, mobile: boolean) {
+  const detected = detectPicture(source)
+  if (!detected) return
+  const { kind, header } = detected
   const dimensions = `${header.width} × ${header.height}`
   if (header.animated || exceedsDecodeBudget(header, mobile)) return { dimensions }
   return withImage(source, 'image/' + kind, async (image) => {

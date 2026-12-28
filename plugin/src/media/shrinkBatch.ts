@@ -1,5 +1,13 @@
+import { equalMediaBytes } from '@/helpers/mediaDeduplication'
+
 export type PictureKind = 'jpeg' | 'png' | 'webp'
-export type PictureReason = 'changed' | 'animated' | 'tooLarge' | 'small' | 'unsupported'
+export type PictureReason =
+  | 'changed'
+  | 'animated'
+  | 'tooLarge'
+  | 'small'
+  | 'unsupported'
+  | 'orientation'
 export type PictureResult = { reason: PictureReason } | { saved: number }
 
 export interface PictureSnapshot {
@@ -16,7 +24,10 @@ interface BatchPort {
     item: PictureSnapshot,
     source: ArrayBuffer
   ): Promise<{ bytes: ArrayBuffer } | { reason: PictureReason }>
-  backup?(item: PictureSnapshot, source: ArrayBuffer): Promise<void>
+  backup(item: PictureSnapshot, source: ArrayBuffer, replacement: ArrayBuffer): Promise<void>
+  readBack(item: PictureSnapshot): Promise<ArrayBuffer>
+  discard(item: PictureSnapshot): Promise<void>
+  keep: boolean
   replace(item: PictureSnapshot, source: ArrayBuffer, bytes: ArrayBuffer): Promise<boolean>
   stopped(): boolean
   report(item: PictureSnapshot, result: PictureResult): void
@@ -44,8 +55,18 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
   const result = await port.encode(item, source)
   if ('reason' in result) return result
   if (!(await port.current(item))) return { reason: 'changed' }
-  await port.backup?.(item, source)
-  if (!(await port.replace(item, source, result.bytes))) return { reason: 'changed' }
+  const bytes = result.bytes
+  const published = await publishShrunkPicture(
+    {
+      backup: () => port.backup(item, source, bytes),
+      replace: () => port.replace(item, source, bytes),
+      readBack: () => port.readBack(item),
+      discard: () => port.discard(item),
+    },
+    bytes,
+    port.keep
+  )
+  if (!published) return { reason: 'changed' }
   return { saved: source.byteLength - result.bytes.byteLength }
 }
 
@@ -60,4 +81,24 @@ export async function shrinkBatch(items: readonly PictureSnapshot[], port: Batch
     }
   }
   return 'complete'
+}
+
+interface PublicationPort {
+  backup(): Promise<void>
+  replace(): Promise<boolean>
+  readBack(): Promise<ArrayBuffer>
+  discard(): Promise<void>
+}
+
+export async function publishShrunkPicture(
+  port: PublicationPort,
+  bytes: ArrayBuffer,
+  keep: boolean
+) {
+  await port.backup()
+  if (!(await port.replace())) return false
+  if (!equalMediaBytes(await port.readBack(), bytes))
+    throw new Error('Written picture differs from replacement')
+  if (!keep) await port.discard()
+  return true
 }

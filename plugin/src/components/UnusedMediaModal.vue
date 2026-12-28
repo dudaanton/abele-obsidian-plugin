@@ -6,9 +6,14 @@
         v-model="openSources[group.key]"
         :class="group.className"
         :label="group.label"
-        :title="sourceTooltip(group.paths)"
       >
-        <EntryRow v-for="path in group.paths" :key="path">
+        <p>{{ group.detail }}</p>
+        <EntryRow
+          v-for="path in group.paths"
+          :key="path"
+          class="abele-unused-media__source"
+          :data-path="path"
+        >
           <Button quiet :text="nameOf(path)" :tooltip="path" @click="openSource(path)" />
           <template v-if="folderOf(path)" #meta>{{ folderOf(path) }}</template>
         </EntryRow>
@@ -145,16 +150,15 @@ const sourceGroups = computed(() => [
     key: 'partial' as const,
     className: 'abele-unused-media__partial',
     paths: incompleteSources.value,
-    label:
-      t('screens.unusedMedia.partial', { count: incompleteSources.value.length }) +
-      ' ' +
-      t('screens.unusedMedia.partialDetail'),
+    label: t('screens.unusedMedia.partial', { count: incompleteSources.value.length }),
+    detail: t('screens.unusedMedia.partialDetail'),
   },
   {
     key: 'missing' as const,
     className: 'abele-unused-media__missing',
     paths: missingSources.value,
     label: t('screens.unusedMedia.missing', { count: missingSources.value.length }),
+    detail: t('screens.unusedMedia.missingDetail'),
   },
 ])
 async function openSource(path: string) {
@@ -214,12 +218,6 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 const scanReport = (): MediaScanReport => ({ incomplete: new Set(), missing: new Set() })
-const sourceTooltip = (paths: string[]) => {
-  const limit = 20
-  const shown = paths.slice(0, limit)
-  if (paths.length > limit) shown.push(t('area.andMore', { count: paths.length - limit }))
-  return shown.join('\n')
-}
 const showReport = (report: MediaScanReport) => {
   incompleteSources.value = [...report.incomplete]
   missingSources.value = [...report.missing]

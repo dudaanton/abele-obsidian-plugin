@@ -161,8 +161,8 @@ A find-and-replace tool for note contents, which I built for vault migration. Mo
 Run **Shrink pictures in vault** from the command palette. Filter JPEG, PNG and WebP
 by folder or minimum size, then choose which pictures to shrink. The command keeps each
 file's name, format and links and reports the space saved. Animated pictures are skipped.
-Keep originals is on by default and stores recovery copies in the vault trash. Empty the
-trash when you no longer need those copies to free space on the device.
+Keep originals is on by default. Use **Put back** or **Delete originals** in the dialog
+to manage the recovery copies in the vault trash.
 
 ## Network use
 
