@@ -11,6 +11,16 @@ const visibleMenu = [
 const labels = ['Open sample', 'Duplicate sample', 'Remove sample']
 const pause = async () => {}
 
+it('reports observed rows when the ancestry-free lookup fails', async () => {
+  const driver = vi.fn(async ([command]: string[]) => {
+    if (command === 'source') return visibleMenu
+    throw Error('driver stopped')
+  })
+  await expect(tapNativeMenuItem(driver, 'Duplicate sample', labels, pause)).rejects.toThrow(
+    /lookup failed.*Duplicate sample.*Visible labels: Open sample, Duplicate sample/
+  )
+})
+
 it.each([
   { reversed: false, stalled: false, starts: [650] },
   { reversed: true, stalled: false, starts: [550] },

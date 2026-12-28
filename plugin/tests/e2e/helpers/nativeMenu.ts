@@ -124,9 +124,20 @@ export async function tapNativeMenuItem(
       throw Error('Native menu has multiple visible "' + title + '" rows: ' + snapshot)
     if (matches.length) {
       // Scrolling cannot help the driver resolve a row already in the viewport.
-      if (!hasMenuScope && !JSON.parse(await run(['exists', ...target], 5_000)).exists) {
-        if (observation < 11) await pause()
-        continue
+      if (!hasMenuScope) {
+        let exists: boolean
+        try {
+          exists = JSON.parse(await run(['exists', ...target], 5_000)).exists
+        } catch (error) {
+          throw new Error(
+            `Native menu lookup failed for "${title}". Visible labels: ${views.join(' | ')}`,
+            { cause: error }
+          )
+        }
+        if (!exists) {
+          if (observation < 11) await pause()
+          continue
+        }
       }
       try {
         await run(hasMenuScope ? indexedTap(matches[0]) : ['tap', ...target], 5_000)
