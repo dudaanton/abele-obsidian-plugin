@@ -559,13 +559,15 @@ export class DeviceScopedConnections {
         .saveLocalStorage(
           SCOPE_PAUSES,
           Object.fromEntries(
-            (this.ui.itemSets.store.get(id)?.items ?? []).map((item) => [
-              item.kind +
-                ':' +
-                (this.ui.registry.records().find((record) => record.id === item.recordId)?.scope
-                  ?.id ?? item.scopeId),
-              item.paused,
-            ])
+            (this.ui.itemSets.store.get(id)?.items ?? [])
+              .filter((item) => !item.detached)
+              .map((item) => [
+                item.kind +
+                  ':' +
+                  (this.ui.registry.records().find((record) => record.id === item.recordId)?.scope
+                    ?.id ?? item.scopeId),
+                item.paused,
+              ])
           )
         )
     if (signal?.aborted) {
