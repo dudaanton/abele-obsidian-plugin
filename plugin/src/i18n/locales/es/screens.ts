@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unconfirmedLeft': 'Originales sin confirmar conservados: {count}',
+  'screens.shrink.cmyk': 'JPEG en CMYK',
+  'screens.shrink.highPrecision': 'PNG de 16 bits',
+  'screens.shrink.captureMetadata': 'No se pueden conservar los datos EXIF en este formato',
   'screens.unusedMedia.missingDetail': 'Se conservaron las referencias conocidas.',
   'screens.shrink.sizeHidden':
     'El tamaño mínimo oculta las imágenes que cumplen los demás filtros.',
@@ -12,9 +16,9 @@ export const screens = {
     'No se pudo completar la operación con los originales. Comprueba el almacenamiento de la bóveda.',
   'screens.shrink.restored': 'Originales restaurados: {count}',
   'screens.shrink.askRemove':
-    '¿Eliminar definitivamente estas copias originales de la papelera de la bóveda?',
+    '¿Eliminar definitivamente los originales confirmados de la lista? Se conservarán las copias de escrituras sin confirmar.',
   'screens.shrink.askRestore':
-    '¿Restaurar los originales si el archivo falta o sigue siendo la versión reducida? Los demás archivos se conservarán tal como están.',
+    '¿Restaurar los originales si el archivo falta o sigue siendo la versión reducida? Si la escritura no se confirmó, se guardarán los datos distintos antes de restaurar.',
   'screens.shrink.deleteOriginals': 'Eliminar originales',
   'screens.shrink.putBack': 'Restaurar originales',
   'screens.shrink.originals': 'Originales: {count} · {size}',

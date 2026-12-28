@@ -12,6 +12,7 @@ interface Header {
   width: number
   height: number
   animated?: boolean
+  restricted?: PictureReason
   marked?: boolean
   exif?: Uint8Array<ArrayBuffer>
 }
@@ -39,6 +40,7 @@ function jpegHeader(view: DataView): Header | undefined {
     if (code >= 0xc0 && code <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(code) && length >= 8) {
       header.height = view.getUint16(data + 1)
       header.width = view.getUint16(data + 3)
+      if (view.getUint8(data + 5) === 4) header.restricted = 'cmyk'
     }
     offset += length
   }
@@ -54,8 +56,10 @@ function pngHeader(view: DataView): Header | undefined {
   )
     return
   const header: Header = { width: view.getUint32(16), height: view.getUint32(20) }
+  if (view.byteLength > 24 && view.getUint8(24) === 16) header.restricted = 'highPrecision'
   for (let offset = 8; offset + 12 <= view.byteLength; ) {
     const kind = view.getUint32(offset + 4)
+    if (kind === 0x65584966) header.restricted ??= 'captureMetadata'
     if (kind === 0x6163544c || kind === 0x6663544c || kind === 0x66644154) header.animated = true
     offset += 12 + view.getUint32(offset)
   }
@@ -74,10 +78,13 @@ function webpHeader(view: DataView): Header | undefined {
     const length = view.getUint32(offset + 4, true)
     const data = offset + 8
     if (data + length > end) return
+    if (kind === 0x45584946) header.restricted = 'captureMetadata'
     if (kind === 0x414e494d || kind === 0x414e4d46) header.animated = true
     if (kind === MARKER && length === 0) header.marked = true
     if (kind === 0x56503858 && length >= 10) {
-      header.animated ||= !!(view.getUint8(data) & 2)
+      const flags = view.getUint8(data)
+      header.animated ||= !!(flags & 2)
+      if (flags & 8) header.restricted = 'captureMetadata'
       header.width = uint24(data + 4) + 1
       header.height = uint24(data + 7) + 1
     }
@@ -188,6 +195,7 @@ export async function encodeSmaller(
   const { header, kind } = detected
   if (header.exif && exifOrientation(header.exif) === undefined) return { reason: 'orientation' }
   if (header.animated) return { reason: 'animated' }
+  if (header.restricted) return { reason: header.restricted }
   const side = Math.max(header.width, header.height)
   if (header.marked && side <= largest) return { reason: 'small' }
   if (exceedsDecodeBudget(header, mobile)) return { reason: 'tooLarge' }
@@ -253,7 +261,8 @@ export async function picturePreview(source: ArrayBuffer, mobile: boolean) {
   if (!detected) return
   const { kind, header } = detected
   const dimensions = `${header.width} × ${header.height}`
-  if (header.animated || exceedsDecodeBudget(header, mobile)) return { dimensions }
+  if (header.animated || header.restricted || exceedsDecodeBudget(header, mobile))
+    return { dimensions }
   return withImage(source, 'image/' + kind, async (image) => {
     const canvas = createEl('canvas')
     const ratio = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight))

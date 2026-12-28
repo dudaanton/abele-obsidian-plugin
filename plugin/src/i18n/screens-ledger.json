@@ -8390,12 +8390,12 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.askRestore": {
-    "englishHash": "78bfccd78621ff08ac8eb44cdecd8483435a68f226cf206d84573351af59381c",
+    "englishHash": "a38bc2bef4cd02614eb072d28f5e7646c68d6f7b8d003e28c6294e7352f0424c",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.askRemove": {
-    "englishHash": "c025ad02b1276776e7dc2e71c0b67b3836ae66287b8265305ead2c3aafced899",
+    "englishHash": "ec62c279aba2668d0876b390552fa3987bb38cc15e4cbddc5064dbdc8ab95d28",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8437,6 +8437,26 @@
   "screens.unusedMedia.missingDetail": {
     "englishHash": "15697e406a02f6e48b127000cbca7087261e8b1f8f7cfebc8b3641169e612c99",
     "context": "Picture shrinking, original recovery and scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.captureMetadata": {
+    "englishHash": "70f27ef869b8e92f35f469dc94a476b4f15673331fdb32cba3880574a9f8edcf",
+    "context": "Picture fidelity skips and retained recovery copies",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.highPrecision": {
+    "englishHash": "7c8e82fc2f2e026e4df051eb644b13c83ced913ea7ae0cff15599b0042c5fcca",
+    "context": "Picture fidelity skips and retained recovery copies",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.cmyk": {
+    "englishHash": "42e7efa9ae4fd020ece755a0881f51c00cfe4849ec0f984bdf8544b83afd0190",
+    "context": "Picture fidelity skips and retained recovery copies",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.unconfirmedLeft": {
+    "englishHash": "4a2f95b6f6ef0759e1a6dc7bf1c7811648a5ab2198064c94d3be907e8f6962e2",
+    "context": "Picture fidelity skips and retained recovery copies",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

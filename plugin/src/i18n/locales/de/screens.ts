@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unconfirmedLeft': 'Unbestätigte Originale behalten: {count}',
+  'screens.shrink.cmyk': 'CMYK-JPEG',
+  'screens.shrink.highPrecision': '16-Bit-PNG',
+  'screens.shrink.captureMetadata': 'EXIF-Daten können in diesem Format nicht erhalten werden',
   'screens.unusedMedia.missingDetail': 'Bekannte Verweise wurden berücksichtigt.',
   'screens.shrink.sizeHidden':
     'Die Mindestgröße blendet Bilder aus, die den übrigen Filtern entsprechen.',
@@ -11,9 +15,9 @@ export const screens = {
     'Der Vorgang für die Originale konnte nicht abgeschlossen werden. Prüfe den Speicher des Tresors.',
   'screens.shrink.restored': 'Originale wiederhergestellt: {count}',
   'screens.shrink.askRemove':
-    'Diese Originalkopien endgültig aus dem Papierkorb des Tresors löschen?',
+    'Die aufgelisteten bestätigten Originale endgültig löschen? Kopien unbestätigter Schreibvorgänge bleiben erhalten.',
   'screens.shrink.askRestore':
-    'Originale wiederherstellen, wenn die Datei fehlt oder noch der verkleinerten Version entspricht? Andere Dateien bleiben unverändert.',
+    'Originale wiederherstellen, wenn die Datei fehlt oder noch der verkleinerten Version entspricht? Bei einem unbestätigten Schreibvorgang werden abweichende Daten zuerst gesichert.',
   'screens.shrink.deleteOriginals': 'Originale löschen',
   'screens.shrink.putBack': 'Originale wiederherstellen',
   'screens.shrink.originals': 'Originale: {count} · {size}',

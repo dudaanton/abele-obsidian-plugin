@@ -4678,7 +4678,9 @@ With **Keep originals** enabled, the copies stay in the trash. Abele Sync ignore
 Exclude `.trash` in separate file-sync tools that copy hidden files.
 
 The command records fingerprints of the original and the intended replacement in a
-small record alongside the copies. **Put back** can recreate a missing file or restore
-one that still matches the replacement. Other copies stay in the trash and are listed
-after the operation. **Delete originals** permanently removes the command's dated
-recovery folders. A write failure stops the batch and shows the copy's location.
+small record alongside the copies and records confirmation after readback. **Put back**
+can recreate a missing file or restore one that still matches its confirmed replacement.
+For an unconfirmed write, it saves any different destination bytes in the same dated
+folder before restoring. **Delete originals** removes the listed confirmed copies and
+their records, then prunes empty directories. An unsupported storage flush falls back
+to readback verification. A write failure stops the batch and shows the copy's location.

@@ -1,10 +1,5 @@
 <template>
-  <ObsidianModal
-    size="tall"
-    :title="t('screens.shrink.title')"
-    :can-close="() => phase !== 'running' && !originalsBusy"
-    @close="emit('close')"
-  >
+  <ObsidianModal size="tall" :title="t('screens.shrink.title')" @close="emit('close')">
     <div class="abele-shrink-pictures">
       <KeptPictureOriginals
         v-if="phase === 'select' || phase === 'result'"
@@ -107,7 +102,7 @@
           :label="t('screens.shrink.skipped')"
           :count="skipped.length"
         >
-          <EntryRow v-for="{ item, reason } in skipped" :key="item.path">
+          <EntryRow v-for="{ item, reason } in shownSkipped" :key="item.path">
             <Button
               quiet
               :text="nameOf(item.path)"
@@ -119,6 +114,11 @@
               ><span>{{ reasons[reason] }}</span></template
             >
           </EntryRow>
+          <ScrollMore
+            v-if="shownSkipped.length < skipped.length"
+            :shown="shownSkipped.length"
+            @more="shownSkippedCount += pageSize"
+          />
         </Disclosure>
       </template>
     </div>
@@ -156,10 +156,12 @@ import { vaultDisk } from '@/sync/vaultPathLinks'
 import { picturePreview } from '@/media/shrinkEncoding'
 import {
   pictureKind,
+  PICTURE_PREVIEW_BYTE_LIMIT,
   type PictureKind,
   type PictureReason,
   type PictureSnapshot,
 } from '@/media/shrinkBatch'
+import { withPictureWork } from '@/media/shrinkWork'
 import { shrinkVaultPictures } from '@/media/shrinkVaultPictures'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
@@ -189,6 +191,7 @@ const keep = ref(true)
 const phase = ref<'select' | 'confirm' | 'running' | 'result'>('select')
 const finish = ref<'complete' | 'stopped' | 'storage'>()
 const stop = ref(false)
+let closed = false
 const saved = ref(0)
 const replaced = ref(0)
 const done = ref(0)
@@ -205,6 +208,9 @@ const reasons = {
   small: t('screens.shrink.small'),
   unsupported: t('screens.shrink.unsupported'),
   orientation: t('screens.shrink.orientation'),
+  captureMetadata: t('screens.shrink.captureMetadata'),
+  highPrecision: t('screens.shrink.highPrecision'),
+  cmyk: t('screens.shrink.cmyk'),
 }
 
 const indexedPictures = () =>
@@ -257,6 +263,8 @@ const hiddenBySize = computed(
   () => !matches.value.length && matchingTypesAndFolder.value.length > 0
 )
 const pageSize = 60
+const shownSkippedCount = ref(pageSize)
+const shownSkipped = computed(() => skipped.value.slice(0, shownSkippedCount.value))
 const shown = ref(pageSize)
 const rendered = computed(() => matches.value.slice(0, shown.value))
 watch(matches, () => {
@@ -312,9 +320,17 @@ function releasePreview(item: PictureSnapshot) {
 async function previewVisible() {
   for (const item of visible) {
     if (phase.value !== 'select') break
-    if (previews.has(item.path)) continue
+    if (previews.has(item.path) || item.size > PICTURE_PREVIEW_BYTE_LIMIT) continue
     let preview
     try {
+      const stat = await boundedNativeRead(disk.stat(item.path), 'check visible picture size')
+      if (
+        !visible.has(item) ||
+        phase.value !== 'select' ||
+        stat?.type !== 'file' ||
+        stat.size > PICTURE_PREVIEW_BYTE_LIMIT
+      )
+        continue
       const bytes = await boundedNativeRead(disk.readBinary(item.path), 'read visible picture')
       if (visible.has(item)) preview = await picturePreview(bytes, Platform.isMobile)
     } catch (error) {
@@ -352,6 +368,7 @@ const vVisiblePicture: Directive<HTMLElement, PictureSnapshot> = {
 }
 
 onBeforeUnmount(() => {
+  closed = true
   stop.value = true
   observer?.disconnect()
   for (const item of visible) releasePreview(item)
@@ -363,23 +380,27 @@ async function run() {
   total.value = batch.length
   phase.value = 'running'
   await previewWork
-  const result = await shrinkVaultPictures(
-    app,
-    batch,
-    {
-      largest: +largest.value,
-      mobile: Platform.isMobile,
-      keep: keep.value,
-      stopped: () => stop.value,
-    },
-    (item, result) => {
-      done.value++
-      if ('saved' in result) {
-        saved.value += result.saved
-        replaced.value++
-      } else skipped.value.push({ item, reason: result.reason })
-    }
+  const result = await withPictureWork(app.vault, () =>
+    shrinkVaultPictures(
+      app,
+      batch,
+      {
+        largest: +largest.value,
+        mobile: Platform.isMobile,
+        keep: keep.value,
+        stopped: () => stop.value,
+        cancelled: () => closed,
+      },
+      (item, result) => {
+        done.value++
+        if ('saved' in result) {
+          saved.value += result.saved
+          replaced.value++
+        } else skipped.value.push({ item, reason: result.reason })
+      }
+    )
   )
+  if (closed) return
   finish.value = result.finish
   recoveryPath.value = result.recoveryPath
   originalsRevision.value++

@@ -128,7 +128,10 @@ it('restores matching and missing files, leaves a changed file, and only deletes
   const paths = ['Images/unchanged.jpg', 'Images/changed.jpg', 'Nested/Album/missing.webp']
   await app.vault.modifyBinary(app.vault.getFileByPath(paths[0])!, written)
   await app.vault.modifyBinary(app.vault.getFileByPath(paths[1])!, changed)
-  for (const path of paths) await store.backup(root, path, original, written, () => {})
+  for (const path of paths) {
+    await store.backup(root, path, original, written, () => {})
+    await store.confirm(root, path)
+  }
   await app.vault.adapter.writeBinary('.trash/unrelated.jpg', changed)
 
   const copies = await store.collect()

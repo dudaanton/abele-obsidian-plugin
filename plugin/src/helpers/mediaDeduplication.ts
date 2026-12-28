@@ -17,7 +17,12 @@ export function equalMediaBytes(left: ArrayBuffer, right: ArrayBuffer): boolean 
   if (left.byteLength !== right.byteLength) return false
   const a = new Uint8Array(left)
   const b = new Uint8Array(right)
-  return a.every((byte, index) => byte === b[index])
+  const words = Math.floor(left.byteLength / 4)
+  const aw = new Uint32Array(left, 0, words)
+  const bw = new Uint32Array(right, 0, words)
+  for (let i = 0; i < words; i++) if (aw[i] !== bw[i]) return false
+  for (let i = words * 4; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
 }
 
 /** Only replace the target token; labels, sizes, fragments and titles are not paths. */

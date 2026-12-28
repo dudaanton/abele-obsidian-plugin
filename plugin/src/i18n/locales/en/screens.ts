@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unconfirmedLeft': 'Unconfirmed originals kept: {count}',
+  'screens.shrink.cmyk': 'CMYK JPEG',
+  'screens.shrink.highPrecision': '16-bit PNG',
+  'screens.shrink.captureMetadata': 'EXIF data cannot be preserved in this format',
   'screens.unusedMedia.missingDetail': 'Known references were kept.',
   'screens.shrink.sizeHidden': 'The minimum size hides the pictures that match the other filters.',
   'screens.shrink.filterSummary': 'Filters · From {minimum} MB · {types} · {folder} · {largest} px',
@@ -8,9 +12,10 @@ export const screens = {
   'screens.shrink.restoreLeft': 'Originals left in the trash',
   'screens.shrink.originalsError': 'Could not finish managing the originals. Check vault storage.',
   'screens.shrink.restored': 'Originals restored: {count}',
-  'screens.shrink.askRemove': 'Permanently delete these original copies from the vault trash?',
+  'screens.shrink.askRemove':
+    'Permanently delete the listed confirmed originals? Copies from unconfirmed writes will stay.',
   'screens.shrink.askRestore':
-    'Put back originals where the file is missing or still matches what Shrink pictures wrote? Other files will be left as they are.',
+    'Put back originals whose files are missing or still match the replacement? For an unconfirmed write, different bytes at the destination are saved before restoring the original.',
   'screens.shrink.deleteOriginals': 'Delete originals',
   'screens.shrink.putBack': 'Put back',
   'screens.shrink.originals': 'Originals: {count} · {size}',

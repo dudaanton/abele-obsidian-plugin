@@ -8,6 +8,9 @@ import { t } from '@/i18n'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { boundedNativeRead } from '@/sync/nativeReadDeadline'
 import { BrokenMediaReferences } from './brokenMediaReferences'
+import type { MediaReferenceCache, SourceReferences } from './mediaReferenceCache'
+
+export { MediaReferenceCache } from './mediaReferenceCache'
 
 /** Formats whose references are not included in Obsidian's Markdown link index. */
 const STRUCTURED = new Set([
@@ -24,11 +27,6 @@ const STRUCTURED = new Set([
 export function isMediaReferenceSource(file: TFile): boolean {
   const ext = file.extension.toLowerCase()
   return ext === 'md' || ext === 'svg' || STRUCTURED.has(ext)
-}
-
-interface SourceReferences {
-  paths: Set<string>
-  incomplete: boolean
 }
 
 type MediaSourceRead =
@@ -120,7 +118,7 @@ export class MediaSourceReader {
   private folderEvidence(path: string): Promise<FolderEvidence> {
     const key = path.normalize('NFC')
     let evidence = this.folders.get(key)
-    if (!evidence) {
+    if (evidence === undefined) {
       evidence = this.inspectFolder(path)
       this.folders.set(key, evidence)
     }
@@ -288,45 +286,11 @@ function resolveMediaTargets(app: App, target: string, source: string): string[]
   return [target]
 }
 
-/** What each unchanged source refers to, for checking again and again during one deletion. */
-export class MediaReferenceCache {
-  private files = new Set<string>()
-  private readonly sources = new Map<string, SourceReferences & { mtime: number; size: number }>()
-
-  /**
-   * Trashing a file nothing refers to changes no link. Any other change in the list of files,
-   * a new path or a lost target, can lead the same links elsewhere: then all is read again.
-   */
-  update(files: TFile[]): void {
-    const now = new Set(files.map((file) => file.path))
-    const lost = [...this.files].filter((path) => !now.has(path))
-    const moved =
-      [...now].some((path) => !this.files.has(path)) ||
-      (lost.length > 0 &&
-        [...this.sources.values()].some(({ paths }) => {
-          for (const path of paths) if (!now.has(path)) return true
-          return false
-        }))
-    if (moved) this.sources.clear()
-    this.files = now
-  }
-
-  get(file: TFile): SourceReferences | null {
-    const known = this.sources.get(file.path)
-    return known?.mtime === file.stat.mtime && known.size === file.stat.size ? known : null
-  }
-
-  /** `stat` is the one from before the reading, so a write during it is noticed. */
-  set(path: string, stat: { mtime: number; size: number }, found: SourceReferences): void {
-    const existing = new Set([...found.paths].filter((target) => this.files.has(target)))
-    this.sources.set(path, { ...stat, paths: existing, incomplete: found.incomplete })
-  }
-}
-
 export interface MediaScanReport {
   incomplete: Set<string>
   missing: Set<string>
   progress?: (done: number, total: number) => void
+  stopped?: () => boolean
 }
 
 export async function collectMediaReferences(
@@ -334,6 +298,10 @@ export async function collectMediaReferences(
   cache?: MediaReferenceCache,
   report?: MediaScanReport
 ): Promise<Set<string>> {
+  const checkStopped = () => {
+    if (report?.stopped?.()) throw new DOMException('Media scan stopped', 'AbortError')
+  }
+  checkStopped()
   const referenced = new Set<string>()
   const resolvedLinks = Object.entries(app.metadataCache.resolvedLinks)
   const files = app.vault.getFiles()
@@ -351,6 +319,7 @@ export async function collectMediaReferences(
   // Read in small batches and keep parse work serial.
   const batchSize = MEDIA_READ_BATCH_SIZE
   for (let start = 0; start < sources.length; start += batchSize) {
+    checkStopped()
     const batch = sources.slice(start, start + batchSize).map((file) => {
       const parent = parentOf(file.path)
       const canReuse = parent ? checkedFolders.get(parent) : reader.hasRootFile(file)
@@ -361,6 +330,7 @@ export async function collectMediaReferences(
     const reads = await reader.readBatch(
       batch.filter(({ known }) => !known).map(({ file }) => file)
     )
+    checkStopped()
     for (const { file, parent, known, mtime, size } of batch) {
       const read = reads.get(file)
       if (cache && parent && read) {
@@ -395,8 +365,10 @@ export async function collectMediaReferences(
       }
     }
   }
+  checkStopped()
   reader.finish()
   await reader.checkRoot()
+  checkStopped()
   for (const [source, links] of resolvedLinks) {
     if (!missingStructured.has(source)) {
       for (const path of Object.keys(links)) referenced.add(path)

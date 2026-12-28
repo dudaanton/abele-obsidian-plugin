@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unconfirmedLeft': 'Оригиналы без подтверждённой записи оставлены: {count}',
+  'screens.shrink.cmyk': 'JPEG в CMYK',
+  'screens.shrink.highPrecision': '16-битный PNG',
+  'screens.shrink.captureMetadata': 'Не удаётся сохранить EXIF в этом формате',
   'screens.unusedMedia.missingDetail': 'Известные ссылки учтены.',
   'screens.shrink.sizeHidden':
     'Минимальный размер скрывает изображения, подходящие под остальные условия.',
@@ -11,9 +15,9 @@ export const screens = {
     'Не удалось завершить операцию с оригиналами. Проверьте хранилище.',
   'screens.shrink.restored': 'Восстановлено оригиналов: {count}',
   'screens.shrink.askRemove':
-    'Удалить эти копии оригиналов из корзины без возможности восстановления?',
+    'Удалить перечисленные оригиналы с подтверждённой записью навсегда? Копии после неподтверждённой записи останутся.',
   'screens.shrink.askRestore':
-    'Вернуть оригиналы там, где файла нет или он по-прежнему совпадает с результатом сжатия? Остальные файлы останутся как есть.',
+    'Вернуть оригиналы там, где файла нет или он по-прежнему совпадает с результатом сжатия? Если запись не подтверждена, отличающиеся данные будут сохранены перед восстановлением.',
   'screens.shrink.deleteOriginals': 'Удалить оригиналы',
   'screens.shrink.putBack': 'Вернуть оригиналы',
   'screens.shrink.originals': 'Оригиналы: {count} · {size}',

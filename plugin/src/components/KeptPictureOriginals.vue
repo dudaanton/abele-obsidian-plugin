@@ -1,8 +1,11 @@
 <template>
-  <div v-if="items.length || left.length || restored || error" class="abele-shrink-originals">
+  <div
+    v-if="items.length || left.length || restored || unconfirmed || error"
+    class="abele-shrink-originals"
+  >
     <EntryRow v-if="items.length">
       {{ t('screens.shrink.originals', { count: items.length, size }) }}
-      <template v-if="!action && !busy" #[actionSlot]>
+      <template v-if="!action && !busy && !loading && usable" #[actionSlot]>
         <Button quiet :text="t('screens.shrink.putBack')" @click="action = 'restore'" />
         <Button quiet :text="t('screens.shrink.deleteOriginals')" @click="action = 'remove'" />
       </template>
@@ -22,6 +25,7 @@
       />
     </div>
     <p v-if="restored" role="status">{{ t('screens.shrink.restored', { count: restored }) }}</p>
+    <p v-if="unconfirmed">{{ t('screens.shrink.unconfirmedLeft', { count: unconfirmed }) }}</p>
     <p v-if="error" role="alert">{{ t('screens.shrink.originalsError') }}</p>
     <Disclosure
       v-if="left.length"
@@ -29,20 +33,29 @@
       :label="t('screens.shrink.restoreLeft')"
       :count="left.length"
     >
-      <EntryRow v-for="item in left" :key="item.root + '/' + item.path">{{ item.path }}</EntryRow>
+      <EntryRow v-for="item in shownLeft" :key="item.root + '/' + item.path">{{
+        item.path
+      }}</EntryRow>
+      <ScrollMore
+        v-if="shownLeft.length < left.length"
+        :shown="shownLeft.length"
+        @more="shown += 60"
+      />
     </Disclosure>
   </div>
 </template>
 
 <script setup lang="ts">
 import { Platform, type App } from 'obsidian'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
+import { withPictureWork } from '@/media/shrinkWork'
 import { shrinkOriginals, type ShrinkOriginal } from '@/media/shrinkOriginals'
 import Button from './obsidian/Button.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import EntryRow from './obsidian/EntryRow.vue'
+import ScrollMore from './obsidian/ScrollMore.vue'
 
 const props = defineProps<{ app: App; revision: number }>()
 const actionSlot = Platform.isMobile ? 'detail' : 'actions'
@@ -51,6 +64,16 @@ const busy = defineModel<boolean>('busy', { required: true })
 const items = ref<ShrinkOriginal[]>([])
 const left = ref<ShrinkOriginal[]>([])
 const restored = ref(0)
+const unconfirmed = ref(0)
+const shown = ref(60)
+const shownLeft = computed(() => left.value.slice(0, shown.value))
+const loading = ref(false)
+const usable = ref(false)
+let closed = false
+let generation = 0
+onBeforeUnmount(() => {
+  closed = true
+})
 const showLeft = ref(false)
 const error = ref(false)
 const action = ref<'restore' | 'remove'>()
@@ -58,10 +81,23 @@ const storage = shrinkOriginals(props.app)
 const size = computed(() => formatBytes(items.value.reduce((sum, item) => sum + item.size, 0)))
 
 async function refresh() {
+  const request = ++generation
+  const stopped = () => closed || request !== generation
+  loading.value = true
+  usable.value = false
   try {
-    items.value = await storage.collect()
+    const found = await storage.collect(stopped)
+    if (!stopped()) {
+      items.value = found
+      usable.value = true
+    }
   } catch (reason) {
-    console.debug('[abele] Could not list picture originals', reason)
+    if (!stopped()) {
+      console.debug('[abele] Could not list picture originals', reason)
+      error.value = true
+    }
+  } finally {
+    if (!stopped()) loading.value = false
   }
 }
 watch(
@@ -73,25 +109,38 @@ watch(
 )
 
 async function apply() {
-  if (!action.value || busy.value) return
+  const operation = action.value
+  if (!operation || busy.value || !usable.value) return
+  const selected = items.value
   busy.value = true
   error.value = false
   left.value = []
+  shown.value = 60
   restored.value = 0
+  unconfirmed.value = 0
+  const stopped = () => closed
   try {
-    if (action.value === 'restore') {
-      const result = await storage.restore(items.value)
-      left.value = result.left
-      restored.value = result.restored
-      if (result.restored) emit('restored')
-    } else await storage.remove(items.value)
+    await withPictureWork(props.app.vault, async () => {
+      if (operation === 'restore') {
+        const result = await storage.restore(selected, stopped)
+        if (closed) return
+        left.value = result.left
+        restored.value = result.restored
+        if (result.restored) emit('restored')
+      } else {
+        const count = await storage.remove(selected, stopped)
+        if (!closed) unconfirmed.value = count
+      }
+    })
   } catch (reason) {
     console.debug('[abele] Could not manage picture originals', reason)
-    error.value = true
+    if (!closed) error.value = true
   } finally {
-    await refresh()
-    action.value = undefined
-    busy.value = false
+    if (!closed) {
+      action.value = undefined
+      busy.value = false
+      void refresh()
+    }
   }
 }
 </script>

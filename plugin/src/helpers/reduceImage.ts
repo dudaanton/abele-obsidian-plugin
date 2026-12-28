@@ -1,6 +1,7 @@
 import { canvasToBlob, loadImage } from '@/media/imageImport'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { VIDEO_EXTENSIONS } from '@/media/extensions'
 import { equalMediaBytes } from './mediaDeduplication'
 
@@ -58,12 +59,14 @@ export async function replacePicture(
   current?: () => Promise<boolean>
 ): Promise<boolean> {
   const { vault } = GlobalStore.getInstance().app
-  const actual = await vault
-    .readBinary(file)
-    .catch(async (error: unknown): Promise<ArrayBuffer | null> => {
-      if (current && !(await current())) return null
-      throw error
-    })
+  if (current && !(await current())) return false
+  const actual = await boundedNativeRead(
+    vault.readBinary(file),
+    'verify picture before replacement'
+  ).catch(async (error: unknown): Promise<ArrayBuffer | null> => {
+    if (!(error instanceof NativeReadTimeout) && current && !(await current())) return null
+    throw error
+  })
   if (!actual || !equalMediaBytes(actual, from)) return false
   if (current && !(await current())) return false
   await vault.modifyBinary(file, redrawn)

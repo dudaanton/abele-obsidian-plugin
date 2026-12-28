@@ -174,13 +174,16 @@ Shrink pictures in vault filters indexed JPEG, PNG and WebP files by type, folde
 minimum size. Choose individual pictures or all matches, set the longest side and confirm.
 The command keeps the file name and format and replaces a picture only when it saves at
 least 10% and 32 KiB. Stop finishes the current file before ending the batch.
+Shrinking drops the HDR layer of a phone photo. Keep originals preserves the full photo.
 A decoded 48 MP desktop photo uses about 186 MiB for its RGBA pixels. A decoded
 24 MP phone photo uses about 93 MiB. A 2560 × 1920 output canvas adds about
 19 MiB, plus compressed buffers and browser overhead. The command decodes one
-picture at a time and skips files outside the device's dimension budget.
+picture at a time and skips files outside the device's dimension budget or above
+60 MB on a phone and 250 MB on a computer. Previews skip files above 30 MB.
 
 The originals row can put back an original if the current file still matches the
-replacement or is missing. It can also delete the retained copies after confirmation.
+replacement or is missing. If the write is unconfirmed, Put back first saves any
+different destination bytes beside the original. Delete originals keeps unconfirmed copies.
 
 Unused media keeps attachments mentioned in files it can read but cannot parse. It retries
 failed reads and uses Obsidian's stored links and properties for confirmed missing notes and

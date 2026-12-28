@@ -8,6 +8,9 @@ export type PictureReason =
   | 'small'
   | 'unsupported'
   | 'orientation'
+  | 'captureMetadata'
+  | 'highPrecision'
+  | 'cmyk'
 export type PictureResult = { reason: PictureReason } | { saved: number }
 
 export interface PictureSnapshot {
@@ -28,6 +31,9 @@ interface BatchPort {
   readBack(item: PictureSnapshot): Promise<ArrayBuffer>
   discard(item: PictureSnapshot): Promise<void>
   keep: boolean
+  maxBytes?: number
+  cancelled?(): boolean
+  confirm?(item: PictureSnapshot): Promise<void>
   replace(item: PictureSnapshot, source: ArrayBuffer, bytes: ArrayBuffer): Promise<boolean>
   stopped(): boolean
   report(item: PictureSnapshot, result: PictureResult): void
@@ -45,8 +51,13 @@ export function pictureKind(extension: string): PictureKind | undefined {
   }
 }
 
+export const PICTURE_PREVIEW_BYTE_LIMIT = 30_000_000
+
+export const pictureByteLimit = (mobile: boolean) => (mobile ? 60_000_000 : 250_000_000)
+
 async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<PictureResult> {
-  if (!(await port.current(item))) return { reason: 'changed' }
+  if (port.maxBytes !== undefined && item.size > port.maxBytes) return { reason: 'tooLarge' }
+  if (!(await port.current(item)) || port.cancelled?.()) return { reason: 'changed' }
   const source = await port
     .read(item)
     .catch(async (error: unknown): Promise<ArrayBuffer | null> => {
@@ -54,14 +65,18 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
       return null
     })
   if (!source || source.byteLength !== item.size) return { reason: 'changed' }
+  if (port.cancelled?.()) return { reason: 'changed' }
   const result = await port.encode(item, source)
   if ('reason' in result) return result
-  if (!(await port.current(item))) return { reason: 'changed' }
+  if (port.cancelled?.() || !(await port.current(item))) return { reason: 'changed' }
+  if (port.cancelled?.()) return { reason: 'changed' }
   const bytes = result.bytes
   const published = await publishShrunkPicture(
     {
       backup: () => port.backup(item, source, bytes),
-      replace: () => port.replace(item, source, bytes),
+      replace: () =>
+        port.cancelled?.() ? Promise.resolve(false) : port.replace(item, source, bytes),
+      confirm: () => port.confirm?.(item),
       readBack: () => port.readBack(item),
       discard: () => port.discard(item),
     },
@@ -74,7 +89,7 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
 
 export async function shrinkBatch(items: readonly PictureSnapshot[], port: BatchPort) {
   for (const item of items) {
-    if (port.stopped()) return 'stopped'
+    if (port.stopped() || port.cancelled?.()) return 'stopped'
     try {
       port.report(item, await shrinkOne(item, port))
     } catch (error) {
@@ -82,13 +97,14 @@ export async function shrinkBatch(items: readonly PictureSnapshot[], port: Batch
       return 'storage'
     }
   }
-  return 'complete'
+  return port.cancelled?.() ? 'stopped' : 'complete'
 }
 
 interface PublicationPort {
   backup(): Promise<void>
   replace(): Promise<boolean>
   readBack(): Promise<ArrayBuffer>
+  confirm?(): Promise<void> | undefined
   discard(): Promise<void>
 }
 
@@ -98,9 +114,13 @@ export async function publishShrunkPicture(
   keep: boolean
 ) {
   await port.backup()
-  if (!(await port.replace())) return false
+  if (!(await port.replace())) {
+    if (!keep) await port.discard()
+    return false
+  }
   if (!equalMediaBytes(await port.readBack(), bytes))
     throw new Error('Written picture differs from replacement')
+  await port.confirm?.()
   if (!keep) await port.discard()
   return true
 }

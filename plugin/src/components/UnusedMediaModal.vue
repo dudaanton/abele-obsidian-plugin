@@ -1,5 +1,5 @@
 <template>
-  <ObsidianModal :title="t('screens.unusedMedia.title')" @close="emit('close')">
+  <ObsidianModal :title="t('screens.unusedMedia.title')" @close="leave">
     <template v-for="group in sourceGroups" :key="group.key">
       <Disclosure
         v-if="group.paths.length"
@@ -9,7 +9,7 @@
       >
         <p>{{ group.detail }}</p>
         <EntryRow
-          v-for="path in group.paths"
+          v-for="path in group.paths.slice(0, shownSources[group.key])"
           :key="path"
           class="abele-unused-media__source"
           :data-path="path"
@@ -17,6 +17,11 @@
           <Button quiet :text="nameOf(path)" :tooltip="path" @click="openSource(path)" />
           <template v-if="folderOf(path)" #meta>{{ folderOf(path) }}</template>
         </EntryRow>
+        <ScrollMore
+          v-if="group.paths.length > shownSources[group.key]"
+          :shown="shownSources[group.key]"
+          @more="shownSources[group.key] += pageSize"
+        />
       </Disclosure>
     </template>
     <FoundList
@@ -38,7 +43,7 @@
       @clear="chooseAll(false)"
     >
       <EntryRow
-        v-for="item in items"
+        v-for="item in shownItems"
         :key="item.path"
         role="listitem"
         class="abele-unused-media__item"
@@ -72,6 +77,11 @@
           <div class="abele-unused-media__error" role="alert">{{ item.error }}</div>
         </template>
       </EntryRow>
+      <ScrollMore
+        v-if="shownItems.length < items.length"
+        :shown="shownItems.length"
+        @more="shown += pageSize"
+      />
     </FoundList>
     <template #footer>
       <Button quiet :text="t('screens.shrink.title')" :disabled="deleting" @click="showShrink" />
@@ -100,7 +110,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, onBeforeUnmount } from 'vue'
 import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
@@ -110,6 +120,7 @@ import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
 import FoundList from './obsidian/FoundList.vue'
 import ResultMark from './obsidian/ResultMark.vue'
+import ScrollMore from './obsidian/ScrollMore.vue'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { vaultUrl } from '@/helpers/vaultUrl'
@@ -139,6 +150,14 @@ interface MediaFileItem {
 }
 
 const items = ref<MediaFileItem[]>([])
+const pageSize = 60
+const shown = ref(pageSize)
+const shownSources = reactive({ partial: pageSize, missing: pageSize })
+const shownItems = computed(() => items.value.slice(0, shown.value))
+let closed = false
+onBeforeUnmount(() => {
+  closed = true
+})
 const scanning = ref(false)
 const scanned = ref(false)
 const scanError = ref('')
@@ -171,8 +190,12 @@ async function openSource(path: string) {
     console.debug('[abele] Could not open media scan source', error)
   }
 }
-function showShrink() {
+function leave() {
+  closed = true
   emit('close')
+}
+function showShrink() {
+  leave()
   void openUtilityDialog('shrinkPictures')
 }
 const scannedFiles = ref(0)
@@ -217,7 +240,11 @@ const summary = computed(() => {
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
-const scanReport = (): MediaScanReport => ({ incomplete: new Set(), missing: new Set() })
+const scanReport = (): MediaScanReport => ({
+  incomplete: new Set(),
+  missing: new Set(),
+  stopped: () => closed,
+})
 const showReport = (report: MediaScanReport) => {
   incompleteSources.value = [...report.incomplete]
   missingSources.value = [...report.missing]
@@ -238,6 +265,7 @@ const scan = async () => {
   missingSources.value = []
   items.value = []
   scannedFiles.value = 0
+  shown.value = shownSources.partial = shownSources.missing = pageSize
 
   try {
     totalFiles.value = app.vault.getFiles().length
@@ -247,6 +275,7 @@ const scan = async () => {
       totalSources.value = total
     }
     const referenced = await collectMediaReferences(app, undefined, report)
+    if (closed) return
     showReport(report)
 
     // 3. Find unreferenced media files
@@ -269,6 +298,7 @@ const scan = async () => {
     items.value.sort((a, b) => b.size - a.size)
     chooseAll(true)
   } catch (err: unknown) {
+    if (closed) return
     items.value = []
     scanError.value = t('screens.unusedMedia.scanFailed', {
       error: scanMessage(err),
@@ -289,6 +319,7 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
   try {
     const report = scanReport()
     const referenced = await collectMediaReferences(app, cache, report)
+    if (closed) return
     showReport(report)
     if (referenced.has(file.path)) {
       error = t('screens.unusedMedia.nowLinked')
@@ -296,6 +327,7 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
       await app.fileManager.trashFile(file)
     }
   } catch (err: unknown) {
+    if (closed) return
     error = scanMessage(err)
     if (err instanceof MediaScanBlocked) scanError.value = error
   }
@@ -309,6 +341,7 @@ const deleteAll = async () => {
   const cache = new MediaReferenceCache()
   try {
     for (const item of [...chosenPending.value]) {
+      if (closed) break
       await deleteOne(item, cache)
       if (scanError.value) break
     }

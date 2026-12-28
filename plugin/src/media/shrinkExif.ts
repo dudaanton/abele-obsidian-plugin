@@ -56,9 +56,9 @@ export function normalizedExif(
       const type = view.getUint16(entry + 2, little)
       const count = view.getUint32(entry + 4, little)
       const length = TYPE_BYTES[type] * count
-      if (!length) throw new Error('Invalid TIFF capture field')
+      if (!length) continue
       const start = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little)
-      if (start + length > view.byteLength) throw new Error('Truncated TIFF capture field')
+      if (start + length > view.byteLength) continue
       fields.set(tag, { tag, type, count, data: exif.subarray(6 + start, 6 + start + length) })
     }
     return fields
@@ -68,6 +68,18 @@ export function normalizedExif(
     if (!field) return 0
     if (field.type !== 4 || field.count !== 1) throw new Error('Invalid TIFF directory pointer')
     return new DataView(field.data.buffer, field.data.byteOffset, 4).getUint32(0, little)
+  }
+
+  function optionalDirectory(
+    field: Field | undefined,
+    keep: (tag: number) => boolean
+  ): Iterable<Field> {
+    try {
+      return read(pointer(field), keep).values()
+    } catch (error) {
+      console.debug('[abele] Skipped damaged picture metadata directory', error)
+      return []
+    }
   }
 
   function numberField(tag: number, value: number, type: 3 | 4 = 4): Field {
@@ -83,12 +95,12 @@ export function normalizedExif(
     (tag) => tag === 0x0132 || tag === 0x8769 || tag === 0x8825
   )
   const capture = [
-    ...read(pointer(original.get(0x8769)), (tag) => CAPTURE_TAGS.has(tag)).values(),
+    ...optionalDirectory(original.get(0x8769), (tag) => CAPTURE_TAGS.has(tag)),
     numberField(0xa001, 1, 3),
     numberField(0xa002, width),
     numberField(0xa003, height),
   ]
-  const gps = [...read(pointer(original.get(0x8825)), (tag) => tag <= 0x001f).values()]
+  const gps = [...optionalDirectory(original.get(0x8825), (tag) => tag <= 0x001f)]
   const primary = [
     numberField(0x0100, width),
     numberField(0x0101, height),

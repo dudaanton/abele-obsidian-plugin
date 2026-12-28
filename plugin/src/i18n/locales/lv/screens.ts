@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unconfirmedLeft': 'Saglabāti neapstiprinātie oriģināli: {count}',
+  'screens.shrink.cmyk': 'CMYK JPEG',
+  'screens.shrink.highPrecision': '16 bitu PNG',
+  'screens.shrink.captureMetadata': 'Šajā formātā nevar saglabāt EXIF datus',
   'screens.unusedMedia.missingDetail': 'Zināmās atsauces tika saglabātas.',
   'screens.shrink.sizeHidden': 'Minimālais izmērs paslēpj attēlus, kas atbilst pārējiem filtriem.',
   'screens.shrink.filterSummary': 'Filtri · No {minimum} MB · {types} · {folder} · {largest} px',
@@ -10,9 +14,9 @@ export const screens = {
     'Neizdevās pabeigt darbību ar oriģināliem. Pārbaudiet glabātavu.',
   'screens.shrink.restored': 'Atjaunoti oriģināli: {count}',
   'screens.shrink.askRemove':
-    'Neatgriezeniski izdzēst šīs oriģinālu kopijas no glabātavas atkritnes?',
+    'Neatgriezeniski izdzēst uzskaitītos apstiprinātos oriģinālus? Neapstiprinātās kopijas paliks.',
   'screens.shrink.askRestore':
-    'Atjaunot oriģinālus, ja fails trūkst vai joprojām atbilst samazinātajam attēlam? Pārējie faili paliks nemainīti.',
+    'Atlikt atpakaļ oriģinālus, ja fails trūkst vai atbilst aizstājējam? Ja rakstīšana nav apstiprināta, atšķirīgie dati vispirms tiks saglabāti.',
   'screens.shrink.deleteOriginals': 'Dzēst oriģinālus',
   'screens.shrink.putBack': 'Atlikt atpakaļ',
   'screens.shrink.originals': 'Oriģināli: {count} · {size}',
