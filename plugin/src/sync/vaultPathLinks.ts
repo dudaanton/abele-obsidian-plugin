@@ -344,6 +344,53 @@ function pathArgument(value: unknown): string {
 const GUARDED = Symbol('sync guarded filesystem')
 const adapterOrigins = new WeakMap<DataAdapter, DataAdapter>()
 const nativeOrigins = new WeakMap<object, object>()
+type NativeMutationObserver = (paths: readonly string[]) => () => void
+const nativeMutationObservers = new WeakMap<DataAdapter, Set<NativeMutationObserver>>()
+// Observation follows the backing adapter without changing any guard or lease receiver.
+const mutationOrigins = new WeakMap<DataAdapter, DataAdapter>()
+const mutationOrigin = (adapter: DataAdapter) =>
+  mutationOrigins.get(adapter) ?? adapterOrigins.get(adapter) ?? adapter
+
+/** Observe sync effects that do not enter the public adapter's mutation methods. */
+export function observeNativeMutations(
+  adapter: DataAdapter,
+  observer: NativeMutationObserver
+): () => void {
+  const origin = mutationOrigin(adapter)
+  let observers = nativeMutationObservers.get(origin)
+  if (!observers) nativeMutationObservers.set(origin, (observers = new Set()))
+  observers.add(observer)
+  return () => observers.delete(observer)
+}
+
+function nativeMutation<T>(
+  adapter: DataAdapter,
+  paths: readonly string[],
+  work: () => Promise<T>
+): Promise<T> {
+  const observers = nativeMutationObservers.get(mutationOrigin(adapter))
+  if (!observers?.size || !paths.length) return work()
+  const end = [...observers].map((observe) => observe(paths))
+  return (async () => {
+    try {
+      return await work()
+    } finally {
+      for (const finish of end) finish()
+    }
+  })()
+}
+
+function observeNativeHandle<T extends object>(adapter: DataAdapter, path: string, handle: T): T {
+  return new Proxy(handle, {
+    get(target, key) {
+      const method = Reflect.get(target, key)
+      if (typeof method !== 'function') return method
+      return /^(?:write.*|append.*|truncate)$/.test(String(key))
+        ? (...args: unknown[]) => nativeMutation(adapter, [path], () => method.apply(target, args))
+        : method.bind(target)
+    },
+  })
+}
 const checkedNativePort = Symbol('checked-native-port')
 
 /** Identity evidence belongs at the raw-module boundary, never in diagnostics. */
@@ -467,7 +514,7 @@ export function mutationCheckedAdapter(
           : value.bind(target)
       },
     })
-  return new Proxy(adapter, {
+  const checked = new Proxy(adapter, {
     get(target, key) {
       if (key === 'fsPromises') return checkedNative
       if (methods.has(key)) return methods.get(key)
@@ -491,6 +538,8 @@ export function mutationCheckedAdapter(
       return wrapped
     },
   })
+  mutationOrigins.set(checked, mutationOrigin(adapter))
+  return checked
 }
 
 /** Share the boundary with inspection, streaming and attachment effects. */
@@ -570,24 +619,52 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
             .map((path) =>
               pathArgument(path).replace(/\\/g, '/').slice(root.length).replace(/^\//, '')
             )
+          const namespace = ['mkdir', 'unlink', 'rmdir', 'rename', 'link'].includes(String(key))
+          const effectPaths = key === 'link' ? localPaths.slice(1) : localPaths
+          const changed =
+            namespace || key === 'writeFileSync' || key === 'unlinkSync' || key === 'rmdirSync'
+              ? effectPaths
+              : key === 'mkdtempSync'
+                ? [localPaths[0].slice(0, Math.max(0, localPaths[0].lastIndexOf('/')))]
+                : []
           const issue = (work: () => Promise<unknown>) =>
-            ['mkdir', 'unlink', 'rmdir', 'rename', 'link'].includes(String(key))
-              ? entryEffect(durability, key === 'link' ? localPaths.slice(1) : localPaths, work)
-              : work()
+            nativeMutation(adapter, changed, () =>
+              namespace ? entryEffect(durability, effectPaths, work) : work()
+            )
+          const open = async <T extends object>(work: () => Promise<T>) => {
+            const flags = args[1]
+            const creating =
+              typeof flags === 'string'
+                ? /^[wa]/.test(flags) && flags !== 'append-existing'
+                : typeof flags === 'number' &&
+                  !!(
+                    flags &
+                    (desktopNodeFs().constants.O_CREAT | desktopNodeFs().constants.O_TRUNC)
+                  )
+            const handle = await nativeMutation(adapter, creating ? localPaths : [], work)
+            return flags === 'r' ? handle : observeNativeHandle(adapter, localPaths[0], handle)
+          }
           if (virtual) {
+            if (key === 'open')
+              return open(async () => {
+                const handle = await Reflect.get(rawNative, key).apply(rawNative, physical)
+                if (typeof args[1] === 'string' && /[wa]/.test(args[1]))
+                  durability.changed(localPaths[0])
+                return handle
+              })
             const answer = await issue(() => Reflect.get(rawNative, key).apply(rawNative, physical))
-            if (key === 'open' && typeof args[1] === 'string' && /[wa]/.test(args[1]))
-              durability.changed(localPaths[0])
             return answer
           }
           if (key === 'open')
-            return openNoFollow(
-              rawNative,
-              pathArgument(physical[0]),
-              physical[1],
-              pinned?.path ?? root,
-              pinned,
-              () => durability.changed(localPaths[0])
+            return open(() =>
+              openNoFollow(
+                rawNative,
+                pathArgument(physical[0]),
+                physical[1],
+                pinned?.path ?? root,
+                pinned,
+                () => durability.changed(localPaths[0])
+              )
             )
           if (key === 'readFile') {
             const handle = await openNoFollow(
@@ -689,13 +766,18 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
               : []
             bumpConfigRevision(adapter, changed)
             try {
-              return await desktopOperation(
-                String(key),
-                args,
+              return await nativeMutation(
                 adapter,
-                nativeOrigins.get(native) ?? native,
-                full,
-                rootPin
+                key === 'copy' ? changed.slice(1) : changed,
+                () =>
+                  desktopOperation(
+                    String(key),
+                    args,
+                    adapter,
+                    nativeOrigins.get(native) ?? native,
+                    full,
+                    rootPin
+                  )
               )
             } finally {
               bumpConfigRevision(adapter, changed)
@@ -727,6 +809,7 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
     guardedVaultAdapter(mutationCheckedAdapter(adapter, check, privateRoots))
   )
   adapterOrigins.set(guarded, adapterOrigins.get(adapter) ?? adapter)
+  mutationOrigins.set(guarded, mutationOrigin(adapter))
   adapters.set(adapter, guarded)
   adapters.set(guarded, guarded)
   return guarded
@@ -776,9 +859,11 @@ export async function ensureVaultDirectory(adapter: DataAdapter, path: string): 
         if ((error as { code?: string }).code !== 'ENOENT') throw error
         try {
           if (direct.mkdir)
-            await entryEffect(directEntryDurability(adapter), [component], () =>
-              direct.mkdir(
-                pinned ? physicalPath(pinned.path, component) : raw.getFullPath(component)
+            await nativeMutation(adapter, [component], () =>
+              entryEffect(directEntryDurability(adapter), [component], () =>
+                direct.mkdir(
+                  pinned ? physicalPath(pinned.path, component) : raw.getFullPath(component)
+                )
               )
             )
           else await adapter.mkdir(component)
@@ -1247,7 +1332,8 @@ export function nativeOf(
       await assertVaultPath(adapter, path)
       assertEffect([path])
       try {
-        await archiveFs.unlink(source)
+        if (recoveryRoot) await archiveFs.unlink(source)
+        else await nativeMutation(adapter, [path], () => archiveFs.unlink(source))
       } catch (error) {
         if ((error as { code?: string }).code !== 'ENOENT') throw error
       }
@@ -1492,6 +1578,8 @@ export function adapterConfigRevision(adapter: DataAdapter, root: string): () =>
       'copy',
       'remove',
       'rmdir',
+      'trashLocal',
+      'trashSystem',
     ] as const) {
       const original: unknown = Reflect.get(adapter, key)
       if (typeof original !== 'function') continue
@@ -2364,6 +2452,7 @@ export function connectionAdapter(
   mutationRebuilders.set(port, (check, privateRoots) =>
     connectionAdapter(mutationCheckedAdapter(adapter, check, privateRoots), rootInput, privateRoot)
   )
+  mutationOrigins.set(port, mutationOrigin(adapter))
   return port
 }
 

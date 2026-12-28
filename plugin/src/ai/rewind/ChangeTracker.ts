@@ -15,10 +15,12 @@ import type { After, Before, Change } from './types'
 import { checkedMutation } from './checkedMutation'
 import {
   adapterEngineReceiver,
+  observeNativeMutations,
   setGatedAdapterMethod,
   UNGATED_ADAPTER,
   TRACKER_ORIGINAL,
   ungatedAdapterMethod,
+  vaultPathKey,
 } from '@/sync/vaultPathLinks'
 
 /** Where an operation's changes go: a chat's log, which also keeps the copies of binaries. */
@@ -60,6 +62,7 @@ const VAULT_OPS: Record<string, (args: unknown[]) => Spec> = {
   modify: (a) => ({ paths: [pathOf(a[0])] }),
   modifyBinary: (a) => ({ paths: [pathOf(a[0])] }),
   append: (a) => ({ paths: [pathOf(a[0])] }),
+  appendBinary: (a) => ({ paths: [pathOf(a[0])] }),
   process: (a) => ({ paths: [pathOf(a[0])] }),
   delete: (a) => ({ paths: [pathOf(a[0])], removes: true }),
   trash: (a) => ({ paths: [pathOf(a[0])], removes: true }),
@@ -71,6 +74,7 @@ const ADAPTER_OPS: Record<string, (args: unknown[]) => Spec> = {
   write: (a) => ({ paths: [pathOf(a[0])] }),
   writeBinary: (a) => ({ paths: [pathOf(a[0])] }),
   append: (a) => ({ paths: [pathOf(a[0])] }),
+  appendBinary: (a) => ({ paths: [pathOf(a[0])] }),
   process: (a) => ({ paths: [pathOf(a[0])] }),
   mkdir: (a) => ({ paths: [pathOf(a[0])] }),
   remove: (a) => ({ paths: [pathOf(a[0])], removes: true }),
@@ -159,6 +163,7 @@ export class ChangeTracker {
   }
 
   private readonly fs: VaultFs
+  private readonly pathKey: (path: string) => string
   private readonly recordings = new Map<Recording, number>()
   private readonly inFlight = new Map<string, number>()
   /** Moves under way, each with the recordings that took it. */
@@ -168,6 +173,7 @@ export class ChangeTracker {
 
   private constructor(private readonly app: App) {
     this.fs = new VaultFs(app)
+    this.pathKey = vaultPathKey(app.vault)
   }
 
   /** Wraps the app's file layers. Once per app; a second call returns the first tracker. */
@@ -183,6 +189,9 @@ export class ChangeTracker {
       'fileManager'
     )
     tracker.restores.push(registerRevisionTrash(app.vault.adapter))
+    tracker.restores.push(
+      observeNativeMutations(app.vault.adapter, (paths) => tracker.beginUnowned(paths))
+    )
     ChangeTracker.instance = tracker
     return tracker
   }
@@ -316,7 +325,7 @@ export class ChangeTracker {
       // A checked chat append carries its leased adapter on the vault receiver.
       // Binding it back to the host would queue the write behind its own lease.
       const wrapped =
-        layer === 'vault' && name === 'append'
+        layer === 'vault' && (name === 'append' || name === 'appendBinary')
           ? function (this: object | undefined, ...args: unknown[]) {
               return wrap(raw.bind(this ?? target))(...args)
             }
@@ -355,6 +364,28 @@ export class ChangeTracker {
     )
   }
 
+  private overlapping(paths: readonly string[]) {
+    const keys = paths.map(this.pathKey)
+    return this.ownerRoot.active.filter((active) =>
+      active.paths.some((a) =>
+        keys.some((b) => !a || !b || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`))
+      )
+    )
+  }
+
+  private beginUnowned(paths: readonly string[]): () => void {
+    for (const other of this.overlapping(paths)) other.uncertain = true
+    const active = { paths: paths.map(this.pathKey), uncertain: true }
+    this.ownerRoot.active.push(active)
+    return () => this.endMutation(active)
+  }
+
+  private endMutation(active: (typeof this.active)[number]): void {
+    const running = this.ownerRoot.active
+    const index = running.indexOf(active)
+    if (index >= 0) running.splice(index, 1)
+  }
+
   private async around<T>(
     op: string,
     spec: Spec,
@@ -362,14 +393,13 @@ export class ChangeTracker {
     prepared?: PreparedBinary
   ): Promise<T> {
     const touched = [...spec.paths, ...(spec.move ? [spec.move.from, spec.move.to] : [])]
-    const overlaps = (a: string, b: string) =>
-      a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
-    const others = this.ownerRoot.active.filter((active) =>
-      active.paths.some((a) => touched.some((b) => overlaps(a, b)))
-    )
     if (this.muted > 0 || this.recordings.size === 0) {
-      for (const other of others) other.uncertain = true
-      return run()
+      const end = this.beginUnowned(touched.filter(Boolean))
+      try {
+        return await run()
+      } finally {
+        end()
+      }
     }
 
     const move = spec.move && !this.excluded(spec.move.from) ? spec.move : undefined
@@ -378,6 +408,7 @@ export class ChangeTracker {
       (p) => !this.inFlight.has(p)
     )
     if (!mine.length) return run()
+    const others = this.overlapping(mine)
 
     // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
     // stop came between them, or taking the move back would leave every link behind.
@@ -386,7 +417,7 @@ export class ChangeTracker {
     )
     if (op === 'fileManager.renameFile') this.moving.add(recordings)
     for (const other of others) other.uncertain = true
-    const active = { paths: mine, uncertain: others.length > 0 }
+    const active = { paths: mine.map(this.pathKey), uncertain: others.length > 0 }
     this.ownerRoot.active.push(active)
     for (const p of mine) this.inFlight.set(p, (this.inFlight.get(p) ?? 0) + 1)
     try {
@@ -433,7 +464,9 @@ export class ChangeTracker {
                 path,
                 before,
                 after,
-                ...(active.uncertain || !completed ? { uncertain: true } : {}),
+                ...(active.uncertain || !completed || (spec.removes && after !== null)
+                  ? { uncertain: true }
+                  : {}),
               })
           }
           if (changes.length)
@@ -442,7 +475,7 @@ export class ChangeTracker {
       }
     } finally {
       this.moving.delete(recordings)
-      this.ownerRoot.active = this.ownerRoot.active.filter((item) => item !== active)
+      this.endMutation(active)
       for (const p of mine) {
         const left = (this.inFlight.get(p) ?? 1) - 1
         if (left > 0) this.inFlight.set(p, left)

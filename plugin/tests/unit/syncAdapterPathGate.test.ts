@@ -5,13 +5,141 @@ import {
   ungatedAdapterMethod,
   checkedVaultPort,
   vaultInstallationEpoch,
+  nativeOf,
 } from '@/sync/vaultPathLinks'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
+import { applyRestore, planRestore } from '@/ai/rewind/restore'
+import { VaultFs } from '@/ai/rewind/vaultFs'
+import type { App } from 'obsidian'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
 import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
+
+async function refusesRestore(app: App, tracker: ChangeTracker, record: ReturnType<typeof vi.fn>) {
+  const [op, changes, blobs] = record.mock.calls[0]
+  const fs = new VaultFs(app, (expected, folders) => tracker.checkedApp(expected, folders))
+  const plan = await planRestore(
+    [{ id: 'entry', chat: 'chat', turn: 'turn', at: 0, op, changes }],
+    fs
+  )
+  expect(plan.items).toMatchObject([{ conflict: true }])
+  const result = await applyRestore(plan, {}, fs, async (hash) => blobs.get(hash) ?? null)
+  expect(result.skipped).toEqual([changes[0].path])
+}
+
+it('marks a direct binary append after the scoped adapter lease as uncertain', async () => {
+  const app = buildFakeVault([], { appendBinary: true })
+  const path = 'sample.bin'
+  const file = await app.vault.createBinary(path, bytes)
+  const entered = deferred()
+  const finish = deferred()
+  const modify = app.vault.modifyBinary
+  app.vault.modifyBinary = async function (...args) {
+    await modify.apply(this, args)
+    entered.resolve()
+    await finish.promise
+  }
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    vaultInstallationEpoch(app.vault as never)
+    adapterPathGate(app.vault.adapter)
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    const writing = scope.app.vault.modifyBinary(file, new Uint8Array([1]).buffer)
+    await entered.promise
+    try {
+      await app.vault.adapter.appendBinary!(path, new Uint8Array([2]).buffer)
+    } finally {
+      finish.resolve()
+      await writing
+      scope.close()
+    }
+    expect(new Uint8Array(await app.vault.readBinary(file))).toEqual(new Uint8Array([1, 2]))
+    expect(record.mock.calls[0][1]).toEqual([expect.objectContaining({ path, uncertain: true })])
+    await refusesRestore(app as unknown as App, tracker, record)
+    expect(new Uint8Array(await app.vault.readBinary(file))).toEqual(new Uint8Array([1, 2]))
+  } finally {
+    tracker.uninstall()
+  }
+})
+
+it.each(['install', 'capture'] as const)(
+  'marks a native %s before the scoped fingerprint as uncertain',
+  async (publication) => {
+    const path = 'sample.md'
+    const stage = 'stage.md'
+    const app = buildFakeVault([
+      { path, content: 'original' },
+      { path: stage, content: 'remote' },
+    ])
+    const adapter = app.vault.adapter
+    const rename = adapter.rename.bind(adapter)
+    const read = adapter.readBinary.bind(adapter)
+    const write = adapter.writeBinary.bind(adapter)
+    const reconcile = vi.fn(async () => {})
+    Object.assign(adapter, {
+      getFullPath: (local: string) => local,
+      reconcileInternalFile: reconcile,
+      fsPromises: {
+        rename,
+        rmdir: adapter.rmdir.bind(adapter),
+        link: async (from: string, to: string) => write(to, await read(from)),
+      },
+    })
+    const entered = deferred()
+    const finish = deferred()
+    if (publication === 'install') {
+      const deleteFile = app.vault.delete
+      app.vault.delete = async function (...args) {
+        await deleteFile.apply(this, args)
+        entered.resolve()
+        await finish.promise
+      }
+    } else {
+      const modify = app.vault.modify
+      app.vault.modify = async function (...args) {
+        await modify.apply(this, args)
+        entered.resolve()
+        await finish.promise
+      }
+    }
+    const tracker = ChangeTracker.install(app as never)
+    try {
+      vaultInstallationEpoch(app.vault as never)
+      const gate = adapterPathGate(adapter)
+      const native = nativeOf(adapter)
+      const record = vi.fn()
+      const scope = tracker.scope({ record })
+      const file = app.vault.getFileByPath(path)!
+      const writing =
+        publication === 'install'
+          ? scope.app.vault.delete(file)
+          : scope.app.vault.modify(file, 'agent')
+      await entered.promise
+      try {
+        await gate.run([path, stage], async () => {
+          if (publication === 'capture') await native!.rename(path, 'captured.md')
+          else await native!.installExclusive!(stage, path)
+        })
+      } finally {
+        finish.resolve()
+        await writing
+        scope.close()
+      }
+      expect(reconcile).toHaveBeenCalledWith(path)
+      expect(record.mock.calls[0][1]).toEqual([expect.objectContaining({ path, uncertain: true })])
+      await refusesRestore(app as unknown as App, tracker, record)
+      if (publication === 'capture') {
+        expect(await adapter.exists(path)).toBe(false)
+        expect(await adapter.read('captured.md')).toBe('agent')
+      } else expect(await adapter.read(path)).toBe('remote')
+    } finally {
+      tracker.uninstall()
+    }
+  }
+)
 
 it('keeps invocation ownership when sync observes a tracked adapter before gating it', async () => {
   const app = buildFakeVault([])
