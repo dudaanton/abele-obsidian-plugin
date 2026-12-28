@@ -244,7 +244,10 @@ async function runLive(label: string) {
     })
     columnShot(`${shots}/${label}-live-ask.png`)
     await evalLong(
-      `(()=>{const button=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow');if(!button)throw Error('Approval missing');button.click()})()`
+      `(()=>{const surfaces=window.__e2eHost?.surfaces ?? document;
+        const cards=[...surfaces.querySelectorAll('.abele-tool-approval')].filter(card=>card.querySelector('[data-manager-command]')?.textContent.trim()==='node --version');
+        const button=cards.length===1&&[...cards[0].querySelectorAll('button')].find(b=>b.textContent.trim()==='Allow');
+        if(!button||button.disabled)throw Error('Command approval unavailable: '+JSON.stringify({cards:cards.length,disabled:!!button?.disabled}));button.click()})()`
     )
     const completed = JSON.parse(
       await evalLong(
@@ -252,7 +255,19 @@ async function runLive(label: string) {
       return JSON.stringify(await window.__sampleCommandCompletion);
     })()`,
         60000
-      )
+      ).catch(async (error: unknown) => {
+        const state = await evalLong(
+          `(async()=>{ ${setup}
+            const session=chats.getSession(window.__sampleCommandChat);
+            const cards=await connection.manager.cards(await session.ensureDelegationParentId());
+            const card=cards.find(card=>card.operation===window.__sampleCommandArgs.operation_id);
+            return JSON.stringify({connected:client.connected,commandState:card?.run.state,
+              notices:[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-delegations [role="alert"],.notice')].map(el=>el.textContent.trim())});
+          })()`,
+          5000
+        ).catch((diagnostic: unknown) => String(diagnostic))
+        throw new Error('Approved command did not complete: ' + state, { cause: error })
+      })
     ) as { exit_code: number; stdout: string }
     expect(completed.exit_code).toBe(0)
     expect(completed.stdout).toMatch(/^v\d+\./)
