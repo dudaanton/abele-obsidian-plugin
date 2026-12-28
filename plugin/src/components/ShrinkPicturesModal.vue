@@ -13,7 +13,6 @@
           v-model:included="included"
           v-model:minimum="minimum"
           v-model:folder="folder"
-          v-model:largest="largest"
           :kinds="kinds"
           :folders="folders"
         />
@@ -69,6 +68,15 @@
       <template v-else-if="phase === 'confirm'">
         <p>{{ t('screens.shrink.confirm', { count: selected.length }) }}</p>
         <p>{{ selectionLabel }}</p>
+        <Setting :name="t('screens.shrink.longest')">
+          <Input
+            v-model="largest"
+            type="number"
+            min="1"
+            max="16384"
+            :aria-label="t('screens.shrink.longest')"
+          />
+        </Setting>
         <Setting :name="t('screens.shrink.keep')" :desc="t('screens.shrink.keepDetail')">
           <Checkbox
             :is-enabled="keep"
@@ -126,13 +134,24 @@
     <template #footer>
       <Button
         v-if="phase === 'select'"
-        :text="t('screens.shrink.review')"
-        :disabled="!selected.length || !validLargest || originalsBusy"
+        :text="
+          selected.length
+            ? t('screens.shrink.reviewCount', { count: selected.length })
+            : t('screens.shrink.review')
+        "
+        :accent="!!selected.length && !originalsBusy"
+        :disabled="!selected.length || originalsBusy"
         @click="phase = 'confirm'"
       />
       <template v-else-if="phase === 'confirm'">
         <Button :text="t('screens.shrink.back')" @click="phase = 'select'" />
-        <Button :text="t('screens.shrink.start')" warning @click="run" />
+        <Button
+          :text="t('screens.shrink.start')"
+          :accent="keep"
+          :warning="!keep"
+          :disabled="!validLargest"
+          @click="run"
+        />
       </template>
       <Button
         v-else-if="phase === 'running'"
@@ -170,6 +189,7 @@ import Disclosure from './obsidian/Disclosure.vue'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
 import FoundList from './obsidian/FoundList.vue'
+import Input from './obsidian/Input.vue'
 import Setting from './obsidian/Setting.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
 import ShrinkPictureFilters from './ShrinkPictureFilters.vue'
@@ -208,6 +228,7 @@ const reasons = {
   small: t('screens.shrink.small'),
   unsupported: t('screens.shrink.unsupported'),
   orientation: t('screens.shrink.orientation'),
+  xmpCaptureMetadata: t('screens.shrink.xmpCaptureMetadata'),
   captureMetadata: t('screens.shrink.captureMetadata'),
   highPrecision: t('screens.shrink.highPrecision'),
   cmyk: t('screens.shrink.cmyk'),
@@ -409,6 +430,11 @@ async function run() {
 </script>
 
 <style lang="scss">
+.abele-shrink-pictures {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
 .abele-shrink-pictures > [role='alert'] {
   overflow-wrap: anywhere;
 }

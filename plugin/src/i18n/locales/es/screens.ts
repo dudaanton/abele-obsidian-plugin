@@ -9,8 +9,7 @@ export const screens = {
   'screens.unusedMedia.missingDetail': 'Se conservaron las referencias conocidas.',
   'screens.shrink.sizeHidden':
     'El tamaño mínimo oculta las imágenes que cumplen los demás filtros.',
-  'screens.shrink.filterSummary':
-    'Filtros · Desde {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.filterSummary': 'Filtros · Desde {minimum} MB · {types} · {folder}',
   'screens.shrink.noTypes': 'Ningún tipo',
   'screens.shrink.allTypes': 'Todos los tipos',
   'screens.shrink.restoreLeft': 'Originales que siguen en la papelera',
@@ -31,7 +30,7 @@ export const screens = {
   'screens.shrink.types': 'Tipos de archivo',
   'screens.shrink.minimum': 'Tamaño mínimo (MB)',
   'screens.shrink.folder': 'Carpeta',
-  'screens.shrink.longest': 'Lado más largo (px)',
+  'screens.shrink.longest': 'Reducir el lado más largo a (px)',
   'screens.shrink.empty': 'Ninguna imagen coincide con los filtros',
   'screens.shrink.selection': 'Selección: {chosen} de {total} · {size}',
   'screens.shrink.confirm':
@@ -51,6 +50,7 @@ export const screens = {
   'screens.shrink.small': 'Ya es suficientemente pequeña',
   'screens.shrink.unsupported': 'No se pudo leer la imagen o guardarla en el mismo formato',
   'screens.shrink.allFolders': 'Toda la bóveda',
+  'screens.shrink.reviewCount': 'Revisar selección ({count})',
   'screens.shrink.review': 'Revisar selección',
   'screens.shrink.back': 'Volver',
   'screens.shrink.start': 'Reducir imágenes',

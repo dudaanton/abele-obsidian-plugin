@@ -33,12 +33,28 @@ export async function shrinkVaultPictures(
   let recoveryPath: string | undefined
   let preparedFile: TFile | null = null
   let timedOut = false
+  const nativeMtimes = new Map<string, number>()
 
   async function current(item: PictureSnapshot) {
     const file = vault.getFileByPath(item.path)
     const stat = await boundedNativeRead(disk.stat(item.path), 'check picture before replacement')
     if (!stat && file) await root.checkRoot()
-    return !!file && stat?.type === 'file' && stat.size === item.size && stat.mtime === item.mtime
+    if (
+      !file ||
+      file.stat.mtime !== item.mtime ||
+      file.stat.size !== item.size ||
+      stat?.type !== 'file' ||
+      stat.size !== item.size
+    )
+      return false
+    // The host index can expose whole milliseconds while guarded stat retains the fraction.
+    // Use the precise timestamp for every subsequent check in this batch.
+    const indexedMtime = Number.isInteger(item.mtime) ? Math.trunc(stat.mtime) : stat.mtime
+    if (indexedMtime !== item.mtime) return false
+    const firstMtime = nativeMtimes.get(item.path)
+    if (firstMtime !== undefined) return stat.mtime === firstMtime
+    nativeMtimes.set(item.path, stat.mtime)
+    return true
   }
 
   async function readPicture(path: string, operation: string) {

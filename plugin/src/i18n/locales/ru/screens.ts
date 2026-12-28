@@ -9,7 +9,7 @@ export const screens = {
   'screens.unusedMedia.missingDetail': 'Известные ссылки учтены.',
   'screens.shrink.sizeHidden':
     'Минимальный размер скрывает изображения, подходящие под остальные условия.',
-  'screens.shrink.filterSummary': 'Фильтры · От {minimum} МБ · {types} · {folder} · {largest} пкс',
+  'screens.shrink.filterSummary': 'Фильтры · От {minimum} МБ · {types} · {folder}',
   'screens.shrink.noTypes': 'Типы не выбраны',
   'screens.shrink.allTypes': 'Все типы',
   'screens.shrink.restoreLeft': 'Оригиналы, оставшиеся в корзине',
@@ -30,7 +30,7 @@ export const screens = {
   'screens.shrink.types': 'Типы файлов',
   'screens.shrink.minimum': 'Размер от (МБ)',
   'screens.shrink.folder': 'Папка',
-  'screens.shrink.longest': 'Длинная сторона (пкс)',
+  'screens.shrink.longest': 'Уменьшить длинную сторону до (пкс)',
   'screens.shrink.empty': 'Нет изображений с такими параметрами',
   'screens.shrink.selection': 'Выбрано {chosen} из {total} · {size}',
   'screens.shrink.confirm':
@@ -51,6 +51,7 @@ export const screens = {
   'screens.shrink.unsupported':
     'Не удалось прочитать изображение или сохранить его в том же формате',
   'screens.shrink.allFolders': 'Всё хранилище',
+  'screens.shrink.reviewCount': 'Проверить выбранное ({count})',
   'screens.shrink.review': 'Проверить выбранное',
   'screens.shrink.back': 'Назад',
   'screens.shrink.start': 'Ужать изображения',

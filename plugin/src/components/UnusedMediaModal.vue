@@ -14,7 +14,13 @@
           class="abele-unused-media__source"
           :data-path="path"
         >
-          <Button quiet :text="nameOf(path)" :tooltip="path" @click="openSource(path)" />
+          <Button
+            class="abele-unused-media__source-name"
+            quiet
+            :text="nameOf(path)"
+            :tooltip="path"
+            @click="openSource(path)"
+          />
           <template v-if="folderOf(path)" #meta>{{ folderOf(path) }}</template>
         </EntryRow>
         <ScrollMore
@@ -84,7 +90,14 @@
       />
     </FoundList>
     <template #footer>
-      <Button quiet :text="t('screens.shrink.title')" :disabled="deleting" @click="showShrink" />
+      <Button
+        plain
+        icon="minimize-2"
+        :tooltip="t('screens.shrink.title')"
+        :aria-label="t('screens.shrink.title')"
+        :disabled="deleting"
+        @click="showShrink"
+      />
       <Button
         :text="t('screens.unusedMedia.again')"
         :tooltip="t('screens.unusedMedia.againTip')"
@@ -365,6 +378,10 @@ void scan()
 </script>
 
 <style lang="scss">
+.abele-unused-media__source .abele-unused-media__source-name.abele-obsidian-button_quiet {
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+}
 .abele-unused-media {
   min-width: min(28em, 100%);
 }

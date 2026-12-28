@@ -36,11 +36,27 @@ it('indexes pictures by size, filters by folder and selects only matching pictur
     state.folder = 'Images'
     await wrapper.vm.$nextTick()
     state.selectAll()
+    await wrapper.vm.$nextTick()
     expect(state.selected.map((item: { path: string }) => item.path)).toEqual([
       'Images/two.png',
       'Images/one.jpg',
     ])
     expect(read).not.toHaveBeenCalled()
+    const review = wrapper.findComponent({ name: 'Button' })
+    expect(review.props('accent')).toBe(true)
+    expect(review.props('text')).toBe('Review selection (2)')
+    state.phase = 'confirm'
+    await wrapper.vm.$nextTick()
+    const start = () =>
+      wrapper
+        .findAllComponents({ name: 'Button' })
+        .find((button) => button.props('text') === 'Shrink pictures')!
+    expect(start().props('accent')).toBe(true)
+    expect(start().props('warning')).toBe(false)
+    state.keep = false
+    await wrapper.vm.$nextTick()
+    expect(start().props('accent')).toBe(false)
+    expect(start().props('warning')).toBe(true)
   } finally {
     wrapper.unmount()
   }

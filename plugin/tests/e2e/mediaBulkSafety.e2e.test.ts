@@ -161,6 +161,13 @@ const script = `(async (picture) => {
       report.staleCoverProtected = !listed.includes(root + '/sample-stale-cover.png')
     }
     if (picture && notice) {
+      await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)))
+      const controls = document.querySelectorAll(
+        '.abele-unused-media__partial .abele-disclosure__control, .abele-unused-media__missing .abele-disclosure__control'
+      )
+      await Promise.allSettled([...controls].flatMap(control =>
+        control.getAnimations({ subtree: true }).map(animation => animation.finished)
+      ))
       const win = require('@electron/remote').getCurrentWindow()
       const image = await win.webContents.capturePage()
       require('node:fs').writeFileSync(picture, image.toPNG())

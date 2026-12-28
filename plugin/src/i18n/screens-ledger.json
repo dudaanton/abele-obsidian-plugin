@@ -8255,7 +8255,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.longest": {
-    "englishHash": "538fb775f9d0aa5efd58507426569354891b3c7339891090e7c69e2784301704",
+    "englishHash": "ab0d301dce83955445cfcd56963c53ea5e4f98b9cf395c9519017e6134a6c01f",
     "context": "Vault picture shrinking and media scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
@@ -8337,6 +8337,11 @@
   "screens.shrink.allFolders": {
     "englishHash": "b63b92a2f993546984b7dc06505a034cbd4032f1a49ac9a0c251e5f797637080",
     "context": "Vault picture shrinking and media scan details",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.reviewCount": {
+    "englishHash": "d76b3c2f807d3d42c2420d7c7fec4bd216825fb437a7521e621a34fa963aa04a",
+    "context": "Picture selection action with selected count",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.review": {
@@ -8425,7 +8430,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.filterSummary": {
-    "englishHash": "1302507cb4b5bdfe7a612df68ad7ecc281019d952c5482b523e7879cc670d21f",
+    "englishHash": "458ceb1f109e625b53455a38c7e359d067a637443f053c95d6d5a612a6bd1cd7",
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

@@ -9,7 +9,7 @@ export const screens = {
   'screens.unusedMedia.missingDetail': 'Bekannte Verweise wurden berücksichtigt.',
   'screens.shrink.sizeHidden':
     'Die Mindestgröße blendet Bilder aus, die den übrigen Filtern entsprechen.',
-  'screens.shrink.filterSummary': 'Filter · Ab {minimum} MB · {types} · {folder} · {largest} px',
+  'screens.shrink.filterSummary': 'Filter · Ab {minimum} MB · {types} · {folder}',
   'screens.shrink.noTypes': 'Keine Typen',
   'screens.shrink.allTypes': 'Alle Typen',
   'screens.shrink.restoreLeft': 'Im Papierkorb verbliebene Originale',
@@ -30,7 +30,7 @@ export const screens = {
   'screens.shrink.types': 'Dateitypen',
   'screens.shrink.minimum': 'Mindestgröße (MB)',
   'screens.shrink.folder': 'Ordner',
-  'screens.shrink.longest': 'Längste Seite (px)',
+  'screens.shrink.longest': 'Längste Seite verkleinern auf (px)',
   'screens.shrink.empty': 'Keine Bilder entsprechen diesen Filtern',
   'screens.shrink.selection': '{chosen} von {total} ausgewählt · {size}',
   'screens.shrink.confirm':
@@ -51,6 +51,7 @@ export const screens = {
   'screens.shrink.unsupported':
     'Das Bild konnte nicht gelesen oder im gleichen Format gespeichert werden',
   'screens.shrink.allFolders': 'Gesamter Tresor',
+  'screens.shrink.reviewCount': 'Auswahl prüfen ({count})',
   'screens.shrink.review': 'Auswahl prüfen',
   'screens.shrink.back': 'Zurück',
   'screens.shrink.start': 'Bilder verkleinern',
