@@ -350,7 +350,7 @@ export function shrinkOriginals(app: App) {
     const saved = await archived(item)
     if (saved === null) return null
     if (!saved || saved.facts.size > maxBytes || stopped()) return false
-    const original = await read(saved.copy).catch(async (error: unknown) => {
+    const original = await read(saved.copy).catch(async (error: unknown): Promise<null> => {
       if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(saved.copy))) throw error
       await forgetAbsent(item)
       return null
