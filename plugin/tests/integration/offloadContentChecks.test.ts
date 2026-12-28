@@ -4,6 +4,8 @@ import { offloadConnections } from '../helpers/offloadConnections'
 import { openTokenLedger } from '@/sync/tokenLedger'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
+import * as offloadConnection from '@/sync/tokenOffloadConnection'
+import { deferred } from '../helpers/deferred'
 
 const path = 'Media/one.bin'
 const files = ['one', 'two', 'three'].map((name) => ({
@@ -36,6 +38,54 @@ async function offloaded(desktop: boolean, startupTimeout = 20000) {
   const { server } = all
   return { s, all, folder, server, checkAll, fetched: server.downloads.length }
 }
+
+it('handles ownership loss in the offload work started by a sync report', async () => {
+  const create = offloadConnection.tokenOffloadConnection
+  const ports = new Map<
+    string,
+    {
+      port: Awaited<ReturnType<typeof create>>
+      fence: Parameters<typeof create>[0]['fence']
+    }
+  >()
+  const factory = vi
+    .spyOn(offloadConnection, 'tokenOffloadConnection')
+    .mockImplementation(async (input) => {
+      const port = await create(input)
+      ports.set(input.ledgerId, { port, fence: input.fence })
+      return port
+    })
+  const debug = vi.spyOn(console, 'debug')
+  const entered = deferred()
+  const resume = deferred()
+  const write = vi.fn()
+  try {
+    const { s, folder } = await offloaded(true)
+    const record = s.registry.records().find(({ id }) => id === folder.id)!
+    const { port, fence } = ports.get(record.ledgerId)!
+    port.bringTaken = async () => {
+      entered.resolve()
+      await resume.promise
+      fence.assertReady()
+      write()
+    }
+    await s.ui.sync(folder.id)
+    await entered.promise
+    await s.host.close()
+    resume.resolve()
+    await vi.waitFor(() => {
+      expect(debug).toHaveBeenCalledWith(
+        '[abele-sync] background offload work stopped',
+        expect.objectContaining({ code: 'lost' })
+      )
+    })
+    expect(write).not.toHaveBeenCalled()
+  } finally {
+    resume.resolve()
+    debug.mockRestore()
+    factory.mockRestore()
+  }
+}, 60000)
 
 for (const desktop of [false, true]) {
   const on = desktop ? 'a computer' : 'a phone'

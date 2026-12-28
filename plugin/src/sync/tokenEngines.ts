@@ -1810,7 +1810,9 @@ export class TokenEngines {
               ordinary.completeInitialExchange()
               own.settle()
               if (!this.ui.registry.hasRecord((one) => one.id === record.id && one.paused))
-                void offloads.bringTaken()
+                void offloads.bringTaken().catch((error: unknown) => {
+                  console.debug('[abele-sync] background offload work stopped', error)
+                })
             }
             this.progressChanged(record.id, status, report)
           },
