@@ -3309,6 +3309,33 @@ async function hostSettled(host: TokenEngines): Promise<void> {
   await (Reflect.get(host, 'engines') as { settled(): Promise<void> }).settled()
 }
 
+it('joins concurrent retries across the startup barrier', async () => {
+  const f = inspectionFixture()
+  const start = vi.spyOn(TokenEngineRuntime.prototype, 'start')
+  start.mockRejectedValueOnce(Error('Sample startup failure'))
+  const gate = deferred<void>()
+  start.mockImplementation(() => gate.promise)
+  try {
+    f.release()
+    await f.ui.connect(f.encoded)
+    await hostSettled(f.host)
+    const [{ id }] = f.registry.records()
+    const first = f.ui.retryConnection(id, () => {})
+    const second = f.ui.retryConnection(id, () => {})
+    const joined = Promise.all([first, second])
+    void joined.catch(() => {})
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2))
+    gate.resolve()
+    await joined
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(f.ui.runtimes.has(id)).toBe(true)
+  } finally {
+    gate.resolve()
+    await f.host.close()
+    start.mockRestore()
+  }
+})
+
 it('rechecks durable pause intent before binding a starting runtime', async () => {
   const f = inspectionFixture()
   const entered = deferred<void>()

@@ -1991,6 +1991,11 @@ export class TokenEngines {
       // A Sync now pressed during startup joins that attempt; it must not replace the
       // runtime that finished while we awaited draining and its recovery barrier.
       if (this.ui.runtimes.has(record.id)) return
+      if (this.startupCancels.has(record.id)) {
+        await draining
+        assertCurrent()
+        return
+      }
       prepareStart?.()
       await begin()
     })
