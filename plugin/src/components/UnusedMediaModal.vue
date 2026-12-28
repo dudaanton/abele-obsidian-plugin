@@ -67,7 +67,13 @@
             @click.stop
             @change="toggle(item)"
           />
-          <FileThumb :kind="item.mediaType" :src="item.resourceUrl" />
+          <MediaThumbButton
+            :kind="item.mediaType"
+            :src="item.resourceUrl"
+            :name="nameOf(item.path)"
+            :disabled="item.status === 'deleted'"
+            @open="previewImage(item.path, previewPaths())"
+          />
         </template>
         <span class="abele-unused-media__path" :title="item.path">{{ nameOf(item.path) }}</span>
         <template #meta>
@@ -130,9 +136,9 @@ import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import Disclosure from './obsidian/Disclosure.vue'
-import { openUtilityDialog } from '@/commands/utilityDialogs'
+import { openUtilityDialog, previewImage } from '@/commands/utilityDialogs'
 import EntryRow from './obsidian/EntryRow.vue'
-import FileThumb from './obsidian/FileThumb.vue'
+import MediaThumbButton from './obsidian/MediaThumbButton.vue'
 import PictureWorkBusy from './PictureWorkBusy.vue'
 import { pictureRun } from '@/media/pictureRun'
 import { withPictureWork } from '@/media/shrinkWork'
@@ -157,6 +163,13 @@ import {
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const { app } = GlobalStore.getInstance()
+const previewPaths = () =>
+  items.value
+    .filter(
+      (item) =>
+        item.status !== 'deleted' && (item.mediaType === 'image' || item.mediaType === 'video')
+    )
+    .map((item) => item.path)
 const shrinking = () => pictureRun(app.vault).state.phase === 'running'
 
 interface MediaFileItem {

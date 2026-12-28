@@ -48,7 +48,17 @@
                 @click.stop
                 @change="toggle(item.path)"
               />
-              <FileThumb kind="image" :src="previews.get(item.path)?.url" />
+              <MediaThumbButton
+                kind="image"
+                :src="previews.get(item.path)?.url"
+                :name="nameOf(item.path)"
+                @open="
+                  previewImage(
+                    item.path,
+                    matches.map((picture) => picture.path)
+                  )
+                "
+              />
             </template>
             <span class="abele-shrink-pictures__name" :title="item.path">{{
               nameOf(item.path)
@@ -192,12 +202,13 @@ import {
   type PictureSnapshot,
 } from '@/media/shrinkBatch'
 import { pictureRun } from '@/media/pictureRun'
+import { previewImage } from '@/commands/utilityDialogs'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import Checkbox from './obsidian/Checkbox.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import EntryRow from './obsidian/EntryRow.vue'
-import FileThumb from './obsidian/FileThumb.vue'
+import MediaThumbButton from './obsidian/MediaThumbButton.vue'
 import FoundList from './obsidian/FoundList.vue'
 import Input from './obsidian/Input.vue'
 import Setting from './obsidian/Setting.vue'

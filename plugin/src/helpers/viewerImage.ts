@@ -8,6 +8,8 @@ export interface ViewerImage {
   key?: string
   /** Validated bytes from a resource adapter; read only while this picture is selected. */
   load?: () => Promise<Blob>
+  /** Resolve a local streaming URL only while this item is selected. */
+  resolveUrl?: () => Promise<string>
 }
 
 /** Use the same identity the browser puts in an image's src, including URL escaping. */

@@ -183,6 +183,8 @@ const props = defineProps<{
   galleryFilePath: string
   /** A generated snapshot in a workspace leaf, with the same image gestures. */
   embedded?: boolean
+  /** A viewer opened above one of our dialogs owns Escape before the host's dialog scope. */
+  stacked?: boolean
   snapshot?: boolean
   isActive?: () => boolean
   chatId?: string
@@ -276,10 +278,7 @@ async function drawOnImage(crop = false) {
 
 const { url: sourceUrl, loading, failed } = useViewerImageSource(currentImage)
 const mediaAttempt = ref<GalleryMediaAttempt>()
-watch(
-  [currentIndex, () => currentImage.value.path],
-  () => (mediaAttempt.value = undefined)
-)
+watch([currentIndex, () => currentImage.value.path], () => (mediaAttempt.value = undefined))
 const media = computed(() =>
   currentImage.value.type === 'node'
     ? null
@@ -651,8 +650,14 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+function ownsKeyboard() {
+  if (props.isActive?.() === false) return false
+  const modal = props.stacked && frame.value?.closest('.modal-container')
+  return !modal || [...modal.ownerDocument.querySelectorAll('.modal-container')].at(-1) === modal
+}
+
 function onKeydown(e: KeyboardEvent) {
-  if (props.isActive?.() === false) return
+  if (!ownsKeyboard()) return
   if (
     e.key.startsWith('Arrow') &&
     e.composedPath().some((target) => (target as Element).localName === 'video')
@@ -685,7 +690,18 @@ onMounted(() => {
 
 useViewWindow(frame, (_, { document: doc }) => {
   doc.addEventListener('keydown', onKeydown, true)
-  return () => doc.removeEventListener('keydown', onKeydown, true)
+  const win = doc.defaultView
+  const closeStacked = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !ownsKeyboard()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    close()
+  }
+  if (props.stacked) win?.addEventListener('keydown', closeStacked, true)
+  return () => {
+    doc.removeEventListener('keydown', onKeydown, true)
+    if (props.stacked) win?.removeEventListener('keydown', closeStacked, true)
+  }
 })
 </script>
 

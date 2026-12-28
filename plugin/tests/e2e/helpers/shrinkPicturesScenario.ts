@@ -264,6 +264,28 @@ export async function verifyShrinkPictures() {
     `)
     shot('04-selection')
     await step(`
+      const state = window.__sampleShrink;
+      const row = [...document.querySelectorAll('.abele-shrink-pictures__row')].find(item =>
+        item.querySelector('.abele-shrink-pictures__name')?.title === state.picture.path);
+      state.selectedRow = row;
+      await until(() => row?.querySelector('.abele-media-thumb-button button'), 'open picture button');
+      row.querySelector('.abele-media-thumb-button button').click();
+      await until(() => {
+        const image = document.querySelector('.abele-gallery-viewer__image');
+        return image?.complete && image.naturalWidth > 320;
+      }, 'full picture over the shrinking dialog');
+    `)
+    shot('04-viewer')
+    await step(`
+      const frame = document.querySelector('.abele-gallery-viewer');
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await until(() => !document.querySelector('.abele-gallery-viewer'), 'closed picture viewer');
+      const row = window.__sampleShrink.selectedRow;
+      if (!row.isConnected || !row.querySelector('input[type="checkbox"]').checked ||
+          folderSelect()?.value !== window.__sampleShrink.root || !button('Review selection (2)'))
+        throw new Error('Closing the picture changed the underlying selection');
+    `)
+    await step(`
       await click('Review selection (2)');
       await until(() => document.querySelector('[aria-label="Keep originals"][aria-checked="true"]'), 'confirmation');
       input('Shrink to longest side (px)', '320');
@@ -490,6 +512,8 @@ export async function verifyShrinkPictures() {
     await step(`
         const state = window.__sampleShrink;
         if (state) {
+          document.querySelector('.abele-gallery-viewer')?.closest('.modal')
+            ?.querySelector('.modal-close-button, .modal-header-button')?.click();
           state.restore?.();
           if (state.started && !document.querySelector('.abele-shrink-pictures')) {
             await close();

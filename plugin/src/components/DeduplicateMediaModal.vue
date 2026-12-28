@@ -26,6 +26,7 @@
         :more-label="t('screens.dedup.copiesLabel')"
         class="abele-dedup__group"
         :class="{ 'abele-dedup__group_done': group.status === 'done' }"
+        @click="group.status === 'pending' && toggle(group)"
       >
         <template #leading>
           <input
@@ -34,9 +35,15 @@
             :checked="group.status === 'pending' && chosen.has(group.hash)"
             :disabled="group.status !== 'pending'"
             :aria-label="t('screens.dedup.chooseGroup', { path: group.files[0].path })"
+            @click.stop
             @change="toggle(group)"
           />
-          <FileThumb :kind="group.files[0].mediaType" :src="group.files[0].resourceUrl" />
+          <MediaThumbButton
+            :kind="group.files[0].mediaType"
+            :src="group.files[0].resourceUrl"
+            :name="nameOf(group.files[0].path)"
+            @open="previewImage(group.files[0].path, previewPaths())"
+          />
         </template>
         <span class="abele-dedup__name" :title="group.files[0].path">{{
           nameOf(group.files[0].path)
@@ -73,7 +80,7 @@
               role="radio"
               :aria-checked="fIdx === 0"
               :tabindex="group.status === 'pending' ? 0 : -1"
-              @click="keep(gIdx, fIdx)"
+              @click.stop="keep(gIdx, fIdx)"
               @keydown.enter.space.prevent="keep(gIdx, fIdx)"
             >
               <span class="abele-dedup__copy-path">{{ file.path }}</span>
@@ -122,7 +129,8 @@ import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import EntryRow from './obsidian/EntryRow.vue'
-import FileThumb from './obsidian/FileThumb.vue'
+import MediaThumbButton from './obsidian/MediaThumbButton.vue'
+import { previewImage } from '@/commands/utilityDialogs'
 import PictureWorkBusy from './PictureWorkBusy.vue'
 import { pictureRun } from '@/media/pictureRun'
 import { withPictureWork } from '@/media/shrinkWork'
@@ -140,6 +148,11 @@ import {
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const { app } = GlobalStore.getInstance()
+const previewPaths = () =>
+  groups.value
+    .map((group) => group.files[0])
+    .filter((file) => file.mediaType === 'image' || file.mediaType === 'video')
+    .map((file) => file.path)
 const shrinking = () => pictureRun(app.vault).state.phase === 'running'
 
 interface DupFile {

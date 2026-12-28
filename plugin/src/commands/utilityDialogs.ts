@@ -4,6 +4,7 @@ import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { openComponentDialog, type ComponentDialog } from '@/modal/componentDialog'
+import type { ViewerImage } from '@/helpers/viewerImage'
 
 const dialogs = {
   findAndReplace: () => import('@/components/FindAndReplaceModal.vue'),
@@ -45,8 +46,26 @@ const IMAGE_EXTENSIONS = new Set([
 let preview: ComponentDialog | null = null
 
 /** The file menu's preview keeps the same folder ordering and selected starting picture. */
-export async function previewImage(path: string): Promise<void> {
+export async function previewImage(path: string, listedPaths?: readonly string[]): Promise<void> {
   const { app } = GlobalStore.getInstance()
+  if (listedPaths) {
+    const images = listedPaths.map(
+      (listed): ViewerImage => ({
+        url: '',
+        alt: listed.slice(listed.lastIndexOf('/') + 1),
+        type: 'local',
+        path: listed,
+        resolveUrl: async () => {
+          const prepared = await prepareExternalFile(app, listed)
+          const file = app.vault.getFileByPath(prepared)
+          if (!file) throw new Error('Picture unavailable')
+          return vaultUrl(app, file)
+        },
+      })
+    )
+    await openImageViewer(images, path, true)
+    return
+  }
   try {
     path = await prepareExternalFile(app, path)
   } catch {
@@ -69,20 +88,27 @@ export async function previewImage(path: string): Promise<void> {
     type: 'local' as const,
     path: image.path,
   }))
+  await openImageViewer(images, path)
+}
+
+async function openImageViewer(images: ViewerImage[], path: string, stacked = false) {
+  const startIndex = images.findIndex((image) => image.path === path)
+  if (startIndex < 0) return
   preview?.close()
+  const doc = typeof activeDocument === 'undefined' ? document : activeDocument
+  const opener = doc.activeElement as HTMLElement | null
   const handle = openComponentDialog(
     async () => (await import('@/components/GalleryViewer.vue')).default,
     {
       images,
-      startIndex: Math.max(
-        0,
-        images.findIndex((image) => image.path === path)
-      ),
+      startIndex,
       galleryFilePath: path,
+      stacked,
     },
     {
       onClosed: () => {
         if (preview === handle) preview = null
+        if (stacked && opener?.isConnected) opener.focus({ preventScroll: true })
       },
     }
   )
