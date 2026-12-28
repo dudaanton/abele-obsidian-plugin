@@ -101,7 +101,8 @@ const helpers = `
       if (!folder.startsWith('.trash/shrink-pictures-v2-')) continue;
       const kept = await disk.list(folder);
       const names = kept.folders.map(path => path.split('/').pop()).filter(name => name !== '.records');
-      if (names.length && !kept.files.length && names.every(name => name.startsWith('sample-shrink-')))
+      const strangers = kept.files.filter(path => path !== folder + '/.summary.json');
+      if (names.length && !strangers.length && names.every(name => name.startsWith('sample-shrink-')))
         await disk.rmdir(folder, true);
     }
   };
