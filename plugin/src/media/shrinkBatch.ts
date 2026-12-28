@@ -95,7 +95,10 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
   return { saved: source.byteLength - result.bytes.byteLength }
 }
 
-export async function shrinkBatch(items: readonly PictureSnapshot[], port: BatchPort) {
+export async function shrinkBatch(
+  items: readonly PictureSnapshot[],
+  port: BatchPort
+): Promise<'complete' | 'stopped' | 'storage'> {
   const paths = new Map<string, string>()
   for (const item of items) {
     await yieldSyncTask()

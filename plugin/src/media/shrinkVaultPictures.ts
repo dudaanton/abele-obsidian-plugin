@@ -111,7 +111,7 @@ export async function shrinkVaultPictures(
       try {
         if (!file || options.cancelled?.() || !(await current(item))) return false
         const actual = await readPicture(item.path, 'verify picture before replacement').catch(
-          async (error: unknown) => {
+          async (error: unknown): Promise<null> => {
             if (!(error instanceof NativeReadTimeout) && !(await current(item))) return null
             throw error
           }
