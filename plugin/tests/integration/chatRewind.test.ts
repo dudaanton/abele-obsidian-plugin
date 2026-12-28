@@ -15,6 +15,10 @@ import { ChatRewind } from '@/ai/rewind/ChatRewind'
 import { memoryStore } from '@/ai/rewind/RewindStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
+import { TokenConnectionRegistry } from '@/sync/tokenConnectionRegistry'
+import { checkedVaultPort, folderMutations, vaultInstallationEpoch } from '@/sync/vaultPathLinks'
+import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
+import { createWriteFileTool } from '@/ai/tools/WriteFileTool'
 
 let fake: FakeApp
 let app: App
@@ -61,6 +65,116 @@ beforeEach(() => {
 
 afterEach(() => {
   tracker.uninstall()
+})
+
+describe('with a paused sync connection', () => {
+  beforeEach(async () => {
+    tracker.uninstall()
+    queueBinaryAdapter(app.vault.adapter)
+    // Model the host's nested writes through the invocation's own adapter.
+    app.vault.modify = async function (target, content) {
+      await this.adapter.write(target.path, content)
+    }
+    app.vault.process = async function (target, update) {
+      const content = update(await this.read(target))
+      await this.adapter.write(target.path, content)
+      return content
+    }
+    app.fileManager.renameFile = async function (
+      this: { vault: App['vault'] },
+      target,
+      destination
+    ) {
+      await this.vault.rename(target, destination)
+      if (destination === 'Notes/Archive/Moved.md') {
+        await this.vault.process(file('Notes/Other.md'), () => 'See [[Moved]]')
+      }
+    }
+    tracker = ChangeTracker.install(app)
+    const registry = TokenConnectionRegistry.open(app)
+    const id = registry.add()
+    const scope = { kind: 'folder', id: 'root', path: '/' } as const
+    const secrets = new Map<string, string>()
+    registry.setPaused(id, true)
+    registry.attach(
+      id,
+      { v: 1, address: 'https://sync.example.invalid', key: 'a'.repeat(43), scope },
+      { protocol: 2, token_id: 'sample-token', space_id: 'sample-space', scope, status: 'active' },
+      { get: (key) => secrets.get(key) ?? null, set: (key, value) => secrets.set(key, value) }
+    )
+    expect(registry.records()[0].paused).toBe(true)
+    vaultInstallationEpoch(app.vault)
+    await checkedVaultPort(app.vault, app.vault.adapter, {
+      ready: () => {},
+      effect: (work) => work(),
+    }).wait('Notes/Plan.md')
+  })
+
+  it('restores text, moves and their links, frontmatter, binary, and namespace changes', async () => {
+    const originalTagged = await text('Notes/Tagged.md')
+    const originalBytes = new Uint8Array([1, 2]).buffer
+    const picture = await app.vault.createBinary('Notes/sample.bin', originalBytes)
+    const stop = folderMutations(app.vault).watch()
+    try {
+      await asAgent(async () => {
+        await app.vault.modify(file('Notes/Plan.md'), 'agent edit')
+        await app.vault.createFolder('Notes/Archive')
+        await app.fileManager.renameFile(file('Notes/Plan.md'), 'Notes/Archive/Moved.md')
+        await app.fileManager.processFrontMatter(file('Notes/Tagged.md'), (fm) => {
+          fm.status = 'done'
+        })
+        await app.vault.modifyBinary(picture, new Uint8Array([3, 4]).buffer)
+        await app.vault.create('Notes/New.md', 'created')
+      }, 'edit')
+      await app.vault.create('Notes/Gone.md', 'prior')
+      await asAgent(() => app.fileManager.trashFile(file('Notes/Gone.md')), 'delete')
+      expect(await text('Notes/Other.md')).toBe('See [[Moved]]')
+      expect(log.entries.value.flatMap((entry) => entry.changes).some((c) => c.uncertain)).toBe(
+        false
+      )
+      const { plan, result } = await rewindSince(0)
+      expect(plan.items.filter((item) => item.conflict)).toEqual([])
+      expect(result.failed).toEqual([])
+      expect(await text('Notes/Plan.md')).toBe('first draft')
+      expect(await text('Notes/Other.md')).toBe('untouched')
+      expect(await text('Notes/Tagged.md')).toBe(originalTagged)
+      expect(await app.vault.readBinary(picture)).toEqual(originalBytes)
+      expect(await text('Notes/Gone.md')).toBe('prior')
+      expect(exists('Notes/New.md')).toBe(false)
+      expect(exists('Notes/Archive')).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('refuses a sync publication after a tool changes the file', async () => {
+    await asAgent(() =>
+      createWriteFileTool({ skipScope: true }).execute(
+        'sample-call',
+        { path: 'Notes/Plan.md', content: 'agent edit' },
+        undefined,
+        { app }
+      )
+    )
+    const preview = await log.planSince(0)
+    expect(preview.items[0].conflict).toBe(false)
+    await app.vault.adapter.write('Notes/Plan.md', 'remote edit')
+    const { plan, result } = await rewindSince(0)
+    expect(plan.items[0].conflict).toBe(true)
+    expect(result.skipped).toEqual(['Notes/Plan.md'])
+    expect((await log.apply(preview)).restored).toEqual([])
+    expect(await text('Notes/Plan.md')).toBe('remote edit')
+  })
+
+  it('can undo the recorded edit from a single tool call', async () => {
+    await asAgent(() => app.vault.adapter.write('Notes/Plan.md', 'tool edit'))
+    turn = 'u2'
+    await asAgent(() => app.vault.adapter.write('Notes/Other.md', 'later edit'))
+    const restored = await log.apply(await log.planTurn('u1'))
+    expect(restored.restored).toEqual(['Notes/Plan.md'])
+    expect(await text('Notes/Plan.md')).toBe('first draft')
+    expect(await text('Notes/Other.md')).toBe('later edit')
+  })
 })
 
 it.each(['writeBlob', 'writeLog'] as const)(
