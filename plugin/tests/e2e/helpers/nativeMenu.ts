@@ -71,6 +71,30 @@ function describeRows(rows: NativeRow[]): string {
   )
 }
 
+const sameColumn = (row: NativeRow, anchor: NativeRow) =>
+  Math.abs(row.frame[0] - anchor.frame[0]) <= 4 &&
+  Math.abs(row.frame[0] + row.frame[2] - anchor.frame[0] - anchor.frame[2]) <= 4
+
+/** Some native dumps flatten the menu into sibling buttons. A duplicate shared
+ * with the header can be resolved when only one occurrence is in the row stack. */
+function flattenedMenuAnchor(
+  rows: NativeRow[],
+  menuLabels: readonly string[]
+): NativeRow | undefined {
+  for (const label of new Set(menuLabels)) {
+    if (menuLabels.indexOf(label) !== menuLabels.lastIndexOf(label)) continue
+    const matches = rows.filter((row) => row.label === label)
+    if (matches.length < 2) continue
+    const inStack = matches.filter((row) =>
+      rows.some((other) => other.label !== label && sameColumn(other, row))
+    )
+    if (inStack.length === 1) return inStack[0]
+    throw new Error(
+      'Cannot distinguish the flattened native menu from the header: ' + describeRows(rows)
+    )
+  }
+}
+
 export function frontNativeMenu(rows: NativeRow[]): NativeRow[] {
   const front = rows.findLast((row) => row.inMenu)
   return front ? rows.filter((row) => row.inMenu && row.menuId === front.menuId) : []
@@ -111,14 +135,21 @@ export async function tapNativeMenuItem(
   let beforeSwipe = ''
   let direction: 'up' | 'down' = 'up'
   let hasMenuScope = false
+  let flattenedAnchor: NativeRow | undefined
   let closed = false
   for (let observation = 0; observation < 12; observation++) {
     const all = nativeActionRows(await run(['source'], 5_000), true)
     const menu = frontNativeMenu(all)
     hasMenuScope ||= menu.length > 0
-    const rows = (hasMenuScope ? menu : all)
+    const candidates = (hasMenuScope ? menu : all)
       .filter((row) => labels.has(row.label))
       .sort((a, b) => a.y - b.y)
+    if (!hasMenuScope) flattenedAnchor ??= flattenedMenuAnchor(candidates, menuLabels)
+    const rows =
+      !hasMenuScope && flattenedAnchor
+        ? candidates.filter((row) => sameColumn(row, flattenedAnchor!))
+        : candidates
+    const scopedLookup = hasMenuScope || !!flattenedAnchor
     lastRows = rows
     const snapshot = rows.map((row) => row.label).join(', ') || '(none)'
     if (views.length <= swipes && (rows.length || swipes)) {
@@ -130,11 +161,11 @@ export async function tapNativeMenuItem(
       break
     }
     const matches = rows.filter((row) => row.label === title)
-    if (hasMenuScope && matches.length > 1)
+    if (scopedLookup && matches.length > 1)
       throw Error('Native menu has multiple visible "' + title + '" rows: ' + snapshot)
     if (matches.length) {
       // Scrolling cannot help the driver resolve a row already in the viewport.
-      if (!hasMenuScope) {
+      if (!scopedLookup) {
         let exists: boolean
         try {
           exists = JSON.parse(await run(['exists', ...target], 5_000)).exists
@@ -150,7 +181,7 @@ export async function tapNativeMenuItem(
         }
       }
       try {
-        await run(hasMenuScope ? indexedTap(matches[0]) : ['tap', ...target], 5_000)
+        await run(scopedLookup ? indexedTap(matches[0]) : ['tap', ...target], 5_000)
       } catch (error) {
         throw new Error(
           `Native menu tap failed for "${title}". Visible labels: ${views.join(' | ')}`,

@@ -167,6 +167,24 @@ it('reports swipe coordinates and duplicate row frames when native menu ancestry
     return 'ok'
   })
   await expect(tapNativeMenuItem(driver, 'Remove sample', labels, pause)).rejects.toThrow(
-    /ancestry-free swipe 1 \(215,650 -> 215,60\).*Open sample#0 \[0,40,100,40\].*Open sample#1 \[90,525,250,50\].*final rows: Open sample#0/
+    /ancestry-free swipe 1 \(215,650 -> 215,550\).*Open sample#1 \[90,525,250,50\].*final rows: \(none\)/
   )
+})
+
+it('uses the menu occurrence when a header and a menu row have the same title', async () => {
+  const driver = vi.fn(async ([command]: string[]) => {
+    if (command === 'source')
+      return [
+        windowFrame,
+        "  Button, {{0, 40}, {100, 40}}, label: 'Open sample'",
+        "  Button, {{90, 525}, {250, 50}}, label: 'Open sample'",
+        "  Button, {{90, 625}, {250, 50}}, label: 'Duplicate sample'",
+      ].join('\n')
+    return '{"exists":true}'
+  })
+  await tapNativeMenuItem(driver, 'Open sample', labels, pause)
+  expect(driver.mock.calls).toEqual([
+    [['source'], 5_000],
+    [['call', '/tap', JSON.stringify({ label: 'Open sample', index: 1 })], 5_000],
+  ])
 })
