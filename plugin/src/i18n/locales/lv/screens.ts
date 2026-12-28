@@ -1,5 +1,7 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unfinishedWrite':
+    'Attēls vēl tiek saglabāts. Ja tas ieilgst, restartējiet Obsidian.',
   'screens.shrink.background': 'Šo logu var aizvērt. Attēlu samazināšana turpināsies fonā.',
   'screens.shrink.inProgress': 'Attēli pašlaik tiek samazināti.',
   'screens.shrink.status': 'Attēli {done}/{total}',

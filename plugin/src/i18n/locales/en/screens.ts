@@ -1,5 +1,7 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unfinishedWrite':
+    'A picture is still being written. If it stays this way, restart Obsidian.',
   'screens.shrink.background':
     'You can close this window. Shrinking will continue in the background.',
   'screens.shrink.inProgress': 'Pictures are being shrunk.',

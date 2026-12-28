@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
 import type { PictureReason, PictureSnapshot } from './shrinkBatch'
-import { withPictureWork } from './shrinkWork'
+import { unfinishedPictureWrite, withPictureWork } from './shrinkWork'
 
 const runs = new WeakMap<Vault, PictureRun>()
 
@@ -35,6 +35,7 @@ export class PictureRun {
   })
   private viewers = 0
   private unloaded = false
+  private stopSignal?: AbortController
 
   attach() {
     this.viewers++
@@ -54,6 +55,12 @@ export class PictureRun {
 
   unload() {
     this.unloaded = true
+    this.stopSignal?.abort()
+  }
+
+  requestStop() {
+    this.state.stop = true
+    this.stopSignal?.abort()
   }
 
   async start(
@@ -63,7 +70,15 @@ export class PictureRun {
     previewWork?: Promise<void>
   ) {
     const state = this.state
-    if (state.phase === 'running' || this.unloaded || !items.length) return
+    if (
+      state.phase === 'running' ||
+      this.unloaded ||
+      !items.length ||
+      unfinishedPictureWrite(app.vault)
+    )
+      return
+    const stop = new AbortController()
+    this.stopSignal = stop
     Object.assign(state, {
       phase: 'running',
       finish: undefined,
@@ -86,6 +101,7 @@ export class PictureRun {
           {
             ...options,
             stopped: () => state.stop,
+            stopSignal: stop.signal,
             cancelled: () => this.unloaded,
           },
           (item, result) => {
@@ -103,6 +119,7 @@ export class PictureRun {
       console.debug('[abele] Could not finish shrinking pictures', error)
       state.finish = 'storage'
     } finally {
+      this.stopSignal = undefined
       state.phase = 'result'
       if (!this.unloaded && !this.viewers) {
         const label = this.savingLabel()

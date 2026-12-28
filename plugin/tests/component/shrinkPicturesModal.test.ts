@@ -7,6 +7,33 @@ import { newOriginalsFolder, shrinkOriginals } from '@/media/shrinkOriginals'
 import * as pictureBatch from '@/media/shrinkVaultPictures'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { buildFakeVault } from '../helpers/fakeVault'
+import { pictureRun } from '@/media/pictureRun'
+import type { App } from 'obsidian'
+
+it('posts one storage result notice for a closed dialog and retains the recovery path', async () => {
+  const app = buildFakeVault([{ path: 'sample.jpg' }]) as unknown as App
+  const recoveryPath = '.trash/sample-run/sample.jpg'
+  const run = vi.spyOn(pictureBatch, 'shrinkVaultPictures').mockResolvedValue({
+    finish: 'storage',
+    recoveryPath,
+  })
+  const notices = (Notice as unknown as { shown: string[] }).shown
+  const start = notices.length
+  try {
+    const batch = pictureRun(app.vault)
+    await batch.start(app, [{ path: 'sample.jpg', kind: 'jpeg', size: 10, mtime: 1 }], {
+      largest: 320,
+      mobile: false,
+      keep: false,
+    })
+    expect(batch.state).toMatchObject({ phase: 'result', finish: 'storage', recoveryPath })
+    expect(notices.slice(start)).toEqual([
+      'Pictures shrunk: 0 · Saved 0 B\nShrinking stopped. Check that the vault is available and has free space.',
+    ])
+  } finally {
+    run.mockRestore()
+  }
+})
 
 it('keeps processing across dismissal and reopens on progress and then the result', async () => {
   const path = 'Images/sample.jpg'

@@ -11,7 +11,6 @@
     "
     class="abele-shrink-originals"
   >
-    <PictureWorkBusy :vault="app.vault" />
     <EntryRow v-if="items.length">
       {{ t('screens.shrink.originals', { count: items.length, size }) }}
       <template v-if="!action && !busy && !loading && usable && !shrinking()" #[actionSlot]>
@@ -78,9 +77,8 @@ import { Platform, type App } from 'obsidian'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
-import { withPictureWork } from '@/media/shrinkWork'
+import { unfinishedPictureWrite, withPictureWork } from '@/media/shrinkWork'
 import { pictureRun } from '@/media/pictureRun'
-import PictureWorkBusy from './PictureWorkBusy.vue'
 import {
   shrinkOriginals,
   type ShrinkOriginal,
@@ -92,7 +90,8 @@ import EntryRow from './obsidian/EntryRow.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
 
 const props = defineProps<{ app: App; revision: number }>()
-const shrinking = () => pictureRun(props.app.vault).state.phase === 'running'
+const shrinking = () =>
+  pictureRun(props.app.vault).state.phase === 'running' || unfinishedPictureWrite(props.app.vault)
 const actionSlot = Platform.isMobile ? 'detail' : 'actions'
 const emit = defineEmits<{ restored: [] }>()
 const busy = defineModel<boolean>('busy', { required: true })

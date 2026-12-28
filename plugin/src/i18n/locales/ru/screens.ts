@@ -1,5 +1,7 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unfinishedWrite':
+    'Снимок ещё записывается. Если запись не завершится, перезапустите Obsidian.',
   'screens.shrink.background': 'Это окно можно закрыть. Уменьшение снимков продолжится в фоне.',
   'screens.shrink.inProgress': 'Снимки сейчас уменьшаются.',
   'screens.shrink.status': 'Снимки {done}/{total}',

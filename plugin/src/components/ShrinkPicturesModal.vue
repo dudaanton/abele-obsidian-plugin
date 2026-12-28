@@ -1,6 +1,7 @@
 <template>
   <ObsidianModal size="tall" :title="t('screens.shrink.title')" @close="emit('close')">
     <div class="abele-shrink-pictures">
+      <PictureWorkBusy :vault="app.vault" unfinished-only />
       <p v-if="phase === 'result'" class="abele-shrink-pictures__result" role="status">
         {{ savingLabel }}
       </p>
@@ -155,7 +156,7 @@
             : t('screens.shrink.review')
         "
         :accent="!!selected.length && !originalsBusy"
-        :disabled="!selected.length || originalsBusy"
+        :disabled="!selected.length || originalsBusy || unfinished"
         @click="phase = 'confirm'"
       />
       <template v-else-if="phase === 'confirm'">
@@ -164,7 +165,7 @@
           :text="t('screens.shrink.start')"
           :accent="keep"
           :warning="!keep"
-          :disabled="!validLargest"
+          :disabled="!validLargest || unfinished"
           @click="run"
         />
       </template>
@@ -172,7 +173,7 @@
         v-else-if="phase === 'running'"
         :text="t('screens.shrink.stop')"
         :disabled="stop"
-        @click="stop = true"
+        @click="batch.requestStop()"
       />
       <Button
         v-else
@@ -202,6 +203,8 @@ import {
   type PictureSnapshot,
 } from '@/media/shrinkBatch'
 import { pictureRun } from '@/media/pictureRun'
+import { unfinishedPictureWrite } from '@/media/shrinkWork'
+import PictureWorkBusy from './PictureWorkBusy.vue'
 import { previewImage } from '@/commands/utilityDialogs'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
@@ -227,6 +230,7 @@ const minimum = ref('1')
 const largest = ref(String((config.compressPastedImages && config.pastedImageLargestSide) || 2560))
 const originalsBusy = ref(false)
 const batch = pictureRun(app.vault)
+const unfinished = computed(() => unfinishedPictureWrite(app.vault))
 const detachRun = batch.attach()
 const { done, total, skipped, finish, recoveryPath, stop } = toRefs(batch.state)
 const keep = ref(true)

@@ -133,7 +133,7 @@ import MediaThumbButton from './obsidian/MediaThumbButton.vue'
 import { previewImage } from '@/commands/utilityDialogs'
 import PictureWorkBusy from './PictureWorkBusy.vue'
 import { pictureRun } from '@/media/pictureRun'
-import { withPictureWork } from '@/media/shrinkWork'
+import { unfinishedPictureWrite, withPictureWork } from '@/media/shrinkWork'
 import FoundList from './obsidian/FoundList.vue'
 import ResultMark from './obsidian/ResultMark.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -153,7 +153,8 @@ const previewPaths = () =>
     .map((group) => group.files[0])
     .filter((file) => file.mediaType === 'image' || file.mediaType === 'video')
     .map((file) => file.path)
-const shrinking = () => pictureRun(app.vault).state.phase === 'running'
+const shrinking = () =>
+  pictureRun(app.vault).state.phase === 'running' || unfinishedPictureWrite(app.vault)
 
 interface DupFile {
   path: string

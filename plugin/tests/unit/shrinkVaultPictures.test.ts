@@ -6,8 +6,143 @@ import { encodeSmaller } from '@/media/shrinkEncoding'
 import { shrinkOriginals } from '@/media/shrinkOriginals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
+import { adapterPathGate } from '@/sync/vaultPathLinks'
+import { pathCoordinatorOf } from '@/sync/pathCoordinator'
+import { pictureRun, unloadPictureRun } from '@/media/pictureRun'
+import { unfinishedPictureWrite, withPictureWork } from '@/media/shrinkWork'
+import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 
 vi.mock('@/media/shrinkEncoding', () => ({ encodeSmaller: vi.fn() }))
+
+it('publishes through the checked receiver with rewind tracking installed', async () => {
+  const fake = buildFakeVault([{ path: 'sample.jpg', content: 'original' }])
+  const app = fake as unknown as App
+  const file = fake.vault.getFileByPath('sample.jpg')!
+  const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
+  const tracker = ChangeTracker.install(app)
+  try {
+    vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
+    const report = vi.fn()
+    expect(
+      await shrinkVaultPictures(
+        app,
+        [item],
+        {
+          largest: 320,
+          mobile: false,
+          keep: true,
+          stopped: () => false,
+        },
+        report
+      )
+    ).toMatchObject({ finish: 'complete' })
+    expect(report).toHaveBeenCalledWith(item, { saved: item.size - 1 })
+  } finally {
+    tracker.uninstall()
+  }
+})
+
+it.each(['deadline', 'stop'] as const)(
+  'reports an unsettled write on %s and keeps both leases until it drains',
+  async (mode) => {
+    const fake = buildFakeVault([{ path: 'sample.jpg', content: 'original' }])
+    const app = fake as unknown as App
+    const file = fake.vault.getFileByPath('sample.jpg')!
+    const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
+    const held = Promise.withResolvers<void>()
+    const stop = new AbortController()
+    const write = vi.spyOn(fake.vault, 'modifyBinary').mockReturnValue(held.promise)
+    const report = vi.fn()
+    vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
+    vi.useFakeTimers()
+    try {
+      const pending = shrinkVaultPictures(
+        app,
+        [item],
+        {
+          largest: 320,
+          mobile: false,
+          keep: false,
+          stopped: () => stop.signal.aborted,
+          stopSignal: stop.signal,
+        },
+        report
+      )
+      await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
+      expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(true)
+      expect(adapterPathGate(fake.vault.adapter).held(item.path)).toBe(true)
+      if (mode === 'stop') stop.abort()
+      await vi.advanceTimersByTimeAsync(mode === 'stop' ? 5_000 : 120_000)
+      expect(await pending).toMatchObject({
+        finish: 'storage',
+        recoveryPath: expect.stringContaining(item.path),
+      })
+      expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(true)
+      unloadPictureRun(app.vault)
+      expect(unfinishedPictureWrite(app.vault)).toBe(true)
+      const reopened = pictureRun(app.vault)
+      await reopened.start(app, [item], { largest: 320, mobile: false, keep: false })
+      expect(reopened.state.phase).toBe('idle')
+      const otherAction = vi.fn(async () => {})
+      await expect(withPictureWork(app.vault, otherAction)).rejects.toThrow('has not settled')
+      expect(otherAction).not.toHaveBeenCalled()
+      held.resolve()
+      await vi.waitFor(() => expect(pathCoordinatorOf(app.vault).held(item.path)).toBe(false))
+      expect(unfinishedPictureWrite(app.vault)).toBe(false)
+      expect(report).not.toHaveBeenCalled()
+      expect(await shrinkOriginals(app).collect()).toHaveLength(1)
+    } finally {
+      held.resolve()
+      vi.useRealTimers()
+    }
+  }
+)
+
+it.each(['pre-write timeout', 'sidecar cleanup'] as const)(
+  'accounts for %s without offering a false original',
+  async (mode) => {
+    const fake = buildFakeVault([{ path: 'sample.jpg', content: 'original' }])
+    const app = fake as unknown as App
+    const file = fake.vault.getFileByPath('sample.jpg')!
+    const item = { ...file.stat, path: file.path, kind: 'jpeg' as const }
+    const adapter = fake.vault.adapter
+    const read = adapter.readBinary.bind(adapter)
+    const remove = adapter.remove.bind(adapter)
+    let sourceReads = 0
+    vi.spyOn(adapter, 'readBinary').mockImplementation((path) => {
+      if (path === item.path && ++sourceReads === 2 && mode === 'pre-write timeout')
+        return new Promise(() => {})
+      return read(path)
+    })
+    vi.spyOn(adapter, 'remove').mockImplementation((path) =>
+      mode === 'sidecar cleanup' && path.includes('/.records/')
+        ? Promise.reject(new Error('sidecar unavailable'))
+        : remove(path)
+    )
+    vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
+    const report = vi.fn()
+    vi.useFakeTimers()
+    try {
+      const pending = shrinkVaultPictures(
+        app,
+        [item],
+        { largest: 320, mobile: false, keep: false, stopped: () => false },
+        report
+      )
+      if (mode === 'pre-write timeout') {
+        await vi.waitFor(() => expect(sourceReads).toBe(2))
+        await vi.advanceTimersByTimeAsync(NATIVE_READ_DEADLINE_MS)
+      }
+      expect(await pending).toEqual({ finish: 'storage', recoveryPath: undefined })
+      expect(await shrinkOriginals(app).collect()).toEqual([])
+      if (mode === 'sidecar cleanup')
+        expect(report).toHaveBeenCalledWith(item, { saved: item.size - 1 })
+      else expect(report).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
 
 it('does not replace a picture edited with the same size and timestamp while its backup is written', async () => {
   const path = 'sample.jpg'
@@ -163,10 +298,14 @@ it('rediscovers and restores a late original after another picture keeps the fol
   Object.assign(GlobalStore.getInstance(), { _app: app })
   const originals = new TextEncoder().encode(source).buffer
   const partial = Uint8Array.of(7, 8).buffer
-  const modify = fake.vault.modifyBinary.bind(fake.vault)
-  vi.spyOn(fake.vault, 'modifyBinary').mockImplementation(async (file, bytes) =>
-    modify(file, file.path === paths[1] ? partial : bytes)
-  )
+  const modify = fake.vault.modifyBinary
+  vi.spyOn(fake.vault, 'modifyBinary').mockImplementation(async function (
+    this: typeof fake.vault,
+    file,
+    bytes
+  ) {
+    return modify.call(this, file, file.path === paths[1] ? partial : bytes)
+  })
   vi.mocked(encodeSmaller).mockResolvedValue({ bytes: Uint8Array.of(1).buffer })
   const items = app.vault
     .getFiles()

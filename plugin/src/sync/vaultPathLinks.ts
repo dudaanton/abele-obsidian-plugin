@@ -2533,6 +2533,24 @@ export function adapterPathGate(adapter: object): PathCoordinator {
   return locks
 }
 
+/** The receiver belongs to this lease only. Ordinary host saves still use the gated adapter. */
+export function withVaultAdapterWriteLease<T>(
+  vault: Vault,
+  path: string,
+  work: (receiver: Vault) => Promise<T>
+): Promise<T> {
+  const adapter = vault.adapter
+  const gate = adapterPathGate(adapter)
+  return gate.run([path], () =>
+    work(
+      new Proxy(vault, {
+        get: (target, key) =>
+          key === 'adapter' ? adapterEngineReceiver(adapter) : Reflect.get(target, key),
+      })
+    )
+  )
+}
+
 const ADAPTER = Symbol.for('abele.sync.installation-epochs-v4')
 // Retire the adapter-bound clock retained by earlier plugin instances.
 // Earlier clocks subscribed before index notifications had explicit provenance.

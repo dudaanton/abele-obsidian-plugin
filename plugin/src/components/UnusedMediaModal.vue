@@ -141,7 +141,7 @@ import EntryRow from './obsidian/EntryRow.vue'
 import MediaThumbButton from './obsidian/MediaThumbButton.vue'
 import PictureWorkBusy from './PictureWorkBusy.vue'
 import { pictureRun } from '@/media/pictureRun'
-import { withPictureWork } from '@/media/shrinkWork'
+import { unfinishedPictureWrite, withPictureWork } from '@/media/shrinkWork'
 import FoundList from './obsidian/FoundList.vue'
 import ResultMark from './obsidian/ResultMark.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
@@ -170,7 +170,8 @@ const previewPaths = () =>
         item.status !== 'deleted' && (item.mediaType === 'image' || item.mediaType === 'video')
     )
     .map((item) => item.path)
-const shrinking = () => pictureRun(app.vault).state.phase === 'running'
+const shrinking = () =>
+  pictureRun(app.vault).state.phase === 'running' || unfinishedPictureWrite(app.vault)
 
 interface MediaFileItem {
   path: string

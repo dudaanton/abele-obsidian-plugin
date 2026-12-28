@@ -32,9 +32,11 @@ interface BatchPort {
   ): Promise<{ bytes: ArrayBuffer } | { reason: PictureReason }>
   backup(item: PictureSnapshot, source: ArrayBuffer, replacement: ArrayBuffer): Promise<void>
   readBack(item: PictureSnapshot): Promise<ArrayBuffer>
-  discard(item: PictureSnapshot): Promise<void>
+  discard(item: PictureSnapshot, unwritten?: boolean): Promise<void>
   keep: boolean
   prepare?(item: PictureSnapshot, source: ArrayBuffer): Promise<boolean>
+  withTarget?(item: PictureSnapshot, work: () => Promise<boolean>): Promise<boolean>
+  settled?(): void
   onStorageError?(error: unknown): void
   maxBytes?: number
   cancelled?(): boolean
@@ -86,12 +88,15 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
         port.cancelled?.() ? Promise.resolve(false) : port.replace(item, source, bytes),
       confirm: () => port.confirm?.(item),
       readBack: () => port.readBack(item),
-      discard: () => port.discard(item),
+      discard: (unwritten) => port.discard(item, unwritten),
+      withTarget: port.withTarget && ((work) => port.withTarget!(item, work)),
+      confirmed: () => port.report(item, { saved: source.byteLength - bytes.byteLength }),
     },
     bytes,
     port.keep
   )
   if (!published) return { reason: 'changed' }
+  port.settled?.()
   return { saved: source.byteLength - result.bytes.byteLength }
 }
 
@@ -111,7 +116,8 @@ export async function shrinkBatch(
     }
     paths.set(normalized, item.path)
     try {
-      port.report(item, await shrinkOne(item, port))
+      const result = await shrinkOne(item, port)
+      if ('reason' in result) port.report(item, result)
     } catch (error) {
       console.debug('[abele] Picture storage operation failed', error)
       port.onStorageError?.(error)
@@ -128,7 +134,9 @@ interface PublicationPort {
   replace(): Promise<boolean>
   readBack(): Promise<ArrayBuffer>
   confirm?(): Promise<void> | undefined
-  discard(): Promise<void>
+  discard(unwritten?: boolean): Promise<void>
+  withTarget?(work: () => Promise<boolean>): Promise<boolean>
+  confirmed?(): void
 }
 
 export async function publishShrunkPicture(
@@ -137,17 +145,30 @@ export async function publishShrunkPicture(
   keep: boolean
 ) {
   await port.backup()
-  const replaced = await port.replace().catch(async (error: unknown) => {
-    if (error instanceof PictureWriteNotStarted) await port.discard()
-    throw error
-  })
+  const writeAndVerify = async () => {
+    if (!(await port.replace())) return false
+    if (!(await comparePictureBytes(await port.readBack(), bytes)))
+      throw new Error('Written picture differs from replacement')
+    return true
+  }
+  const replaced = await (port.withTarget?.(writeAndVerify) ?? writeAndVerify()).catch(
+    async (error: unknown) => {
+      if (error instanceof PictureWriteNotStarted) {
+        try {
+          await port.discard(true)
+        } catch (cleanupError) {
+          console.debug('[abele] Could not discard an unwritten picture backup', cleanupError)
+        }
+      }
+      throw error
+    }
+  )
   if (!replaced) {
-    await port.discard()
+    await port.discard(true)
     return false
   }
-  if (!(await comparePictureBytes(await port.readBack(), bytes)))
-    throw new Error('Written picture differs from replacement')
   await port.confirm?.()
+  port.confirmed?.()
   if (!keep) await port.discard()
   return true
 }

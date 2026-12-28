@@ -242,18 +242,31 @@ export function shrinkOriginals(app: App) {
     )
   }
 
-  async function discard(root: string, path: string, stopped = () => false) {
+  async function discard(
+    root: string,
+    path: string,
+    stopped = () => false,
+    copyGone?: () => void,
+    unwritten = false
+  ) {
     const entries = await editing(root)
     const { copy, record, receipt, restoring } = await copyPaths(root, path)
     if (stopped()) return
+    // Hide a definite no-write from recovery even if removing its copy fails.
+    if (unwritten && (await stat(record))) {
+      await disk.remove(record)
+      entries.delete(path)
+    }
     try {
       await disk.remove(copy)
     } catch (error) {
       uncertainSummary.add(root)
       if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(copy))) throw error
+      copyGone?.()
       entries.delete(path)
       return
     }
+    copyGone?.()
     entries.delete(path)
     for (const sidecar of [record, receipt, restoring]) {
       if (await stat(sidecar)) await disk.remove(sidecar)

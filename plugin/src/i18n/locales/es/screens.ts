@@ -1,5 +1,7 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.unfinishedWrite':
+    'Todavía se está guardando una imagen. Si el problema continúa, reinicia Obsidian.',
   'screens.shrink.background':
     'Puedes cerrar esta ventana. Las imágenes se seguirán reduciendo en segundo plano.',
   'screens.shrink.inProgress': 'Se están reduciendo imágenes.',
