@@ -2204,31 +2204,34 @@ class FolderMutations {
   constructor(vault: Vault) {
     // Facades may capture these dispatchers between watches. Keep one per entry
     // and consult the current watchers at invocation time.
-    const dispatch = this
+    const dispatch = (file: TAbstractFile, to: string | undefined, run: () => Promise<void>) => {
+      if (!this.users) return run()
+      if (!(file instanceof TFolder)) {
+        this.revision++
+        return run()
+      }
+      // Synchronous child events must see the barrier before the host is called.
+      const finish = this.begin()
+      return (async () => {
+        try {
+          for (const listener of this.listeners) {
+            if (to === undefined) listener(file.path)
+            else listener(file.path, to)
+          }
+          return await run()
+        } finally {
+          finish()
+        }
+      })()
+    }
     type Entry = (this: Vault, file: TAbstractFile, ...args: unknown[]) => Promise<void>
     for (const name of ['delete', 'trash', 'rename'] as const) {
-      const original = Reflect.get(vault, name) as Entry
+      const original = Reflect.get(vault, name)
       const wrap = (method: Entry): Entry =>
         function (this: Vault, file, ...args) {
-          const run = () => method.call(this, file, ...args)
-          if (!dispatch.users) return run()
-          if (!(file instanceof TFolder)) {
-            dispatch.revision++
-            return run()
-          }
-          // Synchronous child events must see the barrier before the host is called.
-          const finish = dispatch.begin()
-          return (async () => {
-            try {
-              for (const listener of dispatch.listeners) {
-                if (name === 'rename') listener(file.path, args[0] as string)
-                else listener(file.path)
-              }
-              return await run()
-            } finally {
-              finish()
-            }
-          })()
+          return dispatch(file, name === 'rename' ? (args[0] as string) : undefined, () =>
+            method.call(this, file, ...args)
+          )
         }
       const wrapped = wrap(original)
       const trackerOriginal = Reflect.get(original, TRACKER_ORIGINAL) as Entry | undefined
