@@ -20,6 +20,38 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('marks a paused append uncertain across a swap of excluded folders', async () => {
+  const path = 'Sample.abchat/Note.md'
+  const app = buildFakeVault([
+    { path, content: 'original' },
+    { path: 'Replacement.abchat/Note.md', content: 'foreign' },
+  ])
+  const entered = deferred()
+  const finish = deferred()
+  const append = app.vault.append
+  app.vault.append = async function (...args) {
+    await append.apply(this, args)
+    entered.resolve()
+    await finish.promise
+  }
+  const tracker = ChangeTracker.install(app as never)
+  const record = vi.fn()
+  const scope = tracker.scope({ record })
+  const writing = scope.app.vault.append(app.vault.getFileByPath(path)!, ' agent')
+  await entered.promise
+  try {
+    await app.vault.rename(app.vault.getAbstractFileByPath('Sample.abchat')!, '.trash/Old')
+    await app.vault.rename(app.vault.getAbstractFileByPath('Replacement.abchat')!, 'Sample.abchat')
+  } finally {
+    finish.resolve()
+    await writing
+    scope.close()
+    tracker.uninstall()
+  }
+  expect(await app.vault.adapter.read(path)).toBe('foreign')
+  expect(record.mock.calls[0][1]).toEqual([expect.objectContaining({ path, uncertain: true })])
+})
+
 it('does no pairwise path comparisons among concurrent unowned writes', async () => {
   const paths = Array.from({ length: 24 }, (_, i) => `sample-op-${i}.md`)
   const app = buildFakeVault(paths.map((path) => ({ path, content: 'original' })))

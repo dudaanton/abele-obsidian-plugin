@@ -475,11 +475,7 @@ export class ChangeTracker {
     const touched = [...spec.paths, ...(move ? [move.from, move.to] : [])]
     const excludedMove = move && (this.excluded(move.from) || this.excluded(move.to))
     if (excludedMove || this.muted > 0 || this.recordings.size === 0) {
-      return this.runUnowned(
-        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched,
-        spec.exact,
-        run
-      )
+      return this.runUnowned(touched, spec.exact, run)
     }
 
     const direct = spec.paths.filter((p) => !this.excluded(p))
