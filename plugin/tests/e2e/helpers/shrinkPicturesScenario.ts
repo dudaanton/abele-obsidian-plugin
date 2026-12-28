@@ -93,6 +93,18 @@ const helpers = `
     const gap = summary && filters && summary.getBoundingClientRect().top - filters.getBoundingClientRect().bottom;
     layout(gap !== null && gap >= 0 && gap < 32, 'Filter-to-list gap must be under 32 px: ' + gap);
   };
+  // A run that stopped halfway leaves its originals in the vault trash, where the next one counts them.
+  const clearSampleOriginals = async () => {
+    const disk = app.vault.adapter;
+    if (!(await disk.exists('.trash'))) return;
+    for (const folder of (await disk.list('.trash')).folders) {
+      if (!folder.startsWith('.trash/shrink-pictures-v2-')) continue;
+      const kept = await disk.list(folder);
+      const names = kept.folders.map(path => path.split('/').pop()).filter(name => name !== '.records');
+      if (names.length && !kept.files.length && names.every(name => name.startsWith('sample-shrink-')))
+        await disk.rmdir(folder, true);
+    }
+  };
   const folderSelect = () => document.querySelector('.abele-shrink-filters select.abele-obsidian-dropdown__base');
   const readyPicture = (path, size) => until(async () => {
     const file = app.vault.getFileByPath(path);
@@ -105,6 +117,7 @@ const helpers = `
 `
 
 const setup = `
+  await clearSampleOriginals();
   const root = 'sample-shrink-' + crypto.randomUUID();
   const state = window.__sampleShrink = { root, files: [], layoutIssues: [] };
   await app.vault.createFolder(root);
@@ -463,6 +476,7 @@ export async function verifyShrinkPictures() {
           // The host refuses a nonrecursive rmdir on the computer; this folder is the test's own.
           const folder = app.vault.getFolderByPath(state.root);
           if (folder) await app.vault.delete(folder, true);
+          await clearSampleOriginals();
           delete window.__sampleShrink;
         }
       `)
