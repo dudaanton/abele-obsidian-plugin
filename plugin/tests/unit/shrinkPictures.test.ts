@@ -163,6 +163,43 @@ it.each(['backup', 'read'] as const)(
   }
 )
 
+it('closes a mismatched bitmap before reusing its Blob in the image fallback', async () => {
+  const source = png(1000, 800, 100_000).buffer
+  const output = png(500, 400).buffer
+  const mismatch = { width: 800, height: 1000, close: vi.fn() }
+  const decode = vi
+    .fn<(blob: Blob) => Promise<ImageBitmap>>()
+    .mockResolvedValueOnce(mismatch as ImageBitmap)
+    .mockResolvedValueOnce({
+      width: 500,
+      height: 400,
+      close: vi.fn(),
+    } as ImageBitmap)
+  const createObjectURL = vi.fn((_blob: Blob) => 'blob:sample')
+  vi.stubGlobal('createImageBitmap', decode)
+  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+  vi.stubGlobal('createEl', () => ({ getContext: () => ({ drawImage: vi.fn() }) }))
+  vi.spyOn(imageImport, 'canvasToBlob').mockResolvedValue({
+    type: 'image/png',
+    arrayBuffer: async () => output,
+  } as Blob)
+  const load = vi.spyOn(imageImport, 'loadImage').mockResolvedValue({
+    naturalWidth: 1000,
+    naturalHeight: 800,
+    removeAttribute: vi.fn(),
+  } as unknown as HTMLImageElement)
+  try {
+    expect(await encodeSmaller(source, 500, false)).toEqual({ bytes: output })
+    expect(mismatch.close.mock.invocationCallOrder[0]).toBeLessThan(
+      load.mock.invocationCallOrder[0]
+    )
+    expect(createObjectURL.mock.calls[0][0]).toBe(decode.mock.calls[0][0])
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
 function jpeg(width: number, height: number) {
   const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, 0, 0, 0, 0, 0, 0xff, 0xd9])
   const view = new DataView(bytes.buffer)

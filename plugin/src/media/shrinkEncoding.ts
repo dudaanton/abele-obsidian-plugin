@@ -219,12 +219,8 @@ function canOrient(header: Header, kind: PictureKind): boolean {
   return orientation !== undefined && (kind === 'jpeg' || orientation === 1)
 }
 
-async function withImage<T>(
-  bytes: ArrayBuffer,
-  mime: string,
-  use: (image: HTMLImageElement) => T
-): Promise<Awaited<T>> {
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+async function withImage<T>(blob: Blob, use: (image: HTMLImageElement) => T): Promise<Awaited<T>> {
+  const url = URL.createObjectURL(blob)
   let image: HTMLImageElement | undefined
   try {
     image = await loadImage(url)
@@ -244,15 +240,11 @@ function targetSize(width: number, height: number, largest: number, mobile: bool
   }
 }
 
-async function decodeBitmap(
-  bytes: ArrayBuffer,
-  mime: string,
-  size?: { width: number; height: number }
-) {
+async function decodeBitmap(blob: Blob, size?: { width: number; height: number }) {
   // WebKit's bitmap resize can introduce alpha. Keep the existing canvas path on iOS.
   if (Platform.isIosApp || typeof createImageBitmap !== 'function') return
   try {
-    return await createImageBitmap(new Blob([bytes], { type: mime }), {
+    return await createImageBitmap(blob, {
       imageOrientation: 'from-image',
       ...(size
         ? { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' }
@@ -349,24 +341,28 @@ export async function encodeSmaller(
         canvas.width = canvas.height = 0
       }
     }
-    const bitmap = await decodeBitmap(source, mime, size)
+    const input = new Blob([source], { type: mime })
+    const bitmap = await decodeBitmap(input, size)
     let encoded
-    try {
-      encoded =
-        bitmap && bitmap.width === size.width && bitmap.height === size.height
-          ? await draw(bitmap, size.width, size.height)
-          : await withImage(source, mime, (image) => {
-              const target = targetSize(image.naturalWidth, image.naturalHeight, largest, mobile)
-              return draw(image, target.width, target.height)
-            })
-    } finally {
+    if (bitmap && bitmap.width === size.width && bitmap.height === size.height) {
+      try {
+        encoded = await draw(bitmap, size.width, size.height)
+      } finally {
+        bitmap.close()
+      }
+    } else {
       bitmap?.close()
+      encoded = await withImage(input, (image) => {
+        const target = targetSize(image.naturalWidth, image.naturalHeight, largest, mobile)
+        return draw(image, target.width, target.height)
+      })
     }
     if (!encoded) return { reason: 'unsupported' }
     if ('reason' in encoded) return { reason: encoded.reason }
     if (!worthwhile(source.byteLength, encoded.bytes.byteLength)) return { reason: 'small' }
     await yieldSyncTask()
-    const verified = await decodeBitmap(encoded.bytes, mime)
+    const output = new Blob([encoded.bytes], { type: mime })
+    const verified = await decodeBitmap(output)
     if (verified) {
       try {
         return verified.width === encoded.width && verified.height === encoded.height
@@ -376,7 +372,7 @@ export async function encodeSmaller(
         verified.close()
       }
     }
-    const valid = await withImage(encoded.bytes, mime, async (image) => {
+    const valid = await withImage(output, async (image) => {
       if (typeof image.decode === 'function') await image.decode()
       return image.naturalWidth === encoded.width && image.naturalHeight === encoded.height
     })
@@ -399,7 +395,7 @@ export async function picturePreview(source: ArrayBuffer, mobile: boolean) {
     exceedsDecodeBudget(header, mobile)
   )
     return { dimensions }
-  return withImage(source, 'image/' + kind, async (image) => {
+  return withImage(new Blob([source], { type: 'image/' + kind }), async (image) => {
     const canvas = createEl('canvas')
     const ratio = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight))
     canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
