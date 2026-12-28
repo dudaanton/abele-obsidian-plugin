@@ -741,29 +741,26 @@ export class TokenItemSets implements ShareSetSource {
     paused: boolean,
     options?: SyncPauseOptions
   ): Promise<void> {
-    const key = JSON.stringify([id, itemId])
-    const previous = this.pauseTransitions.get(key) ?? Promise.resolve()
-    const work = previous
-      .catch(() => {})
-      .then(() => this.pauseItemUnlocked(id, itemId, paused, options))
-    this.pauseTransitions.set(key, work)
+    if (itemId === 'scope:' + id) return this.ui.pause(id, paused, options)
+    return this.queuePause(id, () => this.pauseItemUnlocked(id, itemId, paused, options))
+  }
+  queuePause(id: string, action: () => Promise<void>): Promise<void> {
+    const previous = this.pauseTransitions.get(id) ?? Promise.resolve()
+    const work = previous.catch(() => {}).then(action)
+    this.pauseTransitions.set(id, work)
     void work
       .finally(() => {
-        if (this.pauseTransitions.get(key) === work) this.pauseTransitions.delete(key)
+        if (this.pauseTransitions.get(id) === work) this.pauseTransitions.delete(id)
       })
       .catch(() => {})
     return work
   }
-  private async pauseItemUnlocked(
+  async pauseItemUnlocked(
     id: string,
     itemId: string,
     paused: boolean,
     options?: SyncPauseOptions
   ): Promise<void> {
-    if (itemId === 'scope:' + id) {
-      await this.ui.pause(id, paused, options)
-      return
-    }
     const item = this.store.get(id)?.items.find((one) => one.id === itemId)
     if (!item?.recordId || item.detached) throw new Error('Item is no longer shared')
     if (paused) await this.ui.pausableRuntime(item.recordId)?.pause(true)

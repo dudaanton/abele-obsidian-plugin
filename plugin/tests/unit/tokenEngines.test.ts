@@ -3309,6 +3309,33 @@ async function hostSettled(host: TokenEngines): Promise<void> {
   await (Reflect.get(host, 'engines') as { settled(): Promise<void> }).settled()
 }
 
+it('rechecks durable pause intent before binding a starting runtime', async () => {
+  const f = inspectionFixture()
+  const entered = deferred<void>()
+  const release = deferred<void>()
+  const start = vi.spyOn(TokenEngineRuntime.prototype, 'start').mockImplementation(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const pause = vi.spyOn(TokenEngineRuntime.prototype, 'pause')
+  try {
+    f.release()
+    await f.ui.connect(f.encoded)
+    await entered.promise
+    const [{ id }] = f.registry.records()
+    f.registry.setPaused(id, true)
+    release.resolve()
+    await hostSettled(f.host)
+    expect(pause).toHaveBeenCalledWith(true)
+    expect(f.ui.runtimes.has(id)).toBe(true)
+  } finally {
+    release.resolve()
+    await f.host.close()
+    pause.mockRestore()
+    start.mockRestore()
+  }
+})
+
 it('disconnects while native runtime startup is pending without losing ownership', async () => {
   const f = inspectionFixture()
   let entered!: () => void

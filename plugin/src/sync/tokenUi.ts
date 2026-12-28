@@ -501,6 +501,15 @@ export class TokenUi {
   pausableRuntime(id: string): Pick<TokenUiRuntime, 'pause'> | undefined {
     return this.runtimes.get(id) ?? this.startingRuntimes.get(id)
   }
+  effectiveRuntimePause(id: string): boolean | undefined {
+    const record = this.registry.records().find((one) => one.id === id)
+    const binding = this.itemSets.store.forRecord(id)
+    return (
+      record &&
+      (record.paused ||
+        (!!binding && this.itemSets.itemPaused(binding.connection.id, binding.item)))
+    )
+  }
   readonly itemSets: TokenItemSets
   readonly deviceScopes: DeviceScopedConnections
   scopeInventory = () => scopeInventory([])
@@ -1987,7 +1996,14 @@ export class TokenUi {
     await runtime.sync()
     this.refresh()
   }
-  async pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
+  pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
+    return this.itemSets.queuePause(id, () => this.pauseUnlocked(id, paused, options))
+  }
+  private async pauseUnlocked(
+    id: string,
+    paused: boolean,
+    options?: SyncPauseOptions
+  ): Promise<void> {
     if (!paused) await this.cancelServerDeletion(id)
     const state = this.registry.records().find((one) => one.id === id)?.state
     if (state?.['abele-sync-token-state:scope-deleted'] || state?.[SERVER_DELETE])
@@ -2000,7 +2016,8 @@ export class TokenUi {
     const set = this.itemSets.store.get(id)
     if (set) {
       for (const item of set.items)
-        if (!item.detached) await this.itemSets.pauseItem(id, item.id, paused, options)
+        if (!item.detached && item.id !== 'scope:' + id)
+          await this.itemSets.pauseItemUnlocked(id, item.id, paused, options)
       return
     }
     // Save intent before affecting the engine; status acknowledges durability.

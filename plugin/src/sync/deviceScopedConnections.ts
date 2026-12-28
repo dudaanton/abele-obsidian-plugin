@@ -51,16 +51,23 @@ export class DeviceScopedConnections {
       boolean
     > | null
     const key = scope.kind + ':' + scope.id
+    const membershipPaused = fallback ?? saved?.[key]
     return (
-      this.pauseOverrides(parent)[key] ??
-      (this.source(parent).paused || (fallback ?? saved?.[key] === true))
+      membershipPaused === true ||
+      (this.source(parent).paused &&
+        (membershipPaused !== false || this.pauseOverrides(parent)[key] !== false))
     )
   }
   setItemPause(parent: string, scope: { kind: string; id: string }, paused: boolean): void {
-    this.ui.registry.storage(parent).saveLocalStorage(ITEM_PAUSE_OVERRIDES, {
-      ...this.pauseOverrides(parent),
-      [scope.kind + ':' + scope.id]: paused,
-    })
+    const storage = this.ui.registry.storage(parent)
+    const marks = this.pauseOverrides(parent)
+    const key = scope.kind + ':' + scope.id
+    if (!paused && this.source(parent).paused) marks[key] = false
+    else delete marks[key]
+    storage.saveLocalStorage(ITEM_PAUSE_OVERRIDES, marks)
+    // Replacement enrollment uses the same membership choice before its new record exists.
+    const saved = storage.loadLocalStorage(SCOPE_PAUSES) as Record<string, boolean> | null
+    storage.saveLocalStorage(SCOPE_PAUSES, { ...saved, [key]: paused })
   }
   private source(id: string) {
     const record = this.ui.registry.records().find((one) => one.id === id)
@@ -162,7 +169,12 @@ export class DeviceScopedConnections {
     )
       return false
     if (typeof parent !== 'string') return true
-    if (!record.scope || this.effectivePause(parent, record.scope, record.paused)) return false
+    const membership = this.ui.itemSets.store.forRecord(id)?.item
+    if (
+      !record.scope ||
+      this.effectivePause(parent, record.scope, membership?.paused ?? record.paused)
+    )
+      return false
     const state = this.state(parent)
     return !!state?.current?.records.includes(id) && !state.pending && !state.cleanup.length
   }
@@ -545,10 +557,7 @@ export class DeviceScopedConnections {
       !this.source(id).state[SCOPE_STOPPED]
     )
       return
-    if (
-      this.ui.registry.storage(id).loadLocalStorage(SCOPE_PAUSES) == null ||
-      (before?.current && JSON.stringify(before.selection) !== JSON.stringify(items))
-    )
+    if (this.ui.registry.storage(id).loadLocalStorage(SCOPE_PAUSES) == null || before?.current)
       this.ui.registry
         .storage(id)
         .saveLocalStorage(
@@ -570,6 +579,9 @@ export class DeviceScopedConnections {
     }
     await this.lease(id).idle()
     const replaced = this.state(id)
+    // Resolution rejects a paused parent before bootstrap. Check while its current key still runs.
+    if (replaced?.current && this.source(id).paused && !items.some((item) => item.kind === 'vault'))
+      await this.resolve(id, items, undefined, false)
     await this.release(
       replaced ? (replaced.current?.records ?? []) : this.leavingSources(id, items)
     )
@@ -644,43 +656,38 @@ export class DeviceScopedConnections {
     }
   }
   async pauseAuxiliary(id: string, paused: boolean, options?: SyncPauseOptions) {
-    if (paused) {
-      const overrides = this.pauseOverrides(id)
-      // Older records held individual choices only in the item set.
-      if (!this.source(id).paused)
-        for (const item of this.ui.itemSets.store.get(id)?.items ?? []) {
-          if (item.detached || !item.paused) continue
-          const scope = this.ui.registry.records().find((one) => one.id === item.recordId)?.scope
-          if (scope) overrides[scope.kind + ':' + scope.id] ??= true
-        }
-      this.ui.registry
-        .storage(id)
-        .saveLocalStorage(
-          ITEM_PAUSE_OVERRIDES,
-          Object.fromEntries(Object.entries(overrides).filter(([, value]) => value))
-        )
-    }
+    this.ui.registry.storage(id).saveLocalStorage(ITEM_PAUSE_OVERRIDES, null)
     this.ui.registry.setPaused(id, paused)
     const desired: Record<string, boolean> = {}
-    const transitions = new Map<string, boolean>()
+    const transitions: string[] = []
     for (const record of this.ui.registry.records()) {
       if (record.state[SCOPE_BOOTSTRAP] !== id && record.state[SCOPE_OWNED_BY] !== id) continue
       const item = this.ui.itemSets.store.get(id)?.items.find((one) => one.recordId === record.id)
-      const effective = record.scope ? this.effectivePause(id, record.scope, paused) : paused
-      this.ui.registry.setPaused(record.id, effective)
+      this.ui.registry.setPaused(record.id, paused, {
+        settling: paused && !!this.ui.pausableRuntime(record.id),
+      })
       if (item) {
-        this.ui.itemSets.store.pause(id, item.id, effective)
-        desired[item.kind + ':' + record.scope.id] = effective
+        this.ui.itemSets.store.pause(id, item.id, paused)
+        desired[item.kind + ':' + record.scope.id] = paused
       }
-      transitions.set(record.id, effective)
+      transitions.push(record.id)
     }
     if (!this.source(id).state[SCOPE_STOPPED])
       this.ui.registry.storage(id).saveLocalStorage(SCOPE_PAUSES, desired)
     await this.ui.registry.flush()
-    for (const [recordId, effective] of transitions) {
-      await this.ui.runtimes.get(recordId)?.pause(effective, options)
-      if (!effective) await this.ui.resumeStartupStop(recordId)
-    }
+    const results = await Promise.allSettled(
+      transitions.map(async (recordId) => {
+        await this.ui.pausableRuntime(recordId)?.pause(paused, options)
+        if (paused) this.ui.registry.setStatus(recordId, 'paused')
+        else await this.ui.resumeStartupStop(recordId)
+      })
+    )
+    await this.ui.registry.flush()
+    this.ui.refresh()
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [String(result.reason)] : []
+    )
+    if (failures.length) throw new Error(failures.join('\n'))
     if (!paused) await this.ui.connectionsChanged()
   }
   async remove(id: string) {

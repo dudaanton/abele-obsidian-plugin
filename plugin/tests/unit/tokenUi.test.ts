@@ -900,18 +900,61 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   expect(
     restarted.itemSets.items(parent.id)?.find((item) => item.id === 'sibling')?.state.kind
   ).toBe('paused')
-  expect(restarted.deviceScopes.effectivePause(parent.id, child.scope!, true)).toBe(false)
+  // An older writer changes membership without removing the unknown resume mark.
+  restarted.itemSets.store.pause(parent.id, 'sample', true)
+  expect(reopen().effectiveRuntimePause(child.id)).toBe(true)
+  expect(reopen().deviceScopes.runnable(child.id)).toBe(false)
+  await restarted.itemSets.pauseItem(parent.id, 'sample', false)
+  expect(restarted.deviceScopes.effectivePause(parent.id, child.scope!, true)).toBe(true)
   expect(restarted.deviceScopes.effectivePause(parent.id, siblingScope)).toBe(true)
   expect(
     restarted.deviceScopes.effectivePause(parent.id, { kind: 'folder', id: 'new-folder' })
   ).toBe(true)
   await restarted.itemSets.pauseItem(parent.id, 'sibling', true)
+  const drain = deferred<void>()
+  const stop = vi.fn((paused: boolean) => (paused ? drain.promise : Promise.resolve()))
+  const siblingReached = deferred<void>()
+  restarted.startingRuntimes.set(child.id, { pause: stop })
+  const siblingStop = vi.fn(async () => {
+    siblingReached.resolve()
+    throw Error('Sample drain failed')
+  })
+  restarted.startingRuntimes.set(sibling, { pause: siblingStop })
+  const failedPause = expect(restarted.pause(parent.id, true)).rejects.toThrow(
+    /first drain failed.*sample drain failed/is
+  )
+  await siblingReached.promise
+  const queuedResume = restarted.itemSets.pauseItem(parent.id, 'sample', false, {
+    waitForExchange: false,
+  })
+  expect(stop).toHaveBeenCalledTimes(1)
+  drain.reject(Error('First drain failed'))
+  await failedPause
+  await queuedResume
+  expect(stop).toHaveBeenCalledWith(false, { waitForExchange: false })
+  expect(stop).toHaveBeenCalledWith(true, undefined)
+  expect(siblingStop).toHaveBeenCalledWith(true, undefined)
+  expect(restarted.registry.records().find((record) => record.id === sibling)?.status).not.toBe(
+    'paused'
+  )
+  restarted.startingRuntimes.clear()
   await restarted.pause(parent.id, true)
   expect(reopen().deviceScopes.runnable(child.id)).toBe(false)
   await restarted.pause(parent.id, false)
   expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
-  expect(reopen().deviceScopes.runnable(sibling)).toBe(false)
+  expect(reopen().deviceScopes.runnable(sibling)).toBe(true)
   expect(transport).not.toHaveBeenCalled()
+
+  await restarted.pause(parent.id, true)
+  const release = vi.spyOn(restarted, 'disconnectRuntime')
+  const message = 'Resume this connection before uploading the selected files'
+  vi.spyOn(restarted.deviceScopes, 'resolve').mockRejectedValueOnce(Error(message))
+  await expect(
+    restarted.deviceScopes.change(parent.id, [
+      { kind: 'folder', id: 'new-folder', path: 'New folder' },
+    ])
+  ).rejects.toThrow(message)
+  expect(release).not.toHaveBeenCalled()
 })
 
 it('uses plain reasons for connection errors', () => {

@@ -3590,11 +3590,10 @@ record links and temporary restricted upload records use the `scope-original-set
 `scope-stopped` prevents an interrupted or cancelled setup from restarting unnoticed.
 `scope-pauses` retains the chosen per-item pause states when owned keys are replaced.
 
-Device-scoped connections store explicit item pause and resume choices in
-`abele-sync-token-state:item-pause-overrides` on the parent record. Choices are keyed by
-scope kind and ID so they survive replacement of the item's connection record. The parent's
-pause is the default for items without a choice. Pausing the whole connection clears its
-explicit resumes and keeps individually paused items paused. These choices are device-local.
+A device-scoped connection keeps a resume mark in `abele-sync-token-state:item-pause-overrides`
+when an individual item resumes while the parent is paused. The mark is keyed by scope kind
+and ID so it survives lease replacement. A paused membership always takes precedence.
+Pausing or resuming the whole connection clears every mark and applies the choice to every item.
 These records never sync or transfer. Changing scope retires only device-owned keys and
 engine records; local files and server files remain. Offloaded files of the connections being
 replaced are brought back before any of these records is saved; if one cannot come back, the

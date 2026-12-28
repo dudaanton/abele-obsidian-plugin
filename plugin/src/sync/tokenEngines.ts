@@ -1844,12 +1844,16 @@ export class TokenEngines {
             this.ui.startingRuntimes.delete(record.id)
         }
         // Pause can arrive while start awaits, or while dependencies were opening.
-        const saved = this.ui.registry.records().find((one) => one.id === record.id)?.paused
+        const saved = this.ui.effectiveRuntimePause(record.id)
         const paused = saved === undefined ? saved : saved || this.recovering.has(record.id)
         // Resume schedules an exchange, so use it only for a runtime constructed paused.
         if (paused !== undefined && (paused || current.paused)) await runtime.pause(paused)
         await stage('Starting file exchange', () => runtime.start())
         assertActive()
+        if (this.ui.effectiveRuntimePause(record.id)) {
+          await runtime.pause(true)
+          assertActive()
+        }
         unbindStarting()
         this.pending.delete(record.id)
         unbind = this.ui.bind(record.id, {
