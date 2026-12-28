@@ -59,6 +59,7 @@ export const CATALOGUE_COMPONENTS = [
   'ListRow',
   'ListSectionHeader',
   'Markdown',
+  'MediaThumbButton',
   'MetaLine',
   'Modal',
   'NotePicker',

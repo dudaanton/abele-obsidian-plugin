@@ -321,7 +321,8 @@ export default class AbelePlugin extends Plugin {
         initializePluginLocale(this, currentLocale().format)
       )
       if (this.unloaded) return
-      if (Platform.isDesktopApp) {
+      startupStep('picture run status', () => {
+        if (!Platform.isDesktopApp) return
         const status = this.addStatusBarItem()
         status.addClass('mod-clickable', 'abele-picture-run-status')
         const { state } = pictureRun(this.app.vault)
@@ -332,7 +333,7 @@ export default class AbelePlugin extends Plugin {
             status.setText(t('screens.shrink.status', { done: state.done, total: state.total }))
           })
         )
-      }
+      })
       // First, so it runs before every other layout-ready callback registered below.
       this.app.workspace.onLayoutReady(() => {
         if (this.unloaded) return
