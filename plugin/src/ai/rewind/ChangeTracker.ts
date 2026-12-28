@@ -62,6 +62,24 @@ interface InFlight {
   issued?: IssuedWrite
 }
 
+interface MutationPaths {
+  paths: readonly string[]
+  exact?: boolean
+}
+
+function overlaps(left: MutationPaths, right: MutationPaths): boolean {
+  return left.paths.some((a) =>
+    right.paths.some(
+      (b) =>
+        a &&
+        b &&
+        (a === b ||
+          (!right.exact && a.startsWith(`${b}/`)) ||
+          (!left.exact && b.startsWith(`${a}/`)))
+    )
+  )
+}
+
 interface PreparedBinary {
   path: string
   before: Before
@@ -141,7 +159,8 @@ export class ChangeTracker {
   private static instance: ChangeTracker | null = null
   private static readonly scopes = new WeakMap<App, ChangeTracker>()
   private static readonly originals = new WeakMap<AnyFn, AnyFn>()
-  private active: { paths: string[]; exact?: boolean; uncertain: boolean }[] = []
+  private readonly active = new Set<MutationPaths & { uncertain: boolean }>()
+  private readonly unowned = new Set<MutationPaths>()
   private ownerRoot: ChangeTracker = this
   private checks: Map<string, After> | null = null
   private emptyFolders = new Set<string>()
@@ -424,33 +443,26 @@ export class ChangeTracker {
     )
   }
 
-  private overlapping(paths: readonly string[], exact?: boolean) {
-    const keys = paths.map(overlapKey)
-    return this.ownerRoot.active.filter((active) =>
-      active.paths.some((a) =>
-        keys.some(
-          (b) =>
-            a &&
-            b &&
-            (a === b ||
-              (!exact && a.startsWith(`${b}/`)) ||
-              (!active.exact && b.startsWith(`${a}/`)))
-        )
-      )
-    )
-  }
-
   private beginUnowned(paths: readonly string[], exact?: boolean): () => void {
-    for (const other of this.overlapping(paths, exact)) other.uncertain = true
-    const active = { paths: paths.map(overlapKey), exact, uncertain: true }
-    this.ownerRoot.active.push(active)
-    return () => this.endMutation(active)
+    const root = this.ownerRoot
+    const mutation = { paths: paths.map(overlapKey).filter(Boolean), exact }
+    if (!mutation.paths.length) return () => {}
+    for (const other of root.active) if (overlaps(mutation, other)) other.uncertain = true
+    root.unowned.add(mutation)
+    return () => root.unowned.delete(mutation)
   }
 
-  private endMutation(active: (typeof this.active)[number]): void {
-    const running = this.ownerRoot.active
-    const index = running.indexOf(active)
-    if (index >= 0) running.splice(index, 1)
+  private async runUnowned<T>(
+    paths: readonly string[],
+    exact: boolean | undefined,
+    run: () => Promise<T>
+  ): Promise<T> {
+    const end = this.beginUnowned(paths, exact)
+    try {
+      return await run()
+    } finally {
+      end()
+    }
   }
 
   private async around<T>(
@@ -463,15 +475,11 @@ export class ChangeTracker {
     const touched = [...spec.paths, ...(move ? [move.from, move.to] : [])]
     const excludedMove = move && (this.excluded(move.from) || this.excluded(move.to))
     if (excludedMove || this.muted > 0 || this.recordings.size === 0) {
-      const end = this.beginUnowned(
-        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched.filter(Boolean),
-        spec.exact
+      return this.runUnowned(
+        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched,
+        spec.exact,
+        run
       )
-      try {
-        return await run()
-      } finally {
-        end()
-      }
     }
 
     const direct = spec.paths.filter((p) => !this.excluded(p))
@@ -484,21 +492,40 @@ export class ChangeTracker {
       const flight = this.inFlight.get(issuedPath)
       return flight?.prepared && !flight.issued ? this.withIssuedWrite(spec, flight, run) : run()
     }
-    const others = this.overlapping(mine, spec.exact)
-
     // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
     // stop came between them, or taking the move back would leave every link behind.
     const recordings = [...this.recordings.keys()].filter(
       (r) => (r.accepts?.() ?? true) || [...this.moving].some((taken) => taken.includes(r))
     )
+    if (!recordings.length) {
+      // The invocation was refused at admission. Its nested calls must not
+      // acquire an owner if the recording starts accepting again meanwhile.
+      for (const path of mine) this.inFlight.set(path, { prepared: false })
+      try {
+        return await this.runUnowned(mine, spec.exact, run)
+      } finally {
+        for (const path of mine) this.inFlight.delete(path)
+      }
+    }
     if (op === 'fileManager.renameFile') this.moving.add(recordings)
-    for (const other of others) other.uncertain = true
+    const root = this.ownerRoot
     const active = {
       paths: mine.map(overlapKey),
       exact: spec.exact,
-      uncertain: others.length > 0,
+      uncertain: false,
     }
-    this.ownerRoot.active.push(active)
+    for (const other of root.active) {
+      if (!overlaps(active, other)) continue
+      other.uncertain = true
+      active.uncertain = true
+    }
+    if (!active.uncertain)
+      for (const other of root.unowned) {
+        if (!overlaps(active, other)) continue
+        active.uncertain = true
+        break
+      }
+    root.active.add(active)
     for (const p of mine) this.inFlight.set(p, { prepared: prepared?.path === p })
     try {
       const blobs = new Map<string, ArrayBuffer>()
@@ -558,7 +585,7 @@ export class ChangeTracker {
       }
     } finally {
       this.moving.delete(recordings)
-      this.endMutation(active)
+      root.active.delete(active)
       for (const p of mine) this.inFlight.delete(p)
     }
   }

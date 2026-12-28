@@ -20,6 +20,86 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('does no pairwise path comparisons among concurrent unowned writes', async () => {
+  const paths = Array.from({ length: 24 }, (_, i) => `sample-op-${i}.md`)
+  const app = buildFakeVault(paths.map((path) => ({ path, content: 'original' })))
+  const release = deferred()
+  app.vault.modify = () => release.promise
+  const tracker = ChangeTracker.install(app as never)
+  let comparisons = 0
+  const startsWith = String.prototype.startsWith
+  const inspect = vi.spyOn(String.prototype, 'startsWith').mockImplementation(function (
+    this: string,
+    prefix,
+    position
+  ) {
+    if (/^sample-op-\d+\.md\/$/.test(prefix)) comparisons++
+    return startsWith.call(this, prefix, position)
+  })
+  const writes = paths.map((path) => app.vault.modify(app.vault.getFileByPath(path)!, 'host'))
+  try {
+    expect(comparisons).toBe(0)
+  } finally {
+    inspect.mockRestore()
+    release.resolve()
+    await Promise.all(writes)
+    tracker.uninstall()
+  }
+})
+
+it('still protects a recording started after a competing unowned write begins', async () => {
+  const path = 'Sample.md'
+  const app = buildFakeVault([{ path, content: 'original' }])
+  const file = app.vault.getFileByPath(path)!
+  const entered = deferred()
+  const release = deferred()
+  const modify = app.vault.modify
+  app.vault.modify = async function (file, content) {
+    await modify.call(this, file, content)
+    if (content === 'host edit') {
+      entered.resolve()
+      await release.promise
+    }
+  }
+  const tracker = ChangeTracker.install(app as never)
+  const writing = app.vault.modify(file, 'host edit')
+  await entered.promise
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    await scope.app.vault.modify(file, 'agent edit')
+    scope.close()
+    expect(record.mock.calls[0][1]).toEqual([expect.objectContaining({ path, uncertain: true })])
+  } finally {
+    release.resolve()
+    await writing
+    tracker.uninstall()
+  }
+})
+
+it('keeps a write unowned if its scope starts accepting during a nested adapter call', async () => {
+  const path = 'Sample.md'
+  const app = buildFakeVault([{ path, content: 'original' }])
+  const file = app.vault.getFileByPath(path)!
+  let accepting = false
+  app.vault.modify = async function (file, content) {
+    accepting = true
+    await this.adapter.write(file.path, content)
+  }
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record, accepts: () => accepting })
+    await scope.app.vault.modify(file, 'unowned')
+    expect(record).not.toHaveBeenCalled()
+    await scope.app.vault.modify(file, 'owned')
+    expect(record).toHaveBeenCalledOnce()
+    scope.close()
+  } finally {
+    tracker.uninstall()
+  }
+})
+
 it('can install and open a rewind scope on a vault whose root cannot be probed', async () => {
   const app = buildFakeVault([{ path: 'Sample.md', content: 'original' }])
   const base = vi.fn(() => '/sample-vault')
