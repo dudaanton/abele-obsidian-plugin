@@ -166,7 +166,13 @@ import { wipePhonePool, wipePool, verifyPoolWipe } from './wipePhonePool'
 import type { PhoneWipeIdentity } from './phonePoolWipe'
 import { ExternalState } from '@/sync/external/state'
 import { ExternalFileHost } from '@/sync/external/ObsidianExternalFileHost'
-import { setGatedAdapterMethod, ungatedAdapterMethod, vaultDisk } from '@/sync/vaultPathLinks'
+import {
+  checkedVaultPort,
+  setGatedAdapterMethod,
+  ungatedAdapterMethod,
+  vaultDisk,
+  vaultInstallationEpoch,
+} from '@/sync/vaultPathLinks'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { AttachmentStore } from '@/sync/external/attachmentStore'
 import { pluginRepresentation } from '@/sync/external/pluginRepresentation'
@@ -517,7 +523,11 @@ interface AbeleTestApi {
   /** Makes two changes as an agent would and opens the rewind dialog over them. */
   openRewind(edit: string, create: string): Promise<unknown>
   /** A chat's rewind log, and an in-memory store for one, to drive the tracker in the app. */
-  rewind: { ChatRewind: typeof ChatRewind; memoryStore: typeof memoryStore }
+  rewind: {
+    ChatRewind: typeof ChatRewind
+    memoryStore: typeof memoryStore
+    prepareSyncGate(path: string): Promise<void>
+  }
   /** A script's form, as `form(fields)` shows it; resolves with the answers, or null. */
   showFormModal: typeof showFormModal
   /** Opens one of the plugin's dialogs by name, for the layout probes; see `openDialog.ts`. */
@@ -1200,7 +1210,18 @@ export function exposeTestApi(plugin: Plugin): void {
     openSecretsList,
     openMcpServer,
     openRewind,
-    rewind: { ChatRewind, memoryStore },
+    rewind: {
+      ChatRewind,
+      memoryStore,
+      prepareSyncGate: async (path) => {
+        const { vault } = plugin.app
+        vaultInstallationEpoch(vault)
+        await checkedVaultPort(vault, vaultDisk(vault), {
+          ready: () => {},
+          effect: (work) => work(),
+        }).wait(path)
+      },
+    },
     showFormModal,
     openDialog,
     dialogNames,

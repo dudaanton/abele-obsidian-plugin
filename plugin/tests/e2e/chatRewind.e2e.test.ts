@@ -30,7 +30,6 @@ interface Outcome {
   linkRewritten?: boolean
   planned?: [string, string][]
   refusals?: string[]
-  probe?: string
   after?: Record<string, string | null>
   left?: number
 }
@@ -38,7 +37,7 @@ interface Outcome {
 const DIR = 'Rewind e2e'
 const SHOTS = shotDir('rewind')
 
-const script = `(async () => {
+const script = (withSync = false) => `(async () => {
   const t = window.__abeleTest
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const until = async (fn, ms) => {
@@ -50,6 +49,7 @@ const script = `(async () => {
   const out = {}
   const get = (p) => app.vault.getAbstractFileByPath(p)
   const text = async (p) => (get(p) ? await app.vault.read(get(p)) : null)
+  let removeConnection
   try {
     if (get(dir)) await app.fileManager.trashFile(get(dir))
     await app.vault.createFolder(dir)
@@ -57,6 +57,21 @@ const script = `(async () => {
     await app.vault.create(dir + '/Other.md', '---\\nstatus: open\\n---\\nsee [[Alpha]]\\n')
     await app.vault.create(dir + '/Gone.md', 'to be deleted')
     await until(() => (app.metadataCache.resolvedLinks[dir + '/Other.md'] || {})[dir + '/Alpha.md'], 5000)
+    if (${withSync}) {
+      const { registry } = app.plugins.plugins.abele.tokenEngines.ui
+      const id = registry.add()
+      removeConnection = async () => { registry.forget(id); await registry.flush() }
+      const scope = { kind: 'folder', id: 'root', path: '/' }
+      const secrets = new Map()
+      registry.setPaused(id, true)
+      registry.attach(id,
+        { v: 1, address: 'https://sync.example.invalid', key: 'a'.repeat(43), scope },
+        { protocol: 2, token_id: 'sample-token', space_id: 'sample-space', scope, status: 'active' },
+        { get: key => secrets.get(key) ?? null, set: (key, value) => secrets.set(key, value) })
+      await registry.flush()
+      if (!registry.records().find(row => row.id === id)?.paused) throw Error('Sync fixture is not paused')
+      await t.rewind.prepareSyncGate(dir + '/Alpha.md')
+    }
 
     const log = new t.rewind.ChatRewind(app, { key: () => 'e2e', turn: () => 'e2e-turn' }, t.rewind.memoryStore())
     const end = log.begin('mv')
@@ -80,10 +95,6 @@ const script = `(async () => {
       ...plan.items.filter((i) => i.conflict).map((i) => i.path + ': conflict'),
       ...applied.failed.map((one) => one.path + ': ' + one.error),
     ]
-    out.probe = JSON.stringify({ queue: typeof app.vault.adapter.queue,
-      adapter: Object.getOwnPropertyNames(app.vault.adapter).filter((k) => typeof app.vault.adapter[k] === 'function'),
-      vault: Object.getOwnPropertyNames(app.vault).filter((k) => typeof app.vault[k] === 'function'),
-      stored: Object.keys(localStorage).filter((k) => k.includes(app.appId)).map((k) => k.replace(app.appId, '@') + '=' + (localStorage[k] || '').slice(0, 90)).sort() })
     await wait(300)
     out.after = {}
     for (const p of ['Alpha.md', 'Moved/Alpha two.md', 'Other.md', 'pic.bin', 'New.md', 'Gone.md', 'Moved']) {
@@ -94,7 +105,8 @@ const script = `(async () => {
   } catch (e) {
     out.error = String((e && e.stack) || e)
   } finally {
-    if (get(dir)) await app.vault.delete(get(dir), true)
+    try { if (get(dir)) await app.vault.delete(get(dir), true) }
+    finally { await removeConnection?.() }
   }
   return out
 })()`
@@ -179,7 +191,7 @@ describe.skipIf(!available)('rewind in the app', () => {
   let outcome: Outcome
 
   beforeAll(() => {
-    outcome = evalAsync<Outcome>(script, 60_000)
+    outcome = evalAsync<Outcome>(script(), 60_000)
   }, 90_000)
 
   it('records each operation once, and the link Obsidian rewrote on the way', () => {
@@ -193,10 +205,11 @@ describe.skipIf(!available)('rewind in the app', () => {
     ).toBe(true)
   })
 
-  it('puts every file back as it was', () => {
-    console.info('REWIND PROBE', outcome.probe)
-    expect(outcome.refusals).toEqual([])
-    expect(outcome.after).toEqual({
+  const expectRestored = (result: Outcome) => {
+    expect(result.error).toBeUndefined()
+    expect(result.linkRewritten).toBe(true)
+    expect(result.refusals).toEqual([])
+    expect(result.after).toEqual({
       'Alpha.md': 'alpha',
       'Moved/Alpha two.md': null,
       'Other.md': '---\nstatus: open\n---\nsee [[Alpha]]\n',
@@ -205,8 +218,12 @@ describe.skipIf(!available)('rewind in the app', () => {
       'Gone.md': 'to be deleted',
       Moved: null,
     })
-    expect(outcome.left).toBe(0)
-  })
+    expect(result.left).toBe(0)
+  }
+  it('puts every file back as it was', () => expectRestored(outcome))
+  it('puts every file back with a paused sync connection', () => {
+    expectRestored(evalAsync<Outcome>(script(true), 60_000))
+  }, 90_000)
 })
 
 describe.skipIf(!available)('rewinding a move other notes link to, in the app', () => {
