@@ -122,16 +122,16 @@ const selfContained = new Set([
 const pageGlobals =
   'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL'
 
+const browserLinter = new Linter()
+const browserGlobals = Object.fromEntries(
+  pageGlobals.split(' ').map((name) => [name, 'readonly'] as const)
+)
+const browserLintConfig = {
+  languageOptions: { ecmaVersion: 2022 as const, globals: browserGlobals },
+  rules: { 'no-undef': 'error' as const },
+}
 const unresolved = (script: string) =>
-  new Linter()
-    .verify(script, {
-      languageOptions: {
-        ecmaVersion: 2022,
-        globals: Object.fromEntries(pageGlobals.split(' ').map((name) => [name, 'readonly'])),
-      },
-      rules: { 'no-undef': 'error' },
-    })
-    .map((message) => message.message)
+  browserLinter.verify(script, browserLintConfig).map((message) => message.message)
 
 it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const source = readFileSync(
@@ -253,6 +253,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const emit = (expression: string) =>
     new Function('scope', `with(scope) { return (${expression}) }`)(values)
   let count = 0
+  const checked = new Set<string>()
   const visit = (node: ts.Node) => {
     // Keep each file's real preludes; no e2e module is imported or executed.
     if (
@@ -299,11 +300,16 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
         if (canvasRunBody && file === 'scene3dPhone') {
           script = `(async () => {${scope.PRELUDE}${body}})()`
         }
-        expect(
-          () => new Function(`return (async () => {${script}})()`),
-          `${file}:${tree.getLineAndCharacterOfPosition(node.pos).line + 1}`
-        ).not.toThrow()
-        if (selfContained.has(file)) expect(unresolved(script), file).toEqual([])
+        if (!checked.has(script)) {
+          try {
+            new Function(`return (async () => {${script}})()`)
+          } catch (error) {
+            throw new Error(`${file}:${tree.getLineAndCharacterOfPosition(node.pos).line + 1}`, {
+              cause: error,
+            })
+          }
+          checked.add(script)
+        }
         count++
       }
     }
@@ -311,6 +317,17 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   }
   visit(tree)
   expect(count).toBeGreaterThan(0)
+  if (selfContained.has(file)) {
+    // One lint pass, with a separate function scope for every emitted program.
+    const bundle = [...checked]
+      .map(
+        (script) => `void (async () => {
+${script}
+});`
+      )
+      .join('\n')
+    expect(unresolved(bundle), file).toEqual([])
+  }
 })
 
 it('waits for the canvas leaf to settle before issuing Back', async () => {
