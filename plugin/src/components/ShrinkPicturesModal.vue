@@ -1,10 +1,10 @@
 <template>
   <ObsidianModal size="tall" :title="t('screens.shrink.title')" @close="emit('close')">
     <div class="abele-shrink-pictures">
-      <PictureWorkBusy :vault="app.vault" unfinished-only />
       <p v-if="phase === 'result'" class="abele-shrink-pictures__result" role="status">
         {{ savingLabel }}
       </p>
+      <PictureWorkBusy v-if="unfinished && phase !== 'running'" :vault="app.vault" unfinished-only />
       <KeptPictureOriginals
         v-if="phase === 'select' || phase === 'result'"
         :key="phase"
