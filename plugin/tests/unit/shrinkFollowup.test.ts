@@ -21,7 +21,8 @@ it('accepts a JPEG with MPF as a still main picture', () => {
 
 it('identifies PNG and WebP by their bytes', () => {
   const png = Uint8Array.from([
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 100, 0, 0, 0, 80,
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 100, 0, 0, 0, 80, 8, 6,
+    0, 0, 0, 0, 0, 0, 0,
   ])
   const webp = Uint8Array.from([
     82, 73, 70, 70, 22, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 88, 10, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0,

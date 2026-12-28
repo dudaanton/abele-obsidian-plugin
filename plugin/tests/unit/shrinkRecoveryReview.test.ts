@@ -19,7 +19,7 @@ const original = Uint8Array.of(10, 20, 30).buffer
 const written = Uint8Array.of(11, 12).buffer
 
 async function withNative(run: (app: App, base: string, fsPort: typeof fs) => Promise<void>) {
-  const base = await fs.mkdtemp(join(tmpdir(), 'sample-shrink-'))
+  const base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'sample-shrink-')))
   const fsPort = { ...fs }
   desktopFsPort(fsPort)
   const adapter = Object.fromEntries(
