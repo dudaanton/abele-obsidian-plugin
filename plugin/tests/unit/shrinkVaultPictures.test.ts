@@ -9,20 +9,26 @@ import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
 
 vi.mock('@/media/shrinkEncoding', () => ({ encodeSmaller: vi.fn() }))
 
-it.each([false, true])(
-  'accepts fractional native mtimes and detects a submillisecond change (%s)',
-  async (changed) => {
+it.each([
+  [0.25, false],
+  [0.75, false],
+  [0.75, true],
+] as const)(
+  'accepts fractional native mtime %s and detects submillisecond changes (%s)',
+  async (fraction, changed) => {
     const app = buildFakeVault([{ path: 'sample.jpg', content: 'sample picture' }])
     const { vault } = app
     const file = vault.getFileByPath('sample.jpg')!
     const stat = vault.adapter.stat.bind(vault.adapter)
-    let fraction = 0.25
+    let mtime = file.stat.mtime + fraction
+    const initialMtime = mtime
+    file.stat.mtime = Math.round(mtime)
     vi.spyOn(vault.adapter, 'stat').mockImplementation(async (path) => {
       const info = await stat(path)
-      return info && path === file.path ? { ...info, mtime: file.stat.mtime + fraction } : info
+      return info && path === file.path ? { ...info, mtime } : info
     })
     vi.mocked(encodeSmaller).mockImplementationOnce(async () => {
-      if (changed) fraction = 0.75
+      if (changed) mtime += 0.125
       return changed ? { bytes: Uint8Array.of(1).buffer } : { reason: 'small' }
     })
     const report = vi.fn()
@@ -35,7 +41,7 @@ it.each([false, true])(
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ path: file.path }), {
       reason: changed ? 'changed' : 'small',
     })
-    if (changed) expect(fraction).toBe(0.75)
+    if (changed) expect(mtime).toBe(initialMtime + 0.125)
   }
 )
 

@@ -91,6 +91,7 @@
     </FoundList>
     <template #footer>
       <Button
+        class="abele-unused-media__shrink"
         plain
         icon="minimize-2"
         :tooltip="t('screens.shrink.title')"
@@ -378,6 +379,10 @@ void scan()
 </script>
 
 <style lang="scss">
+body.is-phone .abele-unused-media__shrink {
+  display: none;
+}
+
 .abele-unused-media__source .abele-unused-media__source-name.abele-obsidian-button_quiet {
   color: var(--text-normal);
   font-size: var(--font-ui-medium);

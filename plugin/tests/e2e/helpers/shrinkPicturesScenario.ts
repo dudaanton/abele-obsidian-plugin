@@ -8,7 +8,7 @@ const helpers = `
   const until = async (probe, label) => {
     const end = Date.now() + 60000;
     while (Date.now() < end) {
-      const result = probe();
+      const result = await probe();
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -29,41 +29,62 @@ const helpers = `
       await until(() => !document.querySelector('.modal-close-button'), 'modal to close');
     }
   };
+  const layout = (ok, message) => {
+    if (!ok) window.__sampleShrink.layoutIssues.push(message);
+  };
   const measureFilters = () => {
     const filters = document.querySelector('.abele-shrink-filters');
-    const fields = [...filters.querySelectorAll('.abele-shrink-filters__field')];
-    const visible = el => el && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-      && el.getBoundingClientRect().width > 0;
-    if (fields.length !== 3) throw new Error('Expected three visible filter fields');
+    const fields = [...(filters?.querySelectorAll('.abele-shrink-filters__field') ?? [])];
+    const visible = el => {
+      if (!el || el.getBoundingClientRect().width <= 0) return false;
+      const style = window.getComputedStyle(el);
+      return style.visibility === 'visible' && style.display !== 'none' && style.opacity !== '0';
+    };
+    layout(fields.length === 3, 'Expected three visible filter fields');
     const rows = [];
     for (const field of fields) {
       const label = field.querySelector('.abele-shrink-filters__label');
-      if (!visible(label) || !label.textContent.trim()) throw new Error('Missing visible filter label');
-      for (const control of field.querySelectorAll('input, select')) {
-        if (!visible(control) || ![...control.labels].some(el => visible(el) && el.textContent.trim()))
-          throw new Error('Filter control has no visible associated label: ' + label.textContent);
+      const name = label?.textContent.trim();
+      layout(visible(label) && name, 'Missing visible filter label');
+      // Obsidian also inserts an aria-hidden select to measure its options.
+      const controls = field.querySelectorAll('input, select.abele-obsidian-dropdown__base');
+      layout(controls.length > 0, 'Missing filter control: ' + name);
+      for (const control of controls) {
+        layout(visible(control) && [...(control.labels ?? [])].some(el => visible(el) && el.textContent.trim()),
+          'Filter control has no visible associated label: ' + name);
       }
+      const control = field.querySelector('.abele-shrink-filters__control');
+      if (!label || !control) continue;
       const labelBox = label.getBoundingClientRect();
-      const box = field.querySelector('.abele-shrink-filters__control').getBoundingClientRect();
+      const box = control.getBoundingClientRect();
       const row = rows.find(row => box.top < row.bottom && box.bottom > row.top);
       if (row) {
-        if (Math.abs(labelBox.bottom - row.labelBottom) > 2 || Math.abs(box.bottom - row.bottom) > 2)
-          throw new Error('Filter labels or controls are misaligned by more than 2 px');
+        layout(Math.abs(labelBox.bottom - row.labelBottom) <= 2 && Math.abs(box.bottom - row.bottom) <= 2,
+          'Filter labels or controls are misaligned by more than 2 px');
         row.count++;
       } else rows.push({ top: box.top, bottom: box.bottom, labelBottom: labelBox.bottom, count: 1 });
     }
-    if (!document.body.classList.contains('is-mobile') && !rows.some(row => row.count > 1))
-      throw new Error('Expected the desktop filters to share a row');
+    layout(document.body.classList.contains('is-mobile') || rows.some(row => row.count > 1),
+      'Expected the desktop filters to share a row');
     const summary = document.querySelector('.abele-shrink-pictures .abele-found-list__summary');
-    const gap = summary.getBoundingClientRect().top - filters.getBoundingClientRect().bottom;
-    if (gap < 0 || gap >= 32) throw new Error('Filter-to-list gap must be under 32 px: ' + gap);
+    const gap = summary && filters && summary.getBoundingClientRect().top - filters.getBoundingClientRect().bottom;
+    layout(gap !== null && gap >= 0 && gap < 32, 'Filter-to-list gap must be under 32 px: ' + gap);
   };
+  const folderSelect = () => document.querySelector('.abele-shrink-filters select.abele-obsidian-dropdown__base');
+  const readyPicture = (path, size) => until(async () => {
+    const file = app.vault.getFileByPath(path);
+    const stat = await app.vault.adapter.stat(path);
+    if (!file || stat?.type !== 'file' || stat.size !== size || file.stat.size !== size) return false;
+    const mtime = Number.isInteger(file.stat.mtime) ? Math.round(stat.mtime) : stat.mtime;
+    return mtime === file.stat.mtime && file;
+  }, 'picture indexed with its disk size and time: ' + path);
+
 `
 
 const setup = `
   const root = 'sample-shrink-' + crypto.randomUUID();
-  const state = window.__sampleShrink = { root, files: [], folder: null };
-  state.folder = await app.vault.createFolder(root);
+  const state = window.__sampleShrink = { root, files: [], layoutIssues: [] };
+  await app.vault.createFolder(root);
   const canvas = document.createElement('canvas');
   canvas.width = 1000;
   canvas.height = 800;
@@ -84,7 +105,7 @@ const setup = `
   const longName = 'sample-' + 'long-picture-name-'.repeat(7) + 'transparent.jpg';
   state.picture = await app.vault.createBinary(root + '/' + longName, await blob.arrayBuffer());
   state.files.push(state.picture);
-  state.before = state.picture.stat.size;
+  state.before = blob.size;
   const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
   const plain = new Uint8Array(await jpeg.arrayBuffer());
   const extra = new Uint8Array(await jpeg.arrayBuffer());
@@ -137,8 +158,10 @@ const setup = `
     '---\\ndescription: sample: invalid\\ncover: ' + longName + '\\n---\\n'
   );
   state.files.push(state.note);
+  await readyPicture(state.picture.path, state.before);
+  await readyPicture(state.jpeg.path, state.jpegSource.byteLength);
   app.commands.executeCommandById('abele:shrink-pictures');
-  await until(() => document.querySelector('.abele-shrink-pictures'));
+  await until(() => document.querySelector('.abele-shrink-pictures .abele-found-list__summary'), 'indexed picture list');
 `
 
 async function step(body: string) {
@@ -156,21 +179,28 @@ export async function verifyShrinkPictures() {
     await step(setup)
     shot('01-list')
     await step(`
-      const field = () => document.querySelector('select[aria-label="Folder"]');
       const heading = document.querySelector('.abele-shrink-filters [aria-expanded]');
-      if (!field()) {
-        if (!heading.textContent.includes('From 1 MB') || !heading.textContent.includes('All types'))
-          throw new Error('Collapsed filters do not show their settings');
+      if (heading.getAttribute('aria-expanded') === 'false') {
+        layout(heading.textContent.includes('From 1 MB') && heading.textContent.includes('All types'),
+          'Collapsed filters do not show their settings');
         heading.click();
       }
-      const folder = await until(field, 'folder filter input');
+      const folder = await until(folderSelect, 'folder filter input');
       folder.value = window.__sampleShrink.root;
       folder.dispatchEvent(new Event('change', { bubbles: true }));
+      // The fixture uses the host JPEG encoder, whose quality setting need not produce
+      // the same byte count on the desktop and the phone.
+      if (window.__sampleShrink.jpegSource.byteLength < 1024 * 1024)
+        input('Minimum size (MB)', '0');
       await until(() => {
         const names = [...document.querySelectorAll('.abele-shrink-pictures__name')];
-        return names.length && names.every(name => name.title.startsWith(window.__sampleShrink.root + '/'));
-      }, 'folder filter');
-      measureFilters();
+        return names.length === 2 && names.every(name => name.title.startsWith(window.__sampleShrink.root + '/'));
+      }, 'two fixture pictures after filtering');
+      try {
+        measureFilters();
+      } catch (error) {
+        layout(false, 'Could not measure filters: ' + String(error));
+      }
     `)
     shot('02-filters')
     await step("document.querySelector('.abele-shrink-filters [aria-expanded=true]').click()")
@@ -186,12 +216,15 @@ export async function verifyShrinkPictures() {
       input('Minimum size (MB)', '0');
       await click('Select all');
       const review = await until(() => button('Review selection (2)'), 'selected review action');
-      if (!review.classList.contains('mod-cta')) throw new Error('Review is not the main action');
-      review.click();
+      layout(review.classList.contains('mod-cta'), 'Review is not the main action');
+    `)
+    shot('04-selection')
+    await step(`
+      await click('Review selection (2)');
       await until(() => document.querySelector('[aria-label="Keep originals"][aria-checked="true"]'), 'confirmation');
       input('Shrink to longest side (px)', '320');
-      if (!button('Shrink pictures')?.matches('.mod-cta:not(.mod-warning)'))
-        throw new Error('Keeping originals should use the accent action');
+      const start = await until(() => button('Shrink pictures'), 'start action enabled');
+      layout(start.matches('.mod-cta:not(.mod-warning)'), 'Keeping originals should use the accent action');
     `)
     shot('05-confirm')
     await step(`
@@ -200,7 +233,7 @@ export async function verifyShrinkPictures() {
       const held = new Promise(resolve => { state.release = resolve });
       state.restore = () => { state.release(); app.vault.modifyBinary = modify };
       app.vault.modifyBinary = async function(file, ...args) {
-        if (file === state.picture) {
+        if (file.path === state.picture.path) {
           state.waiting = true;
           await held;
         }
@@ -219,6 +252,10 @@ export async function verifyShrinkPictures() {
       const state = window.__sampleShrink;
       state.restore();
       await until(() => document.querySelector('.abele-shrink-pictures > [role="status"]'), 'result');
+    `)
+    shot('07-result')
+    await step(`
+      const state = window.__sampleShrink;
       const text = document.querySelector('.abele-shrink-pictures > [role="status"]').textContent;
       const bytes = await app.vault.readBinary(state.picture);
       state.writtenPicture = bytes;
@@ -255,13 +292,14 @@ export async function verifyShrinkPictures() {
         URL.revokeObjectURL(jpegUrl);
       }
     `)
-    shot('07-result')
+    await step(`
+      await until(() => document.querySelector('.abele-shrink-originals')?.textContent.includes('Originals: 2 ·'),
+        'two kept originals');
+    `)
+    shot('07-kept-originals')
     await step(`
       const state = window.__sampleShrink;
-      const originals = await until(() => {
-        const row = document.querySelector('.abele-shrink-originals');
-        return row?.textContent.includes('Originals: 2 ·') && row;
-      }, 'two kept originals');
+      const originals = document.querySelector('.abele-shrink-originals');
       await app.vault.modifyBinary(state.picture, Uint8Array.of(12, 34, 56).buffer);
       await click('Put back', originals);
       await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'restore confirmation');
@@ -297,7 +335,7 @@ export async function verifyShrinkPictures() {
       await app.vault.modifyBinary(state.picture, state.writtenPicture);
       await click('Delete originals', originals);
       await click('Delete originals', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'delete confirmation'));
-      await until(() => !document.querySelector('.abele-shrink-originals'), 'deleted originals');
+      await until(() => !document.querySelector('.abele-shrink-originals > .abele-entry-row'), 'deleted originals');
     `)
     shot('11-delete-originals-result')
     await step(`
@@ -306,7 +344,7 @@ export async function verifyShrinkPictures() {
       app.commands.executeCommandById('abele:shrink-pictures');
       const heading = await until(() => document.querySelector('.abele-shrink-filters [aria-expanded]'), 'filters');
       if (heading.getAttribute('aria-expanded') === 'false') heading.click();
-      const folder = await until(() => document.querySelector('select[aria-label="Folder"]'), 'folder filter');
+      const folder = await until(folderSelect, 'folder filter');
       folder.value = state.root;
       folder.dispatchEvent(new Event('change', { bubbles: true }));
       input('Minimum size (MB)', '0');
@@ -317,11 +355,12 @@ export async function verifyShrinkPictures() {
       await until(() => document.querySelector('[aria-label="Keep originals"]'), 'retention switch');
       document.querySelector('[aria-label="Keep originals"]').click();
       input('Shrink to longest side (px)', '320');
-      await until(() => button('Shrink pictures')?.matches('.mod-warning:not(.mod-cta)'), 'warning action');
+      const start = await until(() => button('Shrink pictures'), 'start action enabled without retention');
+      layout(start.matches('.mod-warning:not(.mod-cta)'), 'Discarding originals should use the warning action');
       const modify = app.vault.modifyBinary;
       state.restore = () => { app.vault.modifyBinary = modify };
       app.vault.modifyBinary = async function(file, bytes) {
-        return modify.call(this, file, file === state.jpeg ? Uint8Array.of(1, 2).buffer : bytes);
+        return modify.call(this, file, file.path === state.jpeg.path ? Uint8Array.of(1, 2).buffer : bytes);
       };
       await click('Shrink pictures');
       await until(() => document.querySelector('.abele-shrink-pictures > [role="alert"]')?.textContent.includes('Original copy:'), 'write mismatch result');
@@ -334,6 +373,8 @@ export async function verifyShrinkPictures() {
       await until(() => originals.textContent.includes('Originals: 1 ·'), 'retained failure copy');
       const path = state.jpeg.path;
       await app.vault.delete(state.jpeg);
+      await until(async () => !app.vault.getAbstractFileByPath(path) && !(await app.vault.adapter.stat(path)),
+        'deleted JPEG absent from vault index and disk');
       await click('Put back', originals);
       await click('Put back', await until(() => originals.querySelector('.abele-shrink-originals__confirm'), 'restore confirmation'));
       await until(() => originals.textContent.includes('Originals restored: 1'), 'missing JPEG restored');
@@ -359,7 +400,9 @@ export async function verifyShrinkPictures() {
     await step(`
       const notice = document.querySelector('.abele-unused-media__partial');
       await click('sample-malformed.md', notice);
-      await until(() => app.workspace.getActiveFile() === window.__sampleShrink.note, 'opened source note');
+      await until(() => app.workspace.getActiveFile()?.path === window.__sampleShrink.note.path, 'opened source note');
+      const { layoutIssues } = window.__sampleShrink;
+      if (layoutIssues.length) throw new Error('Picture layout checks failed: ' + layoutIssues.join('; '));
     `)
   } catch (error) {
     failure = { error }

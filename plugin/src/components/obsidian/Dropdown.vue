@@ -100,8 +100,8 @@ const emit = defineEmits<{
 
 <style lang="scss">
 /**
- * Obsidian sizes a dropdown by cloning the select into `.dropdown.is-measuring`, which it
- * leaves in the DOM. The measuring helper anchors it at the wrapper's origin; this
+ * Obsidian sizes a dropdown with a separate `.dropdown.is-measuring` select left in the DOM.
+ * The measuring helper anchors it at the wrapper's origin; this
  * positioned, clipped wrapper keeps its intrinsic width from widening a narrow form.
  */
 .abele-obsidian-dropdown {

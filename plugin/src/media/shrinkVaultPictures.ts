@@ -49,7 +49,7 @@ export async function shrinkVaultPictures(
       return false
     // The host index can expose whole milliseconds while guarded stat retains the fraction.
     // Use the precise timestamp for every subsequent check in this batch.
-    const indexedMtime = Number.isInteger(item.mtime) ? Math.trunc(stat.mtime) : stat.mtime
+    const indexedMtime = Number.isInteger(item.mtime) ? Math.round(stat.mtime) : stat.mtime
     if (indexedMtime !== item.mtime) return false
     const firstMtime = nativeMtimes.get(item.path)
     if (firstMtime !== undefined) return stat.mtime === firstMtime

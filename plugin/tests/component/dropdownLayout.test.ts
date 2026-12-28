@@ -23,6 +23,8 @@ vi.mock('obsidian', async (original) => {
       super(containerEl)
       log.built++
       this.measureEl = containerEl.ownerDocument.createElement('select')
+      this.measureEl.className = 'dropdown is-measuring'
+      this.measureEl.setAttribute('aria-hidden', 'true')
       this.measureOptionEl = containerEl.ownerDocument.createElement('option')
       this.measureEl.append(this.measureOptionEl)
       containerEl.append(this.measureEl)
@@ -111,6 +113,33 @@ beforeEach(() => {
 })
 
 describe('a screen of dropdowns', () => {
+  it('associates the visible label with the interactive select alone', () => {
+    const view = mount(
+      defineComponent({
+        setup: () => () =>
+          h('div', [
+            h('label', { for: 'folder-filter' }, 'Folder'),
+            h(Dropdown, {
+              id: 'folder-filter',
+              modelValue: 'all',
+              options: [{ value: 'all', display: 'Entire vault' }],
+            }),
+          ]),
+      }),
+      { attachTo: document.body }
+    )
+    try {
+      const active = view.get<HTMLSelectElement>('select.abele-obsidian-dropdown__base').element
+      expect([...active.labels!]).toEqual([view.get('label').element])
+      const measuring = view.get<HTMLSelectElement>('select.is-measuring').element
+      expect(measuring.id).toBe('')
+      expect(measuring.labels).toHaveLength(0)
+      expect(measuring.getAttribute('aria-hidden')).toBe('true')
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('anchors hidden measuring selects inside their clipped wrapper', async () => {
     const { view } = screen(1)
     await settle()

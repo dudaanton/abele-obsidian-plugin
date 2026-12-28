@@ -141,6 +141,8 @@ const script = `(async (picture) => {
       }) + ': ' + String(error))
     }
     report.scanError = document.querySelector('.abele-unused-media .abele-empty-state_error')?.textContent ?? ''
+    const shrinkShortcut = document.querySelector('.abele-unused-media__shrink')
+    report.shrinkShortcutVisible = !!shrinkShortcut?.getClientRects().length
     report.chatProtected = ![...document.querySelectorAll('.abele-unused-media__path')].some((el) => el.title === chatMedia.path)
     const listed = [...document.querySelectorAll('.abele-unused-media__path')].map((el) => el.title)
     report.brokenCoverProtected = !listed.includes(root + '/sample-broken-cover.png')
@@ -236,6 +238,7 @@ async function verify(layout: 'desktop' | '390px') {
   expect(report.links).toContain('![[sample-media-bulk-safety/sample-keep.png]]')
   expect(report.links).toContain('Prose sample-media-bulk-safety/sample-copy.png.backup')
   expect(report.scanError).toBe('')
+  expect(report.shrinkShortcutVisible).toBe(!onPhone() && layout === 'desktop')
   expect(report.chatProtected).toBe(true)
   expect(report.brokenCoverProtected).toBe(true)
   expect(report.unusedOffered).toBe(true)
