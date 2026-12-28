@@ -1,8 +1,8 @@
 {
-  "version": "0.3.18-peer.17",
-  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.17.tgz",
-  "sha256": "5e5524e6ae2ab74ffd856bad4787ed6a9e502994ef16446df2a4e3e8e3fe48d5",
-  "integrity": "sha512-dX9UHeJOLbi1AwZuaHWxsJvgQxqr+X8oVCTJI6TipETR7iJsDxUudBuYfA3l3sui03Kp/LfoUzFgOlixU1+DWQ==",
+  "version": "0.3.18-peer.18",
+  "source": "file:vendor/sync/abele-sync-sdk-0.3.18-peer.18.tgz",
+  "sha256": "96372f71b294d625f2f80391f369387bfad272e829254164cc4409d1f866c589",
+  "integrity": "sha512-fv1tdVlOOsYLMYkGlUo+FO7hrlV+YWk8j8IjS/YONdt/iDj42JehGW8zAxBAOE41zPO/gCepNZzLBy8dutty6Q==",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE": "2ccdc235d62bbdb9eb9269c050eff29c98be231d55d4770d0c95acc1e451a650",
@@ -183,7 +183,7 @@
     "dist/internal/core/unsyncable.d.ts": "d41e5086720b4edd7063556cd7116805a0ff4e5f9c9745854e71b82196cf0dc9",
     "dist/internal/core/unsyncable.js": "f5153840dd27b88ea2516e2e1e667ff28231fb9cfcac7ae5289b11fbf88afff1",
     "dist/internal/core/v2Client.d.ts": "16b83778558b018aba186e16b184bafdc7918c28160b8d3606c26a26e6e455e5",
-    "dist/internal/core/v2Client.js": "91242e329e12b027536fa26cc7c660a6a0219acaed2dec160d1019709afc7d21",
+    "dist/internal/core/v2Client.js": "75f986fcc96d585c1f611402708c2ccdf42462102852d38a17027d615457134c",
     "dist/internal/core/v2Directories.d.ts": "c86efae78a2ca7fba94ecf4206ec7b42046877951a6ecea9b1754e30c1802c8a",
     "dist/internal/core/v2Directories.js": "ad0269bfce11bd3490e425b98c16ae2f1fee88e88d37bcf00e3e493e5c4e14b9",
     "dist/internal/core/wake.d.ts": "086f1c46ab52afa78c4692a3d02aa42b52d80969c2c5823123535b804fee9078",
@@ -305,6 +305,6 @@
     "dist/projection-cache.js": "1d00ff7785894c344c2170bdc85b1aa5c65c670c52849714dfa9673d5bb0ddef",
     "dist/replica.d.ts": "c43a90e77625bb8c031b1ec6899b3ee49a06882e5fcc45c7d0ab4cedeb7ebd4c",
     "dist/replica.js": "05d09a2a907348f6533afd06f76201e11338525679d3d6ed68313019fcb75ab3",
-    "package.json": "26ef928da9ce88e7e74c2de697b0a366787cf7b05061d873d4edece47b2f890f"
+    "package.json": "11150f17747baa87f376098d24602802bce4cd60283fcd5a69de7a2f0a19dacf"
   }
 }
