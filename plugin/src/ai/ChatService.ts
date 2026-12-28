@@ -724,17 +724,20 @@ export class ChatService {
       return true
     }
 
-    const path = session.currentChatFile.value?.path
-    if (!path) return false
+    const opened = session.currentChatFile.value
+    if (!opened) return false
+    const path = opened.path
 
     // Asked on this chat's answers, reachable only from them: they go with it, while the chat
     // can still say which they are.
     await comments.removeCommentsOn(path)
 
-    const opened = session.currentChatFile.value
     this.dropTab(tabId)
-    session.destroy()
-    await ChatStorage.getInstance().deleteChat(path, opened ?? undefined)
+    await session.destroyForDeletion()
+    const current = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
+    if (opened.path !== path || (current && toRaw(current) !== toRaw(opened)))
+      throw new UiError(uiMessage('streamBError.c85c1160fb'))
+    await ChatStorage.getInstance().deleteChat(path, opened)
     return true
   }
 

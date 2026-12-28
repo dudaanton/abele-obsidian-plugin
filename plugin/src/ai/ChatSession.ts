@@ -2787,14 +2787,23 @@ export class ChatSession
     }
   }
 
-  destroy(): void {
+  /** Stop new saves and let an already-started write finish before deletion checks the file. */
+  async destroyForDeletion(): Promise<void> {
+    const writing = this.persistence.writing
+    this.destroy('discard')
+    // The owning flush reports any write failure.
+    await writing?.catch(() => {})
+  }
+
+  destroy(pendingSave: 'keep' | 'discard' = 'keep'): void {
     // Twice is ordinary now: a comment being read in the sidebar is in `CommentService`'s map
     // and in `ChatService`'s, and at unload both dispose of what they hold. Everything below
     // is idempotent on its own, but `abort()` on a session already torn down is a second
     // abort signal raised over listeners that have gone.
     if (this.destroyed) return
     if (this.kind !== 'run') AgentsService.getInstance().untrack(this)
-    if (this.kind !== 'run') this.persistence.keepForClosing()
+    const keep = this.kind !== 'run' && pendingSave === 'keep'
+    if (keep) this.persistence.keepForClosing()
     this.sending.leaveQueue()
     this.destroyed = true
     this.draft.value.imports?.retire()
@@ -2823,7 +2832,7 @@ export class ChatSession
     this.effects.stop()
     this.untrackScope()
     this.scopeResolver.destroy()
-    if (this.kind !== 'run') this.persistence.finishClosing()
+    if (keep) this.persistence.finishClosing()
   }
 
   // The rest answers for the parts above under the names the chat has always had: its callers and

@@ -73,6 +73,85 @@ describe('deleting the chat a tab is holding', () => {
     expect(app.vault.getAbstractFileByPath(path)).toBeNull()
   })
 
+  it('lets the last message append finish before checking the revision to delete', async () => {
+    const { chats, id, session, path } = await savedChat()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const append = app.vault.append.bind(app.vault)
+    const blockedAppend = vi
+      .spyOn(app.vault, 'append')
+      .mockImplementationOnce(async (file, data) => {
+        entered.resolve()
+        await release.promise
+        await append(file, data)
+        app.emit('vault', 'modify', file)
+      })
+    const saved = session.addUserNote('Sample final message')
+    await entered.promise
+    const destroy = session.destroy.bind(session)
+    const stopped = vi.spyOn(session, 'destroy').mockImplementation((...args) => {
+      destroy(...args)
+      release.resolve()
+    })
+    const parse = chatLog.parseChatCooperatively
+    const discovery = vi
+      .spyOn(chatLog, 'parseChatCooperatively')
+      .mockImplementation(async (...args) => {
+        if (args[1]) await saved
+        return parse(...args)
+      })
+    try {
+      await expect(chats.deleteChat(id)).resolves.toBe(true)
+      expect(app.vault.getAbstractFileByPath(path)).toBeNull()
+    } finally {
+      release.resolve()
+      await saved
+      discovery.mockRestore()
+      stopped.mockRestore()
+      blockedAppend.mockRestore()
+    }
+  })
+
+  it('does not start a closing save for pending queue changes during deletion', async () => {
+    const { chats, id, session, path } = await savedChat()
+    session.queueWithdrawals.push({ id: 'sample-queue-entry', at: Date.now() })
+    session.markDirty()
+    const flush = vi.spyOn(session, 'flush')
+    try {
+      await expect(chats.deleteChat(id)).resolves.toBe(true)
+      expect(flush).not.toHaveBeenCalled()
+      expect(app.vault.getAbstractFileByPath(path)).toBeNull()
+    } finally {
+      await session.persistence.writing?.catch(() => {})
+      flush.mockRestore()
+    }
+  })
+
+  it('leaves a replacement at the same path alone while waiting for the writer', async () => {
+    const { chats, id, session, path } = await savedChat()
+    const stopped = Promise.withResolvers<void>()
+    const writing = Promise.withResolvers<void>()
+    session.persistence.writing = writing.promise
+    const destroy = session.destroy.bind(session)
+    const stop = vi.spyOn(session, 'destroy').mockImplementationOnce((...args) => {
+      destroy(...args)
+      stopped.resolve()
+    })
+    const deleted = expect(chats.deleteChat(id)).rejects.toThrow(/changed elsewhere/)
+    try {
+      await stopped.promise
+      await app.vault.delete(app.vault.getFileByPath(path)!)
+      const replacement = await app.vault.create(path, 'Sample replacement')
+      writing.resolve()
+      await deleted
+      expect(await app.vault.read(replacement)).toBe('Sample replacement')
+    } finally {
+      writing.resolve()
+      session.persistence.writing = null
+      stop.mockRestore()
+    }
+  })
+
   it('takes it out of the index a footer and the history read', async () => {
     const { chats, id, path } = await savedChat()
     expect(
