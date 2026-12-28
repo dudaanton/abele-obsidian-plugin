@@ -1,6 +1,11 @@
 import { Notice } from 'obsidian'
 import { DirectoryScopeError } from './vaultDirectories'
-import { DeviceScopedConnections, SCOPE_SOURCE, SCOPE_STOPPED } from './deviceScopedConnections'
+import {
+  DeviceScopedConnections,
+  SCOPE_OWNED_BY,
+  SCOPE_SOURCE,
+  SCOPE_STOPPED,
+} from './deviceScopedConnections'
 import { checkedDeviceScope, readDeviceScope, writeDeviceScope } from './deviceScope'
 import type { ShareItem, SyncPauseOptions } from './shareSets'
 import { scopeInventory } from './deviceScopeInventory'
@@ -2036,7 +2041,10 @@ export class TokenUi {
           if (
             paused &&
             enrolled &&
-            (runtime || (record.status === 'syncing' && !record.rootIssue))
+            (runtime ||
+              (!record.rootIssue &&
+                (record.status === 'syncing' ||
+                  (record.status === 'joining' && record.state[SCOPE_OWNED_BY]))))
           ) {
             this.registry.setStatus(id, 'paused')
             await this.registry.flush()

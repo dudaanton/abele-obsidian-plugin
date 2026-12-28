@@ -120,7 +120,8 @@ export class TokenItemSets implements ShareSetSource {
         if (
           paused &&
           record.state[SCOPE_OWNED_BY] === connection.id &&
-          record.status === 'syncing' &&
+          !!record.secretReference &&
+          (record.status === 'syncing' || record.status === 'joining') &&
           !record.rootIssue
         )
           ui.registry.setStatus(record.id, 'paused')
