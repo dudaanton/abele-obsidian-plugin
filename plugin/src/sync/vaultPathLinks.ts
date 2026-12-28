@@ -23,7 +23,14 @@ import {
   nativeSyscalls as recordNativeSyscalls,
   type NativeLstatSource,
 } from './nativeDiagnostics'
-import { Platform, TFile, TFolder, type DataAdapter, type Vault } from 'obsidian'
+import {
+  Platform,
+  TFile,
+  TFolder,
+  type DataAdapter,
+  type TAbstractFile,
+  type Vault,
+} from 'obsidian'
 import { sha256 } from '@noble/hashes/sha2'
 import { EngineError } from '@abele/sync-sdk/core'
 import { PathCoordinator } from './pathCoordinator'
@@ -2192,94 +2199,53 @@ class FolderMutations {
   private users = 0
   /** Changes when a namespace operation starts, before its index event can arrive. */
   revision = 0
-  private restore: (() => void) | null = null
   private readonly listeners = new Set<(path: string, to?: string) => void>()
 
-  constructor(private readonly vault: Vault) {}
+  constructor(vault: Vault) {
+    // Facades may capture these dispatchers between watches. Keep one per entry
+    // and consult the current watchers at invocation time.
+    const dispatch = this
+    type Entry = (this: Vault, file: TAbstractFile, ...args: unknown[]) => Promise<void>
+    for (const name of ['delete', 'trash', 'rename'] as const) {
+      const original = Reflect.get(vault, name) as Entry
+      const wrap = (method: Entry): Entry =>
+        function (this: Vault, file, ...args) {
+          const run = () => method.call(this, file, ...args)
+          if (!dispatch.users) return run()
+          if (!(file instanceof TFolder)) {
+            dispatch.revision++
+            return run()
+          }
+          // Synchronous child events must see the barrier before the host is called.
+          const finish = dispatch.begin()
+          return (async () => {
+            try {
+              for (const listener of dispatch.listeners) {
+                if (name === 'rename') listener(file.path, args[0] as string)
+                else listener(file.path)
+              }
+              return await run()
+            } finally {
+              finish()
+            }
+          })()
+        }
+      const wrapped = wrap(original)
+      const trackerOriginal = Reflect.get(original, TRACKER_ORIGINAL) as Entry | undefined
+      if (trackerOriginal) Reflect.set(wrapped, TRACKER_ORIGINAL, wrap(trackerOriginal))
+      Reflect.set(vault, name, wrapped)
+    }
+  }
 
   watch(listener?: (path: string, to?: string) => void): () => void {
     if (listener) this.listeners.add(listener)
-    if (this.users++ === 0) {
-      const restores: (() => void)[] = []
-      for (const method of ['delete', 'trash'] as const) {
-        // eslint-disable-next-line @typescript-eslint/unbound-method -- invoked with apply and restored by identity
-        const original = this.vault[method]
-        const begin = (): (() => void) => this.begin()
-        const touch = () => {
-          this.revision++
-        }
-        const notify = (path: string) => {
-          for (const listener of this.listeners) listener(path)
-        }
-        const wrap = (method: typeof original): typeof original =>
-          function (this: Vault, ...args: Parameters<typeof original>) {
-            if (!(args[0] instanceof TFolder)) {
-              touch()
-              return method.apply(this, args)
-            }
-            // Enter before calling the original: even synchronous child events see the barrier.
-            const finish = begin()
-            return (async () => {
-              try {
-                notify(args[0].path)
-                return await method.apply(this, args)
-              } finally {
-                finish()
-              }
-            })()
-          }
-        const wrapped = wrap(original)
-        const trackerOriginal = Reflect.get(original, TRACKER_ORIGINAL) as
-          | typeof original
-          | undefined
-        if (trackerOriginal) Reflect.set(wrapped, TRACKER_ORIGINAL, wrap(trackerOriginal))
-        this.vault[method] = wrapped
-        restores.push(() => {
-          if (this.vault[method] === wrapped) this.vault[method] = original
-        })
-      }
-      // A folder rename may also publish child events before its own event.
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- invoked with apply and restored by identity
-      const rename = this.vault.rename
-      const beginRename = () => this.begin()
-      const touchRename = () => {
-        this.revision++
-      }
-      const notifyRename = (path: string, to: string) => {
-        for (const listener of this.listeners) listener(path, to)
-      }
-      const wrapRename = (method: typeof rename): typeof rename =>
-        async function (this: Vault, ...args) {
-          if (!(args[0] instanceof TFolder)) {
-            touchRename()
-            return method.apply(this, args)
-          }
-          const finish = beginRename()
-          try {
-            notifyRename(args[0].path, args[1])
-            return await method.apply(this, args)
-          } finally {
-            finish()
-          }
-        }
-      const wrappedRename = wrapRename(rename)
-      const trackerOriginal = Reflect.get(rename, TRACKER_ORIGINAL) as typeof rename | undefined
-      if (trackerOriginal) Reflect.set(wrappedRename, TRACKER_ORIGINAL, wrapRename(trackerOriginal))
-      this.vault.rename = wrappedRename
-      restores.push(() => {
-        if (this.vault.rename === wrappedRename) this.vault.rename = rename
-      })
-      this.restore = () => restores.forEach((restore) => restore())
-    }
+    this.users++
     let stopped = false
     return () => {
       if (stopped) return
       stopped = true
       if (listener) this.listeners.delete(listener)
-      if (--this.users === 0) {
-        this.restore?.()
-        this.restore = null
-      }
+      this.users--
     }
   }
 

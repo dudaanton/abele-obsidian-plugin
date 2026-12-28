@@ -6,6 +6,7 @@ import {
   checkedVaultPort,
   vaultInstallationEpoch,
   nativeOf,
+  folderMutations,
 } from '@/sync/vaultPathLinks'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { applyRestore, planRestore } from '@/ai/rewind/restore'
@@ -16,6 +17,31 @@ import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
 import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
+
+it('notifies a restarted folder watcher once when the tracker outlives the first watch', async () => {
+  const app = buildFakeVault([{ path: 'Sample/Note.md', content: 'original' }])
+  const folder = app.vault.getAbstractFileByPath('Sample')!
+  const dispatcher = folderMutations(app.vault as never)
+  const retired = vi.fn()
+  const stop = dispatcher.watch(retired)
+  const tracker = ChangeTracker.install(app as never)
+  stop()
+  const current = vi.fn()
+  const close = dispatcher.watch(current)
+  try {
+    const scope = tracker.scope({ record: vi.fn() })
+    try {
+      await scope.app.vault.rename(folder, 'Moved')
+    } finally {
+      scope.close()
+    }
+    expect(retired).not.toHaveBeenCalled()
+    expect(current.mock.calls).toEqual([['Sample', 'Moved']])
+  } finally {
+    close()
+    tracker.uninstall()
+  }
+})
 
 async function refusesRestore(app: App, tracker: ChangeTracker, record: ReturnType<typeof vi.fn>) {
   const [op, changes, blobs] = record.mock.calls[0]
