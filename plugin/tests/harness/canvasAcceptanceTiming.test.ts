@@ -7,7 +7,7 @@ it('records the active Canvas acceptance step when the export menu does not open
   const exportStep = script.match(
     /step\(.open export menu.\)\s+const choosePng = await openMenu\([^\n]+/
   )
-  const timer = script.match(/const timeSteps = [\s\S]+?\n    return step\n  }/)
+  const timer = script.match(/const timeSteps = [\s\S]+?\n {4}return step\n {2}}/)
   expect(exportStep).not.toBeNull()
   expect(timer).not.toBeNull()
 
