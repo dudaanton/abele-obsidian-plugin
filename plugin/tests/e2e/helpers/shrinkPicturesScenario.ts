@@ -454,8 +454,9 @@ export async function verifyShrinkPictures() {
             else if ((await app.vault.adapter.stat(file.path))?.type === 'file')
               await app.vault.adapter.remove(file.path);
           }
-          const folder = await app.vault.adapter.stat(state.root);
-          if (folder?.type === 'folder') await app.vault.adapter.rmdir(state.root, false);
+          // The host refuses a nonrecursive rmdir on the computer; this folder is the test's own.
+          const folder = app.vault.getFolderByPath(state.root);
+          if (folder) await app.vault.delete(folder, true);
           delete window.__sampleShrink;
         }
       `)
