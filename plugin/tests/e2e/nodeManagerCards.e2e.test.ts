@@ -72,6 +72,9 @@ async function closeFixture() {
 }
 
 async function inspectCards(label: string) {
+}
+
+async function inspectRuns(label: string) {
   for (const state of [
     'working',
     'done',
@@ -155,7 +158,7 @@ async function inspectCards(label: string) {
   }
 }
 
-async function inspectRuns(label: string) {
+async function inspectApprovals(label: string) {
   for (const escaped of [false, true]) {
     try {
       await evalLong(
@@ -251,7 +254,11 @@ async function inspectRuns(label: string) {
   }
 }
 
-it('shows durable command approvals, output and every terminal outcome', async () => {
+it('shows durable command approvals and their evidence', async () => {
+  await inspectApprovals(onPhone() ? 'phone' : 'desktop')
+}, 90000)
+
+it('shows command output and every terminal outcome', async () => {
   await inspectRuns(onPhone() ? 'phone' : 'desktop')
 }, 90000)
 
@@ -274,6 +281,7 @@ it.skipIf(onPhone())(
       await enterPhone()
       await inspectToolPermissions('phone-emulated')
       await inspectCards('phone-emulated')
+      await inspectApprovals('phone-emulated')
       await inspectRuns('phone-emulated')
     } finally {
       await reloadApp('app.emulateMobile(false)')
