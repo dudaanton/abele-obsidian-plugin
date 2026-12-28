@@ -1,8 +1,10 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.shrink.unconfirmedLeft': 'Saglabāti neapstiprinātie oriģināli: {count}',
+  'screens.shrink.unconfirmedLeft': 'Atkopšanai saglabātie oriģināli: {count}',
   'screens.shrink.cmyk': 'CMYK JPEG',
   'screens.shrink.highPrecision': '16 bitu PNG',
+  'screens.shrink.displaced': 'Iepriekšējais saturs saglabāts šeit',
+  'screens.shrink.xmpCaptureMetadata': 'Uzņemšanas datums vai vieta ir norādīta tikai XMP datos',
   'screens.shrink.captureMetadata': 'Šajā formātā nevar saglabāt EXIF datus',
   'screens.unusedMedia.missingDetail': 'Zināmās atsauces tika saglabātas.',
   'screens.shrink.sizeHidden': 'Minimālais izmērs paslēpj attēlus, kas atbilst pārējiem filtriem.',

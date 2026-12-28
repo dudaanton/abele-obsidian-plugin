@@ -9,6 +9,7 @@ export type PictureReason =
   | 'unsupported'
   | 'orientation'
   | 'captureMetadata'
+  | 'xmpCaptureMetadata'
   | 'highPrecision'
   | 'cmyk'
 export type PictureResult = { reason: PictureReason } | { saved: number }
@@ -31,6 +32,8 @@ interface BatchPort {
   readBack(item: PictureSnapshot): Promise<ArrayBuffer>
   discard(item: PictureSnapshot): Promise<void>
   keep: boolean
+  prepare?(item: PictureSnapshot, source: ArrayBuffer): Promise<boolean>
+  onStorageError?(error: unknown): void
   maxBytes?: number
   cancelled?(): boolean
   confirm?(item: PictureSnapshot): Promise<void>
@@ -61,7 +64,7 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
   const source = await port
     .read(item)
     .catch(async (error: unknown): Promise<ArrayBuffer | null> => {
-      if (await port.current(item)) throw error
+      if ((error as { code?: string })?.code !== 'ENOENT' || (await port.current(item))) throw error
       return null
     })
   if (!source || source.byteLength !== item.size) return { reason: 'changed' }
@@ -70,6 +73,7 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
   if ('reason' in result) return result
   if (port.cancelled?.() || !(await port.current(item))) return { reason: 'changed' }
   if (port.cancelled?.()) return { reason: 'changed' }
+  if (port.prepare && !(await port.prepare(item, source))) return { reason: 'changed' }
   const bytes = result.bytes
   const published = await publishShrunkPicture(
     {
@@ -94,11 +98,14 @@ export async function shrinkBatch(items: readonly PictureSnapshot[], port: Batch
       port.report(item, await shrinkOne(item, port))
     } catch (error) {
       console.debug('[abele] Picture storage operation failed', error)
+      port.onStorageError?.(error)
       return 'storage'
     }
   }
   return port.cancelled?.() ? 'stopped' : 'complete'
 }
+
+export class PictureWriteNotStarted extends Error {}
 
 interface PublicationPort {
   backup(): Promise<void>
@@ -114,8 +121,12 @@ export async function publishShrunkPicture(
   keep: boolean
 ) {
   await port.backup()
-  if (!(await port.replace())) {
-    if (!keep) await port.discard()
+  const replaced = await port.replace().catch(async (error: unknown) => {
+    if (error instanceof PictureWriteNotStarted) await port.discard()
+    throw error
+  })
+  if (!replaced) {
+    await port.discard()
     return false
   }
   if (!equalMediaBytes(await port.readBack(), bytes))

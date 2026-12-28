@@ -8439,6 +8439,16 @@
     "context": "Picture shrinking, original recovery and scan details",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.shrink.displaced": {
+    "englishHash": "37ef611161c2686c98a992acbfa9a923340a2e77620b9ce8674dba5d69f7ff47",
+    "context": "Picture recovery and fidelity",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.xmpCaptureMetadata": {
+    "englishHash": "9974cd8d39486864664838b1ae593cf0f6ad8eccdcb87c7655ef4a1ff5c88ddf",
+    "context": "Picture recovery and fidelity",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.shrink.captureMetadata": {
     "englishHash": "70f27ef869b8e92f35f469dc94a476b4f15673331fdb32cba3880574a9f8edcf",
     "context": "Picture fidelity skips and retained recovery copies",
@@ -8455,7 +8465,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "screens.shrink.unconfirmedLeft": {
-    "englishHash": "4a2f95b6f6ef0759e1a6dc7bf1c7811648a5ab2198064c94d3be907e8f6962e2",
+    "englishHash": "5e3f76f062bb04a33d36eeced1b880f46c2d3f96f86b52fdd3243cf7477fefaf",
     "context": "Picture fidelity skips and retained recovery copies",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   }

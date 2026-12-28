@@ -1,8 +1,10 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.shrink.unconfirmedLeft': 'Оригиналы без подтверждённой записи оставлены: {count}',
+  'screens.shrink.unconfirmedLeft': 'Оригиналы оставлены для восстановления: {count}',
   'screens.shrink.cmyk': 'JPEG в CMYK',
   'screens.shrink.highPrecision': '16-битный PNG',
+  'screens.shrink.displaced': 'Предыдущее содержимое сохранено здесь',
+  'screens.shrink.xmpCaptureMetadata': 'Дата или место съёмки указаны только в XMP',
   'screens.shrink.captureMetadata': 'Не удаётся сохранить EXIF в этом формате',
   'screens.unusedMedia.missingDetail': 'Известные ссылки учтены.',
   'screens.shrink.sizeHidden':

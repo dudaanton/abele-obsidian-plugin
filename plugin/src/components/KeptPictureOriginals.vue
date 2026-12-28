@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="items.length || left.length || restored || unconfirmed || error"
+    v-if="items.length || left.length || displaced.length || restored || unconfirmed || error"
     class="abele-shrink-originals"
   >
     <EntryRow v-if="items.length">
@@ -27,6 +27,19 @@
     <p v-if="restored" role="status">{{ t('screens.shrink.restored', { count: restored }) }}</p>
     <p v-if="unconfirmed">{{ t('screens.shrink.unconfirmedLeft', { count: unconfirmed }) }}</p>
     <p v-if="error" role="alert">{{ t('screens.shrink.originalsError') }}</p>
+    <Disclosure
+      v-if="displaced.length"
+      v-model="showDisplaced"
+      :label="t('screens.shrink.displaced')"
+      :count="displaced.length"
+    >
+      <EntryRow v-for="path in shownDisplaced" :key="path">{{ path }}</EntryRow>
+      <ScrollMore
+        v-if="shownDisplaced.length < displaced.length"
+        :shown="shownDisplaced.length"
+        @more="shownDisplacedCount += 60"
+      />
+    </Disclosure>
     <Disclosure
       v-if="left.length"
       v-model="showLeft"
@@ -63,6 +76,10 @@ const emit = defineEmits<{ restored: [] }>()
 const busy = defineModel<boolean>('busy', { required: true })
 const items = ref<ShrinkOriginal[]>([])
 const left = ref<ShrinkOriginal[]>([])
+const displaced = ref<string[]>([])
+const showDisplaced = ref(false)
+const shownDisplacedCount = ref(60)
+const shownDisplaced = computed(() => displaced.value.slice(0, shownDisplacedCount.value))
 const restored = ref(0)
 const unconfirmed = ref(0)
 const shown = ref(60)
@@ -116,13 +133,20 @@ async function apply() {
   error.value = false
   left.value = []
   shown.value = 60
+  displaced.value = []
+  shownDisplacedCount.value = 60
   restored.value = 0
   unconfirmed.value = 0
   const stopped = () => closed
   try {
     await withPictureWork(props.app.vault, async () => {
       if (operation === 'restore') {
-        const result = await storage.restore(selected, stopped)
+        const result = await storage.restore(selected, stopped, (path) => {
+          if (!closed) {
+            displaced.value.push(path)
+            showDisplaced.value = true
+          }
+        })
         if (closed) return
         left.value = result.left
         restored.value = result.restored

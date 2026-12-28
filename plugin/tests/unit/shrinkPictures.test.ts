@@ -111,7 +111,7 @@ it('skips a file changed while it was being encoded', async () => {
 it('continues past a picture removed between the stat and the read', async () => {
   const port = setup()
   port.current.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-  port.read.mockRejectedValueOnce(new Error('File disappeared'))
+  port.read.mockRejectedValueOnce(Object.assign(new Error('File disappeared'), { code: 'ENOENT' }))
   expect(await shrinkBatch([first, second], port)).toBe('complete')
   expect(port.report).toHaveBeenNthCalledWith(1, first, { reason: 'changed' })
   expect(port.report).toHaveBeenNthCalledWith(2, second, { saved: 100_000 })
@@ -135,6 +135,37 @@ function jpeg(width: number, height: number) {
   view.setUint16(9, width)
   return bytes.buffer
 }
+
+it('skips a picture when its capture metadata cannot be rebuilt even without GPS', async () => {
+  const exif = new Uint8Array(65_520)
+  exif.set([69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8])
+  const tiff = new DataView(exif.buffer, 6)
+  tiff.setUint16(8, 1)
+  tiff.setUint16(10, 0x0132)
+  tiff.setUint16(12, 2)
+  tiff.setUint32(14, 65_450)
+  const marked = new Uint8Array(markPicture(jpeg(100, 80), 'jpeg', exif))
+  const source = new Uint8Array(marked.length - 8)
+  source.set(marked.subarray(0, 2))
+  source.set(marked.subarray(10), 2)
+  vi.spyOn(imageImport, 'loadImage').mockResolvedValue({
+    naturalWidth: 100,
+    naturalHeight: 80,
+    removeAttribute: vi.fn(),
+  } as unknown as HTMLImageElement)
+  vi.spyOn(imageImport, 'canvasToBlob').mockResolvedValue({
+    type: 'image/jpeg',
+    arrayBuffer: async () => jpeg(50, 40),
+  } as Blob)
+  vi.stubGlobal('createEl', () => ({ getContext: () => ({ drawImage: vi.fn() }) }))
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:sample', revokeObjectURL: vi.fn() })
+  try {
+    expect(await encodeSmaller(source.buffer, 50, false)).toEqual({ reason: 'captureMetadata' })
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
 
 it('skips marked JPEGs at the same size before trying to decode them', async () => {
   const bytes = markPicture(jpeg(2400, 1600), 'jpeg')

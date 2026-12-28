@@ -181,6 +181,7 @@ export async function verifyShrinkPictures() {
       await until(() => document.querySelector('.abele-shrink-pictures > [role="status"]'), 'result');
       const text = document.querySelector('.abele-shrink-pictures > [role="status"]').textContent;
       const bytes = await app.vault.readBinary(state.picture);
+      state.writtenPicture = bytes;
       if (!text.includes('Pictures shrunk: 2') || bytes.byteLength > state.before * 0.9 ||
           new DataView(bytes).getUint32(0) !== 0x89504e47) throw new Error('Picture was not shrunk in place: ' + text);
       const url = URL.createObjectURL(new Blob([bytes], {type:'image/png'}));
@@ -246,6 +247,15 @@ export async function verifyShrinkPictures() {
     shot('10-delete-originals-confirm')
     await step(`
       const originals = document.querySelector('.abele-shrink-originals');
+      await click('Delete originals', originals.querySelector('.abele-shrink-originals__confirm'));
+      await until(() => originals.textContent.includes('Originals kept for recovery: 1'), 'edited destination kept');
+    `)
+    shot('11-delete-protected')
+    await step(`
+      const state = window.__sampleShrink;
+      const originals = document.querySelector('.abele-shrink-originals');
+      await app.vault.modifyBinary(state.picture, state.writtenPicture);
+      await click('Delete originals', originals);
       await click('Delete originals', originals.querySelector('.abele-shrink-originals__confirm'));
       await until(() => !document.querySelector('.abele-shrink-originals'), 'deleted originals');
     `)

@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import ShrinkPicturesModal from '@/components/ShrinkPicturesModal.vue'
+import KeptPictureOriginals from '@/components/KeptPictureOriginals.vue'
+import { newOriginalsFolder, shrinkOriginals } from '@/media/shrinkOriginals'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { buildFakeVault } from '../helpers/fakeVault'
 
@@ -39,6 +41,35 @@ it('indexes pictures by size, filters by folder and selects only matching pictur
       'Images/one.jpg',
     ])
     expect(read).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('shows where a restore saved the displaced destination bytes', async () => {
+  const path = 'sample.jpg'
+  const app = buildFakeVault([{ path }])
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const root = newOriginalsFolder()
+  const store = shrinkOriginals(app as never)
+  await store.backup(
+    root,
+    path,
+    Uint8Array.of(10, 20, 30).buffer,
+    Uint8Array.of(11, 12).buffer,
+    () => {}
+  )
+  await app.vault.modifyBinary(app.vault.getFileByPath(path)!, Uint8Array.of(7).buffer)
+  await store.finish()
+  const wrapper = mount(KeptPictureOriginals, {
+    props: { app: app as never, revision: 0, busy: false },
+  })
+  try {
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Put back'))
+    const putBack = () => wrapper.findAll('button').find((button) => button.text() === 'Put back')!
+    await putBack().trigger('click')
+    await putBack().trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain(root + '/sample (before restore).jpg'))
   } finally {
     wrapper.unmount()
   }

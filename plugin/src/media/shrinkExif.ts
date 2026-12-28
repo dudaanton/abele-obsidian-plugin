@@ -37,6 +37,19 @@ export function normalizedExif(
   width: number,
   height: number
 ): Uint8Array<ArrayBuffer> {
+  return rebuildCaptureExif(exif, width, height).bytes
+}
+
+export function rebuildCaptureExif(exif: Uint8Array<ArrayBuffer>, width: number, height: number) {
+  try {
+    return buildExif(exif, width, height, true)
+  } catch (error) {
+    console.debug('[abele] Retrying picture metadata without GPS', error)
+    return buildExif(exif, width, height, false)
+  }
+}
+
+function buildExif(exif: Uint8Array<ArrayBuffer>, width: number, height: number, keepGps: boolean) {
   const view = new DataView(exif.buffer, exif.byteOffset + 6, exif.byteLength - 6)
   const order = view.getUint16(0)
   if (order !== 0x4949 && order !== 0x4d4d) throw new Error('Invalid TIFF byte order')
@@ -100,7 +113,7 @@ export function normalizedExif(
     numberField(0xa002, width),
     numberField(0xa003, height),
   ]
-  const gps = [...optionalDirectory(original.get(0x8825), (tag) => tag <= 0x001f)]
+  const gps = keepGps ? [...optionalDirectory(original.get(0x8825), (tag) => tag <= 0x001f)] : []
   const primary = [
     numberField(0x0100, width),
     numberField(0x0101, height),
@@ -150,7 +163,11 @@ export function normalizedExif(
   write(captureOffset, capture)
   if (gps.length) write(gpsOffset, gps)
   if (result.length > 65533) throw new Error('Capture metadata is too large for JPEG')
-  return result
+  return {
+    bytes: result,
+    date: !!date || capture.some(({ tag }) => tag === 0x9003 || tag === 0x9004),
+    gps: gps.some(({ tag }) => tag === 2) && gps.some(({ tag }) => tag === 4),
+  }
 }
 
 /** Read IFD0 only. Broken GPS and capture directories cannot make orientation ambiguous. */

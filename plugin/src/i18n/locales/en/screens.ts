@@ -1,8 +1,10 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.shrink.unconfirmedLeft': 'Unconfirmed originals kept: {count}',
+  'screens.shrink.unconfirmedLeft': 'Originals kept for recovery: {count}',
   'screens.shrink.cmyk': 'CMYK JPEG',
   'screens.shrink.highPrecision': '16-bit PNG',
+  'screens.shrink.displaced': 'Previous contents saved at',
+  'screens.shrink.xmpCaptureMetadata': 'Capture date or location is stored only in XMP',
   'screens.shrink.captureMetadata': 'EXIF data cannot be preserved in this format',
   'screens.unusedMedia.missingDetail': 'Known references were kept.',
   'screens.shrink.sizeHidden': 'The minimum size hides the pictures that match the other filters.',

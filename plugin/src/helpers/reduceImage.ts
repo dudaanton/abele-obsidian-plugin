@@ -1,5 +1,5 @@
 import { canvasToBlob, loadImage } from '@/media/imageImport'
-import { TFile } from 'obsidian'
+import { TFile, type Vault } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { VIDEO_EXTENSIONS } from '@/media/extensions'
@@ -48,14 +48,9 @@ export async function encodePicture(
   return blob
 }
 
-/**
- * Writes a redrawn picture over the one it was made from. False, with nothing written, when the
- * file is another picture by now: drawing takes a while, and a sync may land in it.
- */
-export async function replacePicture(
+export async function matchesPicture(
   file: TFile,
   from: ArrayBuffer,
-  redrawn: ArrayBuffer,
   current?: () => Promise<boolean>
 ): Promise<boolean> {
   const { vault } = GlobalStore.getInstance().app
@@ -68,9 +63,27 @@ export async function replacePicture(
     throw error
   })
   if (!actual || !equalMediaBytes(actual, from)) return false
-  if (current && !(await current())) return false
-  await vault.modifyBinary(file, redrawn)
+  return !current || (await current())
+}
+
+/**
+ * Writes a redrawn picture over the one it was made from. False, with nothing written, when the
+ * file is another picture by now: drawing takes a while, and a sync may land in it.
+ */
+export async function replacePicture(
+  file: TFile,
+  from: ArrayBuffer,
+  redrawn: ArrayBuffer,
+  current?: () => Promise<boolean>
+): Promise<boolean> {
+  const { vault } = GlobalStore.getInstance().app
+  if (!(await matchesPicture(file, from, current))) return false
+  await writePictureBytes(vault, file, redrawn)
   return true
+}
+
+export function writePictureBytes(vault: Vault, file: TFile, bytes: ArrayBuffer) {
+  return vault.modifyBinary(file, bytes)
 }
 
 export function formatBytes(bytes: number): string {

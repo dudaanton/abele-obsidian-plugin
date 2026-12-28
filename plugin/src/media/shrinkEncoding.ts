@@ -1,5 +1,5 @@
 import { canvasToBlob, loadImage } from './imageImport'
-import { exifOrientation, normalizedExif } from './shrinkExif'
+import { exifOrientation, rebuildCaptureExif } from './shrinkExif'
 import type { PictureKind, PictureReason } from './shrinkBatch'
 
 const MARKER = 0x41425331 // ABS1
@@ -14,6 +14,8 @@ interface Header {
   animated?: boolean
   restricted?: PictureReason
   marked?: boolean
+  xmpDate?: boolean
+  xmpGps?: boolean
   exif?: Uint8Array<ArrayBuffer>
 }
 
@@ -36,6 +38,19 @@ function jpegHeader(view: DataView): Header | undefined {
       view.getUint16(data + 4) === 0
     ) {
       header.exif ??= new Uint8Array(view.buffer.slice(data, offset + length) as ArrayBuffer)
+    }
+    if (code === 0xe1 && length >= 32 && view.getUint32(data) === 0x68747470) {
+      const packet = new TextDecoder().decode(
+        new Uint8Array(view.buffer, view.byteOffset + data, length - 2)
+      )
+      if (
+        packet.startsWith('http://ns.adobe.com/xap/1.0/\0') ||
+        packet.startsWith('http://ns.adobe.com/xmp/extension/\0')
+      ) {
+        header.xmpDate ||=
+          /:(?:DateTimeOriginal|DateTimeDigitized|DateCreated|CreateDate)[\s=>]/.test(packet)
+        header.xmpGps ||= /:GPS(?:Latitude|Longitude|Altitude)[\s=>]/.test(packet)
+      }
     }
     if (code >= 0xc0 && code <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(code) && length >= 8) {
       header.height = view.getUint16(data + 1)
@@ -199,6 +214,7 @@ export async function encodeSmaller(
   const side = Math.max(header.width, header.height)
   if (header.marked && side <= largest) return { reason: 'small' }
   if (exceedsDecodeBudget(header, mobile)) return { reason: 'tooLarge' }
+  if (!header.exif && (header.xmpDate || header.xmpGps)) return { reason: 'xmpCaptureMetadata' }
   const mime = 'image/' + kind
   try {
     const encoded = await withImage(source, mime, async (image) => {
@@ -228,10 +244,13 @@ export async function encodeSmaller(
         let exif: Uint8Array<ArrayBuffer> | undefined
         if (header.exif) {
           try {
-            exif = normalizedExif(header.exif, canvas.width, canvas.height)
+            const rebuilt = rebuildCaptureExif(header.exif, canvas.width, canvas.height)
+            if ((header.xmpDate && !rebuilt.date) || (header.xmpGps && !rebuilt.gps))
+              return { reason: 'xmpCaptureMetadata' } as const
+            exif = rebuilt.bytes
           } catch (error) {
-            // Orientation is known independently. The decoded pixels already have it applied.
             console.debug('[abele] Could not retain damaged capture metadata', error)
+            return { reason: 'captureMetadata' } as const
           }
         }
         return {
@@ -244,6 +263,7 @@ export async function encodeSmaller(
       }
     })
     if (!encoded) return { reason: 'unsupported' }
+    if ('reason' in encoded) return { reason: encoded.reason }
     if (!worthwhile(source.byteLength, encoded.bytes.byteLength)) return { reason: 'small' }
     const valid = await withImage(encoded.bytes, mime, async (image) => {
       if (typeof image.decode === 'function') await image.decode()

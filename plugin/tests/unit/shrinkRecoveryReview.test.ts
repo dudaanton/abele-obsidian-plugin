@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import type { App, DataAdapter } from 'obsidian'
 import { expect, it, vi } from 'vitest'
 import { hashPicture, shrinkOriginals } from '@/media/shrinkOriginals'
-import { publishShrunkPicture, shrinkBatch } from '@/media/shrinkBatch'
+import { PictureWriteNotStarted, publishShrunkPicture, shrinkBatch } from '@/media/shrinkBatch'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { collectMediaReferences } from '@/helpers/mediaReferences'
@@ -52,6 +52,9 @@ async function withNative(run: (app: App, base: string, fsPort: typeof fs) => Pr
 it('deletes only the confirmed listed pairs on a real guarded native disk', async () => {
   await withNative(async (app, base) => {
     const store = shrinkOriginals(app)
+    await fs.mkdir(join(base, 'sample'))
+    await fs.writeFile(join(base, 'sample/listed.jpg'), new Uint8Array(written))
+    await fs.writeFile(join(base, 'sample/later.jpg'), new Uint8Array(written))
     await store.backup(root, 'sample/listed.jpg', original, written, () => {})
     await store.confirm(root, 'sample/listed.jpg')
     const listed = await store.collect()
@@ -117,7 +120,7 @@ it('keeps an unconfirmed copy from deletion, preserves damaged destination bytes
   )
   const held = (await app.vault.adapter.list(root + '/Images')).files
   expect(held).toHaveLength(1)
-  expect(held[0]).toContain('/.before-restore-')
+  expect(held[0]).toContain('/sample (before restore).jpg')
   expect(await app.vault.adapter.readBinary(held[0])).toEqual(damaged)
 })
 
@@ -136,16 +139,63 @@ it('requires a v2 record and uses its summary without statting each copy', async
   expect(stat.mock.calls.flat().some((path) => path?.endsWith('/sample.jpg'))).toBe(false)
 })
 
-it('removes a temporary copy after a definite no-write, without reading a destination', async () => {
+it.each([false, true])('discards a definite no-write (keep: %s)', async (keep) => {
   const port = {
     backup: vi.fn(async () => {}),
     replace: async () => false,
     readBack: vi.fn(),
     discard: vi.fn(async () => {}),
   }
-  await expect(publishShrunkPicture(port, written, false)).resolves.toBe(false)
+  await expect(publishShrunkPicture(port, written, keep)).resolves.toBe(false)
   expect(port.readBack).not.toHaveBeenCalled()
   expect(port.discard).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])(
+  'discards after a failure before modify is called (keep: %s)',
+  async (keep) => {
+    const failure = new PictureWriteNotStarted('sample pre-write failure')
+    const port = {
+      backup: async () => {},
+      replace: async () => {
+        throw failure
+      },
+      readBack: vi.fn(),
+      discard: vi.fn(async () => {}),
+    }
+    await expect(publishShrunkPicture(port, written, keep)).rejects.toBe(failure)
+    expect(port.discard).toHaveBeenCalledOnce()
+    expect(port.readBack).not.toHaveBeenCalled()
+  }
+)
+
+it('retains the archive when an already present original repeatedly fails native flush', async () => {
+  await withNative(async (app, base, fsPort) => {
+    const path = 'sample.jpg'
+    const store = shrinkOriginals(app)
+    await store.backup(root, path, original, written, () => {})
+    await store.confirm(root, path)
+    await store.finish()
+    await fs.writeFile(join(base, path), new Uint8Array(original))
+    Object.assign(app.vault, { getFileByPath: () => ({ path }) })
+    const open = fsPort.open
+    fsPort.open = async (...args) => {
+      const handle = await open(...args)
+      if (String(args[0]) === join(base, path)) {
+        handle.sync = async () => {
+          throw Object.assign(new Error('sample I/O error'), { code: 'EIO' })
+        }
+      }
+      return handle
+    }
+    for (let retry = 0; retry < 2; retry++) {
+      const reopened = shrinkOriginals(app)
+      await expect(reopened.restore(await reopened.collect())).rejects.toMatchObject({
+        code: 'EIO',
+      })
+      expect(await fs.readFile(join(base, root, path))).toEqual(Buffer.from(original))
+    }
+  })
 })
 
 it('skips oversized compressed inputs and stops before backup when closed during encode', async () => {
@@ -238,6 +288,7 @@ it('finishes removing the selected pair and stops before the next original', asy
   for (const path of paths) {
     await store.backup(root, path, original, written, () => {})
     await store.confirm(root, path)
+    await app.vault.adapter.writeBinary(path, written)
   }
   await store.finish()
   const remove = app.vault.adapter.remove.bind(app.vault.adapter)

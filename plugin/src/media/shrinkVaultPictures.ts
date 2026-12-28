@@ -1,12 +1,13 @@
-import type { App } from 'obsidian'
-import { replacePicture } from '@/helpers/reduceImage'
+import type { App, TFile } from 'obsidian'
+import { matchesPicture, writePictureBytes } from '@/helpers/reduceImage'
 import { MediaSourceReader } from '@/helpers/mediaReferences'
-import { boundedNativeRead } from '@/sync/nativeReadDeadline'
+import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { newOriginalsFolder, shrinkOriginals } from './shrinkOriginals'
 import { encodeSmaller } from './shrinkEncoding'
 import {
   pictureByteLimit,
+  PictureWriteNotStarted,
   shrinkBatch,
   type PictureResult,
   type PictureSnapshot,
@@ -30,6 +31,8 @@ export async function shrinkVaultPictures(
   const backupRoot = newOriginalsFolder()
   const originals = shrinkOriginals(app)
   let recoveryPath: string | undefined
+  let preparedFile: TFile | null = null
+  let timedOut = false
 
   async function current(item: PictureSnapshot) {
     const file = vault.getFileByPath(item.path)
@@ -40,7 +43,8 @@ export async function shrinkVaultPictures(
 
   async function readPicture(path: string, operation: string) {
     const stat = await boundedNativeRead(disk.stat(path), operation)
-    if (stat?.type !== 'file' || stat.size > pictureByteLimit(options.mobile))
+    if (!stat) throw Object.assign(new Error('Picture disappeared'), { code: 'ENOENT' })
+    if (stat.type !== 'file' || stat.size > pictureByteLimit(options.mobile))
       throw new Error('Picture unavailable or exceeds read limit')
     return boundedNativeRead(disk.readBinary(path), operation)
   }
@@ -49,39 +53,74 @@ export async function shrinkVaultPictures(
     maxBytes: pictureByteLimit(options.mobile),
     cancelled: options.cancelled,
     current,
+    onStorageError: (error) => {
+      timedOut = error instanceof NativeReadTimeout
+    },
     async read(item) {
       return readPicture(item.path, 'read picture for shrinking')
     },
     encode: (_item, source) => encodeSmaller(source, options.largest, options.mobile),
     keep: options.keep,
     async backup(item, source, bytes) {
-      await originals.backup(backupRoot, item.path, source, bytes, () => {
-        recoveryPath = backupRoot + '/' + item.path
-      })
+      try {
+        await originals.backup(backupRoot, item.path, source, bytes, () => {
+          recoveryPath = backupRoot + '/' + item.path
+        })
+      } catch (error) {
+        if (recoveryPath && !(error instanceof NativeReadTimeout)) {
+          try {
+            await originals.discard(backupRoot, item.path)
+            recoveryPath = undefined
+          } catch (cleanupError) {
+            console.debug('[abele] Could not discard unused picture backup', cleanupError)
+            if (cleanupError instanceof NativeReadTimeout) throw cleanupError
+          }
+        }
+        throw error
+      }
     },
     readBack: (item) => readPicture(item.path, 'verify written picture'),
     async confirm(item) {
       await originals.flush(item.path)
       await originals.confirm(backupRoot, item.path)
     },
-    discard: (item) => originals.discard(backupRoot, item.path),
-    async replace(item, source, bytes) {
-      if (options.cancelled?.() || !(await current(item))) return false
+    async discard(item) {
+      await originals.discard(backupRoot, item.path)
+      recoveryPath = undefined
+    },
+    async prepare(item, source) {
       const file = vault.getFileByPath(item.path)
-      return (
-        !!file &&
-        (await replacePicture(
+      if (!file) return false
+      if (
+        !(await matchesPicture(
           file,
           source,
-          bytes,
-          async () =>
-            !options.cancelled?.() &&
-            (await current(item)) &&
-            !options.cancelled?.() &&
-            file.path === item.path &&
-            vault.getFileByPath(item.path) === file
+          async () => !options.cancelled?.() && (await current(item))
         ))
       )
+        return false
+      preparedFile = file
+      return true
+    },
+    async replace(item, _source, bytes) {
+      const file = preparedFile
+      preparedFile = null
+      try {
+        if (
+          !file ||
+          options.cancelled?.() ||
+          vault.getFileByPath(item.path) !== file ||
+          file.stat.size !== item.size ||
+          file.stat.mtime !== item.mtime
+        )
+          return false
+      } catch (error) {
+        throw new PictureWriteNotStarted('Could not check the picture before writing', {
+          cause: error,
+        })
+      }
+      await writePictureBytes(vault, file, bytes)
+      return true
     },
     stopped: options.stopped,
     report(item, result) {
@@ -90,7 +129,7 @@ export async function shrinkVaultPictures(
     },
   })
   try {
-    await originals.finish()
+    await originals.finish(timedOut)
   } catch (error) {
     // A missing summary is recoverable from the retained records.
     console.debug('[abele] Could not update picture originals summary', error)

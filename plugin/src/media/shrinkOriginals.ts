@@ -1,80 +1,32 @@
 import { Platform, type App } from 'obsidian'
 import { replacePicture } from '@/helpers/reduceImage'
 import { createVaultResource } from '@/helpers/vaultUtils'
-import { boundedNativeRead } from '@/sync/nativeReadDeadline'
-import { sha256 } from '@/sync/external/hash'
+import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { ensureVaultDirectory, nativeOf, vaultDisk } from '@/sync/vaultPathLinks'
-import { pictureByteLimit, pictureKind } from './shrinkBatch'
+import { pictureByteLimit } from './shrinkBatch'
 
-const trash = '.trash'
-const prefix = 'shrink-pictures-v2-'
-const datedFolder =
-  /^\.trash\/shrink-pictures-v2-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
-const fingerprint = /^[\da-f]{64}$/
-const unsupportedFlush = new Set(['ENOTSUP', 'EINVAL', 'ENOSYS', 'EPERM', 'EOPNOTSUPP'])
-const warnedFlush = new WeakSet<App['vault']>()
-
-export interface ShrinkOriginal {
-  root: string
-  path: string
-  size: number
-}
-
-interface RecoveryRecord {
-  path: string
-  size: number
-  original: string
-  written: string
-}
-
-export function newOriginalsFolder() {
-  return `${trash}/${prefix}${new Date().toISOString().replaceAll(':', '-')}-${crypto.randomUUID()}`
-}
-
-export const hashPicture = (bytes: ArrayBuffer) => sha256(new Uint8Array(bytes))
-
-function picturePath(path: unknown): path is string {
-  if (typeof path !== 'string') return false
-  const dot = path.lastIndexOf('.')
-  return (
-    dot > path.lastIndexOf('/') &&
-    !!pictureKind(path.slice(dot + 1)) &&
-    path.split('/').every((part) => part && !part.startsWith('.') && !part.includes('\\'))
-  )
-}
-
-function hasFingerprints(value: unknown): value is Pick<RecoveryRecord, 'original' | 'written'> {
-  if (!value || typeof value !== 'object') return false
-  const { original, written } = value as Partial<RecoveryRecord>
-  return (
-    typeof original === 'string' &&
-    fingerprint.test(original) &&
-    typeof written === 'string' &&
-    fingerprint.test(written)
-  )
-}
-
-function isRecord(value: unknown): value is RecoveryRecord {
-  if (!hasFingerprints(value)) return false
-  const { path, size } = value as Partial<RecoveryRecord>
-  return picturePath(path) && typeof size === 'number' && Number.isSafeInteger(size) && size >= 0
-}
-
-async function copyPaths(root: string, path: string) {
-  if (!datedFolder.test(root) || !picturePath(path))
-    throw new Error('Invalid picture recovery path')
-  const key = await sha256(new TextEncoder().encode(path.normalize('NFC')))
-  const record = root + '/.records/' + key + '.json'
-  return { copy: root + '/' + path, record, receipt: record + '.confirmed' }
-}
-
-const parent = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-const summaryPath = (root: string) => root + '/.summary.json'
-const confirmation = (written: string) => JSON.stringify({ confirmed: true, written })
-
-export function canRestorePicture(current: string | null, written: string | undefined) {
-  return current === null || (written !== undefined && current === written)
-}
+import {
+  trash,
+  datedFolder,
+  unsupportedFlush,
+  warnedFlush,
+  picturePath,
+  hasFingerprints,
+  isRecord,
+  copyPaths,
+  parent,
+  summaryPath,
+  confirmation,
+  hashPicture,
+  canRestorePicture,
+  type ShrinkOriginal,
+} from './shrinkRecoveryRecords'
+export {
+  newOriginalsFolder,
+  hashPicture,
+  canRestorePicture,
+  type ShrinkOriginal,
+} from './shrinkRecoveryRecords'
 
 export function shrinkOriginals(app: App) {
   const { vault } = app
@@ -88,9 +40,20 @@ export function shrinkOriginals(app: App) {
   const stat = (path: string) => boundedNativeRead(disk.stat(path), 'check picture recovery path')
   const list = (path: string) => boundedNativeRead(disk.list(path), 'list picture originals')
   const text = (path: string) => boundedNativeRead(disk.read(path), 'read picture recovery record')
+  async function sidecar(path: string, limit: number) {
+    const info = await stat(path)
+    if (info?.type !== 'file' || info.size > limit) return
+    try {
+      return await text(path)
+    } catch (error) {
+      if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(path))) throw error
+    }
+  }
+
   const read = async (path: string) => {
     const info = await stat(path)
-    if (info?.type !== 'file' || info.size > maxBytes)
+    if (!info) throw Object.assign(new Error('Picture disappeared'), { code: 'ENOENT' })
+    if (info.type !== 'file' || info.size > maxBytes)
       throw new Error('Picture unavailable or exceeds read limit')
     return boundedNativeRead(disk.readBinary(path), 'read picture recovery bytes')
   }
@@ -125,9 +88,9 @@ export function shrinkOriginals(app: App) {
     }
   }
 
-  function parse(value: string): unknown {
+  function parse(value: string | undefined): unknown {
     try {
-      return JSON.parse(value)
+      return value === undefined ? undefined : JSON.parse(value)
     } catch {
       return undefined
     }
@@ -135,23 +98,21 @@ export function shrinkOriginals(app: App) {
 
   async function inventory(root: string, stopped = () => false): Promise<ShrinkOriginal[]> {
     const summary = summaryPath(root)
-    if (await stat(summary)) {
-      const index = parse(await text(summary))
-      if (
-        index &&
-        typeof index === 'object' &&
-        'files' in index &&
-        Array.isArray(index.files) &&
-        'count' in index &&
-        index.count === index.files.length &&
-        index.files.every(
-          (item) => picturePath(item?.path) && Number.isSafeInteger(item.size) && item.size >= 0
-        ) &&
-        'bytes' in index &&
-        index.bytes === index.files.reduce((sum, item) => sum + item.size, 0)
-      )
-        return index.files.map(({ path, size }) => ({ root, path, size }))
-    }
+    const index = parse(await sidecar(summary, 16_000_000))
+    if (
+      index &&
+      typeof index === 'object' &&
+      'files' in index &&
+      Array.isArray(index.files) &&
+      'count' in index &&
+      index.count === index.files.length &&
+      index.files.every(
+        (item) => picturePath(item?.path) && Number.isSafeInteger(item.size) && item.size >= 0
+      ) &&
+      'bytes' in index &&
+      index.bytes === index.files.reduce((sum, item) => sum + item.size, 0)
+    )
+      return index.files.map(({ path, size }) => ({ root, path, size }))
 
     if (!(await stat(root + '/.records'))) return []
     const result: ShrinkOriginal[] = []
@@ -241,13 +202,14 @@ export function shrinkOriginals(app: App) {
   async function writeRecord(path: string, value: string) {
     await ensureVaultDirectory(disk, parent(path))
     await disk.write(path, value)
-    if ((await text(path)) !== value) throw new Error('Picture recovery record differs from source')
+    const bytes = new TextEncoder().encode(value).byteLength
+    if ((await sidecar(path, bytes)) !== value)
+      throw new Error('Picture recovery record differs from source')
   }
 
   async function recordFor(root: string, path: string) {
     const paths = await copyPaths(root, path)
-    if (!(await stat(paths.record))) return
-    const facts = parse(await text(paths.record))
+    const facts = parse(await sidecar(paths.record, 64_000))
     if (isRecord(facts) && facts.path === path) return { ...paths, facts }
     // Early v2 records held fingerprints only. With no receipt, they remain unconfirmed.
     if (!hasFingerprints(facts) || 'path' in facts || 'size' in facts) return
@@ -269,14 +231,14 @@ export function shrinkOriginals(app: App) {
 
   async function confirmed(saved: NonNullable<Awaited<ReturnType<typeof recordFor>>>) {
     return (
-      (await stat(saved.receipt))?.type === 'file' &&
-      (await text(saved.receipt)) === confirmation(saved.facts.written)
+      !(await stat(saved.restoring)) &&
+      (await sidecar(saved.receipt, 4_096)) === confirmation(saved.facts.written)
     )
   }
 
   async function discard(root: string, path: string, stopped = () => false) {
     const entries = await editing(root)
-    const { copy, record, receipt } = await copyPaths(root, path)
+    const { copy, record, receipt, restoring } = await copyPaths(root, path)
     if (stopped()) return
     try {
       await disk.remove(copy)
@@ -285,7 +247,7 @@ export function shrinkOriginals(app: App) {
       throw error
     }
     entries.delete(path)
-    for (const sidecar of [record, receipt]) {
+    for (const sidecar of [record, receipt, restoring]) {
       if (await stat(sidecar)) await disk.remove(sidecar)
     }
     for (const start of [parent(copy), parent(record)]) {
@@ -298,8 +260,9 @@ export function shrinkOriginals(app: App) {
     }
   }
 
-  async function finish() {
+  async function finish(timedOut = false) {
     try {
+      if (timedOut) return
       for (const [root, entries] of pending) {
         if (!entries.size || uncertainSummary.has(root)) continue
         const files = [...entries.values()].map(({ path, size }) => ({ path, size }))
@@ -310,7 +273,7 @@ export function shrinkOriginals(app: App) {
       pending.clear()
       uncertainSummary.clear()
       flushedDirectories.clear()
-      for (const folder of [...prune].sort((a, b) => b.length - a.length)) {
+      for (const folder of (timedOut ? [] : [...prune]).sort((a, b) => b.length - a.length)) {
         try {
           if (!(await stat(folder))) continue
           const entries = await list(folder)
@@ -319,55 +282,119 @@ export function shrinkOriginals(app: App) {
           else await disk.rmdir(folder, false)
         } catch (error) {
           console.debug('[abele] Could not prune picture recovery directories', error)
+          if (error instanceof NativeReadTimeout) break
         }
       }
       prune.clear()
     }
   }
 
-  async function restoreOne(item: ShrinkOriginal, stopped: () => boolean) {
+  async function forgetAbsent(item: ShrinkOriginal) {
+    if (await stat(item.root)) (await editing(item.root)).delete(item.path)
+  }
+
+  async function archived(item: ShrinkOriginal) {
+    const paths = await copyPaths(item.root, item.path)
+    if (!(await stat(paths.copy)) || !(await stat(paths.record))) {
+      await forgetAbsent(item)
+      return null
+    }
+    const saved = await recordFor(item.root, item.path)
+    if (!saved && !(await stat(paths.record))) {
+      await forgetAbsent(item)
+      return null
+    }
+    return saved
+  }
+
+  async function protectRestore(path: string) {
+    await writeRecord(path, 'restore in progress')
+    await flush(path)
+  }
+
+  async function preserveDisplaced(copy: string, bytes: ArrayBuffer, hash: string) {
+    const dot = copy.lastIndexOf('.')
+    const name = copy.slice(parent(copy).length + 1, dot)
+    const encoder = new TextEncoder()
+    let stem = name
+    if (encoder.encode(stem).byteLength > 200) {
+      stem = ''
+      let length = 0
+      for (const character of name) {
+        length += encoder.encode(character).byteLength
+        if (length > 200) break
+        stem += character
+      }
+    }
+    const base = parent(copy) + '/' + stem + ' (before restore'
+    const extension = copy.slice(dot)
+    for (let attempt = 1; ; attempt++) {
+      const held = base + (attempt === 1 ? '' : ' ' + attempt) + ')' + extension
+      const info = await stat(held)
+      if (!info) await disk.writeBinary(held, bytes)
+      else continue
+      if ((await hashPicture(await read(held))) !== hash) {
+        throw new Error('Displaced picture verification failed')
+      }
+      await flush(held)
+      return held
+    }
+  }
+
+  async function restoreOne(
+    item: ShrinkOriginal,
+    stopped: () => boolean,
+    onDisplaced: (path: string) => void
+  ) {
     const { root, path } = item
-    const saved = await recordFor(root, path)
+    const saved = await archived(item)
+    if (saved === null) return null
     if (!saved || saved.facts.size > maxBytes || stopped()) return false
-    const original = await read(saved.copy)
+    const original = await read(saved.copy).catch(async (error: unknown) => {
+      if ((error as { code?: string })?.code !== 'ENOENT' || (await stat(saved.copy))) throw error
+      await forgetAbsent(item)
+      return null
+    })
+    if (!original) return null
     if ((await hashPicture(original)) !== saved.facts.original) return false
     const wasConfirmed = await confirmed(saved)
     const before = await stat(path)
     if (before) {
+      if (before.type !== 'file' || before.size > maxBytes) return false
       const file = vault.getFileByPath(path)
-      if (!file || before.type !== 'file' || before.size > maxBytes) return false
       const current = await read(path)
       const hash = await hashPicture(current)
       if (stopped()) return false
       if (hash === saved.facts.original) {
+        await flush(path)
         await discard(root, path)
         return true
       }
       if (!canRestorePicture(hash, saved.facts.written)) {
         if (wasConfirmed) return false
-        const extension = path.slice(path.lastIndexOf('.'))
-        const held = parent(saved.copy) + '/.before-restore-' + hash + extension
-        if (!(await stat(held))) {
-          if (stopped()) return false
-          await disk.writeBinary(held, current)
-        }
-        if ((await hashPicture(await read(held))) !== hash)
-          throw new Error('Displaced picture verification failed')
-        await flush(held)
+        onDisplaced(await preserveDisplaced(saved.copy, current, hash))
       }
-      if (
-        !(await replacePicture(
-          file,
-          current,
-          original,
-          async () =>
-            !stopped() &&
-            file.path === path &&
-            vault.getFileByPath(path) === file &&
-            (await stat(path))?.size === current.byteLength
-        ))
-      )
-        return false
+      if (stopped()) return false
+      await protectRestore(saved.restoring)
+      if (stopped()) return false
+      if (file) {
+        if (
+          !(await replacePicture(
+            file,
+            current,
+            original,
+            async () =>
+              !stopped() &&
+              file.path === path &&
+              vault.getFileByPath(path) === file &&
+              (await stat(path))?.size === current.byteLength
+          ))
+        )
+          return false
+      } else {
+        // A failed create can leave an on-disk file before Obsidian indexes it.
+        await disk.writeBinary(path, original)
+      }
     } else {
       const parts = path.split('/').slice(0, -1)
       for (let n = 1; n <= parts.length; n++) {
@@ -378,6 +405,8 @@ export function shrinkOriginals(app: App) {
         else if (status.type !== 'folder') return false
       }
       if ((await stat(path)) || vault.getAbstractFileByPath(path) || stopped()) return false
+      await protectRestore(saved.restoring)
+      if (stopped()) return false
       await createVaultResource(app, path, original)
     }
     if ((await hashPicture(await read(path))) !== saved.facts.original)
@@ -387,43 +416,71 @@ export function shrinkOriginals(app: App) {
     return true
   }
 
-  async function restore(items: readonly ShrinkOriginal[], stopped = () => false) {
+  async function restore(
+    items: readonly ShrinkOriginal[],
+    stopped = () => false,
+    onDisplaced: (path: string) => void = () => {}
+  ) {
     const left: ShrinkOriginal[] = []
     let restored = 0
     const seen = new Set<string>()
+    let timedOut = false
     try {
       for (const item of items) {
         if (stopped()) break
         // Restore only the newest copy per path.
-        if (!seen.has(item.path) && (await restoreOne(item, stopped))) restored++
+        const result = seen.has(item.path) ? false : await restoreOne(item, stopped, onDisplaced)
+        if (result === null) continue
+        if (result) restored++
         else left.push(item)
         seen.add(item.path)
       }
+    } catch (error) {
+      timedOut = error instanceof NativeReadTimeout
+      throw error
     } finally {
-      await finish()
+      await finish(timedOut)
     }
     return { left, restored }
   }
 
   async function remove(items: readonly ShrinkOriginal[], stopped = () => false) {
     let unconfirmed = 0
+    let timedOut = false
     try {
       for (const item of items) {
         if (stopped()) break
-        const saved = await recordFor(item.root, item.path)
+        const saved = await archived(item)
         if (!saved) continue
         if (!(await confirmed(saved))) {
           unconfirmed++
           continue
         }
         const copy = await stat(saved.copy)
-        if (copy?.type !== 'file' || copy.size !== saved.facts.size || copy.size !== item.size)
+        if (!copy) {
+          await forgetAbsent(item)
           continue
+        }
+        if (copy.type !== 'file' || copy.size !== saved.facts.size || copy.size !== item.size)
+          continue
+        const target = await stat(item.path)
+        const hash =
+          target?.type === 'file' && target.size <= maxBytes
+            ? await hashPicture(await read(item.path))
+            : undefined
+        if (hash !== saved.facts.original && hash !== saved.facts.written) {
+          unconfirmed++
+          continue
+        }
         if (stopped()) break
+        await flush(item.path)
         await discard(item.root, item.path, stopped)
       }
+    } catch (error) {
+      timedOut = error instanceof NativeReadTimeout
+      throw error
     } finally {
-      await finish()
+      await finish(timedOut)
     }
     return unconfirmed
   }

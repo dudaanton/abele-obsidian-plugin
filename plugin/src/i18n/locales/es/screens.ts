@@ -1,8 +1,10 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.shrink.unconfirmedLeft': 'Originales sin confirmar conservados: {count}',
+  'screens.shrink.unconfirmedLeft': 'Originales conservados para su recuperación: {count}',
   'screens.shrink.cmyk': 'JPEG en CMYK',
   'screens.shrink.highPrecision': 'PNG de 16 bits',
+  'screens.shrink.displaced': 'Contenido anterior guardado en',
+  'screens.shrink.xmpCaptureMetadata': 'La fecha o la ubicación de la captura solo consta en XMP',
   'screens.shrink.captureMetadata': 'No se pueden conservar los datos EXIF en este formato',
   'screens.unusedMedia.missingDetail': 'Se conservaron las referencias conocidas.',
   'screens.shrink.sizeHidden':

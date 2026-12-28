@@ -182,8 +182,10 @@ picture at a time and skips files outside the device's dimension budget or above
 60 MB on a phone and 250 MB on a computer. Previews skip files above 30 MB.
 
 The originals row can put back an original if the current file still matches the
-replacement or is missing. If the write is unconfirmed, Put back first saves any
-different destination bytes beside the original. Delete originals keeps unconfirmed copies.
+replacement or is missing. After an interrupted write, Put back saves any different
+destination bytes beside the original and shows their path. Delete originals keeps copies
+from interrupted writes and copies whose destination no longer matches a known whole picture.
+JPEGs with a capture date or location available only in XMP are left alone.
 
 Unused media keeps attachments mentioned in files it can read but cannot parse. It retries
 failed reads and uses Obsidian's stored links and properties for confirmed missing notes and

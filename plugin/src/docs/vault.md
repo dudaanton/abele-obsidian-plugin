@@ -4680,7 +4680,9 @@ Exclude `.trash` in separate file-sync tools that copy hidden files.
 The command records fingerprints of the original and the intended replacement in a
 small record alongside the copies and records confirmation after readback. **Put back**
 can recreate a missing file or restore one that still matches its confirmed replacement.
-For an unconfirmed write, it saves any different destination bytes in the same dated
-folder before restoring. **Delete originals** removes the listed confirmed copies and
-their records, then prunes empty directories. An unsupported storage flush falls back
+Before writing, **Put back** records that the restore is in progress. For an interrupted
+write, it saves any different destination bytes under a readable name beside the copy
+and shows the path. **Delete originals** checks the live file against the recorded
+fingerprints and keeps copies with a pending write or restore. It removes only the
+listed pairs that pass these checks, then prunes empty directories. An unsupported storage flush falls back
 to readback verification. A write failure stops the batch and shows the copy's location.
