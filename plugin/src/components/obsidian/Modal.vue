@@ -20,8 +20,8 @@ import { onBeforeMount, onMounted, onUnmounted, ref, shallowRef, useSlots, watch
  */
 const props = defineProps<{
   title?: string
-  /** Show the whole title when the dialog clips it to one line. */
-  titleTooltip?: boolean
+  /** Clip the title to one line and show its full text on hover. */
+  singleLineTitle?: boolean
   /** A form's Cancel/Close is the dismiss action instead of the native header button. */
   closeInFooter?: boolean
   /** Dirty forms may refuse Escape, backdrop and the close button alike. */
@@ -49,12 +49,13 @@ const props = defineProps<{
 // Native dialogs reach the host app and vault; Vue only needs their identity.
 const modal = shallowRef<ShellModal | null>(null)
 watch(
-  () => [props.title, props.titleTooltip] as const,
-  ([title, tooltip]) => {
+  () => [props.title, props.singleLineTitle] as const,
+  ([title, singleLine]) => {
     const shell = modal.value
     if (!shell) return
     shell.setTitle(title ?? '')
-    if (tooltip && title) shell.titleEl.title = title
+    shell.modalEl.classList.toggle('abele-modal_single-line-title', Boolean(singleLine))
+    if (singleLine && title) shell.titleEl.title = title
     else shell.titleEl.removeAttribute('title')
   }
 )
@@ -103,7 +104,10 @@ onBeforeMount(() => {
     cls: props.modalClass ? [props.modalClass].flat() : [],
   })
 
-  if (props.titleTooltip && props.title) modal.value.titleEl.title = props.title
+  if (props.singleLineTitle) {
+    modal.value.modalEl.addClass('abele-modal_single-line-title')
+    if (props.title) modal.value.titleEl.title = props.title
+  }
   modal.value.modalEl.addClass('abele-modal')
   if (props.phoneSheet) modal.value.modalEl.addClass('mod-lg')
   if (props.contentSized) modal.value.modalEl.addClass('abele-modal_content-sized')
@@ -145,6 +149,20 @@ body.is-phone .modal.abele-modal .modal-title {
   overflow: visible;
   overflow-wrap: anywhere;
   text-overflow: clip;
+}
+
+.modal.abele-modal.abele-modal_single-line-title .modal-title {
+  // The host positions its controls outside the title's flow on both layouts.
+  --abele-modal-title-gutter: calc(
+    var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) + var(--frame-right-space, 0px) +
+      var(--frame-ribbon-right, 0px)
+  );
+  box-sizing: border-box;
+  max-width: calc(100% - 2 * var(--abele-modal-title-gutter));
+  margin-inline: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /**

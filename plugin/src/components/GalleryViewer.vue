@@ -2,8 +2,7 @@
   <component
     :is="embedded ? 'div' : ObsidianModal"
     :title="title"
-    :title-tooltip="embedded ? undefined : true"
-    :modal-class="embedded ? undefined : 'abele-gallery-viewer-modal'"
+    :single-line-title="embedded ? undefined : true"
     size="full"
     @close="close"
   >
@@ -713,20 +712,6 @@ useViewWindow(frame, (_, { document: doc }) => {
 </script>
 
 <style lang="scss">
-.modal.abele-modal.abele-modal_full.abele-gallery-viewer-modal .modal-title {
-  // The host positions its controls outside the title's flow on both layouts.
-  --abele-viewer-title-gutter: calc(
-    var(--touch-size-m, var(--size-4-10)) + var(--size-4-2) + var(--frame-right-space, 0px) +
-      var(--frame-ribbon-right, 0px)
-  );
-  box-sizing: border-box;
-  max-width: calc(100% - 2 * var(--abele-viewer-title-gutter));
-  margin-inline: auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .abele-gallery-viewer {
   position: relative;
   flex: 1 1 auto;

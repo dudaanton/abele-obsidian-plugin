@@ -45,8 +45,9 @@ const body = () => document.querySelector<HTMLElement>('.abele-modal__body')!
 
 it('keeps the full title in the tooltip when an opted-in dialog changes titles', async () => {
   const name = 'Long-picture-name-'.repeat(10) + '.png'
-  wrapper = mount(ObsidianModal, { props: { title: name, titleTooltip: true } })
+  wrapper = mount(ObsidianModal, { props: { title: name, singleLineTitle: true } })
   const title = container().querySelector<HTMLElement>('.modal-title')!
+  expect(title.closest('.modal')?.classList.contains('abele-modal_single-line-title')).toBe(true)
   expect(title.title).toBe(name)
   await wrapper.setProps({ title: 'Next picture.png' })
   expect(title.title).toBe('Next picture.png')
