@@ -219,6 +219,12 @@ export async function verifyShrinkPictures() {
         const names = [...document.querySelectorAll('.abele-shrink-pictures__name')];
         return names.length === 2 && names.every(name => name.title.startsWith(window.__sampleShrink.root + '/'));
       }, 'two fixture pictures after filtering');
+      await until(() => {
+        const name = [...document.querySelectorAll('.abele-shrink-pictures__name')]
+          .find(item => item.title === window.__sampleShrink.picture.path);
+        const preview = name?.closest('.abele-shrink-pictures__row')?.querySelector('.abele-file-thumb img');
+        return preview?.complete && preview.naturalWidth > 0;
+      }, 'PNG preview');
       try {
         measureFilters();
       } catch (error) {

@@ -38,14 +38,14 @@ function png(depth: number, exif = false) {
 
 it.each([
   [png(16), 'highPrecision'],
-  [png(8, true), 'captureMetadata'],
+  [png(8, true), 'orientation'],
   [Uint8Array.from([255, 216, 255, 192, 0, 8, 8, 0, 80, 0, 100, 4, 255, 217]).buffer, 'cmyk'],
   [
     Uint8Array.from([
       82, 73, 70, 70, 30, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 88, 10, 0, 0, 0, 8, 0, 0, 0, 99, 0,
       0, 79, 0, 0, 69, 88, 73, 70, 0, 0, 0, 0,
     ]).buffer,
-    'captureMetadata',
+    'orientation',
   ],
 ])('skips precision or metadata the canvas cannot retain', async (source, reason) => {
   expect(await encodeSmaller(source, 60, false)).toEqual({ reason })

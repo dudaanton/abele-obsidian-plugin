@@ -1,5 +1,13 @@
 import { canvasToBlob, loadImage } from './imageImport'
 import { exifOrientation, rebuildCaptureExif } from './shrinkExif'
+import {
+  markWebp,
+  pictureChunks,
+  PNG_EXIF,
+  prefixedExif,
+  replacePngExif,
+  WEBP_EXIF,
+} from './shrinkContainerExif'
 import type { PictureKind, PictureReason } from './shrinkBatch'
 
 const MARKER = 0x41425331 // ABS1
@@ -16,7 +24,53 @@ interface Header {
   marked?: boolean
   xmpDate?: boolean
   xmpGps?: boolean
+  compressedXmp?: Uint8Array<ArrayBuffer>[]
   exif?: Uint8Array<ArrayBuffer>
+}
+
+function readXmp(header: Header, packet: string) {
+  header.xmpDate ||= /:(?:DateTimeOriginal|DateTimeDigitized|DateCreated|CreateDate)[\s=>]/.test(
+    packet
+  )
+  header.xmpGps ||= /:GPS(?:Latitude|Longitude|Altitude)[\s=>]/.test(packet)
+}
+
+function readPngText(header: Header, payload: Uint8Array<ArrayBuffer>) {
+  const keyword = payload.indexOf(0)
+  if (new TextDecoder().decode(payload.subarray(0, keyword)) !== 'XML:com.adobe.xmp') return
+  const languageEnd = payload.indexOf(0, keyword + 3)
+  const translatedEnd = languageEnd < 0 ? -1 : payload.indexOf(0, languageEnd + 1)
+  if (translatedEnd < 0) return
+  const packet = payload.subarray(translatedEnd + 1)
+  if (payload[keyword + 1] === 1) (header.compressedXmp ??= []).push(packet)
+  else readXmp(header, new TextDecoder().decode(packet))
+}
+
+async function readCompressedXmp(header: Header) {
+  for (const packet of header.compressedXmp ?? []) {
+    try {
+      const reader = new Blob([packet])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate'))
+        .getReader()
+      const decoder = new TextDecoder()
+      let data = ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          data += decoder.decode(value, { stream: true })
+          if (data.length > 1024 * 1024) return false
+        }
+        readXmp(header, data + decoder.decode())
+      } finally {
+        await reader.cancel()
+      }
+    } catch {
+      return false
+    }
+  }
+  return true
 }
 
 function jpegHeader(view: DataView): Header | undefined {
@@ -47,9 +101,7 @@ function jpegHeader(view: DataView): Header | undefined {
         packet.startsWith('http://ns.adobe.com/xap/1.0/\0') ||
         packet.startsWith('http://ns.adobe.com/xmp/extension/\0')
       ) {
-        header.xmpDate ||=
-          /:(?:DateTimeOriginal|DateTimeDigitized|DateCreated|CreateDate)[\s=>]/.test(packet)
-        header.xmpGps ||= /:GPS(?:Latitude|Longitude|Altitude)[\s=>]/.test(packet)
+        readXmp(header, packet)
       }
     }
     if (code >= 0xc0 && code <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(code) && length >= 8) {
@@ -72,34 +124,35 @@ function pngHeader(view: DataView): Header | undefined {
     return
   const header: Header = { width: view.getUint32(16), height: view.getUint32(20) }
   if (view.byteLength > 24 && view.getUint8(24) === 16) header.restricted = 'highPrecision'
-  for (let offset = 8; offset + 12 <= view.byteLength; ) {
-    const kind = view.getUint32(offset + 4)
-    if (kind === 0x65584966) header.restricted ??= 'captureMetadata'
+  for (const { kind, data, length } of pictureChunks(view, true)) {
+    if (kind === PNG_EXIF || kind === 0x69545874) {
+      const payload = new Uint8Array(view.buffer as ArrayBuffer, data, length)
+      if (kind === PNG_EXIF) header.exif ??= prefixedExif(payload)
+      else readPngText(header, payload)
+    }
     if (kind === 0x6163544c || kind === 0x6663544c || kind === 0x66644154) header.animated = true
-    offset += 12 + view.getUint32(offset)
+    if (kind === 0x49454e44) break
   }
   return header
 }
 
 function webpHeader(view: DataView): Header | undefined {
   if (view.getUint32(0) !== RIFF || view.getUint32(8) !== WEBP) return
-  const end = view.getUint32(4, true) + 8
-  if (end > view.byteLength) return
   const header: Header = { width: 0, height: 0 }
+  let expectsExif = false
   const uint24 = (offset: number) =>
     view.getUint16(offset, true) + view.getUint8(offset + 2) * 65536
-  for (let offset = 12; offset + 8 <= end; ) {
-    const kind = view.getUint32(offset)
-    const length = view.getUint32(offset + 4, true)
-    const data = offset + 8
-    if (data + length > end) return
-    if (kind === 0x45584946) header.restricted = 'captureMetadata'
+  for (const { kind, data, length } of pictureChunks(view, false)) {
+    if (kind === WEBP_EXIF)
+      header.exif ??= prefixedExif(new Uint8Array(view.buffer as ArrayBuffer, data, length))
+    if (kind === 0x584d5020)
+      readXmp(header, new TextDecoder().decode(new Uint8Array(view.buffer, data, length)))
     if (kind === 0x414e494d || kind === 0x414e4d46) header.animated = true
     if (kind === MARKER && length === 0) header.marked = true
     if (kind === 0x56503858 && length >= 10) {
       const flags = view.getUint8(data)
       header.animated ||= !!(flags & 2)
-      if (flags & 8) header.restricted = 'captureMetadata'
+      expectsExif = !!(flags & 8)
       header.width = uint24(data + 4) + 1
       header.height = uint24(data + 7) + 1
     }
@@ -112,8 +165,8 @@ function webpHeader(view: DataView): Header | undefined {
       header.width = view.getUint16(data + 6, true) & 0x3fff
       header.height = view.getUint16(data + 8, true) & 0x3fff
     }
-    offset = data + length + (length % 2)
   }
+  if (expectsExif) header.exif ??= prefixedExif(new Uint8Array())
   return header
 }
 
@@ -137,14 +190,9 @@ export function markPicture(
   kind: PictureKind,
   exif?: Uint8Array<ArrayBuffer>
 ): ArrayBuffer {
-  if (kind === 'png') return bytes
+  if (kind === 'png') return replacePngExif(bytes, exif)
   if (kind === 'webp') {
-    const output = new Uint8Array(bytes.byteLength + 8)
-    output.set(new Uint8Array(bytes))
-    const view = new DataView(output.buffer)
-    view.setUint32(4, output.length - 8, true)
-    view.setUint32(bytes.byteLength, MARKER)
-    return output.buffer
+    return markWebp(bytes, MARKER, exif ? pictureHeader(bytes, kind) : undefined, exif)
   }
   const exifLength = exif ? exif.length + 4 : 0
   const prefix = 10 + exifLength
@@ -161,6 +209,12 @@ export function markPicture(
   }
   output.set(new Uint8Array(bytes, 2), prefix)
   return output.buffer
+}
+
+function canOrient(header: Header, kind: PictureKind): boolean {
+  if (!header.exif) return true
+  const orientation = exifOrientation(header.exif)
+  return orientation !== undefined && (kind === 'jpeg' || orientation === 1)
 }
 
 async function withImage<T>(
@@ -208,12 +262,14 @@ export async function encodeSmaller(
   const detected = detectPicture(source)
   if (!detected) return { reason: 'unsupported' }
   const { header, kind } = detected
-  if (header.exif && exifOrientation(header.exif) === undefined) return { reason: 'orientation' }
+  if (!canOrient(header, kind)) return { reason: 'orientation' }
   if (header.animated) return { reason: 'animated' }
   if (header.restricted) return { reason: header.restricted }
   const side = Math.max(header.width, header.height)
   if (header.marked && side <= largest) return { reason: 'small' }
   if (exceedsDecodeBudget(header, mobile)) return { reason: 'tooLarge' }
+  if (header.compressedXmp && !(await readCompressedXmp(header)))
+    return { reason: 'xmpCaptureMetadata' }
   if (!header.exif && (header.xmpDate || header.xmpGps)) return { reason: 'xmpCaptureMetadata' }
   const mime = 'image/' + kind
   try {
@@ -247,7 +303,7 @@ export async function encodeSmaller(
             const rebuilt = rebuildCaptureExif(header.exif, canvas.width, canvas.height)
             if ((header.xmpDate && !rebuilt.date) || (header.xmpGps && !rebuilt.gps))
               return { reason: 'xmpCaptureMetadata' } as const
-            exif = rebuilt.bytes
+            if (kind === 'jpeg' || rebuilt.date || rebuilt.gps) exif = rebuilt.bytes
           } catch (error) {
             console.debug('[abele] Could not retain damaged capture metadata', error)
             return { reason: 'captureMetadata' } as const
@@ -281,7 +337,12 @@ export async function picturePreview(source: ArrayBuffer, mobile: boolean) {
   if (!detected) return
   const { kind, header } = detected
   const dimensions = `${header.width} × ${header.height}`
-  if (header.animated || header.restricted || exceedsDecodeBudget(header, mobile))
+  if (
+    header.animated ||
+    header.restricted ||
+    !canOrient(header, kind) ||
+    exceedsDecodeBudget(header, mobile)
+  )
     return { dimensions }
   return withImage(source, 'image/' + kind, async (image) => {
     const canvas = createEl('canvas')
