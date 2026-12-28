@@ -59,15 +59,11 @@ export class DeviceScopedConnections {
     )
   }
   setItemPause(parent: string, scope: { kind: string; id: string }, paused: boolean): void {
-    const storage = this.ui.registry.storage(parent)
     const marks = this.pauseOverrides(parent)
     const key = scope.kind + ':' + scope.id
     if (!paused && this.source(parent).paused) marks[key] = false
     else delete marks[key]
-    storage.saveLocalStorage(ITEM_PAUSE_OVERRIDES, marks)
-    // Replacement enrollment uses the same membership choice before its new record exists.
-    const saved = storage.loadLocalStorage(SCOPE_PAUSES) as Record<string, boolean> | null
-    storage.saveLocalStorage(SCOPE_PAUSES, { ...saved, [key]: paused })
+    this.ui.registry.storage(parent).saveLocalStorage(ITEM_PAUSE_OVERRIDES, marks)
   }
   private source(id: string) {
     const record = this.ui.registry.records().find((one) => one.id === id)
