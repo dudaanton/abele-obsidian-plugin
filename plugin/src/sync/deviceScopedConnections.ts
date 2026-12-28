@@ -541,6 +541,44 @@ export class DeviceScopedConnections {
       throw error
     }
   }
+  private async preflightPausedScope(
+    id: string,
+    items: ShareItem[],
+    records: string[],
+    signal?: AbortSignal
+  ): Promise<void> {
+    const running = records.flatMap((recordId) => {
+      const runtime = this.ui.pausableRuntime(recordId)
+      return runtime && this.ui.effectiveRuntimePause(recordId) === false
+        ? [{ recordId, runtime }]
+        : []
+    })
+    try {
+      await this.ui.finishPauseActions(running.map(async ({ runtime }) => runtime.pause(true)))
+      await this.resolve(id, items, undefined, false)
+      signal?.throwIfAborted()
+    } catch (error) {
+      try {
+        await this.ui.finishPauseActions(
+          running.map(async ({ recordId, runtime }) => {
+            if (
+              this.ui.pausableRuntime(recordId) === runtime &&
+              this.ui.effectiveRuntimePause(recordId) === false
+            )
+              await runtime.pause(false, { waitForExchange: false })
+          })
+        )
+      } catch (resumeError) {
+        throw new AggregateError(
+          [error, resumeError],
+          [error, resumeError]
+            .map((cause: unknown) => (cause instanceof Error ? cause.message : String(cause)))
+            .join('\n')
+        )
+      }
+      throw error
+    }
+  }
   async change(id: string, items: ShareItem[], signal?: AbortSignal) {
     items = checkedDeviceScope(items)
     const before = this.state(id)
@@ -577,9 +615,9 @@ export class DeviceScopedConnections {
     }
     await this.lease(id).idle()
     const replaced = this.state(id)
-    // Resolution rejects a paused parent before bootstrap. Check while its current key still runs.
+    // Keep the existing key until the quiesced inventory passes preflight.
     if (replaced?.current && this.source(id).paused && !items.some((item) => item.kind === 'vault'))
-      await this.resolve(id, items, undefined, false)
+      await this.preflightPausedScope(id, items, replaced.current.records, signal)
     await this.release(
       replaced ? (replaced.current?.records ?? []) : this.leavingSources(id, items)
     )

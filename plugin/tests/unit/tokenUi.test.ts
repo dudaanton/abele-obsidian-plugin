@@ -1077,15 +1077,28 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   expect(transport).not.toHaveBeenCalled()
 
   await restarted.pause(parent.id, true)
+  await restarted.itemSets.pauseItem(parent.id, 'sample', false)
+  let stopped = false
+  const pauseRuntime = vi.fn(async (paused: boolean) => {
+    await Promise.resolve()
+    stopped = paused
+  })
+  restarted.startingRuntimes.set(child.id, { pause: pauseRuntime })
   const release = vi.spyOn(restarted, 'disconnectRuntime')
   const message = 'Resume this connection before uploading the selected files'
-  vi.spyOn(restarted.deviceScopes, 'resolve').mockRejectedValueOnce(Error(message))
+  vi.spyOn(restarted.deviceScopes, 'resolve').mockImplementationOnce(async () => {
+    expect(stopped).toBe(true)
+    expect(restarted.effectiveRuntimePause(child.id)).toBe(false)
+    throw Error(message)
+  })
   await expect(
     restarted.deviceScopes.change(parent.id, [
       { kind: 'folder', id: 'new-folder', path: 'New folder' },
     ])
   ).rejects.toThrow(message)
   expect(release).not.toHaveBeenCalled()
+  expect(pauseRuntime.mock.calls.map(([paused]) => paused)).toEqual([true, false])
+  expect(stopped).toBe(false)
 })
 
 it('uses plain reasons for connection errors', () => {
