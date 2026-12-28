@@ -328,7 +328,11 @@ export class ChangeTracker {
           wrap((...args) => ungatedAdapterMethod(raw).apply(adapterEngineReceiver(target), args))
         )
       ChangeTracker.originals.set(wrapped, raw)
-      if (layer === 'adapter') Reflect.set(wrapped, TRACKER_ORIGINAL, raw)
+      if (
+        layer === 'adapter' ||
+        (layer === 'vault' && ['delete', 'trash', 'rename'].includes(name))
+      )
+        Reflect.set(wrapped, TRACKER_ORIGINAL, raw)
       if (layer === 'adapter') setGatedAdapterMethod(target, name, wrapped)
       else target[name] = wrapped
       this.restores.push(() => {

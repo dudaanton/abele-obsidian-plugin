@@ -4,6 +4,7 @@ import {
   adapterEngineReceiver,
   ungatedAdapterMethod,
   checkedVaultPort,
+  vaultInstallationEpoch,
 } from '@/sync/vaultPathLinks'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { buildFakeVault } from '../helpers/fakeVault'
@@ -11,6 +12,52 @@ import { queueBinaryAdapter } from '../helpers/queuedBinaryAdapter'
 import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
+
+it('keeps invocation ownership when sync observes a tracked adapter before gating it', async () => {
+  const app = buildFakeVault([])
+  queueBinaryAdapter(app.vault.adapter)
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const epoch = vaultInstallationEpoch(app.vault as never)
+    const gate = adapterPathGate(app.vault.adapter)
+    const record = vi.fn()
+    const owned = tracker.scope({ record })
+    const before = epoch('sample.md')
+    await owned.app.vault.adapter.write('sample.md', 'owned')
+    owned.close()
+    expect(await app.vault.adapter.read('sample.md')).toBe('owned')
+    expect(epoch('sample.md')).not.toBe(before)
+    expect(adapterPathGate(app.vault.adapter)).toBe(gate)
+    expect(record.mock.calls.map((call) => call[1])).toEqual([
+      [{ path: 'sample.md', before: { t: 'missing' }, after: expect.any(String) }],
+    ])
+  } finally {
+    tracker.uninstall()
+  }
+})
+
+it('lets a checked chat append use its own lease through the observed adapter', async () => {
+  const path = 'sample.abchat'
+  const app = buildFakeVault([{ path, content: 'first\n' }])
+  queueBinaryAdapter(app.vault.adapter)
+  app.vault.append = async function (file, data) {
+    await this.adapter.write(file.path, (await this.adapter.read(file.path)) + data)
+  }
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const epoch = vaultInstallationEpoch(app.vault as never)
+    const gate = adapterPathGate(app.vault.adapter)
+    const file = app.vault.getFileByPath(path)!
+    const before = epoch(path)
+    const receiver = Object.create(app.vault) as typeof app.vault
+    receiver.adapter = adapterEngineReceiver(app.vault.adapter) as typeof receiver.adapter
+    await gate.run([path], () => receiver.append(file, 'second\n'))
+    expect(await app.vault.read(file)).toBe('first\nsecond\n')
+    expect(epoch(path)).not.toBe(before)
+  } finally {
+    tracker.uninstall()
+  }
+})
 
 it.each([false, true])(
   'bounds acquisition behind an ordinary mutation (reentrant=%s)',
