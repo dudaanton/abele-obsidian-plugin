@@ -29,6 +29,8 @@ interface Outcome {
   ops?: string[]
   linkRewritten?: boolean
   planned?: [string, string][]
+  refusals?: string[]
+  probe?: string
   after?: Record<string, string | null>
   left?: number
 }
@@ -72,7 +74,16 @@ const script = `(async () => {
 
     const plan = await log.planSince(0)
     out.planned = plan.items.map((i) => [i.path, i.action])
-    await log.apply(plan, {})
+    const applied = await log.apply(plan, {})
+    // Why a file stayed: without it a refusal looks like a restore that did nothing.
+    out.refusals = [
+      ...plan.items.filter((i) => i.conflict).map((i) => i.path + ': conflict'),
+      ...applied.failed.map((one) => one.path + ': ' + one.error),
+    ]
+    out.probe = JSON.stringify({ queue: typeof app.vault.adapter.queue,
+      adapter: Object.getOwnPropertyNames(app.vault.adapter).filter((k) => typeof app.vault.adapter[k] === 'function'),
+      vault: Object.getOwnPropertyNames(app.vault).filter((k) => typeof app.vault[k] === 'function'),
+      stored: Object.keys(localStorage).filter((k) => k.includes(app.appId)).map((k) => k.replace(app.appId, '@') + '=' + (localStorage[k] || '').slice(0, 90)).sort() })
     await wait(300)
     out.after = {}
     for (const p of ['Alpha.md', 'Moved/Alpha two.md', 'Other.md', 'pic.bin', 'New.md', 'Gone.md', 'Moved']) {
@@ -183,6 +194,8 @@ describe.skipIf(!available)('rewind in the app', () => {
   })
 
   it('puts every file back as it was', () => {
+    console.info('REWIND PROBE', outcome.probe)
+    expect(outcome.refusals).toEqual([])
     expect(outcome.after).toEqual({
       'Alpha.md': 'alpha',
       'Moved/Alpha two.md': null,
