@@ -578,10 +578,8 @@ export class DeviceScopedConnections {
     await this.lease(id).idle()
     const replaced = this.state(id)
     // Resolution rejects a paused parent before bootstrap. Check while its current key still runs.
-    const prepared =
-      replaced?.current && this.source(id).paused && !items.some((item) => item.kind === 'vault')
-        ? await this.resolve(id, items, undefined, false)
-        : undefined
+    if (replaced?.current && this.source(id).paused && !items.some((item) => item.kind === 'vault'))
+      await this.resolve(id, items, undefined, false)
     await this.release(
       replaced ? (replaced.current?.records ?? []) : this.leavingSources(id, items)
     )
@@ -639,7 +637,7 @@ export class DeviceScopedConnections {
     }
     signal?.addEventListener('abort', cancel, { once: true })
     try {
-      await this.lease(id).change(items, signal, prepared)
+      await this.lease(id).change(items, signal)
       // This record no longer syncs, so no later sync would clear what an attempt left on it.
       this.ui.publish(id, { error: undefined, failure: undefined })
     } catch (error) {
