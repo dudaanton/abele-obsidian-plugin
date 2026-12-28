@@ -203,10 +203,24 @@ async function runLive(label: string) {
         }
       };
       window.__sampleCommandSettled=false;
-      window.__sampleCommandCompletion=window.__sampleExecuteCommand('sample-command',args).then(result=>{window.__sampleCommandSettled=true;return JSON.parse(result.content[0].text)});
+      let commandError;
+      window.__sampleCommandCompletion=window.__sampleExecuteCommand('sample-command',args).then(result=>JSON.parse(result.content[0].text)).finally(()=>{window.__sampleCommandSettled=true});
+      window.__sampleCommandCompletion.catch(error=>{commandError=String(error)});
       const parent=await session.ensureDelegationParentId();
-      let result;for(let i=0;i<200;i++){result=(await connection.manager.cards(parent))[0]?.run;if(result?.state==='pending_approval')break;await new Promise(r=>setTimeout(r,50))}
-      if(window.__sampleCommandSettled)throw Error('Command returned before approval');
+      let cards=[];
+      let result;
+      for(let i=0;i<200;i++){
+        cards=await connection.manager.cards(parent);
+        result=cards.find(card=>card.operation===args.operation_id)?.run;
+        if(window.__sampleCommandSettled||result?.state==='pending_approval')break;
+        await new Promise(r=>setTimeout(r,50));
+      }
+      if(window.__sampleCommandSettled||result?.state!=='pending_approval'){
+        throw Error('Command did not reach approval: '+JSON.stringify({
+          connected:client.connected,settled:window.__sampleCommandSettled,error:commandError,
+          expectedOperation:args.operation_id,cards:cards.map(card=>({operation:card.operation,state:card.run.state}))
+        }));
+      }
       window.__sampleCommandRun=result;
       for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval');i++)await new Promise(r=>setTimeout(r,50));
       const argv=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval [data-manager-command]');
