@@ -514,7 +514,7 @@ export const de = {
     'In Eigenschaften und Inhalt aller den Kriterien entsprechenden Notizen suchen und ersetzen',
   'commands.import-files': 'Dateien in den Vault importieren',
   'commands.save-media': 'Entfernte Mediendateien im Vault speichern',
-  'commands.shrink-pictures': 'Bilder im Tresor verkleinern',
+  'commands.shrink-pictures': 'Bilder im Vault verkleinern',
   'commands.unused-media': 'Ungenutzte Mediendateien suchen und löschen',
   'commands.deduplicate-media': 'Doppelte Medienanhänge entfernen',
   'commands.migrate-from-dataview': 'Aufgaben aus Dataview migrieren',

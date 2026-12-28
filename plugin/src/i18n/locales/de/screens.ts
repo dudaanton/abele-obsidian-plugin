@@ -14,7 +14,7 @@ export const screens = {
   'screens.shrink.allTypes': 'Alle Typen',
   'screens.shrink.restoreLeft': 'Im Papierkorb verbliebene Originale',
   'screens.shrink.originalsError':
-    'Der Vorgang für die Originale konnte nicht abgeschlossen werden. Prüfe den Speicher des Tresors.',
+    'Der Vorgang für die Originale konnte nicht abgeschlossen werden. Prüfen Sie den Speicher des Vaults.',
   'screens.shrink.restored': 'Originale wiederhergestellt: {count}',
   'screens.shrink.askRemove':
     'Die aufgelisteten bestätigten Originale endgültig löschen? Kopien unbestätigter Schreibvorgänge bleiben erhalten.',
@@ -25,7 +25,7 @@ export const screens = {
   'screens.shrink.originals': 'Originale: {count} · {size}',
   'screens.shrink.recoveryAt': 'Originalkopie: {path}',
   'screens.shrink.orientation': 'Die JPEG-Ausrichtung konnte nicht ermittelt werden',
-  'screens.shrink.title': 'Bilder im Tresor verkleinern',
+  'screens.shrink.title': 'Bilder im Vault verkleinern',
   'screens.shrink.filters': 'Filter',
   'screens.shrink.types': 'Dateitypen',
   'screens.shrink.minimum': 'Mindestgröße (MB)',
@@ -37,7 +37,7 @@ export const screens = {
     'Ausgewählte Bilder wenn möglich durch kleinere Versionen ersetzen? Namen und Links bleiben erhalten.',
   'screens.shrink.keep': 'Originale behalten',
   'screens.shrink.keepDetail':
-    'Aufbewahrte Kopien belegen Platz im Papierkorb des Tresors, bis du sie löschst.',
+    'Aufbewahrte Kopien belegen Platz im Papierkorb des Vaults, bis Sie sie löschen.',
   'screens.shrink.progress': '{done} von {total} verarbeitet',
   'screens.shrink.saved': 'Bilder verkleinert: {count} · {size} gespart',
   'screens.shrink.stopped': 'Vorgang gestoppt. Abgeschlossene Ersetzungen sind gespeichert.',
@@ -51,7 +51,7 @@ export const screens = {
   'screens.shrink.small': 'Bereits klein genug',
   'screens.shrink.unsupported':
     'Das Bild konnte nicht gelesen oder im gleichen Format gespeichert werden',
-  'screens.shrink.allFolders': 'Gesamter Tresor',
+  'screens.shrink.allFolders': 'Gesamter Vault',
   'screens.shrink.reviewCount': 'Auswahl prüfen ({count})',
   'screens.shrink.review': 'Auswahl prüfen',
   'screens.shrink.back': 'Zurück',
