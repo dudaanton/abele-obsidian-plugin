@@ -123,7 +123,10 @@ export class TokenEngines {
   private peerRecords: TokenConnectionRecord[] = []
   /** Connections kept from syncing that run, paused, only to bring their offloaded files back. */
   private readonly recovering = new Set<string>()
-  private readonly retries = new Map<string, (assertCurrent: () => void) => Promise<void>>()
+  private readonly retries = new Map<
+    string,
+    (assertCurrent: () => void, prepareStart?: () => void) => Promise<void>
+  >()
   private readonly startupCancels = new Map<string, () => void>()
   private readonly activityEpoch = new Map<string, number>()
   private readonly activityReports = new Map<string, number>()
@@ -464,17 +467,20 @@ export class TokenEngines {
       // What it could not bring back may be within reach of another connection.
       else if (this.leftBehind().any()) void this.flushUploads()
     }
-    ui.retryConnection = async (id, assertCurrent) => {
+    ui.retryConnection = async (id, assertCurrent, prepareStart) => {
       assertCurrent()
       const state = ui.registry.records().find((one) => one.id === id)?.state
       const stop = state?.[STARTUP_STOP]
-      if (typeof stop === 'string') throw new Error(stop)
+      if (typeof stop === 'string' && !prepareStart) throw new Error(stop)
       if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted'])
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
       const retry = this.retries.get(id)
-      if (retry) await retry(assertCurrent)
+      if (retry) await retry(assertCurrent, prepareStart)
       else {
-        await ui.connectionsChanged(assertCurrent)
+        await ui.connectionsChanged(() => {
+          assertCurrent()
+          prepareStart?.()
+        })
         await this.engines.settled()
         assertCurrent()
       }
@@ -1945,7 +1951,7 @@ export class TokenEngines {
       starting = draining
       return starting
     }
-    this.retries.set(record.id, async (assertCurrent) => {
+    this.retries.set(record.id, async (assertCurrent, prepareStart) => {
       assertCurrent()
       // Sync now joins a startup already waiting for the host index. That wait
       // can outlast the bounded retry stage without indicating a sync failure.
@@ -1985,6 +1991,7 @@ export class TokenEngines {
       // A Sync now pressed during startup joins that attempt; it must not replace the
       // runtime that finished while we awaited draining and its recovery barrier.
       if (this.ui.runtimes.has(record.id)) return
+      prepareStart?.()
       await begin()
     })
     return {

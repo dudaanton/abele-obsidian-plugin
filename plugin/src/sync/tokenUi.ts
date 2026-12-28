@@ -486,10 +486,15 @@ export class TokenUi {
   /** How long a deletion waits before returning a retryable failure. */
   runtimeStopLimitMs = 15000
   connectionForgotten: (id: string) => Promise<void> = async () => {}
-  retryConnection: (id: string, assertCurrent: () => void) => Promise<void> = async (
-    _,
-    assertCurrent
-  ) => this.connectionsChanged(assertCurrent)
+  retryConnection: (
+    id: string,
+    assertCurrent: () => void,
+    prepareStart?: () => void
+  ) => Promise<void> = async (_, assertCurrent, prepareStart) =>
+    this.connectionsChanged(() => {
+      assertCurrent()
+      prepareStart?.()
+    })
   openFile: (path: string) => Promise<void> = async () => {}
   readonly rows = shallowRef<TokenConnectionRecord[]>([])
   readonly activity = shallowRef<Record<string, ConnectionActivity>>({})
@@ -595,6 +600,11 @@ export class TokenUi {
     for (const row of this.registry.records()) {
       const safetyStop = row.state[STARTUP_STOP]
       if (typeof safetyStop === 'string') {
+        // A crash before the guarded retry leaves the approval owed and the Resume action available.
+        if (!row.paused) this.registry.setPaused(row.id, true)
+        const binding = this.itemSets.store.forRecord(row.id)
+        if (binding && !binding.item.detached && !binding.item.paused)
+          this.itemSets.store.pause(binding.connection.id, binding.item.id, true)
         activity[row.id] = { safetyStop, error: safetyStop }
         continue
       }
@@ -2046,19 +2056,19 @@ export class TokenUi {
   }
   async resumeStartupStop(id: string, options?: SyncPauseOptions): Promise<void> {
     const storage = this.registry.storage(id)
-    const stopped = typeof storage.loadLocalStorage(STARTUP_STOP) === 'string'
-    if (stopped) {
-      storage.saveLocalStorage(STARTUP_STOP, null)
-      this.startupApprovals.add(id)
-      this.publish(id, { safetyStop: undefined, error: undefined })
-    }
+    const stop = storage.loadLocalStorage(STARTUP_STOP)
     await this.registry.flush()
     this.refresh()
-    if (stopped && !this.runtimes.has(id)) {
+    if (typeof stop === 'string' && !this.runtimes.has(id)) {
       const assertCurrent = () => {
         if (this.effectiveRuntimePause(id) !== false) throw new Error('Sync is paused')
       }
-      const retry = this.retryConnection(id, assertCurrent)
+      const retry = this.retryConnection(id, assertCurrent, () => {
+        if (storage.loadLocalStorage(STARTUP_STOP) !== stop) return
+        storage.saveLocalStorage(STARTUP_STOP, null)
+        this.startupApprovals.add(id)
+        this.publish(id, { safetyStop: undefined, error: undefined })
+      })
       if (options?.waitForExchange === false)
         void retry.catch((error: unknown) => {
           if (this.effectiveRuntimePause(id) === false)

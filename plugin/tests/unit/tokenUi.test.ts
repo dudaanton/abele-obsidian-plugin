@@ -862,9 +862,35 @@ it('retries a safety-stopped runtime without holding the interactive pause queue
   const retry = deferred<void>()
   ui.retryConnection = vi.fn(() => retry.promise)
   await ui.pause(id, false, { waitForExchange: false })
-  expect(ui.retryConnection).toHaveBeenCalledWith(id, expect.any(Function))
+  expect(ui.retryConnection).toHaveBeenCalledWith(id, expect.any(Function), expect.any(Function))
   retry.reject(Error('Sample restart failure'))
   await vi.waitFor(() => expect(ui.activity.value[id]?.error).toContain('Sample restart failure'))
+})
+
+it('keeps a safety restart owed when pause wins before startup', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const [{ id }] = registry.records()
+  const storage = registry.storage(id)
+  const stop = 'abele-sync-token-state:startup-stop'
+  storage.saveLocalStorage(stop, 'Sample stop')
+  const first = deferred<void>()
+  const started = vi.fn()
+  let attempts = 0
+  ui.retryConnection = async (_id, guard, prepare) => {
+    if (++attempts === 1) await first.promise
+    guard()
+    prepare?.()
+    started()
+  }
+  await ui.pause(id, false, { waitForExchange: false })
+  await ui.pause(id, true)
+  first.resolve()
+  expect(storage.loadLocalStorage(stop)).toBe('Sample stop')
+  expect(started).not.toHaveBeenCalled()
+  await ui.pause(id, false)
+  expect(started).toHaveBeenCalledOnce()
+  expect(storage.loadLocalStorage(stop)).toBeNull()
 })
 
 it('reconciles the runtime when a scoped item is resumed under a paused parent', async () => {
