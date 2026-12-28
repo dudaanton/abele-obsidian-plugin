@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { columnShot } from './columnShots'
 import { evalLong, hasTestApi, isObsidianRunning } from './obsidianCli'
 import { shotDir } from './shots'
+import { onPhone } from './target'
 
 const helpers = `
   const until = async (probe, label) => {
@@ -283,6 +284,7 @@ export async function verifyShrinkPictures() {
         return modify.call(this, file, ...args);
       };
       await click('Shrink pictures');
+      state.started = true;
       await until(() => {
         const dialog = document.querySelector('.abele-shrink-pictures');
         if (dialog?.querySelector(':scope > [role="status"], :scope > [role="alert"]'))
@@ -293,7 +295,30 @@ export async function verifyShrinkPictures() {
     shot('06-progress')
     await step(`
       const state = window.__sampleShrink;
+      await close();
+      if (!document.body.classList.contains('is-mobile')) {
+        await until(() => [...document.querySelectorAll('.abele-picture-run-status')]
+          .find(item => item.offsetWidth && item.textContent.startsWith('Pictures ')), 'running status item');
+      }
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(state.note, { active: true, state: { mode: 'source' } });
+      const editor = await until(() => leaf.view.editor, 'editable note while shrinking');
+      editor.setValue(editor.getValue() + '\\nSample edit during shrinking.\\n');
+      await until(async () => (await app.vault.read(state.note)).includes('Sample edit during shrinking.'), 'note saved while shrinking');
+    `)
+    if (!onPhone()) shot('06-status-bar')
+    await step(`
+      const state = window.__sampleShrink;
+      await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
+      await until(() => button('Stop') && document.querySelector('.abele-shrink-pictures')
+        ?.textContent.includes('Shrinking will continue in the background.'), 'reopened progress');
+      await close();
       state.restore();
+      const notices = () => [...document.querySelectorAll('.notice')]
+        .filter(notice => notice.textContent.includes('Pictures shrunk: 2'));
+      await until(() => notices().length, 'background completion notice');
+      if (notices().length !== 1) throw new Error('Expected one background completion notice');
+      await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
       await until(() => document.querySelector('.abele-shrink-pictures > [role="status"]'), 'result');
     `)
     shot('07-result')
@@ -466,6 +491,12 @@ export async function verifyShrinkPictures() {
         const state = window.__sampleShrink;
         if (state) {
           state.restore?.();
+          if (state.started && !document.querySelector('.abele-shrink-pictures')) {
+            await close();
+            await openDialog('abele:shrink-pictures', '.abele-shrink-pictures');
+          }
+          const stop = button('Stop', document.querySelector('.abele-shrink-pictures')?.closest('.modal') ?? document);
+          stop?.click();
           await until(() => !document.querySelector('.abele-shrink-pictures [aria-busy="true"]'), 'batch to settle');
           await close();
           for (const file of state.files) {

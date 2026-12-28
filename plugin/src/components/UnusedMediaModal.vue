@@ -1,5 +1,6 @@
 <template>
   <ObsidianModal :title="t('screens.unusedMedia.title')" @close="leave">
+    <PictureWorkBusy :vault="app.vault" />
     <template v-for="group in sourceGroups" :key="group.key">
       <Disclosure
         v-if="group.paths.length"
@@ -115,7 +116,7 @@
         :tooltip="t('screens.unusedMedia.moveTip')"
         warning
         :loading="deleting"
-        :disabled="deleting || chosenPending.length === 0"
+        :disabled="deleting || shrinking() || chosenPending.length === 0"
         @click="askToDelete"
       />
     </template>
@@ -132,6 +133,9 @@ import Disclosure from './obsidian/Disclosure.vue'
 import { openUtilityDialog } from '@/commands/utilityDialogs'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
+import PictureWorkBusy from './PictureWorkBusy.vue'
+import { pictureRun } from '@/media/pictureRun'
+import { withPictureWork } from '@/media/shrinkWork'
 import FoundList from './obsidian/FoundList.vue'
 import ResultMark from './obsidian/ResultMark.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
@@ -153,6 +157,7 @@ import {
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const { app } = GlobalStore.getInstance()
+const shrinking = () => pictureRun(app.vault).state.phase === 'running'
 
 interface MediaFileItem {
   path: string
@@ -365,6 +370,7 @@ const deleteAll = async () => {
 }
 
 const askToDelete = async () => {
+  if (shrinking()) return
   const n = chosenPending.value.length
   const yes = await confirmDialog({
     title: t('screens.unusedMedia.askTitle'),
@@ -372,7 +378,7 @@ const askToDelete = async () => {
     confirmText: t('screens.unusedMedia.askYes'),
     confirmTooltip: t('screens.unusedMedia.askYesTip'),
   })
-  if (yes) await deleteAll()
+  if (yes && !closed && !shrinking()) await withPictureWork(app.vault, deleteAll)
 }
 
 void scan()

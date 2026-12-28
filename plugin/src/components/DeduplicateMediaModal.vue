@@ -1,5 +1,6 @@
 <template>
   <ObsidianModal :title="t('screens.dedup.title')" @close="emit('close')">
+    <PictureWorkBusy :vault="app.vault" />
     <FoundList
       class="abele-dedup"
       icon="copy"
@@ -105,8 +106,8 @@
         :tooltip="t('screens.dedup.mergeTip')"
         accent
         :loading="merging"
-        :disabled="merging || chosenPending.length === 0"
-        @click="mergeAll"
+        :disabled="merging || shrinking() || chosenPending.length === 0"
+        @click="requestMerge"
       />
     </template>
   </ObsidianModal>
@@ -122,6 +123,9 @@ import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
+import PictureWorkBusy from './PictureWorkBusy.vue'
+import { pictureRun } from '@/media/pictureRun'
+import { withPictureWork } from '@/media/shrinkWork'
 import FoundList from './obsidian/FoundList.vue'
 import ResultMark from './obsidian/ResultMark.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -136,6 +140,7 @@ import {
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const { app } = GlobalStore.getInstance()
+const shrinking = () => pictureRun(app.vault).state.phase === 'running'
 
 interface DupFile {
   path: string
@@ -310,6 +315,10 @@ const mergeAll = async () => {
   } finally {
     merging.value = false
   }
+}
+
+const requestMerge = () => {
+  if (!shrinking() && !merging.value) return withPictureWork(app.vault, mergeAll)
 }
 
 scan()

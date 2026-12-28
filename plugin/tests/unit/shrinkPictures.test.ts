@@ -84,6 +84,41 @@ it('redraws a PNG on a transparent canvas and requests lossless PNG bytes', asyn
   }
 })
 
+it('decodes an oriented JPEG bitmap at the target size before drawing', async () => {
+  const image = jpeg(1000, 800)
+  const source = new Uint8Array(100_000)
+  source.set([
+    255, 216, 255, 225, 0, 34, 69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0,
+    3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+  ])
+  source.set(new Uint8Array(image, 2), 38)
+  const output = jpeg(400, 500)
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }) }
+  const drawImage = vi.fn()
+  const bitmap = { width: 400, height: 500, close: vi.fn() }
+  const decode = vi.fn().mockResolvedValue(bitmap)
+  vi.stubGlobal('createImageBitmap', decode)
+  vi.stubGlobal('createEl', () => canvas)
+  vi.spyOn(imageImport, 'canvasToBlob').mockResolvedValue({
+    type: 'image/jpeg',
+    arrayBuffer: async () => output,
+  } as Blob)
+  try {
+    expect(await encodeSmaller(source.buffer, 500, false)).toHaveProperty('bytes')
+    expect(decode).toHaveBeenNthCalledWith(1, expect.any(Blob), {
+      imageOrientation: 'from-image',
+      resizeWidth: 400,
+      resizeHeight: 500,
+      resizeQuality: 'high',
+    })
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 400, 500)
+    expect(bitmap.close).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
 it('backs up the original before replacing it and stops after the current file', async () => {
   const port = setup()
   port.replace.mockImplementationOnce(async () => {

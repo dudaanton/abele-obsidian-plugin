@@ -23,7 +23,7 @@ import { enlargeSettingsWindow } from '@/helpers/settingsWindowSize'
 import './styles.css'
 import { GlobalStore } from './stores/GlobalStore'
 import { registerFocusRelease } from './helpers/fieldFocus'
-import { createApp, App as VueApp, watch } from 'vue'
+import { createApp, App as VueApp, watch, watchEffect } from 'vue'
 import { AbeleConfig } from './services/AbeleConfig'
 import { AgentRegistry } from './ai/agents/AgentRegistry'
 import { mobileBackground } from './ai/mobileBackground'
@@ -59,7 +59,9 @@ import { AutomationService } from './automations/AutomationService'
 import { ScriptViewService } from './scripting/view/ScriptViewService'
 import { preserveLocalScriptVersions } from './scripting/trust/localScriptUpgrade'
 import './scripting/formModal'
-import './commands/utilityDialogs'
+import { openUtilityDialog } from './commands/utilityDialogs'
+import { pictureRun, unloadPictureRun } from '@/media/pictureRun'
+import { closeComponentDialog } from '@/modal/componentDialog'
 import './scripting/apiDocs'
 import './scripting/view/viewDocs'
 import { ScopeResolver } from './ai/ScopeResolver'
@@ -319,6 +321,18 @@ export default class AbelePlugin extends Plugin {
         initializePluginLocale(this, currentLocale().format)
       )
       if (this.unloaded) return
+      if (Platform.isDesktopApp) {
+        const status = this.addStatusBarItem()
+        status.addClass('mod-clickable', 'abele-picture-run-status')
+        const { state } = pictureRun(this.app.vault)
+        this.registerDomEvent(status, 'click', () => void openUtilityDialog('shrinkPictures'))
+        this.register(
+          watchEffect(() => {
+            status.toggle(state.phase === 'running')
+            status.setText(t('screens.shrink.status', { done: state.done, total: state.total }))
+          })
+        )
+      }
       // First, so it runs before every other layout-ready callback registered below.
       this.app.workspace.onLayoutReady(() => {
         if (this.unloaded) return
@@ -952,6 +966,8 @@ export default class AbelePlugin extends Plugin {
     markLoad('unloadStart')
     try {
       this.unloaded = true
+      unloadPictureRun(this.app.vault)
+      closeComponentDialog('shrinkPictures')
       this.stopDesktopHealth?.()
       uninstallUntrustedGuard()
       setRequestGuard(undefined)

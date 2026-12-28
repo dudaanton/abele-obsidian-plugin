@@ -174,6 +174,7 @@ Shrink pictures in vault filters indexed JPEG, PNG and WebP files by type, folde
 minimum size. Choose individual pictures or all matches, set the longest side and confirm.
 The command keeps the file name and format and replaces a picture only when it saves at
 least 10% and 32 KiB. Stop finishes the current file before ending the batch.
+Closing the window leaves the batch running in the background, and the same command reopens its progress or result.
 Shrinking drops the HDR layer of a phone photo. Keep originals preserves the full photo.
 A decoded 48 MP desktop photo uses about 186 MiB for its RGBA pixels. A decoded
 24 MP phone photo uses about 93 MiB. A 2560 × 1920 output canvas adds about

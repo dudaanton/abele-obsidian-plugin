@@ -1,10 +1,11 @@
-import type { App, TFile } from 'obsidian'
-import { matchesPicture, writePictureBytes } from '@/helpers/reduceImage'
+import type { App } from 'obsidian'
+import { writePictureBytes } from '@/helpers/reduceImage'
 import { MediaSourceReader } from '@/helpers/mediaReferences'
 import { boundedNativeRead, NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { newOriginalsFolder, shrinkOriginals } from './shrinkOriginals'
 import { encodeSmaller } from './shrinkEncoding'
+import { comparePictureBytes } from './comparePictureBytes'
 import {
   pictureByteLimit,
   PictureWriteNotStarted,
@@ -31,7 +32,6 @@ export async function shrinkVaultPictures(
   const backupRoot = newOriginalsFolder()
   const originals = shrinkOriginals(app)
   let recoveryPath: string | undefined
-  let preparedFile: TFile | null = null
   let timedOut = false
   const nativeMtimes = new Map<string, number>()
 
@@ -41,6 +41,7 @@ export async function shrinkVaultPictures(
     if (!stat && file) await root.checkRoot({ preserveTimeout: true })
     if (
       !file ||
+      vault.getFileByPath(item.path) !== file ||
       file.stat.mtime !== item.mtime ||
       file.stat.size !== item.size ||
       stat?.type !== 'file' ||
@@ -59,8 +60,9 @@ export async function shrinkVaultPictures(
 
   async function readPicture(path: string, operation: string) {
     const stat = await boundedNativeRead(disk.stat(path), operation)
-    if (!stat) throw Object.assign(new Error('Picture disappeared'), { code: 'ENOENT' })
-    if (stat.type !== 'file' || stat.size > pictureByteLimit(options.mobile))
+    if (stat?.type !== 'file')
+      throw Object.assign(new Error('Picture disappeared'), { code: 'ENOENT' })
+    if (stat.size > pictureByteLimit(options.mobile))
       throw new Error('Picture unavailable or exceeds read limit')
     return boundedNativeRead(disk.readBinary(path), operation)
   }
@@ -104,26 +106,20 @@ export async function shrinkVaultPictures(
       await originals.discard(backupRoot, item.path)
       recoveryPath = undefined
     },
-    async prepare(item, source) {
+    async replace(item, source, bytes) {
       const file = vault.getFileByPath(item.path)
-      if (!file) return false
-      if (
-        !(await matchesPicture(
-          file,
-          source,
-          async () => !options.cancelled?.() && (await current(item))
-        ))
-      )
-        return false
-      preparedFile = file
-      return true
-    },
-    async replace(item, _source, bytes) {
-      const file = preparedFile
-      preparedFile = null
       try {
+        if (!file || options.cancelled?.() || !(await current(item))) return false
+        const actual = await readPicture(item.path, 'verify picture before replacement').catch(
+          async (error: unknown) => {
+            if (!(error instanceof NativeReadTimeout) && !(await current(item))) return null
+            throw error
+          }
+        )
         if (
-          !file ||
+          !actual ||
+          !(await comparePictureBytes(actual, source)) ||
+          !(await current(item)) ||
           options.cancelled?.() ||
           vault.getFileByPath(item.path) !== file ||
           file.stat.size !== item.size ||
@@ -131,6 +127,7 @@ export async function shrinkVaultPictures(
         )
           return false
       } catch (error) {
+        if (error instanceof NativeReadTimeout) throw error
         throw new PictureWriteNotStarted('Could not check the picture before writing', {
           cause: error,
         })

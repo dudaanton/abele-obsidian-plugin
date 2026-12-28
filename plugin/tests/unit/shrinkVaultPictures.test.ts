@@ -9,6 +9,43 @@ import { NATIVE_READ_DEADLINE_MS } from '@/sync/nativeReadDeadline'
 
 vi.mock('@/media/shrinkEncoding', () => ({ encodeSmaller: vi.fn() }))
 
+it('does not replace a picture edited with the same size and timestamp while its backup is written', async () => {
+  const path = 'sample.jpg'
+  const fake = buildFakeVault([{ path, content: 'original' }])
+  const app = fake as unknown as App
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const file = fake.vault.getFileByPath(path)!
+  const snapshot = { ...file.stat, path, kind: 'jpeg' as const }
+  const edited = new TextEncoder().encode('modified').buffer
+  const write = fake.vault.adapter.writeBinary.bind(fake.vault.adapter)
+  let editedDuringBackup = false
+  vi.spyOn(fake.vault.adapter, 'writeBinary').mockImplementation(async (target, bytes) => {
+    await write(target, bytes)
+    if (!editedDuringBackup && target.endsWith('/' + path)) {
+      editedDuringBackup = true
+      await write(path, edited)
+      Object.assign(file.stat, snapshot)
+    }
+  })
+  const stat = fake.vault.adapter.stat.bind(fake.vault.adapter)
+  vi.spyOn(fake.vault.adapter, 'stat').mockImplementation(async (target) => {
+    const info = await stat(target)
+    return target === path && info ? { ...info, mtime: snapshot.mtime } : info
+  })
+  vi.mocked(encodeSmaller).mockResolvedValueOnce({ bytes: Uint8Array.of(1).buffer })
+  const report = vi.fn()
+  await shrinkVaultPictures(
+    app,
+    [snapshot],
+    { largest: 320, mobile: false, keep: true, stopped: () => false },
+    report
+  )
+  expect(editedDuringBackup).toBe(true)
+  expect(report).toHaveBeenCalledWith(snapshot, { reason: 'changed' })
+  expect(await fake.vault.adapter.readBinary(path)).toEqual(edited)
+  expect(await shrinkOriginals(app).collect()).toEqual([])
+})
+
 it.each([
   [0.25, false],
   [0.75, false],

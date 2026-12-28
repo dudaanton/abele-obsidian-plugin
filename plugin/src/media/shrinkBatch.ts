@@ -1,4 +1,5 @@
-import { equalMediaBytes } from '@/helpers/mediaDeduplication'
+import { comparePictureBytes } from './comparePictureBytes'
+import { yieldSyncTask } from '@/sync/syncTaskBudget'
 
 export type PictureKind = 'jpeg' | 'png' | 'webp'
 export type PictureReason =
@@ -70,6 +71,8 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
     })
   if (!source || source.byteLength !== item.size) return { reason: 'changed' }
   if (port.cancelled?.()) return { reason: 'changed' }
+  await yieldSyncTask()
+  if (port.cancelled?.()) return { reason: 'changed' }
   const result = await port.encode(item, source)
   if ('reason' in result) return result
   if (port.cancelled?.() || !(await port.current(item))) return { reason: 'changed' }
@@ -95,6 +98,7 @@ async function shrinkOne(item: PictureSnapshot, port: BatchPort): Promise<Pictur
 export async function shrinkBatch(items: readonly PictureSnapshot[], port: BatchPort) {
   const paths = new Map<string, string>()
   for (const item of items) {
+    await yieldSyncTask()
     if (port.stopped() || port.cancelled?.()) return 'stopped'
     const normalized = item.path.normalize('NFC')
     const previous = paths.get(normalized)
@@ -138,7 +142,7 @@ export async function publishShrunkPicture(
     await port.discard()
     return false
   }
-  if (!equalMediaBytes(await port.readBack(), bytes))
+  if (!(await comparePictureBytes(await port.readBack(), bytes)))
     throw new Error('Written picture differs from replacement')
   await port.confirm?.()
   if (!keep) await port.discard()

@@ -1,4 +1,6 @@
 import { canvasToBlob, loadImage } from './imageImport'
+import { Platform } from 'obsidian'
+import { yieldSyncTask } from '@/sync/syncTaskBudget'
 import { exifOrientation, rebuildCaptureExif } from './shrinkExif'
 import {
   markWebp,
@@ -233,6 +235,34 @@ async function withImage<T>(
   }
 }
 
+function targetSize(width: number, height: number, largest: number, mobile: boolean) {
+  const pixelRatio = mobile ? Math.sqrt(16_000_000 / (width * height)) : 1
+  const ratio = Math.min(1, pixelRatio, largest / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * ratio)),
+    height: Math.max(1, Math.round(height * ratio)),
+  }
+}
+
+async function decodeBitmap(
+  bytes: ArrayBuffer,
+  mime: string,
+  size?: { width: number; height: number }
+) {
+  // WebKit's bitmap resize can introduce alpha. Keep the existing canvas path on iOS.
+  if (Platform.isIosApp || typeof createImageBitmap !== 'function') return
+  try {
+    return await createImageBitmap(new Blob([bytes], { type: mime }), {
+      imageOrientation: 'from-image',
+      ...(size
+        ? { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' }
+        : {}),
+    })
+  } catch {
+    return undefined
+  }
+}
+
 export function detectPicture(bytes: ArrayBuffer) {
   const magic = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength))
   const kind: PictureKind | undefined =
@@ -273,24 +303,25 @@ export async function encodeSmaller(
   if (!header.exif && (header.xmpDate || header.xmpGps)) return { reason: 'xmpCaptureMetadata' }
   const mime = 'image/' + kind
   try {
-    const encoded = await withImage(source, mime, async (image) => {
-      // The decoder applies EXIF orientation. The canvas writes its oriented pixels in sRGB.
-      const pixelRatio = mobile
-        ? Math.sqrt(16_000_000 / (image.naturalWidth * image.naturalHeight))
-        : 1
-      const ratio = Math.min(
-        1,
-        pixelRatio,
-        largest / Math.max(image.naturalWidth, image.naturalHeight)
-      )
+    const orientation = header.exif ? (exifOrientation(header.exif) ?? 1) : 1
+    const rotated = orientation >= 5
+    const size = targetSize(
+      rotated ? header.height : header.width,
+      rotated ? header.width : header.height,
+      largest,
+      mobile
+    )
+    const draw = async (image: CanvasImageSource, width: number, height: number) => {
       const canvas = createEl('canvas')
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
+      canvas.width = width
+      canvas.height = height
       try {
+        await yieldSyncTask()
         const context = canvas.getContext('2d')
         if (!context) throw new Error('Canvas unavailable')
         context.imageSmoothingQuality = 'high'
         context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        await yieldSyncTask()
         const blob = await canvasToBlob(canvas, mime, kind === 'png' ? undefined : 0.85)
         if (blob.type !== mime) return null
         const bytes = await blob.arrayBuffer()
@@ -317,10 +348,34 @@ export async function encodeSmaller(
       } finally {
         canvas.width = canvas.height = 0
       }
-    })
+    }
+    const bitmap = await decodeBitmap(source, mime, size)
+    let encoded
+    try {
+      encoded =
+        bitmap && bitmap.width === size.width && bitmap.height === size.height
+          ? await draw(bitmap, size.width, size.height)
+          : await withImage(source, mime, (image) => {
+              const target = targetSize(image.naturalWidth, image.naturalHeight, largest, mobile)
+              return draw(image, target.width, target.height)
+            })
+    } finally {
+      bitmap?.close()
+    }
     if (!encoded) return { reason: 'unsupported' }
     if ('reason' in encoded) return { reason: encoded.reason }
     if (!worthwhile(source.byteLength, encoded.bytes.byteLength)) return { reason: 'small' }
+    await yieldSyncTask()
+    const verified = await decodeBitmap(encoded.bytes, mime)
+    if (verified) {
+      try {
+        return verified.width === encoded.width && verified.height === encoded.height
+          ? { bytes: encoded.bytes }
+          : { reason: 'unsupported' }
+      } finally {
+        verified.close()
+      }
+    }
     const valid = await withImage(encoded.bytes, mime, async (image) => {
       if (typeof image.decode === 'function') await image.decode()
       return image.naturalWidth === encoded.width && image.naturalHeight === encoded.height

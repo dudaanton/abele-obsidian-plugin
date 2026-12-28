@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.background':
+    'Sie können dieses Fenster schließen. Die Bilder werden im Hintergrund weiter verkleinert.',
+  'screens.shrink.inProgress': 'Bilder werden gerade verkleinert.',
+  'screens.shrink.status': 'Bilder {done}/{total}',
   'screens.shrink.unconfirmedLeft': {
     one: '{count} Original bleibt erhalten: Das Bild wurde nicht vollständig gespeichert. Stellen Sie es zuerst wieder her.',
     other:

@@ -98,3 +98,7 @@ export function closeComponentDialogs(): void {
   // Closing a queued form opens the next, which must be closed in this same teardown.
   while (open.size) [...open][0].close()
 }
+
+export function closeComponentDialog(key: string): void {
+  keyed.get(key)?.close()
+}

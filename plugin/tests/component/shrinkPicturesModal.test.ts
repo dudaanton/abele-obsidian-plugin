@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { Notice } from 'obsidian'
 import { expect, it, vi } from 'vitest'
 import ShrinkPicturesModal from '@/components/ShrinkPicturesModal.vue'
 import KeptPictureOriginals from '@/components/KeptPictureOriginals.vue'
@@ -6,6 +7,53 @@ import { newOriginalsFolder, shrinkOriginals } from '@/media/shrinkOriginals'
 import * as pictureBatch from '@/media/shrinkVaultPictures'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { buildFakeVault } from '../helpers/fakeVault'
+
+it('keeps processing across dismissal and reopens on progress and then the result', async () => {
+  const path = 'Images/sample.jpg'
+  const app = buildFakeVault([{ path, content: 'sample picture' }])
+  Object.assign(GlobalStore.getInstance(), { _app: app })
+  const write = Promise.withResolvers<void>()
+  const notices = (Notice as unknown as { shown: string[] }).shown
+  const firstNotice = notices.length
+  const run = vi
+    .spyOn(pictureBatch, 'shrinkVaultPictures')
+    .mockImplementation(async (_app, items, options, report) => {
+      await write.promise
+      expect(options.stopped()).toBe(false)
+      expect(options.cancelled?.()).toBe(false)
+      report(items[0], { saved: 7 })
+      return { finish: 'complete', recoveryPath: undefined }
+    })
+  const open = () =>
+    mount(ShrinkPicturesModal, {
+      shallow: true,
+      global: {
+        stubs: { ObsidianModal: { template: '<div><slot /><slot name="footer" /></div>' } },
+      },
+    })
+  let view = open()
+  try {
+    const state = (view.vm as any).$.setupState
+    state.minimum = '0'
+    state.toggle(path)
+    state.phase = 'confirm'
+    const pending = state.run()
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
+    view.unmount()
+    view = open()
+    expect((view.vm as any).$.setupState.phase).toBe('running')
+    view.unmount()
+    write.resolve()
+    await pending
+    expect(notices.slice(firstNotice)).toEqual(['Pictures shrunk: 1 · Saved 7 B'])
+    view = open()
+    expect(view.get('[role="status"]').text()).toBe('Pictures shrunk: 1 · Saved 7 B')
+  } finally {
+    write.resolve()
+    view.unmount()
+    run.mockRestore()
+  }
+})
 
 it('shows the result before the originals and starts a fresh batch from Back to pictures', async () => {
   const paths = ['Images/sample-one.jpg', 'Images/sample-two.jpg']

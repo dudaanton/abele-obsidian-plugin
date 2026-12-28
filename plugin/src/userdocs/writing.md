@@ -259,6 +259,7 @@ is skipped with an explanation; search or preview again to apply changes to its 
   and links stay the same. With **Keep originals** on, the full pictures wait in the vault trash; put
   them back or delete them in the same window. The HDR layer of a phone photo is not kept in the
   smaller version.
+  You can close the window while pictures shrink and use the same command to check progress or see the result.
 - **Deduplicate media attachments** compares file bytes, keeps the identical copy used most and
   redirects parsed note links to it. It keeps duplicates when a reference cannot be safely
   rewritten (for example, a chat attachment or a plain property path), and reports why.

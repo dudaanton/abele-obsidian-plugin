@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.background':
+    'Puedes cerrar esta ventana. Las imágenes se seguirán reduciendo en segundo plano.',
+  'screens.shrink.inProgress': 'Se están reduciendo imágenes.',
+  'screens.shrink.status': 'Imágenes {done}/{total}',
   'screens.shrink.unconfirmedLeft': {
     one: 'Se conserva {count} original porque la imagen no se guardó del todo. Recupéralo primero.',
     many: 'Se conservan {count} originales porque las imágenes no se guardaron del todo. Recupéralos primero.',

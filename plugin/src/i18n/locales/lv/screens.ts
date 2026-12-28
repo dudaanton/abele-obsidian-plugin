@@ -1,5 +1,8 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.background': 'Šo logu var aizvērt. Attēlu samazināšana turpināsies fonā.',
+  'screens.shrink.inProgress': 'Attēli pašlaik tiek samazināti.',
+  'screens.shrink.status': 'Attēli {done}/{total}',
   'screens.shrink.unconfirmedLeft': {
     one: 'Saglabāts {count} oriģināls, jo attēls netika saglabāts pilnībā. Vispirms atjaunojiet oriģinālu.',
     zero: 'Saglabāti oriģināli: {count}. Attēli netika saglabāti pilnībā. Vispirms atjaunojiet oriģinālus.',

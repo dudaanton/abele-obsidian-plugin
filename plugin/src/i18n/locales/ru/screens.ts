@@ -1,5 +1,8 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.background': 'Это окно можно закрыть. Уменьшение снимков продолжится в фоне.',
+  'screens.shrink.inProgress': 'Снимки сейчас уменьшаются.',
+  'screens.shrink.status': 'Снимки {done}/{total}',
   'screens.shrink.unconfirmedLeft': {
     one: 'Остаётся {count} оригинал: снимок был сохранён не полностью. Сначала верните оригинал.',
     few: 'Остаются оригиналы: {count}. Снимки были сохранены не полностью. Сначала верните оригиналы.',

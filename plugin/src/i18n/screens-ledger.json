@@ -1,4 +1,19 @@
 {
+  "screens.shrink.background": {
+    "englishHash": "e724fdbc5147a55b7716809e00d14ab32f3e389751ebfe364827aafc940d9292",
+    "context": "Background picture shrinking",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.inProgress": {
+    "englishHash": "0b1b84e98a58e779894098a8be715e5a3e6d437a295d9c9dd197ec192665533f",
+    "context": "Background picture shrinking",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.shrink.status": {
+    "englishHash": "7f6c5eaeb9b2aab8ee14d8f320834c8394e1190d310c3fd0ed929ed77c30145a",
+    "context": "Background picture shrinking",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.circuit.path": {
     "englishHash": "792a441c02ffd501056fa7d237ab4b25586bb4949055623783832284171df674",
     "context": "Correction shown when a textbook circuit cannot be drawn",

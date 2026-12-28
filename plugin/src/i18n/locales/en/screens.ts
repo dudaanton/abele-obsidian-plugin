@@ -1,5 +1,9 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
+  'screens.shrink.background':
+    'You can close this window. Shrinking will continue in the background.',
+  'screens.shrink.inProgress': 'Pictures are being shrunk.',
+  'screens.shrink.status': 'Pictures {done}/{total}',
   'screens.shrink.unconfirmedLeft': {
     one: '{count} original stays: its picture was not saved completely. Put it back first.',
     other: '{count} originals stay: their pictures were not saved completely. Put them back first.',

@@ -9,7 +9,7 @@
         :key="phase"
         v-model:busy="originalsBusy"
         :app="app"
-        :revision="originalsRevision"
+        :revision="0"
         @restored="refreshIndex"
       />
       <template v-if="phase === 'select'">
@@ -90,14 +90,16 @@
         </Setting>
       </template>
 
-      <FoundList
-        v-else-if="phase === 'running'"
-        state="working"
-        icon="image"
-        :working-title="t('screens.shrink.progress', { done, total })"
-        :working-text="savingLabel"
-        :progress="{ done, total }"
-      />
+      <template v-else-if="phase === 'running'">
+        <FoundList
+          state="working"
+          icon="image"
+          :working-title="t('screens.shrink.progress', { done, total })"
+          :working-text="savingLabel"
+          :progress="{ done, total }"
+        />
+        <p class="abele-shrink-pictures__background">{{ t('screens.shrink.background') }}</p>
+      </template>
 
       <template v-else>
         <p v-if="finish === 'stopped'">{{ t('screens.shrink.stopped') }}</p>
@@ -174,7 +176,7 @@
 
 <script setup lang="ts">
 import { Platform } from 'obsidian'
-import { computed, onBeforeUnmount, reactive, ref, watch, type Directive } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, toRefs, watch, type Directive } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -189,8 +191,7 @@ import {
   type PictureReason,
   type PictureSnapshot,
 } from '@/media/shrinkBatch'
-import { withPictureWork } from '@/media/shrinkWork'
-import { shrinkVaultPictures } from '@/media/shrinkVaultPictures'
+import { pictureRun } from '@/media/pictureRun'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
 import Checkbox from './obsidian/Checkbox.vue'
@@ -214,23 +215,22 @@ const folder = ref('')
 const minimum = ref('1')
 const largest = ref(String((config.compressPastedImages && config.pastedImageLargestSide) || 2560))
 const originalsBusy = ref(false)
-const originalsRevision = ref(0)
-const recoveryPath = ref<string>()
+const batch = pictureRun(app.vault)
+const detachRun = batch.attach()
+const { done, total, skipped, finish, recoveryPath, stop } = toRefs(batch.state)
 const keep = ref(true)
-const phase = ref<'select' | 'confirm' | 'running' | 'result'>('select')
-const finish = ref<'complete' | 'stopped' | 'storage'>()
-const stop = ref(false)
-let closed = false
-const saved = ref(0)
-const replaced = ref(0)
-const done = ref(0)
-const total = ref(0)
+const localPhase = ref<'select' | 'confirm'>('select')
+const phase = computed({
+  get: () => (batch.state.phase === 'idle' ? localPhase.value : batch.state.phase),
+  set: (phase) => {
+    if (phase === 'select' || phase === 'confirm') localPhase.value = phase
+  },
+})
 const showSkipped = ref(false)
-const skipped = ref<{ item: PictureSnapshot; reason: PictureReason }[]>([])
 const chosen = reactive(new Set<string>())
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-const reasons = {
+const reasons: Record<PictureReason, string> = {
   changed: t('screens.shrink.changed'),
   separately: t('screens.shrink.separately'),
   animated: t('screens.shrink.animated'),
@@ -254,7 +254,7 @@ const indexedPictures = () =>
     })
     .sort((a, b) => b.size - a.size || a.path.localeCompare(b.path))
 
-const items = ref(indexedPictures())
+const items = ref(batch.state.phase === 'idle' ? indexedPictures() : [])
 function refreshIndex() {
   items.value = indexedPictures()
 }
@@ -264,6 +264,7 @@ function backToPictures() {
   keep.value = true
   refreshIndex()
   phase.value = 'select'
+  batch.clearResult()
 }
 
 const folders = computed(() => {
@@ -316,12 +317,7 @@ const selectionLabel = computed(() =>
     size: formatBytes(selected.value.reduce((sum, item) => sum + item.size, 0)),
   })
 )
-const savingLabel = computed(() =>
-  t('screens.shrink.saved', {
-    count: replaced.value,
-    size: formatBytes(saved.value),
-  })
-)
+const savingLabel = computed(() => batch.savingLabel())
 
 function toggle(path: string) {
   if (chosen.has(path)) chosen.delete(path)
@@ -406,50 +402,25 @@ const vVisiblePicture: Directive<HTMLElement, PictureSnapshot> = {
 }
 
 onBeforeUnmount(() => {
-  closed = true
-  stop.value = true
+  detachRun()
   observer?.disconnect()
   for (const item of visible) releasePreview(item)
 })
 
 async function run() {
   if (phase.value !== 'confirm' || !validLargest.value) return
-  const batch = selected.value
-  stop.value = false
-  saved.value = 0
-  replaced.value = 0
-  done.value = 0
-  skipped.value = []
   shownSkippedCount.value = pageSize
   showSkipped.value = false
-  total.value = batch.length
-  phase.value = 'running'
-  await previewWork
-  const result = await withPictureWork(app.vault, () =>
-    shrinkVaultPictures(
-      app,
-      batch,
-      {
-        largest: +largest.value,
-        mobile: Platform.isMobile,
-        keep: keep.value,
-        stopped: () => stop.value,
-        cancelled: () => closed,
-      },
-      (item, result) => {
-        done.value++
-        if ('saved' in result) {
-          saved.value += result.saved
-          replaced.value++
-        } else skipped.value.push({ item, reason: result.reason })
-      }
-    )
+  await batch.start(
+    app,
+    selected.value,
+    {
+      largest: +largest.value,
+      mobile: Platform.isMobile,
+      keep: keep.value,
+    },
+    previewWork
   )
-  if (closed) return
-  finish.value = result.finish
-  recoveryPath.value = result.recoveryPath
-  originalsRevision.value++
-  phase.value = 'result'
 }
 </script>
 
@@ -461,6 +432,9 @@ async function run() {
 }
 .abele-shrink-pictures__result {
   margin-block: 0 var(--size-4-2);
+}
+.abele-shrink-pictures__background {
+  color: var(--text-muted);
 }
 .abele-shrink-pictures > [role='alert'] {
   overflow-wrap: anywhere;

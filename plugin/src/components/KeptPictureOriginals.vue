@@ -11,9 +11,10 @@
     "
     class="abele-shrink-originals"
   >
+    <PictureWorkBusy :vault="app.vault" />
     <EntryRow v-if="items.length">
       {{ t('screens.shrink.originals', { count: items.length, size }) }}
-      <template v-if="!action && !busy && !loading && usable" #[actionSlot]>
+      <template v-if="!action && !busy && !loading && usable && !shrinking()" #[actionSlot]>
         <div class="abele-shrink-originals__links">
           <Button quiet :text="t('screens.shrink.putBack')" @click="action = 'restore'" />
           <Button quiet :text="t('screens.shrink.deleteOriginals')" @click="action = 'remove'" />
@@ -30,7 +31,7 @@
           :text="
             t(action === 'restore' ? 'screens.shrink.putBack' : 'screens.shrink.deleteOriginals')
           "
-          :disabled="busy"
+          :disabled="busy || shrinking()"
           :warning="action === 'remove'"
           @click="apply"
         />
@@ -78,6 +79,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { formatBytes } from '@/helpers/displayFormat'
 import { withPictureWork } from '@/media/shrinkWork'
+import { pictureRun } from '@/media/pictureRun'
+import PictureWorkBusy from './PictureWorkBusy.vue'
 import {
   shrinkOriginals,
   type ShrinkOriginal,
@@ -89,6 +92,7 @@ import EntryRow from './obsidian/EntryRow.vue'
 import ScrollMore from './obsidian/ScrollMore.vue'
 
 const props = defineProps<{ app: App; revision: number }>()
+const shrinking = () => pictureRun(props.app.vault).state.phase === 'running'
 const actionSlot = Platform.isMobile ? 'detail' : 'actions'
 const emit = defineEmits<{ restored: [] }>()
 const busy = defineModel<boolean>('busy', { required: true })
@@ -154,7 +158,7 @@ watch(
 
 async function apply() {
   const operation = action.value
-  if (!operation || busy.value || !usable.value) return
+  if (!operation || busy.value || !usable.value || shrinking()) return
   const selected = items.value
   busy.value = true
   error.value = false
