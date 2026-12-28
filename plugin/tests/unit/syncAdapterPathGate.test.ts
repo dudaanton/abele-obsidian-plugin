@@ -18,6 +18,67 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('refuses a move when another scope restores a trash file into its source', async () => {
+  const app = buildFakeVault([
+    { path: 'Sample.md', content: 'original' },
+    { path: '.trash/Other.md', content: 'recovered' },
+  ])
+  const entered = deferred()
+  const finish = deferred()
+  const rename = app.vault.rename
+  app.vault.rename = async function (...args) {
+    await rename.apply(this, args)
+    entered.resolve()
+    await finish.promise
+  }
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const otherRecord = vi.fn()
+    const scope = tracker.scope({ record })
+    const other = tracker.scope({ record: otherRecord })
+    const moving = scope.app.vault.rename(app.vault.getFileByPath('Sample.md')!, 'Moved.md')
+    await entered.promise
+    try {
+      await other.app.vault.adapter.rename('.trash/Other.md', 'Sample.md')
+    } finally {
+      finish.resolve()
+      await moving
+      scope.close()
+      other.close()
+    }
+    expect(otherRecord).not.toHaveBeenCalled()
+    const [op, changes] = record.mock.calls[0]
+    expect(changes).toContainEqual(expect.objectContaining({ path: 'Sample.md', uncertain: true }))
+    const fs = new VaultFs(app as unknown as App, (expected) => tracker.checkedApp(expected))
+    const plan = await planRestore(
+      [{ id: 'entry', chat: 'chat', turn: 'turn', at: 0, op, changes }],
+      fs
+    )
+    expect((await applyRestore(plan, {}, fs, async () => null)).restored).toEqual([])
+    expect(await app.vault.adapter.read('Sample.md')).toBe('recovered')
+    expect(await app.vault.adapter.read('Moved.md')).toBe('original')
+  } finally {
+    tracker.uninstall()
+  }
+})
+
+it('does not journal a direct move into an excluded path', async () => {
+  const app = buildFakeVault([{ path: 'sample.md', content: 'original' }])
+  await app.vault.adapter.mkdir('.trash')
+  const tracker = ChangeTracker.install(app as never)
+  try {
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    await scope.app.vault.adapter.rename('sample.md', '.trash/sample.md')
+    scope.close()
+    expect(record).not.toHaveBeenCalled()
+    expect(await app.vault.adapter.read('.trash/sample.md')).toBe('original')
+  } finally {
+    tracker.uninstall()
+  }
+})
+
 it.each([
   ['vault', 'modify', false],
   ['vault', 'modifyBinary', true],

@@ -444,9 +444,13 @@ export class ChangeTracker {
     run: () => Promise<T>,
     prepared?: PreparedBinary
   ): Promise<T> {
-    const touched = [...spec.paths, ...(spec.move ? [spec.move.from, spec.move.to] : [])]
-    if (this.muted > 0 || this.recordings.size === 0) {
-      const end = this.beginUnowned(touched.filter(Boolean))
+    const move = spec.move
+    const touched = [...spec.paths, ...(move ? [move.from, move.to] : [])]
+    const excludedMove = move && (this.excluded(move.from) || this.excluded(move.to))
+    if (excludedMove || this.muted > 0 || this.recordings.size === 0) {
+      const end = this.beginUnowned(
+        excludedMove ? touched.filter((path) => !this.excluded(path)) : touched.filter(Boolean)
+      )
       try {
         return await run()
       } finally {
@@ -454,7 +458,6 @@ export class ChangeTracker {
       }
     }
 
-    const move = spec.move && !this.excluded(spec.move.from) ? spec.move : undefined
     const direct = spec.paths.filter((p) => !this.excluded(p))
     const mine = [...direct, ...(move ? [move.from, move.to] : [])].filter(
       (p) => !this.inFlight.has(p)
