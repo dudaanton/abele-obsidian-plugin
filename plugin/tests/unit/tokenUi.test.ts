@@ -814,6 +814,20 @@ it('pauses independently and disconnects only the selected connection and its ke
   expect(registry.records()).toEqual([second])
   expect(keys.size).toBe(1)
 })
+it('retries a safety-stopped runtime without holding the interactive pause queue', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const [{ id }] = registry.records()
+  registry.setPaused(id, true)
+  registry.storage(id).saveLocalStorage('abele-sync-token-state:startup-stop', 'Sample stop')
+  const retry = deferred<void>()
+  ui.retryConnection = vi.fn(() => retry.promise)
+  await ui.pause(id, false, { waitForExchange: false })
+  expect(ui.retryConnection).toHaveBeenCalledWith(id, expect.any(Function))
+  retry.reject(Error('Sample restart failure'))
+  await vi.waitFor(() => expect(ui.activity.value[id]?.error).toContain('Sample restart failure'))
+})
+
 it('reconciles the runtime when a scoped item is resumed under a paused parent', async () => {
   const { ui, registry, keys, transport } = setup()
   await ui.connect(token)

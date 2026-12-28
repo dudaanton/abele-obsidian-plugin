@@ -2049,12 +2049,16 @@ export class TokenUi {
     await this.registry.flush()
     this.refresh()
     if (stopped && !this.runtimes.has(id)) {
-      if (options?.waitForExchange === false) await this.reconcileResume(options)
-      else
-        await this.retryConnection(id, () => {
-          if (this.registry.records().find((row) => row.id === id)?.paused)
-            throw new Error('Sync is paused')
+      const assertCurrent = () => {
+        if (this.effectiveRuntimePause(id) !== false) throw new Error('Sync is paused')
+      }
+      const retry = this.retryConnection(id, assertCurrent)
+      if (options?.waitForExchange === false)
+        void retry.catch((error: unknown) => {
+          if (this.effectiveRuntimePause(id) === false)
+            this.publish(id, { error: connectionError(error) })
         })
+      else await retry
     }
   }
   async disconnect(id: string): Promise<void> {
