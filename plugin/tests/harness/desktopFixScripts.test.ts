@@ -65,6 +65,8 @@ it.each(files)('parses %s browser programs without executing the app', (file) =>
     mode: 'desktop',
     theme: 'light',
     expression: 'true',
+    budgetMs: 20_000,
+    probe: 'return true',
     body: 'return true',
     label: 'Sample action',
     format: 'png',
