@@ -21,11 +21,11 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
-async function open(isActive?: () => boolean, entries: ViewerImage[] = images) {
+async function open(isActive?: () => boolean, entries: ViewerImage[] = images, snapshot = false) {
   ;(GlobalStore.getInstance() as any)._app = buildFakeVault([])
   wrapper = mount(GalleryViewer, {
     attachTo: isActive ? document.body : undefined,
-    props: { images: entries, startIndex: 0, galleryFilePath: '', isActive },
+    props: { images: entries, startIndex: 0, galleryFilePath: '', isActive, snapshot },
     global: { stubs: { teleport: true, ObsidianModal: { template: '<div><slot /></div>' } } },
   })
   await flushPromises()
@@ -106,6 +106,44 @@ it('keeps arrow-key navigation, wraps around and closes on Escape', async () => 
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
   await flushPromises()
   expect(viewer.find('img').attributes('alt')).toBe('Sample 0')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  expect(viewer.emitted('close')).toHaveLength(1)
+})
+
+it('keeps navigation, zoom and Escape in a view-only gallery', async () => {
+  const entries = images.map(({ alt }, i) => ({
+    url: 'app://sample-' + i + '.png',
+    path: 'sample-' + i + '.png',
+    alt,
+    type: 'local' as const,
+  }))
+  const viewer = await open(undefined, entries, true)
+  expect(viewer.find('[data-icon="rotate-cw"]').exists()).toBe(false)
+  expect(viewer.find('[data-icon="more-horizontal"]').exists()).toBe(false)
+  const frame = viewer.get('.abele-gallery-viewer__image-wrap')
+  const fire = (type: string, id: number, x: number) =>
+    frame.element.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: 'touch',
+        clientX: x,
+        clientY: 100,
+        bubbles: true,
+      })
+    )
+  fire('pointerdown', 1, 100)
+  fire('pointerdown', 2, 200)
+  fire('pointermove', 2, 300)
+  await flushPromises()
+  expect(viewer.get('img').element.closest('[style*="scale"]')?.getAttribute('style')).toContain(
+    'scale(2)'
+  )
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  await flushPromises()
+  expect(viewer.get('img').attributes('alt')).toBe('Sample 1')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+  await flushPromises()
+  expect(viewer.get('img').attributes('alt')).toBe('Sample 0')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   expect(viewer.emitted('close')).toHaveLength(1)
 })

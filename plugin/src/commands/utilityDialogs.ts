@@ -104,6 +104,7 @@ async function openImageViewer(images: ViewerImage[], path: string, stacked = fa
       startIndex,
       galleryFilePath: path,
       stacked,
+      snapshot: stacked,
     },
     {
       onClosed: () => {
