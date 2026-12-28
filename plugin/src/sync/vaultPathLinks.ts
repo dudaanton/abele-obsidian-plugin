@@ -2196,7 +2196,6 @@ function mobileGuard(adapter: DataAdapter): DataAdapter {
  */
 class FolderMutations {
   private readonly pending = new Set<Promise<void>>()
-  private users = 0
   /** Changes when a namespace operation starts, before its index event can arrive. */
   revision = 0
   private readonly listeners = new Set<(path: string, to?: string) => void>()
@@ -2205,7 +2204,6 @@ class FolderMutations {
     // Facades may capture these dispatchers between watches. Keep one per entry
     // and consult the current watchers at invocation time.
     const dispatch = (file: TAbstractFile, to: string | undefined, run: () => Promise<void>) => {
-      if (!this.users) return run()
       if (!(file instanceof TFolder)) {
         this.revision++
         return run()
@@ -2242,13 +2240,11 @@ class FolderMutations {
 
   watch(listener?: (path: string, to?: string) => void): () => void {
     if (listener) this.listeners.add(listener)
-    this.users++
     let stopped = false
     return () => {
       if (stopped) return
       stopped = true
       if (listener) this.listeners.delete(listener)
-      this.users--
     }
   }
 

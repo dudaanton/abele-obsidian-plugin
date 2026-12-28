@@ -18,6 +18,56 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('holds the folder barrier when a delete starts between watches', async () => {
+  const first = 'Sample/First.md'
+  const second = 'Sample/Second.md'
+  const app = buildFakeVault([
+    { path: first, content: 'first' },
+    { path: second, content: 'second' },
+  ])
+  const folder = app.vault.getAbstractFileByPath('Sample')!
+  const entered = deferred()
+  const release = deferred()
+  const remove = app.vault.delete
+  app.vault.delete = async function (file) {
+    const child = app.vault.getFileByPath(first)!
+    await remove.call(this, child)
+    app.emit('vault', 'delete', child)
+    entered.resolve()
+    await release.promise
+    await remove.call(this, app.vault.getFileByPath(second)!)
+    await remove.call(this, file)
+  }
+  const tracker = ChangeTracker.install(app as never)
+  const scope = tracker.scope({ record: vi.fn() })
+  const mutations = folderMutations(app.vault as never)
+  const notify = vi.fn()
+  mutations.watch(notify)()
+  const deleting = scope.app.vault.delete(folder)
+  await entered.promise
+  const stop = mutations.watch(notify)
+  try {
+    expect(app.vault.getFileByPath(first)).toBeNull()
+    expect(app.vault.getFileByPath(second)).not.toBeNull()
+    let settled = false
+    const scan = mutations.settled().then(() => {
+      settled = true
+    })
+    await tick()
+    expect(settled).toBe(false)
+    expect(notify).not.toHaveBeenCalled()
+    release.resolve()
+    await Promise.all([deleting, scan])
+    expect(app.vault.getFileByPath(second)).toBeNull()
+  } finally {
+    release.resolve()
+    await deleting
+    stop()
+    scope.close()
+    tracker.uninstall()
+  }
+})
+
 it('refuses a move when another scope restores a trash file into its source', async () => {
   const app = buildFakeVault([
     { path: 'Sample.md', content: 'original' },
