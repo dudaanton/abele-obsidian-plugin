@@ -281,21 +281,27 @@ export function syncFixtureNetwork(
 /** Waits for `/healthz`, or for the server to die trying. */
 async function ready(url: string, child: ChildProcess, said: string[]): Promise<void> {
   const deadline = Date.now() + READY_MS
+  let probe = 'no response'
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`the server exited with ${child.exitCode}: ${said.join('')}`)
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(
+        `the server exited with ${child.exitCode ?? child.signalCode}: ${said.join('')}`
+      )
     }
     try {
       // `globalThis.` said out loud: in the plugin a request goes through Obsidian, and the
       // bare name is barred to keep it that way. This is the test process, not the app.
-      const response = await globalThis.fetch(`${url}/healthz`)
+      const response = await globalThis.fetch(`${url}/healthz`, {
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      })
       if (response.ok) return
-    } catch {
-      /* not listening yet */
+      probe = `HTTP ${response.status}`
+    } catch (error) {
+      probe = String(error instanceof Error ? (error.cause ?? error) : error)
     }
     await delay(100)
   }
-  throw new Error(`the server never answered ${url}/healthz: ${said.join('')}`)
+  throw new Error(`the server never answered ${url}/healthz (${probe}): ${said.join('')}`)
 }
 
 /** Waits for the process to be gone, and stops waiting after five seconds by force. */
