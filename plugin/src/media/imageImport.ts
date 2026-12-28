@@ -94,14 +94,23 @@ async function stillImageKind(blob: Blob): Promise<'jpeg' | 'png' | 'webp' | und
   return png ? 'png' : 'webp'
 }
 
-function canvasIsOpaque(context: CanvasRenderingContext2D, width: number, height: number): boolean {
+const MIN_OPAQUE_ALPHA = 250
+
+function canvasLowestAlpha(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number
+): number {
   const pixels = context.getImageData(0, 0, width, height).data
-  for (let index = 3; index < pixels.length; index += 4) if (pixels[index] !== 255) return false
-  return true
+  let lowest = 255
+  for (let index = 3; index < pixels.length; index += 4) {
+    if (pixels[index] < lowest) lowest = pixels[index]
+  }
+  return lowest
 }
 
 /** Test the decoded source at 1:1, without a second full-size canvas or readback. */
-function sourceIsOpaque(image: HTMLImageElement): boolean {
+function sourceLowestAlpha(image: HTMLImageElement): number | undefined {
   const tileWidth = Math.min(1024, image.naturalWidth)
   const stripHeight = Math.min(32, image.naturalHeight)
   try {
@@ -109,23 +118,34 @@ function sourceIsOpaque(image: HTMLImageElement): boolean {
     strip.width = tileWidth
     strip.height = stripHeight
     const context = strip.getContext('2d', { willReadFrequently: true })
-    if (!context) return false
+    if (!context) return
+    let lowest = 255
     for (let y = 0; y < image.naturalHeight; y += stripHeight) {
       const height = Math.min(stripHeight, image.naturalHeight - y)
       for (let x = 0; x < image.naturalWidth; x += tileWidth) {
         const width = Math.min(tileWidth, image.naturalWidth - x)
         context.clearRect(0, 0, width, height)
         context.drawImage(image, x, y, width, height, 0, 0, width, height)
-        if (!canvasIsOpaque(context, width, height)) return false
+        lowest = Math.min(lowest, canvasLowestAlpha(context, width, height))
+        if (lowest < MIN_OPAQUE_ALPHA) return lowest
       }
     }
-    return true
+    return lowest
   } catch {
-    return false
+    return undefined
   }
 }
 
-async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | null> {
+interface AlphaReadback {
+  resizedLowestAlpha?: number
+  sourceLowestAlpha?: number
+}
+
+async function compressPicture(
+  blob: Blob,
+  largestSide: number,
+  alpha: AlphaReadback
+): Promise<Blob | null> {
   const kind = await stillImageKind(blob)
   if (!kind) return null
   const url = URL.createObjectURL(blob)
@@ -163,10 +183,17 @@ async function compressPicture(blob: Blob, largestSide: number): Promise<Blob | 
     bitmap = undefined
     const webp = await canvasToBlob(canvas, 'image/webp', 0.85)
     if (webp.type === 'image/webp') return webp
-    if (kind !== 'jpeg' && !canvasIsOpaque(context, width, height)) {
-      if (!sourceIsOpaque(image))
-        return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
-      // A resize can introduce alpha even when the source is opaque.
+    if (kind !== 'jpeg') alpha.resizedLowestAlpha = canvasLowestAlpha(context, width, height)
+    if (alpha.resizedLowestAlpha !== undefined && alpha.resizedLowestAlpha < 255) {
+      const sourceAlpha = sourceLowestAlpha(image)
+      alpha.sourceLowestAlpha = sourceAlpha
+      const opaque = sourceAlpha !== undefined && sourceAlpha >= MIN_OPAQUE_ALPHA
+      console.debug('[Abele image import] Checked picture alpha for JPEG fallback', {
+        ...alpha,
+        opaque,
+      })
+      if (!opaque) return webp.type === 'image/png' ? webp : canvasToBlob(canvas, 'image/png')
+      // Fill both resampling gaps and near-opaque edges using the source colours.
       const operation = context.globalCompositeOperation
       try {
         context.globalCompositeOperation = 'destination-over'
@@ -214,8 +241,9 @@ export async function normalizeImageImport(name: string, blob: Blob, largestSide
     const incoming = await normalizeHeic(name, blob)
     if (incoming.unconvertedHeic) return incoming
     const converted = incoming.blob !== blob
+    const alpha: AlphaReadback = {}
     try {
-      const encoded = await compressPicture(incoming.blob, largestSide)
+      const encoded = await compressPicture(incoming.blob, largestSide, alpha)
       const extension = encoded && extensions[encoded.type]
       if (
         encoded &&
@@ -231,11 +259,13 @@ export async function normalizeImageImport(name: string, blob: Blob, largestSide
         originalBytes: incoming.blob.size,
         encodedBytes: encoded?.size,
         encodedType: encoded?.type,
+        ...alpha,
       })
     } catch {
       console.debug('[Abele image import] Kept original bytes', {
         reason: 'image processing failed',
         originalBytes: incoming.blob.size,
+        ...alpha,
       })
     }
     return incoming
