@@ -205,11 +205,15 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await select('answer');const second=await form()
       const field=[...second.querySelectorAll('input')].find(el=>!el.value);field.value='Sample extra context';field.dispatchEvent(new Event('input',{bubbles:true}))
       const owner=chats.activeSession.value
-      chats.createTab()
-      const prior=runIds();button(second,'Run').click()
-      await outputReady(prior)
-      const message=owner.allMessages.value.find(m=>m.id==='answer')
-      return JSON.stringify({before,cancelled,done:{source:window.__abeleTest.ScriptRuns.getInstance().runs.value[0].source,content:message.content,range:message.selection.anchors[0].snapshot.source.range,otherTab:chats.activeSession.value!==owner}})
+      const temporaryTab=chats.createTab()
+      try {
+        const prior=runIds();button(second,'Run').click()
+        await outputReady(prior)
+        const message=owner.allMessages.value.find(m=>m.id==='answer')
+        return JSON.stringify({before,cancelled,done:{source:window.__abeleTest.ScriptRuns.getInstance().runs.value[0].source,content:message.content,range:message.selection.anchors[0].snapshot.source.range,otherTab:chats.activeSession.value!==owner}})
+      } finally {
+        await chats.closeTab(temporaryTab)
+      }
     `)
       expect(report.error).toBeUndefined()
       expect(report.before).toEqual({ anchors: 0, form: false })
