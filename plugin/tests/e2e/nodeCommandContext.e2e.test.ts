@@ -175,6 +175,8 @@ it('renders the approved request form in desktop and phone geometry', async () =
 async function runLive(label: string) {
   const node = await startPairedNode()
   const setup = `const api=window.__abeleTest,chats=api.ChatService.getInstance(),connection=api.NodeService.getInstance().connection(${JSON.stringify(node.registration)}),client=connection.client;`
+  // Read the wire operation recorded by the real tool call after argument normalization.
+  const recordedOperation = `session.allMessages.value.find(message=>message.role==="tool-call"&&message.toolCallId==="sample-command")?.nodeCommandOperation`
   try {
     const prepared = JSON.parse(
       await evalLong(
@@ -208,17 +210,18 @@ async function runLive(label: string) {
       window.__sampleCommandCompletion.catch(error=>{commandError=String(error)});
       const parent=await session.ensureDelegationParentId();
       let cards=[];
-      let result;
+      let result,operation;
       for(let i=0;i<200;i++){
         cards=await connection.manager.cards(parent);
-        result=cards.find(card=>card.operation===args.operation_id)?.run;
+        operation=${recordedOperation};
+        result=cards.find(card=>card.operation===operation)?.run;
         if(window.__sampleCommandSettled||result?.state==='pending_approval')break;
         await new Promise(r=>setTimeout(r,50));
       }
       if(window.__sampleCommandSettled||result?.state!=='pending_approval'){
         throw Error('Command did not reach approval: '+JSON.stringify({
           connected:client.connected,settled:window.__sampleCommandSettled,error:commandError,
-          expectedOperation:args.operation_id,cards:cards.map(card=>({operation:card.operation,state:card.run.state}))
+          submittedOperation:args.operation_id,expectedOperation:operation,cards:cards.map(card=>({operation:card.operation,state:card.run.state}))
         }));
       }
       window.__sampleCommandRun=result;
@@ -260,7 +263,8 @@ async function runLive(label: string) {
           `(async()=>{ ${setup}
             const session=chats.getSession(window.__sampleCommandChat);
             const cards=await connection.manager.cards(await session.ensureDelegationParentId());
-            const card=cards.find(card=>card.operation===window.__sampleCommandArgs.operation_id);
+            const operation=${recordedOperation};
+            const card=cards.find(card=>card.operation===operation);
             return JSON.stringify({connected:client.connected,commandState:card?.run.state,
               notices:[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-delegations [role="alert"],.notice')].map(el=>el.textContent.trim())});
           })()`,
