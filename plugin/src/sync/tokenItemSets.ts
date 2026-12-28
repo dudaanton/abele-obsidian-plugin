@@ -769,7 +769,7 @@ export class TokenItemSets implements ShareSetSource {
     if (paused) await this.ui.pausableRuntime(item.recordId)?.pause(true)
     const record = this.ui.registry.records().find((one) => one.id === item.recordId)
     const scoped = record?.scope && record.state[SCOPE_OWNED_BY] === id
-    if (scoped) this.ui.deviceScopes.setItemPause(id, record.scope!, paused)
+    if (scoped) this.ui.deviceScopes.setItemPause(id, record.scope, paused)
     this.store.pause(id, itemId, paused)
     this.ui.registry.setPaused(item.recordId, paused)
     if (scoped) await this.ui.registry.flush()
