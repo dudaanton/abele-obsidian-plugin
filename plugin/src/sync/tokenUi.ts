@@ -2098,8 +2098,9 @@ export class TokenUi {
     this.refresh()
     return { done: signal() }
   }
-  async finishPauseActions(actions: Promise<void>[]): Promise<void> {
+  async finishPauseActions(actions: Promise<void>[], after?: () => Promise<void>): Promise<void> {
     const outcomes = await Promise.allSettled(actions)
+    if (after) outcomes.push(...(await Promise.allSettled([after()])))
     const failures = outcomes.flatMap((outcome) =>
       outcome.status === 'rejected' ? [String(outcome.reason)] : []
     )

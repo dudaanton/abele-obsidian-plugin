@@ -670,11 +670,10 @@ export class DeviceScopedConnections {
     if (!this.source(id).state[SCOPE_STOPPED])
       this.ui.registry.storage(id).saveLocalStorage(SCOPE_PAUSES, desired)
     await this.ui.registry.flush()
-    const done = this.ui
-      .finishPauseActions(transitions.map((signal) => signal()))
-      .then(async () => {
-        if (!paused) await this.ui.reconcileResume(options)
-      })
+    const done = this.ui.finishPauseActions(
+      transitions.map((signal) => signal()),
+      paused ? undefined : () => this.ui.reconcileResume(options)
+    )
     void done.catch(() => {})
     this.ui.refresh()
     return { done }

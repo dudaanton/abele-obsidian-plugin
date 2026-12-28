@@ -1060,6 +1060,17 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   restarted.startingRuntimes.clear()
   await restarted.pause(parent.id, true)
   expect(reopen().deviceScopes.runnable(child.id)).toBe(false)
+  restarted.startingRuntimes.set(sibling, {
+    pause: vi.fn().mockRejectedValueOnce(Error('Sample resume failed')),
+  })
+  const reconcile = vi
+    .spyOn(restarted, 'connectionsChanged')
+    .mockRejectedValueOnce(Error('Sample startup failed'))
+  await expect(restarted.pause(parent.id, false)).rejects.toThrow(
+    /sample resume failed.*sample startup failed/is
+  )
+  expect(reconcile).toHaveBeenCalledOnce()
+  restarted.startingRuntimes.clear()
   await restarted.pause(parent.id, false)
   expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
   expect(reopen().deviceScopes.runnable(sibling)).toBe(true)
