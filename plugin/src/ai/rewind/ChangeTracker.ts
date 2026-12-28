@@ -58,8 +58,7 @@ interface IssuedWrite {
 }
 
 interface InFlight {
-  prepared: boolean
-  issued?: IssuedWrite
+  issued: IssuedWrite[] | null
 }
 
 interface MutationPaths {
@@ -484,9 +483,8 @@ export class ChangeTracker {
     )
     const issuedPath = spec.paths[0]
     if (!mine.length) {
-      // Prepared writes own the snapshot while their nested vault call issues the bytes.
       const flight = this.inFlight.get(issuedPath)
-      return flight?.prepared && !flight.issued ? this.withIssuedWrite(spec, flight, run) : run()
+      return flight ? this.withIssuedWrite(spec, flight, run) : run()
     }
     // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
     // stop came between them, or taking the move back would leave every link behind.
@@ -496,7 +494,7 @@ export class ChangeTracker {
     if (!recordings.length) {
       // The invocation was refused at admission. Its nested calls must not
       // acquire an owner if the recording starts accepting again meanwhile.
-      for (const path of mine) this.inFlight.set(path, { prepared: false })
+      for (const path of mine) this.inFlight.set(path, { issued: null })
       try {
         return await this.runUnowned(mine, spec.exact, run)
       } finally {
@@ -522,7 +520,7 @@ export class ChangeTracker {
         break
       }
     root.active.add(active)
-    for (const p of mine) this.inFlight.set(p, { prepared: prepared?.path === p })
+    for (const p of mine) this.inFlight.set(p, { issued: [] })
     try {
       const blobs = new Map<string, ArrayBuffer>()
       const befores = new Map<string, Before>()
@@ -554,7 +552,8 @@ export class ChangeTracker {
       let completed = false
       try {
         const flight = mine.includes(issuedPath) ? this.inFlight.get(issuedPath) : undefined
-        const result = await (flight ? this.withIssuedWrite(spec, flight, run) : run())
+        // A prepared snapshot gets its proof from the nested write that issues the bytes.
+        const result = await (flight && !prepared ? this.withIssuedWrite(spec, flight, run) : run())
         completed = true
         return result
       } finally {
@@ -564,7 +563,7 @@ export class ChangeTracker {
           for (const [path, before] of befores) {
             const after = await this.fingerprint(path).catch((): After => null)
             const issued = this.inFlight.get(path)?.issued
-            const different = issued && !(await this.matchesIssued(path, after, issued))
+            const different = issued?.length && !(await this.matchesIssued(path, after, issued))
             if (after !== afterOf(before) || different)
               changes.push({
                 path,
@@ -591,17 +590,29 @@ export class ChangeTracker {
     flight: InFlight,
     run: () => Promise<T>
   ): Promise<T> {
-    if (spec.issued !== undefined) flight.issued = issuedWrite(spec.paths[0], spec.issued)
+    if (!flight.issued) return run()
+    const remember = (value: unknown) => {
+      const issued = issuedWrite(spec.paths[0], value)
+      if (issued) flight.issued?.push(issued)
+      else flight.issued = null
+    }
+    if (!spec.process) remember(spec.issued)
     const result = await run()
-    if (spec.process) flight.issued = issuedWrite(spec.paths[0], result)
+    if (spec.process) remember(result)
     return result
   }
 
-  private async matchesIssued(path: string, after: After, issued: IssuedWrite): Promise<boolean> {
-    if (issued.text === undefined) return after === issued.bytes
-    if (after !== issued.text && after !== issued.withoutBom) return false
+  private async matchesIssued(path: string, after: After, issued: IssuedWrite[]): Promise<boolean> {
+    if (!isTextPath(path)) return issued.some(({ bytes }) => after === bytes)
+    const candidates = issued.filter(
+      ({ text, withoutBom }) => after === text || after === withoutBom
+    )
+    if (!candidates.length) return false
     return this.fs.readBinary(path).then(
-      (data) => bytesHash(data) === issued.bytes,
+      (data) => {
+        const hash = bytesHash(data)
+        return candidates.some(({ bytes }) => hash === bytes)
+      },
       () => false
     )
   }

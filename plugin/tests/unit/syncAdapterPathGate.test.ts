@@ -20,6 +20,48 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it.each(['second write', 'first write', 'append'])(
+  'keeps one recording when the final state comes from the %s',
+  async (ending) => {
+    const path = 'Sample.md'
+    const app = buildFakeVault([{ path, content: 'original' }])
+    const entered = deferred()
+    const finish = deferred()
+    const modify = app.vault.modify
+    app.vault.modify = async function (file, content) {
+      if (content === 'first' && ending === 'first write') {
+        entered.resolve()
+        await finish.promise
+      }
+      await modify.call(this, file, content)
+      if (content === 'first' && ending !== 'first write') {
+        entered.resolve()
+        await finish.promise
+      }
+    }
+    const tracker = ChangeTracker.install(app as never)
+    const record = vi.fn()
+    const scope = tracker.scope({ record })
+    const file = app.vault.getFileByPath(path)!
+    const writing = scope.app.vault.modify(file, 'first')
+    await entered.promise
+    try {
+      if (ending === 'append') await scope.app.vault.append(file, ' appended')
+      else await scope.app.vault.modify(file, 'second')
+    } finally {
+      finish.resolve()
+      await writing
+      scope.close()
+      tracker.uninstall()
+    }
+    expect(await app.vault.read(file)).toBe(
+      ending === 'append' ? 'first appended' : ending === 'first write' ? 'first' : 'second'
+    )
+    expect(record).toHaveBeenCalledOnce()
+    expect(record.mock.calls[0][1][0].uncertain).toBeUndefined()
+  }
+)
+
 it('marks a paused append uncertain across a swap of excluded folders', async () => {
   const path = 'Sample.abchat/Note.md'
   const app = buildFakeVault([
