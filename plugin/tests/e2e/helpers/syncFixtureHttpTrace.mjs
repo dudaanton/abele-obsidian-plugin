@@ -124,6 +124,9 @@ export function installFixtureHttpTrace(write, closeConnections = false) {
         ...(route === '/v2/files/:id/content'
           ? { contentKey: createHash('sha256').update(path.split('/')[3]).digest('hex') }
           : {}),
+        ...(route === '/v2/uploads/:id' && request.method === 'PUT'
+          ? { uploadPartKey: createHash('sha256').update(path).digest('hex') }
+          : {}),
       }
       // Do not start body flow before Fastify installs its parser.
       const declaredBytes = Number(request.headers['content-length']) || 0

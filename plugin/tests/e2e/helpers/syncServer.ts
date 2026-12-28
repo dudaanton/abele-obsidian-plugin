@@ -48,8 +48,17 @@ const READY_MS = 30_000
  */
 const ADMIN_MS = 45_000
 
+interface FixtureHttpEvent {
+  event: string
+  method?: string
+  route: string
+  status?: number
+  declaredBytes?: number
+  uploadPartKey?: string
+}
+
 export interface SyncServer {
-  httpTrace?(): { event: string; method?: string; route: string; status?: number }[]
+  httpTrace?(): FixtureHttpEvent[]
   /** Advertised endpoint; LAN reachable in the phone tier. */
   url: string
   /** Provisioned locally with user create; never logged. */
@@ -127,7 +136,7 @@ export async function spawnSyncServer(dir: string): Promise<SyncServer> {
   // Held rather than printed: a suite that passes says nothing, and one that does not gets
   // the server's own words in the failure.
   const said: string[] = []
-  const requests: { event: string; method?: string; route: string; status?: number }[] = []
+  const requests: FixtureHttpEvent[] = []
   let contentGets = 0
   const contentFiles: string[] = []
   child.stdout?.on('data', (chunk: Buffer) => said.push(chunk.toString()))

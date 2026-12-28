@@ -1,6 +1,8 @@
 import { residentMemorySampler } from './helpers/residentMemory'
 import { expect } from 'vitest'
 import { sha256 } from '@noble/hashes/sha2'
+import { waitFor } from './helpers/syncVault'
+import { waitForPhoneUpload } from './helpers/phoneUploadProgress'
 import { targets } from './helpers/target'
 import { liveSuite, liveCase } from './helpers/syncLiveCases'
 import { allowFixtureAttachment } from './helpers/externalAttachmentFixture'
@@ -11,7 +13,10 @@ targets('phone')
 const fixture = liveSuite(false),
   chunk = 1024 * 1024,
   size = 200 * chunk,
-  residentGrowthBudget = 16 * chunk
+  residentGrowthBudget = 16 * chunk,
+  caseBudgetMs = 900_000,
+  resumeBudgetMs = 30_000,
+  uploadStallMs = 30_000
 for (const offload of [false, true])
   liveCase(
     'syncPhoneLargeUpload',
@@ -20,6 +25,7 @@ for (const offload of [false, true])
       : 'uploads a 200 MiB phone attachment and pulls byte-identical content on desktop',
     [],
     async () => {
+      const deadline = Date.now() + caseBudgetMs
       const s = fixture(),
         a = s.primary,
         id = await s.connect(),
@@ -67,11 +73,59 @@ for (const offload of [false, true])
         const sample=()=>state.flight??=Promise.resolve().then(sampler).then(bytes=>{if(!Number.isFinite(bytes)||bytes<=0)throw new Error('Invalid resident-memory sample');if(!state.samples)state.baseline=bytes;state.peak=Math.max(state.peak,bytes);state.samples++;const io=window.__abeleTest.mobileTransferMemory(),key=[io.activeNativeCopies,Math.floor(io.resourceRangeBytes/16777216),Math.floor(io.encodedBytes/16777216),Math.floor(bytes/4194304)].join(':');if(key!==state.key){state.key=key;state.timeline.push({at:Date.now(),resident:bytes,...io});if(state.timeline.length>64)state.timeline.splice(1,1)}}).catch(error=>{state.error=String(error)}).finally(()=>{state.flight=null});
         await sample();state.timer=setInterval(()=>void sample(),25);return true`
         )
+        const trace = s.server.httpTrace
+        if (!trace) throw Error('Fixture HTTP trace is required to observe upload progress')
+        const beforeUpload = trace().length
+        const resumedAt = Date.now()
         await a.long(
           'resume the completed-file upload',
-          `await svc.pause(${JSON.stringify(id)},false);return true`
+          `await svc.pause(${JSON.stringify(id)},false,{waitForExchange:false});
+            await poll(()=>svc.rows.value.find(row=>row.id===${JSON.stringify(id)})?.paused===false,${resumeBudgetMs},'resume acknowledged');
+            return true`,
+          false,
+          resumeBudgetMs
         )
-        await a.syncNow(id)
+        const events = () => trace().slice(beforeUpload)
+        await waitFor(
+          'the first resumed upload part',
+          () => events().some((row) => row.event === 'arrival' && !!row.uploadPartKey),
+          Math.max(0, Math.min(deadline, resumedAt + resumeBudgetMs) - Date.now())
+        )
+        let checkedCommits = 0
+        const transfer = await waitForPhoneUpload(
+          async () => {
+            const parts = new Map<string, number>()
+            let commits = 0
+            for (const row of events()) {
+              if (
+                row.event !== 'finish' ||
+                row.status === undefined ||
+                row.status < 200 ||
+                row.status >= 300
+              )
+                continue
+              if (row.uploadPartKey && row.declaredBytes)
+                parts.set(row.uploadPartKey, row.declaredBytes)
+              if (parts.size && row.method === 'POST' && row.route === '/v2/commit') commits++
+            }
+            let committed = false
+            if (commits > checkedCommits) {
+              checkedCommits = commits
+              committed = (await s.items()).some((row) => row.path === path && row.size === size)
+            }
+            return {
+              parts: parts.size,
+              bytes: [...parts.values()].reduce((sum, bytes) => sum + bytes, 0),
+              committed,
+            }
+          },
+          deadline,
+          uploadStallMs
+        )
+        const seconds = Math.max(0.001, (Date.now() - resumedAt) / 1000)
+        console.info(
+          `Phone upload: ${transfer.parts} accepted parts, ${(transfer.bytes / chunk / seconds).toFixed(2)} MiB/s`
+        )
         await a.waitDelivered(id, [path])
         const uploaded = (await s.items()).find((one) => one.path === path)
         let evidence: unknown
@@ -224,5 +278,5 @@ for (const offload of [false, true])
       }
     },
     fixture,
-    900000
+    caseBudgetMs
   )
