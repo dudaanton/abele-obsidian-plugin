@@ -18,6 +18,7 @@ import { evalLong } from './obsidianCli'
 import { onPhone } from './target'
 import { exposeToPhone } from './phone'
 import { rebindFixtureListener } from './fixtureRebind'
+import { nodeStartup } from './nodeStartup'
 import { PAIRED_POLLING } from './pairedPolling'
 import { waitForPairedConnection } from './waitForPairedConnection'
 
@@ -114,26 +115,43 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
       ],
       { stdio: ['ignore', 'pipe', 'pipe'], env }
     )
+    const running = child
     let output = ''
-    child.stdout!.on('data', (d) => {
+    let errors = ''
+    let spawnFailed = false
+    running.stdout!.on('data', (d) => {
       output += d
       logs = (logs + d).slice(-20000)
     })
-    child.stderr!.on('data', (d) => (logs = (logs + d).slice(-20000)))
-    for (let i = 0; i < 500 && !output.includes('"listening"'); i++) {
-      if (child.exitCode !== null) throw Error(logs)
-      await wait(20)
-    }
-    const line = output.split('\n').find((l) => l.includes('"listening"'))
-    if (!line) throw Error('Node did not start: ' + logs)
+    running.stderr!.on('data', (d) => {
+      errors += d
+      logs = (logs + d).slice(-20000)
+    })
+    running.on('error', (error) => {
+      errors += error.message
+      spawnFailed = true
+    })
+    const line = await nodeStartup(
+      () => ({
+        output,
+        errors,
+        exited: spawnFailed || running.exitCode !== null || running.signalCode !== null,
+      }),
+      10_000
+    )
     pairedPort = JSON.parse(line).paired_port
   }
   const halt = async () => {
     const running = child
-    if (!running) return
+    if (!running?.pid) return
     running.kill('SIGTERM')
     for (let i = 0; i < 500 && running.exitCode === null && running.signalCode === null; i++)
       await wait(20)
+    if (running.exitCode === null && running.signalCode === null) {
+      const stopped = new Promise<void>((resolve) => running.once('exit', () => resolve()))
+      running.kill('SIGKILL')
+      await stopped
+    }
     for (const s of sockets) s.destroy()
   }
   /** Bytes that crossed the proxy: `down` from the node to the app, `up` the other way. */
@@ -144,7 +162,13 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
       if (!latency) to.writable && to.write(Uint8Array.from(chunk))
       else setTimeout(() => to.writable && to.write(Uint8Array.from(chunk)), latency)
     })
-  await launch()
+  try {
+    await launch()
+  } catch (error) {
+    await halt()
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
   const proxy: Server = createServer((_request, response) => response.writeHead(404).end())
   proxy.on('upgrade', (request, socket: Socket, head) => {
     if (disconnected) return socket.destroy()

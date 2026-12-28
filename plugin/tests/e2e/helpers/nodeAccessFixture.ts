@@ -73,12 +73,12 @@ export async function withNode(
       errors += error.message
       spawnFailed = true
     })
-    await nodeStartup(() => ({
+    const ready = await nodeStartup(() => ({
       output,
       errors,
       exited: spawnFailed || child!.exitCode !== null || child!.signalCode !== null,
     }))
-    const { port } = JSON.parse(output.split('\n').find((l) => l.includes('"listening"'))!) as {
+    const { port } = JSON.parse(ready) as {
       port: number
     }
     const stop = async () => {

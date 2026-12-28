@@ -31,3 +31,15 @@ it('reports an early process exit without waiting for the deadline', async () =>
     nodeStartup(() => ({ output: '', errors: 'sample failure', exited: true }))
   ).rejects.toThrow(/exited.*stderr: sample failure/s)
 })
+
+it('waits for the complete listening record when stdout arrives in chunks', async () => {
+  vi.useFakeTimers()
+  let output = '{"event":"listening",'
+  const pending = nodeStartup(() => ({ output, errors: '', exited: false }), 1000)
+  const check = expect(pending).resolves.toContain('"port":12345')
+  setTimeout(() => {
+    output += '"port":12345}\n'
+  }, 100)
+  await vi.advanceTimersByTimeAsync(150)
+  await check
+})
