@@ -43,8 +43,8 @@ export function pictureWriteWatchdog(vault: Vault, stop?: AbortSignal) {
   const expired = new Promise<never>((_resolve, reject) => {
     rejectVisible = reject
   })
-  let deadline: ReturnType<typeof setTimeout> | undefined
-  let stopDeadline: ReturnType<typeof setTimeout> | undefined
+  let deadline: number | undefined
+  let stopDeadline: number | undefined
   let abandoned = false
   const expire = () => {
     if (abandoned) return
@@ -52,7 +52,7 @@ export function pictureWriteWatchdog(vault: Vault, stop?: AbortSignal) {
     rejectVisible(new PictureWriteUnsettled('Picture storage has not settled'))
   }
   const stopping = () => {
-    stopDeadline ??= setTimeout(expire, NATIVE_READ_DEADLINE_MS)
+    stopDeadline ??= window.setTimeout(expire, NATIVE_READ_DEADLINE_MS)
   }
   return {
     assertActive() {
@@ -60,14 +60,14 @@ export function pictureWriteWatchdog(vault: Vault, stop?: AbortSignal) {
     },
     wait<T>(work: () => Promise<T>): Promise<T> {
       setPending(vault, true)
-      deadline = setTimeout(expire, 120_000)
+      deadline = window.setTimeout(expire, 120_000)
       stop?.addEventListener('abort', stopping, { once: true })
       if (stop?.aborted) stopping()
       const task = Promise.resolve()
         .then(work)
         .finally(() => {
-          clearTimeout(deadline)
-          clearTimeout(stopDeadline)
+          window.clearTimeout(deadline)
+          window.clearTimeout(stopDeadline)
           stop?.removeEventListener('abort', stopping)
           setPending(vault, false)
         })
