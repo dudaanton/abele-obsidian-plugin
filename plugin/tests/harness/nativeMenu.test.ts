@@ -149,3 +149,24 @@ it('scopes a direct label tap to the front menu and preserves the ancestry-free 
   ])
   expect(nativeLabelTapArgs(page, 'Copy')).toEqual(['tap', '--label', 'Copy'])
 })
+
+it('reports swipe coordinates and duplicate row frames when native menu ancestry is missing', async () => {
+  const toolbar = windowFrame + "\n  Button, {{0, 40}, {100, 40}}, label: 'Open sample'"
+  const open =
+    toolbar +
+    [
+      '',
+      "  Button, {{90, 525}, {250, 50}}, label: 'Open sample'",
+      "  Button, {{90, 625}, {250, 50}}, label: 'Duplicate sample'",
+    ].join('\n')
+  let swiped = false
+  const driver = vi.fn(async ([command]: string[]) => {
+    if (command === 'source') return swiped ? toolbar : open
+    if (command !== 'swipe' || swiped) throw new Error('Unexpected native input: ' + command)
+    swiped = true
+    return 'ok'
+  })
+  await expect(tapNativeMenuItem(driver, 'Remove sample', labels, pause)).rejects.toThrow(
+    /ancestry-free swipe 1 \(215,650 -> 215,60\).*Open sample#0 \[0,40,100,40\].*Open sample#1 \[90,525,250,50\].*final rows: Open sample#0/
+  )
+})

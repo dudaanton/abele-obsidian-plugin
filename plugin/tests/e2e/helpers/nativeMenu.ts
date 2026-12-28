@@ -64,6 +64,13 @@ export function nativeActionRows(source: string, legacy = false) {
 
 type NativeRow = ReturnType<typeof nativeActionRows>[number]
 
+function describeRows(rows: NativeRow[]): string {
+  return (
+    rows.map(({ label, index, frame }) => `${label}#${index} [${frame.join(',')}]`).join(', ') ||
+    '(none)'
+  )
+}
+
 export function frontNativeMenu(rows: NativeRow[]): NativeRow[] {
   const front = rows.findLast((row) => row.inMenu)
   return front ? rows.filter((row) => row.inMenu && row.menuId === front.menuId) : []
@@ -96,6 +103,8 @@ export async function tapNativeMenuItem(
 ) {
   const labels = new Set(menuLabels)
   const views: string[] = []
+  const swipeDetails: string[] = []
+  let lastRows: NativeRow[] = []
   const target = ['--label', title]
   const targetIndex = menuLabels.indexOf(title)
   let swipes = 0
@@ -110,6 +119,7 @@ export async function tapNativeMenuItem(
     const rows = (hasMenuScope ? menu : all)
       .filter((row) => labels.has(row.label))
       .sort((a, b) => a.y - b.y)
+    lastRows = rows
     const snapshot = rows.map((row) => row.label).join(', ') || '(none)'
     if (views.length <= swipes && (rows.length || swipes)) {
       views.push(swipes ? `after swipe ${swipes} (${direction}): ${snapshot}` : snapshot)
@@ -165,13 +175,19 @@ export async function tapNativeMenuItem(
         direction = above ? 'down' : 'up'
       }
       const [start, end] = direction === 'up' ? [bottom, top] : [top, bottom]
+      swipeDetails.push(
+        `${hasMenuScope ? 'scoped' : 'ancestry-free'} swipe ${swipes + 1} (${start.x},${start.y} -> ${start.x},${end.y}): ${describeRows(rows)}`
+      )
       await run(['swipe', String(start.x), String(start.y), String(start.x), String(end.y)], 5_000)
       beforeSwipe = current
       swipes++
     }
     if (observation < 11) await pause()
   }
+  const details = swipeDetails.length
+    ? `; ${swipeDetails.join('; ')}; final rows: ${describeRows(lastRows)}`
+    : ''
   throw new Error(
-    `Native menu item "${title}" was not reachable after ${swipes} swipes. Visible labels: ${views.join(' | ') || '(none)'}${closed ? '; menu closed after swipe ' + swipes : ''}`
+    `Native menu item "${title}" was not reachable after ${swipes} swipes. Visible labels: ${views.join(' | ') || '(none)'}${closed ? '; menu closed after swipe ' + swipes : ''}${details}`
   )
 }

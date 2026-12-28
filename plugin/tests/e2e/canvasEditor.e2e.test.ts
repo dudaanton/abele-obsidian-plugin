@@ -510,7 +510,18 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       "return !button('Open selected card').disabled && button('Edit card text').disabled"
     )
     expect(selected, 'The inserted card must be selected before deletion').toBe(true)
-    await click('Delete selected card')
+    try {
+      await click('Delete selected card')
+    } catch (error) {
+      if (onPhone()) {
+        try {
+          shot('delete-card-failure')
+        } catch (captureError) {
+          console.info('Could not capture card deletion failure:', String(captureError))
+        }
+      }
+      throw error
+    }
     await saved()
     const deleted = run<boolean>('return (await read()).nodes.length===1')
     expect(deleted, 'Deleting the selected card must save before undo').toBe(true)
