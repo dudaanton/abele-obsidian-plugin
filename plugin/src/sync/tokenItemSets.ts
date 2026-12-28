@@ -115,8 +115,15 @@ export class TokenItemSets implements ShareSetSource {
       for (const item of connection.items) {
         const record = records.get(item.recordId)
         const paused = this.itemPaused(connection.id, item)
-        if (!item.detached && record && record.paused !== paused)
-          ui.registry.setPaused(record.id, paused)
+        if (item.detached || !record) continue
+        if (record.paused !== paused) ui.registry.setPaused(record.id, paused)
+        if (
+          paused &&
+          record.state[SCOPE_OWNED_BY] === connection.id &&
+          record.status === 'syncing' &&
+          !record.rootIssue
+        )
+          ui.registry.setStatus(record.id, 'paused')
       }
     this.refreshUploadBindings()
   }

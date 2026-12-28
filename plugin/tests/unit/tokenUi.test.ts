@@ -891,6 +891,8 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   const restored = reopen()
   expect(restored.deviceScopes.runnable(child.id)).toBe(false)
   expect(restored.deviceScopes.runnable(sibling)).toBe(false)
+  registry.setStatus(sibling, 'syncing')
+  expect(reopen().registry.records().find((record) => record.id === sibling)?.status).toBe('paused')
   restored.connectionsChanged = vi.fn(async (assertCurrent?: () => void) => {
     expect(typeof assertCurrent).toBe('function')
     expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
