@@ -7,7 +7,7 @@ import {
   readDeviceScope,
   writeDeviceScope,
 } from './deviceScope'
-import type { ShareItem } from './shareSets'
+import type { ShareItem, SyncPauseOptions } from './shareSets'
 import type { ConnectionSet } from './connectionSets'
 import type { scopeInventory } from './deviceScopeInventory'
 import { V2Client, decodeAccessToken, type ScopeItem } from './v2/client'
@@ -628,7 +628,7 @@ export class DeviceScopedConnections {
       signal?.removeEventListener('abort', cancel)
     }
   }
-  async pauseAuxiliary(id: string, paused: boolean) {
+  async pauseAuxiliary(id: string, paused: boolean, options?: SyncPauseOptions) {
     const desired: Record<string, boolean> = {}
     for (const record of this.ui.registry.records()) {
       if (record.state[SCOPE_BOOTSTRAP] !== id && record.state[SCOPE_OWNED_BY] !== id) continue
@@ -638,7 +638,7 @@ export class DeviceScopedConnections {
         this.ui.itemSets.store.pause(id, item.id, paused)
         desired[item.kind + ':' + record.scope.id] = paused
       }
-      await this.ui.runtimes.get(record.id)?.pause(paused)
+      await this.ui.runtimes.get(record.id)?.pause(paused, options)
     }
     await this.ui.registry.flush()
     if (!this.source(id).state[SCOPE_STOPPED])

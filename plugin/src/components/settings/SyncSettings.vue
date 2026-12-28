@@ -353,7 +353,9 @@ function more(event: MouseEvent, row: TokenConnectionRecord) {
             : t('settings.SyncSettings.pause.858e4ba7')
         )
         .setIcon(row.paused ? 'play' : 'pause')
-        .onClick(() => act(row.id, () => ui.value.pause(row.id, !row.paused)))
+        .onClick(() =>
+          act(row.id, () => ui.value.pause(row.id, !row.paused, { waitForExchange: false }))
+        )
     )
   menu.addItem((item) =>
     item

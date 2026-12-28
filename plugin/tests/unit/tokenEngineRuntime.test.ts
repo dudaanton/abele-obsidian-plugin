@@ -512,6 +512,20 @@ it.each(['item', 'connection'] as const)(
   }
 )
 
+it('can acknowledge resume without joining the exchange', async () => {
+  const one = runtime(await server('Notes/sample.md', ''), new MemoryFileSystem())
+  try {
+    await one.runtime.pause(true)
+    const resume = vi.spyOn(one.runtime.engine, 'resume').mockImplementation(() => {})
+    const join = vi.spyOn(one.runtime.engine, 'runExclusive').mockResolvedValue(undefined)
+    await one.runtime.pause(false, { waitForExchange: false })
+    expect(resume).toHaveBeenCalledOnce()
+    expect(join).not.toHaveBeenCalled()
+  } finally {
+    await one.runtime.close()
+  }
+})
+
 it('keeps offload effects behind publication pruning', async () => {
   const wire = await server('Notes/sample.md', '')
   const entered = deferred<void>()

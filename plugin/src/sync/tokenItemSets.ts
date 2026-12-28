@@ -22,6 +22,7 @@ import {
   shareSetSource,
   itemLabel,
   type ShareSetSource,
+  type SyncPauseOptions,
   type ShareItem,
   type ConnectionItem,
   type IssuedShare,
@@ -727,10 +728,17 @@ export class TokenItemSets implements ShareSetSource {
       if (!records.some((record) => record.id === entry.connectionId)) this.issued.delete(id)
     this.refreshUploadBindings()
   }
-  pauseItem(id: string, itemId: string, paused: boolean): Promise<void> {
+  pauseItem(
+    id: string,
+    itemId: string,
+    paused: boolean,
+    options?: SyncPauseOptions
+  ): Promise<void> {
     const key = JSON.stringify([id, itemId])
     const previous = this.pauseTransitions.get(key) ?? Promise.resolve()
-    const work = previous.catch(() => {}).then(() => this.pauseItemUnlocked(id, itemId, paused))
+    const work = previous
+      .catch(() => {})
+      .then(() => this.pauseItemUnlocked(id, itemId, paused, options))
     this.pauseTransitions.set(key, work)
     void work
       .finally(() => {
@@ -739,9 +747,14 @@ export class TokenItemSets implements ShareSetSource {
       .catch(() => {})
     return work
   }
-  private async pauseItemUnlocked(id: string, itemId: string, paused: boolean): Promise<void> {
+  private async pauseItemUnlocked(
+    id: string,
+    itemId: string,
+    paused: boolean,
+    options?: SyncPauseOptions
+  ): Promise<void> {
     if (itemId === 'scope:' + id) {
-      await this.ui.pause(id, paused)
+      await this.ui.pause(id, paused, options)
       return
     }
     const item = this.store.get(id)?.items.find((one) => one.id === itemId)
@@ -749,7 +762,7 @@ export class TokenItemSets implements ShareSetSource {
     if (paused) await this.ui.pausableRuntime(item.recordId)?.pause(true)
     this.store.pause(id, itemId, paused)
     this.ui.registry.setPaused(item.recordId, paused)
-    if (!paused) await this.ui.pausableRuntime(item.recordId)?.pause(false)
+    if (!paused) await this.ui.pausableRuntime(item.recordId)?.pause(false, options)
     if (!paused) await this.ui.resumeStartupStop(item.recordId)
     this.changed()
   }

@@ -203,6 +203,10 @@ export interface DeviceScope {
  * What the screens ask about sets. Production reads the server's item routes; the design stand
  * sets a fake one.
  */
+export interface SyncPauseOptions {
+  waitForExchange?: boolean
+}
+
 export interface ShareSetSource {
   refreshChoices?: () => void
   /** The server keeps sets; otherwise the dialogs stay as they were, one scope per token. */
@@ -233,7 +237,12 @@ export interface ShareSetSource {
   revoke: (connectionId: string | undefined, shareId: string) => Promise<void>
   preview: (token: string) => SharePreview | null
   resolvePreview?: (token: string, signal: AbortSignal) => Promise<SharePreview>
-  pauseItem: (connectionId: string, itemId: string, paused: boolean) => Promise<void>
+  pauseItem: (
+    connectionId: string,
+    itemId: string,
+    paused: boolean,
+    options?: SyncPauseOptions
+  ) => Promise<void>
   followItem: (connectionId: string, itemId: string) => Promise<void>
   removeCopy: (connectionId: string, itemId: string) => Promise<void>
   /** Recount local bytes immediately before showing the removal confirmation. */

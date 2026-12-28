@@ -267,6 +267,19 @@ it.each([false, true])(
   }
 )
 
+it('lets settings acknowledge a durable resume without waiting for exchange', async () => {
+  const { ui, registry } = setup()
+  await ui.connect(token)
+  const id = registry.records()[0].id
+  registry.setPaused(id, true)
+  const pause = vi.fn(async () => {
+    expect(registry.records()[0].paused).toBe(false)
+  })
+  ui.runtimes.set(id, { pause } as never)
+  await ui.pause(id, false, { waitForExchange: false })
+  expect(pause).toHaveBeenCalledWith(false, { waitForExchange: false })
+})
+
 it('does not publish a pause acknowledgement before the runtime durability drain', async () => {
   const { ui, registry } = setup()
   await ui.connect(token)

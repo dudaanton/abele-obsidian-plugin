@@ -3619,7 +3619,7 @@ export class TokenEngineRuntime
     this.comparisonCancellation.abort()
     this.engine.pause()
   }
-  async pause(paused: boolean): Promise<void> {
+  async pause(paused: boolean, { waitForExchange = true } = {}): Promise<void> {
     this.assertHeld()
     if (this.pauseDrain !== undefined) {
       if (paused) return this.pauseDrain
@@ -3653,7 +3653,7 @@ export class TokenEngineRuntime
       this.engine.resume()
       // Resume starts a run asynchronously. Join it before exposing a fresh host
       // comparison, so its preparation cannot revoke work begun after this call.
-      await this.engine.runExclusive(async () => {})
+      if (waitForExchange) await this.engine.runExclusive(async () => {})
     }
   }
   async resolve(fileId: string): Promise<ConsentTarget | null> {

@@ -1837,7 +1837,7 @@ export class TokenEngines {
         closeCopies = copies.close
         assertActive()
         this.live.set(record.id, runtime)
-        const controls = { pause: (paused: boolean) => runtime.pause(paused) }
+        const controls = { pause: runtime.pause.bind(runtime) }
         this.ui.startingRuntimes.set(record.id, controls)
         unbindStarting = () => {
           if (this.ui.startingRuntimes.get(record.id) === controls)
@@ -1863,7 +1863,7 @@ export class TokenEngines {
           followRoot: () => runtime.followRoot(),
           followServerRoot: () => runtime.followServerRoot(),
           removeRetainedCopy: (id) => runtime.removeRetainedCopy(id),
-          pause: (paused) => runtime.pause(paused),
+          pause: (paused, options) => runtime.pause(paused, options),
           updateSelective: (selective) => runtime.updateSelective(selective),
           opened: (path) => runtime.opened(path),
           resolve: (id) => runtime.resolve(id),

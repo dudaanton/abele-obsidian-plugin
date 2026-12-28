@@ -2,7 +2,7 @@ import { Notice } from 'obsidian'
 import { DirectoryScopeError } from './vaultDirectories'
 import { DeviceScopedConnections, SCOPE_SOURCE, SCOPE_STOPPED } from './deviceScopedConnections'
 import { checkedDeviceScope, readDeviceScope, writeDeviceScope } from './deviceScope'
-import type { ShareItem } from './shareSets'
+import type { ShareItem, SyncPauseOptions } from './shareSets'
 import { scopeInventory } from './deviceScopeInventory'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { publishVaultCheck } from './vaultCheck'
@@ -402,7 +402,7 @@ export interface TokenUiRuntime extends ExecutableApplyPort, ConsentResolvePort 
   followRoot?(): Promise<void>
   followServerRoot?(): Promise<void>
   removeRetainedCopy?(id: string): Promise<void>
-  pause(paused: boolean): Promise<void>
+  pause(paused: boolean, options?: SyncPauseOptions): Promise<void>
   disconnect(): Promise<void>
   /** Stable local identities already recorded by the engine, never derived from a path. */
   opened(path: string): Promise<{ source: ReviewSource; noteId: string }[]>
@@ -1981,11 +1981,11 @@ export class TokenUi {
     await runtime.sync()
     this.refresh()
   }
-  async pause(id: string, paused: boolean): Promise<void> {
+  async pause(id: string, paused: boolean, options?: SyncPauseOptions): Promise<void> {
     if (!paused) await this.cancelServerDeletion(id)
     if (this.deviceScopes.state(id)) {
       this.registry.setPaused(id, paused)
-      await this.deviceScopes.pauseAuxiliary(id, paused)
+      await this.deviceScopes.pauseAuxiliary(id, paused, options)
     }
     const state = this.registry.records().find((one) => one.id === id)?.state
     if (state?.['abele-sync-token-state:scope-deleted'] || state?.[SERVER_DELETE])
@@ -1993,7 +1993,7 @@ export class TokenUi {
     const set = this.itemSets.store.get(id)
     if (set) {
       for (const item of set.items)
-        if (!item.detached) await this.itemSets.pauseItem(id, item.id, paused)
+        if (!item.detached) await this.itemSets.pauseItem(id, item.id, paused, options)
       return
     }
     // Save intent before affecting the engine; status acknowledges durability.
@@ -2001,7 +2001,7 @@ export class TokenUi {
     this.registry.setPaused(id, paused, { settling: paused && !!runtime })
     await this.registry.flush()
     this.refresh()
-    await runtime?.pause(paused)
+    await runtime?.pause(paused, options)
     if (paused && runtime) {
       this.registry.setStatus(id, 'paused')
       await this.registry.flush()

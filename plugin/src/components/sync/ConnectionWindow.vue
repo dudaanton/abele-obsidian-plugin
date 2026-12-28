@@ -39,7 +39,10 @@
       <ConnectionItems
         v-if="setItems"
         :items="setItems"
-        @pause="(item, paused) => act(() => sets!.pauseItem(connectionId, item.id, paused))"
+        @pause="
+          (item, paused) =>
+            act(() => sets!.pauseItem(connectionId, item.id, paused, { waitForExchange: false }))
+        "
         @follow="(item) => act(() => sets!.followItem(connectionId, item.id))"
         @reveal="(item) => emit('reveal', item.path)"
         @remove-copy="openCopyPreview"
