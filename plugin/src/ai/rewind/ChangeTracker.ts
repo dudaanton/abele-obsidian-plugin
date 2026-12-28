@@ -15,11 +15,14 @@ import type { After, Before, Change } from './types'
 import { checkedMutation } from './checkedMutation'
 import {
   adapterEngineReceiver,
+  adapterPathGate,
+  folderMutations,
   observeNativeMutations,
   setGatedAdapterMethod,
   UNGATED_ADAPTER,
   TRACKER_ORIGINAL,
   ungatedAdapterMethod,
+  vaultInstallationEpoch,
   vaultPathKey,
 } from '@/sync/vaultPathLinks'
 
@@ -114,6 +117,11 @@ export class ChangeTracker {
 
   /** An invocation owns its file facade; no ambient async "current chat" is involved. */
   scope(recording: Recording): { app: App; close: () => void } {
+    // The facade can outlive a sync connection. Capture the lifetime entries now
+    // so enabling sync later never leaves the facade outside its observation or gate.
+    vaultInstallationEpoch(this.app.vault)
+    adapterPathGate(this.app.vault.adapter)
+    folderMutations(this.app.vault)
     const app = Object.create(this.app) as App
     const tracker = new ChangeTracker(this.app)
     tracker.ownerRoot = this.ownerRoot

@@ -18,6 +18,44 @@ import { deferred } from '../helpers/deferred'
 
 const bytes = new TextEncoder().encode('saved').buffer
 
+it('keeps an existing scope behind a later lease and inside the later folder watch', async () => {
+  const app = buildFakeVault([{ path: 'Sample/Note.md', content: 'original' }])
+  const folder = app.vault.getAbstractFileByPath('Sample')!
+  const path = 'Sample/Note.md'
+  const tracker = ChangeTracker.install(app as never)
+  const scope = tracker.scope({ record: vi.fn() })
+  const notify = vi.fn()
+  const stop = folderMutations(app.vault as never).watch(notify)
+  try {
+    const epoch = vaultInstallationEpoch(app.vault as never)
+    const before = epoch(path)
+    const gate = adapterPathGate(app.vault.adapter)
+    const entered = deferred()
+    const release = deferred()
+    const held = gate.run([path], async () => {
+      entered.resolve()
+      await release.promise
+    })
+    await entered.promise
+    let written = false
+    const writing = scope.app.vault.adapter.writeBinary(path, bytes).then(() => {
+      written = true
+    })
+    await tick()
+    const wroteUnderLease = written
+    release.resolve()
+    await Promise.all([held, writing])
+    await scope.app.vault.rename(folder, 'Moved')
+    expect.soft(wroteUnderLease).toBe(false)
+    expect.soft(epoch(path)).not.toBe(before)
+    expect(notify.mock.calls).toEqual([['Sample', 'Moved']])
+  } finally {
+    scope.close()
+    stop()
+    tracker.uninstall()
+  }
+})
+
 it('notifies a restarted folder watcher once when the tracker outlives the first watch', async () => {
   const app = buildFakeVault([{ path: 'Sample/Note.md', content: 'original' }])
   const folder = app.vault.getAbstractFileByPath('Sample')!
