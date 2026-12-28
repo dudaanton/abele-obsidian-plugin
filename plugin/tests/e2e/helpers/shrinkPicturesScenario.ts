@@ -56,23 +56,36 @@ const helpers = `
       const label = field.querySelector('.abele-shrink-filters__label');
       const name = label?.textContent.trim();
       layout(visible(label) && name, 'Missing visible filter label');
+      const fieldBox = field.getBoundingClientRect();
+      let row = rows.find(row => fieldBox.top < row.bottom && fieldBox.bottom > row.top);
+      if (!row) {
+        row = { top: fieldBox.top, bottom: fieldBox.bottom, labels: [], centres: [], count: 0 };
+        rows.push(row);
+      }
+      row.count++;
+      if (visible(label)) row.labels.push({ name, y: label.getBoundingClientRect().bottom });
+
       // Obsidian also inserts an aria-hidden select to measure its options.
       const controls = field.querySelectorAll('input, select.abele-obsidian-dropdown__base');
       layout(controls.length > 0, 'Missing filter control: ' + name);
       for (const control of controls) {
-        layout(visible(control) && [...(control.labels ?? [])].some(el => visible(el) && el.textContent.trim()),
-          'Filter control has no visible associated label: ' + name);
+        const associatedLabel = [...(control.labels ?? [])].find(el => visible(el) && el.textContent.trim());
+        const controlVisible = visible(control);
+        layout(controlVisible && associatedLabel, 'Filter control has no visible associated label: ' + name);
+        if (!controlVisible) continue;
+        const box = control.getBoundingClientRect();
+        row.centres.push({ name: associatedLabel?.textContent.trim() || name, y: box.top + box.height / 2 });
       }
-      const control = field.querySelector('.abele-shrink-filters__control');
-      if (!label || !control) continue;
-      const labelBox = label.getBoundingClientRect();
-      const box = control.getBoundingClientRect();
-      const row = rows.find(row => box.top < row.bottom && box.bottom > row.top);
-      if (row) {
-        layout(Math.abs(labelBox.bottom - row.labelBottom) <= 2 && Math.abs(box.bottom - row.bottom) <= 2,
-          'Filter labels or controls are misaligned by more than 2 px');
-        row.count++;
-      } else rows.push({ top: box.top, bottom: box.bottom, labelBottom: labelBox.bottom, count: 1 });
+    }
+    const aligned = points => {
+      const positions = points.map(point => point.y);
+      return positions.length < 2 || Math.max(...positions) - Math.min(...positions) <= 2;
+    };
+    const numbers = points => points.map(({ name, y }) => name + '=' + y.toFixed(2)).join(', ');
+    for (const { labels, centres } of rows) {
+      layout(aligned(labels) && aligned(centres),
+        'Filter labels or controls are misaligned by more than 2 px. Label bottoms: ' +
+        numbers(labels) + ' px. Control centres: ' + numbers(centres) + ' px.');
     }
     layout(document.body.classList.contains('is-mobile') || rows.some(row => row.count > 1),
       'Expected the desktop filters to share a row');
