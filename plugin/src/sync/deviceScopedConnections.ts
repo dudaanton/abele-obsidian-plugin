@@ -675,7 +675,7 @@ export class DeviceScopedConnections {
       transitions.map(async (recordId) => {
         await this.ui.pausableRuntime(recordId)?.pause(paused, options)
         if (paused) this.ui.registry.setStatus(recordId, 'paused')
-        else await this.ui.resumeStartupStop(recordId)
+        else await this.ui.resumeStartupStop(recordId, options)
       })
     )
     await this.ui.registry.flush()
@@ -684,7 +684,7 @@ export class DeviceScopedConnections {
       result.status === 'rejected' ? [String(result.reason)] : []
     )
     if (failures.length) throw new Error(failures.join('\n'))
-    if (!paused) await this.ui.connectionsChanged()
+    if (!paused) await this.ui.reconcileResume(options)
   }
   async remove(id: string) {
     if (!this.ui.registry.records().some((record) => record.id === id)) return

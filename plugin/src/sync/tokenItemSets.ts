@@ -772,9 +772,9 @@ export class TokenItemSets implements ShareSetSource {
     if (scoped) await this.ui.registry.flush()
     const runtime = this.ui.pausableRuntime(item.recordId)
     if (!paused) await runtime?.pause(false, options)
-    if (!paused) await this.ui.resumeStartupStop(item.recordId)
+    if (!paused) await this.ui.resumeStartupStop(item.recordId, options)
     if (!paused && scoped && !runtime && !this.ui.runtimes.has(item.recordId))
-      await this.ui.connectionsChanged()
+      await this.ui.reconcileResume(options)
     this.changed()
   }
   async followItem(id: string, itemId: string): Promise<void> {

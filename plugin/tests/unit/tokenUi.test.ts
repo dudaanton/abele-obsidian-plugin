@@ -877,11 +877,12 @@ it('reconciles the runtime when a scoped item is resumed under a paused parent',
   const restored = reopen()
   expect(restored.deviceScopes.runnable(child.id)).toBe(false)
   expect(restored.deviceScopes.runnable(sibling)).toBe(false)
-  restored.connectionsChanged = vi.fn(async () => {
+  restored.connectionsChanged = vi.fn(async (assertCurrent?: () => void) => {
+    expect(typeof assertCurrent).toBe('function')
     expect(reopen().deviceScopes.runnable(child.id)).toBe(true)
     expect(reopen().deviceScopes.runnable(sibling)).toBe(false)
   })
-  await restored.itemSets.pauseItem(parent.id, 'sample', false)
+  await restored.itemSets.pauseItem(parent.id, 'sample', false, { waitForExchange: false })
   expect(restored.connectionsChanged).toHaveBeenCalledOnce()
   const restarted = reopen()
   expect(restarted.deviceScopes.runnable(child.id)).toBe(true)

@@ -2031,9 +2031,14 @@ export class TokenUi {
       await this.registry.flush()
       this.refresh()
     }
-    if (!paused) await this.resumeStartupStop(id)
+    if (!paused) await this.resumeStartupStop(id, options)
   }
-  async resumeStartupStop(id: string): Promise<void> {
+  async reconcileResume(options?: SyncPauseOptions): Promise<void> {
+    // The host schedules startup when a caller supplies a check, then returns before exchange.
+    if (options?.waitForExchange === false) await this.connectionsChanged(() => {})
+    else await this.connectionsChanged()
+  }
+  async resumeStartupStop(id: string, options?: SyncPauseOptions): Promise<void> {
     const storage = this.registry.storage(id)
     const stopped = typeof storage.loadLocalStorage(STARTUP_STOP) === 'string'
     if (stopped) {
@@ -2043,11 +2048,14 @@ export class TokenUi {
     }
     await this.registry.flush()
     this.refresh()
-    if (stopped && !this.runtimes.has(id))
-      await this.retryConnection(id, () => {
-        if (this.registry.records().find((row) => row.id === id)?.paused)
-          throw new Error('Sync is paused')
-      })
+    if (stopped && !this.runtimes.has(id)) {
+      if (options?.waitForExchange === false) await this.reconcileResume(options)
+      else
+        await this.retryConnection(id, () => {
+          if (this.registry.records().find((row) => row.id === id)?.paused)
+            throw new Error('Sync is paused')
+        })
+    }
   }
   async disconnect(id: string): Promise<void> {
     await this.cancelServerDeletion(id)
