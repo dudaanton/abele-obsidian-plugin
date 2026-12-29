@@ -576,7 +576,7 @@ export class TokenOffloadCoordinator {
                 .catch(() => {})
             }
             return running
-          }).catch(async (error: unknown) => {
+          }).catch(async (error: unknown): Promise<null> => {
             if (owner && file.fileId && error instanceof OffloadedHeadUnavailable) {
               const ledger = this.providers.get(id)?.ledger
               // The source is intentionally unplaced while another file holds its
@@ -716,19 +716,19 @@ export class TokenOffloadCoordinator {
               : ((await target.stat(path)) ??
                 (await present((one) => caseKey(one.path) === caseKey(path)))[0] ??
                 null)
+        const value = Reflect.get(target, method)
         if (
-          method === 'read' ||
-          method === 'openRead' ||
-          method === 'fingerprint' ||
-          (method === 'fingerprintAfterAcceptance' &&
-            typeof Reflect.get(target, method) === 'function')
+          typeof value === 'function' &&
+          (method === 'read' ||
+            method === 'openRead' ||
+            method === 'fingerprint' ||
+            method === 'fingerprintAfterAcceptance')
         )
           return async (path: string, ...args: unknown[]) => {
             if (artifact(path)) throw new Error('Projection is not file content')
             if (!(await target.stat(path))) await this.prepareRead(path, owner)
-            return Reflect.get(target, method).call(target, path, ...args)
+            return Reflect.apply(value, target, [path, ...args])
           }
-        const value = Reflect.get(target, method)
         return typeof value === 'function' ? value.bind(target) : value
       },
     })
