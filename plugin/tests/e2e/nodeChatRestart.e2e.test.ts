@@ -8,6 +8,19 @@ targets('desktop', 'phone')
 
 it('settles a restored chat whose turn finished while Obsidian was away', async () => {
   const node = await startPairedNode()
+  const restore = async () => {
+    const started = performance.now()
+    const before = { ...node.traffic }
+    try {
+      await node.restoreTransport()
+    } finally {
+      console.info('Node restart transport restore', {
+        elapsedMs: Math.round(performance.now() - started),
+        up: node.traffic.up - before.up,
+        down: node.traffic.down - before.down,
+      })
+    }
+  }
   try {
     const title = 'Sample restart session'
     const session = await node.session(title)
@@ -32,7 +45,7 @@ it('settles a restored chat whose turn finished while Obsidian was away', async 
     // Let the fixture finish before the restored client can replay the journal.
     await delay(Math.max(0, disconnectedAt + 15000 - Date.now()))
     node.reconnect()
-    await node.restoreTransport()
+    await restore()
     await evalLong(
       `(async () => {
       ${prelude}
@@ -53,7 +66,7 @@ it('settles a restored chat whose turn finished while Obsidian was away', async 
       return 'running';
     })()`)
     await reloadApp()
-    await node.restoreTransport()
+    await restore()
     await evalLong(`(async () => {
       ${prelude}
       await chats.revealSidebar({focus:false});
@@ -73,7 +86,7 @@ it('settles a restored chat whose turn finished while Obsidian was away', async 
       return 'running';
     })()`)
     await reloadApp()
-    await node.restoreTransport()
+    await restore()
     await evalLong(`(async () => {
       ${prelude}
       await chats.revealSidebar({focus:false});
