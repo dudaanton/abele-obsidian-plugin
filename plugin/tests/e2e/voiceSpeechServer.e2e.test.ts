@@ -321,7 +321,9 @@ it.skipIf(!available)(
         seen.length = 0
         try {
           await run(`
-            if (store.get(keyId)) throw Error('The sample key slot is occupied')
+            const existing = store.get(keyId)
+            // A killed run leaves this synthetic value in the persistent key slot.
+            if (existing && existing !== value) throw Error('The sample key slot is occupied')
             const media = navigator.mediaDevices, Recorder = window.MediaRecorder
             window.__abeleVoiceHeld = { data: await plugin.loadData(), local: locals.map(name => app.loadLocalStorage(name)),
               media: Object.getOwnPropertyDescriptor(media, 'getUserMedia'), Recorder,
