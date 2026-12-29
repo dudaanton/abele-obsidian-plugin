@@ -190,7 +190,7 @@ describe.skipIf(!available)('book overlay reflow', () => {
       const originalSize = fontSize()
       // Recorded as an edit: a settings reload still queued merges it rather than undoing it.
       cfg.editSettings(() => { cfg.reader={...cfg.reader,font:'sans',fontSize:120} }); await cfg.saveSettings()
-      await waitFor(() => ({requested:cfg.reader.fontSize,actual:fontSize(),chapter:contents()?.index,overlayer:!!contents()?.overlayer?.element,search:!!contents()?.overlayer?.element?.querySelector('[fill="none"]')}),
+      await waitFor(() => ({requested:cfg.reader.fontSize,actual:fontSize(),rootFont:contents()?.doc?.defaultView?.getComputedStyle(contents().doc.documentElement).fontSize,layout:{requested:v.layout.requested,completed:v.layout.completed,error:v.layout.error},chapter:contents()?.index,overlayer:!!contents()?.overlayer?.element,search:!!contents()?.overlayer?.element?.querySelector('[fill="none"]')}),
         s => s.requested===120 && s.actual!==null && s.actual>originalSize && s.chapter===0 && s.overlayer && s.search,
         'reader font and overlay application',30000)
       await check('reader font changed', () => fontSize() > originalSize)
