@@ -349,6 +349,18 @@ describe('parsed incremental design standard', () => {
       )
     ).toEqual([])
   })
+  it('keeps the floating chat jump round and finger sized on touch layouts', () => {
+    const source = readFileSync(join(ROOT, 'chat', 'ChatScrollDown.vue'), 'utf8')
+    const touch =
+      source.match(
+        /body:is\(\.is-phone, \.is-mobile\) \.abele-chat-scroll-down > \.abele-obsidian-icon\.clickable-icon\s*\{([^}]+)\}/
+      )?.[1] ?? ''
+
+    expect(touch).toContain('min-inline-size: var(--abele-touch-min, 44px)')
+    expect(touch).toContain('min-block-size: var(--abele-touch-min, 44px)')
+    expect(touch).toContain('border-radius: 50%')
+    expect(source).toContain('var(--background-modifier-border)')
+  })
   it('enforces compositions as screens join the strict inventory', () => {
     expect(
       STRICT_SCREENS.flatMap((file) =>

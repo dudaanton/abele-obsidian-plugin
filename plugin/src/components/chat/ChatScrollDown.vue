@@ -3,6 +3,7 @@
     <Icon
       icon="arrow-down"
       interactive
+      no-hover
       data-keeps-focus
       :tooltip="t('chat.jumpToLatest')"
       @mousedown.prevent
@@ -31,18 +32,31 @@ const emit = defineEmits<{ jump: [] }>()
     inset-block-end: var(--size-4-2);
     z-index: 1;
     pointer-events: auto;
+    cursor: var(--cursor-link);
     aspect-ratio: 1;
     border-radius: var(--radius-xl);
-    background: var(--background-primary);
-    box-shadow: var(--shadow-s);
+    border: var(--border-width) solid var(--background-modifier-border);
+    background: var(--interactive-normal);
+    box-shadow: var(--input-shadow);
 
-    &:hover {
-      background-image: linear-gradient(
-        var(--background-modifier-hover),
-        var(--background-modifier-hover)
-      );
+    @media (hover: hover) {
+      &:hover {
+        color: var(--icon-color-hover);
+        background-color: var(--interactive-normal);
+        background-image: linear-gradient(
+          var(--background-modifier-hover),
+          var(--background-modifier-hover)
+        );
+      }
     }
   }
+}
+
+body:is(.is-phone, .is-mobile) .abele-chat-scroll-down > .abele-obsidian-icon.clickable-icon {
+  box-sizing: border-box;
+  min-inline-size: var(--abele-touch-min, 44px);
+  min-block-size: var(--abele-touch-min, 44px);
+  border-radius: 50%;
 }
 
 .abele-chat-selection_placed ~ .abele-chat-scroll-down {
