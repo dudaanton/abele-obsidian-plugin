@@ -244,9 +244,12 @@ export function phoneSurfaces(
       for (const menu of sheets) {
         if (!menu.isConnected) continue
         const doc = menu.ownerDocument
-        const backdrop = menu.parentElement?.querySelector<HTMLElement>(
-          ':scope > .menu-bg, :scope.modal-container > .modal-bg'
-        )
+        const sibling = menu.nextElementSibling
+        const backdrop = sibling?.classList.contains('suggestion-bg')
+          ? (sibling as HTMLElement)
+          : menu.parentElement?.querySelector<HTMLElement>(
+              ':scope > .menu-bg, :scope.modal-container > .modal-bg'
+            )
         const Mouse = doc.defaultView?.MouseEvent ?? MouseEvent
         const outside = backdrop ?? doc.body
         outside.dispatchEvent(new Mouse('mousedown', { bubbles: true, cancelable: true }))

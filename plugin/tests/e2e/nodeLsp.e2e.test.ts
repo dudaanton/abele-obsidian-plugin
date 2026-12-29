@@ -101,10 +101,12 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
             if (!window.__e2eHost || state === 'missing') await shot(state + '-overflow');
             [...document.querySelectorAll('.menu-item-title')].find(el => el.textContent === 'Code analysis').closest('.menu-item').click();
           }
+          phase = state + '-analysis-menu';
           await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => /TypeScript —|Code analysis/.test(el.textContent)));
           if (state === 'untrusted' && ![...document.querySelectorAll('.menu-item-title')].some(el => el.textContent === 'Trust this folder…')) throw Error('Owner trust action is missing');
           if (!window.__e2eHost || ['missing','untrusted','errors','ready'].includes(state))
             await shot(state + '-analysis-menu');
+          phase = state + '-dismiss-analysis-menu';
           if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
           if (Math.abs(contentTop() - top) > 0.5) throw Error('Analysis menu shifted file');
@@ -352,7 +354,7 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
         results.push({state:'changes-navigation',text:'changes definition',fits:true});
         await close();
         return JSON.stringify({results,timing});
-        } catch (error) { await shot('failure-' + phase); throw Error(phase + ': ' + (error.stack ?? error.message ?? error)); }
+        } catch (error) { await shot('failure-' + phase); throw Error(phase + ': ' + (error.message ?? error) + ' · ' + (error.stack ?? '')); }
         finally { window.removeEventListener('unhandledrejection', onError); window.removeEventListener('error', onError); }
       })()`,
           90000
