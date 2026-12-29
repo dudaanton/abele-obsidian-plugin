@@ -4,6 +4,7 @@ import { MemoryStateStore, reconcileGeneration, scan, sha256 } from '@abele/sync
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { HostSyncStorage } from '@/sync/hostSyncStorage'
 import { buildFakeVault } from '../helpers/fakeVault'
+import { countTransactions } from '../helpers/nativeRestartVault'
 
 it('reuses portable hashes across reopen for a large indexed vault', async () => {
   const app = buildFakeVault(
@@ -15,6 +16,7 @@ it('reuses portable hashes across reopen for a large indexed vault', async () =>
     }))
   )
   const factory = new IDBFactory()
+  countTransactions(factory)
   let host = await HostSyncStorage.open(factory, 'portable-sample', app)
   try {
     const first = await new ObsidianFileSystem(app as never).fingerprint('notes/sample-0.bin')
