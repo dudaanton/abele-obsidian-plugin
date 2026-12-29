@@ -229,8 +229,10 @@ export async function tapNativeMenuItem(
   )
 }
 
+const registeredNativeMenus = `[...(window.app?.nativeChrome?.menus?.menus?.values() ?? [])].filter(entry=>entry.menu.nativeHandle)`
+
 /** Browser mirror used by tests that have both page menus and native actions. */
-export const phoneMenuElements = `(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')])`
+export const phoneMenuElements = `(window.__e2eHost?.surfaces.menus() ?? [...${registeredNativeMenus}.map(entry=>entry.menu.dom), ...document.querySelectorAll('.menu')])`
 export const phoneMenuItem = (title: string) =>
   `${phoneMenuElements}.flatMap(menu=>[...menu.querySelectorAll('.menu-item')]).find(item=>item.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`
 
@@ -259,7 +261,12 @@ export function phoneMenu(driver: Driver, page?: MenuPage) {
       if (!page) return chooseLabel(title)
       await waitOpen()
       const labels = page.run<string[] | null>(
-        `return window.__e2eHost?.surfaces.nativeMenuLabels(${JSON.stringify(title)}) ?? null`
+        `const title = ${JSON.stringify(title)}
+        const surfaces = window.__e2eHost?.surfaces
+        if (surfaces) return surfaces.nativeMenuLabels(title) ?? null
+        return ${registeredNativeMenus}.map(({menu}) =>
+          [...menu.dom.querySelectorAll('.menu-item-title')].map(item => item.textContent?.trim())
+        ).findLast(labels => labels.includes(title)) ?? null`
       )
       if (labels?.length) return tapNativeMenuItem(driver, title, labels)
       const item = phoneMenuItem(title)
@@ -267,7 +274,12 @@ export function phoneMenu(driver: Driver, page?: MenuPage) {
       return page.press(item)
     },
     dismiss() {
-      return page?.run('await window.__e2eHost.surfaces.hideMenus(); return true')
+      return page?.run(`
+        const surfaces = window.__e2eHost?.surfaces
+        if (surfaces) await surfaces.hideMenus()
+        else for (const {menu} of ${registeredNativeMenus}) menu.hide?.()
+        return true
+      `)
     },
   }
 }

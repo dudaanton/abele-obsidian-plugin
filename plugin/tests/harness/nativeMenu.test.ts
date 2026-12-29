@@ -190,58 +190,63 @@ it('uses the menu occurrence when a header and a menu row have the same title', 
   ])
 })
 
-it('scrolls a flattened long menu from the interior of its visible rows', async () => {
-  const names = Array.from({ length: 11 }, (_, i) => `Sample action ${i}`)
-  let shifted = false
-  const run = vi.fn(async (args: string[]) => {
-    if (args[0] === 'source')
-      return [
-        'Window (Main), {{0, 0}, {428, 926}}',
-        ...names.map(
-          (name, i) =>
-            `  Button, {{98, ${310 + i * 60 - (shifted ? 220 : 0)}}, {250, 62}}, label: '${name}'`
-        ),
-      ].join('\n')
-    if (args[0] === 'swipe') {
-      expect(args.slice(1).map(Number)).toEqual([223, 692, 223, 503])
-      shifted = true
-    } else if (args[0] === 'exists') return '{"exists":true}'
-    else expect(args).toEqual(['tap', '--label', names.at(-1)])
-    return 'ok'
-  })
-  const dom = document.createElement('div')
-  dom.className = 'menu'
-  const scroll = dom.appendChild(document.createElement('div'))
-  scroll.className = 'menu-scroll'
-  for (const name of names) {
-    const row = scroll.appendChild(document.createElement('div'))
-    row.className = 'menu-item'
-    const title = row.appendChild(document.createElement('span'))
-    title.className = 'menu-item-title'
-    title.textContent = name
+it.each([true, false])(
+  'scrolls and dismisses a flattened native menu with phone surfaces: %s',
+  async (withSurfaces) => {
+    const names = Array.from({ length: 11 }, (_, i) => `Sample action ${i}`)
+    let shifted = false
+    const run = vi.fn(async (args: string[]) => {
+      if (args[0] === 'source')
+        return [
+          'Window (Main), {{0, 0}, {428, 926}}',
+          ...names.map(
+            (name, i) =>
+              `  Button, {{98, ${310 + i * 60 - (shifted ? 220 : 0)}}, {250, 62}}, label: '${name}'`
+          ),
+        ].join('\n')
+      if (args[0] === 'swipe') {
+        expect(args.slice(1).map(Number)).toEqual([223, 692, 223, 503])
+        shifted = true
+      } else if (args[0] === 'exists') return '{"exists":true}'
+      else expect(args).toEqual(['tap', '--label', names.at(-1)])
+      return 'ok'
+    })
+    const dom = document.createElement('div')
+    dom.className = 'menu'
+    const scroll = dom.appendChild(document.createElement('div'))
+    scroll.className = 'menu-scroll'
+    for (const name of names) {
+      const row = scroll.appendChild(document.createElement('div'))
+      row.className = 'menu-item'
+      const title = row.appendChild(document.createElement('span'))
+      title.className = 'menu-item-title'
+      title.textContent = name
+    }
+    const entries = new Map()
+    const hide = vi.fn(() => entries.clear())
+    const app = { nativeChrome: { menus: { menus: entries } } }
+    const surfaces = phoneSurfaces(() => [document], app)
+    const window = { app, __e2eHost: withSurfaces ? { surfaces } : undefined }
+    const menu = phoneMenu(run, {
+      async until(expression) {
+        expect(new Function('window', `return ${expression}`)(window)).toBeTruthy()
+      },
+      press: async () => {
+        throw Error('A detached mirror is not a tap target')
+      },
+      run<T>(body: string): T {
+        if (body.includes('await '))
+          return new Function('window', `return (async () => {${body}})()`)(window)
+        return new Function('window', body)(window)
+      },
+    })
+    await menu.open(async () => {
+      entries.set(1, { doc: document, menu: { dom, hide, nativeHandle: {} } })
+    })
+    await menu.choose(names.at(-1)!)
+    await menu.dismiss()
+    expect(hide).toHaveBeenCalledOnce()
+    expect(surfaces.menus()).toHaveLength(0)
+    expect(run.mock.calls.filter(([[command]]) => command === 'swipe')).toHaveLength(1)
   }
-  const entries = new Map()
-  const hide = vi.fn(() => entries.clear())
-  const surfaces = phoneSurfaces(() => [document], { nativeChrome: { menus: { menus: entries } } })
-  const window = { __e2eHost: { surfaces } }
-  const menu = phoneMenu(run, {
-    async until(expression) {
-      expect(new Function('window', `return ${expression}`)(window)).toBeTruthy()
-    },
-    press: async () => {
-      throw Error('A detached mirror is not a tap target')
-    },
-    run<T>(body: string): T {
-      if (body.startsWith('await ')) return surfaces.hideMenus() as T
-      return new Function('window', body)(window)
-    },
-  })
-  await menu.open(async () => {
-    entries.set(1, { doc: document, menu: { dom, hide, nativeHandle: {} } })
-  })
-  await menu.choose(names.at(-1)!)
-  await menu.dismiss()
-  expect(hide).toHaveBeenCalledOnce()
-  expect(surfaces.menus()).toHaveLength(0)
-  expect(run.mock.calls.filter(([[command]]) => command === 'swipe')).toHaveLength(1)
-})
+)
