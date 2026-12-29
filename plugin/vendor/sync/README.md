@@ -1,11 +1,15 @@
 # Vendored sync SDK
 
-The 0.3.18-peer.20 archive uses core, protocol, and node sources from
-`7b056804`. The SDK entry points and notes package come from burst.5.
+The 0.3.18-peer.21 archive uses core, protocol, and node sources from
+`8e8876aa`. The SDK entry points and notes package come from burst.5.
 The installed archive is verified before the plugin applies its placement
 transform. The archive includes the node snapshot, safety metadata and reader
 patches, applied in that order. The scan patch documents equivalent changes
 made by the plugin's placement transform.
+
+## Peer.21 host boundaries
+
+Recovery keeps its owner until artifact cleanup is flushed.
 
 ## Peer.20 host boundaries
 
