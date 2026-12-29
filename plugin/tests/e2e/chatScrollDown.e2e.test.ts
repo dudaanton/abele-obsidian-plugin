@@ -175,7 +175,7 @@ it.runIf(isObsidianRunning() && hasTestApi())(
         add(3)
         await wait(() => box.scrollHeight > beforeGrowth && gap() < 2 && lastLine(3))
         await readUp()
-        return JSON.stringify({ drift, focusKept, shownAgain: !!button(), target: Math.min(rect.width, rect.height),
+        return JSON.stringify({ drift, focusKept, shownAgain: !!button(), width: rect.width, height: rect.height,
           afterCapture, finalScroll: scrollState() })
       } finally {
         if (session) {
@@ -204,7 +204,11 @@ it.runIf(isObsidianRunning() && hasTestApi())(
       expect(report.drift, diagnostic).toBeLessThan(2)
       expect(report.focusKept, diagnostic).toBe(true)
       expect(report.shownAgain, diagnostic).toBe(true)
-      if (onPhone()) expect(report.target, diagnostic).toBeGreaterThanOrEqual(44)
+      expect(Math.abs(report.width - report.height), diagnostic).toBeLessThan(1)
+      if (onPhone()) {
+        expect(report.width, diagnostic).toBeGreaterThanOrEqual(44)
+        expect(report.height, diagnostic).toBeGreaterThanOrEqual(44)
+      }
     }
   },
   330_000

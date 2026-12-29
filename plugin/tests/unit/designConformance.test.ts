@@ -165,6 +165,14 @@ describe('glyph button boxes', () => {
           rule.walkDecls(
             /^(?:padding(?:-(?:block|inline)(?:-start|-end)?|-(?:top|right|bottom|left))?|height|max-height|block-size|max-block-size)$/,
             (decl) => {
+              // The floating chat button centers its icon in a separately tested circular target.
+              if (
+                name(path) === 'chat/ChatScrollDown.vue' &&
+                rule.selector === '.abele-chat-scroll-down > .abele-obsidian-icon.clickable-icon' &&
+                ((decl.prop === 'padding' && decl.value === '0') ||
+                  (decl.prop === 'block-size' && decl.value === 'var(--abele-chat-jump-size)'))
+              )
+                return
               if (
                 (decl.prop.startsWith('padding') && /(?:^|\s)0(?:px)?(?:\s|$)/.test(decl.value)) ||
                 (glyphs.some((el) => el.hasAttribute('data-glyph')) &&
@@ -351,14 +359,14 @@ describe('parsed incremental design standard', () => {
   })
   it('keeps the floating chat jump round and finger sized on touch layouts', () => {
     const source = readFileSync(join(ROOT, 'chat', 'ChatScrollDown.vue'), 'utf8')
-    const touch =
-      source.match(
-        /body:is\(\.is-phone, \.is-mobile\) \.abele-chat-scroll-down > \.abele-obsidian-icon\.clickable-icon\s*\{([^}]+)\}/
-      )?.[1] ?? ''
-
-    expect(touch).toContain('min-inline-size: var(--abele-touch-min, 44px)')
-    expect(touch).toContain('min-block-size: var(--abele-touch-min, 44px)')
-    expect(touch).toContain('border-radius: 50%')
+    const button = source.match(/> \.abele-obsidian-icon\.clickable-icon\s*\{([^@]+)@/)?.[1] ?? ''
+    expect(button).toContain('inline-size: var(--abele-chat-jump-size)')
+    expect(button).toContain('block-size: var(--abele-chat-jump-size)')
+    expect(button).toContain('border-radius: 50%')
+    expect(source).toMatch(
+      /body:is\(\.is-phone, \.is-mobile\) \.abele-chat-scroll-down\s*\{\s*--abele-chat-jump-size: var\(--abele-touch-min, 44px\)/
+    )
+    expect(source).not.toContain('aspect-ratio')
     expect(source).toContain('var(--background-modifier-border)')
   })
   it('enforces compositions as screens join the strict inventory', () => {

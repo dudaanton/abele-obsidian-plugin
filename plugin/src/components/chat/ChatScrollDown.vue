@@ -21,20 +21,25 @@ const emit = defineEmits<{ jump: [] }>()
 
 <style lang="scss">
 .abele-chat-scroll-down {
+  --abele-chat-jump-size: var(--size-4-8);
   position: relative;
   flex: 0 0 0;
   min-block-size: 0;
   pointer-events: none;
 
-  > .clickable-icon {
+  > .abele-obsidian-icon.clickable-icon {
     position: absolute;
     inset-inline-end: var(--size-4-4);
     inset-block-end: var(--size-4-2);
     z-index: 1;
     pointer-events: auto;
     cursor: var(--cursor-link);
-    aspect-ratio: 1;
-    border-radius: var(--radius-xl);
+    box-sizing: border-box;
+    inline-size: var(--abele-chat-jump-size);
+    block-size: var(--abele-chat-jump-size);
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: 50%;
     border: var(--border-width) solid var(--background-modifier-border);
     background: var(--interactive-normal);
     box-shadow: var(--input-shadow);
@@ -52,11 +57,8 @@ const emit = defineEmits<{ jump: [] }>()
   }
 }
 
-body:is(.is-phone, .is-mobile) .abele-chat-scroll-down > .abele-obsidian-icon.clickable-icon {
-  box-sizing: border-box;
-  min-inline-size: var(--abele-touch-min, 44px);
-  min-block-size: var(--abele-touch-min, 44px);
-  border-radius: 50%;
+body:is(.is-phone, .is-mobile) .abele-chat-scroll-down {
+  --abele-chat-jump-size: var(--abele-touch-min, 44px);
 }
 
 .abele-chat-selection_placed ~ .abele-chat-scroll-down {
