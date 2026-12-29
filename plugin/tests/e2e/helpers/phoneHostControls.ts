@@ -27,7 +27,11 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
   let beforeOverflow: typeof previous | undefined
   let recovery = false
   let reopened = false
-  while (Date.now() - started < (beforeOverflow ? 10_000 : 5000)) {
+  let confirmVisible = false
+  const withinLookup = () => Date.now() - started < (beforeOverflow ? 10_000 : 5000)
+  while (withinLookup() || confirmVisible) {
+    const confirmingAfterLookup = !withinLookup()
+    confirmVisible = false
     const current = await rows()
     const submenuStillOpen = isMoreOptions(current)
     const matching = current.filter((row) => row.label === title)
@@ -74,6 +78,16 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
       previous = []
       continue
     }
+    if (confirmingAfterLookup) {
+      previous = current
+      break
+    }
+    confirmVisible = candidates.length === 1 && !(recovery && submenuStillOpen)
+    // A visible row gets one confirmation even when the source call consumed the lookup window.
+    if (!withinLookup()) {
+      previous = current
+      continue
+    }
     const more = current.find((row) => row.label === 'More' && !row.inMenu)
     if (
       !candidate &&
@@ -94,7 +108,11 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
     'Native view action did not resolve: ' +
       title +
       '; visible native actions: ' +
-      previous.map((row) => row.label).join(', ')
+      previous
+        .map(
+          (row) => `${row.label}#${row.index} [${row.frame.join(',')}]${row.inMenu ? ' menu' : ''}`
+        )
+        .join(', ')
   )
 }
 

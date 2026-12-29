@@ -187,3 +187,18 @@ it('fails a missing destination after a normal action without pressing it again'
   await failure
   expect(driver.mock.calls.filter(([args]) => args[0] === 'call')).toHaveLength(1)
 })
+
+it('confirms a visible header action when its first source reply uses the lookup window', async () => {
+  vi.useFakeTimers()
+  driver
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 4900))
+      return nativeExport(40)
+    })
+    .mockResolvedValueOnce(nativeExport(40))
+  const action = pressViewAction(vi.fn().mockReturnValue(true), vi.fn(), 'Export')
+  const result = expect(action).resolves.toBe(true)
+  await vi.runAllTimersAsync()
+  await result
+  expect(driver.mock.calls.filter(([args]) => args[0] === 'call')).toHaveLength(1)
+})
