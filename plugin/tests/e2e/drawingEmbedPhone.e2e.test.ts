@@ -36,7 +36,6 @@ const PRELUDE = `
   const shoot = (name) => host ? host.shot(${JSON.stringify(SHOTS)} + '/drawing-embed-phone-' + name + '.png') : null
   const tap = async (resolve) => {
     await (${tapDrawingPhoneTarget.toString()})(resolve, (x, y) => host.tap(x, y), wait)
-    await wait(400)
   }
   const leaf = () => app.workspace.getLeavesOfType('markdown').find((l) => l.view.file?.path === ${JSON.stringify(NOTE)})
   const box = () => leaf()?.view.containerEl.querySelector('.markdown-source-view .abele-drawing-embed')
@@ -105,7 +104,7 @@ describe.skipIf(!available)('a drawing in a note, under a finger on a phone', ()
       // The picture ignores pointer input and can extend beyond its cropped frame.
       // Tap the visible frame, which owns the reveal handler.
       await tap(box)
-      const shown = box()?.classList.contains('abele-drawing-embed_shown')
+      const shown = !!(await until(() => box()?.classList.contains('abele-drawing-embed_shown')))
       const focused = !!leaf().view.containerEl.querySelector('.cm-content')?.contains(document.activeElement)
       await tap(() => box()?.querySelector('.abele-drawing-embed__adjust'))
       const adjusting = !!(await until(() => box()?.classList.contains('abele-drawing-embed_adjusting') && box()?.querySelector('.abele-drawing-embed__cancel'), 4000))

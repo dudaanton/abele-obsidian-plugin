@@ -60,7 +60,7 @@ it.each([false, true])(
           () => ({ opacity: '0' }),
           (resolve: () => Element) => tapDrawingPhoneTarget(resolve, send, async () => {})
         )
-      ).rejects.toBe(sent)
+      ).rejects.toMatchObject({ cause: sent })
       expect(send).toHaveBeenCalledExactlyOnceWith(60, 60)
     } finally {
       hit.mockRestore()
@@ -149,5 +149,31 @@ it('never taps through an occluding element', async () => {
     expect(send).not.toHaveBeenCalled()
   } finally {
     hit.mockRestore()
+  }
+})
+
+it('waits for the scrolling editor even when the target rectangle is stationary', async () => {
+  const scroller = document.createElement('div')
+  const target = document.createElement('button')
+  scroller.append(target)
+  document.body.append(scroller)
+  target.getBoundingClientRect = () => ({ left: 10, top: 20, width: 100, height: 80 }) as DOMRect
+  const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(target)
+  let frame = 0
+  const send = vi.fn(async () => {
+    expect(frame).toBeGreaterThanOrEqual(8)
+  })
+  try {
+    await tapDrawingPhoneTarget(
+      () => target,
+      send,
+      async () => {
+        scroller.scrollTop = Math.min(++frame, 5)
+      }
+    )
+    expect(send).toHaveBeenCalledOnce()
+  } finally {
+    hit.mockRestore()
+    scroller.remove()
   }
 })
