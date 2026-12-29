@@ -428,6 +428,10 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
 
   it('creates an empty canvas from the palette and completes a card with keyboard input', async () => {
     creationStarted = true
+    const started = performance.now()
+    const mark = (phase: string) =>
+      console.info('Canvas creation', { phase, elapsedMs: Math.round(performance.now() - started) })
+    mark('open palette')
     // Navigation opens the palette; creation itself is chosen with real input.
     run("app.commands.executeCommandById('command-palette:open');return true")
     if (!(await typeNativeSearch(run, 'new canvas'))) {
@@ -441,7 +445,9 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       await type('new canvas')
       await until('document.querySelector(".prompt-input")?.value === "new canvas"')
     }
+    mark('query entered')
     shot('creation-palette')
+    mark('palette captured')
     const command =
       '[...document.querySelectorAll(".suggestion-item")].find(el=>/Abele.*New canvas/i.test(el.textContent))'
     const nativePalette = run<boolean>(
@@ -456,10 +462,12 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       await until(command)
       await press(command)
     }
+    mark('palette command selected')
     await press('document.querySelector(\'[aria-label="Canvas name"]\')')
     await type('Sample diagram')
     await press(textButton('.abele-canvas-input', 'Create'))
     await until('view()?.editor')
+    mark('editor opened')
     trace()
     const empty = run<boolean>('return (await read()).nodes.length===0')
     await beginText()
@@ -468,10 +476,14 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     )
     await pressField()
     await type('Human concept', true, 'view()?.contentEl.querySelector("textarea")')
+    mark('card text entered')
     shot('text-keyboard')
+    mark('card keyboard captured')
     expect(run<boolean>('return !button("Save text") && !button("Keep text draft")')).toBe(true)
     await leaveText('Human concept')
+    mark('editing ended')
     await saved()
+    mark('card saved')
     const result = run<{ text: string; undo: number }>(
       'return {text:(await read()).nodes[0].text,undo:view().documentLease.document.session.history.undo}'
     )
