@@ -170,6 +170,7 @@ export class NodeConnection {
     const request = client.request?.bind(client)
     if (request)
       client.request = async (method, params) => {
+        const startedAt = performance.now()
         const settled = this.activity.start(method, params)
         const waitMs = nodeRequestWaitMs(method, params)
         const admissionDescription = this.startingAdmissionDescription && method === 'node.describe'
@@ -220,6 +221,12 @@ export class NodeConnection {
               error.code,
               `${error.code}: No answer from the node; the request may have completed.`
             )
+            console.debug('[Abele node] unconfirmed request', {
+              method,
+              elapsedMs: Math.round(performance.now() - startedAt),
+              source: error === hostDeadline ? 'host-deadline' : 'client',
+              connected: client.connected,
+            })
             // An operation deadline says nothing about the socket's health. The regular
             // node.describe probe owns reconnects; do not strand unrelated approval cards.
             if (

@@ -408,13 +408,21 @@ it('keeps a live connection after one operation has an uncertain outcome', async
   }
   const connection = new NodeConnection(client as never, { close() {} } as never)
   connection.state.value = 'connected'
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
   try {
     const request = client.request('repository.diff', {})
     await expect(request).rejects.toThrow(/request may have completed/)
     await expect(request).rejects.toThrow(/^outcome_unknown:/)
+    expect(debug).toHaveBeenCalledWith('[Abele node] unconfirmed request', {
+      method: 'repository.diff',
+      elapsedMs: expect.any(Number),
+      source: 'client',
+      connected: true,
+    })
     expect(client.disconnect).not.toHaveBeenCalled()
     expect(connection.state.value).toBe('connected')
   } finally {
+    debug.mockRestore()
     connection.destroy()
   }
 })
