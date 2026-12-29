@@ -37,7 +37,10 @@ const emit = defineEmits<{ jump: [] }>()
     box-shadow: var(--shadow-s);
 
     &:hover {
-      background: var(--background-modifier-hover);
+      background-image: linear-gradient(
+        var(--background-modifier-hover),
+        var(--background-modifier-hover)
+      );
     }
   }
 }

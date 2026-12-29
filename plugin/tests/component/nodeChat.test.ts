@@ -126,6 +126,11 @@ it('retains the recent window while the node drawer has zero height', async () =
     expect(wrapper.find('.abele-chat-scroll-down button').exists()).toBe(false)
     box.scrollTop = 900
     await wrapper.get('.abele-ai-chat__messages').trigger('scroll')
+    expect(wrapper.find('.abele-chat-scroll-down button').exists()).toBe(true)
+    content = 1650
+    callbacks.forEach((callback) => callback())
+    await flushPromises()
+    expect(box.scrollTop).toBe(900)
     const down = wrapper.get('.abele-chat-scroll-down button')
     expect(down.attributes('aria-label')).toBe('Jump to latest message')
     await down.trigger('click')

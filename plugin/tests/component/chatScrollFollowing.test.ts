@@ -453,6 +453,21 @@ it('takes End to the conversation tail even when that page is unmounted', async 
   expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
 })
 
+it('keeps the jump visible when tail layout shrinks the gap under a parked reader', async () => {
+  const { box, scroll, grow } = await open()
+  box.scrollTop = box.scrollHeight - box.clientHeight * 2 - 1
+  scroll.onMessagesScroll()
+  expect(scroll.showScrollDown.value).toBe(true)
+  const parkedTop = box.scrollTop
+  await grow(false, true, -50)
+  expect(box.scrollTop).toBe(parkedTop)
+  expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThan(box.clientHeight)
+  expect(scroll.showScrollDown.value).toBe(true)
+  box.scrollTop = box.scrollHeight - box.clientHeight * 1.2
+  scroll.onMessagesScroll()
+  expect(scroll.showScrollDown.value).toBe(false)
+})
+
 it('offers a jump beyond one viewport and resumes following from unmounted history', async () => {
   const { box, scroll, grow } = await open()
   const bottom = box.scrollHeight - box.clientHeight
@@ -664,8 +679,8 @@ async function open() {
   })
   scroll.doScroll()
   await nextTick()
-  const grow = async (scrollBeforeResize = false, notifyResize = true) => {
-    extra += 400
+  const grow = async (scrollBeforeResize = false, notifyResize = true, heightDelta = 400) => {
+    extra += heightDelta
     if (scrollBeforeResize) {
       box.scrollTop += 100
       scroll.onMessagesScroll()

@@ -1,6 +1,7 @@
 import { followViewWindow } from '@/helpers/viewDocument'
 import { computed, ref, watch, nextTick, onUnmounted, type Ref } from 'vue'
 import type { ChatMessage } from '@/ai/types'
+import { chatScrollDownVisibility } from './chatScrollDownVisibility'
 import { useChatRenderWindow } from './useChatRenderWindow'
 import { offsetOf, useChatScrollAnchors, type ChatScrollGeometry } from './useChatScrollAnchors'
 
@@ -155,9 +156,10 @@ export function useChatScroll(options: ChatScrollOptions) {
 
   /** How far above the end of the conversation the reader is; kept across a change of box. */
   let bottomGap = 0
-  const farFromEnd = ref(false)
+  const showScrollDown = ref(false)
   const updateScrollDown = (height: number) => {
-    farFromEnd.value = height > 0 && bottomGap > height
+    showScrollDown.value =
+      hasNewer.value || chatScrollDownVisibility(showScrollDown.value, bottomGap, height)
   }
 
   /** Scrolls the container, remembering where the browser actually settled. */
@@ -231,7 +233,13 @@ export function useChatScroll(options: ChatScrollOptions) {
     retainedRows
   )
   const hasOlder = computed(() => hasMountedOlder.value || (options.archivedCount?.() ?? 0) > 0)
-  const showScrollDown = computed(() => hasNewer.value || farFromEnd.value)
+  watch(
+    hasNewer,
+    (newer) => {
+      if (newer) showScrollDown.value = true
+    },
+    { immediate: true, flush: 'sync' }
+  )
   let loadingArchive = false
   let archiveGeneration = 0
   const resetWindow = () => {

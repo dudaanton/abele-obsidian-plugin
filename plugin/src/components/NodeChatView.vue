@@ -358,6 +358,7 @@ import { isNodeImagePath } from '@/node/nodeImagePreview'
 import { NodePathService } from '@/node/NodePathService'
 import { nodeErrorNotice } from '@/node/errorNotice'
 import { CHAT_IMAGE_GALLERY } from '@/composables/useChatImageGallery'
+import { chatScrollDownVisibility } from '@/composables/chatScrollDownVisibility'
 import NodeQuestionnaire from './NodeQuestionnaire.vue'
 import { provide } from 'vue'
 import { obsidianConversationPresentation } from '@/node/obsidianConversationPresentation'
@@ -1020,7 +1021,7 @@ const onScroll = () => {
   else if (scrollTop < lastScrollTop && scrollHeight >= lastScrollHeight) stickToEnd = false
   lastScrollTop = scrollTop
   lastScrollHeight = scrollHeight
-  showScrollDown.value = gap > clientHeight
+  showScrollDown.value = chatScrollDownVisibility(showScrollDown.value, gap, clientHeight)
   if (scrollTop < 300 && props.presenter.hasOlder?.value) void loadOlder()
 }
 /** The chat follows its end: opened, it shows the latest words even once they finish rendering. */
@@ -1047,7 +1048,13 @@ const settle = new ResizeObserver(() => {
   const { scrollHeight, clientHeight } = el
   if (clientHeight <= 0) return
   if (stickToEnd) followEnd(el)
-  else showScrollDown.value = scrollHeight - lastScrollTop - clientHeight > clientHeight
+  else {
+    showScrollDown.value = chatScrollDownVisibility(
+      showScrollDown.value,
+      scrollHeight - lastScrollTop - clientHeight,
+      clientHeight
+    )
+  }
   if (scrollHeight <= clientHeight && props.presenter.hasOlder?.value) void loadOlder()
 })
 onUnmounted(() => settle.disconnect())

@@ -27,13 +27,15 @@ it.runIf(isObsidianRunning() && hasTestApi())(
       const dark = document.body.classList.contains('theme-dark')
       const light = document.body.classList.contains('theme-light')
       const path = 'sample-scroll-down-' + crypto.randomUUID() + '.abchat'
+      let scrollState = () => ({ layout })
       const wait = predicate => new Promise((resolve, reject) => {
         const deadline = performance.now() + 15000
         const check = () => {
           const value = predicate()
           if (value) resolve(value)
-          else if (performance.now() > deadline) reject(Error('Chat did not settle: ' + predicate))
-          else requestAnimationFrame(check)
+          else if (performance.now() > deadline) {
+            reject(Error('Chat did not settle: ' + predicate + ' ' + JSON.stringify(scrollState())))
+          } else requestAnimationFrame(check)
         }
         check()
       })
@@ -43,8 +45,9 @@ it.runIf(isObsidianRunning() && hasTestApi())(
         document.body.classList.toggle('theme-light', !enabled)
         workspace.trigger('css-change')
       }
-      const capture = async theme => {
+      const capture = async (theme, button) => {
         await frames()
+        if (!button()) throw Error('Jump missing in ' + theme + ' ' + JSON.stringify(scrollState()))
         const name = shotRoot + '/' + layout + '-' + theme + '.png'
         if (window.__e2eHost) {
           const path = await window.__e2eHost.shot(name)
@@ -101,6 +104,19 @@ it.runIf(isObsidianRunning() && hasTestApi())(
           el.clientHeight > 0 && el.scrollHeight > el.clientHeight * 4))
         const button = () => box.parentElement.querySelector('.abele-chat-scroll-down button')
         const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight
+        // The last fixture message is mounted exactly when the ordinary chat window includes its tail.
+        const hasNewer = () => layout !== 'node' && !box.querySelector('[data-message-id="sample-239"]')
+        const visibleAnchor = () => (${visibleChatAnchor.toString()})(box, layout !== 'node')
+        let parked
+        scrollState = () => {
+          const anchor = visibleAnchor()
+          return {
+            layout, gap: gap(), clientHeight: box.clientHeight, scrollHeight: box.scrollHeight,
+            scrollTop: box.scrollTop, hasNewer: hasNewer(), parked,
+            firstVisible: anchor?.textContent?.slice(0, 60),
+            firstVisibleOffset: anchor && anchor.getBoundingClientRect().top - box.getBoundingClientRect().top
+          }
+        }
         const add = n => {
           const text = ('Sample streamed garden line ' + n + '. ').repeat(9)
           if (session) {
@@ -114,27 +130,32 @@ it.runIf(isObsidianRunning() && hasTestApi())(
           }
         }
         const readUp = async () => {
-          box.scrollTop -= box.clientHeight * 2
-          await wait(() => button() && gap() > box.clientHeight)
+          parked = undefined
+          box.scrollTop -= box.clientHeight * 3
           await frames()
+          await wait(() => button() && (hasNewer() || gap() > box.clientHeight * 1.5))
+          parked = scrollState()
         }
         await wait(() => gap() < 2)
         add(1)
         await wait(() => box.textContent.includes('Sample streamed garden line 1.') && gap() < 2)
         await readUp()
-        const anchor = (${visibleChatAnchor.toString()})(box, layout !== 'node') ?? box.querySelector('[data-node-message]')
-        if (!anchor) throw Error('No reading anchor')
+        const anchor = visibleAnchor() ?? box.querySelector('[data-node-message]')
+        if (!anchor) throw Error('No reading anchor ' + JSON.stringify(scrollState()))
         const offset = () => anchor.getBoundingClientRect().top - box.getBoundingClientRect().top
         const before = offset()
         const tailMounted = box.textContent.includes('Sample streamed garden line 1.')
         add(2)
         if (tailMounted) await wait(() => box.textContent.includes('Sample streamed garden line 2.'))
         await frames()
-        const drift = anchor.isConnected ? Math.abs(offset() - before) : Infinity
+        let drift = anchor.isConnected ? Math.abs(offset() - before) : Infinity
         setTheme(false)
-        await capture('light')
+        await capture('light', button)
+        drift = Math.max(drift, anchor.isConnected ? Math.abs(offset() - before) : Infinity)
         setTheme(true)
-        await capture('dark')
+        await capture('dark', button)
+        drift = Math.max(drift, anchor.isConnected ? Math.abs(offset() - before) : Infinity)
+        const afterCapture = scrollState()
         const control = await wait(button)
         const rect = control.getBoundingClientRect()
         const focused = document.activeElement
@@ -154,7 +175,8 @@ it.runIf(isObsidianRunning() && hasTestApi())(
         add(3)
         await wait(() => box.scrollHeight > beforeGrowth && gap() < 2 && lastLine(3))
         await readUp()
-        return JSON.stringify({ drift, focusKept, shownAgain: !!button(), target: Math.min(rect.width, rect.height) })
+        return JSON.stringify({ drift, focusKept, shownAgain: !!button(), target: Math.min(rect.width, rect.height),
+          afterCapture, finalScroll: scrollState() })
       } finally {
         if (session) {
           session.isStreaming.value = false
@@ -178,10 +200,11 @@ it.runIf(isObsidianRunning() && hasTestApi())(
         90_000
       )
       const report = JSON.parse(result)
-      expect(report.drift, layout).toBeLessThan(2)
-      expect(report.focusKept, layout).toBe(true)
-      expect(report.shownAgain, layout).toBe(true)
-      if (onPhone()) expect(report.target, layout).toBeGreaterThanOrEqual(44)
+      const diagnostic = JSON.stringify(report)
+      expect(report.drift, diagnostic).toBeLessThan(2)
+      expect(report.focusKept, diagnostic).toBe(true)
+      expect(report.shownAgain, diagnostic).toBe(true)
+      if (onPhone()) expect(report.target, diagnostic).toBeGreaterThanOrEqual(44)
     }
   },
   330_000
