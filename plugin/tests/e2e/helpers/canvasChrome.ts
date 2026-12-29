@@ -458,10 +458,8 @@ export function canvasChrome(d: CanvasChromeDriver) {
         if (menuOpen()) closeMenu()
         await d.press(picked('More'))
         await d.until(`${canvasMenus}.length`)
-        const item = d.run<string>(
-          `return ['Delete','Remove from canvas'].find(t=>${items}.some(i=>i.querySelector('.menu-item-title')?.textContent.trim()===t))`
-        )
-        return pressMenuItem(d, item ?? 'Remove from canvas')
+        const item = d.run<string>(`return ${menuItem('Delete')} ? 'Delete' : 'Remove from canvas'`)
+        return pressMenuItem(d, item)
       }
       if (label === 'Save text') {
         const point = await verifiedEmptySpotInSight()

@@ -316,6 +316,13 @@ export default [
     },
   },
 
+  // These menu drivers interpolate browser programs from TypeScript identifiers.
+  // The main type check excludes the e2e tier, so check those references here.
+  {
+    files: ['plugin/tests/e2e/helpers/{canvasChrome,nativeMenu}.ts'],
+    rules: { 'no-undef': 'error' },
+  },
+
   // The iOS lab runs in Safari and on the Mac, not in Obsidian: `fetch` is what a page has there,
   // and the lab server imports its own freshly built bundle.
   {

@@ -170,3 +170,31 @@ it('finds an action in the open native canvas menu with no page menu', async () 
   entries.clear()
   expect(find()).toBeUndefined()
 })
+
+it.each([
+  ['Delete selected card', 'Remove from canvas'],
+  ['Delete canvas selection', 'Delete'],
+])('chooses the available menu action for %s', async (action, label) => {
+  const menu = document.createElement('div')
+  menu.className = 'menu'
+  const row = menu.appendChild(document.createElement('div'))
+  row.className = 'menu-item'
+  const title = row.appendChild(document.createElement('span'))
+  title.className = 'menu-item-title'
+  title.textContent = label
+  const press = vi.fn(async (expression: string) => {
+    if (expression.includes('abele-canvas-chrome__picked')) document.body.append(menu)
+    else expect(new Function('return ' + expression)()).toBe(row)
+  })
+  const chrome = canvasChrome({
+    run: <T>(body: string): T => new Function(body)(),
+    until: async (expression) => {
+      expect(new Function('return ' + expression)()).toBeTruthy()
+    },
+    press,
+    at: async () => {},
+    phone: false,
+  })
+  await chrome.click(action)
+  expect(press).toHaveBeenCalledTimes(2)
+})
