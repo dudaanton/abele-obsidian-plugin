@@ -1,4 +1,5 @@
 import { expect } from 'vitest'
+import { countTransactions } from './nativeRestartVault'
 import { offloadConnections, type SampleServer } from './offloadConnections'
 
 const STEPS = 10
@@ -31,6 +32,8 @@ export async function offloadStory(
   const pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)]
   const story: string[] = []
   const s = await offloadConnections(files, { desktop })
+  // The fake database retains completed transactions and scans them on each new transaction.
+  if (desktop || restartEachStep) countTransactions(s.factory)
   const read = (path: string) => s.app.vault.adapter.read(path)
   try {
     // Beside the folder either an unrelated one of another server, or all of the same server.
