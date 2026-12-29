@@ -65,6 +65,7 @@ export const placementMethods = {
   conditionalCapture: 'opaque',
   installedFile: 'opaque',
   discardInstallation: 'opaque',
+  privateArtifactMissing: 'opaque',
   recoverConditionalFiles: 'opaque',
 } satisfies Record<
   keyof PlacementFileSystem,
@@ -562,7 +563,7 @@ export class LocalFolderPlacement {
               : result
           }
         // Opaque stage locators never pass through server-to-local path mapping.
-        if (key === 'listStages') return value.bind(target)
+        if (key === 'listStages' || key === 'privateArtifactMissing') return value.bind(target)
         if (key === 'discardStage') return (id: string) => value.call(target, id)
         if (policy === 'identity')
           return async (id: string) => {
