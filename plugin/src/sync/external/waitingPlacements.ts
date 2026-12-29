@@ -4,6 +4,12 @@ import type { ChangeItem } from '@abele/sync-sdk/protocol'
  * The file in the way leaves with its own news, and then these are taken in. */
 export const WAITING_KEY = 'external-waiting-v1'
 
+export class OffloadedHeadUnavailable extends Error {
+  constructor() {
+    super('not-on-server')
+  }
+}
+
 export function waitingChanges(raw: string | null | undefined): ChangeItem[] {
   if (!raw) return []
   return JSON.parse(raw) as ChangeItem[]

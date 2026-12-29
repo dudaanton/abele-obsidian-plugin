@@ -36,6 +36,7 @@ import type { InspectionEntry } from './external/inspectionIdentity'
 import { placedExternalHost } from './placedExternalHost'
 import { absentOriginals, deletedOriginals } from './external/absentOriginals'
 import { deletedWhileAway, deletionSettled } from './external/settledDeletion'
+import { OffloadedHeadUnavailable } from './external/waitingPlacements'
 import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
 import { EXTERNAL_HELD } from './notSyncedState'
 import { takeOverOperation, type LeftBehind, type ListedFile } from './external/takeOver'
@@ -342,7 +343,7 @@ export async function tokenOffloadConnection(input: {
   const head = async (path: string): Promise<StateEntry> => {
     fence.assertReady()
     const entry = await state.get(toServer(path))
-    if (!entry) throw new Error('not-on-server')
+    if (!entry) throw new OffloadedHeadUnavailable()
     return entry
   }
   const operation = async <T>(entry: StateEntry, work: (operationId: string) => Promise<T>) => {

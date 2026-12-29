@@ -317,8 +317,7 @@ export class SampleServer {
         },
         max_file_size: 100000,
       })
-    if (route.endsWith('/head') && asked)
-      return Response.json({ ...asked, seq: this.cursor })
+    if (route.endsWith('/head') && asked) return Response.json({ ...asked, seq: this.cursor })
     if (route.endsWith('/external/verify')) {
       const id = decodeURIComponent(route.split('/')[3])
       const expected = JSON.parse(String(init?.body)) as Record<string, unknown>
@@ -447,7 +446,7 @@ export class SampleServer {
   }
 }
 
-type StoreHook = (store: IndexedDbStateStore) => void
+type StoreHook = (store: IndexedDbStateStore, ledger: string) => void
 const storeHooks = new WeakMap<IDBFactory, StoreHook>()
 let restoreStoreOpen: (() => void) | undefined
 let observedFactories = 0
@@ -457,7 +456,7 @@ function observeStores(factory: IDBFactory, hook: StoreHook): () => void {
     const open = IndexedDbStateStore.open.bind(IndexedDbStateStore)
     const spy = vi.spyOn(IndexedDbStateStore, 'open').mockImplementation(async (...args) => {
       const store = await open(...args)
-      storeHooks.get(args[0])?.(store)
+      storeHooks.get(args[0])?.(store, args[1])
       return store
     })
     restoreStoreOpen = () => spy.mockRestore()
@@ -479,7 +478,27 @@ function observeStores(factory: IDBFactory, hook: StoreHook): () => void {
  * `desktop`: the disk is one with hard links and file identities, as on a computer. */
 export async function offloadConnections(
   files: { path: string; content: string }[],
-  { committing = false, everyStep = false, desktop = false, startupTimeout = 5000 } = {}
+  {
+    committing = false,
+    everyStep = false,
+    desktop = false,
+    startupTimeout = 5000,
+    afterExternalPhase,
+    afterLedgerRead,
+  }: {
+    committing?: boolean
+    everyStep?: boolean
+    desktop?: boolean
+    startupTimeout?: number
+    afterExternalPhase?: (
+      batch: Parameters<IndexedDbStateStore['commitExternalPhase']>[0]
+    ) => Promise<void> | undefined
+    afterLedgerRead?: (
+      ledger: string,
+      path: string,
+      entry: Awaited<ReturnType<IndexedDbStateStore['get']>>
+    ) => void
+  } = {}
 ) {
   const app = buildFakeVault(files, { movesFolders: true })
   if (desktop) withDesktopFs(app, { root: `/vault-${crypto.randomUUID()}/` })
@@ -639,7 +658,15 @@ export async function offloadConnections(
   let host = makeHost()
   let dies: ((document: ExternalDocument) => 'before' | 'after' | null) | 'dead' | null = null
   let rewrite: ((document: string) => string) | null = null
-  const stopObserving = observeStores(factory, (store) => {
+  const stopObserving = observeStores(factory, (store, ledger) => {
+    if (afterLedgerRead) {
+      const get = store.get.bind(store)
+      store.get = async (path) => {
+        const entry = await get(path)
+        afterLedgerRead(ledger, path, entry)
+        return entry
+      }
+    }
     const setMeta = store.setMeta.bind(store)
     store.setMeta = async (key, value) => {
       alive()
@@ -657,6 +684,8 @@ export async function offloadConnections(
       if (moment) dies = 'dead'
       if (moment === 'before') throw new Error('The app is gone')
       await commit(rewrite ? { ...batch, next: rewrite(batch.next) } : batch)
+      const gate = afterExternalPhase?.(batch)
+      if (gate) await gate
       if (moment === 'after') throw new Error('The app is gone')
       const last = (JSON.parse(batch.next) as ExternalDocument).operations.at(-1)
       step(`recording ${last?.kind} ${last?.phase}`)

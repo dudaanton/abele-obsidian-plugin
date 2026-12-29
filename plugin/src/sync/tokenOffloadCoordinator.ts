@@ -11,6 +11,7 @@ import {
 import { caseKey } from '@abele/sync-sdk/protocol'
 import type { PathCoordinator } from './pathCoordinator'
 import type { Projection } from './external/projection'
+import { OffloadedHeadUnavailable, WAITING_KEY, waitingFiles } from './external/waitingPlacements'
 
 export type ExternalDescription = Projection & { changed: boolean; available: boolean }
 /** A file with no original here. `deleted`: its own server has deleted it since. */
@@ -575,7 +576,25 @@ export class TokenOffloadCoordinator {
                 .catch(() => {})
             }
             return running
+          }).catch(async (error: unknown) => {
+            if (owner && file.fileId && error instanceof OffloadedHeadUnavailable) {
+              const ledger = this.providers.get(id)?.ledger
+              // The source is intentionally unplaced while another file holds its
+              // destination. Let this feed apply the changes that free that place.
+              if (ledger && waitingFiles(await ledger.getMeta?.(WAITING_KEY)).has(file.fileId)) {
+                if (gone) return null
+                // A byte read cannot treat a deferred original as present.
+                throw Object.assign(
+                  new Error('The offloaded move is still being placed', {
+                    cause: error,
+                  }),
+                  { code: 'EBUSY' }
+                )
+              }
+            }
+            throw error
           })
+          if (at === null) continue
           placed.push(typeof at === 'string' ? at : file.path)
         }
     }
