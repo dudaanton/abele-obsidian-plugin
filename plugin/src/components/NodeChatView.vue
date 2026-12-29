@@ -219,6 +219,15 @@
         <NodeErrorLine :error="rejected.error" original :refresh="() => presenter.load()" />
       </div>
     </div>
+    <ChatScrollDown
+      v-if="
+        showScrollDown &&
+        !expanded &&
+        !presenter.projection.value.prompts.some((prompt) => prompt.state === 'pending') &&
+        !questionnaires.length
+      "
+      @jump="jumpToLatest"
+    />
     <MetaLine
       v-if="presenter.draftNotice?.value && presenter.draft.value.text"
       class="abele-node-chat__draft-note"
@@ -377,6 +386,7 @@ import { openNodeFiles } from '@/node/openFiles'
 import NodeMessageTree from './NodeMessageTree.vue'
 import NodePermissionCard from './NodePermissionCard.vue'
 import AiChatInput from './AiChatInput.vue'
+import ChatScrollDown from './chat/ChatScrollDown.vue'
 import type { ChatReplyTo } from '@/ai/types'
 import { flashMessagePassage } from '@/ai/messageComments'
 import Icon from './obsidian/Icon.vue'
@@ -999,30 +1009,46 @@ const loadOlder = async () => {
  *  the pane, so a short window is never a dead end. */
 const onScroll = () => {
   const el = scroller.value
-  if (!el || el.clientHeight <= 0) return
+  if (!el) return
+  const { scrollHeight, scrollTop, clientHeight } = el
+  if (clientHeight <= 0) return
+  const gap = scrollHeight - scrollTop - clientHeight
   // A queued scroll event can arrive after streamed content grew. Distance from the new
   // bottom alone is not evidence that the reader scrolled away. Prefix eviction can also
   // move the scroll anchor upwards as the list shrinks.
-  if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stickToEnd = true
-  else if (el.scrollTop < lastScrollTop && el.scrollHeight >= lastScrollHeight) stickToEnd = false
-  lastScrollTop = el.scrollTop
-  lastScrollHeight = el.scrollHeight
-  if (el.scrollTop < 300 && props.presenter.hasOlder?.value) void loadOlder()
+  if (gap < 80) stickToEnd = true
+  else if (scrollTop < lastScrollTop && scrollHeight >= lastScrollHeight) stickToEnd = false
+  lastScrollTop = scrollTop
+  lastScrollHeight = scrollHeight
+  showScrollDown.value = gap > clientHeight
+  if (scrollTop < 300 && props.presenter.hasOlder?.value) void loadOlder()
 }
 /** The chat follows its end: opened, it shows the latest words even once they finish rendering. */
 let stickToEnd = true
 let lastScrollTop = 0
 let lastScrollHeight = 0
+const showScrollDown = ref(false)
 const followEnd = (el: HTMLElement) => {
   el.scrollTop = el.scrollHeight
   lastScrollTop = el.scrollTop
   lastScrollHeight = el.scrollHeight
+  showScrollDown.value = false
+}
+const jumpToLatest = () => {
+  const el = scroller.value
+  if (!el) return
+  keepFromBottom = null
+  stickToEnd = true
+  followEnd(el)
 }
 const settle = new ResizeObserver(() => {
   const el = scroller.value
-  if (!el || el.clientHeight <= 0 || keepFromBottom !== null) return
+  if (!el || keepFromBottom !== null) return
+  const { scrollHeight, clientHeight } = el
+  if (clientHeight <= 0) return
   if (stickToEnd) followEnd(el)
-  if (el.scrollHeight <= el.clientHeight && props.presenter.hasOlder?.value) void loadOlder()
+  else showScrollDown.value = scrollHeight - lastScrollTop - clientHeight > clientHeight
+  if (scrollHeight <= clientHeight && props.presenter.hasOlder?.value) void loadOlder()
 })
 onUnmounted(() => settle.disconnect())
 watch(

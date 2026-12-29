@@ -381,6 +381,7 @@ export const chat = {
     'Šo sarunu neizdevās saglabāt tās failā. Tagad visa saruna ir {path} un turpinās tur. Iepriekšējais fails nav mainīts.',
   'chat.copyRetained':
     '{chat} saglabāšanas laikā tika mainīts citur. Drošības kopija ar ziņām, kuru tajā nav, glabājas {copy}.',
+  'chat.jumpToLatest': 'Pāriet uz jaunāko ziņojumu',
   'chat.unsaved': 'Šī saruna nav saglabāta. Pēc pārlādes pēdējās ziņas pazudīs.',
   'chat.unsavedCopy': 'Šo sarunu nevar saglabāt tās failā. Tās ziņas glabājas {path}.',
   'chat.unsavedReason': 'Iemesls',

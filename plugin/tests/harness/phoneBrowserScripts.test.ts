@@ -9,6 +9,7 @@ import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
 import { phoneTapTarget } from '../e2e/helpers/phoneTapTarget'
+import { visibleChatAnchor } from '../e2e/helpers/visibleChatAnchor'
 import { boundedCapture } from '../e2e/helpers/boundedCapture'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 import { Linter } from 'eslint'
@@ -83,6 +84,7 @@ const files = [
   'chatOpenPhone',
   'chatSidebarPhone',
   'chatSelectionBindings',
+  'chatScrollDown',
   'helpers/listenerFixture',
   'pdfExport',
   'physicsPlots',
@@ -103,6 +105,7 @@ const cases = files.flatMap((file) =>
     'pdfExport',
     'physicsPlots',
     'galleryPdfPhone',
+    'chatScrollDown',
     'helpers/listenerFixture',
   ].includes(file)
     ? [
@@ -142,6 +145,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const scope: Record<string, unknown> = {
     modalDismiss,
     modalMotion,
+    visibleChatAnchor,
+    layout: phone ? 'phone' : 'sidebar',
     menuTitles,
     waitForBrowser,
     dateRelativeScript,

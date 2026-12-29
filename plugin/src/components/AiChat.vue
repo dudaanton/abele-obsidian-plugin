@@ -385,6 +385,11 @@
         </RequestCard>
       </div>
 
+      <ChatScrollDown
+        v-if="showScrollDown && !composing && !pendingApprovalMessage && !currentQuestion"
+        @jump="scrollOnUserSend"
+      />
+
       <div
         v-if="pendingNavigation || branchingAfter || editingId"
         class="abele-ai-chat__branch-note"
@@ -587,6 +592,7 @@ import RequestCard from './obsidian/RequestCard.vue'
 import StateLine from './obsidian/StateLine.vue'
 import AiChatMessage from './AiChatMessage.vue'
 import ChatSelectionBar from './ChatSelectionBar.vue'
+import ChatScrollDown from './chat/ChatScrollDown.vue'
 import ChatAnchorHistory from './ChatAnchorHistory.vue'
 import AiReplyRevisionDialog from './AiReplyRevisionDialog.vue'
 import ChatFindBar from './ChatFindBar.vue'
@@ -1344,6 +1350,7 @@ const scroll = useChatScroll({
 const {
   visibleMessages,
   hasNewer,
+  showScrollDown,
   olderCount,
   showMessagesFrom,
   resetWindow,

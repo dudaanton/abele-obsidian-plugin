@@ -114,6 +114,9 @@ content from previous messages is automatically stripped when sending to a non-r
 
 ## Chat
 
+When you scroll more than a screen away from the latest message, use the down arrow above the
+composer to jump back and follow the reply again. This also works in node chats.
+
 ### Commands
 
 Type these in the chat input:

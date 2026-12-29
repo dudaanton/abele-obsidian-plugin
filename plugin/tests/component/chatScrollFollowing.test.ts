@@ -453,6 +453,27 @@ it('takes End to the conversation tail even when that page is unmounted', async 
   expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
 })
 
+it('offers a jump beyond one viewport and resumes following from unmounted history', async () => {
+  const { box, scroll, grow } = await open()
+  const bottom = box.scrollHeight - box.clientHeight
+  expect(scroll.showScrollDown.value).toBe(false)
+  box.scrollTop = bottom - box.clientHeight
+  scroll.onMessagesScroll()
+  expect(scroll.showScrollDown.value).toBe(false)
+  box.scrollTop -= 1
+  scroll.onMessagesScroll()
+  expect(scroll.showScrollDown.value).toBe(true)
+  scroll.showMessagesFrom(0)
+  await nextTick()
+  expect(scroll.visibleMessages.value.at(-1)?.id).not.toBe('sample-119')
+  scroll.scrollOnUserSend()
+  await nextTick()
+  expect(scroll.visibleMessages.value.at(-1)?.id).toBe('sample-119')
+  expect(scroll.showScrollDown.value).toBe(false)
+  await grow()
+  expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+})
+
 it.each([false, true])(
   'leaves End in a nested text field to that field (at page end: %s)',
   async (atEnd) => {
@@ -499,7 +520,10 @@ it('does not stitch the streaming tail onto a window of earlier history', async 
   service.tabOrder.value = ['sample-window']
   service.activeTabId.value = 'sample-window'
   try {
-    wrapper = mount(AiChat, { attachTo: document.body })
+    wrapper = mount(AiChat, {
+      attachTo: document.body,
+      global: { stubs: { AiChatMessage: true } },
+    })
     await nextTick()
     expect(wrapper.find('.abele-ai-chat__streaming').exists()).toBe(true)
     for (let i = 0; i < 3; i++) {
@@ -508,6 +532,10 @@ it('does not stitch the streaming tail onto a window of earlier history', async 
     }
     expect(wrapper.find('[data-message-id="history-359"]').exists()).toBe(false)
     expect(wrapper.find('.abele-ai-chat__streaming').exists()).toBe(false)
+    await wrapper.get('.abele-chat-scroll-down button').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-message-id="history-359"]').exists()).toBe(true)
+    expect(wrapper.find('.abele-ai-chat__streaming').exists()).toBe(true)
   } finally {
     wrapper?.unmount()
     wrapper = undefined

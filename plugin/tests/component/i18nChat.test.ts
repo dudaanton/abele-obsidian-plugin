@@ -61,6 +61,7 @@ const surfaces = [
   'github/GithubItem.vue',
   'github/GithubList.vue',
   'ChatFindBar.vue',
+  'chat/ChatScrollDown.vue',
   'ChatThinking.vue',
   'ChatMessageBar.vue',
   'ChatSelectionBar.vue',

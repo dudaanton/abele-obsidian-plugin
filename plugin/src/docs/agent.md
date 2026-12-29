@@ -75,6 +75,9 @@ long chat can be compacted: the older turns are replaced by a summary and the co
 carries on. The chat's own model writes that summary, with the chat's own system prompt, not the
 background model.
 
+The chat's **Jump to latest message** arrow appears when the reader scrolls far up. It returns
+to the newest message and resumes following the reply in both ordinary and node chats.
+
 Writing to a note links this chat to it: the note shows a card for every chat that changed it,
 so what you do here is visible from there afterwards. Reading a note links nothing.
 

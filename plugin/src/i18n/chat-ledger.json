@@ -1097,6 +1097,9 @@
   "chat.copyRetained": {
     "englishHash": "27c64b246d155aa1ffc6da235a806e58f093864d7f856fe5a0c0dd7c46cd2fac"
   },
+  "chat.jumpToLatest": {
+    "englishHash": "434727fe8d4339ce3c9183420a9a057ebf63baf85f166466761afb5bb5f21f99"
+  },
   "chat.unsaved": {
     "englishHash": "2114349fb1d347f9d877eb0c11f6785c6165b03f893304a336d52e7fa8abbdd5"
   },

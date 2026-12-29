@@ -1,5 +1,5 @@
 import { followViewWindow } from '@/helpers/viewDocument'
-import { computed, watch, nextTick, onUnmounted, type Ref } from 'vue'
+import { computed, ref, watch, nextTick, onUnmounted, type Ref } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import { useChatRenderWindow } from './useChatRenderWindow'
 import { offsetOf, useChatScrollAnchors, type ChatScrollGeometry } from './useChatScrollAnchors'
@@ -155,6 +155,10 @@ export function useChatScroll(options: ChatScrollOptions) {
 
   /** How far above the end of the conversation the reader is; kept across a change of box. */
   let bottomGap = 0
+  const farFromEnd = ref(false)
+  const updateScrollDown = (height: number) => {
+    farFromEnd.value = height > 0 && bottomGap > height
+  }
 
   /** Scrolls the container, remembering where the browser actually settled. */
   const scrollContainerTo = (
@@ -173,6 +177,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     codeScrollTop = after
     observedScrollTop = after
     bottomGap = height - after - clientHeight
+    updateScrollDown(clientHeight)
     if (shouldAutoScroll) followedHeight = height
     if (Math.abs(after - before) >= 1)
       console.debug('[chat-scroll] correction', {
@@ -226,6 +231,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     retainedRows
   )
   const hasOlder = computed(() => hasMountedOlder.value || (options.archivedCount?.() ?? 0) > 0)
+  const showScrollDown = computed(() => hasNewer.value || farFromEnd.value)
   let loadingArchive = false
   let archiveGeneration = 0
   const resetWindow = () => {
@@ -789,6 +795,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     anchors.releaseReader()
     bottomGap = el.scrollHeight - el.scrollTop - el.clientHeight
     const moved = el.scrollTop - observedScrollTop
+    updateScrollDown(boxHeight)
     // A stationary layout event cannot hand ownership back after reader input.
     shouldAutoScroll =
       !hasNewer.value &&
@@ -976,6 +983,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     if (boxHeight !== null && height !== boxHeight) return
     bottomGap =
       (measured?.scrollHeight ?? el.scrollHeight) - (measured?.scrollTop ?? el.scrollTop) - height
+    updateScrollDown(height)
   }
 
   let stopTouches: (() => void) | undefined
@@ -1170,6 +1178,7 @@ export function useChatScroll(options: ChatScrollOptions) {
 
   return {
     hasNewer,
+    showScrollDown,
     visibleMessages,
     olderCount,
     showMessagesFrom,

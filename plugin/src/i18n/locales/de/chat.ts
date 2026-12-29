@@ -384,6 +384,7 @@ export const chat = {
     'Dieser Chat konnte nicht in seiner eigenen Datei gespeichert werden. Er liegt jetzt vollständig in {path} und geht dort weiter. Die frühere Datei ist unverändert.',
   'chat.copyRetained':
     '{chat} wurde während des Speicherns an anderer Stelle geändert. Eine Sicherungskopie mit Nachrichten, die dort fehlen, liegt in {copy}.',
+  'chat.jumpToLatest': 'Zur neuesten Nachricht springen',
   'chat.unsaved':
     'Dieser Chat ist nicht gespeichert. Beim Neuladen gehen die letzten Nachrichten verloren.',
   'chat.unsavedCopy':
