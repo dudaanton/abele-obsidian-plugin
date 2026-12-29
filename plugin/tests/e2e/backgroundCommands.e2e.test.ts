@@ -236,7 +236,17 @@ async function runBackgroundScenario(layout: string) {
     columnShot(`${shots}/${layout}-wake-dividers.png`)
     expect(await evalLong('window.__sampleBackgroundStop()', 30000)).toBe('true')
     columnShot(`${shots}/${layout}-stopped.png`)
-    expect(await evalLong('window.__sampleBackgroundExtra()', 30000)).toBe('true')
+    const failureCaseStarted = performance.now()
+    const trafficBeforeFailureCase = { ...node.traffic }
+    try {
+      expect(await evalLong('window.__sampleBackgroundExtra()', 30000)).toBe('true')
+    } finally {
+      console.info('Background command failure case', {
+        elapsedMs: Math.round(performance.now() - failureCaseStarted),
+        up: node.traffic.up - trafficBeforeFailureCase.up,
+        down: node.traffic.down - trafficBeforeFailureCase.down,
+      })
+    }
     columnShot(`${shots}/${layout}-failed.png`)
     expect(await evalLong('window.__sampleBackgroundShowOutput()')).toBe('true')
     columnShot(`${shots}/${layout}-long-output.png`)
