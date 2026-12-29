@@ -326,23 +326,31 @@ it('dismisses the page menu through an outside press and waits for the sheet to 
   }
 })
 
-it('dismisses a phone menu through its sibling backdrop', async () => {
-  const menu = document.body.appendChild(document.createElement('div'))
-  menu.className = 'menu'
-  const backdrop = document.body.appendChild(document.createElement('div'))
-  backdrop.className = 'suggestion-bg'
-  backdrop.addEventListener('click', () => {
-    menu.remove()
-    backdrop.remove()
-  })
-  try {
-    await phoneSurfaces(() => [document], {}).hideMenus()
-    expect(menu.isConnected).toBe(false)
-  } finally {
-    menu.remove()
-    backdrop.remove()
-  }
-}, 10000)
+it.each([false, true])(
+  'dismisses a phone menu with a preceding backdrop: %s',
+  async (preceding) => {
+    const menu = document.body.appendChild(document.createElement('div'))
+    menu.className = 'menu'
+    const backdrop = document.body.appendChild(document.createElement('div'))
+    backdrop.className = 'suggestion-bg'
+    if (preceding) {
+      menu.classList.add('mod-sheet')
+      menu.before(backdrop)
+    }
+    backdrop.addEventListener('click', () => {
+      menu.remove()
+      backdrop.remove()
+    })
+    try {
+      await phoneSurfaces(() => [document], {}).hideMenus()
+      expect(menu.isConnected).toBe(false)
+    } finally {
+      menu.remove()
+      backdrop.remove()
+    }
+  },
+  10000
+)
 
 it('waits for the native host to unregister a dismissed drawer menu', async () => {
   const dom = document.createElement('div')

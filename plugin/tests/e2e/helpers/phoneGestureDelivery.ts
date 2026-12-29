@@ -244,7 +244,9 @@ export function phoneSurfaces(
       for (const menu of sheets) {
         if (!menu.isConnected) continue
         const doc = menu.ownerDocument
-        const sibling = menu.nextElementSibling
+        const sibling = menu.classList.contains('mod-sheet')
+          ? menu.previousElementSibling
+          : menu.nextElementSibling
         const backdrop = sibling?.classList.contains('suggestion-bg')
           ? (sibling as HTMLElement)
           : menu.parentElement?.querySelector<HTMLElement>(
@@ -259,7 +261,20 @@ export function phoneSurfaces(
         if (!sheets.some((menu) => menu.isConnected) && !native().length) return
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
-      throw Error('Phone menu did not close')
+      throw Error(
+        'Phone menu did not close: ' +
+          JSON.stringify({
+            native: native().length,
+            sheets: sheets
+              .filter((menu) => menu.isConnected)
+              .map((menu) => ({
+                classes: menu.className,
+                previous: menu.previousElementSibling?.className,
+                next: menu.nextElementSibling?.className,
+                bounds: menu.getBoundingClientRect().toJSON(),
+              })),
+          })
+      )
     },
   }
 }
