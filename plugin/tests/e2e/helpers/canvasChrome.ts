@@ -1,5 +1,11 @@
 import { pressViewAction } from './phoneHostControls'
-import { frontNativeMenu, nativeActionRows, tapNativeMenuItem } from './nativeMenu'
+import {
+  frontNativeMenu,
+  nativeActionRows,
+  phoneMenu,
+  phoneMenuElements,
+  phoneMenuItem,
+} from './nativeMenu'
 
 /**
  * Pressing the canvas's controls the way a person does, by real input on what is on screen: the
@@ -22,30 +28,22 @@ export interface CanvasChromeDriver {
 const q = (selector: string) => `view().contentEl.querySelector(${JSON.stringify(selector)})`
 const startsWith = (scope: string, prefix: string) =>
   `[...view().contentEl.querySelectorAll(${JSON.stringify(`${scope} [aria-label]`)})].find(e=>e.getAttribute('aria-label').startsWith(${JSON.stringify(prefix)}))`
-const nativeMenus = `[...(window.app?.nativeChrome?.menus?.menus?.values() ?? [])].filter(entry=>entry.menu.nativeHandle)`
-export const canvasMenus = `[...${nativeMenus}.map(entry=>entry.menu.dom), ...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu')]`
-const items = `${canvasMenus}.flatMap(menu=>[...menu.querySelectorAll('.menu-item')])`
-export const menuItem = (title: string) =>
-  `${items}.find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`
+export const canvasMenus = phoneMenuElements
+export const menuItem = phoneMenuItem
+
+const canvasPhoneMenu = (d: Pick<CanvasChromeDriver, 'until' | 'run' | 'press'>) =>
+  phoneMenu(async (args, timeout) => (await import('./phone')).driverAsync(args, timeout), d)
 
 /** Keep physical input on both surfaces. A native action has no DOM hit rectangle. */
 export async function pressMenuItem(
   d: Pick<CanvasChromeDriver, 'until' | 'run' | 'press' | 'phone'>,
   title: string
 ) {
-  const item = menuItem(title)
   if (d.phone) {
-    await d.until(`${canvasMenus}.length`)
-    const labels = d.run<string[] | null>(`
-      const item=${item}, menus=${nativeMenus}
-      const menu=item ? menus.find(entry=>entry.menu.dom.contains(item)) : menus.at(-1)
-      return menu ? [...menu.menu.dom.querySelectorAll('.menu-item-title')].map(el=>el.textContent.trim()) : null
-    `)
-    if (labels) {
-      const { driverAsync } = await import('./phone')
-      return tapNativeMenuItem(driverAsync, title, labels)
-    }
+    await canvasPhoneMenu(d).choose(title)
+    return
   }
+  const item = menuItem(title)
   await d.until(item)
   await d.press(item)
 }
@@ -70,9 +68,8 @@ export async function openViewActionMenu(
     const menu = frontNativeMenu(seen)
     const candidates = menu.length ? menu.filter((row) => row.label === title) : matches
     if (candidates.length === 1) {
-      const [{ label, index }] = candidates
       return async () => {
-        await driverAsync(['call', '/tap', JSON.stringify({ label, index })], 5000)
+        await phoneMenu(driverAsync).tapVisible(candidates[0])
       }
     }
     if (d.run<boolean>(`return !!(${menuItem(title)})`)) {
@@ -188,14 +185,23 @@ export function canvasChrome(d: CanvasChromeDriver) {
       `const el=${expression};if(!el)return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'`
     )
   const menuOpen = () => d.run<boolean>(`return !!${canvasMenus}.length`)
-  const closeMenu = () =>
-    d.run(
-      `if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else {for (const entry of ${nativeMenus}) entry.menu.hide();document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}return true`
-    )
+  const closeMenu = () => {
+    if (d.phone) canvasPhoneMenu(d).dismiss()
+    else
+      d.run(
+        `document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true`
+      )
+  }
   async function menu(opener: string, title: string) {
     if (menuOpen()) closeMenu()
-    await d.press(opener)
-    await pressMenuItem(d, title)
+    if (d.phone) {
+      const session = canvasPhoneMenu(d)
+      await session.open(() => d.press(opener))
+      await session.choose(title)
+    } else {
+      await d.press(opener)
+      await pressMenuItem(d, title)
+    }
   }
   /** The tool in hand becomes `label`'s, by its slot, its family's menu or More tools. */
   async function tool(label: string) {

@@ -206,6 +206,13 @@ export function phoneSurfaces(
     all,
     query: (selector: string) => all(selector)[0],
     menus,
+    nativeMenuLabels: (title: string) => {
+      const menu = native().at(-1)?.menu.dom
+      const labels = [...(menu?.querySelectorAll('.menu-item-title') ?? [])].map((item) =>
+        (item.textContent ?? '').trim()
+      )
+      return labels.includes(title) ? labels : undefined
+    },
     // A view can register its own actions alongside the menu opened by a tap.
     openedMenu: (before: HTMLElement[]) =>
       menus()

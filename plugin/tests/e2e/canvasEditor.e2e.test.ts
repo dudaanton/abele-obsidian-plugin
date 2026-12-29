@@ -11,6 +11,7 @@ import { shotDir } from './helpers/shots'
 import { CANVAS_TRACE_DUMP, CANVAS_TRACE_INSTALL } from './helpers/canvasTrace'
 import { dismissOwnNotices } from './helpers/ownNotices'
 import { canvasChrome } from './helpers/canvasChrome'
+import { phoneMenu } from './helpers/nativeMenu'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 import {
   canvasCondition,
@@ -457,7 +458,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       const title = run<string>("return app.commands.findCommand('abele:new-canvas').name")
       expect(title).toMatch(/Abele.*New canvas/i)
       const { driverAsync } = await import('./helpers/phone')
-      await driverAsync(['tap', '--label', title])
+      await phoneMenu(driverAsync).chooseLabel(title)
     } else {
       await until(command)
       await press(command)

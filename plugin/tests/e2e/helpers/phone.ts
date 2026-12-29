@@ -580,7 +580,7 @@ export function installPhoneHost(deadline?: number): void {
         // Answers where the picture went: see SHOTS in phoneHost.ts. A picture that could not
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
-        tapLabel: label => call('tap-label', { label }),
+        tapLabel: label => call('tap-label', { label, menuLabels: window.__e2eHost.surfaces.nativeMenuLabels(label) }),
         // Native search mirrors each edit. A rename alert only updates its field on Save.
         // Neither one exposes a focused HTML control for the ordinary keyboard probe.
         typeNativeField: async (input, text) => {

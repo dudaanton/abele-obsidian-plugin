@@ -206,10 +206,16 @@ export async function tapNativeMenuItem(
         direction = above ? 'down' : 'up'
       }
       const [start, end] = direction === 'up' ? [bottom, top] : [top, bottom]
+      // A long stroke between the outer row centers can enter platform edge regions.
+      // Keep that gesture inside the row stack, including when its ancestry is flattened.
+      const distance = end.y - start.y
+      const inset = Math.abs(distance) >= 400
+      const startY = inset ? Math.round(start.y + distance * 0.35) : start.y
+      const endY = inset ? Math.round(start.y + distance * 0.7) : end.y
       swipeDetails.push(
-        `${hasMenuScope ? 'scoped' : 'ancestry-free'} swipe ${swipes + 1} (${start.x},${start.y} -> ${start.x},${end.y}): ${describeRows(rows)}`
+        `${hasMenuScope ? 'scoped' : 'ancestry-free'} swipe ${swipes + 1} (${start.x},${startY} -> ${start.x},${endY}): ${describeRows(rows)}`
       )
-      await run(['swipe', String(start.x), String(start.y), String(start.x), String(end.y)], 5_000)
+      await run(['swipe', String(start.x), String(startY), String(start.x), String(endY)], 5_000)
       beforeSwipe = current
       swipes++
     }
@@ -221,4 +227,47 @@ export async function tapNativeMenuItem(
   throw new Error(
     `Native menu item "${title}" was not reachable after ${swipes} swipes. Visible labels: ${views.join(' | ') || '(none)'}${closed ? '; menu closed after swipe ' + swipes : ''}${details}`
   )
+}
+
+/** Browser mirror used by tests that have both page menus and native actions. */
+export const phoneMenuElements = `(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')])`
+export const phoneMenuItem = (title: string) =>
+  `${phoneMenuElements}.flatMap(menu=>[...menu.querySelectorAll('.menu-item')]).find(item=>item.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`
+
+type MenuPage = {
+  run<T>(body: string): T
+  press(expression: string): Promise<void>
+  until(expression: string): Promise<void>
+}
+
+/** Menu operations shared by phone tests and the phone host's label transport. */
+export function phoneMenu(driver: Driver, page?: MenuPage) {
+  const waitOpen = async () => {
+    await page?.until(`${phoneMenuElements}.length`)
+  }
+  const chooseLabel = async (title: string) =>
+    driver(nativeLabelTapArgs(await driver(['source'], 5_000), title), 5_000)
+  return {
+    chooseLabel,
+    tapVisible: (row: NativeRow) => driver(indexedTap(row), 5_000),
+    async open(action: () => Promise<void>) {
+      await action()
+      await waitOpen()
+    },
+    async choose(title: string, knownLabels?: readonly string[]) {
+      if (knownLabels?.includes(title)) return tapNativeMenuItem(driver, title, knownLabels)
+      if (!page) return chooseLabel(title)
+      await waitOpen()
+      const labels = page.run<string[] | null>(
+        `return window.__e2eHost?.surfaces.nativeMenuLabels(${JSON.stringify(title)}) ?? null`
+      )
+      if (labels?.length) return tapNativeMenuItem(driver, title, labels)
+      const item = phoneMenuItem(title)
+      await page.until(item)
+      return page.press(item)
+    },
+    dismiss() {
+      return page?.run('await window.__e2eHost.surfaces.hideMenus(); return true')
+    },
+  }
 }

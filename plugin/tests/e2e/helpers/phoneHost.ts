@@ -1,4 +1,4 @@
-import { nativeLabelTapArgs } from './nativeMenu'
+import { phoneMenu } from './nativeMenu'
 /**
  * The machine side of a phone run, started once by `globalSetup`: the phone taken for the run
  * (a lock other users of the phone respect), a small HTTP server the page reaches through a
@@ -419,7 +419,14 @@ export async function startHost(): Promise<void> {
         hostLog(`${what} arrived`)
         const input =
           what === 'tap-label'
-            ? run(['source']).then((source) => run(nativeLabelTapArgs(source, args[2])))
+            ? phoneMenu(run)
+                .choose(
+                  args[2],
+                  Array.isArray(b.menuLabels)
+                    ? b.menuLabels.filter((label): label is string => typeof label === 'string')
+                    : undefined
+                )
+                .then(() => 'ok')
             : run(args)
         input.then(
           // No keep-alive: a connection the phone kept for its next request was one the reversed

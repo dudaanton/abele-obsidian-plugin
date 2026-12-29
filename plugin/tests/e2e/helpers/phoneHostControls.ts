@@ -1,4 +1,4 @@
-import { frontNativeMenu, nativeActionRows } from './nativeMenu'
+import { frontNativeMenu, nativeActionRows, phoneMenu } from './nativeMenu'
 
 type Run = <T>(body: string) => T | Promise<T>
 
@@ -21,9 +21,7 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
   }
   const { driverAsync } = await import('./phone')
   const rows = async () => nativeActionRows(await driverAsync(['source'], 5000))
-  const tap = async ({ label, index }: { label: string; index: number }) => {
-    await driverAsync(['call', '/tap', JSON.stringify({ label, index })], 5000)
-  }
+  const tap = phoneMenu(driverAsync).tapVisible
   const started = Date.now()
   let previous: Awaited<ReturnType<typeof rows>> = []
   let beforeOverflow: typeof previous | undefined
