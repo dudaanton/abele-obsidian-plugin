@@ -104,15 +104,18 @@ export function verifyArtifact(root, dir, mode, { promotionTag } = {}) {
 export function buildArtifactPlugin(root, mode) {
   let provenance
   let outDir
+  let writesArtifact
   return {
     name: 'abele-build-evidence',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)
+      writesArtifact = config.build.write !== false
     },
     generateBundle(_options, bundle) {
       assertLaunchBundle(bundle, mode)
     },
     buildStart() {
+      if (!writesArtifact) return
       provenance = { inputs: inputIdentity(root), git: historyIdentity(root) }
     },
     writeBundle(_options, bundle) {

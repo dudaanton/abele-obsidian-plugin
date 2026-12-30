@@ -13,13 +13,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { inputIdentity, recordTypes, requireTypes } from '../../scripts/build-inputs.mjs'
-import { writeArtifact, verifyArtifact } from '../../scripts/build-artifact.mjs'
+import {
+  buildArtifactPlugin,
+  writeArtifact,
+  verifyArtifact,
+} from '../../scripts/build-artifact.mjs'
 import { catalogAssetNames } from '../../scripts/release-checks.mjs'
 import { runtimeElements } from '../../scripts/build-report.mjs'
 import { deriveQualificationArtifact } from '../scale/build.mjs'
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+it('skips disk provenance for a bundle generated in memory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sample-in-memory-build-'))
+  roots.push(root)
+  const plugin = buildArtifactPlugin(root, 'production')
+  plugin.configResolved({ root, build: { outDir: 'build', write: false } })
+  expect(() => plugin.buildStart()).not.toThrow()
+})
+
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'sample-build-'))
   roots.push(root)
