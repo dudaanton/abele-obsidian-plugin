@@ -345,6 +345,7 @@ export class ChatTurn {
           (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
           (m) => {
             const row = { ...m, ...finishedCallFields(event.toolName, event.result, event.isError) }
+            const observation = hostRunObservation(m)
             const run = (
               event.result.details as
                 | {
@@ -355,9 +356,12 @@ export class ChatTurn {
             if (row.hostOperation?.kind === 'run' && run && run.state !== 'running')
               row.hostOperation = {
                 ...row.hostOperation,
-                terminal: { state: run.state, exitCode: run.exit_code },
+                terminal: {
+                  state: run.state,
+                  exitCode: run.exit_code,
+                  finishedAt: observation?.finishedAt ?? Date.now(),
+                },
               }
-            const observation = hostRunObservation(m)
             if (observation) attachHostRunObservation(row, observation)
             return row
           }

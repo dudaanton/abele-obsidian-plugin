@@ -175,6 +175,10 @@ it('keeps Stop on a quiet background command after tool completion replaces the 
     },
     isError: false,
   })
-  expect(row.hostOperation.terminal).toEqual({ state: 'exited', exitCode: 3 })
+  expect(row.hostOperation.terminal).toMatchObject({
+    state: 'exited',
+    exitCode: 3,
+    finishedAt: expect.any(Number),
+  })
   expect(row.toolResult).toBe('sample final receipt')
 })

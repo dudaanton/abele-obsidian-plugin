@@ -232,8 +232,6 @@ export function foldedToolLine(message: ChatMessage) {
           .map(([, value]) => shortText(value))
           .find(Boolean) ||
         ''
-    if (['node_command_run', 'host_command_run'].includes(name) && command && tooltip === command)
-      text = `${text} · ${command}`
   } else if (message.toolWebPage) {
     const address = webAddress(message.toolWebPage.url)
     url = address?.href

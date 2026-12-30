@@ -50,7 +50,7 @@ import {
 } from '../nodeAccess'
 import { registeredToolScopes } from '../nodeScope'
 import { createHostTools } from '../tools/node/hostReadTools'
-import { attachHostRunControl } from '../tools/node/hostRunControls'
+import { attachHostRunObservation } from '../tools/node/hostRunControls'
 import { createEditSelectionTool } from '../tools/EditSelectionTool'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '../tools/ReplyRevisionTool'
 import { NODE_ACTION_TOOLS } from '../nodeActionPermissions'
@@ -400,7 +400,12 @@ export class ChatToolset {
                 const row = { ...message, hostCommandOutput: output }
                 if (stop) {
                   commandStartedAt ??= Date.now()
-                  attachHostRunControl(row, { startedAt: commandStartedAt, stop })
+                  attachHostRunObservation(row, { control: { startedAt: commandStartedAt, stop } })
+                } else if (commandStartedAt !== undefined) {
+                  attachHostRunObservation(row, {
+                    startedAt: commandStartedAt,
+                    finishedAt: Date.now(),
+                  })
                 }
                 return row
               }

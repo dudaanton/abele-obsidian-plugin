@@ -66,7 +66,7 @@ it('shows the purpose of a command and retains the command for its tooltip', () 
   ).toMatchObject({ text: 'Check the parser', tooltip: 'npm test' })
 })
 
-it('keeps command and justification visible together in a folded node row', () => {
+it('shows the justification once and retains the command in the tooltip', () => {
   for (const name of ['node_command_run', 'host_command_run']) {
     expect(
       foldedToolLine(
@@ -74,8 +74,8 @@ it('keeps command and justification visible together in a folded node row', () =
           command: 'echo sample',
           justification: 'Check the shell',
         })
-      ).text
-    ).toBe('Check the shell · echo sample')
+      )
+    ).toMatchObject({ text: 'Check the shell', tooltip: 'echo sample' })
   }
 })
 
@@ -97,7 +97,7 @@ it('preserves Windows paths and quoting in the folded command text', () => {
   const line = foldedToolLine(
     call('sample', 'host_command_run', { command, justification: 'Read samples' })
   )
-  expect(line.text).toBe('Read samples · ' + command)
+  expect(line.text).toBe('Read samples')
   expect(line.tooltip).toBe(command)
 })
 

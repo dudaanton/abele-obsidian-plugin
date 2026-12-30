@@ -93,8 +93,11 @@
           data-find-part="tool"
           @contextmenu.prevent="showActions"
         >
+          <Icon v-if="commandRow" icon="square-terminal" size="xs" :interactive="false" />
           <span v-if="!toolFilePath || !compactToolDetails" class="abele-chat-msg__tool-name">{{
-            readableToolName(message.toolName)
+            commandRow
+              ? t(liveHostRun ? 'streamB.runSummary.run.running' : 'streamB.runSummary.run.done')
+              : readableToolName(message.toolName)
           }}</span>
           <ChatToolFiles
             v-if="toolFilePath"
@@ -103,8 +106,9 @@
             :resource-opener="resourceOpener"
           />
           <span v-else-if="toolSummary" class="abele-chat-msg__tool-summary">{{
-            toolSummary
+            commandRow ? foldedToolLine(message).text : toolSummary
           }}</span>
+          <ChatRunControls v-if="commandRow" :message="message" />
           <span
             v-if="
               message.toolName === 'delegate' &&
@@ -479,7 +483,7 @@
 
 <script setup lang="ts">
 import NodeErrorText from '@/components/NodeErrorText.vue'
-import { readableToolName, toolPreviewText } from '@/ai/toolLine'
+import { foldedToolLine, readableToolName, toolPreviewText } from '@/ai/toolLine'
 import { t } from '@/i18n'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { flashMessagePassage, flashExactSelection, messageRenderedText } from '@/ai/messageComments'
@@ -489,7 +493,8 @@ import { Menu, Notice, Platform } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import { hostApproval, hostFileLabel } from '@/ai/tools/node/hostApproval'
-import { hostRunControl } from '@/ai/tools/node/hostRunControls'
+import { hostRunControl, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
+import ChatRunControls from './chat/ChatRunControls.vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'
 import AiReplyOriginalDialog from './AiReplyOriginalDialog.vue'
@@ -580,6 +585,7 @@ const hostReviewLabel = computed(() => {
   return file && hostFileLabel(file.path, file.cwd)
 })
 const liveHostRun = computed(() => hostRunControl(props.message))
+const commandRow = computed(() => isNodeCommandDisplay(props.message))
 
 const emit = defineEmits<{
   (event: 'insert-image-link', link: string): void
@@ -864,7 +870,7 @@ const branchFromHere = () => {
 }
 
 const previewText = computed(() =>
-  props.message.role === 'tool-call' && !ownLine(props.message)
+  props.message.role === 'tool-call' && !commandRow.value && !ownLine(props.message)
     ? toolPreviewText(props.message)
     : ''
 )

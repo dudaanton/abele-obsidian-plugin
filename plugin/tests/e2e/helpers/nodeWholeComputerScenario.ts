@@ -126,7 +126,7 @@ export async function nodeWholeComputerScenario(
       justification: 'Check cancellation.',
     })
     await browser(
-      "const stop=await until(()=>button('Stop',visible('.abele-chat-msg__detail-row').find(el=>el.querySelector('button')?.textContent.trim()==='Stop')||document));stop.click();return true;"
+      "const stop=await until(()=>visible('.abele-obsidian-icon[aria-label=Stop]')[0]);stop.click();return true;"
     )
     expect(JSON.parse((await capture('stopped', finish())).calls[0].result).state).toBe('cancelled')
 
@@ -167,10 +167,10 @@ export async function nodeWholeComputerScenario(
     await capture(
       'reloaded-running',
       browser(
-        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until(()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&button('Stop'));return true;"
+        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until(()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
       )
     )
-    await browser("button('Stop').click();return true;")
+    await browser("visible('.abele-obsidian-icon[aria-label=Stop]')[0].click();return true;")
     await capture(
       'reloaded-stopped',
       browser(

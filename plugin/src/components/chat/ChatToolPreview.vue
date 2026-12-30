@@ -28,6 +28,7 @@
       line.detail
     }}</span>
     <span v-if="folder && !line.reason" class="abele-tool-preview__folder">{{ folder }}</span>
+    <span v-if="lastOutput" class="abele-tool-preview__detail">{{ lastOutput }}</span>
   </span>
 </template>
 
@@ -37,6 +38,7 @@ import type { ChatMessage } from '@/ai/types'
 import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
 import { openExternal } from '@/helpers/openExternal'
 import ChatToolFiles from './ChatToolFiles.vue'
+import { hostRunObservation, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
 
 const props = defineProps<{
   message: ChatMessage
@@ -44,6 +46,14 @@ const props = defineProps<{
 }>()
 const line = computed(() => foldedToolLine(props.message))
 const change = computed(() => toolChangeText(props.message))
+const lastOutput = computed(() =>
+  isNodeCommandDisplay(props.message)
+    ? (hostRunObservation(props.message)?.output ?? props.message.hostCommandOutput)
+        ?.trimEnd()
+        .split('\n')
+        .at(-1)
+    : undefined
+)
 const folder = computed(() =>
   line.value.paths.length === 1 ? (line.value.paths[0].match(/^(.*)[/\\]/)?.[1] ?? '') : ''
 )

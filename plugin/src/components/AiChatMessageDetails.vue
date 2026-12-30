@@ -98,16 +98,24 @@
         @click="emit('remove-highlight', message.id, mark.id)"
       />
     </div>
-    <div v-if="message.toolParams" class="abele-chat-msg__detail-row">
+    <pre
+      v-if="runOutput"
+      ref="outputPane"
+      class="abele-chat-msg__run-output"
+      data-find-part="result"
+      >{{ runOutput }}</pre
+    >
+    <Disclosure
+      v-if="message.toolParams && isNodeCommandDisplay(message)"
+      v-model="paramsOpen"
+      :label="t('streamB.params.7ffdd4')"
+    >
+      <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
+    </Disclosure>
+    <div v-else-if="message.toolParams" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.params.7ffdd4') }}</span>
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </div>
-    <div v-if="runControl" class="abele-chat-msg__detail-row">
-      <span>{{ runControl.offline ? t('streamB.codexNetworkOffline') : runElapsed }}</span>
-      <Button :text="t('streamB.stop.cae7d5')" :disabled="stoppingRun" @click="stopRun" />
-      <div v-if="stopError" role="alert">{{ stopError }}</div>
-    </div>
-    <pre v-if="runOutput" data-find-part="result">{{ runOutput }}</pre>
     <div v-if="runResult && (!runOutput || !runControl)" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
       <div v-if="chatList" class="abele-chat-list" data-find-part="result">
@@ -133,11 +141,16 @@ import { t } from '@/i18n'
 import { providerHint } from '@/i18n/providerWords'
 import { streamBTime as formatTimestamp } from '@/i18n/streamBDate'
 import Icon from './obsidian/Icon.vue'
+import Disclosure from './obsidian/Disclosure.vue'
 import Button from './obsidian/Button.vue'
 import type { ChatMessage } from '@/ai/types'
 import { toolParamsText, toolResultText } from '@/ai/toolLine'
 import { computed, ref, watchEffect } from 'vue'
-import { hostRunControl, hostRunObservation } from '@/ai/tools/node/hostRunControls'
+import {
+  hostRunControl,
+  hostRunObservation,
+  isNodeCommandDisplay,
+} from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 
 const props = withDefaults(
@@ -159,33 +172,15 @@ const runOutput = computed(
 const runResult = computed(
   () => hostRunObservation(props.message)?.result ?? props.message.toolResult
 )
-const now = ref(Date.now())
-watchEffect((cleanup) => {
-  if (!runControl.value) return
-  const timer = window.setInterval(() => (now.value = Date.now()), 1000)
-  cleanup(() => window.clearInterval(timer))
-})
-const runElapsed = computed(() => {
-  const seconds = Math.max(
-    0,
-    Math.floor((now.value - (runControl.value?.startedAt ?? now.value)) / 1000)
-  )
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-})
-const stoppingRun = ref(false)
-const stopError = ref('')
-async function stopRun() {
-  const control = runControl.value
-  if (!control || stoppingRun.value) return
-  stoppingRun.value = true
-  stopError.value = ''
-  try {
-    await control.stop()
-  } catch (error) {
-    stopError.value = error instanceof Error ? error.message : String(error)
-    stoppingRun.value = false
-  }
-}
+const paramsOpen = ref(false)
+const outputPane = ref<HTMLElement>()
+watchEffect(
+  () => {
+    if (runOutput.value && outputPane.value)
+      outputPane.value.scrollTop = outputPane.value.scrollHeight
+  },
+  { flush: 'post' }
+)
 /** The result stays as the agent read it; why there is no picture is said above it. */
 const imageRefusal = computed(() =>
   ['generate_image', 'edit_image'].includes(props.message.toolName ?? '')
@@ -221,3 +216,11 @@ const emit = defineEmits<{
 // Short, as the time under a message: today the time alone, another day its date as well.
 const formatTime = (timestamp: number) => formatTimestamp(timestamp, { diagnostic: true }).exact
 </script>
+
+<style scoped>
+.abele-chat-msg__run-output {
+  max-block-size: 12rem;
+  overflow: auto;
+  font-family: var(--font-monospace);
+}
+</style>

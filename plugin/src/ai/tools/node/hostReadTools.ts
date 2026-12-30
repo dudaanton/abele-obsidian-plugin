@@ -84,9 +84,12 @@ function hostRunView(
   )
   return {
     output,
+    startedAt,
     ...(run.state === 'running'
       ? { control: { startedAt, stop, offline } }
       : {
+          finishedAt: Date.now(),
+          exitCode: run.exit_code,
           result: JSON.stringify({
             state: run.state,
             exit_code: run.exit_code,

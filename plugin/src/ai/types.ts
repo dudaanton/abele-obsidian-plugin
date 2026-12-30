@@ -810,7 +810,7 @@ export interface ChatMessage {
     title?: string
     startedAt?: number
     runId?: string
-    terminal?: { state: string; exitCode: number | null }
+    terminal?: { state: string; exitCode: number | null; finishedAt?: number }
   }
   /** Node-side change journal entry for an explicitly restorable whole-computer edit. */
   hostFileChange?: { node: string; path: string; changeId: string }

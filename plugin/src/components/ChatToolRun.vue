@@ -12,7 +12,9 @@
       },
     ]"
     :icon="row ? KIND_ICON[toolKind(row.toolName)] : icon"
-    :text="row ? callLabel(row) : summary"
+    :text="
+      row ? (hostRunControl(row) ? t('streamB.runSummary.run.running') : callLabel(row)) : summary
+    "
     collapsible
     :collapsed="!open"
     :data-message-id="index === 0 ? id : undefined"
@@ -26,6 +28,7 @@
         :message="row"
         :resource-opener="resourceOpener"
       />
+      <ChatRunControls v-if="row && isNodeCommandDisplay(row)" :message="row" />
       <span class="abele-chat-run__codes">
         <!-- The chat went more than one way from a call inside: opened, the switch is on it. -->
         <span v-if="forks && index === 0" :title="forkLabel" class="abele-chat-run__fork"
@@ -62,6 +65,8 @@ import { t } from '@/i18n'
 import { computed } from 'vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import ChatToolPreview from './chat/ChatToolPreview.vue'
+import ChatRunControls from './chat/ChatRunControls.vue'
+import { hostRunControl, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
 import Icon from './obsidian/Icon.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as NodeAccessRefusalData } from '@/ai/tools/node/accessRefusal'
