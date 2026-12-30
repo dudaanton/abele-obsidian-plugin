@@ -21,7 +21,12 @@ it('accounts for every behavioral scenario, additional decision and screen flow 
     .filter((line) => /^\| [SBU]\d/.test(line))
   const required = [
     ...Array.from({ length: 134 }, (_, i) => `S${i + 1}`),
+    'S8a',
+    'S8b',
+    'S8c',
     'S21a',
+    'S114a',
+    'S114b',
     ...Array.from({ length: 11 }, (_, i) => `B${i + 1}`),
     ...Array.from({ length: 8 }, (_, i) => `U${i + 1}`),
   ]
