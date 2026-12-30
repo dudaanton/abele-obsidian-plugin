@@ -1983,7 +1983,12 @@ export class TokenUi {
           for (const record of this.registry.records()) {
             if (!affected.has(record.id) || record.paused || record.status === 'needs-token')
               continue
-            if (!this.runtimes.has(record.id) && !this.hasStartupRetry(record.id)) continue
+            if (
+              record.status === 'error' &&
+              !this.runtimes.has(record.id) &&
+              !this.hasStartupRetry(record.id)
+            )
+              continue
             this.registry.setStatus(record.id, 'offline')
             this.publish(record.id, { error: connectionError(error) })
           }
