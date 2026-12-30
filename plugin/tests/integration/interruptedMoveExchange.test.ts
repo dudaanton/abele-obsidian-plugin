@@ -93,11 +93,16 @@ it.each([false, true])(
         await expect(
           recoverPendingPullWrites(fs, state, [created.file_id], client)
         ).rejects.toThrow('Sample network unavailable')
-        expect((await state.byFileId(created.file_id))?.path).toBe('Shared/b.bin')
+        // A failed download has published nothing. The move intent still owns both
+        // names until the remote bytes can be installed and acknowledged.
+        expect(await state.byFileId(created.file_id)).toMatchObject(base)
         expect(JSON.parse((await state.getMeta(`pull-write:${created.file_id}`))!)).toMatchObject({
-          from: null,
-          base: { path: 'Shared/b.bin' },
+          from: 'Shared/a.bin',
+          target: 'Shared/b.bin',
+          versionId: moved.version_id,
+          base,
         })
+        expect(await app.vault.adapter.exists('Shared/b.bin')).toBe(false)
         expect(new TextDecoder().decode(await app.vault.adapter.readBinary('Shared/a.bin'))).toBe(
           'independent local sample'
         )
