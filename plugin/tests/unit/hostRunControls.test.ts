@@ -125,10 +125,9 @@ it.each([false, true])(
       },
     } as unknown as ChatSession
     const tool = createHostTools(session).find(({ name }) => name === 'node_command_run')!
-    await expect(tool.execute('sample-call', { command: 'echo sample' })).rejects.toThrow(
-      'Sample observation failure'
-    )
-    await restoreHostRuns(session)
+    const result = tool.execute('sample-call', { command: 'echo sample', background: true })
+    if (lostLaunch) await expect(result).rejects.toThrow('Sample observation failure')
+    else await result
     await vi.waitFor(() => expect(hostRunLabel(rows[0])).toBe('chat.stopped'))
     expect(call.mock.calls.filter(([method]) => method === 'host.v1.run')).toHaveLength(1)
   }

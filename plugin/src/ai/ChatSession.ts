@@ -809,6 +809,8 @@ export class ChatSession
   /** Set by `noteTouched`, read at the end of a turn to decide whether to recap. */
   wroteThisTurn = false
 
+  private readonly hostRunLifetime = new AbortController()
+  readonly hostRunSignal = this.hostRunLifetime.signal
   destroyed = false
 
   /**
@@ -2852,6 +2854,7 @@ export class ChatSession
     if (keep) this.persistence.keepForClosing()
     this.sending.leaveQueue()
     this.destroyed = true
+    this.hostRunLifetime.abort()
     this.draft.value.imports?.retire()
     this.draft.value = { text: '', attachments: [] }
     this.conversationVersion.value++

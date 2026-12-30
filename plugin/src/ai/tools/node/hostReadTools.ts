@@ -18,6 +18,7 @@ import {
   dispatchHostMutation,
   dispatchHostRead,
   observeSavedHostRun,
+  hostBackoff,
   resolveHostReadConnection,
 } from './hostDispatch'
 import { activeHostRuns, findHostOperation, hostOperationId } from './hostOperationStore'
@@ -69,7 +70,28 @@ export async function connectHostChatNodes(
   if (approved) await restoreHostRuns(session)
 }
 
-export async function restoreHostRuns(session: ChatSession): Promise<void> {
+type RunRetry = { key: string; wait: ReturnType<typeof hostBackoff>; stop?: AbortSignal }
+const pendingRetries = new WeakMap<ChatSession, Set<string>>()
+
+function scheduleHostRestore(session: ChatSession, retry: RunRetry) {
+  let pending = pendingRetries.get(session)
+  if (!pending) pendingRetries.set(session, (pending = new Set()))
+  if (pending.has(retry.key) || session.destroyed) return
+  const scheduled = pending
+  scheduled.add(retry.key)
+  void Promise.resolve()
+    .then(() => retry.wait(retry.stop))
+    .then(() => {
+      scheduled.delete(retry.key)
+      return restoreHostRuns(session, retry)
+    })
+    .catch((error: unknown) => {
+      scheduled.delete(retry.key)
+      if (!session.destroyed) console.debug('[Abele] Could not retry host observation', error)
+    })
+}
+
+export async function restoreHostRuns(session: ChatSession, retry?: RunRetry): Promise<void> {
   const chatId = session.chatIdentity
   const active = () => !session.destroyed && session.chatIdentity === chatId
   const observations = hostFollowers(session)
@@ -90,6 +112,8 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
     if (hostRunObservation(row)?.state) continue
     const { id, node, startedAt = row.timestamp } = row.hostOperation
     const key = followerKey(chatId, id)
+    if (retry && retry.key !== key) continue
+    if (pendingRetries.get(session)?.has(key)) continue
     const existing = observations.get(key)
     if (existing) {
       if (existing.observation) attachHostRunObservation(row, existing.observation)
@@ -107,21 +131,43 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
       if (current) attachHostRunObservation(current, observation)
     }
     if (!row.hostOperation.runId) publish({ result: t('streamB.runSummary.start.running') })
+    let authorized = false
     void Promise.resolve()
-      .then(() =>
-        observeSavedHostRun(
-          resolveHostReadConnection(host, session, node, undefined, following, true),
+      .then(() => {
+        const connection = resolveHostReadConnection(
+          host,
+          session,
+          node,
+          undefined,
+          following,
+          true
+        )
+        authorized = true
+        return observeSavedHostRun(
+          connection,
           chatId,
           row.hostOperation,
-          (run, stop, offline) => publish(hostRunView(run, startedAt, stop, offline))
+          (run, stop, offline) => publish(hostRunView(run, startedAt, stop, offline)),
+          undefined,
+          session.hostRunSignal,
+          retry?.stop
         )
-      )
+      })
       .catch((error: unknown) => {
         if (!following()) return
         publish({
           result: error instanceof Error ? error.message : String(error),
         })
         observations.delete(key)
+        if (
+          authorized &&
+          row.hostOperation.runId &&
+          host.connection(node, session).client.connected &&
+          host.ledger
+            .approvedEntries(session, node, host.connection(node, session).principal())
+            .some((entry) => entry.kind === 'host')
+        )
+          scheduleHostRestore(session, retry ?? { key, wait: hostBackoff(session.hostRunSignal) })
       })
       .finally(() => {
         if (observations.get(key) === follower) observations.delete(key)
@@ -199,6 +245,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             mixed,
             chatId,
             signal,
+            lifetime: session.hostRunSignal,
             resolve: (node: string) => {
               if (operation === 'run' || operation === 'write' || operation === 'edit')
                 startingNode = { id: node, principal: host.connection(node, session).principal() }
@@ -316,10 +363,21 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 message.hostOperation &&
                 followerKey(chatId, message.hostOperation.id) === owned?.key
             )
-            if (row && !session.destroyed && session.chatIdentity === chatId)
+            if (
+              row &&
+              !row.hostOperation?.terminal &&
+              !session.destroyed &&
+              session.chatIdentity === chatId
+            ) {
               attachHostRunObservation(row, {
                 result: error instanceof Error ? error.message : String(error),
               })
+              scheduleHostRestore(session, {
+                key: owned.key,
+                wait: hostBackoff(session.hostRunSignal),
+                stop: signal,
+              })
+            }
           }
           const operations = {
             ...context,

@@ -853,3 +853,47 @@ it('returns the launch receipt for a background command without a progress subsc
   ).resolves.toEqual(receipt)
   expect(call).toHaveBeenCalledTimes(1)
 })
+
+it('backs off repeated launch receipt timeouts and wakes immediately on Stop', async () => {
+  vi.useFakeTimers()
+  const stop = new AbortController()
+  const lifetime = new AbortController()
+  const call = vi.fn().mockRejectedValue(Object.assign(new Error('Timed out'), { code: 'timeout' }))
+  const check = vi.fn()
+  const reconnect = vi.fn(async () => ({ client: { call }, check, reconnect }))
+  try {
+    const result = dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        resolve: () => ({ client: { call }, check, reconnect }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+        lifetime: lifetime.signal,
+        signal: stop.signal,
+      }
+    )
+    const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(call).toHaveBeenCalledTimes(2)
+    stop.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(call).toHaveBeenCalledTimes(3)
+    expect(call.mock.calls.slice(1)).toEqual(
+      Array.from({ length: 2 }, () => [
+        'host.v1.result',
+        { chat_id: 'sample-chat', op_id: 'sample-operation' },
+      ])
+    )
+    lifetime.abort()
+    await rejected
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    lifetime.abort()
+    vi.useRealTimers()
+  }
+})

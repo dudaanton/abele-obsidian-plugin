@@ -238,6 +238,7 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
+  lifetime?: AbortSignal
   claimObservation?(opId: string): boolean
   onObservationFailure?(error: unknown): void
   onLaunch?(run: HostResult<'host.v1.run'>): void
@@ -292,7 +293,9 @@ export async function dispatchHostCommand(
         context.chatId,
         result,
         context.onOutput,
-        signal?.aborted ? signal : undefined
+        signal?.aborted ? signal : undefined,
+        false,
+        context.lifetime
       ).catch((error: unknown) => {
         context.onObservationFailure?.(error)
         console.debug('[Abele] Background host output stopped', error)
@@ -300,7 +303,15 @@ export async function dispatchHostCommand(
     return result
   }
   if (result.state === 'running' && !follow && !signal) return result
-  return observeHostRun(connection, context.chatId, result, context.onOutput, signal)
+  return observeHostRun(
+    connection,
+    context.chatId,
+    result,
+    context.onOutput,
+    signal,
+    false,
+    context.lifetime
+  )
 
   async function launch() {
     const directory = cwd ?? connection.cwd ?? '~'
@@ -338,8 +349,15 @@ export async function dispatchHostCommand(
   }
 
   async function recoverRun(id: string) {
-    const transport = hostRunTransport(connection)
-    const run = await readHostLaunch(transport, context.chatId, id).catch((error: unknown) => {
+    const transport = hostRunTransport(connection, undefined, context.lifetime)
+    const run = await readHostLaunch(
+      transport,
+      context.chatId,
+      id,
+      10_000,
+      context.lifetime,
+      signal
+    ).catch((error: unknown) => {
       if (error instanceof HostLaunchRejection) context.onLaunchFailure?.()
       throw error
     })
@@ -354,18 +372,26 @@ async function readHostLaunch(
   transport: ReturnType<typeof hostRunTransport>,
   chatId: string,
   opId: string,
-  graceMs = 10_000
+  graceMs = 10_000,
+  lifetime?: AbortSignal,
+  stop?: AbortSignal
 ): Promise<HostResult<'host.v1.run'>> {
   const deadline = Date.now() + graceMs
-  for (let delay = 100; ; delay = Math.min(delay * 2, 1000)) {
-    const receipt = await transport.read((client) =>
-      client.call('host.v1.result', { chat_id: chatId, op_id: opId })
+  const backoff = hostBackoff(lifetime)
+  const retry = async () => {
+    if (Date.now() >= deadline) throw new Error('Node could not confirm the command launch')
+    await backoff(stop)
+  }
+  for (;;) {
+    const receipt = await transport.read(
+      (client) => client.call('host.v1.result', { chat_id: chatId, op_id: opId }),
+      retry
     )
     if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
     if (receipt.state === 'failed') throw new HostLaunchRejection(receipt.message)
     if (receipt.state === 'unknown' && Date.now() >= deadline)
       throw new Error('Node could not confirm the command launch')
-    await wait(delay)
+    await retry()
   }
 }
 
@@ -374,12 +400,15 @@ export async function observeSavedHostRun(
   chatId: string,
   operation: { id: string; runId?: string },
   onOutput: HostCommandContext['onOutput'],
-  graceMs?: number
+  graceMs?: number,
+  lifetime?: AbortSignal,
+  stop?: AbortSignal
 ) {
-  if (operation.runId) return observeHostRun(connection, chatId, operation.runId, onOutput)
-  const transport = hostRunTransport(connection)
-  const run = await readHostLaunch(transport, chatId, operation.id, graceMs)
-  return observeHostRun(transport.current(), chatId, run, onOutput, undefined, true)
+  if (operation.runId)
+    return observeHostRun(connection, chatId, operation.runId, onOutput, stop, false, lifetime)
+  const transport = hostRunTransport(connection, undefined, lifetime)
+  const run = await readHostLaunch(transport, chatId, operation.id, graceMs, lifetime, stop)
+  return observeHostRun(transport.current(), chatId, run, onOutput, stop, true, lifetime)
 }
 
 const hostErrorCode = (error: unknown) =>
@@ -391,12 +420,42 @@ const transportLost = (error: unknown) =>
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
-function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>, onLoss?: () => void) {
+export function hostBackoff(lifetime?: AbortSignal) {
+  let delay = 100
+  return (wake?: AbortSignal) => {
+    lifetime?.throwIfAborted()
+    const ms = delay
+    delay = Math.min(delay * 2, 1000)
+    return new Promise<void>((resolve, reject) => {
+      const interrupt = wake?.aborted ? undefined : wake
+      const timer = window.setTimeout(finish, ms)
+      function finish() {
+        window.clearTimeout(timer)
+        lifetime?.removeEventListener('abort', finish)
+        interrupt?.removeEventListener('abort', finish)
+        if (lifetime?.aborted) reject(new DOMException('Chat closed', 'AbortError'))
+        else resolve()
+      }
+      lifetime?.addEventListener('abort', finish, { once: true })
+      interrupt?.addEventListener('abort', finish, { once: true })
+    })
+  }
+}
+
+function hostRunTransport(
+  connection: ReturnType<HostReadContext['resolve']>,
+  onLoss?: () => void,
+  lifetime?: AbortSignal
+) {
   let reconnecting: Promise<typeof connection> | undefined
   return {
     current: () => connection,
-    async read<T>(read: (client: typeof connection.client) => Promise<T>): Promise<T> {
+    async read<T>(
+      read: (client: typeof connection.client) => Promise<T>,
+      retry = hostBackoff(lifetime)
+    ): Promise<T> {
       for (;;) {
+        lifetime?.throwIfAborted()
         const current = connection
         try {
           current.check()
@@ -408,12 +467,13 @@ function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>, on
           if (current !== connection) continue
           if (reconnecting === undefined) onLoss?.()
           reconnecting ??= current
-            .reconnect()
+            .reconnect(lifetime)
             .then((fresh) => (connection = fresh))
             .finally(() => {
               reconnecting = undefined
             })
           await reconnecting
+          await retry()
         }
       }
     },
@@ -426,7 +486,8 @@ export async function observeHostRun(
   seed: HostResult<'host.v1.run'> | string,
   onOutput?: HostCommandContext['onOutput'],
   signal?: AbortSignal,
-  verifyFirst = false
+  verifyFirst = false,
+  lifetime?: AbortSignal
 ) {
   const initial: HostResult<'host.v1.run'> =
     typeof seed === 'string'
@@ -449,11 +510,15 @@ export async function observeHostRun(
   let truncated = initial.truncated
   let length = chunks.reduce((total, chunk) => total + chunk.text.length, 0)
   let offline = false
-  const transport = hostRunTransport(connection, () => {
-    if (offline || latest.state !== 'running') return
-    offline = true
-    onOutput?.(snapshot(), stop, true)
-  })
+  const transport = hostRunTransport(
+    connection,
+    () => {
+      if (offline || latest.state !== 'running') return
+      offline = true
+      onOutput?.(snapshot(), stop, true)
+    },
+    lifetime
+  )
   const destination = { chat_id: chatId, run_id: initial.run_id }
   const request = (method: 'host.v1.status' | 'host.v1.cancel') =>
     transport
