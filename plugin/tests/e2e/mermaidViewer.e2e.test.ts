@@ -243,6 +243,9 @@ function diagramExportCases() {
         dragged: boolean
         unchanged: boolean
         png: string
+        copiedPng?: string
+        copiedExpected: number[]
+        geometryDiagnostic: unknown
         shot: string
       }>(
         `(async () => {
@@ -312,7 +315,9 @@ function diagramExportCases() {
               await closeDrawers()
               return (${phoneTapTarget})(resolveFrame, wait, 10000, 48)
             }
-            const box = frame.getBoundingClientRect()
+            const currentFrame = resolveFrame()
+            if (!currentFrame) throw fail('Drawing disappeared before the gesture')
+            const box = currentFrame.getBoundingClientRect()
             return { x: box.left + Math.min(box.width / 2, 100), y: box.top + Math.min(box.height / 2, 100) }
           }
           let dragged = false
@@ -328,38 +333,33 @@ function diagramExportCases() {
           }
           const menu = async () => {
             const { x, y } = await point()
+            const snapshot = geometry()
             if (phone) await window.__e2eHost.longPress(x, y)
-            else frame.dispatchEvent(new MouseEvent('contextmenu', {
+            else resolveFrame()?.dispatchEvent(new MouseEvent('contextmenu', {
               bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y,
             }))
             await until(() => select('Save to vault') || exportFailures.length, 15000)
             const save = select('Save to vault')
             if (!save) throw fail('Drawing export menu did not offer PNG')
-            return save
+            return { save, snapshot }
           }
-          const bounds = frame.getBoundingClientRect()
-          await menu()
-          const shot = await shoot('export-menu-' + (phone ? 'phone-' : 'desktop-') + kind)
-          const copy = select('Copy as image')
-          if (!copy) throw fail('Missing copy action')
-          copy.click()
-          if (!(await until(() => copied, 5000))) throw fail('Clipboard did not receive PNG')
-          // Opening again reacquires the drawing after the previous menu was dismissed.
-          if (!(await until(() => !select('Save to vault'), 5000))) throw Error('Copy menu stayed open')
-          ;(await menu()).click()
-          attachment = await until(() => app.vault.getFiles().find(file => file.extension === 'png' && !initial.has(file.path)))
-          if (!attachment) throw fail('No PNG saved to the vault')
-          const bytes = new Uint8Array(await app.vault.readBinary(attachment))
-          const svg = frame.querySelector('.abele-mermaid__canvas > svg')
+          const geometry = () => {
+          const frame = resolveFrame()
+          const bounds = frame?.getBoundingClientRect()
+          const svg = frame?.querySelector('.abele-mermaid__canvas > svg')
           const plot = svg?.parentElement
-          const width = plot ? parseFloat(plot.style.width) || svg.width.baseVal.value : frame.clientWidth
-          const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame.clientHeight
+          const width = plot ? parseFloat(plot.style.width) || svg.width.baseVal.value : frame?.clientWidth ?? 0
+          const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame?.clientHeight ?? 0
           const factor = Math.min(2, 4096 / width, 4096 / height)
           const expected = [Math.floor(width * factor), Math.floor(height * factor)]
           const glyphBoxes = []
+          const diagnostic = { attached: !!frame?.isConnected, glyphCount: frame?.querySelectorAll('mjx-c').length ?? 0, groups: {} }
           const collect = (selector, group) => {
-            for (const glyph of frame.querySelectorAll(selector)) {
-              if (glyph.localName === 'mjx-c' && !/^['"]/.test(getComputedStyle(glyph, '::before').content)) continue
+            const glyphs = Array.from(frame?.querySelectorAll(selector) ?? [])
+            const values = glyphs.map(glyph => getComputedStyle(glyph, '::before').content)
+            diagnostic.groups[group] = { count: glyphs.length, values }
+            for (const [index, glyph] of glyphs.entries()) {
+              if (glyph.localName === 'mjx-c' && !/^['"]/.test(values[index])) continue
               glyphBoxes.push({ group, rect: glyph.getBoundingClientRect() })
             }
           }
@@ -381,8 +381,10 @@ function diagramExportCases() {
                   if (typeof parent.getExtentOfChar === 'function') {
                     const box = parent.getExtentOfChar(i)
                     const matrix = parent.getScreenCTM()
-                    const a = matrix.transformPoint({ x: box.x, y: box.y })
-                    const b = matrix.transformPoint({ x: box.x + box.width, y: box.y + box.height })
+                    if (!matrix) continue
+                    const transform = new window.DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f])
+                    const a = transform.transformPoint({ x: box.x, y: box.y })
+                    const b = transform.transformPoint({ x: box.x + box.width, y: box.y + box.height })
                     rect = { left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y }
                   } else {
                     const range = document.createRange()
@@ -397,7 +399,22 @@ function diagramExportCases() {
             }
           }
           const pictureBounds = svg?.getBoundingClientRect() ?? bounds
-          const inspect = async (blob) => {
+          return { expected, glyphBoxes, pictureBounds, diagnostic }
+          }
+          const { snapshot: copyGeometry } = await menu()
+          const shot = await shoot('export-menu-' + (phone ? 'phone-' : 'desktop-') + kind)
+          const copy = select('Copy as image')
+          if (!copy) throw fail('Missing copy action')
+          copy.click()
+          if (!(await until(() => copied, 5000))) throw fail('Clipboard did not receive PNG')
+          if (!(await until(() => !select('Save to vault'), 5000))) throw Error('Copy menu stayed open')
+          const { save, snapshot: saveGeometry } = await menu()
+          save.click()
+          attachment = await until(() => app.vault.getFiles().find(file => file.extension === 'png' && !initial.has(file.path)))
+          if (!attachment) throw fail('No PNG saved to the vault')
+          const bytes = new Uint8Array(await app.vault.readBinary(attachment))
+          const copiedBytes = new Uint8Array(await copied.arrayBuffer())
+          const inspect = async (blob, { glyphBoxes, pictureBounds }) => {
             const url = URL.createObjectURL(blob)
             try {
               const picture = new Image()
@@ -412,7 +429,7 @@ function diagramExportCases() {
               const colours = new Set()
               for (let i = 0; i < pixels.length; i += 28)
                 colours.add(pixels[i] + ',' + pixels[i + 1] + ',' + pixels[i + 2])
-              const glyphInk = glyphBoxes.map(({ group, rect: f }) => {
+              const glyphInk = (pictureBounds ? glyphBoxes : []).map(({ group, rect: f }) => {
                 const left = Math.max(0, Math.floor((f.left - pictureBounds.left) * sample.width / pictureBounds.width))
                 const top = Math.max(0, Math.floor((f.top - pictureBounds.top) * sample.height / pictureBounds.height))
                 const w = Math.max(1, Math.ceil(f.width * sample.width / pictureBounds.width))
@@ -435,15 +452,22 @@ function diagramExportCases() {
               URL.revokeObjectURL(url)
             }
           }
-          const result = await inspect(new Blob([bytes], { type: 'image/png' }))
-          const clipboardResult = await inspect(copied)
-          let png = ''
-          for (let i = 0; i < bytes.length; i += 0x4000) png += String.fromCharCode(...bytes.subarray(i, i + 0x4000))
+          const result = await inspect(new Blob([bytes], { type: 'image/png' }), saveGeometry)
+          const clipboardResult = await inspect(copied, copyGeometry)
+          const encode = bytes => {
+            let png = ''
+            for (let i = 0; i < bytes.length; i += 0x4000) png += String.fromCharCode(...bytes.subarray(i, i + 0x4000))
+            return btoa(png)
+          }
+          const differ = bytes.length !== copiedBytes.length || bytes.some((byte, i) => byte !== copiedBytes[i])
           return {
-            ...result, expected, dragged, shot, copiedGlyphInk: clipboardResult.glyphInk,
+            ...result, expected: saveGeometry.expected, copiedExpected: copyGeometry.expected,
+            geometryDiagnostic: { saved: saveGeometry.diagnostic, copied: copyGeometry.diagnostic },
+            dragged, shot, copiedGlyphInk: clipboardResult.glyphInk,
             copiedSize: clipboardResult.size, copiedColours: clipboardResult.colours,
-            signature: [...bytes.slice(0, 8)], png: btoa(png),
-            copiedSignature: [...new Uint8Array(await copied.slice(0, 8).arrayBuffer())],
+            signature: [...bytes.slice(0, 8)], png: encode(bytes),
+            copiedPng: differ ? encode(copiedBytes) : undefined,
+            copiedSignature: [...copiedBytes.slice(0, 8)],
             unchanged: await app.vault.read(file) === content,
           }
         } finally {
@@ -463,30 +487,38 @@ function diagramExportCases() {
       })()`,
         90_000
       )
+      const shotName = `exported-${onPhone() ? 'phone' : 'desktop'}-${name}`
+      writeFileSync(join(SHOTS, shotName + '.png'), Buffer.from(report.png, 'base64'))
+      if (report.copiedPng)
+        writeFileSync(
+          join(SHOTS, shotName + '-copied.png'),
+          Buffer.from(report.copiedPng, 'base64')
+        )
+      const diagnostic = JSON.stringify(report.geometryDiagnostic)
       expect(report.signature).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
       expect(report.copiedSignature).toEqual(report.signature)
-      expect(report.size).toEqual(report.expected)
-      expect(report.copiedSize).toEqual(report.expected)
+      expect(report.size, diagnostic).toEqual(report.expected)
+      expect(report.copiedSize, diagnostic).toEqual(report.copiedExpected)
       expect(report.colours).toBeGreaterThan(1)
       expect(report.copiedColours).toBeGreaterThan(1)
       expect(report.dragged).toBe(false)
       expect(report.unchanged).toBe(true)
-      if (name === 'lecture') {
-        expect(
-          report.glyphInk.filter(({ group }) => group === 'label').length
-        ).toBeGreaterThanOrEqual(2)
-        expect(
-          report.glyphInk.filter(({ group }) => group === 'note').length
-        ).toBeGreaterThanOrEqual(5)
+      for (const glyphs of [report.glyphInk, report.copiedGlyphInk]) {
+        if (name === 'lecture') {
+          expect(
+            glyphs.filter(({ group }) => group === 'label').length,
+            diagnostic
+          ).toBeGreaterThanOrEqual(2)
+          expect(
+            glyphs.filter(({ group }) => group === 'note').length,
+            diagnostic
+          ).toBeGreaterThanOrEqual(5)
+        }
+        if (name === 'flowchart') expect(glyphs.length, diagnostic).toBeGreaterThanOrEqual(2)
       }
-      if (name === 'flowchart') expect(report.glyphInk.length).toBeGreaterThanOrEqual(2)
       expect(report.glyphInk.filter(({ ink }) => !ink)).toEqual([])
       expect(report.copiedGlyphInk.filter(({ ink }) => !ink)).toEqual([])
       expect(report.shot).toMatch(/\.png$/)
-      writeFileSync(
-        join(SHOTS, `exported-${onPhone() ? 'phone' : 'desktop'}-${name}.png`),
-        Buffer.from(report.png, 'base64')
-      )
     },
     120_000
   )

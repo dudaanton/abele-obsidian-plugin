@@ -285,7 +285,11 @@ export function portableDiagramSvg(
   const copy = doc.documentElement
   if (copy.localName !== 'svg' || doc.querySelector('parsererror'))
     throw new Error('Could not parse the drawing SVG')
-  let inverse = svg.getScreenCTM()?.inverse()
+  const matrix = svg.getScreenCTM()
+  const Matrix = (win as SvgWindow).DOMMatrix
+  let inverse = matrix
+    ? new Matrix([matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f]).inverse()
+    : undefined
   if (!inverse || !Number.isFinite(inverse.a)) {
     const rect = svg.getBoundingClientRect()
     if (!rect.width || !rect.height) throw new Error('Drawing has no measurable screen bounds')
@@ -304,14 +308,7 @@ export function portableDiagramSvg(
       x += ((rect.width - width * sx) * (align % 3)) / 2
       y += ((rect.height - height * sy) * Math.floor(align / 3)) / 2
     }
-    inverse = new (win as SvgWindow).DOMMatrix([
-      1 / sx,
-      0,
-      0,
-      1 / sy,
-      box.x - x / sx,
-      box.y - y / sy,
-    ])
+    inverse = new Matrix([1 / sx, 0, 0, 1 / sy, box.x - x / sx, box.y - y / sy])
   }
   const labels = svg.querySelectorAll<SVGForeignObjectElement>('foreignObject')
   const copies = Array.from(copy.querySelectorAll('foreignObject'))

@@ -79,7 +79,7 @@ describe('svgMarkup', () => {
     const svg = document.createElementNS(ns, 'svg')
     svg.append(document.createElementNS(ns, 'foreignObject'))
     Object.defineProperty(svg, 'getScreenCTM', {
-      value: () => ({ inverse: () => ({ a: 1 }) }),
+      value: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
     })
     const images: string[] = []
     class ImageStub {
@@ -100,6 +100,11 @@ describe('svgMarkup', () => {
       value: {
         navigator: { userAgent: 'iPhone AppleWebKit' },
         DOMParser,
+        DOMMatrix: class {
+          inverse() {
+            return { a: 1 }
+          }
+        },
         XMLSerializer,
         Image: ImageStub,
         createEl: () => canvas,
