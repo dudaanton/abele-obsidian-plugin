@@ -248,7 +248,6 @@ export async function dispatchHostCommand(
   if (mode !== context.mode) throw new Error('Node permission mode changed')
   signal?.throwIfAborted()
   const follow = params.background !== true && context.onOutput
-  const deadline = Date.now() + 120_000
   const result = await connection.client.call('host.v1.run', {
     ...params,
     ...(follow ? { background: true } : {}),
@@ -281,7 +280,7 @@ export async function dispatchHostCommand(
     try {
       if (signal.aborted) return await cancellation
       return await Promise.race([
-        drainHostCommand(connection, context.chatId, result, deadline, publish, signal),
+        drainHostCommand(connection, context.chatId, result, publish, signal),
         cancellation,
       ])
     } finally {
@@ -290,26 +289,26 @@ export async function dispatchHostCommand(
   }
   connection.check()
   if (params.background === true && context.onOutput) {
-    void drainHostCommand(connection, context.chatId, result, deadline, publish).catch(
-      (error: unknown) => console.debug('[Abele] Background host output stopped', error)
+    void drainHostCommand(connection, context.chatId, result, publish).catch((error: unknown) =>
+      console.debug('[Abele] Background host output stopped', error)
     )
     return result
   }
   if (result.state === 'running' && !follow) return result
-  return drainHostCommand(connection, context.chatId, result, deadline, publish)
+  return drainHostCommand(connection, context.chatId, result, publish)
 }
 
 async function drainHostCommand(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
   initial: HostResult<'host.v1.run'>,
-  deadline: number,
   onOutput?: HostCommandContext['onOutput'],
   signal?: AbortSignal
 ) {
   const chunks = [...initial.chunks]
   let latest = initial
   let truncated = initial.truncated
+  let length = chunks.reduce((total, chunk) => total + chunk.text.length, 0)
   let stopping: Promise<void> | undefined
   const stop = () => {
     stopping ??= (async () => {
@@ -322,15 +321,13 @@ async function drainHostCommand(
     return stopping
   }
   onOutput?.(initial, stop)
-  for (let pageIndex = 0; pageIndex < 64; pageIndex++) {
-    const remaining = deadline - Date.now()
-    if (latest.state === 'running' && remaining <= 0) break
+  for (;;) {
     connection.check()
     const page = await connection.client.call('host.v1.status', {
       chat_id: chatId,
       run_id: initial.run_id,
       cursor: latest.next,
-      ...(latest.state === 'running' ? { wait_ms: Math.min(25_000, remaining) } : {}),
+      ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
     })
     if (signal?.aborted) return snapshot()
     connection.check()
@@ -338,18 +335,31 @@ async function drainHostCommand(
     truncated ||= page.truncated
     if (page.next < latest.next) throw new Error('Node command cursor moved backward')
     const exhausted = latest.state !== 'running' && page.next === latest.next
-    if (page.next > latest.next) chunks.push(...page.chunks)
+    if (page.next > latest.next) {
+      for (const chunk of page.chunks) {
+        chunks.push(chunk)
+        length += chunk.text.length
+      }
+      while (length > 65_536) {
+        const first = chunks[0]
+        const trim = Math.min(first.text.length, length - 65_536)
+        if (trim === first.text.length) chunks.shift()
+        else chunks[0] = { ...first, text: first.text.slice(trim) }
+        length -= trim
+        truncated = true
+      }
+    }
+    const changed = page.next !== latest.next || page.state !== latest.state
     latest = page
+    if (changed) onOutput?.(snapshot(), stop)
     if (exhausted) break
-    if (pageIndex === 63) truncated = true
-    onOutput?.(snapshot(), stop)
   }
   return snapshot()
 
   function snapshot() {
     return {
       ...latest,
-      chunks,
+      chunks: [...chunks],
       stdout: chunks
         .filter(({ stream }) => stream === 'stdout')
         .map(({ text }) => text)

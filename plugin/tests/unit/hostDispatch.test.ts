@@ -73,6 +73,42 @@ it('cancels the foreground run when Chat Stop arrives before its receipt', async
   })
 })
 
+it('follows a foreground command past the old time and output page limits', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(121_000)
+  let page = 0
+  const call = vi.fn(async (method: string) => {
+    if (method === 'host.v1.status') page++
+    return {
+      run_id: 'sample-long-run',
+      state: page < 66 ? 'running' : 'exited',
+      next: Math.min(page, 66),
+      chunks: page ? [{ stream: 'stdout', text: String(page) }] : [],
+      exit_code: page >= 66 ? 0 : null,
+    }
+  })
+  try {
+    await expect(
+      dispatchHostCommand(
+        'run',
+        { command: 'echo sample' },
+        {
+          grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+          mixed: false,
+          chatId: 'sample-chat',
+          mode: 'bypass',
+          resolve: () => ({ client: { call }, check: vi.fn() }),
+          approveCommand: vi.fn(),
+          retainOperation: async () => 'sample-operation',
+          onOutput: vi.fn(),
+        }
+      )
+    ).resolves.toMatchObject({ state: 'exited', exit_code: 0 })
+    expect(page).toBe(67)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 it('returns the background receipt while continuing to follow its output', async () => {
   const receipt = {
     cwd: '/sample',
