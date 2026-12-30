@@ -149,7 +149,7 @@ export class DeviceScopedConnections {
       (!record.state[SCOPE_SOURCE] || record.state[SCOPE_SOURCE] === id)
     )
   }
-  runnable(id: string): boolean {
+  runnable(id: string, ignorePause = false): boolean {
     const record = this.ui.registry.records().find((one) => one.id === id)
     if (
       record.state[SCOPE_SOURCE] ||
@@ -168,7 +168,8 @@ export class DeviceScopedConnections {
     const membership = this.ui.itemSets.store.forRecord(id)?.item
     if (
       !record.scope ||
-      this.effectivePause(parent, record.scope, membership?.paused ?? record.paused)
+      (!ignorePause &&
+        this.effectivePause(parent, record.scope, membership?.paused ?? record.paused))
     )
       return false
     const state = this.state(parent)

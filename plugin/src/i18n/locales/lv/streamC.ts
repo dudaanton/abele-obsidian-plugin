@@ -98,6 +98,8 @@ export const streamC = {
   'sync.status.review': 'Jāpārskata',
   'sync.status.waiting': 'Gaida',
   'sync.status.waitingForObsidian': 'Gaida Obsidian',
+  'sync.status.unexpectedStartupResponse':
+    'Servera adrese atgriež atbildi, kas nav no sinhronizācijas pakalpojuma.',
   'sync.status.conflicts': {
     zero: '{count} konfliktu',
     one: '{count} konflikts',

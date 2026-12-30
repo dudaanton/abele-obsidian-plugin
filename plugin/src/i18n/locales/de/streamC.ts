@@ -101,6 +101,8 @@ export const streamC = {
   'sync.status.review': 'Zu prüfen',
   'sync.status.waiting': 'Wartet',
   'sync.status.waitingForObsidian': 'Wartet auf Obsidian',
+  'sync.status.unexpectedStartupResponse':
+    'Die Serveradresse liefert keine Antwort des Synchronisierungsdienstes.',
   'sync.status.conflicts': { one: '{count} Konflikt', other: '{count} Konflikte' },
   'sync.status.heldLine': {
     one: '{count} auf diesem Gerät gelöschte Datei wird von den anderen Geräten zurückgehalten, weil so viele auf einmal verschwunden sind. Entscheiden Sie im Tab Synchronisierung, ob sie überall gelöscht oder wiederhergestellt wird.',

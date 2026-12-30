@@ -295,6 +295,7 @@ export interface ConnectionActivity {
     recoveryRecord?: { kind: string; id: string; path: string }
   }
   transfer?: import('./transferProgress').TransferSnapshot
+  unexpectedStartupResponse?: boolean
   reconciliation?: import('@abele/sync-sdk/core').ReconciliationState | null
   pull?: { stage: string; completed: number; total: number }
   comparison?: { completed: number; total: number }
@@ -695,6 +696,9 @@ export class TokenUi {
     return {
       ...activity,
       ...(items.some((item) => item.id === id) ? {} : STOPPED_WORK),
+      unexpectedStartupResponse: running.some(
+        (item) => this.activity.value[item.id]?.unexpectedStartupResponse
+      ),
       // The oldest, and none before every item has synced once.
       lastSync: synced.length === stamps.length ? Math.min(...synced) : undefined,
       conflicts: this.joined(

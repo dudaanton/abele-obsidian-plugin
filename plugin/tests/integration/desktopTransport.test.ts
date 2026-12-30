@@ -3,7 +3,7 @@ import { createServer, type Server, type RequestListener } from 'node:http'
 import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { transportOf } from '@/sync/environment'
-import { desktopTransport } from '@/sync/desktopTransport'
+import { DesktopSyncRedirectRefusal, desktopTransport } from '@/sync/desktopTransport'
 import * as obsidian from 'obsidian'
 
 vi.mock('@/sync/desktopNet', () => ({
@@ -36,10 +36,26 @@ it.each([
     bytes: (buffer: ArrayBuffer) => new Uint8Array(buffer),
     body: (buffer: ArrayBuffer) => new Uint8Array(buffer),
   })
-  await expect(transport('https://sync.example/sample')).rejects.toThrow(
-    'sync transport refuses redirects'
-  )
+  const request = transport('https://sync.example/sample')
+  await expect(request).rejects.toThrow('sync transport refuses redirects')
+  await expect(request).rejects.toBeInstanceOf(DesktopSyncRedirectRefusal)
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+it('retains the local error if native transport initialization fails', async () => {
+  const fetch = vi.fn()
+  const transport = desktopTransport(undefined, {
+    session: { fetch },
+    controller: () => {
+      throw new Error('Sample native controller unavailable')
+    },
+    bytes: (buffer: ArrayBuffer) => new Uint8Array(buffer),
+    body: (buffer: ArrayBuffer) => new Uint8Array(buffer),
+  })
+  await expect(transport('https://sync.example/sample')).rejects.toMatchObject({
+    code: 'io',
+    message: 'Sample native controller unavailable',
+  })
+  expect(fetch).not.toHaveBeenCalled()
 })
 it('aborts a desktop server check that never answers instead of hanging an offload', async () => {
   vi.useFakeTimers()

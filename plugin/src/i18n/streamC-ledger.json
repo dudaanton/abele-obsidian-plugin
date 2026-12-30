@@ -584,6 +584,11 @@
     "context": "Sync status and dialog presentation; exchange data and raw diagnostics remain unchanged",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "sync.status.unexpectedStartupResponse": {
+    "englishHash": "8eeeb59ee0e760a779abca0537c43b25c369cf46873f80b3b6562939ecbf98ab",
+    "context": "Sync status after repeated unexpected startup responses from the configured endpoint",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "sync.status.waitingForObsidian": {
     "englishHash": "5110ed5951369d27b7f8289d59ec0f03eacc158439e4548cccf15f4f01a814da",
     "context": "Sync status while the host file index is being built",

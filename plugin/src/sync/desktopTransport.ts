@@ -4,6 +4,13 @@ import type { RequestUrlFn } from './transport'
 import { fetchViaRequestUrl } from './transport'
 import { sessionAwareNet, type SessionFetch, type SessionNet } from './desktopNet'
 
+/** A redirect was blocked before any request could reach its target. */
+export class DesktopSyncRedirectRefusal extends Error {
+  constructor() {
+    super('sync transport refuses redirects')
+  }
+}
+
 /** Session-aware native networking without browser CORS or automatic redirects.
  * An explicit native host is a trusted dependency for desktop layout emulation, whose plugin
  * module loader hides Electron. Production supplies none and keeps its desktop-only guard.
@@ -50,17 +57,23 @@ const desktopRequest = async (
   explicitHost: boolean
 ): ReturnType<RequestUrlFn> => {
   if (!explicitHost && !Platform.isDesktop)
-    throw new Error('native desktop sync transport is unavailable')
+    throw new EngineError('io', 'native desktop sync transport is unavailable')
   if (signal?.aborted) throw abortError(signal)
   const url = new URL(input.url)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new TypeError('sync transport requires HTTP or HTTPS')
+    throw new EngineError('io', 'sync transport requires HTTP or HTTPS')
   }
   if (url.username || url.password) {
-    throw new TypeError('sync transport refuses credentials in a URL')
+    throw new EngineError('io', 'sync transport refuses credentials in a URL')
   }
-  const native = nativeHost()
-  const controller = native.controller()
+  const { native, controller } = (() => {
+    try {
+      const native = nativeHost()
+      return { native, controller: native.controller() }
+    } catch (error) {
+      throw new EngineError('io', error instanceof Error ? error.message : String(error), error)
+    }
+  })()
   const abort = () => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
   // The native Electron port has no upload progress callback. Allow slow large uploads
@@ -114,7 +127,7 @@ const desktopRequest = async (
       // Electron's native manual policy rejects at the redirect before exposing a Response.
       const message = (error as { message?: unknown } | null)?.message
       if (typeof message === 'string' && /(?:^|: )Redirect was cancelled$/.test(message)) {
-        throw new Error('sync transport refuses redirects')
+        throw new DesktopSyncRedirectRefusal()
       }
       throw error
     })
@@ -124,7 +137,7 @@ const desktopRequest = async (
     if (response.type === 'opaqueredirect' || (status >= 300 && status < 400 && status !== 304)) {
       // The main-process net implementation paused at this response; no second request exists.
       await response.body?.cancel()
-      throw new Error('sync transport refuses redirects')
+      throw new DesktopSyncRedirectRefusal()
     }
     const headers = headerRecord(native, response.headers)
     const init = { status, headers }

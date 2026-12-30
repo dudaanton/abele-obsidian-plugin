@@ -31,6 +31,7 @@ import { JOURNAL_KEY } from '@/sync/writeJournal'
 import { holdTokenDownload } from '@/testing/holdTokenDownload'
 import { connectionLine } from '@/sync/connectionLine'
 import { fetchViaCapacitorHttp } from '@/sync/mobileTransport'
+import { NativeReadTimeout } from '@/sync/nativeReadDeadline'
 import * as startupSafety from '@/sync/startupSafety'
 import { create, seed } from '@abele/sync-test-seed'
 
@@ -44,19 +45,34 @@ it.each([
   'refused redirect',
   'stalled body',
   'paused retry',
+  'local timeout',
+  'persistent portal',
+  'pause item queued',
+  'pause whole queued',
+  'pause global queued',
+  'pause item in flight',
+  'pause whole in flight',
+  'pause global in flight',
 ] as const)(
   'restarts sync automatically after an offline startup (%s)',
   async (recovery) => {
     const server = await v2Server()
     const factory = new IDBFactory()
-    const app = buildFakeVault([{ path: 'Sample.bin', content: 'local bytes', mtime: 1000 }])
+    const scopedPause = recovery.startsWith('pause ')
+    const samplePath = scopedPause ? 'Shared/Sample.bin' : 'Sample.bin'
+    const recoveredPath = scopedPause ? 'Shared/Recovered.md' : 'Recovered.md'
+    const app = buildFakeVault([{ path: samplePath, content: 'local bytes', mtime: 1000 }])
     Object.assign(app.workspace, { iterateAllLeaves: () => {} })
     let fixture: Awaited<ReturnType<typeof nativeTokenFixture>> | undefined
     let restarted: TokenEngines | undefined
     let offline = false
+    let portal = true
     let restoredHead = false
     let interrupted = false
     let attempts = 0
+    let gate: (() => Promise<void>) | undefined
+    let gatedRecord = ''
+    let releaseAttempt: (() => void) | undefined
     let retryPresentation: { status: string; reason?: string } | undefined
     let timers: MockInstance<Window['setTimeout']> | undefined
     let cancellations: MockInstance<Window['clearTimeout']> | undefined
@@ -64,6 +80,21 @@ it.each([
     const transport: typeof fetch = async (input, init) => {
       const path = new URL(String(input)).pathname
       if (path === '/v2/connection') attempts++
+      if (
+        gate &&
+        path === '/v2/connection' &&
+        fixture?.ui.activity.value[gatedRecord]?.startup?.stage ===
+          'Checking server restore generation'
+      ) {
+        const enter = gate
+        gate = undefined
+        await enter()
+      }
+      if (offline && recovery === 'local timeout') throw new NativeReadTimeout('sample local read')
+      if (offline && portal && recovery === 'persistent portal' && attempts > 1)
+        return new Response('<html>Sample sign-in</html>', {
+          headers: { 'content-type': 'text/html' },
+        })
       if (
         recovery === 'paused retry' &&
         restarted &&
@@ -123,14 +154,30 @@ it.each([
         'Sample user',
         server.address
       )
+      const remote = new V2EngineClient(token, { fetch: globalThis.fetch })
+      let directoryId = ''
+      if (scopedPause) {
+        const directory = await new V2SyncClient(token).commit([{ op: 'mkdir', path: 'Shared' }])
+        expect(directory.results[0].status).toBe('applied')
+        directoryId = directory.results[0].file_id!
+        await seed(remote, [await create(remote, samplePath, 'local bytes', 1000)])
+      }
       fixture = await nativeTokenFixture(app, token, transport, factory)
-      const id = fixture.id
+      const parent = fixture.id
+      let id = parent
+      let itemId = ''
       if (recovery === 'offloaded file')
-        await expect(fixture.host.evict(id, 'Sample.bin')).resolves.toMatchObject({
+        await expect(fixture.host.evict(id, samplePath)).resolves.toMatchObject({
           status: 'complete',
         })
+      if (scopedPause) {
+        await fixture.ui.deviceScopes.change(parent, [
+          { kind: 'folder', id: directoryId, path: 'Shared' },
+        ])
+        id = fixture.ui.deviceScopes.state(parent)!.current!.records[0]
+        itemId = fixture.ui.itemSets.store.forRecord(id)!.item.id
+      }
       await fixture.destroy()
-      const remote = new V2EngineClient(token, { fetch: globalThis.fetch })
       if (recovery === 'after head' || recovery === 'damaged metadata') {
         const state = await IndexedDbStateStore.open(
           factory,
@@ -145,7 +192,7 @@ it.each([
               startedAt: new Date().toISOString(),
               ops: [{ op: 'delete', file_id: entry.fileId, base_version_id: entry.versionId }],
             })
-            await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+            await seed(remote, [await create(remote, recoveredPath, 'remote change')])
           } else {
             await state.setMeta(GENERATION_KEY, 'sample old generation')
             await state.setMeta('pull-held-progress', '{')
@@ -158,7 +205,7 @@ it.each([
         const temp = '.obsidian/plugins/abele/sync-staging/.abele-sync-abcd1234.tmp'
         await app.vault.adapter.mkdir('.obsidian/plugins/abele/sync-staging')
         await app.vault.adapter.write(temp, 'staged bytes')
-        app.saveLocalStorage(JOURNAL_KEY, [{ owner: id, target: 'Sample.bin', temp }])
+        app.saveLocalStorage(JOURNAL_KEY, [{ owner: id, target: samplePath, temp }])
       }
       offline = recovery !== 'after head' && recovery !== 'damaged metadata'
       attempts = 0
@@ -166,7 +213,7 @@ it.each([
         safety = vi
           .spyOn(startupSafety, 'startupSafetyReason')
           .mockRejectedValue(new Error('Sample startup proof unavailable'))
-      if (recovery === 'paused retry') {
+      if (recovery === 'paused retry' || recovery === 'persistent portal' || scopedPause) {
         timers = vi.spyOn(window, 'setTimeout')
         cancellations = vi.spyOn(window, 'clearTimeout')
       }
@@ -187,6 +234,18 @@ it.each([
         }
       )
       restarted.start()
+      if (recovery === 'local timeout') {
+        await vi.waitFor(
+          () => {
+            expect(fixture!.registry.records()[0].status).toBe('error')
+            expect(fixture!.ui.activity.value[id]?.error).toContain('filesystem did not answer')
+          },
+          { timeout: 10000 }
+        )
+        restarted.retryOfflineStartups()
+        expect(attempts).toBe(1)
+        return
+      }
       if (recovery === 'damaged metadata') {
         await vi.waitFor(
           () => {
@@ -201,13 +260,88 @@ it.each([
       }
       await vi.waitFor(
         () => {
-          expect(fixture!.registry.records()[0].status).toBe('offline')
+          expect(fixture!.registry.records().find((row) => row.id === id)?.status).toBe('offline')
         },
         { timeout: recovery === 'stalled body' ? 20000 : 10000 }
       )
       if (recovery === 'after head') expect(interrupted).toBe(true)
-      else await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
-      if (timers && cancellations) {
+      else await seed(remote, [await create(remote, recoveredPath, 'remote change')])
+      if (scopedPause) {
+        await vi.waitFor(
+          () =>
+            expect(
+              timers!.mock.calls.some(
+                ([callback, delay]) =>
+                  typeof callback === 'function' && callback.name === 'wake' && delay === 5000
+              )
+            ).toBe(true),
+          { timeout: 5000 }
+        )
+        const ui = fixture.ui
+        const changePause = async (value: boolean) => {
+          if (recovery.startsWith('pause item')) await ui.itemSets.pauseItem(parent, itemId, value)
+          else if (recovery.startsWith('pause global'))
+            expect(
+              (await ui.togglePauseFromCommand()).every((row) => row.status === 'fulfilled')
+            ).toBe(true)
+          else await ui.pause(parent, value)
+        }
+        let inFlight: Promise<void> | undefined
+        if (recovery.endsWith('in flight')) {
+          gatedRecord = id
+          const retry = vi.spyOn(ui, 'retryConnection')
+          gate = () =>
+            new Promise<void>((release) => {
+              releaseAttempt = release
+            })
+          offline = false
+          restarted.retryOfflineStartups()
+          await vi.waitFor(() => expect(releaseAttempt).toBeTypeOf('function'), { timeout: 10000 })
+          inFlight = retry.mock.results[0].value
+          void inFlight?.catch(() => {})
+        }
+        await changePause(true)
+        expect(ui.effectiveRuntimePause(id)).toBe(true)
+        releaseAttempt?.()
+        await inFlight?.catch(() => {})
+        expect(await app.vault.adapter.exists(recoveredPath)).toBe(false)
+        offline = false
+        await changePause(false)
+        expect(ui.effectiveRuntimePause(id)).toBe(false)
+      }
+      if (recovery === 'persistent portal' && timers) {
+        for (const [index, delay] of [5000, 10000, 20000, 60000].entries()) {
+          await vi.waitFor(
+            () =>
+              expect(
+                timers!.mock.calls.some(
+                  ([callback, ms]) =>
+                    typeof callback === 'function' && callback.name === 'wake' && ms === delay
+                )
+              ).toBe(true),
+            { timeout: 5000 }
+          )
+          const row = fixture.ui.rows.value.find((row) => row.id === id)!
+          expect(connectionLine(row, fixture.ui.activity.value[id])).toBe(
+            index === 3
+              ? 'The server address is returning something other than a sync response.'
+              : 'Server unavailable, retrying'
+          )
+          if (index < 3) restarted.retryOfflineStartups()
+        }
+        portal = false
+        restarted.retryOfflineStartups()
+        await vi.waitFor(
+          () => {
+            expect(fixture!.ui.activity.value[id]?.failure?.reason).toContain(
+              'Fixture network unavailable'
+            )
+            expect(fixture!.ui.activity.value[id]?.unexpectedStartupResponse).toBe(false)
+          },
+          { timeout: 5000 }
+        )
+      }
+      if (recovery === 'paused retry' && timers && cancellations) {
         const timer = await vi.waitFor(() => {
           const index = timers!.mock.calls.findIndex(([, delay]) => delay === 5000)
           expect(index).toBeGreaterThanOrEqual(0)
@@ -220,16 +354,17 @@ it.each([
         offline = false
         restarted.retryOfflineStartups()
         expect(timers.mock.calls).toHaveLength(scheduled)
-        expect(await app.vault.adapter.exists('Recovered.md')).toBe(false)
+        expect(await app.vault.adapter.exists(recoveredPath)).toBe(false)
         await fixture.ui.pause(id, false, { waitForExchange: false })
         await vi.waitFor(() => expect(retryPresentation).toEqual({ status: 'offline', reason }), {
           timeout: 5000,
         })
       }
       offline = false
+      if (recovery === 'persistent portal') restarted.retryOfflineStartups()
       await vi.waitFor(
         async () => {
-          expect(await app.vault.adapter.read('Recovered.md')).toBe('remote change')
+          expect(await app.vault.adapter.read(recoveredPath)).toBe('remote change')
         },
         { timeout: 12000 }
       )
@@ -243,6 +378,7 @@ it.each([
         ).toHaveLength(1)
       }
     } finally {
+      releaseAttempt?.()
       await restarted?.close(false)
       timers?.mockRestore()
       cancellations?.mockRestore()

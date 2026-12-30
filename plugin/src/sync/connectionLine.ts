@@ -77,7 +77,10 @@ export function connectionLine(
   if (activity?.error === SCOPE_DELETED) return connectionStatusText(row, activity, text)
   if (row.rootIssue) return connectionStatusText(row, activity, text)
   if (row.paused) return text('Paused')
-  if (row.status === 'offline') return text('Server unavailable, retrying')
+  if (row.status === 'offline')
+    return activity?.unexpectedStartupResponse
+      ? t('sync.status.unexpectedStartupResponse')
+      : text('Server unavailable, retrying')
   if (activity?.indexWaiting) return t('sync.status.waitingForObsidian')
   const phase = activity?.startup ?? activity?.inspection
   const numbered = (stage: string, completed: number, total: number) =>

@@ -101,6 +101,8 @@ export const streamC = {
   'sync.status.review': 'Por revisar',
   'sync.status.waiting': 'En espera',
   'sync.status.waitingForObsidian': 'Esperando a Obsidian',
+  'sync.status.unexpectedStartupResponse':
+    'La dirección del servidor devuelve una respuesta ajena al servicio de sincronización.',
   'sync.status.conflicts': {
     one: '{count} conflicto',
     many: '{count} conflictos',

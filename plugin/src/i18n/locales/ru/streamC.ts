@@ -102,6 +102,8 @@ export const streamC = {
   'sync.status.review': 'Требует проверки',
   'sync.status.waiting': 'Ожидание',
   'sync.status.waitingForObsidian': 'Ожидание Obsidian',
+  'sync.status.unexpectedStartupResponse':
+    'По этому адресу сервер отвечает не как сервер синхронизации.',
   'sync.status.conflicts': {
     one: '{count} конфликт',
     few: '{count} конфликта',

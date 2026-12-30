@@ -14,6 +14,7 @@ import { connectionPrivateRoot, withinRoot } from './connectionPaths'
 import { vaultDisk, releaseVaultPathGuard } from './vaultPathLinks'
 import { NativeReadTimeout } from './nativeReadDeadline'
 import { nativeSyncFailure } from './mobileTransport'
+import { DesktopSyncRedirectRefusal } from './desktopTransport'
 import { directEntryDurability } from './directEntryDurability'
 import { Platform, type App, type EventRef } from 'obsidian'
 import { caseKey, ErrorCodeSchema } from '@abele/sync-sdk/protocol'
@@ -843,7 +844,12 @@ export class TokenEngines {
     }
     return dropped
   }
-  private failed(id: string, error: unknown): void {
+  private failed(
+    id: string,
+    error: unknown,
+    retrying = false,
+    unexpectedStartupResponse = false
+  ): void {
     if (this.closed || !this.ui.registry.records().some((one) => one.id === id)) return
     const code = (error as { code?: string })?.code
     if (code === 'startup-safety') {
@@ -881,7 +887,10 @@ export class TokenEngines {
           ? code === 'scope_deleted'
             ? 'scope_unavailable'
             : code
-          : code === 'offline' || code === 'unreachable'
+          : retrying ||
+              (this.ui.runtimes.has(id) &&
+                !(error instanceof NativeReadTimeout) &&
+                (code === 'offline' || code === 'unreachable'))
             ? 'offline'
             : 'error'
     )
@@ -897,6 +906,7 @@ export class TokenEngines {
           ? [failure.stage, error.message].filter(Boolean).join(': ')
           : connectionError(error, !this.ui.runtimes.has(id)),
       failure,
+      unexpectedStartupResponse,
       inspection: undefined,
     })
   }
@@ -939,7 +949,10 @@ export class TokenEngines {
     let starting: Promise<void> | undefined
     let draining: Promise<void> | undefined
     let startup = new AbortController()
-    let connectivity = { retry: false }
+    let connectivity: { retry: boolean; kind: 'network' | 'html' | 'redirect' } = {
+      retry: false,
+      kind: 'network',
+    }
     let safetyDiagnostic: string | undefined
     let autoCheck: (() => void) | undefined
     let prefetchedConnection: Promise<Response> | undefined
@@ -1351,12 +1364,18 @@ export class TokenEngines {
                   try {
                     return await transport(input, { ...init, headers, signal })
                   } catch (error) {
-                    if (connection && nativeSyncFailure(error)?.redirectRefused)
+                    if (
+                      connection &&
+                      (error instanceof DesktopSyncRedirectRefusal ||
+                        nativeSyncFailure(error)?.redirectRefused)
+                    ) {
+                      attempt.kind = 'redirect'
                       throw new EngineError(
                         'offline',
                         'Server connection refused a redirect',
                         error
                       )
+                    }
                     throw error
                   }
                 })
@@ -1367,6 +1386,7 @@ export class TokenEngines {
                 ) {
                   void response.body?.cancel().catch(() => {})
                   const error = new EngineError('offline', 'Server connection returned HTML')
+                  attempt.kind = 'html'
                   transportFailure = { error }
                   throw error
                 }
@@ -1995,13 +2015,18 @@ export class TokenEngines {
       }
       this.startupCancels.delete(record.id)
     }
-    let retryTimer: number | undefined
-    let retryDelay = 5000
-    let automatic = false
+    const retry: {
+      timer?: number
+      delay: number
+      running: boolean
+      resumeRequested: boolean
+      kind?: typeof connectivity.kind
+      unexpected: number
+    } = { delay: 5000, running: false, resumeRequested: false, unexpected: 0 }
     let retired = false
     const clearRetry = () => {
-      window.clearTimeout(retryTimer)
-      retryTimer = undefined
+      window.clearTimeout(retry.timer)
+      retry.timer = undefined
       this.wakeStartupRetries.delete(record.id)
     }
     const eligible = () => {
@@ -2018,15 +2043,17 @@ export class TokenEngines {
         !current.state[STARTUP_STOP] &&
         !current.state[SERVER_DELETE] &&
         !current.state['abele-sync-token-state:scope-deleted'] &&
-        this.ui.deviceScopes.runnable(record.id) &&
+        this.ui.deviceScopes.runnable(record.id, true) &&
         !this.ui.itemSets.store.forRecord(record.id)?.item.detached
       )
     }
     const retryCancelled = Object.assign(new Error('Sync startup cancelled'), {
       code: 'startup-cancelled',
     })
-    const retryBlocked = () =>
-      this.ui.effectiveRuntimePause(record.id) !== false || this.ui.startupRetryBlocked(record.id)
+    const paused = () =>
+      this.ui.effectiveRuntimePause(record.id) !== false ||
+      !this.ui.deviceScopes.runnable(record.id)
+    const retryBlocked = () => paused() || this.ui.startupRetryBlocked(record.id)
     const retryInterrupted = (error: unknown) =>
       (error === retryCancelled || (error instanceof Error && error.cause === retryCancelled)) &&
       eligible()
@@ -2036,27 +2063,38 @@ export class TokenEngines {
     const wake = () => {
       clearRetry()
       if (!eligible()) return
-      if (automatic || retryBlocked()) {
+      if (retry.running) {
+        if (!paused()) retry.resumeRequested = true
+        this.wakeStartupRetries.set(record.id, wake)
+        return
+      }
+      if (retryBlocked()) {
         scheduleRetry()
         return
       }
-      automatic = true
+      retry.running = true
+      const observedStart = starting
+      this.wakeStartupRetries.set(record.id, wake)
       void this.ui
         .retryConnection(record.id, assertRetry)
         .catch((error: unknown) => {
           // A pause or departure during the barrier can leave the retry owed.
           if (retryInterrupted(error)) scheduleRetry()
+          else if (starting === observedStart) clearRetry()
         })
         .finally(() => {
-          automatic = false
+          retry.running = false
+          if (retry.resumeRequested && this.wakeStartupRetries.has(record.id)) wake()
+          retry.resumeRequested = false
         })
     }
     const scheduleRetry = () => {
-      if (retryTimer !== undefined || !eligible()) return
+      if (retry.timer !== undefined || !eligible()) return
       this.wakeStartupRetries.set(record.id, wake)
-      if (this.ui.effectiveRuntimePause(record.id)) return
-      retryTimer = window.setTimeout(wake, retryDelay)
-      retryDelay = Math.min(60000, retryDelay * 2)
+      if (paused()) return
+      const delay = retry.unexpected >= 3 ? 60000 : retry.delay
+      retry.timer = window.setTimeout(wake, delay)
+      retry.delay = Math.min(60000, delay * 2)
     }
     const begin = (check?: () => void) => {
       // Retry callbacks can outlive a deletion timeout or wait across its durable marker.
@@ -2067,9 +2105,10 @@ export class TokenEngines {
       if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted'])
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
       clearRetry()
+      if (check) this.wakeStartupRetries.set(record.id, wake)
       autoCheck = check
       const priorFailure = this.ui.activity.value[record.id]?.failure
-      connectivity = { retry: false }
+      connectivity = { retry: false, kind: 'network' }
       this.drained.delete(record.id)
       active = true
       fence = undefined
@@ -2092,16 +2131,29 @@ export class TokenEngines {
       draining = start()
         .then(() => {
           autoCheck = undefined
-          retryDelay = 5000
+          clearRetry()
+          retry.delay = 5000
+          retry.kind = undefined
+          retry.unexpected = 0
           if (check && this.ui.activity.value[record.id]?.failure === priorFailure)
-            this.ui.publish(record.id, { error: undefined, failure: undefined })
+            this.ui.publish(record.id, {
+              error: undefined,
+              failure: undefined,
+              unexpectedStartupResponse: undefined,
+            })
         })
         .catch(async (error) => {
           const cancelled = startup.signal.aborted
           const failure = cancelled ? startup.signal.reason : error
-          const offline = !cancelled && connectivity.retry
+          const offline = !cancelled && connectivity.retry && eligible()
           const interrupted = retryInterrupted(failure)
-          if (!interrupted && !(offline && check))
+          const previousKind = retry.kind
+          const wasUnexpected = retry.unexpected >= 3
+          if (offline) {
+            retry.kind = connectivity.kind
+            retry.unexpected = connectivity.kind === 'network' ? 0 : retry.unexpected + 1
+          }
+          if (!interrupted && (!offline || !check || previousKind !== retry.kind))
             this.failed(
               record.id,
               offline && !(failure instanceof EngineError && failure.code === 'offline')
@@ -2110,8 +2162,18 @@ export class TokenEngines {
                     failure instanceof Error ? failure.message : String(failure),
                     failure
                   )
-                : failure
+                : failure,
+              offline,
+              offline && retry.unexpected >= 3
             )
+          else if (offline && wasUnexpected !== retry.unexpected >= 3)
+            this.ui.publish(record.id, { unexpectedStartupResponse: retry.unexpected >= 3 })
+          if (!offline && !interrupted) {
+            clearRetry()
+            retry.delay = 5000
+            retry.kind = undefined
+            retry.unexpected = 0
+          }
           if (failure && typeof failure === 'object') this.reportedStartupFailures.add(failure)
           cancel()
           this.startupCancels.delete(record.id)
