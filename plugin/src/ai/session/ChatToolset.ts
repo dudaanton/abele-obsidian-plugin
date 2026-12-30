@@ -50,6 +50,7 @@ import {
 } from '../nodeAccess'
 import { registeredToolScopes } from '../nodeScope'
 import { createHostTools } from '../tools/node/hostReadTools'
+import { attachHostRunControl } from '../tools/node/hostRunControls'
 import { createEditSelectionTool } from '../tools/EditSelectionTool'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '../tools/ReplyRevisionTool'
 import { NODE_ACTION_TOOLS } from '../nodeActionPermissions'
@@ -389,7 +390,22 @@ export class ChatToolset {
         const ownerAgent = this.host.agent.value
         const version = this.host.conversationVersion.value
         const invocationApp = GlobalStore.getInstance().app
+        let commandStartedAt: number | undefined
         const ctx: ToolContext = {
+          onNodeCommandProgress: (output, stop) => {
+            if (!isCurrent()) return
+            this.transcript.updateChatMessage(
+              (message) => message.role === 'tool-call' && message.toolCallId === id,
+              (message) => {
+                const row = { ...message, hostCommandOutput: output }
+                if (stop) {
+                  commandStartedAt ??= Date.now()
+                  attachHostRunControl(row, { startedAt: commandStartedAt, stop })
+                }
+                return row
+              }
+            )
+          },
           delegate: this.host.delegateHost,
           scope: this.host.scopeResolver,
           session: this.host.chat,

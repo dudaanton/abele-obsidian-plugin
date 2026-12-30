@@ -28,6 +28,7 @@ export interface ToolContext {
   validateWrite?: () => void
   /** Presentation evidence for the file call's resolved place; grants no access. */
   onNodeFileTarget?: (target: import('./nodeScope').NodeScopeTarget) => void
+  onNodeCommandProgress?: (output: string, stop?: () => Promise<void>) => void
   /** An external durable conversation host owns local sub-run admission. */
   delegate?: (
     id: string,

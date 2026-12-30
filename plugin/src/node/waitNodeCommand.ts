@@ -2,6 +2,7 @@ type Receipt = { session_id: string; run_id: string; state: string }
 type WaitOptions<T> = {
   read(receipt: T): Promise<T>
   cancel(receipt: T): Promise<unknown>
+  onProgress?(receipt: T): void
   guard(): void
   schedule(callback: () => void, milliseconds: number): () => void
   signal?: AbortSignal
@@ -31,6 +32,8 @@ export async function waitNodeCommand<T extends Receipt>(initial: T, options: Wa
   // A stop can arrive before the first status read (or with an already terminal receipt).
   void interrupted.catch(() => {})
   try {
+    options.guard()
+    options.onProgress?.(current)
     while (['pending_approval', 'running'].includes(current.state)) {
       options.guard()
       // The execution budget starts after approval, never while the owner is deciding.
@@ -41,6 +44,8 @@ export async function waitNodeCommand<T extends Receipt>(initial: T, options: Wa
       if (Date.now() >= deadline) return expired()
       try {
         current = await Promise.race([options.read(current), interrupted])
+        options.guard()
+        options.onProgress?.(current)
       } catch (error) {
         if (options.signal?.aborted) throw error
         if (

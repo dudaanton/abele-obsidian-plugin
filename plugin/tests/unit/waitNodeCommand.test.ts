@@ -8,6 +8,21 @@ const schedule = (callback: () => void, milliseconds: number) => {
 }
 const receipt = { session_id: 'sample-context', run_id: 'sample-run', state: 'running' }
 
+it('publishes the running receipt and progress while preserving the original run ID', async () => {
+  const finished = { ...receipt, state: 'exited', stdout: 'sample output' }
+  const onProgress = vi.fn()
+  await expect(
+    waitNodeCommand(receipt, {
+      read: vi.fn().mockResolvedValue(finished),
+      cancel: vi.fn(),
+      schedule,
+      guard: vi.fn(),
+      onProgress,
+    })
+  ).resolves.toEqual(finished)
+  expect(onProgress.mock.calls).toEqual([[receipt], [finished]])
+})
+
 it('waits through approval and a slow command and returns its final output and exit code', async () => {
   vi.useFakeTimers()
   const final = {

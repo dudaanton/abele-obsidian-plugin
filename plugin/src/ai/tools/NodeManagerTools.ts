@@ -13,6 +13,7 @@ import { nodeMutationKey } from './node/mutations'
 import { commandJustification } from '@/node/commandJustification'
 import { managerCapability } from '@/node/NodeManagerController'
 import { waitNodeCommand } from '@/node/waitNodeCommand'
+import { terminalText } from '../toolLine'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 
 import { backgroundPolicy } from './backgroundPolicy'
@@ -451,6 +452,15 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
         const receipt = z
           .looseObject({ session_id: id, run_id: id, state: z.string() })
           .parse(value)
+        const cancel = async (run: typeof receipt) => {
+          await connection.connect()
+          await connection.manager.mutate(
+            parentId,
+            'command.v1.cancel',
+            { session_id: run.session_id, run_id: run.run_id },
+            `stop-${crypto.randomUUID()}`
+          )
+        }
         value = await waitNodeCommand(receipt, {
           schedule: (callback, milliseconds) => {
             const timer = window.setTimeout(callback, milliseconds)
@@ -458,6 +468,18 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           },
           signal,
           guard,
+          onProgress(run) {
+            const output = terminalText(
+              [run.stdout, run.stderr]
+                .filter((part) => typeof part === 'string')
+                .join('\n')
+                .slice(-16_384)
+            )
+            context?.onNodeCommandProgress?.(
+              output,
+              run.state === 'running' ? () => cancel(run) : undefined
+            )
+          },
           read: async (run) => {
             await connection.connect()
             guard()
@@ -465,15 +487,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             await connection.refreshDelegations()
             return status
           },
-          cancel: async (run) => {
-            await connection.connect()
-            return connection.manager.mutate(
-              parentId,
-              'command.v1.cancel',
-              { session_id: run.session_id, run_id: run.run_id },
-              `stop-${crypto.randomUUID()}`
-            )
-          },
+          cancel,
         })
       }
       guard()
