@@ -10,6 +10,7 @@ import type { ChatSession } from '@/ai/ChatSession'
 import { restoreHostRuns } from '@/ai/tools/node/hostReadTools'
 import { nodeAgentHost } from '@/ai/tools/node/owner'
 import { messageLine } from '@/ai/log/chatRecords'
+import { ChatLogWriter, parseChat, serializeChat } from '@/ai/ChatLog'
 
 vi.mock('@/ai/tools/node/owner', () => ({ nodeAgentHost: vi.fn() }))
 
@@ -30,6 +31,11 @@ it('restores a running command on another device even when another node is unava
     },
     JSON.parse(messageLine(saved)),
   ]
+  const metadata = { type: 'abele-chat' as const, title: 'Sample chat', created: '2026-01-01' }
+  const shared = { metadata, messages: [...rows], internalMessages: [] }
+  const original = parseChat(serializeChat(shared))
+  const observerWriter = new ChatLogWriter()
+  observerWriter.adopt(original)
   const receipt = {
     run_id: 'sample-run',
     cwd: '~',
@@ -99,6 +105,22 @@ it('restores a running command on another device even when another node is unava
   expect(markDirty).not.toHaveBeenCalled()
   expect(updateChatMessage).not.toHaveBeenCalled()
   expect(messageLine(rows[1])).toBe(messageLine(saved))
+  expect(observerWriter.plan({ ...shared, messages: rows })).toEqual({ kind: 'noop' })
+  const originWriter = new ChatLogWriter()
+  originWriter.adopt(original)
+  const finished = {
+    ...shared,
+    messages: [rows[0], { ...saved, toolResult: JSON.stringify(cancelled) }],
+  }
+  const completion = originWriter.plan(finished)
+  if (completion.kind !== 'append')
+    throw new Error('Expected the originating turn to append its result')
+  const completedFile = parseChat(serializeChat(shared) + completion.data)
+  const completedWriter = new ChatLogWriter()
+  completedWriter.adopt(completedFile)
+  expect(
+    observerWriter.joinFile(completedFile, rows, [], [], completedWriter)?.messages
+  ).toMatchObject(finished.messages)
   expect(call).toHaveBeenCalledWith('host.v1.cancel', {
     chat_id: 'sample-chat',
     run_id: 'sample-run',
