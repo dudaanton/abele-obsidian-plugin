@@ -1,4 +1,4 @@
-import { recognizeProjection } from '../sync/external/projection'
+import { parseProjection, recognizeProjection } from '../sync/external/projection'
 
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const syntheticRoot = /^Sync fixtures [a-f0-9]{8}$/
@@ -14,6 +14,52 @@ const names = new Set([
   'sample-remote.bin',
   'sample-remote.bin.abele-ref',
 ])
+
+const largeOriginal = 'sample-large.bin'
+const largeStub = largeOriginal + '.abele-ref'
+const largeSize = 200 * 1024 * 1024
+// SHA-256 of the fixture’s 200 one-MiB blocks filled with their zero-based block index.
+const largeSha = 'a1cdeea403c9a6841fd7468eb3c41bd82a8ee1a4a02684214353cb0d7271ff6a'
+
+async function ownsLargeFixture(
+  port: PhoneExternalFixturePort,
+  root: string,
+  files: readonly string[]
+): Promise<boolean> {
+  const original = root + '/' + largeOriginal
+  const stub = root + '/' + largeStub
+  if (
+    new Set(files).size !== files.length ||
+    files.some((path) => path !== original && path !== stub)
+  )
+    return false
+  if (files.includes(stub)) {
+    const bytes = await port.read(stub)
+    try {
+      const projection = parseProjection(bytes)
+      const raw = JSON.parse(text(bytes) ?? '') as { mime?: string }
+      if (
+        projection.path !== original ||
+        projection.size !== largeSize ||
+        projection.sha256 !== largeSha ||
+        raw.mime !== 'application/octet-stream' ||
+        projection.offloadedAt === undefined ||
+        projection.preview !== undefined ||
+        projection.width !== undefined ||
+        projection.height !== undefined ||
+        projection.duration !== undefined
+      )
+        return false
+    } catch {
+      return false
+    }
+  }
+  if (files.includes(original)) {
+    const identity = await port.fingerprint?.(original, largeSize)
+    return identity?.size === largeSize && identity.sha === largeSha
+  }
+  return files.includes(stub)
+}
 
 function text(bytes: Uint8Array): string | null {
   try {
@@ -92,6 +138,7 @@ export function ownedPhoneExternalFixture(
 export interface PhoneExternalFixturePort {
   list(path: string): Promise<{ files: string[]; folders: string[] }>
   read(path: string): Promise<Uint8Array>
+  fingerprint?(path: string, size: number): Promise<{ size: number; sha: string } | null>
   remove(path: string): Promise<void>
 }
 
@@ -104,7 +151,11 @@ export async function clearOwnedPhoneExternalFixtures(
   for (const root of roots.folders) {
     if (!syntheticRoot.test(root)) continue
     const children = await port.list(root)
+    const large = children.files.some(
+      (path) => path === root + '/' + largeOriginal || path === root + '/' + largeStub
+    )
     if (
+      !large &&
       !children.files.some((path) =>
         /\/(?:sample-embeds\.md|sample-offline\.md|[^/]+\.abele-ref)$/.test(path)
       )
@@ -112,11 +163,15 @@ export async function clearOwnedPhoneExternalFixtures(
       continue
     if (children.folders.length || children.files.length > names.size)
       throw new Error('unproved external fixture: ' + root)
-    const files = await Promise.all(
-      children.files.map(async (path) => ({ path, bytes: await port.read(path) }))
-    )
-    if (!ownedPhoneExternalFixture(root, files))
-      throw new Error('unproved external fixture: ' + root)
+    const owned = large
+      ? await ownsLargeFixture(port, root, children.files)
+      : ownedPhoneExternalFixture(
+          root,
+          await Promise.all(
+            children.files.map(async (path) => ({ path, bytes: await port.read(path) }))
+          )
+        )
+    if (!owned) throw new Error('unproved external fixture: ' + root)
     await port.remove(root)
     removed.push(root)
   }

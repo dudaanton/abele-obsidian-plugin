@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   clearOwnedPhoneExternalFixtures,
   ownedPhoneExternalFixture,
@@ -82,3 +82,109 @@ it('removes only proved external fixture roots and refuses an uncertain candidat
   await expect(clearOwnedPhoneExternalFixtures(port)).rejects.toThrow('unproved external fixture')
   expect(removed).toEqual([root])
 })
+
+const largePath = root + '/sample-large.bin'
+const largeStub = largePath + '.abele-ref'
+const largeIdentity = {
+  size: 200 * 1024 * 1024,
+  sha: 'a1cdeea403c9a6841fd7468eb3c41bd82a8ee1a4a02684214353cb0d7271ff6a',
+}
+const descriptor = {
+  format: 'abele.external',
+  schema: 1,
+  path: largePath,
+  vaultId: 'sample-vault',
+  fileId: 'sample-file',
+  observedVersionId: 'sample-version',
+  sha256: largeIdentity.sha,
+  size: largeIdentity.size,
+  mime: 'application/octet-stream',
+  mtime: 1000,
+  offloadedAt: 2000,
+}
+
+it.each([
+  {
+    name: 'stub alone',
+    paths: [largeStub],
+    stub: descriptor,
+    original: largeIdentity,
+    owned: true,
+  },
+  {
+    name: 'original alone',
+    paths: [largePath],
+    stub: descriptor,
+    original: largeIdentity,
+    owned: true,
+  },
+  {
+    name: 'both files',
+    paths: [largePath, largeStub],
+    stub: descriptor,
+    original: largeIdentity,
+    owned: true,
+  },
+  {
+    name: 'wrong stub path',
+    paths: [largeStub],
+    stub: { ...descriptor, path: 'other.bin' },
+    original: largeIdentity,
+    owned: false,
+  },
+  {
+    name: 'wrong stub digest',
+    paths: [largeStub],
+    stub: { ...descriptor, sha256: '0'.repeat(64) },
+    original: largeIdentity,
+    owned: false,
+  },
+  {
+    name: 'wrong original digest',
+    paths: [largePath],
+    stub: descriptor,
+    original: { ...largeIdentity, sha: '0'.repeat(64) },
+    owned: false,
+  },
+  {
+    name: 'partial original with a valid stub',
+    paths: [largePath, largeStub],
+    stub: descriptor,
+    original: { ...largeIdentity, size: largeIdentity.size - 1 },
+    owned: false,
+  },
+  {
+    name: 'extra file',
+    paths: [largeStub, root + '/extra.md'],
+    stub: descriptor,
+    original: largeIdentity,
+    owned: false,
+  },
+])(
+  'cleans the large-upload fixture only with content proof ($name)',
+  async ({ paths, stub, original, owned }) => {
+    const remove = vi.fn(async () => {})
+    const port = {
+      list: async (path: string) =>
+        path === '' ? { files: [], folders: [root] } : { files: paths, folders: [] },
+      read: async (path: string) => {
+        expect(path).toBe(largeStub)
+        return bytes(JSON.stringify(stub) + '\n')
+      },
+      fingerprint: async (path: string) => {
+        expect(path).toBe(largePath)
+        return original
+      },
+      remove,
+    }
+    if (owned) {
+      await expect(clearOwnedPhoneExternalFixtures(port)).resolves.toEqual([root])
+      expect(remove).toHaveBeenCalledExactlyOnceWith(root)
+    } else {
+      await expect(clearOwnedPhoneExternalFixtures(port)).rejects.toThrow(
+        'unproved external fixture'
+      )
+      expect(remove).not.toHaveBeenCalled()
+    }
+  }
+)

@@ -10,7 +10,12 @@ import {
 import { completion, wait } from '../sync/idbRequests'
 import { tokenOffloadsOf } from '../sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '../sync/pathCoordinator'
-import { eraseSyncPoolPrivateDirectory, phonePoolExternalFixturePort } from '../sync/vaultPathLinks'
+import {
+  eraseSyncPoolPrivateDirectory,
+  phonePoolExternalFixturePort,
+  vaultDisk,
+} from '../sync/vaultPathLinks'
+import { BoundedVaultIo } from '../sync/boundedVaultIo'
 import {
   executePhonePoolWipe,
   executePoolWipe,
@@ -181,7 +186,21 @@ async function wipePoolInternal(plugin: Plugin, request: PhoneWipeIdentity, gene
       // synthetic fixture before deleting its ownership records.
       const clearedFixtures = generic
         ? []
-        : await clearOwnedPhoneExternalFixtures(phonePoolExternalFixturePort(app.vault))
+        : await clearOwnedPhoneExternalFixtures({
+            ...phonePoolExternalFixturePort(app.vault),
+            fingerprint: async (path, size) => {
+              const disk = vaultDisk(app.vault)
+              const stat = await disk.stat(path)
+              if (stat?.type !== 'file' || stat.size !== size) return null
+              return new BoundedVaultIo(
+                disk,
+                undefined,
+                undefined,
+                disk,
+                app.vault.configDir
+              ).fingerprint(path, undefined, true, true)
+            },
+          })
       console.debug('[e2e sync wipe] cleared proved external fixtures', clearedFixtures)
       // A UUID reference alone is not permission to remove an unrelated database.
       // Inspect every candidate before any destructive namespace/file operation.
