@@ -15,6 +15,54 @@ afterEach(() => {
   ScriptViewService.destroy()
 })
 
+it.each([undefined, 'css'])('registers code extensions with existing claim %s', async (taken) => {
+  const registrations = new Map<string, string>()
+  if (taken) registrations.set(taken, 'sample-view')
+  const viewRegistry = {
+    getTypeByExtension: (extension: string) => registrations.get(extension),
+  }
+  const unload: Array<() => void> = []
+  const plugin = Object.create(AbelePlugin.prototype)
+  Object.assign(plugin, {
+    app: Object.assign(useVault([]), { viewRegistry }),
+    registerView: vi.fn(),
+    registerExtensions(extensions: string[], type: string) {
+      for (const extension of extensions) {
+        if (registrations.has(extension)) throw new Error('Extension already registered')
+        registrations.set(extension, type)
+      }
+      unload.push(() => {
+        for (const extension of extensions) registrations.delete(extension)
+      })
+    },
+    registerObsidianProtocolHandler: vi.fn(),
+    registerDomEvent: vi.fn(),
+    registerEvent: vi.fn(),
+    register: (cleanup: () => void) => unload.push(cleanup),
+    addCommand: vi.fn(),
+    addRibbonIcon: vi.fn(),
+  })
+
+  try {
+    await plugin.registerViews()
+    const extensions = 'json css js ts html xml yaml yml csv txt abchat abcomment'.split(' ')
+    expect(registrations).toEqual(
+      new Map(
+        extensions.map((extension) => [
+          extension,
+          extension === taken ? 'sample-view' : 'abele-code',
+        ])
+      )
+    )
+    expect(viewRegistry.getTypeByExtension('ps1')).toBe('abele-code')
+    if (taken) expect(viewRegistry.getTypeByExtension(taken)).toBe('sample-view')
+  } finally {
+    for (const cleanup of unload.reverse()) cleanup()
+  }
+  expect(viewRegistry.getTypeByExtension('ps1')).toBeUndefined()
+  expect(registrations).toEqual(new Map(taken ? [[taken, 'sample-view']] : []))
+})
+
 describe('script view host registration', () => {
   it('also installs the host before an early settings save starts the index', () => {
     ScriptViewService.destroy()

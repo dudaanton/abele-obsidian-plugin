@@ -96,6 +96,17 @@ export function registerViews(plugin: Plugin) {
   )
 
   plugin.registerView(CODE_VIEW_TYPE, (leaf) => new CodeView(leaf))
+  // The file explorer and quick switcher use registered extensions to list files.
+  const registry = (plugin.app as { viewRegistry?: { typeByExtension?: Record<string, string> } })
+    .viewRegistry
+  for (const extension of 'json css js ts html xml yaml yml csv txt abchat abcomment'.split(' ')) {
+    if (registry?.typeByExtension?.[extension]) continue
+    try {
+      plugin.registerExtensions([extension], CODE_VIEW_TYPE)
+    } catch (error) {
+      console.debug('Abele: could not register code extension', extension, error)
+    }
+  }
   // The documentation for people, opened by a command, from the settings and on first start.
   plugin.registerView(USER_DOCS_VIEW_TYPE, (leaf) => new UserDocsView(leaf))
   plugin.register(installCodeFallback(plugin.app, CODE_VIEW_TYPE))
