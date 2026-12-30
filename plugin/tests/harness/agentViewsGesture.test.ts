@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
+import { hasFixtureLeaf } from '../e2e/helpers/phoneFixtureWorkspace'
 import { settleScrollPosition } from '../e2e/helpers/scrollCompletion'
 
 function emittedProbe() {
@@ -19,8 +20,9 @@ function emittedProbe() {
     'SHOTS',
     'layout',
     'settleScrollPosition',
+    'hasFixtureLeaf',
     `return ${template}`
-  )('', '', 'desktop', settleScrollPosition)
+  )('', '', 'desktop', settleScrollPosition, hasFixtureLeaf)
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   return emitted

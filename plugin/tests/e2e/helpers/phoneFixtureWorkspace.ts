@@ -44,3 +44,15 @@ export function createFixtureTab(
       : workspace.getLeaf(mode)
     : workspace.createLeafInParent(workspace.rootSplit, 0)
 }
+
+export function hasFixtureLeaf<Leaf extends { parent: unknown }>(
+  workspace: { iterateAllLeaves(visit: (leaf: Leaf) => void): void },
+  leaf: Leaf | null | undefined
+): leaf is Leaf {
+  if (!leaf?.parent) return false
+  let attached = false
+  workspace.iterateAllLeaves((current) => {
+    if (current === leaf) attached = true
+  })
+  return attached
+}

@@ -1,4 +1,4 @@
-import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
 /** The real note footer, with synthetic dated log notes, at desktop and phone widths. */
 import { afterAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -231,9 +231,9 @@ const probe = (label: string) => String.raw`(async () => {
   } finally {
     saveEvidence()
     api.rendering.MarkdownPreviewRenderer.unregisterPostProcessor(captureRendered)
-    if (leaf === previousLeaf && previousViewState) await leaf.setViewState(previousViewState)
-    else leaf?.detach()
-    if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
+    if ((${hasFixtureLeaf.toString()})(app.workspace, leaf) && leaf === previousLeaf && previousViewState) await leaf.setViewState(previousViewState)
+    else if ((${hasFixtureLeaf.toString()})(app.workspace, leaf)) leaf.detach()
+    if ((${hasFixtureLeaf.toString()})(app.workspace, previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
     const scratch = app.vault.getAbstractFileByPath(folder)
     if (scratch) await app.vault.delete(scratch, true)
     app.saveLocalStorage('abele-footer-view', previousMemory ?? {})

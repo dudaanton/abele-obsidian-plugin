@@ -3,7 +3,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
-import { createFixtureTab, removeStaleLogTimerFixture } from './helpers/phoneFixtureWorkspace'
+import {
+  createFixtureTab,
+  hasFixtureLeaf,
+  removeStaleLogTimerFixture,
+} from './helpers/phoneFixtureWorkspace'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
@@ -125,9 +129,9 @@ const probe = (label: string) => String.raw`(async () => {
   } finally {
     entries.forEach(entry => entry.cleanup())
     logs.forEach(log => log.cleanup())
-    if (leaf === previousLeaf && previousViewState) await leaf.setViewState(previousViewState)
-    else if (leaf) await (${closeFixtureLeaves.toString()})([leaf])
-    if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
+    if ((${hasFixtureLeaf.toString()})(app.workspace, leaf) && leaf === previousLeaf && previousViewState) await leaf.setViewState(previousViewState)
+    else if ((${hasFixtureLeaf.toString()})(app.workspace, leaf)) await (${closeFixtureLeaves.toString()})([leaf])
+    if ((${hasFixtureLeaf.toString()})(app.workspace, previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
     const scratch = app.vault.getAbstractFileByPath(folder)
     if (scratch) await app.vault.delete(scratch, true)
     config.timeTrackableNoteTypes = previousTypes

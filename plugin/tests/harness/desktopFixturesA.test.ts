@@ -12,7 +12,7 @@ import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
 import { rootChatOwnerVisible } from '../e2e/contracts/rootChatOwner'
 import { waitForRelationCleanup } from '../e2e/helpers/relationCleanup'
-import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it('opens the node chat fixture form with its real poller and settings document', async () => {
   const prelude = source('nodeChat').match(/const PRELUDE = (`[\s\S]*?`)\n/)![1]
@@ -101,6 +101,7 @@ it.each([
     checkNodeChatGeometry,
     rootChatOwnerVisible,
     waitForRelationCleanup,
+    hasFixtureLeaf,
     createFixtureTab,
     shotDir: () => 'sample-shots',
     shotPath: () => 'sample-shots',

@@ -11,7 +11,7 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { rootChatOwnerVisible } from './contracts/rootChatOwner'
 import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
-import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
 import { waitForRelationCleanup } from './helpers/relationCleanup'
 
 targets('desktop', 'phone')
@@ -26,6 +26,8 @@ const probe = (label: string) => String.raw`(async () => {
   const folder = 'Sample relation updates ' + crypto.randomUUID()
   if (app.vault.getAbstractFileByPath(folder)) throw Error('scratch folder already exists')
   const previousLeaf = app.workspace.activeLeaf
+  const hasLeaf = leaf => (${hasFixtureLeaf.toString()})(app.workspace, leaf)
+  let expectedActive = previousLeaf?.id
   const previousView = previousLeaf?.getViewState()
   const previousJournals = config.journals
   const previousRemember = config.rememberNotePlaces
@@ -387,13 +389,20 @@ const probe = (label: string) => String.raw`(async () => {
       for (const id of [...chats.tabOrder.value]) if (!previousTabs.includes(id) && chats.getSession(id)) await chats.closeTab(id)
       if (previousTab) chats.switchTab(previousTab)
     })
-    await step('panes', async () => {
+    await step('sidebar panes', () => {
       for (const sidebar of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) {
-        if (!sidebarLeaves.has(sidebar)) sidebar.detach()
+        if (!sidebarLeaves.has(sidebar) && hasLeaf(sidebar)) sidebar.detach()
       }
-      if (leaf === previousLeaf && previousView) await leaf.setViewState(previousView)
-      else leaf?.detach()
-      if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+    })
+    await step('fixture pane', async () => {
+      if (hasLeaf(leaf)) {
+        if (leaf === previousLeaf && previousView) await leaf.setViewState(previousView)
+        else leaf.detach()
+      }
+    })
+    await step('active pane', () => {
+      if (hasLeaf(previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+      else expectedActive = hasLeaf(app.workspace.activeLeaf) ? app.workspace.activeLeaf.id : undefined
     })
     await step('keyboard', async () => {
       if (!previousKeyboard && keyboardHeight()) {
@@ -413,7 +422,7 @@ const probe = (label: string) => String.raw`(async () => {
     else app.workspace.rightSplit.expand()
     if (leftCollapsed) app.workspace.leftSplit.collapse()
     else app.workspace.leftSplit.expand()
-    const cleanupSnapshot = () => ({activeLeaf:app.workspace.activeLeaf?.id,expectedActive:previousLeaf?.id,
+    const cleanupSnapshot = () => ({activeLeaf:app.workspace.activeLeaf?.id,expectedActive,
       panesRestored:app.workspace.getLeavesOfType('abele-ai-sidebar-view').length===sidebarLeaves.size,
       tabsRestored:JSON.stringify([...chats.tabOrder.value])===JSON.stringify(previousTabs),
       drawersRestored:app.workspace.rightSplit.collapsed===rightCollapsed&&app.workspace.leftSplit.collapsed===leftCollapsed,

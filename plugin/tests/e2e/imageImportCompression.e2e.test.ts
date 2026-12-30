@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
-import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 
@@ -123,9 +123,9 @@ function probe(shot: string) {
       app.setting.close()
       ;[config.compressPastedImages, config.pastedImageLargestSide, config.attachmentRules] = previous
       config.version.value++
-      noteLeaf?.detach()
-      chatLeaf?.detach()
-      if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf)
+      if ((${hasFixtureLeaf.toString()})(app.workspace, noteLeaf)) noteLeaf.detach()
+      if ((${hasFixtureLeaf.toString()})(app.workspace, chatLeaf)) chatLeaf.detach()
+      if ((${hasFixtureLeaf.toString()})(app.workspace, previousLeaf)) app.workspace.setActiveLeaf(previousLeaf)
       await chats.closeTab(tab)
       if (prior) chats.activeTabId.value = prior
       for (const file of app.vault.getFiles().filter(f => chatNames.has(f.basename))) await app.vault.delete(file)

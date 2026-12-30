@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
@@ -218,7 +219,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         if (session && originalSend) session.sendMessage = originalSend
         if (tab) await chats.closeTab(tab)
         if (previous) chats.switchTab(previous)
-        for (const leaf of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) if (!panes.has(leaf)) leaf.detach()
+        for (const leaf of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) if (!panes.has(leaf) && (${hasFixtureLeaf.toString()})(app.workspace, leaf)) leaf.detach()
         if (previousLeaf?.view.containerEl.isConnected) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
         if (file) await app.vault.delete(file)
         delete window.__agentViewExecuted

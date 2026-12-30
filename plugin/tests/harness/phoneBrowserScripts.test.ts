@@ -37,6 +37,7 @@ import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
 import {
   createFixtureTab,
+  hasFixtureLeaf,
   remountFixtureView,
   removeStaleLogTimerFixture,
 } from '../e2e/helpers/phoneFixtureWorkspace'
@@ -158,6 +159,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     remountFixtureView,
     label: 'sample',
     waitForRelationCleanup,
+    hasFixtureLeaf,
     rootChatOwnerVisible,
     OWNED_MEDIA_FIXTURE,
     JSON,

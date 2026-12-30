@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
   createFixtureTab,
+  hasFixtureLeaf,
   remountFixtureView,
   removeStaleLogTimerFixture,
 } from '../e2e/helpers/phoneFixtureWorkspace'
@@ -79,4 +80,29 @@ it('keeps an existing active note and opens a separate fixture tab', () => {
   expect(createFixtureTab(workspace)).toBe(leaf)
   expect(workspace.getLeaf).toHaveBeenCalledWith('tab')
   expect(workspace.createLeafInParent).not.toHaveBeenCalled()
+})
+
+it('skips a fixture already detached during pane cleanup but surfaces live detach errors', () => {
+  const parent = {}
+  const gone = { parent: null as object | null }
+  const live = { parent }
+  const removed = { parent }
+  const workspace = {
+    iterateAllLeaves: (visit: (leaf: typeof gone) => void) => [gone, live].forEach(visit),
+  }
+  const serialized = new Function(
+    'return (' + hasFixtureLeaf.toString() + ')'
+  )() as typeof hasFixtureLeaf
+  const error = new Error('live detach failed')
+  const detach = vi.fn(() => {
+    throw error
+  })
+  const cleanup = (leaf: typeof gone | null) => {
+    if (serialized(workspace, leaf)) detach()
+  }
+  cleanup(gone)
+  cleanup(removed)
+  cleanup(null)
+  expect(detach).not.toHaveBeenCalled()
+  expect(() => cleanup(live)).toThrow(error)
 })

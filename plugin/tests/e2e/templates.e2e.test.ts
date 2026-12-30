@@ -1,4 +1,4 @@
-import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from './helpers/phoneFixtureWorkspace'
 /** Real metadata, YAML parsing and the automatic create hook, using synthetic notes only. */
 import { afterAll, describe, expect, it } from 'vitest'
 import {
@@ -118,9 +118,9 @@ const probe = (label: string) => String.raw`(async () => {
     app.vault.read = read
     service.applyDefaultTemplate = apply
     config.transactionTemplatePath = previousTemplate
-    if (leaf === previousLeaf && previousState) await leaf.setViewState(previousState)
-    else leaf?.detach()
-    if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
+    if ((${hasFixtureLeaf.toString()})(app.workspace, leaf) && leaf === previousLeaf && previousState) await leaf.setViewState(previousState)
+    else if ((${hasFixtureLeaf.toString()})(app.workspace, leaf)) leaf.detach()
+    if ((${hasFixtureLeaf.toString()})(app.workspace, previousLeaf)) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
     const scratch = app.vault.getAbstractFileByPath(folder)
     if (scratch) await app.vault.delete(scratch, true)
   }
