@@ -15,7 +15,8 @@ export function requireDelegationScope(
       (entry) =>
         entry.node_id === node &&
         entry.access === 'run' &&
-        (entry.kind === 'node' ||
+        (entry.kind === 'host' ||
+          entry.kind === 'node' ||
           (entry.project_id === project &&
             (entry.kind === 'project' ||
               (entry.target.kind === 'workspace'

@@ -35,7 +35,7 @@
       /></template>
     </EmptyState>
     <div class="abele-scope-mgr__entries" role="list" :aria-label="t('streamB.nodeAccess.bc448d')">
-      <template v-for="entry in entries" :key="nodeScopeKey(entry)">
+      <template v-for="entry in registeredEntries" :key="nodeScopeKey(entry)">
         <div
           class="abele-scope-mgr__entry"
           :class="{ 'abele-node-scope-editor__missing': names[nodeScopeKey(entry)]?.missing }"
@@ -168,6 +168,7 @@ import { delegationBranchLabel } from '@/node/delegation'
 import {
   NodeScopeEntriesSchema,
   combineNodeScopeEntries,
+  isRegisteredNodeScope,
   nodeScopeKey,
   type NodeScopeEntry,
   type NodeChatTarget,
@@ -256,6 +257,7 @@ function label(entry: NodeScopeEntry) {
   }
   return n.folder ? `${n.node} / ${nodeScopeTitle(n)}` : n.node
 }
+const registeredEntries = computed(() => entries.value.filter(isRegisteredNodeScope))
 const multipleNodes = computed(() => new Set(entries.value.map((entry) => entry.node_id)).size > 1)
 function rowTooltip(entry: NodeScopeEntry) {
   const n = names.value[nodeScopeKey(entry)]
@@ -462,7 +464,7 @@ async function addFolder() {
   }
 }
 function modeMenu(entry: NodeScopeEntry, event: MouseEvent) {
-  if (inheritedFrom(entry) || busy.value) return
+  if (!isRegisteredNodeScope(entry) || inheritedFrom(entry) || busy.value) return
   const menu = new Menu()
   for (const access of ['read', 'edit', 'run'] as const)
     menu.addItem((item) =>
@@ -482,7 +484,7 @@ async function replace(entry: NodeScopeEntry, next: NodeScopeEntry, append = fal
   })
 }
 async function locationMenu(entry: NodeScopeEntry, event: MouseEvent, append = false) {
-  if (inheritedFrom(entry) || busy.value) return
+  if (!isRegisteredNodeScope(entry) || inheritedFrom(entry) || busy.value) return
   await chooseNode(entry.node_id)
   const menu = new Menu()
   menu.addItem((item) =>

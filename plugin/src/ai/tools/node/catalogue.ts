@@ -119,7 +119,8 @@ export async function listFolders(call: NodeToolCall): Promise<AgentToolResult> 
         !scopes.some(
           (entry) =>
             entry.node_id === node &&
-            (entry.kind === 'node' || entry.project_id === project.project_id)
+            (entry.kind === 'node' ||
+              ('project_id' in entry && entry.project_id === project.project_id))
         )
       )
         continue
@@ -222,7 +223,9 @@ export async function listWorktrees(call: NodeToolCall): Promise<AgentToolResult
   const scopes = host.ledger.approvedEntries(session, node, connection.principal())
   if (
     !scopes.some(
-      (entry) => entry.node_id === node && (entry.kind === 'node' || entry.project_id === project)
+      (entry) =>
+        entry.node_id === node &&
+        (entry.kind === 'node' || ('project_id' in entry && entry.project_id === project))
     )
   )
     throw new NodeAccessRefusalError(

@@ -60,6 +60,7 @@ export async function nodeProjectGuard(
         target
           ? coversNodeScope(entry, { node_id: node, project_id: place.projectId, target }, access)
           : entry.node_id === node &&
+            entry.kind !== 'host' &&
             entry.kind !== 'target' &&
             (entry.kind === 'node' || entry.project_id === place.projectId) &&
             (access === 'read' ||

@@ -139,6 +139,10 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       const connection = service.connection(matches[0].id)
       const nodeId = matches[0].expectedNodeId ?? matches[0].id
       if (
+        nodeScopeEntries(parent).some((entry) => entry.kind === 'host' && entry.node_id === nodeId)
+      )
+        throw new Error('Registered-folder commands are unavailable with whole-computer access')
+      if (
         !nodeScopeEntries(parent).some(
           (entry) => entry.node_id === nodeId && entry.access === 'run'
         )
@@ -258,7 +262,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           }
           let found = false
           for (const project of new Set(
-            entries.flatMap((entry) => (entry.kind !== 'node' ? [entry.project_id] : []))
+            entries.flatMap((entry) => ('project_id' in entry ? [entry.project_id] : []))
           )) {
             let cursor: string | undefined
             do {

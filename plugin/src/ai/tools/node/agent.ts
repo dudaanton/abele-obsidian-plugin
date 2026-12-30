@@ -179,7 +179,11 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         !call.childReadGuard &&
         !host.ledger
           .approvedEntries(session, target.node_id, connection.principal())
-          .some((entry) => entry.kind === 'node' || entry.project_id === target.project_id)
+          .some(
+            (entry) =>
+              entry.kind === 'node' ||
+              ('project_id' in entry && entry.project_id === target.project_id)
+          )
       )
         throw new NodeAccessRefusalError(
           `Folder ${nodeScopeTitle(await nodeScopeDisplayNames(target, host, agentText))} is not in this chat's node access. ${CHOOSE_TARGET} ${GIVE_ACCESS}`,

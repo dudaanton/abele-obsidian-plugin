@@ -16,6 +16,7 @@ const common = {
   display: z.object({ folder: z.string(), branch: z.string().optional() }).strict().optional(),
 }
 export const NodeScopeEntrySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('host'), node_id: id, access: z.literal('run') }).strict(),
   z.object({ kind: z.literal('node'), ...common }).strict(),
   z.object({ kind: z.literal('project'), ...common, project_id: id }).strict(),
   z
@@ -27,6 +28,10 @@ export const NodeScopeTargetSchema = z
   .object({ node_id: id, project_id: id, target: NodeChatTargetSchema })
   .strict()
 export type NodeScopeEntry = z.infer<typeof NodeScopeEntrySchema>
+export type RegisteredNodeScopeEntry = Exclude<NodeScopeEntry, { kind: 'host' }>
+export function isRegisteredNodeScope(entry: NodeScopeEntry): entry is RegisteredNodeScopeEntry {
+  return entry.kind !== 'host'
+}
 export type NodeChatTarget = z.infer<typeof NodeChatTargetSchema>
 export interface NodeScopeTarget {
   node_id: string
@@ -75,7 +80,7 @@ export function nodeScopeKey(entry: NodeScopeEntry): string {
   ])
 }
 export function nodeScopeResourceKey(entry: NodeScopeEntry): string {
-  return nodeScopeKey({ ...entry, access: 'read' })
+  return entry.kind === 'host' ? nodeScopeKey(entry) : nodeScopeKey({ ...entry, access: 'read' })
 }
 /** One effective level for each folder, including additive inherited access. */
 export function combineNodeScopeEntries(entries: readonly NodeScopeEntry[]): NodeScopeEntry[] {
@@ -97,6 +102,7 @@ export function coversNodeScope(
   access: 'read' | 'edit' | 'run'
 ): boolean {
   return (
+    entry.kind !== 'host' &&
     entry.node_id === target.node_id &&
     (access === 'read' ||
       entry.access === 'run' ||
@@ -205,6 +211,12 @@ export class NodeScopeLedger {
   }
   approvedNode(chat: NodeScopeChat, node: string, principal: string): boolean {
     return this.approvedEntries(chat, node, principal).length > 0
+  }
+  guardHost(chat: NodeScopeChat, node: string, principal: string): () => void {
+    const guard = this.guardNode(chat, node, principal)
+    if (!this.approvedEntries(chat, node, principal).some((entry) => entry.kind === 'host'))
+      throw new NodeAccessRefusalError(NODE_ACCESS_REMOVED, { kind: 'no-access', node_id: node })
+    return guard
   }
   guardNode(chat: NodeScopeChat, node: string, principal: string): () => void {
     const continuation = continuationVersions.get(chat) ?? 0

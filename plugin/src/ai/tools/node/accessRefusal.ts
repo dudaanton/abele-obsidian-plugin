@@ -54,7 +54,7 @@ export function nodeAccessRefusalOf(details: unknown): NodeAccessRefusal | undef
 export type NodeAccessWant = Pick<NodeAccessRefusal, 'node_id' | 'project_id' | 'target' | 'access'>
 
 type Covering = {
-  kind: 'node' | 'project' | 'target'
+  kind: 'host' | 'node' | 'project' | 'target'
   access?: 'read' | 'edit' | 'run'
   node_id: string
   project_id?: string
@@ -66,12 +66,13 @@ type Covering = {
  * node (a chat with no node access at all) is let through by any access.
  */
 export function accessCovers(entries: readonly Covering[], want: NodeAccessWant): boolean {
-  if (!want.node_id) return entries.length > 0
+  if (!want.node_id) return entries.some((entry) => entry.kind !== 'host')
   return entries.some((e) => {
     if (e.node_id !== want.node_id) return false
     if (want.access === 'edit' && e.access !== 'edit' && e.access !== 'run') return false
     if (want.access === 'run' && e.access !== 'run') return false
     // A call that named only the node, as listing its folders does, needs any place there.
+    if (e.kind === 'host') return false
     if (e.kind === 'node' || !want.project_id) return true
     if (e.project_id !== want.project_id) return false
     if (e.kind === 'project') return true

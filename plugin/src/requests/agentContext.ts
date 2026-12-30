@@ -7,6 +7,7 @@ import type { ChatSession } from '@/ai/ChatSession'
 import {
   coversNodeScope,
   nodeScopeEntries,
+  isRegisteredNodeScope,
   nodeTargetId,
   type NodeScopeTarget,
 } from '@/ai/nodeScope'
@@ -22,7 +23,7 @@ export async function scopedRequestsContext(
   factory: NodeAgentHostFactory = nodeAgentHost
 ): Promise<RequestToolContext | undefined> {
   if (!session) return activeRequestsContext()
-  const scopes = nodeScopeEntries(session)
+  const scopes = nodeScopeEntries(session).filter(isRegisteredNodeScope)
   const host = await factory()
   const requested = typeof params.node === 'string' ? params.node.trim() : ''
   const nodes = [...new Set(scopes.map((entry) => entry.node_id))]

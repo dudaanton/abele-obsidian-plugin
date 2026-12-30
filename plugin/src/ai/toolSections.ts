@@ -303,6 +303,7 @@ function scopeLine(entry: NodeScopeEntry): string {
       : entry.access === 'edit'
         ? 'read and edit'
         : 'read only'
+  if (entry.kind === 'host') return `- whole computer ${entry.node_id} (${access})`
   if (entry.kind === 'node') return `- the whole node ${entry.node_id} (${access})`
   if (entry.kind === 'project')
     return `- project ${entry.project_id} on ${entry.node_id} (${access})`
