@@ -119,7 +119,7 @@ export function platformRoads(
     desktopModule<{ remote?: ElectronRemote }>(win, 'electron')?.remote
   const fs = desktopModule<{
     promises?: {
-      writeFile(p: string, d: string | Uint8Array, opts?: { flag: 'wx' }): Promise<void>
+      writeFile(p: string, d: string | Uint8Array): Promise<void>
     }
   }>(win, 'fs')?.promises
   const desktop = remote?.dialog?.showSaveDialog && fs ? { remote, fs } : null
@@ -157,8 +157,7 @@ export function platformRoads(
       ? async (path, data) =>
           desktop.fs.writeFile(
             path,
-            typeof data === 'string' ? data : new Uint8Array(await data.arrayBuffer()),
-            format ? { flag: 'wx' } : undefined
+            typeof data === 'string' ? data : new Uint8Array(await data.arrayBuffer())
           )
       : null,
     share: sharesFiles ? (file) => nav.share({ files: [file], title: file.name }) : null,

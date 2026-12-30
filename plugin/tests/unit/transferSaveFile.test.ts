@@ -5,7 +5,13 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { App } from 'obsidian'
-import { HIDDEN_FOLDER, saveOnPlatform, saveTransfer, type SaveRoads } from '@/transfer/saveFile'
+import {
+  HIDDEN_FOLDER,
+  platformRoads,
+  saveOnPlatform,
+  saveTransfer,
+  type SaveRoads,
+} from '@/transfer/saveFile'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
 
@@ -84,6 +90,28 @@ describe('saving a transfer as a file', () => {
 describe('system save roads for binary files', () => {
   const name = 'Sample drawing.png'
   const blob = new Blob([Uint8Array.of(137, 80, 78, 71)], { type: 'image/png' })
+
+  it('replaces an existing drawing after confirmation in the desktop dialog', async () => {
+    const path = '/sample/drawing.png'
+    const showSaveDialog = vi.fn().mockResolvedValue({ canceled: false, filePath: path })
+    const writeFile = vi.fn().mockResolvedValue(undefined)
+    const win = Object.assign(Object.create(window), {
+      require: (module: string) =>
+        module === 'fs'
+          ? { promises: { writeFile } }
+          : { dialog: { showSaveDialog }, app: { getPath: () => '/sample' } },
+    })
+    const roads = platformRoads(win, { type: blob.type, extension: 'png' })
+
+    await expect(saveOnPlatform(blob, name, blob.type, roads)).resolves.toEqual({
+      road: 'disk',
+      path,
+    })
+    expect(showSaveDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ properties: ['showOverwriteConfirmation'] })
+    )
+    expect(writeFile).toHaveBeenCalledWith(path, Uint8Array.of(137, 80, 78, 71))
+  })
 
   it('passes the binary payload and suggested name to the desktop save path', async () => {
     const pickPath = vi.fn().mockResolvedValue('/sample/drawing.png')
