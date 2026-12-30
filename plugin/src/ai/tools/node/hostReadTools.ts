@@ -42,11 +42,11 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
     if (hostRunControl(row) || observations.has(id)) continue
     const connection = resolveHostReadConnection(host, session, node, undefined, active)
     observations.add(id)
-    void observeHostRun(connection, chatId, id, (run, stop) => {
+    void observeHostRun(connection, chatId, id, (run, stop, offline) => {
       if (!active()) return
       session.updateChatMessage(
         (message) => message.id === row.id,
-        (message) => hostRunRow(message, run, startedAt, stop)
+        (message) => hostRunRow(message, run, startedAt, stop, offline)
       )
       if (run.state !== 'running') session.markDirty()
     })
@@ -59,7 +59,8 @@ function hostRunRow(
   message: import('../../types').ChatMessage,
   run: HostRun,
   startedAt: number,
-  stop: () => Promise<void>
+  stop: () => Promise<void>,
+  offline?: boolean
 ) {
   const output = terminalText(
     run.chunks
@@ -68,7 +69,7 @@ function hostRunRow(
       .slice(-16_384)
   )
   const row = { ...message, hostCommandOutput: output }
-  if (run.state === 'running') attachHostRunControl(row, { startedAt, stop })
+  if (run.state === 'running') attachHostRunControl(row, { startedAt, stop, offline })
   else {
     if (row.hostOperation)
       row.hostOperation = {
@@ -218,11 +219,11 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   .filter((line) => line !== undefined)
                   .join('\n')
               ),
-            onOutput(run: import('@abele/node-protocol').HostRun, stop: () => Promise<void>) {
+            onOutput(run: HostRun, stop: () => Promise<void>, offline?: boolean) {
               startedAt ??= Date.now()
               session.updateChatMessage(
                 (message) => message.role === 'tool-call' && message.toolCallId === id,
-                (message) => hostRunRow(message, run, startedAt ?? Date.now(), stop)
+                (message) => hostRunRow(message, run, startedAt ?? Date.now(), stop, offline)
               )
               if (run.state !== 'running') session.markDirty()
             },

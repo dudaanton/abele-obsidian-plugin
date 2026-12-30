@@ -103,7 +103,7 @@
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </div>
     <div v-if="runControl" class="abele-chat-msg__detail-row">
-      <span>{{ runElapsed }}</span>
+      <span>{{ runControl.offline ? t('streamB.codexNetworkOffline') : runElapsed }}</span>
       <Button :text="t('streamB.stop.cae7d5')" :disabled="stoppingRun" @click="stopRun" />
       <div v-if="stopError" role="alert">{{ stopError }}</div>
     </div>

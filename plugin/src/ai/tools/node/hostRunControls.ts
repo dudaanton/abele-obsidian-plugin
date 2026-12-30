@@ -3,6 +3,7 @@ import type { ChatMessage } from '../../types'
 
 interface HostRunControl {
   startedAt: number
+  offline?: boolean
   stop(): Promise<void>
 }
 

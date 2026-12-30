@@ -210,7 +210,12 @@ export async function dispatchHostMutation(
 
 interface HostCommandContext extends HostOperationContext {
   signal?: AbortSignal
-  onOutput?(this: void, run: HostResult<'host.v1.run'>, stop: () => Promise<void>): void
+  onOutput?(
+    this: void,
+    run: HostResult<'host.v1.run'>,
+    stop: () => Promise<void>,
+    offline?: boolean
+  ): void
   approveCommand(
     node: string,
     preview: Readonly<{ command: string; cwd: string; shell: string; justification?: string }>
@@ -315,7 +320,7 @@ const transportLost = (error: unknown) =>
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
-function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>) {
+function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>, onLoss?: () => void) {
   let reconnecting: Promise<typeof connection> | undefined
   return {
     current: () => connection,
@@ -331,6 +336,7 @@ function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>) {
         } catch (error) {
           if (!current.reconnect || !transportLost(error)) throw error
           if (current !== connection) continue
+          if (!reconnecting) onLoss?.()
           reconnecting ??= wait(backoff)
             .then(() => current.reconnect())
             .then((fresh) => (connection = fresh))
@@ -373,7 +379,12 @@ export async function observeHostRun(
   let latest = initial
   let truncated = initial.truncated
   let length = chunks.reduce((total, chunk) => total + chunk.text.length, 0)
-  const transport = hostRunTransport(connection)
+  let offline = false
+  const transport = hostRunTransport(connection, () => {
+    if (offline || latest.state !== 'running') return
+    offline = true
+    onOutput?.(snapshot(), stop, true)
+  })
   const destination = { chat_id: chatId, run_id: initial.run_id }
   const request = (method: 'host.v1.status' | 'host.v1.cancel') =>
     transport
@@ -431,8 +442,9 @@ export async function observeHostRun(
       }
       const changed = page.next !== latest.next || page.state !== latest.state
       latest = page
-      if (exhausted || (page.state === 'running' && (changed || verifyFirst)))
+      if (exhausted || (page.state === 'running' && (changed || verifyFirst || offline)))
         onOutput?.(snapshot(), stop)
+      offline = false
       verifyFirst = false
       if (exhausted) break
     }

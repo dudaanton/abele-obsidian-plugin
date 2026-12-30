@@ -10,6 +10,45 @@ import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 import * as hostDispatch from '@/ai/tools/node/hostDispatch'
 
+it('marks a reopened run offline until fresh node status arrives', async () => {
+  const call = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('Lost transport'), { code: 'outcome_unknown' }))
+  const fresh = vi.fn().mockResolvedValue({
+    run_id: 'sample-reopened',
+    cwd: '~',
+    next: 0,
+    state: 'exited',
+    exit_code: 0,
+    signal: null,
+    truncated: false,
+    stdout: '',
+    stderr: '',
+    chunks: [],
+  })
+  const publish = vi.fn()
+  await hostDispatch.observeHostRun(
+    {
+      client: { call },
+      check: vi.fn(),
+      reconnect: async () => ({ client: { call: fresh }, check: vi.fn() }),
+    },
+    'sample-chat',
+    'sample-reopened',
+    publish
+  )
+  expect(publish).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ run_id: 'sample-reopened' }),
+    expect.any(Function),
+    true
+  )
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ state: 'exited' }),
+    expect.any(Function)
+  )
+})
+
 it('does not publish running controls for a reopened run the node has forgotten', async () => {
   const saved = {
     run_id: 'sample-forgotten',
