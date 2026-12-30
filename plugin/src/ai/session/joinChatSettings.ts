@@ -170,7 +170,9 @@ export function intersectNodeScope(
   const resources = new Map(saved.map((entry) => [nodeScopeResourceKey(entry), entry]))
   return local.flatMap((entry) => {
     const peer = resources.get(nodeScopeResourceKey(entry))
-    return peer ? [{ ...entry, access: restrictive(entry.access, peer.access, nodeOrder) }] : []
+    if (!peer) return []
+    if (entry.kind === 'host') return [entry]
+    return [{ ...entry, access: restrictive(entry.access, peer.access, nodeOrder) }]
   })
 }
 

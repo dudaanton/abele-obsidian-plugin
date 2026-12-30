@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  intersectNodeScope,
   joinChatSettings,
   restrictChatAccess,
   type SettingEdit,
@@ -8,6 +9,13 @@ import { ChatMetadataIntent } from '@/ai/session/ChatMetadataIntent'
 import { chatSettingCases } from '../helpers/chatSettingCases'
 
 describe('joining chat settings', () => {
+  it('retains a whole-computer grant only when both settings grant it', () => {
+    const host = { kind: 'host', node_id: 'sample-node', access: 'run' } as const
+    const registered = { kind: 'node', node_id: 'sample-node', access: 'run' } as const
+    expect(intersectNodeScope([host], [host])).toEqual([host])
+    expect(intersectNodeScope([host], [registered])).toEqual([])
+  })
+
   it('keeps an explicit full-access edit over an omitted disabled flag', () => {
     const file = { fullVaultAccess: undefined as boolean | undefined }
     const edits = new Map<'fullVaultAccess', SettingEdit>([
