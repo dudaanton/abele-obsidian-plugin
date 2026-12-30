@@ -76,7 +76,8 @@ export function hostRunLabel(message: ChatMessage) {
   const state = observation?.state ?? message.hostOperation?.terminal?.state
   if (state === 'cancelled') return 'chat.stopped'
   if (hostRunControl(message) && !hostRunOffline(message)) return 'streamB.runSummary.run.running'
-  if (message.hostOperation?.kind === 'run' && !state) return 'streamB.runSummary.start.running'
+  if (message.hostOperation?.kind === 'run' && !message.hostOperation.runId && !state)
+    return 'streamB.runSummary.start.running'
   return 'streamB.runSummary.run.done'
 }
 

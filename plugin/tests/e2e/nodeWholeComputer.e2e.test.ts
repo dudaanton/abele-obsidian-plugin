@@ -15,6 +15,7 @@ it('reviews edits and follows whole-computer commands against a paired daemon', 
     await nodeWholeComputerScenario(node.state, {
       evalLong,
       reloadApp,
+      restoreTransport: () => node.restoreTransport(),
       shot: (name) => columnShot(`${shots}/${TARGET}-${name}.png`),
       processAlive(pid) {
         try {

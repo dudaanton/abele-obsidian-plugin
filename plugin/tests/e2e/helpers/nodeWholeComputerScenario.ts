@@ -9,11 +9,13 @@ export async function nodeWholeComputerScenario(
   {
     evalLong,
     reloadApp,
+    restoreTransport,
     shot,
     processAlive,
   }: {
     evalLong(script: string, timeout?: number): Promise<string>
     reloadApp(script: string): Promise<void>
+    restoreTransport(): Promise<void>
     shot(name: string): void
     processAlive(pid: number): boolean
   }
@@ -205,14 +207,22 @@ export async function nodeWholeComputerScenario(
       )
     )
     await reloadApp('location.reload()')
+    await restoreTransport()
+    const restoredAt = performance.now()
     await capture(
       'reloaded-running',
       browser(
-        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until('previously stopped command stays stopped after reload',()=>visible('.abele-chat-run-row.is-collapsed').some(el=>el.textContent.includes('Check that Chat Stop terminates the process.')&&el.querySelector('.abele-tree-item__text')?.textContent==='Stopped'&&!el.querySelector('[aria-label=Stop]')));await until('restored output and Stop',()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
-      )
+        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});const restored=chats.getSessionByFile(path);await until('restored run becomes live',()=>{const id=restored?.allMessages.value.find(m=>m.toolParams?.justification==='Check restored monitoring.')?.id;return visible('.abele-chat-msg[data-message-id]').some(el=>el.dataset.messageId===id&&el.querySelector('.abele-obsidian-icon[aria-label=Stop]:not(:disabled)'));});return true;"
+      ).then(() => {
+        const elapsed = performance.now() - restoredAt
+        console.info(
+          `Restored host command became live in ${Math.round(elapsed)} ms after transport was back`
+        )
+        expect(elapsed, 'restored host command recovery time').toBeLessThan(5000)
+      })
     )
     await browser(
-      "const output=await until('restored command output',()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample after reload')));const row=output.closest('.abele-chat-run-row');window.__sampleRestoredRun=row.getAttribute('data-run-ids');const stop=await until('restored command Stop',()=>row.querySelector('.abele-obsidian-icon[aria-label=Stop]'));stop.click();return true;"
+      "await until('previously stopped command stays stopped after reload',()=>visible('.abele-chat-run-row.is-collapsed').some(el=>el.textContent.includes('Check that Chat Stop terminates the process.')&&el.querySelector('.abele-tree-item__text')?.textContent==='Stopped'&&!el.querySelector('[aria-label=Stop]')));const output=await until('restored command output',()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample after reload')));const row=output.closest('.abele-chat-run-row');window.__sampleRestoredRun=row.getAttribute('data-run-ids');const stop=await until('restored command Stop',()=>row.querySelector('.abele-obsidian-icon[aria-label=Stop]'));stop.click();return true;"
     )
     await capture(
       'reloaded-stopped',

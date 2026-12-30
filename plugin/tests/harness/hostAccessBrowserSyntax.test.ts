@@ -69,9 +69,12 @@ it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario',
   const shots: string[] = []
   const capturePrograms: string[] = []
   let stopped = false
+  let reloaded = false
+  let restored = false
   await nodeWholeComputerScenario('/sample fixture/state', {
     async evalLong(script) {
       parse(script)
+      if (script.includes('restored run becomes live')) expect(restored).toBe(true)
       if (script.includes('session.abort();return true;')) stopped = true
       if (script.includes('sample pid ([0-9]+)')) return '123'
       if (script === 'window.__sampleNodeActionTurn')
@@ -80,6 +83,12 @@ it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario',
     },
     async reloadApp(script) {
       parse(script)
+      reloaded = true
+    },
+    async restoreTransport() {
+      expect(reloaded).toBe(true)
+      expect(restored).toBe(false)
+      restored = true
     },
     shot(name) {
       shots.push(name)

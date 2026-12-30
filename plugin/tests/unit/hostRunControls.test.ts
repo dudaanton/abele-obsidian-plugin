@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { ChatTurn } from '@/ai/session/ChatTurn'
 import {
   attachHostRunControl,
+  attachHostRunObservation,
   hostRunControl,
   hostRunObservation,
   hostRunLabel,
@@ -15,6 +16,23 @@ import { messageLine } from '@/ai/log/chatRecords'
 import { ChatLogWriter, parseChat, serializeChat } from '@/ai/ChatLog'
 
 vi.mock('@/ai/tools/node/owner', () => ({ nodeAgentHost: vi.fn() }))
+
+it('uses a neutral label when a previously launched run is offline', () => {
+  const row: ChatMessage = {
+    id: 'sample-row',
+    role: 'tool-call',
+    content: '',
+    timestamp: 1,
+    hostOperation: {
+      kind: 'run',
+      id: 'sample-operation',
+      node: 'sample-node',
+      runId: 'sample-run',
+    },
+  }
+  attachHostRunObservation(row, { offline: true })
+  expect(hostRunLabel(row)).toBe('streamB.runSummary.run.done')
+})
 
 it('restores a running command on another device even when another node is unavailable', async () => {
   const saved: ChatMessage = {
