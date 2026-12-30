@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { ChatTurn } from '@/ai/session/ChatTurn'
-import { attachHostRunControl, hostRunControl } from '@/ai/tools/node/hostRunControls'
+import {
+  attachHostRunControl,
+  hostRunControl,
+  hostRunObservation,
+} from '@/ai/tools/node/hostRunControls'
 import type { ChatMessage } from '@/ai/types'
 import type { ChatSession } from '@/ai/ChatSession'
 import { restoreHostRuns } from '@/ai/tools/node/hostReadTools'
@@ -62,25 +66,24 @@ it('restores a running command on another device even when another node is unava
     },
   } as never)
   const markDirty = vi.fn()
+  const ensureHostChatId = vi.fn(async () => 'sample-chat')
+  const updateChatMessage = vi.fn()
   await restoreHostRuns({
     chatIdentity: 'sample-chat',
     conversationVersion: { value: 1 },
     messages: { value: rows },
-    ensureHostChatId: async () => 'sample-chat',
+    ensureHostChatId,
     markDirty,
-    updateChatMessage(
-      predicate: (row: ChatMessage) => boolean,
-      update: (row: ChatMessage) => ChatMessage
-    ) {
-      const index = rows.findIndex(predicate)
-      if (index >= 0) rows[index] = update(rows[index])
-    },
+    updateChatMessage,
   } as unknown as ChatSession)
+  expect(ensureHostChatId).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(hostRunControl(rows[1])).toBeDefined())
   await hostRunControl(rows[1])!.stop()
-  await vi.waitFor(() => expect(rows[1].hostOperation?.terminal?.state).toBe('cancelled'))
+  await vi.waitFor(() => expect(hostRunObservation(rows[1])?.result).toContain('cancelled'))
   expect(hostRunControl(rows[1])).toBeUndefined()
-  expect(markDirty).toHaveBeenCalledOnce()
+  expect(markDirty).not.toHaveBeenCalled()
+  expect(updateChatMessage).not.toHaveBeenCalled()
+  expect(messageLine(rows[1])).toBe(messageLine(saved))
   expect(call).toHaveBeenCalledWith('host.v1.cancel', {
     chat_id: 'sample-chat',
     run_id: 'sample-run',

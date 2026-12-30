@@ -4,7 +4,7 @@ import { registeredToolScopes } from '../../nodeScope'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
-import { attachHostRunControl, hostRunControl } from './hostRunControls'
+import { attachHostRunObservation, hostRunControl } from './hostRunControls'
 import type { HostRun } from '@abele/node-protocol'
 import { hostCodeLink } from '@/node/hostCodeLink'
 import { attachHostApproval, HOST_APPROVAL_KEY, requestHostApproval } from './hostApproval'
@@ -26,7 +26,6 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   if (!chatId || session.destroyed) return
   const rows = activeHostRuns(session.messages.value)
   if (!rows.length) return
-  if ((await session.ensureHostChatId()) !== chatId) return
   const { nodeAgentHost } = await import('./owner')
   const host = await nodeAgentHost()
   const active = () =>
@@ -49,11 +48,8 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
           id,
           (run, stop, offline) => {
             if (!active()) return
-            session.updateChatMessage(
-              (message) => message.id === row.id,
-              (message) => hostRunRow(message, run, startedAt, stop, offline)
-            )
-            if (run.state !== 'running') session.markDirty()
+            const current = session.messages.value.find((message) => message.id === row.id)
+            if (current) showHostRun(current, run, startedAt, stop, offline)
           }
         )
       )
@@ -62,7 +58,7 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   }
 }
 
-function hostRunRow(
+function showHostRun(
   message: import('../../types').ChatMessage,
   run: HostRun,
   startedAt: number,
@@ -75,21 +71,18 @@ function hostRunRow(
       .join('')
       .slice(-16_384)
   )
-  const row = { ...message, hostCommandOutput: output }
-  if (run.state === 'running') attachHostRunControl(row, { startedAt, stop, offline })
-  else {
-    if (row.hostOperation)
-      row.hostOperation = {
-        ...row.hostOperation,
-        terminal: { state: run.state, exitCode: run.exit_code },
-      }
-    row.toolResult = JSON.stringify({
-      state: run.state,
-      exit_code: run.exit_code,
-      signal: run.signal,
-    })
-  }
-  return row
+  attachHostRunObservation(message, {
+    output,
+    ...(run.state === 'running'
+      ? { control: { startedAt, stop, offline } }
+      : {
+          result: JSON.stringify({
+            state: run.state,
+            exit_code: run.exit_code,
+            signal: run.signal,
+          }),
+        }),
+  })
 }
 
 export function createHostTools(session: ChatSession): AgentTool[] {
@@ -228,11 +221,10 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               ),
             onOutput(run: HostRun, stop: () => Promise<void>, offline?: boolean) {
               startedAt ??= Date.now()
-              session.updateChatMessage(
-                (message) => message.role === 'tool-call' && message.toolCallId === id,
-                (message) => hostRunRow(message, run, startedAt ?? Date.now(), stop, offline)
+              const row = session.allMessages.value.find(
+                (message) => message.role === 'tool-call' && message.toolCallId === id
               )
-              if (run.state !== 'running') session.markDirty()
+              if (row) showHostRun(row, run, startedAt, stop, offline)
             },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined

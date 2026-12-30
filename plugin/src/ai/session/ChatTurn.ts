@@ -32,7 +32,7 @@ import { mobileBackground } from '../mobileBackground'
 import { resolveChatEffort } from '../chatEffort'
 import { chatPromptCacheKey } from '../client/promptCache'
 import { type ApprovedCall, finishedCallFields, type ChatApprovals } from './ChatApprovals'
-import { attachHostRunControl, hostRunControl } from '../tools/node/hostRunControls'
+import { attachHostRunObservation, hostRunObservation } from '../tools/node/hostRunControls'
 import type { ChatWakes } from './ChatWakes'
 import type { ChatPersistence } from './ChatPersistence'
 import type { ChatTranscript } from './ChatTranscript'
@@ -345,8 +345,8 @@ export class ChatTurn {
           (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
           (m) => {
             const row = { ...m, ...finishedCallFields(event.toolName, event.result, event.isError) }
-            const control = hostRunControl(m)
-            if (control) attachHostRunControl(row, control)
+            const observation = hostRunObservation(m)
+            if (observation) attachHostRunObservation(row, observation)
             return row
           }
         )

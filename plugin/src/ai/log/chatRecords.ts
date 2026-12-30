@@ -75,9 +75,7 @@ export const messageLine = (message: ChatMessage): string =>
   JSON.stringify({
     k: 'msg',
     ...message,
-    ...(message.hostOperation?.kind === 'run' && !message.hostOperation.terminal
-      ? { hostCommandOutput: undefined }
-      : {}),
+    hostCommandOutput: undefined,
   })
 
 export const internalLine = (message: Message): string => JSON.stringify({ k: 'int', ...message })

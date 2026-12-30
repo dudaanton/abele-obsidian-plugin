@@ -1,4 +1,4 @@
-import { toRaw } from 'vue'
+import { shallowReactive, toRaw } from 'vue'
 import type { ChatMessage } from '../../types'
 
 interface HostRunControl {
@@ -8,12 +8,25 @@ interface HostRunControl {
 }
 
 // Controls belong to the live in-memory row, never to a reopened or imported transcript.
-const controls = new WeakMap<ChatMessage, HostRunControl>()
+interface HostRunObservation {
+  control?: HostRunControl
+  output?: string
+  result?: string
+}
+const observations = shallowReactive(new WeakMap<ChatMessage, HostRunObservation>())
+
+export function attachHostRunObservation(message: ChatMessage, observation: HostRunObservation) {
+  observations.set(toRaw(message), observation)
+}
+
+export function hostRunObservation(message: ChatMessage): HostRunObservation | undefined {
+  return observations.get(toRaw(message))
+}
 
 export function attachHostRunControl(message: ChatMessage, control: HostRunControl): void {
-  controls.set(toRaw(message), control)
+  attachHostRunObservation(message, { control })
 }
 
 export function hostRunControl(message: ChatMessage): HostRunControl | undefined {
-  return controls.get(toRaw(message))
+  return hostRunObservation(message)?.control
 }

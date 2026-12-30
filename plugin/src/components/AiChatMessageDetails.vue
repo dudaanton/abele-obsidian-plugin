@@ -107,13 +107,8 @@
       <Button :text="t('streamB.stop.cae7d5')" :disabled="stoppingRun" @click="stopRun" />
       <div v-if="stopError" role="alert">{{ stopError }}</div>
     </div>
-    <pre v-if="message.hostCommandOutput" data-find-part="result">{{
-      message.hostCommandOutput
-    }}</pre>
-    <div
-      v-if="message.toolResult && (!message.hostCommandOutput || !runControl)"
-      class="abele-chat-msg__detail-row"
-    >
+    <pre v-if="runOutput" data-find-part="result">{{ runOutput }}</pre>
+    <div v-if="runResult && (!runOutput || !runControl)" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
       <div v-if="chatList" class="abele-chat-list" data-find-part="result">
         <TreeItem
@@ -127,7 +122,7 @@
       </div>
       <div v-if="imageRefusal" class="setting-item-description">{{ imageRefusal }}</div>
       <pre v-if="!chatList" data-find-part="result">{{
-        toolResultText(message.toolResult, message.toolName)
+        toolResultText(runResult, message.toolName)
       }}</pre>
     </div>
   </div>
@@ -142,7 +137,7 @@ import Button from './obsidian/Button.vue'
 import type { ChatMessage } from '@/ai/types'
 import { toolParamsText, toolResultText } from '@/ai/toolLine'
 import { computed, ref, watchEffect } from 'vue'
-import { hostRunControl } from '@/ai/tools/node/hostRunControls'
+import { hostRunControl, hostRunObservation } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 
 const props = withDefaults(
@@ -158,6 +153,12 @@ const props = withDefaults(
   { actions: true }
 )
 const runControl = computed(() => hostRunControl(props.message))
+const runOutput = computed(
+  () => hostRunObservation(props.message)?.output ?? props.message.hostCommandOutput
+)
+const runResult = computed(
+  () => hostRunObservation(props.message)?.result ?? props.message.toolResult
+)
 const now = ref(Date.now())
 watchEffect((cleanup) => {
   if (!runControl.value) return
