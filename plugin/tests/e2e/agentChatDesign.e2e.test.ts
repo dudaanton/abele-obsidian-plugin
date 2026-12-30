@@ -79,7 +79,8 @@ const probe = (screen: string) => `(async () => {
     const walk = el => {
       const style = getComputedStyle(el), r = el.getBoundingClientRect()
       if (!r.width || style.visibility === 'hidden' || style.display === 'none' || isClippedFoldedExtra(el)) return
-      if (r.right > box.right + 1 || r.left < box.left - 1) report.overflow.push(name + ':' + el.className)
+      if (r.right > box.right + 1 || r.left < box.left - 1) report.overflow.push(name + ":" + el.tagName + "." + (el.getAttribute("class") || "") +
+        " [" + r.left + ", " + r.right + "] outside [" + box.left + ", " + box.right + "]")
       if (style.overflowX === 'auto' || style.overflowX === 'scroll') return
       for (const child of el.children) walk(child)
     }
@@ -347,7 +348,7 @@ describe('the real agent chat design', () => {
           'access',
         ])
         expect(report.shots).toHaveLength(14)
-        expect(report.overflow).toEqual([])
+        expect(report.overflow, report.overflow.join('\n')).toEqual([])
         expect(report.glyphs.length).toBeGreaterThan(0)
         expect(report.glyphs.filter((glyph) => glyph.squashed)).toEqual([])
         for (const target of report.touch) {
