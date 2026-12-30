@@ -2914,7 +2914,9 @@ for (const action of ['pass', 'refuse', 'disconnect', 'unload']) {
         expect(ui.activity.value[id]?.inspection).toEqual({ completed: 0, total: 1 })
       )
       vi.useFakeTimers()
-      await vi.advanceTimersByTimeAsync(60000)
+      // Keep the read pending before its own 15-second deadline. The separate
+      // stalled-inspection test covers the failure and manual retry after that limit.
+      await vi.advanceTimersByTimeAsync(10_000)
       expect(ui.runtimes.has(id)).toBe(false)
       expect(
         transport.mock.calls.every(
