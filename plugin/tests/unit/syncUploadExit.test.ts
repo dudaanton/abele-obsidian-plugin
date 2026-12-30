@@ -110,3 +110,18 @@ it.each([false, true])(
     }
   }
 )
+
+it('wakes only offline startups on network return', () => {
+  const handlers = new Map<string, () => void>()
+  const plugin = {
+    registerDomEvent: (_el: unknown, event: string, cb: () => void) => {
+      handlers.set(event, cb)
+    },
+  }
+  const sync = vi.fn(),
+    online = vi.fn()
+  watchTheFront(plugin, true, { held: vi.fn(), sync, online })
+  handlers.get('online')?.()
+  expect(online).toHaveBeenCalledOnce()
+  expect(sync).not.toHaveBeenCalled()
+})

@@ -19,6 +19,7 @@ import { caseKey, ErrorCodeSchema } from '@abele/sync-sdk/protocol'
 import { retainedCopyCovered } from './retainedCopyCoverage'
 import {
   V2EngineClient,
+  EngineError,
   GENERATION_KEY,
   reconcileGeneration,
   fenceRestoredJournal,
@@ -128,6 +129,7 @@ export class TokenEngines {
     (assertCurrent: () => void, prepareStart?: () => void) => Promise<void>
   >()
   private readonly startupCancels = new Map<string, () => void>()
+  private readonly wakeStartupRetries = new Map<string, () => void>()
   private readonly activityEpoch = new Map<string, number>()
   private readonly activityReports = new Map<string, number>()
   private readonly notSyncedReads = new Map<string, Promise<void>>()
@@ -683,8 +685,12 @@ export class TokenEngines {
   }
   /** Resume/pocket events share the same engine operations as explicit Sync now. */
   private backgrounded = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  retryOfflineStartups(): void {
+    for (const wake of [...this.wakeStartupRetries.values()]) wake()
+  }
   async foreground(visible: boolean): Promise<void> {
     if (this.closed) return
+    if (visible) this.retryOfflineStartups()
     const watchGap = this.backgrounded
     for (const runtime of this.live.values())
       runtime.trace.log(
@@ -931,6 +937,8 @@ export class TokenEngines {
     let starting: Promise<void> | undefined
     let draining: Promise<void> | undefined
     let startup = new AbortController()
+    let connectivity = { retry: false }
+    let autoCheck: (() => void) | undefined
     let prefetchedConnection: Promise<Response> | undefined
     const cancel = () => {
       const error = Object.assign(new Error('Vault inspection cancelled'), {
@@ -949,11 +957,12 @@ export class TokenEngines {
     const assertActive = () => {
       startup.signal.throwIfAborted()
       if (!active || this.closed) throw new Error('Sync startup cancelled')
+      autoCheck?.()
       fence?.assertOwned()
     }
     const stage = async <T>(
       name: string,
-      work: () => Promise<T>,
+      work: (signal: AbortSignal) => Promise<T>,
       progressing = false
     ): Promise<T> => {
       const run = async (): Promise<T> => {
@@ -969,11 +978,11 @@ export class TokenEngines {
               result = await connectStage(
                 name,
                 `${name} could not finish starting sync. Try Sync now again.`,
-                async () => {
+                async (_check, stageSignal) => {
                   assertActive()
                   let value: T
                   try {
-                    value = await work()
+                    value = await work(stageSignal)
                   } catch (error) {
                     assertActive()
                     workError = error
@@ -992,7 +1001,7 @@ export class TokenEngines {
             }
           } else {
             result = await Promise.race([
-              work(),
+              work(startup.signal),
               new Promise<never>((_, reject) => {
                 cancelWait = () => {
                   const reason: unknown = startup.signal.reason
@@ -1280,8 +1289,9 @@ export class TokenEngines {
           throw Object.assign(new Error(reason), { code: 'startup-safety' })
         }
       }
+      const attempt = connectivity
       if ((await ordinary.needsRecoveryHandshake()) || (await state.getExternalState()) !== null)
-        await stage('Checking server restore generation', async () => {
+        await stage('Checking server restore generation', async (signal) => {
           const transport = transportOf(this.deps)
           const client = new V2EngineClient(
             this.ui.itemSets.encoded(record, this.ui.deviceScopes.itemOf(record.id)),
@@ -1300,11 +1310,19 @@ export class TokenEngines {
                 const headers = new Headers(init?.headers)
                 const expected = await state.getMeta(GENERATION_KEY)
                 if (!connection && expected) headers.set(RESTORE_HEADER, expected)
-                const response = await transport(input, {
-                  ...init,
-                  headers,
-                  signal: startup.signal,
-                })
+                signal.throwIfAborted()
+                assertActive()
+                const timedOut = () => {
+                  if (!startup.signal.aborted) attempt.retry = true
+                }
+                signal.addEventListener('abort', timedOut, { once: true })
+                let response: Response
+                try {
+                  response = await transport(input, { ...init, headers, signal })
+                } finally {
+                  signal.removeEventListener('abort', timedOut)
+                }
+                signal.throwIfAborted()
                 assertActive()
                 if (!connection) assertResponseGeneration(response, expected)
                 if (response.ok && connection) {
@@ -1328,7 +1346,16 @@ export class TokenEngines {
               },
             }
           )
-          const head = await client.state()
+          const head = await client.state().catch((error: unknown) => {
+            attempt.retry ||=
+              error instanceof EngineError &&
+              !(error instanceof NativeReadTimeout) &&
+              (error.code === 'offline' ||
+                (error.code === 'protocol' &&
+                  'status' in error &&
+                  [502, 503, 504].includes(Number(error.status))))
+            throw error
+          })
           await fenceRestoredJournal(
             state,
             head.head_seq,
@@ -1574,7 +1601,9 @@ export class TokenEngines {
                     peer.scope?.kind !== 'folder' ||
                     contains(peerRoot(peer), physical)
                 )
-                .map(async (peer) => read(await peerStore(peer), localPlacementOf(peer, peerRoot(peer))))
+                .map(async (peer) =>
+                  read(await peerStore(peer), localPlacementOf(peer, peerRoot(peer)))
+                )
             )
           },
           readPeerPage: (physical, read) =>
@@ -1905,7 +1934,69 @@ export class TokenEngines {
       }
       this.startupCancels.delete(record.id)
     }
-    const begin = () => {
+    let retryTimer: number | undefined
+    let retryDelay = 5000
+    let automatic = false
+    let retired = false
+    const clearRetry = () => {
+      window.clearTimeout(retryTimer)
+      retryTimer = undefined
+      this.wakeStartupRetries.delete(record.id)
+    }
+    const eligible = () => {
+      const current = this.ui.registry.records().find((one) => one.id === record.id)
+      return (
+        !retired &&
+        !this.closed &&
+        !this.drained.has(record.id) &&
+        current?.ledgerId === record.ledgerId &&
+        current.secretReference === record.secretReference &&
+        this.key(current.secretReference) === credential &&
+        !current.pending &&
+        current.status !== 'needs-token' &&
+        !current.state[STARTUP_STOP] &&
+        !current.state[SERVER_DELETE] &&
+        !current.state['abele-sync-token-state:scope-deleted'] &&
+        this.ui.deviceScopes.runnable(record.id) &&
+        !this.ui.itemSets.store.forRecord(record.id)?.item.detached
+      )
+    }
+    const retryCancelled = Object.assign(new Error('Sync startup cancelled'), {
+      code: 'startup-cancelled',
+    })
+    const retryBlocked = () =>
+      this.ui.effectiveRuntimePause(record.id) !== false || this.ui.startupRetryBlocked(record.id)
+    const retryInterrupted = (error: unknown) =>
+      (error === retryCancelled || (error instanceof Error && error.cause === retryCancelled)) &&
+      eligible()
+    const assertRetry = () => {
+      if (!eligible() || retryBlocked()) throw retryCancelled
+    }
+    const wake = () => {
+      clearRetry()
+      if (!eligible()) return
+      if (automatic || retryBlocked()) {
+        scheduleRetry()
+        return
+      }
+      automatic = true
+      void this.ui
+        .retryConnection(record.id, assertRetry)
+        .catch((error: unknown) => {
+          // A pause or departure during the barrier can leave the retry owed.
+          if (retryInterrupted(error)) scheduleRetry()
+        })
+        .finally(() => {
+          automatic = false
+        })
+    }
+    const scheduleRetry = () => {
+      if (retryTimer !== undefined || !eligible()) return
+      this.wakeStartupRetries.set(record.id, wake)
+      retryTimer = window.setTimeout(wake, retryDelay)
+      retryDelay = Math.min(60000, retryDelay * 2)
+    }
+    const begin = (check?: () => void) => {
       // Retry callbacks can outlive a deletion timeout or wait across its durable marker.
       // Check at the actual start boundary, before replacing any owned runtime or fence.
       const state = this.ui.registry.records().find((one) => one.id === record.id)?.state
@@ -1913,6 +2004,9 @@ export class TokenEngines {
       if (typeof stop === 'string') throw new Error(stop)
       if (state?.[SERVER_DELETE] || state?.['abele-sync-token-state:scope-deleted'])
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
+      clearRetry()
+      autoCheck = check
+      connectivity = { retry: false }
       this.drained.delete(record.id)
       active = true
       fence = undefined
@@ -1930,29 +2024,48 @@ export class TokenEngines {
         error: undefined,
         failure: undefined,
       })
-      draining = start().catch(async (error) => {
-        const cancelled = startup.signal.aborted
-        const failure = cancelled ? startup.signal.reason : error
-        this.failed(record.id, failure)
-        if (failure && typeof failure === 'object') this.reportedStartupFailures.add(failure)
-        cancel()
-        this.startupCancels.delete(record.id)
-        await runtime?.disconnect()
-        this.pending.delete(record.id)
-        this.live.delete(record.id)
-        this.refreshDestinations()
-        unbind?.()
-        closeCopies?.()
-        closeStore?.()
-        this.offloadPorts.get(record.id)?.close()
-        this.offloadPorts.delete(record.id)
-        throw failure
-      })
+      draining = start()
+        .then(() => {
+          autoCheck = undefined
+          retryDelay = 5000
+        })
+        .catch(async (error) => {
+          const cancelled = startup.signal.aborted
+          const failure = cancelled ? startup.signal.reason : error
+          const offline = !cancelled && connectivity.retry
+          const interrupted = retryInterrupted(failure)
+          if (!interrupted)
+            this.failed(
+              record.id,
+              offline && !(failure instanceof EngineError && failure.code === 'offline')
+                ? new EngineError(
+                    'offline',
+                    failure instanceof Error ? failure.message : String(failure),
+                    failure
+                  )
+                : failure
+            )
+          if (failure && typeof failure === 'object') this.reportedStartupFailures.add(failure)
+          cancel()
+          this.startupCancels.delete(record.id)
+          await runtime?.disconnect()
+          this.pending.delete(record.id)
+          this.live.delete(record.id)
+          this.refreshDestinations()
+          unbind?.()
+          closeCopies?.()
+          closeStore?.()
+          this.offloadPorts.get(record.id)?.close()
+          this.offloadPorts.delete(record.id)
+          if (offline || interrupted) scheduleRetry()
+          throw failure
+        })
       starting = draining
       return starting
     }
     this.retries.set(record.id, async (assertCurrent, prepareStart) => {
       assertCurrent()
+      const observedStart = starting
       // Sync now joins a startup already waiting for the host index. That wait
       // can outlast the bounded retry stage without indicating a sync failure.
       if (this.startupCancels.has(record.id)) {
@@ -1996,12 +2109,16 @@ export class TokenEngines {
         assertCurrent()
         return
       }
+      // A manual retry that completed during this wait owns its result, including a refusal.
+      if (assertCurrent === assertRetry && starting !== observedStart) return
       prepareStart?.()
-      await begin()
+      await begin(assertCurrent === assertRetry ? assertRetry : undefined)
     })
     return {
       start: begin,
       invalidate: () => {
+        retired = true
+        clearRetry()
         cancel()
         this.startupCancels.delete(record.id)
         this.retries.delete(record.id)
@@ -2480,6 +2597,7 @@ export class TokenEngines {
     const prior = pendingTeardown(this.app)
     this.drainingUploads = flushUploads
     this.closed = true
+    for (const wake of this.wakeStartupRetries.values()) wake()
     // A hand-over download can own an engine queue needed by the upload flush.
     // Cancel it before joining the flush. Its ledger will retry it on restart.
     for (const port of this.offloadPorts.values()) port.stopReturning()

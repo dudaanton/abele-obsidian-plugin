@@ -574,6 +574,7 @@ export default class AbelePlugin extends Plugin {
           this.tokenHostStartup.state = 'ready'
           watchTheFront(this, Platform.isMobile, {
             held: () => this.tokenEngines?.presentReviews(),
+            online: () => this.tokenEngines?.retryOfflineStartups(),
             sync: (visible) => {
               void this.tokenEngines?.foreground(visible)
             },

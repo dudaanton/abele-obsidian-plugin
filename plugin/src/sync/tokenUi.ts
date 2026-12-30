@@ -530,6 +530,17 @@ export class TokenUi {
     import('@/components/sync/serverDelete').ServerDeleteFacts
   >()
   private readonly deletions = new Map<string, Promise<void>>()
+  private readonly disconnects = new Map<string, Promise<void>>()
+
+  startupRetryBlocked(id: string): boolean {
+    const parent = this.itemSets.store.forRecord(id)?.connection.id ?? id
+    return (
+      this.disconnects.has(id) ||
+      this.disconnects.has(parent) ||
+      this.deletions.has(id) ||
+      this.deletions.has(parent)
+    )
+  }
   private readonly progress = new Map<string, () => void>()
   private progressTimer: number | undefined
   private publishingProgress = false
@@ -2135,6 +2146,15 @@ export class TokenUi {
     }
   }
   async disconnect(id: string): Promise<void> {
+    const pending = this.disconnects.get(id)
+    if (pending !== undefined) return pending
+    const work = Promise.resolve()
+      .then(() => this.disconnectNow(id))
+      .finally(() => this.disconnects.delete(id))
+    this.disconnects.set(id, work)
+    await work
+  }
+  private async disconnectNow(id: string): Promise<void> {
     await this.cancelServerDeletion(id)
     const attempt = this.registry.records().find((one) => one.id === id)?.state[SERVER_DELETE]
     const before = await this.leftBehind()

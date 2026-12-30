@@ -1285,12 +1285,15 @@ it('disconnects when an exchange persists progress while materialization is pend
     await materialized
   }
   const departure = ui.disconnect(id)
+  expect(ui.startupRetryBlocked(id)).toBe(true)
   await waiting
+  expect(ui.startupRetryBlocked(id)).toBe(true)
   ui.publish(id, { lastSync: 123456 })
   registry.storage(id).saveLocalStorage('abele-sync-token-state:cursor', 'sample-next-cursor')
   registry.setStatus(id, 'syncing')
   release()
   await expect(departure).resolves.toBeUndefined()
+  expect(ui.startupRetryBlocked(id)).toBe(false)
   expect(registry.records()).toEqual([])
 })
 

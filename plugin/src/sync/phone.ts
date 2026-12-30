@@ -45,6 +45,7 @@ export interface FrontHandlers {
   held(): void
   /** Flush on background; inspect ordinary local state on foreground or page resume. */
   sync(visible: boolean): void
+  online?: () => void
 }
 
 /**
@@ -64,7 +65,7 @@ export interface FrontHandlers {
 export function watchTheFront(
   plugin: {
     registerDomEvent(el: Document, type: 'visibilitychange' | 'resume', cb: () => void): void
-    registerDomEvent(el: Window, type: 'focus', cb: () => void): void
+    registerDomEvent(el: Window, type: 'focus' | 'online', cb: () => void): void
     register?(cleanup: () => void): void
   },
   phone: boolean,
@@ -77,6 +78,7 @@ export function watchTheFront(
     on.sync(true)
   }
   plugin.registerDomEvent(window, 'focus', foreground)
+  if (on.online) plugin.registerDomEvent(window, 'online', on.online)
   // Page Lifecycle resume is cheap where supported; other hosts emit nothing.
   plugin.registerDomEvent(document, 'resume', foreground)
   if (!phone && plugin.register) {

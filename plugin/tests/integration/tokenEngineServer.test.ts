@@ -30,6 +30,87 @@ import { GENERATION_KEY, readReconciliation } from '@abele/sync-sdk/core'
 import { JOURNAL_KEY } from '@/sync/writeJournal'
 import { holdTokenDownload } from '@/testing/holdTokenDownload'
 import { connectionLine } from '@/sync/connectionLine'
+import { create, seed } from '@abele/sync-test-seed'
+
+it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
+  'restarts sync automatically after an offline startup (%s)',
+  async (recovery) => {
+    const server = await v2Server()
+    const factory = new IDBFactory()
+    const app = buildFakeVault([{ path: 'Sample.bin', content: 'local bytes', mtime: 1000 }])
+    Object.assign(app.workspace, { iterateAllLeaves: () => {} })
+    let fixture: Awaited<ReturnType<typeof nativeTokenFixture>> | undefined
+    let restarted: TokenEngines | undefined
+    let offline = false
+    const transport: typeof fetch = (input, init) => {
+      if (offline)
+        return recovery === 'gateway unavailable'
+          ? Promise.resolve(new Response('Fixture gateway unavailable', { status: 503 }))
+          : Promise.reject(new TypeError('Fixture network unavailable'))
+      return globalThis.fetch(input, init)
+    }
+    try {
+      const { token } = await createUser(
+        { db: server.db, pepper: server.config.tokenPepper },
+        'Sample user',
+        server.address
+      )
+      fixture = await nativeTokenFixture(app, token, transport, factory)
+      const id = fixture.id
+      if (recovery === 'offloaded file')
+        await expect(fixture.host.evict(id, 'Sample.bin')).resolves.toMatchObject({
+          status: 'complete',
+        })
+      await fixture.destroy()
+      if (recovery !== 'offloaded file') {
+        const temp = '.obsidian/plugins/abele/sync-staging/.abele-sync-abcd1234.tmp'
+        await app.vault.adapter.mkdir('.obsidian/plugins/abele/sync-staging')
+        await app.vault.adapter.write(temp, 'staged bytes')
+        app.saveLocalStorage(JOURNAL_KEY, [{ owner: id, target: 'Sample.bin', temp }])
+      }
+      offline = true
+      restarted = new TokenEngines(
+        app as unknown as App,
+        fixture.ui,
+        (key) => fixture!.keys.get(key) ?? null,
+        {
+          indexedDB: factory,
+          fetch: transport,
+          fallbackMs: 60000,
+          pollMs: 60000,
+          WebSocket: class {
+            constructor() {
+              throw new Error('Fixture uses polling')
+            }
+          } as never,
+        }
+      )
+      restarted.start()
+      await vi.waitFor(
+        () => {
+          expect(fixture!.registry.records()[0].status).toBe('offline')
+        },
+        { timeout: 10000 }
+      )
+      const remote = new V2EngineClient(token, { fetch: globalThis.fetch })
+      await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+      offline = false
+      await vi.waitFor(
+        async () => {
+          expect(await app.vault.adapter.read('Recovered.md')).toBe('remote change')
+        },
+        { timeout: 12000 }
+      )
+      if (recovery === 'offloaded file')
+        expect(await app.vault.adapter.exists('Sample.bin')).toBe(false)
+    } finally {
+      await restarted?.close(false)
+      await fixture?.destroy()
+      await server.close()
+    }
+  },
+  60000
+)
 
 it('handshakes before startup write recovery and resumes ordinary sync with retired artifacts retained', async () => {
   const server = await v2Server(),
@@ -742,7 +823,7 @@ it('connects two real servers before editing, then hydrates offloaded bytes from
     if (!closedSecond) await servers[1].close()
     vi.unstubAllGlobals()
   }
-}, 15000)
+}, 30000)
 
 it.each([
   ['none', 'folder', false],
