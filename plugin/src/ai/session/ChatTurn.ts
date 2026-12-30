@@ -32,6 +32,7 @@ import { mobileBackground } from '../mobileBackground'
 import { resolveChatEffort } from '../chatEffort'
 import { chatPromptCacheKey } from '../client/promptCache'
 import { type ApprovedCall, finishedCallFields, type ChatApprovals } from './ChatApprovals'
+import { attachHostRunControl, hostRunControl } from '../tools/node/hostRunControls'
 import type { ChatWakes } from './ChatWakes'
 import type { ChatPersistence } from './ChatPersistence'
 import type { ChatTranscript } from './ChatTranscript'
@@ -342,7 +343,12 @@ export class ChatTurn {
       case 'tool_end': {
         this.transcript.updateChatMessage(
           (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
-          (m) => ({ ...m, ...finishedCallFields(event.toolName, event.result, event.isError) })
+          (m) => {
+            const row = { ...m, ...finishedCallFields(event.toolName, event.result, event.isError) }
+            const control = hostRunControl(m)
+            if (control) attachHostRunControl(row, control)
+            return row
+          }
         )
         break
       }
