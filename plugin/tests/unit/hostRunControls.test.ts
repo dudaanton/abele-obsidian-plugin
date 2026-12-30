@@ -62,7 +62,7 @@ it('restores a running command on another device even when another node is unava
   })
   const client = { host: { call }, connected: true, hostDescription: { shell: '/bin/sh' } }
   vi.mocked(nodeAgentHost).mockResolvedValue({
-    ledger: { guardHost: () => () => {} },
+    ledger: { guardHost: () => () => {}, approvedEntries: () => [{ kind: 'host' }] },
     connection(node: string) {
       if (node !== 'sample-node') throw Error('Node is offline')
       return {
@@ -75,16 +75,24 @@ it('restores a running command on another device even when another node is unava
   const markDirty = vi.fn()
   const ensureHostChatId = vi.fn(async () => 'sample-chat')
   const updateChatMessage = vi.fn()
-  await restoreHostRuns({
+  const session = {
     chatIdentity: 'sample-chat',
     conversationVersion: { value: 1 },
     messages: { value: rows },
     ensureHostChatId,
     markDirty,
     updateChatMessage,
-  } as unknown as ChatSession)
+  } as unknown as ChatSession
+  await restoreHostRuns(session)
   expect(ensureHostChatId).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(hostRunControl(rows[1])).toBeDefined())
+  const live = hostRunControl(rows[1])
+  const previous = rows.pop()!
+  await restoreHostRuns(session)
+  rows.push(JSON.parse(messageLine(previous)))
+  await restoreHostRuns(session)
+  expect(hostRunControl(rows[1])?.stop).toBe(live?.stop)
+  expect(receipts).toBe(3)
   await hostRunControl(rows[1])!.stop()
   await vi.waitFor(() => expect(hostRunObservation(rows[1])?.result).toContain('cancelled'))
   expect(hostRunControl(rows[1])).toBeUndefined()

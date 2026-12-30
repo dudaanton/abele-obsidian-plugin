@@ -24,13 +24,21 @@ export function resolveHostReadConnection(
   chat: NodeScopeChat,
   node: string,
   signal?: AbortSignal,
-  active = () => true
+  active = () => true,
+  following = false
 ): ReturnType<HostReadContext['resolve']> {
   const connection = host.connection(node, chat)
   const principal = connection.principal()
   const generation = connection.authorizationGeneration
   const client = connection.client
-  const scopeGuard = host.ledger.guardHost(chat, node, principal)
+  const scopeGuard = following
+    ? () => {
+        if (
+          !host.ledger.approvedEntries(chat, node, principal).some((entry) => entry.kind === 'host')
+        )
+          throw new Error('Whole-computer access was removed')
+      }
+    : host.ledger.guardHost(chat, node, principal)
   return {
     client: client.host,
     shell: client.hostDescription?.shell,
@@ -61,7 +69,7 @@ export function resolveHostReadConnection(
           scopeGuard()
           if (host.connection(node, chat).principal() !== principal)
             throw new Error('Node connection changed identity')
-          return resolveHostReadConnection(host, chat, node, signal, active)
+          return resolveHostReadConnection(host, chat, node, signal, active, following)
         }
       }
     },
@@ -210,6 +218,7 @@ export async function dispatchHostMutation(
 
 interface HostCommandContext extends HostOperationContext {
   onLaunch?(run: HostResult<'host.v1.run'>): void
+  observeConnection?(): ReturnType<HostReadContext['resolve']>
   signal?: AbortSignal
   onOutput?(
     this: void,
@@ -248,6 +257,7 @@ export async function dispatchHostCommand(
   const prior = context.findOperation?.(selected)
   const follow = params.background !== true && context.onOutput
   const result = prior ? await recoverRun(prior) : await launch()
+  connection = context.observeConnection?.() ?? connection
   context.onLaunch?.(result)
   if (prior && result.state !== 'running' && !context.onOutput) return result
   if (params.background === true && context.onOutput) {
