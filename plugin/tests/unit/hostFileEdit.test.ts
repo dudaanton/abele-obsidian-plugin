@@ -1,0 +1,23 @@
+import { expect, it, vi } from 'vitest'
+import { hostFileSave } from '@/node/hostFileEdit'
+
+it('saves against the displayed canonical path and exact file version', async () => {
+  const file = { cwd: '/sample', path: '/sample/file.txt', version: 'sample-version', offset: 1 }
+  const call = vi.fn().mockResolvedValue({ ...file, change_id: 'sample-change' })
+  const check = vi.fn()
+  const save = hostFileSave({ client: { call }, check }, 'sample-chat', file)
+  expect(call).not.toHaveBeenCalled()
+  await save?.('new text')
+  expect(call).toHaveBeenCalledExactlyOnceWith('host.v1.write', {
+    chat_id: 'sample-chat',
+    cwd: '/sample',
+    path: '/sample/file.txt',
+    if_version: 'sample-version',
+    text: 'new text',
+    op_id: expect.any(String),
+  })
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(
+    hostFileSave({ client: { call }, check }, 'sample-chat', { ...file, next: 2 })
+  ).toBeUndefined()
+})

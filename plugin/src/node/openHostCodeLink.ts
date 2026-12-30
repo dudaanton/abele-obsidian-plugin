@@ -4,6 +4,7 @@ import { nodeAgentHost } from '@/ai/tools/node/owner'
 import { openDialog } from '@/components/obsidian/dialogs'
 import HostFilePreview from '@/components/HostFilePreview.vue'
 import { resolveHostCodeLink } from './hostCodeLink'
+import { hostFileSave } from './hostFileEdit'
 
 export async function openHostCodeLink(resource: string, session: ChatSession): Promise<void> {
   const destination = resolveHostCodeLink(resource)
@@ -25,5 +26,19 @@ export async function openHostCodeLink(resource: string, session: ChatSession): 
   })
   connection.check()
   if (session.destroyed) return
-  await openDialog(HostFilePreview, { path: file.path, text: file.text })
+  const save =
+    destination.line === undefined
+      ? hostFileSave(
+          {
+            client: connection.client,
+            check() {
+              if (session.destroyed) throw new Error('Chat closed before saving the file')
+              connection.check()
+            },
+          },
+          chatId,
+          file
+        )
+      : undefined
+  await openDialog(HostFilePreview, { path: file.path, text: file.text, save })
 }
