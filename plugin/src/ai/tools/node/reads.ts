@@ -23,11 +23,13 @@ export async function requestedPath(call: NodeToolCall, place: NodePlace): Promi
   const repo = client.repository
   let requestedPath = text(params, 'path')
   if (requestedPath.startsWith('/')) {
-    const root = git
-      ? (
-          await safe(() => repo.worktrees({ project_id: target.project_id, limit: 256 }))
-        ).entries.find((entry) => entry.worktree_id === id)?.path_label
-      : (await safe(() => client.getWorkspace(id))).path
+    const root =
+      place.canonicalRoot ??
+      (git
+        ? (
+            await safe(() => repo.worktrees({ project_id: target.project_id, limit: 256 }))
+          ).entries.find((entry) => entry.worktree_id === id)?.path_label
+        : (await safe(() => client.getWorkspace(id))).path)
     const prefix = root?.replace(/\/+$/, '') + '/'
     if (!root || !requestedPath.startsWith(prefix))
       throw new Error(

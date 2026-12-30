@@ -189,7 +189,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           `Folder ${nodeScopeTitle(await nodeScopeDisplayNames(target, host, agentText))} is not in this chat's node access. ${CHOOSE_TARGET} ${GIVE_ACCESS}`,
           { kind: 'no-access', node_id: target.node_id, ...wanted }
         )
-      await safe(() => resolveNodeTarget(client, target, scopes, guard))
+      const canonicalRoot = await safe(() => resolveNodeTarget(client, target, scopes, guard))
       if (['node_read', ...NODE_MUTATION_TOOLS].includes(name)) ctx?.onNodeFileTarget?.(target)
       const id = nodeTargetId(target.target),
         git = target.target.kind === 'worktree'
@@ -209,8 +209,8 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         if (JSON.stringify(session.overrides.value.nodeTarget) !== selection)
           throw new Error('Chat node target changed during the operation')
       })
-      await safe(() => validateNodeTarget(client, target, guard))
-      const place: NodePlace = { target, connection, client, id, git }
+      if (!canonicalRoot) await safe(() => validateNodeTarget(client, target, guard))
+      const place: NodePlace = { target, connection, client, id, git, canonicalRoot }
       if (NODE_MANAGER_TOOLS.includes(name)) return runManagerAction(call, place)
       const path = await requestedPath(call, place)
       const reader = nodeReader(call, place)

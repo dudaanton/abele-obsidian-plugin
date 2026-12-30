@@ -244,4 +244,5 @@ export interface NodePlace {
   client: NodeClient
   id: string
   git: boolean
+  canonicalRoot?: string
 }

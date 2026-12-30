@@ -15,6 +15,38 @@ import { nodeMutationKey } from '@/ai/tools/node/mutations'
 import { digest, hash, project, workspace, setup, setupGit } from '../helpers/nodeAgentFixture'
 
 describe('Obsidian chat node tools', () => {
+  it('uses one exact worktree lookup for admission and absolute path conversion', async () => {
+    const { call, client, repository } = setupGit()
+    Object.assign(client, {
+      describe: vi.fn(async () => ({
+        capabilities: {
+          capabilities: {
+            repository_exact_file_v1: { status: 'supported', evidence: 'sample node capability' },
+          },
+        },
+      })),
+    })
+    const worktree = vi.fn(async () => ({
+      project_id: project.project_id,
+      worktree_id: 'sample-tree',
+      identity: { canonical_path: '/sample' },
+    }))
+    const currentFile = vi.fn(async () => ({
+      path: 'sample.txt',
+      size: 3,
+      content_id: hash,
+      base64: 'b2xk',
+    }))
+    Object.assign(repository, { worktree, currentFile })
+    await call('node_read', { path: '/sample/sample.txt' })
+    expect(worktree).toHaveBeenCalledExactlyOnceWith({
+      project_id: project.project_id,
+      worktree_id: 'sample-tree',
+    })
+    expect(currentFile).toHaveBeenCalledTimes(1)
+    expect(repository.worktrees).not.toHaveBeenCalled()
+    expect(client.getProject).not.toHaveBeenCalled()
+  })
   it.each(['node_ls', 'node_search'])(
     '%s discards partial pages and reobserves once after an invalidation',
     async (name) => {

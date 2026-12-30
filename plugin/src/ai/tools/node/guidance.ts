@@ -6,6 +6,7 @@ import {
   nodeTargetId,
 } from '../../nodeScope'
 import { NodeAccessRefusalError } from './accessRefusal'
+import { supportsCapability } from './nodePath'
 
 // What the node file tools tell a model: what each one does, where the IDs come from, and,
 // when it cannot reach a file, what the person does about it.
@@ -30,7 +31,29 @@ export async function resolveNodeTarget(
   target: NodeScopeTarget,
   scopes: NodeScopeEntry[],
   guard: () => void
-): Promise<void> {
+): Promise<string | undefined> {
+  if (
+    target.target.kind === 'worktree' &&
+    typeof client.repository?.worktree === 'function' &&
+    supportsCapability(await client.describe(), 'repository_exact_file_v1')
+  ) {
+    guard()
+    try {
+      const exact = await client.repository.worktree({
+        project_id: target.project_id,
+        worktree_id: target.target.worktree_id,
+      })
+      guard()
+      if (exact.project_id !== target.project_id || exact.worktree_id !== target.target.worktree_id)
+        throw new Error('Node worktree changed identity')
+      return exact.identity.canonical_path
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'not_found')
+        throw error
+      // Older model arguments may put a root workspace ID in the worktree slot.
+      guard()
+    }
+  }
   const project = await client.getProject(target.project_id)
   guard()
   const id = nodeTargetId(target.target)
