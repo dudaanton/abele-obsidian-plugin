@@ -5,7 +5,7 @@ export const PREVIEW_BYTES = 2 * 1024 * 1024
 export const EDIT_BYTES = 1024 * 1024
 
 type Encoding = 'utf8' | 'utf8bom' | 'utf16le' | 'utf16be'
-const boms = {
+const boms: Record<Encoding, number[]> = {
   utf8: [],
   utf8bom: [0xef, 0xbb, 0xbf],
   utf16le: [0xff, 0xfe],
