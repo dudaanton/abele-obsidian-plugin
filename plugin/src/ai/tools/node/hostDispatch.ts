@@ -100,23 +100,19 @@ interface HostOperationContext extends HostReadContext {
   mode: 'ask' | 'bypass'
   findOperation?(node: string): string | undefined
   retainOperation(node: string): Promise<string>
-  confirmOperation?(this: void, id: string): void
 }
 async function recoverHostOperation(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
-  opId: string,
-  confirm?: (id: string) => void
+  opId: string
 ) {
   connection.check()
   const result = await connection.client.call('host.v1.result', { chat_id: chatId, op_id: opId })
   connection.check()
   if (result.state === 'failed') {
-    confirm?.(opId)
     throw new Error(result.message)
   }
   if (result.state !== 'done') throw new Error(`Node operation outcome is ${result.state}`)
-  if (!('state' in result.value) || result.value.state !== 'running') confirm?.(opId)
   return result.value
 }
 interface HostMutationContext extends HostOperationContext {
@@ -132,8 +128,7 @@ export async function dispatchHostMutation(
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
-  if (prior)
-    return recoverHostOperation(connection, context.chatId, prior, context.confirmOperation)
+  if (prior) return recoverHostOperation(connection, context.chatId, prior)
   const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
   if ('text' in params && params.if_version === undefined)
     throw new Error(
@@ -210,7 +205,6 @@ export async function dispatchHostMutation(
         })
   connection.check()
   if (!('change_id' in result)) throw new Error('Node did not return a change receipt')
-  context.confirmOperation?.(op_id)
   return result
 }
 
@@ -247,26 +241,16 @@ export async function dispatchHostCommand(
   let connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
   const follow = params.background !== true && context.onOutput
-  const { op_id, result } = prior
-    ? {
-        op_id: prior,
-        result: await recoverRun(prior),
-      }
-    : await launch()
-  if (result.state !== 'running') context.confirmOperation?.(op_id)
+  const result = prior ? await recoverRun(prior) : await launch()
   if (prior && result.state !== 'running' && !context.onOutput) return result
-  const publish: HostCommandContext['onOutput'] = (run, stop) => {
-    if (run.state !== 'running' && result.state === 'running') context.confirmOperation?.(op_id)
-    context.onOutput?.(run, stop)
-  }
   if (params.background === true && context.onOutput) {
-    void observeHostRun(connection, context.chatId, result, publish).catch((error: unknown) =>
-      console.debug('[Abele] Background host output stopped', error)
+    void observeHostRun(connection, context.chatId, result, context.onOutput).catch(
+      (error: unknown) => console.debug('[Abele] Background host output stopped', error)
     )
     return result
   }
   if (result.state === 'running' && !follow && !signal) return result
-  return observeHostRun(connection, context.chatId, result, publish, signal)
+  return observeHostRun(connection, context.chatId, result, context.onOutput, signal)
 
   async function launch() {
     const directory = cwd ?? connection.cwd ?? '~'
@@ -300,7 +284,7 @@ export async function dispatchHostCommand(
         if (!transportLost(error)) throw error
         return recoverRun(op_id)
       })
-    return { op_id, result: receipt }
+    return receipt
   }
 
   async function recoverRun(id: string) {
@@ -313,7 +297,6 @@ export async function dispatchHostCommand(
       connection = transport.current()
       if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
       if (receipt.state === 'failed') {
-        context.confirmOperation?.(id)
         throw new Error(receipt.message)
       }
       if (receipt.state !== 'pending') throw new Error('Node could not confirm the command launch')
@@ -365,11 +348,27 @@ function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>) {
 export async function observeHostRun(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
-  initial: HostResult<'host.v1.run'>,
+  seed: HostResult<'host.v1.run'> | string,
   onOutput?: HostCommandContext['onOutput'],
   signal?: AbortSignal,
   verifyFirst = false
 ) {
+  const initial: HostResult<'host.v1.run'> =
+    typeof seed === 'string'
+      ? {
+          run_id: seed,
+          cwd: '~',
+          state: 'running',
+          next: 0,
+          exit_code: null,
+          signal: null,
+          stdout: '',
+          stderr: '',
+          chunks: [],
+          truncated: false,
+        }
+      : seed
+  verifyFirst ||= typeof seed === 'string'
   const chunks = [...initial.chunks]
   let latest = initial
   let truncated = initial.truncated

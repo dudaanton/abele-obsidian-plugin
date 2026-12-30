@@ -16,13 +16,7 @@ import {
   observeHostRun,
   resolveHostReadConnection,
 } from './hostDispatch'
-import {
-  confirmHostOperation,
-  findHostOperation,
-  hostOperationId,
-  loadHostRuns,
-  saveHostRun,
-} from './hostOperationStore'
+import { activeHostRuns, findHostOperation, hostOperationId } from './hostOperationStore'
 
 const restoredRuns = new WeakMap<ChatSession, Set<string>>()
 
@@ -30,33 +24,8 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   const chatId = session.chatIdentity
   const version = session.conversationVersion.value
   if (!chatId || session.destroyed) return
-  const storage = GlobalStore.getInstance().app
-  const rows = session.messages.value.filter(
-    (row) => row.toolCallId && row.hostOperation?.kind === 'run' && !row.hostOperation.terminal
-  )
-  const checkpoints = loadHostRuns(storage, chatId)
-  for (const row of rows) {
-    const operation = row.hostOperation!
-    checkpoints.push({
-      call: row.toolCallId!,
-      node: operation.node,
-      principal: '',
-      startedAt: operation.startedAt ?? row.timestamp,
-      run: {
-        run_id: operation.id,
-        cwd: '~',
-        state: 'running',
-        next: 0,
-        exit_code: null,
-        signal: null,
-        stdout: '',
-        stderr: '',
-        chunks: [],
-        truncated: false,
-      },
-    })
-  }
-  if (!checkpoints.length) return
+  const rows = activeHostRuns(session.messages.value)
+  if (!rows.length) return
   if ((await session.ensureHostChatId()) !== chatId) return
   const { nodeAgentHost } = await import('./owner')
   const host = await nodeAgentHost()
@@ -68,36 +37,21 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   let running = restoredRuns.get(session)
   if (!running) restoredRuns.set(session, (running = new Set()))
   const observations = running
-  for (const entry of checkpoints) {
-    const matches = (message: import('../../types').ChatMessage) =>
-      message.role === 'tool-call' && message.toolCallId === entry.call
-    const row = session.messages.value.find(matches)
-    if (!row || hostRunControl(row) || observations.has(entry.run.run_id)) continue
-    if (entry.principal && host.connection(entry.node, session).principal() !== entry.principal)
-      continue
-    const connection = resolveHostReadConnection(host, session, entry.node, undefined, active)
-    observations.add(entry.run.run_id)
-    void observeHostRun(
-      connection,
-      chatId,
-      entry.run,
-      (run, stop) => {
-        if (!active()) return
-        session.updateChatMessage(matches, (message) =>
-          hostRunRow(message, run, entry.startedAt, stop)
-        )
-        if (run.state !== 'running') {
-          session.markDirty()
-          if (entry.principal) saveHostRun(storage, chatId, { ...entry, run })
-          const operation = findHostOperation(storage, chatId, entry.call, entry.node, 'run')
-          if (operation) confirmHostOperation(storage, chatId, entry.call, operation)
-        }
-      },
-      undefined,
-      true
-    )
+  for (const row of rows) {
+    const { id, node, startedAt = row.timestamp } = row.hostOperation
+    if (hostRunControl(row) || observations.has(id)) continue
+    const connection = resolveHostReadConnection(host, session, node, undefined, active)
+    observations.add(id)
+    void observeHostRun(connection, chatId, id, (run, stop) => {
+      if (!active()) return
+      session.updateChatMessage(
+        (message) => message.id === row.id,
+        (message) => hostRunRow(message, run, startedAt, stop)
+      )
+      if (run.state !== 'running') session.markDirty()
+    })
       .catch((error: unknown) => console.debug('[Abele] Restored host output stopped', error))
-      .finally(() => observations.delete(entry.run.run_id))
+      .finally(() => observations.delete(id))
   }
 }
 
@@ -283,13 +237,6 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 return retained.id
               }
               return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)
-            },
-            confirmOperation(operationId: string) {
-              try {
-                confirmHostOperation(GlobalStore.getInstance().app, chatId, id, operationId)
-              } catch (error) {
-                console.debug('[Abele] Could not retire a confirmed host operation', error)
-              }
             },
             async retainOperation(node: string) {
               if (operation === 'status' || operation === 'cancel')
