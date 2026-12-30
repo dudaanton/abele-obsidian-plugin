@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import ts from 'typescript'
+import { nodeWholeComputerScenario } from '../e2e/helpers/nodeWholeComputerScenario'
 import { hostAccessProbe } from '../e2e/helpers/hostAccessProbe'
 import { startNodeAgentTurn } from '../e2e/helpers/nodeAgentTurn'
+import { columnShotProgram } from '../e2e/helpers/columnShots'
 
 it('emits valid browser programs for the host fixture and scripted tool turns', () => {
   expect(
@@ -19,22 +19,63 @@ it('emits valid browser programs for the host fixture and scripted tool turns', 
   ).not.toThrow()
 })
 
-it('parses the actual browser steps emitted by the desktop and phone scenario', () => {
-  const file = 'tests/e2e/nodeWholeComputer.e2e.test.ts'
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
-  let count = 0
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && node.expression.getText(source) === 'browser') {
-      const step = node.arguments[0]
-      if (step && ts.isStringLiteralLike(step)) {
-        expect(
-          () => new Function(`return ${hostAccessProbe('Sample.abchat', step.text)}`)
-        ).not.toThrow()
-        count++
-      }
-    }
-    ts.forEachChild(node, visit)
+it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario', async (target) => {
+  const scripts: string[] = []
+  const parse = (script: string) => {
+    scripts.push(script)
   }
-  visit(source)
-  expect(count).toBeGreaterThan(5)
+  const receipts = [
+    { change_id: 'sample-change' },
+    { state: 'exited', exit_code: 0 },
+    { state: 'exited', exit_code: 1, stderr: 'sample hook final line' },
+    { state: 'cancelled' },
+    { state: 'cancelled' },
+    { state: 'running' },
+  ]
+  const shots: string[] = []
+  const capturePrograms: string[] = []
+  let stopped = false
+  await nodeWholeComputerScenario('/sample fixture/state', {
+    async evalLong(script) {
+      parse(script)
+      if (script.includes('session.abort();return true;')) stopped = true
+      if (script.includes('sample pid ([0-9]+)')) return '123'
+      if (script === 'window.__sampleNodeActionTurn')
+        return JSON.stringify({ calls: [{ result: JSON.stringify(receipts.shift()) }] })
+      return 'true'
+    },
+    async reloadApp(script) {
+      parse(script)
+    },
+    shot(name) {
+      shots.push(name)
+      if (target === 'desktop')
+        capturePrograms.push(columnShotProgram(`/sample fixture/shots/${target}-${name}.png`))
+    },
+    processAlive: () => !stopped,
+  })
+  for (const script of [...scripts, ...capturePrograms])
+    expect.soft(() => new Function(`return (${script})`), script).not.toThrow()
+  expect(receipts).toHaveLength(0)
+  expect(scripts).toHaveLength(35)
+  expect(
+    scripts.filter((script) => script.startsWith('(()=>{window.__sampleNodeActionTurn='))
+  ).toHaveLength(6)
+  expect(shots).toEqual([
+    'access',
+    'diff-approval',
+    'edited',
+    'file-link',
+    'running',
+    'growing',
+    'finished',
+    'failed-receipt',
+    'failed',
+    'stopped',
+    'chat-stop-running',
+    'chat-stopped',
+    'before-reload',
+    'reloaded-running',
+    'reloaded-stopped',
+  ])
 })

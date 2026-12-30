@@ -8,7 +8,12 @@ export function columnShot(path: string): void {
     screenshot(path)
     return
   }
-  const result = evalRawIdempotent(`(async()=>{
+  const result = evalRawIdempotent(columnShotProgram(path))
+  if (result !== 'true') throw Error(result)
+}
+
+export function columnShotProgram(path: string): string {
+  return `(async()=>{
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     for(let i=0;i<3;i++){
       const image=await Promise.race([
@@ -18,6 +23,5 @@ export function columnShot(path: string): void {
       if(image){require('fs').writeFileSync(${JSON.stringify(path)},image.toPNG());return true}
     }
     throw Error('the column screenshot did not arrive');
-  })()`)
-  if (result !== 'true') throw Error(result)
+  })()`
 }
