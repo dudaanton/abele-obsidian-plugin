@@ -1610,6 +1610,8 @@ export class TokenEngines {
             else await capture()
           }
         )
+        let heldAtExchangeStart = (_path: string) => false
+        let hadHeldCopies = false
         const { TokenEngineRuntime } = await import('./tokenEngineRuntime')
         assertActive()
         if (!this.ui.reviews) throw new Error('Device reviews are not available')
@@ -1743,8 +1745,11 @@ export class TokenEngines {
           item: this.ui.deviceScopes.itemOf(record.id)?.id,
           scope: record.scope,
           retainedChanged: (items) => this.ui.itemSets.retainedChanged(record.id, items),
-          localOnly: (path) => this.localOnly.has(externalPlacement?.toLocal(path) ?? path),
-          anyLocalOnly: () => this.localOnly.any,
+          localOnly: (path) => {
+            const local = physicalPath(path)
+            return heldAtExchangeStart(local) || this.localOnly.has(local)
+          },
+          anyLocalOnly: () => hadHeldCopies || this.localOnly.any,
           uploadAllowed: (path) => {
             const physical = externalPlacement?.toLocal(path) ?? path
             return this.ui.itemSets.mayUpload(record.id, physical, (id, candidate) => {
@@ -1834,7 +1839,11 @@ export class TokenEngines {
               : null
             const selection = deviceScopeMatcher(items, (item) => index?.members(item.path) ?? [])
             const ignored = ignoreFor(this.app.vault.configDir, text)
+            // The release counter rewinds the pull at the next exchange. Until then,
+            // a release must not expose old local bytes to the current push scan.
             const released = this.ui.registry.storage(record.id).loadLocalStorage(FENCES_RELEASED)
+            heldAtExchangeStart = this.localOnly.snapshot()
+            hadHeldCopies = this.localOnly.any
             return {
               localCandidates:
                 record.scope.kind === 'group'

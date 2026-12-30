@@ -1,3 +1,5 @@
+import { V2EngineClient } from '@abele/sync-sdk/core'
+import { LOCAL_ONLY_PENDING } from '@/sync/deletionFences'
 import { describe, expect, it, vi } from 'vitest'
 import { SERVER_DELETE, type ServerDeletion } from '@/sync/serverDeletion'
 import { OnlyOnServer } from '@/sync/external/onlyOnServer'
@@ -325,27 +327,53 @@ describe('a deletion that never happened, beside a connection that does not run'
     'gives back what the original of a narrowed one kept out of sync (paused %s)',
     async (paused) => {
       const s = await offloadConnections(files)
+      let restore: (() => void) | undefined
       try {
         const vault = await s.add('vault', '/')
         const { file_id: id } = [...vault.server.items.values()].find(
           (one) => one.path === 'Media/sample.bin'
         )!
-        await s.ui.deviceScopes.change(vault.id, [{ kind: 'file', id, path: 'Media/sample.bin' }])
+        if (!paused)
+          await s.ui.deviceScopes.change(vault.id, [{ kind: 'file', id, path: 'Media/sample.bin' }])
         const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
         vault.server.intercept = lost
         await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
-        if (paused) await s.ui.pause(vault.id, true)
+        if (paused) {
+          await s.ui.deviceScopes.change(vault.id, [{ kind: 'file', id, path: 'Media/sample.bin' }])
+          await s.ui.pause(vault.id, true)
+        }
         await vault.server.edit('Media/sample.bin', 'edited elsewhere')
         await s.restart()
-        s.ui.deletionArrivalLimitMs = 0
+        const commitsBeforeResume = vault.server.commits.length
+        let settled: Promise<void> | undefined
+        if (paused) {
+          const finishPull = V2EngineClient.prototype.finishPull
+          const hook = vi
+            .spyOn(V2EngineClient.prototype, 'finishPull')
+            .mockImplementation(async function (this: V2EngineClient) {
+              await finishPull.call(this)
+              if (settled || !this.includes('Media/sample.bin')) return
+              // Release after the pull skipped the fenced attachment, before the push scan.
+              s.ui.deletionArrivalLimitMs = 0
+              settled = s.ui.settleLateDeletions()
+              await vi.waitFor(() =>
+                expect(s.registry.storage(vault.id).loadLocalStorage(LOCAL_ONLY_PENDING)).toBeNull()
+              )
+            })
+          restore = () => hook.mockRestore()
+        } else s.ui.deletionArrivalLimitMs = 0
         const parts = s.registry.records().filter((one) => one.id !== vault.id)
         if (paused)
           for (const id of [vault.id, ...parts.map((one) => one.id)]) await s.ui.pause(id, false)
+        if (paused) expect(settled).toBeDefined()
+        await settled
         await vi.waitFor(async () => {
           for (const one of parts) await s.ui.sync(one.id)
           expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
         })
+        if (paused) expect(vault.server.commits.slice(commitsBeforeResume)).toEqual([])
       } finally {
+        restore?.()
         await s.close()
       }
     }

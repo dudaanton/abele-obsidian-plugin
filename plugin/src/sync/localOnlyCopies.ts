@@ -48,12 +48,17 @@ export class LocalOnlyCopies {
   get any(): boolean {
     return this.paths.length > 0
   }
+  snapshot(): (path: string) => boolean {
+    const paths = this.paths
+    return (path) => this.matches(paths, path)
+  }
   has(path: string): boolean {
-    return this.paths.some(
-      (root) =>
-        root === '/' ||
-        caseKey(path) === caseKey(root) ||
-        caseKey(path).startsWith(caseKey(root) + '/')
+    return this.matches(this.paths, path)
+  }
+  private matches(paths: string[], path: string): boolean {
+    const key = caseKey(path)
+    return paths.some(
+      (root) => root === '/' || key === caseKey(root) || key.startsWith(caseKey(root) + '/')
     )
   }
   deleted(path: string, exists: (path: string) => boolean): void {
