@@ -353,7 +353,8 @@ export function mountCode(
   focus?: number,
   onChange?: (text: string) => void,
   wrap = true,
-  comparison?: CodeComparison
+  comparison?: CodeComparison,
+  lineOffset = 0
 ): CodeViewer {
   const lines = (r?: LineRange) => {
     const out: number[] = []
@@ -371,7 +372,10 @@ export function mountCode(
     [
       blame.of([]),
       match.of([]),
-      lineNumbers({ domEventHandlers: selection.gutterHandlers }),
+      lineNumbers({
+        domEventHandlers: selection.gutterHandlers,
+        formatNumber: (line) => String(line + lineOffset),
+      }),
       lens.of([]),
       selection.extension,
       ...languageFor(path),

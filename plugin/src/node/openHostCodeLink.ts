@@ -5,7 +5,7 @@ import { Platform } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { workspaceTab } from '@/helpers/workspaceTab'
 import { closeNodePathDrawers, NODE_FILE_VIEW } from './nodePathNavigation'
-import { hostFileTabs } from './hostFileTab'
+import { hostFileTabs, readHostFileTab } from './hostFileTab'
 import { resolveHostCodeLink } from './hostCodeLink'
 import { hostFileSave } from './hostFileEdit'
 
@@ -22,17 +22,18 @@ export async function openHostCodeLink(resource: string, session: ChatSession): 
     if (session.destroyed) throw new Error('Chat closed before accessing the file')
     connection.check()
   }
-  const read = async () => {
+  const read = async (offset?: number) => {
     check()
     const file = await connection.client.call('host.v1.read', {
       chat_id: chatId,
       cwd: '~',
       path: destination.path,
+      ...(offset === undefined ? {} : { offset }),
     })
     check()
     return file
   }
-  const file = await read().catch((error: unknown): null => {
+  const file = await readHostFileTab(read, destination.line).catch((error: unknown): null => {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'not_text')
       return null
     throw error

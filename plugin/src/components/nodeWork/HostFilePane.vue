@@ -14,6 +14,7 @@
       :text="draft"
       :path="path.replaceAll('\\', '/')"
       :range="range"
+      :line-offset="lineOffset"
       :editable="!!file.save && !saving"
       @change="draft = $event"
     />
@@ -37,11 +38,13 @@ const error = ref('')
 const saving = ref(false)
 const changed = ref(false)
 let version = file.initial?.version
+const lineOffset = (file.initial?.offset ?? 1) - 1
 const range = computed(() => {
   if (!file.line) return undefined
+  const start = file.line - lineOffset
   const lines = draft.value.split('\n').length
-  if (file.line <= lines)
-    return { start: file.line, end: Math.min(lines, file.endLine ?? file.line) }
+  if (start >= 1 && start <= lines)
+    return { start, end: Math.min(lines, (file.endLine ?? file.line) - lineOffset) }
   return undefined
 })
 async function refresh() {

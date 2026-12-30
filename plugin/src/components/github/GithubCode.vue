@@ -31,6 +31,7 @@ const props = withDefaults(
     /** Opt-in workspace editor; ordinary GitHub code/diff views remain read only. */
     editable?: boolean
     comparison?: CodeComparison
+    lineOffset?: number
     keepVisibleInShortPane?: boolean
     blame?: BlameRange[] | null
     /** The lines the link named. */
@@ -47,6 +48,7 @@ const props = withDefaults(
     blame: null,
     editable: false,
     comparison: undefined,
+    lineOffset: 0,
     keepVisibleInShortPane: false,
   }
 )
@@ -125,7 +127,8 @@ const draw = async (focus: { line: number; context: number } | null) => {
     focus?.line,
     props.editable ? (text) => emit('change', text) : undefined,
     true,
-    props.comparison
+    props.comparison,
+    props.lineOffset
   )
   viewer = drawn
   applyBlame()
