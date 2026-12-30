@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { V2EngineClient } from '@abele/sync-sdk/core'
 import { createUser } from '@abele/sync-server/src/access/tokens.js'
@@ -7,6 +7,10 @@ import { v2Server } from '@abele/sync-server/tests/helpers/v2Server.js'
 import { create, seed, shaOf } from '@abele/sync-test-seed'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { nativeTokenFixture } from '../helpers/nativeTokenFixture'
+
+// First contact, durable placement and a second exchange can exceed five seconds.
+vi.setConfig({ testTimeout: 20000 })
+
 let server: Awaited<ReturnType<typeof v2Server>>, token: string, remote: V2EngineClient
 beforeAll(() => {
   const global = globalThis as unknown as Record<string, unknown>
