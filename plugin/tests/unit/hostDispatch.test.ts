@@ -9,6 +9,42 @@ import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 
+it.each(['a'.repeat(64), null, undefined])(
+  'requires a read version or exclusive creation before a whole-file write (%s)',
+  async (version) => {
+    const call = vi.fn().mockResolvedValue({ change_id: 'sample-change' })
+    const approve = vi.fn()
+    const pending = dispatchHostMutation(
+      'write',
+      {
+        path: 'sample.txt',
+        text: 'new',
+        ...(version === undefined ? {} : { if_version: version }),
+      },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        mode: 'bypass',
+        approve,
+        retainOperation: async () => 'sample-operation',
+      }
+    )
+    if (version === undefined) {
+      await expect(pending).rejects.toThrow(/read the file first/i)
+      expect(call).not.toHaveBeenCalled()
+    } else {
+      await pending
+      expect(call).toHaveBeenCalledExactlyOnceWith(
+        'host.v1.write',
+        expect.objectContaining({ if_version: version })
+      )
+    }
+    expect(approve).not.toHaveBeenCalled()
+  }
+)
+
 it('cancels the foreground run when Chat Stop arrives before its receipt', async () => {
   const controller = new AbortController()
   const call = vi.fn(async (method: string) => {

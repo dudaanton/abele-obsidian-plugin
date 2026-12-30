@@ -108,6 +108,10 @@ export async function dispatchHostMutation(
   const prior = context.findOperation?.(selected)
   if (prior) return recoverHostOperation(connection, context.chatId, prior)
   const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
+  if ('text' in params && params.if_version === undefined)
+    throw new Error(
+      'Read the file first and pass its version as if_version. Use null to create a new file.'
+    )
   const mode = context.mode
   let preview: MutationPreview | undefined
   if (mode === 'ask') {
@@ -141,7 +145,7 @@ export async function dispatchHostMutation(
       ? await connection.client.call('host.v1.write', {
           ...request,
           text: params.text,
-          if_version: preview?.version,
+          if_version: params.if_version,
         })
       : await connection.client.call('host.v1.edit', {
           ...request,

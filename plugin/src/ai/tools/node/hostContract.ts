@@ -28,7 +28,16 @@ export const hostToolSchemas = {
     include_ignored: z.boolean().optional(),
     cursor,
   }),
-  write: z.strictObject({ ...location, path, text: z.string() }),
+  write: z.strictObject({
+    ...location,
+    path,
+    text: z.string(),
+    if_version: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable()
+      .optional(),
+  }),
   edit: z.strictObject({
     ...location,
     path,
@@ -56,7 +65,10 @@ const offers = {
   ls: ['ls', 'List a directory, including hidden entries.'],
   read: ['read', 'Read text by line. Default offset 1 and limit 2000.'],
   search: ['search', 'Find literal text. Case sensitive by default.'],
-  write: ['write', 'Create or overwrite a text file.'],
+  write: [
+    'write',
+    'Overwrite a text file with if_version from the read result. Pass if_version: null to create a new file exclusively.',
+  ],
   edit: ['edit', 'Replace exactly one occurrence of old_text.'],
   run: [
     'command_run',

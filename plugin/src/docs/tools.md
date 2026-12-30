@@ -1140,6 +1140,8 @@ and elapsed time while it runs, with **Stop** to cancel it. Whole-computer calls
 use a stable node ID and can omit it when there is exactly one granted node and no
 registered-folder tools in the chat. In a mixed chat, use the `host_` aliases with an explicit
 node ID. Host reads take a path and optional working directory without a project or worktree.
+Before overwriting a whole file, read it and pass the returned version as `if_version`.
+Use `if_version: null` to create a file only if the path does not exist.
 
 A model starts with `node_nodes`, then `node_folders` for one node, which lists each folder's
 `project` ID, whether it is Git, and its worktree or workspace IDs. A disappeared or stale
