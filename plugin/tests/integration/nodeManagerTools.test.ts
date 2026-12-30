@@ -454,9 +454,15 @@ it('refuses every manager operation on an older node without sending a mutation'
   expect(status).not.toHaveBeenCalled()
 })
 
-it.each(['confirm-all', 'allow-edit', 'allow-all'] as const)(
+it.each(['confirm-all', 'allow-edit', 'allow-all', 'project-grant'] as const)(
   'uses the effective owner mode %s even when a model supplies bypass',
   async (mode) => {
+    const projectGrant = mode === 'project-grant'
+    const worktree = vi.fn(async () => ({
+      project_id: 'sample-project',
+      worktree_id: 'sample-tree',
+      workspace_id: null,
+    }))
     const worktrees = vi.fn(async () => {
       throw new Error('stale_cursor: unrelated project catalogue changed')
     })
@@ -481,9 +487,18 @@ it.each(['confirm-all', 'allow-edit', 'allow-all'] as const)(
         },
         client: {
           describe: async () => ({
-            capabilities: { capabilities: { command_context_v1: { status: 'supported' } } },
+            capabilities: {
+              capabilities: {
+                command_context_v1: { status: 'supported' },
+                repository_exact_file_v1: {
+                  status: 'supported',
+                  evidence: 'Exact worktree lookup',
+                },
+              },
+            },
           }),
           repository: {
+            worktree,
             worktrees,
           },
         },
@@ -493,15 +508,15 @@ it.each(['confirm-all', 'allow-edit', 'allow-all'] as const)(
       overrides: ref({
         nodeScope: [
           {
-            kind: 'target',
+            kind: projectGrant ? 'project' : 'target',
             node_id: 'sample-node',
             project_id: 'sample-project',
-            target: { kind: 'worktree', worktree_id: 'sample-tree' },
+            ...(projectGrant ? {} : { target: { kind: 'worktree', worktree_id: 'sample-tree' } }),
             access: 'run',
           },
         ],
       }),
-      permissionMode: ref(mode),
+      permissionMode: ref(projectGrant ? 'confirm-all' : mode),
       getToolMode: () => 'auto',
       recordNodeCommandOperation: vi.fn(),
       ensureDelegationParentId: async () => 'sample-parent',
@@ -516,6 +531,9 @@ it.each(['confirm-all', 'allow-edit', 'allow-all'] as const)(
       session_id: 'sample-provider-session',
     })
     expect(worktrees).not.toHaveBeenCalled()
+    expect(worktree.mock.calls).toEqual(
+      projectGrant ? [[{ project_id: 'sample-project', worktree_id: 'sample-tree' }]] : []
+    )
     expect(command.mock.calls[0][1]).toMatchObject({ worktree_id: 'sample-tree' })
     expect(command.mock.calls[0][4]).toBe(mode === 'allow-all' ? 'bypass' : 'ask')
   }

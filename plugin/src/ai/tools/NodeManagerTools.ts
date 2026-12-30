@@ -174,6 +174,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       await connection.connect()
       if (signal?.aborted) throw new Error('Manager call cancelled')
       const description = await connection.client.describe()
+      const exactRepository = supportsCapability(description, 'repository_exact_file_v1')
       if (name === 'node_command_run' && !managerCapability(description, 'command_context_v1')) {
         try {
           return await connection.manager.refuse(
@@ -201,7 +202,8 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
         connection.client,
         name === 'node_command_status' ? 'command.v1.status' : method,
         input,
-        modernIntegration
+        modernIntegration,
+        exactRepository
       )
       const sessionId =
         name === 'node_command_run' || modernIntegration ? undefined : id.parse(params.session_id)
@@ -268,6 +270,35 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           for (const project of new Set(
             entries.flatMap((entry) => ('project_id' in entry ? [entry.project_id] : []))
           )) {
+            if (exactRepository) {
+              const row = await connection.client.repository
+                .worktree({ project_id: project, worktree_id: worktree })
+                .catch((error: unknown) => {
+                  if (
+                    error &&
+                    typeof error === 'object' &&
+                    'code' in error &&
+                    (error.code === 'not_found' || error.code === 'stale_resource')
+                  )
+                    return undefined
+                  throw error
+                })
+              if (!row) continue
+              if (row.project_id !== project || row.worktree_id !== worktree)
+                throw new Error('Node worktree changed identity')
+              if (worktree === params.worktree_id) backgroundResolvedProject = project
+              guards.push(
+                requireDelegationScope(
+                  parent,
+                  nodeId,
+                  project,
+                  row.workspace_id ?? undefined,
+                  worktree
+                )
+              )
+              found = true
+              break
+            }
             let cursor: string | undefined
             do {
               const page = await connection.client.repository.worktrees({
@@ -459,7 +490,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
         const eventWaiter =
           commandContext &&
           typeof connection.client.waitForCommand === 'function' &&
-          supportsCapability(description, 'repository_exact_file_v1')
+          exactRepository
             ? async (run: typeof receipt, waitSignal: AbortSignal) => {
                 const pending = connection.client.waitForCommand(
                   {

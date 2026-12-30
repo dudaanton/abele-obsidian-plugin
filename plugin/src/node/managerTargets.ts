@@ -6,7 +6,8 @@ export async function resolveManagerTargets(
   client: NodeClient,
   method: string,
   raw: Record<string, unknown>,
-  integrationContext = false
+  integrationContext = false,
+  exactRepository = false
 ): Promise<Record<string, unknown>> {
   const params = { ...raw }
   if (!['command.v1.run', 'git.v1.integrate'].includes(method)) return params
@@ -41,6 +42,7 @@ export async function resolveManagerTargets(
         project_id: project.project_id,
         cursor,
         limit: 256,
+        ...(exactRepository ? { include_dirty: false } : {}),
       })
       resolved = rows.entries.find((row) => row.workspace_id === workspace)?.worktree_id
       if (resolved || !rows.cursor || rows.cursor === cursor) break
