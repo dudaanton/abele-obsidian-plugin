@@ -169,6 +169,9 @@ export const chat = {
   'chatTree.additive': 'Ergänzt die Standardeinstellungen, schränkt sie nicht ein',
   'chatTree.folderNodeApprovalHint':
     'Bestätigen Sie auf diesem Gerät den Knotenzugriff für alle Chats in diesem Ordner und seinen Unterordnern.',
+  'chatTree.wholeComputer': 'Gesamter Computer · {node}',
+  'chatTree.wholeComputerDescription': 'Alle Ordner und Befehle',
+  'chatTree.updateNodeForWholeComputer': 'Node aktualisieren',
   'chatTree.nodeDisconnected':
     'Auf diesem Gerät nicht verbunden. Verbinden Sie den Knoten im Knotenbereich.',
   'chatTree.nodeApprovalTip':

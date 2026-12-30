@@ -166,6 +166,9 @@ export const chat = {
   'chatTree.additive': 'Papildina noklusējumu, nekad neierobežo',
   'chatTree.folderNodeApprovalHint':
     'Apstipriniet šajā ierīcē mapes piekļuvi mezglam visām sarunām tajā, arī apakšmapēs.',
+  'chatTree.wholeComputer': 'Viss dators · {node}',
+  'chatTree.wholeComputerDescription': 'Visas mapes un komandas',
+  'chatTree.updateNodeForWholeComputer': 'Atjaunini mezglu',
   'chatTree.nodeDisconnected': 'Šajā ierīcē nav savienojuma. Savienojiet mezglu mezglu panelī.',
   'chatTree.nodeApprovalTip':
     'Apstiprināt šajā ierīcē. Sinhronizēti vai pārsūtīti iestatījumi paši nepiešķir piekļuvi.',

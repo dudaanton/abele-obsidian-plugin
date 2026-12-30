@@ -166,6 +166,9 @@ export const chat = {
   'chatTree.additive': 'Добавляет к настройкам по умолчанию, не ограничивает',
   'chatTree.folderNodeApprovalHint':
     'Подтвердите на этом устройстве доступ к ноде для всех чатов в папке, включая вложенные папки.',
+  'chatTree.wholeComputer': 'Весь компьютер · {node}',
+  'chatTree.wholeComputerDescription': 'Все папки и команды',
+  'chatTree.updateNodeForWholeComputer': 'Обновите ноду',
   'chatTree.nodeDisconnected': 'Не подключено на этом устройстве. Подключите через панель нод.',
   'chatTree.nodeApprovalTip':
     'Разрешить на этом устройстве. Настройки из синхронизации или переноса сами по себе не дают доступа.',

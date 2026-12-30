@@ -815,6 +815,15 @@
   "chatTree.folderNodeApprovalHint": {
     "englishHash": "cf1407a32134b4591f31fe1b3958b961fa6d70319840140224295460864424de"
   },
+  "chatTree.wholeComputer": {
+    "englishHash": "d659155aaf99e7536f7688d955a886a033f2811dc665ffd11b184dff26ee2fc4"
+  },
+  "chatTree.wholeComputerDescription": {
+    "englishHash": "c258c1da79ed04960ac76e6d2791da4fec9a886514cd0c88844ed78f069fc4b3"
+  },
+  "chatTree.updateNodeForWholeComputer": {
+    "englishHash": "1ae4e03482da56136e3ce5dffe17867ef27d44bb8378b6c1617a0b609c9d8dd5"
+  },
   "chatTree.nodeDisconnected": {
     "englishHash": "0bff6fb598ee2a5b71aca5a2de208ef44c2e94d53f159110a60ddfea91fbd2bd"
   },

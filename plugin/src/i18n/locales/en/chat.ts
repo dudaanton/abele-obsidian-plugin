@@ -164,6 +164,9 @@ export const chat = {
   'chatTree.additive': 'Adds to the default, never takes away',
   'chatTree.folderNodeApprovalHint':
     'Confirm this folder’s node access on this device for every chat in it, including nested folders.',
+  'chatTree.wholeComputer': 'Whole computer · {node}',
+  'chatTree.wholeComputerDescription': 'All folders and commands',
+  'chatTree.updateNodeForWholeComputer': 'Update the node',
   'chatTree.nodeDisconnected': 'Not connected on this device. Connect it from the Node panel.',
   'chatTree.nodeApprovalTip':
     'Approve on this device. Settings that came by sync or transfer don’t grant access by themselves.',

@@ -34,6 +34,21 @@
         ><Button :text="t('streamB.clearNodeAccess.cf2e5c')" @click="clear"
       /></template>
     </EmptyState>
+    <Setting
+      v-for="row in hostRows"
+      :key="row.entry.node_id"
+      :name="t('chatTree.wholeComputer', { node: row.label })"
+      :desc="t('chatTree.wholeComputerDescription')"
+    >
+      <StatusDot v-if="!row.connected" tone="faint" :label="t('chatTree.nodeDisconnected')" />
+      <span v-else-if="!row.supported">{{ t('chatTree.updateNodeForWholeComputer') }}</span>
+      <Checkbox
+        :aria-label="t('chatTree.wholeComputer', { node: row.label })"
+        :is-enabled="row.enabled"
+        :disabled="busy || !!inheritedFrom(row.entry) || (!row.enabled && !row.supported)"
+        @toggle="row.enabled ? remove(row.entry) : give(row.entry)"
+      />
+    </Setting>
     <div class="abele-scope-mgr__entries" role="list" :aria-label="t('streamB.nodeAccess.bc448d')">
       <template v-for="entry in registeredEntries" :key="nodeScopeKey(entry)">
         <div
@@ -180,6 +195,8 @@ import {
   removeObsidianChatNodeAccess,
 } from '@/ai/tools/node/owner'
 import Section from './obsidian/Section.vue'
+import Setting from './obsidian/Setting.vue'
+import Checkbox from './obsidian/Checkbox.vue'
 import StatusDot from './obsidian/StatusDot.vue'
 import Button from './obsidian/Button.vue'
 import Icon from './obsidian/Icon.vue'
@@ -231,6 +248,29 @@ const preparing = ref(!!pendingNodeAccess.value)
 const tree = useChatTreeSource()
 const host = shallowRef<NodeAgentHost>()
 const states = ref<Record<string, { connected: boolean; bypass?: boolean }>>({})
+const hostStates = ref<Record<string, { connected: boolean; supported: boolean }>>({})
+const hostRows = computed(() => {
+  const saved = new Set(
+    entries.value.filter((entry) => entry.kind === 'host').map((entry) => entry.node_id)
+  )
+  const labels = new Map(
+    nodes.value.flatMap((node) => (node.node_id ? [[node.node_id, node.label] as const] : []))
+  )
+  return [...new Set([...labels.keys(), ...saved])].flatMap((node_id) => {
+    const enabled = saved.has(node_id)
+    const state = hostStates.value[node_id]
+    if (!enabled && !state?.connected) return []
+    return [
+      {
+        entry: { kind: 'host', node_id, access: 'run' } as const,
+        enabled,
+        label: labels.get(node_id) ?? node_id,
+        connected: state?.connected ?? false,
+        supported: state?.supported ?? false,
+      },
+    ]
+  })
+})
 const loading = ref(false),
   busy = ref(false),
   error = ref('')
@@ -393,6 +433,17 @@ async function refreshStatus() {
   if (!current || refreshingStatus) return
   refreshingStatus = true
   const snapshot = entries.value
+  hostStates.value = Object.fromEntries(
+    nodes.value.flatMap(({ node_id }) => {
+      if (!node_id) return []
+      try {
+        const { client } = current.connection(node_id, props.session)
+        return [[node_id, { connected: client.connected, supported: !!client.hostDescription }]]
+      } catch {
+        return []
+      }
+    })
+  )
   const descriptions = new Map<string, Promise<unknown>>()
   try {
     const result = await Promise.all(

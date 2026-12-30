@@ -106,6 +106,24 @@ async function choose(title: string) {
   await flushPromises()
 }
 describe('node scope beside vault scope and in the header', () => {
+  it('grants whole-computer access by the stable node ID', async () => {
+    const session = setup()
+    mocks.host.mockResolvedValue({
+      nodes: () => [{ id: 'local-registration', node_id: 'sample-node', label: 'Sample node' }],
+      connection: () => ({
+        client: { connected: true, hostDescription: { os: 'linux', shell: '/bin/sh' } },
+      }),
+    })
+    const view = mount(AiNodeScopeEditor, { props: { session } })
+    await flushPromises()
+    await view.get('[aria-label="Whole computer · Sample node"]').trigger('click')
+    expect(mocks.give).toHaveBeenCalledWith(session, {
+      kind: 'host',
+      node_id: 'sample-node',
+      access: 'run',
+    })
+    view.unmount()
+  })
   it('names a missing folder in the open access window without opaque identities', async () => {
     const session = setup()
     session.overrides.value.nodeScope = [
@@ -125,9 +143,15 @@ describe('node scope beside vault scope and in the header', () => {
     expect(row.get('.abele-node-scope-editor__branch').text()).toBe('main')
     expect(row.text()).not.toContain('Sample node')
     expect(row.text()).not.toContain('Folder no longer exists')
-    expect(view.get('.abele-scope-mgr__entry').classes()).toContain('abele-node-scope-editor__missing')
-    expect(view.findAllComponents(Icon).some((icon) => icon.props('icon') === 'folder-x')).toBe(true)
-    expect(row.attributes('title')).toBe('This folder is no longer on Sample node. Remove it, or add the folder again.')
+    expect(view.get('.abele-scope-mgr__entry').classes()).toContain(
+      'abele-node-scope-editor__missing'
+    )
+    expect(view.findAllComponents(Icon).some((icon) => icon.props('icon') === 'folder-x')).toBe(
+      true
+    )
+    expect(row.attributes('title')).toBe(
+      'This folder is no longer on Sample node. Remove it, or add the folder again.'
+    )
     expect(row.text()).not.toContain('sample-missing-project')
     expect(row.text()).not.toContain('sample-missing-tree')
     view.unmount()

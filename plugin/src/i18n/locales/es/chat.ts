@@ -167,6 +167,9 @@ export const chat = {
   'chatTree.additive': 'Añade a los valores predeterminados, nunca los reduce',
   'chatTree.folderNodeApprovalHint':
     'Confirma en este dispositivo el acceso al nodo para todos los chats de esta carpeta, incluidas las subcarpetas.',
+  'chatTree.wholeComputer': 'Equipo completo · {node}',
+  'chatTree.wholeComputerDescription': 'Todas las carpetas y comandos',
+  'chatTree.updateNodeForWholeComputer': 'Actualiza el nodo',
   'chatTree.nodeDisconnected':
     'Sin conexión en este dispositivo. Conéctalo desde el panel de nodos.',
   'chatTree.nodeApprovalTip':
