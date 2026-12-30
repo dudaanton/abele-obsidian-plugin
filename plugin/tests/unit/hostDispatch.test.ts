@@ -7,6 +7,28 @@ import {
 } from '@/ai/tools/node/hostDispatch'
 import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
+import { createHostReadTools } from '@/ai/tools/node/hostReadTools'
+
+it('offers explicit host aliases only when registered tools share the chat', () => {
+  const grant = { kind: 'host', node_id: 'sample-node', access: 'run' } as const
+  const folder = { kind: 'node', node_id: 'sample-folder', access: 'read' } as const
+  const session = {
+    kind: 'chat',
+    effectiveNodeScope: [grant],
+    ensureHostChatId: vi.fn(),
+  } as unknown as Parameters<typeof createHostReadTools>[0]
+  expect(createHostReadTools(session).map((tool) => tool.name)).toEqual([
+    'node_ls',
+    'node_read',
+    'node_search',
+  ])
+  Object.assign(session, { effectiveNodeScope: [grant, folder] })
+  expect(createHostReadTools(session).map((tool) => tool.name)).toEqual([
+    'host_ls',
+    'host_read',
+    'host_search',
+  ])
+})
 
 it('approves the exact command before retaining it and allows immediate cancellation', async () => {
   const call = vi.fn().mockResolvedValue({ run_id: 'sample-run' })
