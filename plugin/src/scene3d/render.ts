@@ -373,6 +373,9 @@ export function createRuntime(
       let overlay: Promise<HTMLImageElement> | undefined
       output.width = 0
       const zoom = camera.zoom
+      const previousRatio = renderer.getPixelRatio()
+      const previousWidth = canvas.width / previousRatio
+      const previousHeight = canvas.height / previousRatio
       camera.zoom = data.view.zoom
       camera.updateProjectionMatrix()
       try {
@@ -399,14 +402,23 @@ export function createRuntime(
           view.setContext('snapshot')
           const { width, height } = size()
           drawLabels(width, height)
-          active?.redraw()
+          if (active) active.redraw()
+          else {
+            renderer.setPixelRatio(previousRatio)
+            renderer.setSize(previousWidth, previousHeight, false)
+          }
         }
       }
-      if (!output.width || !output.height || renderer.getContext().isContextLost()) {
-        throw new Error('No scene to export')
+      try {
+        if (!output.width || !output.height || renderer.getContext().isContextLost()) {
+          throw new Error('No scene to export')
+        }
+        if (overlay !== undefined)
+          context.drawImage(await overlay, 0, 0, output.width, output.height)
+        return await canvasBlob(output)
+      } finally {
+        output.width = output.height = 0
       }
-      if (overlay !== undefined) context.drawImage(await overlay, 0, 0, output.width, output.height)
-      return canvasBlob(output)
     }
     const schedule = () => {
       if (frame) return

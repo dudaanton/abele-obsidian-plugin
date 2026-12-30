@@ -7,6 +7,11 @@
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+type SvgWindow = Window & {
+  DOMParser: typeof DOMParser
+  DOMMatrix: typeof DOMMatrix
+  XMLSerializer: typeof XMLSerializer
+}
 
 /**
  * The drawing as a standalone SVG file's text.
@@ -16,7 +21,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
  */
 export function svgMarkup(svg: SVGSVGElement, fontFamily = ''): string {
   const copy = svg.cloneNode(true) as SVGSVGElement
-  copy.setAttribute('xmlns', SVG_NS)
+  copy.removeAttribute('xmlns')
+  copy.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', SVG_NS)
   const win = svg.ownerDocument.defaultView
   if (win) {
     const originals = [svg, ...Array.from(svg.querySelectorAll('*'))]
@@ -98,9 +104,8 @@ export async function svgToPng(
     context.fillStyle = background
     context.fillRect(0, 0, canvas.width, canvas.height)
   }
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
-
   try {
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
     return await canvasBlob(canvas)
   } finally {
     canvas.width = canvas.height = 0
@@ -116,12 +121,22 @@ export function exportPixels({ width, height }: { width: number; height: number 
 }
 
 export function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Empty picture'))),
-      'image/png'
-    )
-  )
+  const win = canvas.ownerDocument.defaultView ?? window
+  return new Promise((resolve, reject) => {
+    const timer = win.setTimeout(() => reject(new Error('Canvas PNG encoding timed out')), 10000)
+    try {
+      canvas.toBlob((blob) => {
+        win.clearTimeout(timer)
+        if (blob?.size) resolve(blob)
+        else reject(new Error('Canvas PNG encoder returned an empty picture'))
+      }, 'image/png')
+    } catch (error) {
+      win.clearTimeout(timer)
+      reject(
+        error instanceof Error ? error : new Error('Canvas PNG encoding failed', { cause: error })
+      )
+    }
+  })
 }
 
 export function drawingBackground(root: HTMLElement): string {
@@ -132,7 +147,7 @@ export function drawingBackground(root: HTMLElement): string {
 }
 
 /** Rebuild laid-out text as SVG when the browser blocks HTML inside SVG on a canvas. */
-export function appendDrawingText(target: SVGSVGElement, label: Element, toDrawing: DOMMatrix) {
+export function appendDrawingText(target: SVGElement, label: Element, toDrawing: DOMMatrix) {
   const doc = label.ownerDocument
   const win = doc.win
   const inside = (element: Element | null, selector: string) => {
@@ -231,32 +246,112 @@ export async function exportSvgPicture(
 ) {
   const win = root.ownerDocument.win
   const background = drawingBackground(root)
+  const labels = svg.querySelectorAll<SVGForeignObjectElement>('foreignObject')
+  if (!labels.length) return svgToPng(markup, size, background, win)
+
+  const plain = async () => {
+    const doc = new (win as SvgWindow).DOMParser().parseFromString(markup, 'image/svg+xml')
+    const copy = doc.documentElement
+    if (copy.localName !== 'svg' || doc.querySelector('parsererror'))
+      throw new Error('Could not parse the drawing SVG')
+    let inverse = svg.getScreenCTM()?.inverse()
+    if (!inverse || !Number.isFinite(inverse.a)) {
+      const rect = svg.getBoundingClientRect()
+      if (!rect.width || !rect.height) throw new Error('Drawing has no measurable screen bounds')
+      const box = svg.viewBox.baseVal
+      const width = box.width || size.width
+      const height = box.height || size.height
+      const aspect = svg.preserveAspectRatio.baseVal
+      let sx = rect.width / width
+      let sy = rect.height / height
+      let x = rect.left
+      let y = rect.top
+      // SVG align constants 2–10 represent the three horizontal and vertical positions.
+      if (aspect.align >= 2 && box.width && box.height) {
+        sx = sy = aspect.meetOrSlice === 2 ? Math.max(sx, sy) : Math.min(sx, sy)
+        const align = aspect.align - 2
+        x += ((rect.width - width * sx) * (align % 3)) / 2
+        y += ((rect.height - height * sy) * Math.floor(align / 3)) / 2
+      }
+      inverse = new (win as SvgWindow).DOMMatrix([
+        1 / sx,
+        0,
+        0,
+        1 / sy,
+        box.x - x / sx,
+        box.y - y / sy,
+      ])
+    }
+    const copies = Array.from(copy.querySelectorAll('foreignObject'))
+    if (copies.length !== labels.length) throw new Error('Drawing labels changed during export')
+    const group = doc.createElementNS(SVG_NS, 'g')
+    for (const label of Array.from(labels)) appendDrawingText(group, label, inverse)
+    copies.forEach((label) => label.remove())
+    copy.append(group)
+    // Keep fragment references for markers, masks and MathJax glyphs. External
+    // resources have no dependable origin in an SVG loaded as an image.
+    for (const node of [copy, ...Array.from(copy.querySelectorAll('*'))]) {
+      if (node.namespaceURI !== SVG_NS || node.localName === 'style') {
+        node.remove()
+        continue
+      }
+      for (const attr of Array.from(node.attributes)) {
+        if (attr.localName === 'href' && !/^(?:#|data:image\/)/i.test(attr.value)) {
+          node.removeAttributeNode(attr)
+        } else if (attr.value.includes('url(')) {
+          attr.value = attr.value.replace(
+            /url\(\s*(['"]?)([^)'"]*)\1\s*\)/gi,
+            (url, _quote: string, value: string) => (value.startsWith('#') ? url : 'none')
+          )
+        }
+      }
+    }
+    if (!copy.hasAttribute('viewBox'))
+      copy.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`)
+    copy.setAttribute('width', String(size.width))
+    copy.setAttribute('height', String(size.height))
+    return svgToPng(
+      new (win as SvgWindow).XMLSerializer().serializeToString(copy),
+      size,
+      background,
+      win
+    )
+  }
+
+  const webkit =
+    /AppleWebKit/.test(win.navigator.userAgent) &&
+    (!/Chrome|Chromium/.test(win.navigator.userAgent) ||
+      /iPhone|iPad|iPod/.test(win.navigator.userAgent))
+  const original = () => svgToPng(markup, size, background, win)
+  const [first, second] = webkit ? [plain, original] : [original, plain]
   try {
-    return await svgToPng(markup, size, background, win)
-  } catch (error) {
-    const labels = svg.querySelectorAll<SVGForeignObjectElement>('foreignObject')
-    if (!labels.length) throw error
-    const copy = new DOMParser().parseFromString(markup, 'image/svg+xml')
-      .documentElement as unknown as SVGSVGElement
-    const copies = copy.querySelectorAll('foreignObject')
-    labels.forEach((label, index) => {
-      const matrix = label.getScreenCTM()
-      if (!matrix) return
-      const group = copy.ownerDocument.createElementNS(SVG_NS, 'svg')
-      appendDrawingText(group, label, matrix.inverse())
-      const wrapper = copy.ownerDocument.createElementNS(SVG_NS, 'g')
-      const transform = label.getAttribute('transform')
-      if (transform) wrapper.setAttribute('transform', transform)
-      wrapper.append(...Array.from(group.childNodes))
-      copies[index].replaceWith(wrapper)
-    })
-    return svgToPng(new XMLSerializer().serializeToString(copy), size, background, win)
+    return await first()
+  } catch (firstError) {
+    try {
+      return await second()
+    } catch (secondError) {
+      throw new AggregateError(
+        [firstError, secondError],
+        webkit
+          ? 'Plain SVG and original SVG rasterization failed'
+          : 'Original SVG and plain SVG rasterization failed'
+      )
+    }
   }
 }
 
 export async function loadSvgImage(markup: string, win: Window) {
   const image = new (win as Window & { Image: typeof Image }).Image()
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
-  await image.decode()
-  return image
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      win.clearTimeout(timer)
+      image.onload = image.onerror = null
+      if (error) reject(error)
+      else resolve(image)
+    }
+    const timer = win.setTimeout(() => finish(new Error('SVG image load timed out')), 10000)
+    image.onload = () => finish()
+    image.onerror = () => finish(new Error('Browser could not load SVG image'))
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+  })
 }

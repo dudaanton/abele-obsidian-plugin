@@ -71,14 +71,15 @@ export function useDiagramMenu(
     const win = element?.ownerDocument.defaultView
     if (!element || !win || isPrintMode(element)) return
     const doc = element.ownerDocument
-    const data = drawing()
+    let data: DrawingExport | undefined
     let png: Blob | undefined
     try {
+      data = drawing()
       png = await data.image?.()
     } catch (error) {
       console.debug('Abele: rendering a diagram for export failed', error)
     }
-    if (!element.isConnected) return
+    if (!data || !element.isConnected) return
     const failure = (error: unknown) => {
       console.debug('Abele: exporting a diagram failed', error)
       new Notice(t('streamC.diagramExport.failed'))

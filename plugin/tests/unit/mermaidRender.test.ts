@@ -73,6 +73,53 @@ describe('placeDiagram', () => {
 })
 
 describe('svgMarkup', () => {
+  it('loads a sized plain SVG first on WebKit when the drawing contains HTML', async () => {
+    const { exportSvgPicture, svgMarkup } = await import('@/mermaid/diagramExport')
+    const ns = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(ns, 'svg')
+    svg.append(document.createElementNS(ns, 'foreignObject'))
+    Object.defineProperty(svg, 'getScreenCTM', {
+      value: () => ({ inverse: () => ({ a: 1 }) }),
+    })
+    const images: string[] = []
+    class ImageStub {
+      onload?: () => void
+      set src(url: string) {
+        images.push(decodeURIComponent(url.split(',')[1]))
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    const canvas = {
+      ownerDocument: document,
+      getContext: () => ({ drawImage: vi.fn() }),
+      toBlob: (callback: BlobCallback) => callback(new Blob(['picture'])),
+    }
+    const originalWindow = Object.getOwnPropertyDescriptor(document, 'win')
+    Object.defineProperty(document, 'win', {
+      configurable: true,
+      value: {
+        navigator: { userAgent: 'iPhone AppleWebKit' },
+        DOMParser,
+        XMLSerializer,
+        Image: ImageStub,
+        createEl: () => canvas,
+        getComputedStyle: () => ({ getPropertyValue: () => '' }),
+        setTimeout,
+        clearTimeout,
+      },
+    })
+    try {
+      await exportSvgPicture(svg, { width: 120, height: 80 }, document.body, svgMarkup(svg))
+      expect(images).toHaveLength(1)
+      expect(images[0]).toContain('width="120"')
+      expect(images[0]).toContain('height="80"')
+      expect(images[0]).not.toContain('foreignObject')
+      expect(canvas).toMatchObject({ width: 0, height: 0 })
+    } finally {
+      if (originalWindow) Object.defineProperty(document, 'win', originalWindow)
+      else Reflect.deleteProperty(document, 'win')
+    }
+  })
   it('rebuilds text inside a foreignObject in the diagram SVG', async () => {
     const { appendDrawingText } = await import('@/mermaid/diagramExport')
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

@@ -2,7 +2,8 @@
 export async function phoneTapTarget(
   resolve: () => HTMLElement | null,
   wait: (ms: number) => Promise<void>,
-  timeoutMs = 10000
+  timeoutMs = 10000,
+  visibleInset = 0
 ): Promise<{ x: number; y: number }> {
   const deadline = Date.now() + timeoutMs
   let previous = '',
@@ -15,8 +16,6 @@ export async function phoneTapTarget(
         win = doc.defaultView!
       const r = el.getBoundingClientRect(),
         viewport = win.visualViewport
-      const x = Math.round(r.left + r.width / 2),
-        y = Math.round(r.top + r.height / 2)
       const keyboard = Math.max(
         0,
         ...[doc.body, doc.documentElement].map(
@@ -27,6 +26,17 @@ export async function phoneTapTarget(
         win.innerHeight - keyboard,
         viewport ? viewport.offsetTop + viewport.height : win.innerHeight
       )
+      const top = viewport?.offsetTop ?? 0
+      const left = viewport?.offsetLeft ?? 0
+      const right = left + (viewport?.width ?? win.innerWidth)
+      const usable = {
+        left: Math.max(r.left, left + visibleInset),
+        top: Math.max(r.top, top + visibleInset),
+        right: Math.min(r.right, right - visibleInset),
+        bottom: Math.min(r.bottom, bottom - visibleInset),
+      }
+      const x = Math.round(visibleInset ? (usable.left + usable.right) / 2 : r.left + r.width / 2)
+      const y = Math.round(visibleInset ? (usable.top + usable.bottom) / 2 : r.top + r.height / 2)
       const hit = doc.elementFromPoint(x, y)
       const signature = JSON.stringify([
         r.left,
@@ -40,8 +50,9 @@ export async function phoneTapTarget(
       const visible =
         r.width > 0 &&
         r.height > 0 &&
-        r.top >= (viewport?.offsetTop || 0) &&
-        r.bottom <= bottom &&
+        (visibleInset
+          ? usable.right > usable.left && usable.bottom > usable.top
+          : r.top >= top && r.bottom <= bottom) &&
         (hit === el || el.contains(hit))
       stable = visible && signature === previous ? stable + 1 : 0
       previous = visible ? signature : ''

@@ -15,12 +15,12 @@
         @click.capture="exportMenu.click"
       />
       <div v-if="!printing && ready" class="abele-scene-controls">
-        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
         <Button v-if="!active" :text="t('scene.activate')" @click="activate" />
         <template v-else>
           <Button :text="t('scene.reset')" @click="renderer?.reset()" />
           <Button :text="t('scene.exit')" @click="exit" />
         </template>
+        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
       </div>
     </template>
   </div>

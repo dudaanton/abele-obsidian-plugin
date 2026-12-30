@@ -1,3 +1,4 @@
+import { phoneTapTarget } from './helpers/phoneTapTarget'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { modalDismiss } from './helpers/modalDismiss'
@@ -251,6 +252,25 @@ function diagramExportCases() {
         const content = '# Sample export\\n\\n' + '\`\`\`' + ${JSON.stringify(language)} + '\\n' + ${JSON.stringify(source)} + '\\n\`\`\`\\n'
         const phone = ${onPhone()}
         const kind = ${JSON.stringify(name)}
+        const debug = console.debug
+        const exportFailures = []
+        const describeError = error => error instanceof AggregateError
+          ? error.message + ': ' + Array.from(error.errors, describeError).join('; ')
+          : String(error?.message || error)
+        console.debug = (...args) => {
+          if (String(args[0]).includes('diagram') && String(args[0]).includes('failed'))
+            exportFailures.push(args.map(describeError).join(' '))
+          debug.apply(console, args)
+        }
+        const fail = message => Error(kind + ': ' + message + ' (' + (exportFailures.join(' | ') || 'no export diagnostic') + ')')
+        const dismissKeyboard = async () => {
+          if (!phone) return
+          document.activeElement?.blur()
+          await window.Capacitor?.Plugins?.Keyboard?.hide?.().catch(() => {})
+          if (!(await until(() => [document.body, document.documentElement].every(el =>
+            !(parseFloat(getComputedStyle(el).getPropertyValue('--keyboard-height')) > 0)
+          ), 5000))) throw fail('Keyboard did not close')
+        }
         const select = (name) => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(
           item => item.querySelector('.menu-item-title')?.textContent?.trim() === name
         )
@@ -261,54 +281,61 @@ function diagramExportCases() {
         let attachment
         clipboard.write = async ([item]) => { copied = await item.getType('image/png') }
         try {
+          await dismissKeyboard()
           await app.vault.modify(file, content)
           const leaf = await openNote('preview')
+          await dismissKeyboard()
+          leaf.view.containerEl.querySelector('.markdown-preview-view')?.scrollTo(0, 0)
           await leaf.view.previewMode.rerender(true)
-          const pane = leaf.view.containerEl.querySelector('.markdown-preview-view')
-          const frame = await until(() => {
+          const resolveFrame = () => {
+            const pane = leaf.view.containerEl.querySelector('.markdown-preview-view')
+            if (!pane) return null
             if (kind === 'scene') return pane.querySelector('.abele-scene-view[data-webgl="snapshot"]')
             if (kind === 'physics') return pane.querySelector('.abele-chart-container:has(canvas, svg)')
             if (kind === 'lecture') return pane.querySelector('.abele-lecture-frame:has(mjx-container svg)')
             return drawn(pane)?.closest('.abele-mermaid__frame')
-          })
-          if (!frame) throw Error('Drawing did not render')
+          }
+          const frame = await until(resolveFrame)
+          if (!frame) throw fail('Drawing did not render in reading view')
           frame.scrollIntoView({ block: 'center' })
           await wait(200)
-          const point = () => {
+          const point = async () => {
+            if (phone) return (${phoneTapTarget})(resolveFrame, wait, 10000, 48)
             const box = frame.getBoundingClientRect()
             return { x: box.left + Math.min(box.width / 2, 100), y: box.top + Math.min(box.height / 2, 100) }
           }
           let dragged = false
           if (phone) {
-            const { x, y } = point()
-            await window.__e2eHost.swipe(x, y, x + 40, y)
+            const { x, y } = await point()
+            await window.__e2eHost.swipe(x, y, x + (x < window.innerWidth / 2 ? 80 : -80), y, { velocity: 250 })
             await wait(650)
             dragged = !!select('Save to vault')
             frame.scrollIntoView({ block: 'center' })
             await wait(200)
           }
           const menu = async () => {
-            const { x, y } = point()
+            const { x, y } = await point()
             if (phone) await window.__e2eHost.longPress(x, y)
             else frame.dispatchEvent(new MouseEvent('contextmenu', {
               bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y,
             }))
-            const save = await until(() => select('Save to vault'), 5000)
-            if (!save) throw Error('Drawing export menu did not offer PNG')
+            await until(() => select('Save to vault') || exportFailures.length, 15000)
+            const save = select('Save to vault')
+            if (!save) throw fail('Drawing export menu did not offer PNG')
             return save
           }
           const bounds = frame.getBoundingClientRect()
           await menu()
           const shot = await shoot('export-menu-' + (phone ? 'phone-' : 'desktop-') + kind)
           const copy = select('Copy as image')
-          if (!copy) throw Error('Missing copy action')
+          if (!copy) throw fail('Missing copy action')
           copy.click()
-          if (!(await until(() => copied, 5000))) throw Error('Clipboard did not receive PNG')
+          if (!(await until(() => copied, 5000))) throw fail('Clipboard did not receive PNG')
           // Opening again reacquires the drawing after the previous menu was dismissed.
           if (!(await until(() => !select('Save to vault'), 5000))) throw Error('Copy menu stayed open')
           ;(await menu()).click()
           attachment = await until(() => app.vault.getFiles().find(file => file.extension === 'png' && !initial.has(file.path)))
-          if (!attachment) throw Error('No PNG saved to the vault')
+          if (!attachment) throw fail('No PNG saved to the vault')
           const bytes = new Uint8Array(await app.vault.readBinary(attachment))
           const svg = frame.querySelector('.abele-mermaid__canvas > svg')
           const plot = svg?.parentElement
@@ -361,6 +388,7 @@ function diagramExportCases() {
             unchanged: await app.vault.read(file) === content,
           }
         } finally {
+          console.debug = debug
           clipboard.write = write
           if (attachment) await app.vault.delete(attachment)
           await app.vault.modify(file, original)
