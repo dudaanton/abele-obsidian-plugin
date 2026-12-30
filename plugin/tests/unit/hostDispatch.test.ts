@@ -109,6 +109,39 @@ it('follows a foreground command past the old time and output page limits', asyn
   }
 })
 
+it('resumes observation at the same cursor after the transport disconnects', async () => {
+  const initial = { run_id: 'sample-run', state: 'running', chunks: [], next: 7 }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(initial)
+    .mockRejectedValueOnce(Object.assign(new Error('Disconnected'), { code: 'disconnected' }))
+  const status = vi.fn().mockResolvedValue({ ...initial, state: 'exited', exit_code: 0 })
+  const reconnect = vi.fn(async () => ({ client: { call: status }, check: vi.fn() }))
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        resolve: () => ({ client: { call }, check: vi.fn(), reconnect }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+        onOutput: vi.fn(),
+      }
+    )
+  ).resolves.toMatchObject({ state: 'exited' })
+  expect(reconnect).toHaveBeenCalledOnce()
+  expect(status).toHaveBeenNthCalledWith(1, 'host.v1.status', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-run',
+    cursor: 7,
+    wait_ms: 25000,
+  })
+})
+
 it('returns the background receipt while continuing to follow its output', async () => {
   const receipt = {
     cwd: '/sample',

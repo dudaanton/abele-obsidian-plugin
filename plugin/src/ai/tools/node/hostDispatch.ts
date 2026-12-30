@@ -14,6 +14,7 @@ interface HostReadContext {
     check(): void
     cwd?: string
     shell?: string
+    reconnect?(signal?: AbortSignal): Promise<ReturnType<HostReadContext['resolve']>>
   }
 }
 
@@ -21,8 +22,9 @@ export function resolveHostReadConnection(
   host: NodeAgentHost,
   chat: NodeScopeChat,
   node: string,
-  signal?: AbortSignal
-) {
+  signal?: AbortSignal,
+  active = () => true
+): ReturnType<HostReadContext['resolve']> {
   const connection = host.connection(node, chat)
   const principal = connection.principal()
   const generation = connection.authorizationGeneration
@@ -32,6 +34,7 @@ export function resolveHostReadConnection(
     client: client.host,
     shell: client.hostDescription?.shell,
     check() {
+      if (!active()) throw new Error('Chat closed before the node request')
       signal?.throwIfAborted()
       scopeGuard()
       const current = host.connection(node, chat)
@@ -44,6 +47,22 @@ export function resolveHostReadConnection(
       }
       if (!client.connected) throw new Error('Node is offline')
       if (!client.hostDescription) throw new Error('Update the node')
+    },
+    async reconnect(waitSignal) {
+      for (;;) {
+        waitSignal?.throwIfAborted()
+        if (!active()) throw new Error('Chat closed before the node request')
+        scopeGuard()
+        const current = host.connection(node, chat)
+        if (current.principal() !== principal) throw new Error('Node connection changed identity')
+        if (!current.waitUntilConnected) throw new Error('Node is offline')
+        if (await current.waitUntilConnected(waitSignal)) {
+          scopeGuard()
+          if (host.connection(node, chat).principal() !== principal)
+            throw new Error('Node connection changed identity')
+          return resolveHostReadConnection(host, chat, node, signal, active)
+        }
+      }
     },
   }
 }
@@ -322,15 +341,32 @@ async function drainHostCommand(
   }
   onOutput?.(initial, stop)
   for (;;) {
-    connection.check()
-    const page = await connection.client.call('host.v1.status', {
-      chat_id: chatId,
-      run_id: initial.run_id,
-      cursor: latest.next,
-      ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
-    })
-    if (signal?.aborted) return snapshot()
-    connection.check()
+    let page: HostResult<'host.v1.status'>
+    try {
+      connection.check()
+      page = await connection.client.call('host.v1.status', {
+        chat_id: chatId,
+        run_id: initial.run_id,
+        cursor: latest.next,
+        ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
+      })
+      if (signal?.aborted) return snapshot()
+      connection.check()
+    } catch (error) {
+      if (signal?.aborted) return snapshot()
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (
+        !connection.reconnect ||
+        (code !== 'disconnected' &&
+          !(
+            error instanceof Error &&
+            ['Node connection changed', 'Node is offline'].includes(error.message)
+          ))
+      )
+        throw error
+      connection = await connection.reconnect(signal)
+      continue
+    }
     if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
     truncated ||= page.truncated
     if (page.next < latest.next) throw new Error('Node command cursor moved backward')

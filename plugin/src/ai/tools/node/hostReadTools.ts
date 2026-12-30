@@ -58,7 +58,8 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 host,
                 session,
                 node,
-                operation === 'run' ? undefined : signal
+                operation === 'run' ? undefined : signal,
+                () => !session.destroyed
               )
               return {
                 ...connection,
