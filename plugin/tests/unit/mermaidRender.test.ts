@@ -216,6 +216,7 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
   const sum = add(layout, 'mjx-msubsup')
   const fraction = add(layout, 'mjx-mfrac')
   const brackets = add(layout, 'mjx-stretchy-v')
+  const extender = add(brackets, 'mjx-ext')
   const entries = [
     [surd, 'mjx-c', '√'],
     [superscript, 'mjx-c', '𝑥'],
@@ -226,7 +227,7 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
     [fraction, 'mjx-c', 'a'],
     [fraction, 'mjx-c', 'b'],
     [brackets, 'mjx-beg', '⎛'],
-    [brackets, 'mjx-ext', '⎜\n⎜'],
+    [extender, 'mjx-spacer', '⎜\n⎜'],
     [brackets, 'mjx-end', '⎝'],
   ] as const
   const glyphs = entries.map(([parent, tag, value], index) => {
@@ -234,20 +235,47 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
     if (index !== 2) glyph.textContent = value
     return glyph
   })
-  add(brackets, 'mjx-spacer').textContent = '⎜'
+  brackets.insertBefore(glyphs[8], extender)
+  extender.getBoundingClientRect = () => new DOMRect(118, 0, 10, 57)
   const rules = [add(fraction, 'mjx-line'), add(root, 'mjx-box')]
   for (const [i, glyph] of glyphs.entries())
-    glyph.getBoundingClientRect = () => new DOMRect(10 + i * 12, 20 - i * 2, 10, 12)
+    glyph.getBoundingClientRect = () =>
+      new DOMRect(10 + i * 12, 20 - i * 2, 10, i === 8 || i === 10 ? 0 : 12)
   for (const rule of rules) rule.getBoundingClientRect = () => new DOMRect(10, 35, 40, 2)
   const output = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   const original = Object.getOwnPropertyDescriptor(document, 'win')
   Object.defineProperty(document, 'win', { configurable: true, value: window })
+  const createEl = Object.getOwnPropertyDescriptor(window, 'createEl')
+  Object.defineProperty(window, 'createEl', {
+    configurable: true,
+    value: (tag: string) => document.createElement(tag),
+  })
+  const nativeRange = document.createRange.bind(document)
+  const ranges = vi.spyOn(document, 'createRange').mockImplementation(() => {
+    const range = nativeRange()
+    range.getClientRects = () => {
+      const index = glyphs.indexOf(range.startContainer.parentElement as HTMLElement)
+      const row = range.startOffset ? 1 : 0
+      return [
+        new DOMRect(10 + index * 12, 18.5 - index * 2 + row * 8.43, 10, 23),
+      ] as unknown as DOMRectList
+    }
+    return range
+  })
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    measureText: () => ({ fontBoundingBoxAscent: 11.5, fontBoundingBoxDescent: 11.5 }),
+  } as unknown as CanvasRenderingContext2D)
   const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation(
     (element, pseudo) =>
       ({
         content: pseudo && element === glyphs[2] ? '"2"' : 'none',
         fontFamily: element === glyphs[2] ? 'MJXZERO, MJXTEX-I' : 'MJX-TEX-ZERO, MJX-TEX-N',
         fontSize: '12px',
+        clipPath:
+          element === extender
+            ? 'polygon(-15px 0px, calc(100% + 15px) 0px, calc(100% + 15px) 100%, -15px 100%) padding-box'
+            : 'none',
+        borderTopWidth: element === extender ? '26.5px' : '0px',
         paddingTop: '10px',
         paddingBottom: '2px',
         color: 'black',
@@ -265,6 +293,9 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
       entries.flatMap(([, , value]) => value.split('\n'))
     )
     expect(output.querySelectorAll('rect')).toHaveLength(2)
+    expect(output.querySelector('[data-abele-math-clip]')?.getAttribute('viewBox')).toBe(
+      '103 26.5 40 30.5'
+    )
     expect(output.querySelector('text')?.getAttribute('font-family')).toBe('MJX-TEX-N')
     expect(output.querySelectorAll('text')[1].getAttribute('y')).toBe('28')
     const fillText = vi.fn()
@@ -285,11 +316,7 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
     expect(fillText.mock.calls).toEqual(
       entries.flatMap(([, , value], index) => {
         const lines = value.split('\n')
-        return lines.map((line, row) => [
-          line,
-          10 + index * 12,
-          30 - index * 2 - (lines.length - 1 - row) * 12,
-        ])
+        return lines.map((line, row) => [line, 10 + index * 12, 30 - index * 2 + row * 8.43])
       })
     )
     const sheet = document.createElement('style')
@@ -309,6 +336,10 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
       sheet.remove()
     }
   } finally {
+    if (createEl) Object.defineProperty(window, 'createEl', createEl)
+    else Reflect.deleteProperty(window, 'createEl')
+    ranges.mockRestore()
+    canvas.mockRestore()
     computed.mockRestore()
     if (original) Object.defineProperty(document, 'win', original)
     else Reflect.deleteProperty(document, 'win')

@@ -379,7 +379,7 @@ function diagramExportCases() {
               const walker = document.createTreeWalker(formula, window.NodeFilter.SHOW_TEXT)
               for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 const parent = node.parentElement
-                if (node.textContent.trim() && parent && !parent.closest('mjx-spacer, mjx-mark, style, script')) {
+                if (node.textContent.trim() && parent && !parent.closest('mjx-mark, style, script')) {
                   glyphs.add(parent)
                 }
               }
@@ -392,8 +392,19 @@ function diagramExportCases() {
                 record.count++
                 record.values.push(value)
                 if (!text && !/^['"]/.test(value)) continue
-                const rect = glyph.getBoundingClientRect()
-                if (rect.width && rect.height) glyphBoxes.push({ group, rect })
+                if (glyph.closest('mjx-stretchy-v') && text) {
+                  for (const node of glyph.childNodes) {
+                    if (node.nodeType !== 3 || !node.textContent.trim()) continue
+                    const range = document.createRange()
+                    range.selectNodeContents(node)
+                    const boxes = Array.from(range.getClientRects()).filter(rect => rect.width && rect.height)
+                    const rect = boxes[Math.floor(boxes.length / 2)]
+                    if (rect) glyphBoxes.push({ group, rect })
+                  }
+                } else {
+                  const rect = glyph.getBoundingClientRect()
+                  if (rect.width && rect.height) glyphBoxes.push({ group, rect })
+                }
               }
             }
           }
@@ -401,7 +412,9 @@ function diagramExportCases() {
             collect('.abele-lecture-label mjx-container', () => 'label')
             collect('.abele-lecture-notes mjx-container', glyph => {
               if (glyph.closest('mjx-mfrac')) return 'fraction'
-              if (glyph.closest('mjx-stretchy-v')) return 'brackets'
+              if (glyph.closest('mjx-beg')) return 'bracket start'
+              if (glyph.closest('mjx-end')) return 'bracket end'
+              if (glyph.closest('mjx-ext')) return 'bracket extension'
               return 'note'
             })
           }
@@ -558,10 +571,12 @@ function diagramExportCases() {
             glyphs.filter(({ group }) => group === 'fraction').length,
             diagnostic
           ).toBeGreaterThanOrEqual(2)
-          expect(
-            glyphs.filter(({ group }) => group === 'brackets').length,
-            diagnostic
-          ).toBeGreaterThanOrEqual(4)
+          for (const part of ['bracket start', 'bracket extension', 'bracket end']) {
+            expect(
+              glyphs.filter(({ group }) => group === part),
+              diagnostic
+            ).toHaveLength(2)
+          }
         }
         if (name === 'flowchart') expect(glyphs.length, diagnostic).toBeGreaterThanOrEqual(2)
       }
