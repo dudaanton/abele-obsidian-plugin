@@ -17,7 +17,12 @@ interface DrawingExport {
 
 const saves = new WeakMap<object, Promise<unknown>>()
 
-async function saveAttachment(blob: Blob, name: string, sourcePath: string, doc: Document) {
+async function saveAttachment(
+  blob: Blob,
+  name: string,
+  sourcePath: string,
+  win: NonNullable<Document['defaultView']>
+) {
   const app = GlobalStore.getInstance().app
   const write = async () => {
     const path = await app.fileManager.getAvailablePathForAttachment(name, sourcePath || undefined)
@@ -30,8 +35,8 @@ async function saveAttachment(blob: Blob, name: string, sourcePath: string, doc:
   }
   void pending.then(release, release)
   const file = await pending
-  const message = doc.win.createFragment()
-  const link = doc.win.createEl('a')
+  const message = win.createFragment()
+  const link = win.createEl('a')
   link.href = '#'
   link.textContent = file.name
   link.addEventListener('click', (event) => {
@@ -88,7 +93,7 @@ export function useDiagramMenu(
         const format = { type: blob.type, extension }
         if (await saveOnPlatform(blob, name, format.type, platformRoads(win, format))) return
       }
-      await saveAttachment(blob, name, data.sourcePath, doc)
+      await saveAttachment(blob, name, data.sourcePath, win)
     }
     const actions = {
       copyImage: [
