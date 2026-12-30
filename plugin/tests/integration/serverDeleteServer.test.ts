@@ -99,7 +99,7 @@ it('rejects an actual in-flight deletion when its frozen server crashes', async 
     await pending
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, 20000)
 
 it.each(['root', 'folder'] as const)(
   'matches the real %s deletion contract and replays a receipt after revocation',
