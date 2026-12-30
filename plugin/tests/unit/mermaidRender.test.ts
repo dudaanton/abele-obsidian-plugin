@@ -209,11 +209,32 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
   }
   const math = add(label, 'mjx-container')
   math.setAttribute('jax', 'CHTML')
-  const fraction = add(math, 'mjx-frac')
-  const base = add(fraction, 'mjx-c')
-  const superscript = add(fraction, 'mjx-msup')
-  const root = add(fraction, 'mjx-sqrt')
-  const glyphs = [base, add(superscript, 'mjx-c'), add(root, 'mjx-c')]
+  const layout = add(math, 'mjx-math')
+  const root = add(layout, 'mjx-msqrt')
+  const surd = add(root, 'mjx-surd')
+  const superscript = add(root, 'mjx-msup')
+  const sum = add(layout, 'mjx-msubsup')
+  const fraction = add(layout, 'mjx-mfrac')
+  const brackets = add(layout, 'mjx-stretchy-v')
+  const entries = [
+    [surd, 'mjx-c', '√'],
+    [superscript, 'mjx-c', '𝑥'],
+    [superscript, 'mjx-c', '2'],
+    [sum, 'mjx-c', '∑'],
+    [sum, 'mjx-c', '1'],
+    [sum, 'mjx-c', 'n'],
+    [fraction, 'mjx-c', 'a'],
+    [fraction, 'mjx-c', 'b'],
+    [brackets, 'mjx-beg', '⎛'],
+    [brackets, 'mjx-ext', '⎜\n⎜'],
+    [brackets, 'mjx-end', '⎝'],
+  ] as const
+  const glyphs = entries.map(([parent, tag, value], index) => {
+    const glyph = add(parent, tag)
+    if (index !== 2) glyph.textContent = value
+    return glyph
+  })
+  add(brackets, 'mjx-spacer').textContent = '⎜'
   const rules = [add(fraction, 'mjx-line'), add(root, 'mjx-box')]
   for (const [i, glyph] of glyphs.entries())
     glyph.getBoundingClientRect = () => new DOMRect(10 + i * 12, 20 - i * 2, 10, 12)
@@ -224,11 +245,10 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
   const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation(
     (element, pseudo) =>
       ({
-        content: pseudo
-          ? JSON.stringify(['x', '2', '√'][glyphs.indexOf(element as HTMLElement)])
-          : 'none',
-        fontFamily: 'MJXZERO, MJXTEX-I',
+        content: pseudo && element === glyphs[2] ? '"2"' : 'none',
+        fontFamily: element === glyphs[2] ? 'MJXZERO, MJXTEX-I' : 'MJX-TEX-ZERO, MJX-TEX-N',
         fontSize: '12px',
+        paddingTop: '10px',
         paddingBottom: '2px',
         color: 'black',
         getPropertyValue: (key: string) =>
@@ -241,27 +261,53 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
   )
   try {
     appendChtmlMath(output, label, { c: 0, d: 1, transformPoint: (p: DOMPoint) => p } as DOMMatrix)
-    expect(Array.from(output.querySelectorAll('text'), (glyph) => glyph.textContent)).toEqual([
-      'x',
-      '2',
-      '√',
-    ])
+    expect(Array.from(output.querySelectorAll('text'), (glyph) => glyph.textContent)).toEqual(
+      entries.flatMap(([, , value]) => value.split('\n'))
+    )
     expect(output.querySelectorAll('rect')).toHaveLength(2)
-    expect(output.querySelector('text')?.getAttribute('font-family')).toBe('MJXTEX-I')
+    expect(output.querySelector('text')?.getAttribute('font-family')).toBe('MJX-TEX-N')
     expect(output.querySelectorAll('text')[1].getAttribute('y')).toBe('28')
     const fillText = vi.fn()
     const load = vi.fn().mockResolvedValue([{}])
     await paintMathGlyphs(
       output,
       { fonts: { load } } as unknown as Document,
-      { fillText } as unknown as CanvasRenderingContext2D
+      {
+        fillText,
+        save: vi.fn(),
+        restore: vi.fn(),
+        beginPath: vi.fn(),
+        rect: vi.fn(),
+        clip: vi.fn(),
+      } as unknown as CanvasRenderingContext2D
     )
-    expect(load).toHaveBeenCalledWith('12px "MJXTEX-I"', 'x2√')
-    expect(fillText.mock.calls).toEqual([
-      ['x', 10, 30],
-      ['2', 22, 28],
-      ['√', 34, 26],
-    ])
+    expect(load).toHaveBeenCalledWith('12px "MJXTEX-I"', '2')
+    expect(fillText.mock.calls).toEqual(
+      entries.flatMap(([, , value], index) => {
+        const lines = value.split('\n')
+        return lines.map((line, row) => [
+          line,
+          10 + index * 12,
+          30 - index * 2 - (lines.length - 1 - row) * 12,
+        ])
+      })
+    )
+    const sheet = document.createElement('style')
+    sheet.textContent = ['MJX-TEX-N', 'MJXTEX-I']
+      .map(
+        (family) =>
+          '@font-face{font-family:' + family + ';src:url("data:font/woff2;base64,dXNlZA==")}'
+      )
+      .join('')
+    document.head.append(sheet)
+    try {
+      const { embedMathFonts } = await import('@/mermaid/chtmlExport')
+      await embedMathFonts(output, document)
+      expect(output.querySelector('style')?.textContent).toContain('MJX-TEX-N')
+      expect(output.querySelector('style')?.textContent).toContain('MJXTEX-I')
+    } finally {
+      sheet.remove()
+    }
   } finally {
     computed.mockRestore()
     if (original) Object.defineProperty(document, 'win', original)

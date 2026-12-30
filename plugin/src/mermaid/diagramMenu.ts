@@ -73,20 +73,28 @@ export function useDiagramMenu(
     const doc = element.ownerDocument
     let data: DrawingExport | undefined
     let png: Blob | undefined
+    let renderFailed = false
     try {
       data = drawing()
       png = await data.image?.()
     } catch (error) {
+      renderFailed = true
       console.debug('Abele: rendering a diagram for export failed', error)
     }
-    if (!data || !element.isConnected) return
+    if (!element.isConnected) return
+    if (!data) {
+      if (renderFailed) new Notice(t('streamC.diagramExport.failed'))
+      return
+    }
     let svg: string | undefined
     try {
       svg = await data.svg?.()
     } catch (error) {
+      renderFailed = true
       console.debug('Abele: rendering a diagram for export failed', error)
     }
     if (!element.isConnected) return
+    if (renderFailed) new Notice(t('streamC.diagramExport.failed'))
     const failure = (error: unknown) => {
       console.debug('Abele: exporting a diagram failed', error)
       new Notice(t('streamC.diagramExport.failed'))
