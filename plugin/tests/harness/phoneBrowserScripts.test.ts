@@ -489,6 +489,63 @@ it('finds the chat row in the Files drawer even when another view has the same p
   }
 })
 
+it('reveals the virtual chat row after the Files drawer lays out', async () => {
+  const source = readFileSync('tests/e2e/chatOpenPhone.e2e.test.ts', 'utf8')
+  const start = source.indexOf("    await road('explorer'")
+  const end = source.indexOf('    // A link to the chat', start)
+  let frames = 0
+  let opened = false
+  let rendered = false
+  const row = { isConnected: true, getBoundingClientRect: () => ({ width: 40, height: 20 }) }
+  const list = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ width: opened ? 200 : 0, height: opened ? 800 : 0 }),
+  }
+  const revealInFolder = vi.fn(async () => {
+    expect(opened).toBe(true)
+    expect(frames).toBeGreaterThanOrEqual(2)
+    rendered = true
+  })
+  const explorer = {
+    view: {
+      containerEl: {
+        ownerDocument: {
+          defaultView: {
+            requestAnimationFrame: (cb: () => void) => {
+              frames++
+              cb()
+            },
+          },
+        },
+        querySelector: () => (rendered ? row : null),
+      },
+      fileItems: { 'Sample.abchat': {} },
+      navFileContainerEl: list,
+      revealInFolder,
+    },
+  }
+  const leftSplit = {
+    collapsed: true,
+    expand: () => {
+      leftSplit.collapsed = false
+      opened = true
+    },
+  }
+  const app = { workspace: { getLeavesOfType: () => [explorer], revealLeaf: vi.fn(), leftSplit } }
+  const tap = vi.fn((_name, resolve) => expect(resolve()).toBe(row))
+  const run = new Function(
+    'app',
+    'chatPath',
+    'tap',
+    'return (async()=>{const chat={path:chatPath}, wait=async()=>{}, until=async find=>find(), road=async (_name,_mode,act)=>act();' +
+      source.slice(start, end) +
+      '})()'
+  )
+  await run(app, 'Sample.abchat', tap)
+  expect(revealInFolder).toHaveBeenCalledWith({ path: 'Sample.abchat' })
+  expect(tap).toHaveBeenCalledOnce()
+})
+
 it('waits for the chat tree in a phone surface outside the primary document', async () => {
   const source = readFileSync('tests/e2e/chatTreeVisibility.e2e.test.ts', 'utf8')
   const surfaces = source.match(/const surfaces = (.*)/)![1]

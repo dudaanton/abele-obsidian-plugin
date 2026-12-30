@@ -228,31 +228,58 @@ const script = `(async () => {
       const explorer = app.workspace.getLeavesOfType('file-explorer')[0]
       if (!explorer) throw new Error('no file list')
       if (explorer.loadIfDeferred) await explorer.loadIfDeferred()
-      // The drawer slides in after revealLeaf resolves; the list draws only the rows inside its
-      // visible height, so a reveal made while the drawer still measures nothing draws no row.
-      // Reveal again until the row is there, as a person would scroll to it.
+      // Open the Files drawer once, then let its own WebView lay out the list.
+      // Reveal in this view expands ancestors and schedules a virtual-list scroll
+      // on the next host frame. Reopening the drawer on each retry competes with it.
       await app.workspace.revealLeaf(explorer)
       app.workspace.leftSplit.expand()
-      const reveal = () => app.internalPlugins.getPluginById('file-explorer').instance.revealInFolder(chat)
       const rowOf = () => explorer.view.containerEl.querySelector('.nav-file-title[data-path="' + chatPath + '"]')
-      let row = null
-      for (let i = 0; i < 10 && !row; i++) {
-        reveal()
-        row = await until(() => { const candidate = rowOf(); return candidate?.getBoundingClientRect().height > 0 ? candidate : null }, 1000)
+      const listOf = () => explorer.view.navFileContainerEl
+      const laidOut = el => {
+        const rect = el?.getBoundingClientRect()
+        return el?.isConnected && rect?.width > 0 && rect.height > 0 ? el : null
       }
-      if (!row) {
-        const view = explorer.view
-        throw new Error('no row for the chat in the file list: ' + JSON.stringify({
-          file: !!app.vault.getAbstractFileByPath(chatPath),
-          item: !!view?.fileItems?.[chatPath],
-          leftCollapsed: app.workspace.leftSplit.collapsed,
-          explorerShown: !!view?.containerEl?.getClientRects().length,
-          height: view?.containerEl?.getBoundingClientRect().height ?? null,
+      const frame = async () => {
+        const win = explorer.view.containerEl.ownerDocument.defaultView
+        await Promise.race([new Promise(resolve => win.requestAnimationFrame(resolve)), wait(250)])
+      }
+      const describe = el => {
+        if (!el) return null
+        const rect = el.getBoundingClientRect()
+        return { connected: el.isConnected, x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+      }
+      const details = condition => {
+        const view = explorer.view, row = rowOf(), list = listOf(), rect = row?.getBoundingClientRect()
+        const hit = rect && rect.width > 0 && rect.height > 0
+          ? row.ownerDocument.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+          : null
+        return JSON.stringify({
+          condition, file: !!app.vault.getAbstractFileByPath(chatPath),
+          item: !!view.fileItems?.[chatPath], itemRect: describe(view.fileItems?.[chatPath]?.selfEl),
+          leftCollapsed: app.workspace.leftSplit.collapsed, active: app.workspace.activeLeaf?.view?.getViewType(),
+          drawer: describe(view.containerEl), row: describe(row), hit: hit?.tagName,
+          hitClass: hit?.getAttribute('class'),
+          scrollTop: list?.scrollTop, scrollHeight: list?.scrollHeight, clientHeight: list?.clientHeight,
           rows: view.containerEl.querySelectorAll('.nav-file-title').length,
-          active: app.workspace.activeLeaf?.view?.getViewType() ?? null,
-        }))
+        })
       }
-      await tap('explorer', rowOf)
+      if (!(await until(() => !app.workspace.leftSplit.collapsed && laidOut(listOf()) && explorer.view.fileItems?.[chatPath])))
+        throw new Error('Files drawer or item not ready: ' + details('drawer layout'))
+      await frame()
+      await frame()
+      let row = null
+      for (let i = 0; i < 3 && !row; i++) {
+        await explorer.view.revealInFolder(chat)
+        await frame()
+        await frame()
+        row = await until(() => laidOut(rowOf()), 2000)
+      }
+      if (!row) throw new Error('Files row did not render after reveal: ' + details('row layout after scroll'))
+      try {
+        await tap('explorer', rowOf)
+      } catch (error) {
+        throw new Error(String(error) + '; Files drawer: ' + details('stable row and native hit'))
+      }
     })
 
     // A link to the chat, tapped in the note in reading mode.
