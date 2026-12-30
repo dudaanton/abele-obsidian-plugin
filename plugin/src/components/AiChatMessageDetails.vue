@@ -108,6 +108,7 @@
     <Disclosure
       v-if="message.toolParams && isNodeCommandDisplay(message)"
       v-model="paramsOpen"
+      class="abele-chat-msg__run-params"
       :label="t('streamB.params.7ffdd4')"
     >
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
@@ -218,6 +219,12 @@ const formatTime = (timestamp: number) => formatTimestamp(timestamp, { diagnosti
 </script>
 
 <style scoped>
+.abele-chat-msg__run-output,
+.abele-chat-msg__run-params {
+  flex: 0 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .abele-chat-msg__run-output {
   max-block-size: 12rem;
   overflow: auto;

@@ -6,7 +6,7 @@ export const HOST_APPROVAL_KEY = 'node:host-review'
 interface HostApproval {
   text: string
   proposedText?: string
-  file?: { path: string; cwd: string; old: string; new: string }
+  file?: { path: string; cwd: string; old: string; new: string; node?: string }
   answer(allowed: boolean): void
 }
 

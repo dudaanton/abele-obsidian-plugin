@@ -76,6 +76,7 @@
         <span v-if="$slots.actions" class="abele-tree-item__actions"><slot name="actions" /></span>
       </div>
     </div>
+    <slot name="below" />
     <div v-if="collapsible && !collapsed && $slots.default" class="tree-item-children">
       <slot />
     </div>

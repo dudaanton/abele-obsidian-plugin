@@ -111,7 +111,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           ? `command_${operation}`
           : operation
       const name = `${mixed ? 'host' : 'node'}_${suffix}`
-      const definition = definitions.find((tool) => tool.name === name)!
+      const definition = definitions.find((tool) => tool.name === name)
       return {
         ...definition,
         label: definition.description,
@@ -194,7 +194,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           const review = async (
             text: string,
             proposedText?: string,
-            file?: { path: string; cwd: string; old: string; new: string }
+            file?: { path: string; cwd: string; old: string; new: string; node: string }
           ) => {
             if (!signal || session.automaticTurn) throw new Error('approval_required')
             const matches = (message: import('../../types').ChatMessage) =>
@@ -227,13 +227,14 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               return session.permissionMode.value === 'allow-all' ? 'bypass' : 'ask'
             },
             approve: (
-              _node: string,
+              node: string,
               preview: { path: string; cwd: string; diff_truncated: boolean },
               diff: { old: string; new: string }
             ) =>
               review('', preview.diff_truncated ? diff.new : undefined, {
                 path: preview.path,
                 cwd: preview.cwd,
+                node,
                 ...diff,
               }),
             approveCommand: (

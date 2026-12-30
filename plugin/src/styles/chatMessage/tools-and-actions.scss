@@ -35,6 +35,10 @@
   font-size: var(--font-ui-small);
 }
 
+.abele-chat-msg__tool-line_command > .abele-chat-msg__tool-name {
+  flex: none;
+}
+
 .abele-chat-msg__tool-output {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -28,6 +28,7 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
       content: '',
       timestamp: 2,
       toolName: 'node_command_run',
+      toolParams: { command: 'echo sample' },
       toolCallId: 'sample-call',
       toolStatus: 'approved',
       nodeCommandOperation: card.operation,
@@ -96,10 +97,16 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
       control: { startedAt: Date.now(), stop },
       output: 'sample hook progress',
     })
+    await flushPromises()
+    const output = view.get('.abele-chat-msg__run-output')
+    expect(output.text()).toBe('sample hook progress')
+    expect(
+      output.element.nextElementSibling?.classList.contains('abele-chat-msg__run-params')
+    ).toBe(true)
     await view.get('[data-run-ids="sample-call"] > .tree-item-self').trigger('click')
     const folded = view.get('[data-run-ids="sample-call"].is-collapsed')
-    expect(folded.text()).toContain('sample hook progress')
-    await folded.get('[aria-label="Stop"]').trigger('click')
+    expect(folded.get(':scope > .abele-chat-run__last-output').text()).toBe('sample hook progress')
+    await folded.get(':scope > .tree-item-self [aria-label="Stop"]').trigger('click')
     expect(stop).toHaveBeenCalledOnce()
   } finally {
     view.unmount()

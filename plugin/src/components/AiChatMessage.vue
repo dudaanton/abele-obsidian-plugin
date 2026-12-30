@@ -89,23 +89,30 @@
         <span
           v-if="!ownLine(message)"
           class="abele-chat-msg__tool-line"
-          :class="{ 'abele-chat-msg__tool-line_files': toolFilePath && !compactToolDetails }"
+          :class="{
+            'abele-chat-msg__tool-line_files':
+              toolFilePath && !compactToolDetails && !hostReview?.file,
+            'abele-chat-msg__tool-line_command': commandRow,
+          }"
           data-find-part="tool"
           @contextmenu.prevent="showActions"
         >
-          <Icon v-if="commandRow" icon="square-terminal" size="xs" :interactive="false" />
-          <span v-if="!toolFilePath || !compactToolDetails" class="abele-chat-msg__tool-name">{{
-            commandRow
-              ? t(liveHostRun ? 'streamB.runSummary.run.running' : 'streamB.runSummary.run.done')
-              : readableToolName(message.toolName)
-          }}</span>
+          <span
+            v-if="!toolFilePath || !compactToolDetails || hostReview?.file"
+            class="abele-chat-msg__tool-name"
+            >{{
+              commandRow
+                ? t(liveHostRun ? 'streamB.runSummary.run.running' : 'streamB.runSummary.run.done')
+                : readableToolName(message.toolName)
+            }}</span
+          >
           <ChatToolFiles
-            v-if="toolFilePath"
+            v-if="toolFilePath && !hostReview?.file"
             :message="message"
             :inline="compactToolDetails"
             :resource-opener="resourceOpener"
           />
-          <span v-else-if="toolSummary" class="abele-chat-msg__tool-summary">{{
+          <span v-else-if="toolSummary && !hostReview?.file" class="abele-chat-msg__tool-summary">{{
             commandRow ? foldedToolLine(message).text : toolSummary
           }}</span>
           <ChatRunControls v-if="commandRow" :message="message" />
@@ -183,17 +190,27 @@
         />
         <div v-if="hostReview && !readOnlyHistory" class="abele-chat-msg__detail-row">
           <template v-if="hostReview.file && hostReviewLabel">
-            <div :title="hostReview.file.path">
-              {{ hostReviewLabel.name }}
-              <span class="setting-item-description">{{ hostReviewLabel.folder }}</span>
-            </div>
             <Diff
               :text-left="hostReview.file.old"
               :text-right="hostReview.file.new"
               :path="hostReview.file.path"
               :data-find-part="!hostReview.file.old ? 'newfile' : undefined"
               class="abele-chat-msg__diff"
-            />
+            >
+              <template #title>
+                <ChatToolFiles
+                  v-if="hostReview.file.node"
+                  :message="message"
+                  :paths="[
+                    hostCodeLink({ node: hostReview.file.node, path: hostReview.file.path }),
+                  ]"
+                  :resource-opener="resourceOpener"
+                  compact
+                />
+                <span v-else :title="hostReview.file.path">{{ hostReviewLabel.name }}</span>
+                <span class="setting-item-description"> {{ hostReviewLabel.folder }}</span>
+              </template>
+            </Diff>
           </template>
           <pre v-else>{{ hostReview.text }}</pre>
           <details v-if="hostReview.proposedText !== undefined">
@@ -494,6 +511,7 @@ import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import { hostApproval, hostFileLabel } from '@/ai/tools/node/hostApproval'
 import { hostRunControl, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
+import { hostCodeLink } from '@/node/hostCodeLink'
 import ChatRunControls from './chat/ChatRunControls.vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'

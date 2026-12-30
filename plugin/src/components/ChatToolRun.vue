@@ -43,6 +43,11 @@
         />
       </span>
     </template>
+    <template #below>
+      <div v-if="row && lastOutput(row)" class="abele-chat-run__last-output">
+        {{ lastOutput(row) }}
+      </div>
+    </template>
     <div v-if="open" class="abele-chat-run__calls">
       <slot />
     </div>
@@ -66,7 +71,11 @@ import { computed } from 'vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import ChatToolPreview from './chat/ChatToolPreview.vue'
 import ChatRunControls from './chat/ChatRunControls.vue'
-import { hostRunControl, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
+import {
+  hostRunControl,
+  hostRunObservation,
+  isNodeCommandDisplay,
+} from '@/ai/tools/node/hostRunControls'
 import Icon from './obsidian/Icon.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as NodeAccessRefusalData } from '@/ai/tools/node/accessRefusal'
@@ -129,12 +138,24 @@ const headers = computed(() => {
   return stableCalls.value.length >= 4 ? [null, ...rows] : rows
 })
 const rowState = (row: ChatMessage | null) => (row ? callState(row) : state.value)
+const lastOutput = (row: ChatMessage) =>
+  isNodeCommandDisplay(row)
+    ? (hostRunObservation(row)?.output ?? row.hostCommandOutput)?.trimEnd().split('\n').at(-1)
+    : undefined
 const forkLabel = computed(() =>
   t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
 )
 </script>
 
 <style lang="scss">
+.abele-chat-run__last-output {
+  margin-inline-start: var(--size-4-6);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 // A run sits in the chat as a quiet line, level with the messages' text. The line is as wide
 // as its words unless file links need the row's room; their codes stay at the row's end.
 // The counts are in the words already («Searched 3 · Read»).

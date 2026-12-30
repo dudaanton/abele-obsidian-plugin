@@ -1,5 +1,5 @@
 <template>
-  <span v-if="elapsed" class="setting-item-description">{{ elapsed }}</span>
+  <span v-if="elapsed" class="setting-item-description abele-chat-run__elapsed">{{ elapsed }}</span>
   <span v-if="control?.offline" class="setting-item-description">{{
     t('streamB.codexNetworkOffline')
   }}</span>
@@ -69,3 +69,12 @@ async function stop() {
   }
 }
 </script>
+
+<style scoped>
+.abele-chat-run__elapsed {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow: visible;
+}
+</style>

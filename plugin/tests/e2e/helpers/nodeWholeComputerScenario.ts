@@ -40,6 +40,7 @@ export async function nodeWholeComputerScenario(
     browser(
       `const control=await until(()=> (${modalDismiss.toString()})(document));control.click();return true;`
     )
+  const closeFileTabs = `for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(window.__sampleNodeTabs&&!window.__sampleNodeTabs.has(leaf)&&leaf.getViewState().state?.hostFile)leaf.detach();delete window.__sampleNodeTabs;`
   try {
     await browser(`
       await chats.openChatFile(await app.vault.create(path,JSON.stringify({v:2,k:'meta',type:'abele-chat',title:'Sample whole computer',created:'2026-01-01'})+'\\n'));
@@ -86,10 +87,10 @@ export async function nodeWholeComputerScenario(
     await capture(
       'file-link',
       browser(
-        "const link=await until(()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('/sample.txt')));link.click();await until(()=>visible('[data-host-file-tab] .cm-content').find(el=>el.textContent.includes('Sample edited file')));return true;"
+        "window.__sampleNodeTabs=new Set(app.workspace.getLeavesOfType('abele-node-file'));const link=await until(()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('/sample.txt')));link.click();await until(()=>visible('[data-host-file-tab] .cm-content').find(el=>el.textContent.includes('Sample edited file')));return true;"
       )
     )
-    await browser('await chats.revealSidebar({focus:false});return true;')
+    await browser(`${closeFileTabs}await chats.revealSidebar({focus:false});return true;`)
     await browser("session.permissionMode.value='allow-all';return true;")
 
     await start('node_command_run', {
@@ -106,11 +107,11 @@ export async function nodeWholeComputerScenario(
     await capture(
       'collapsed-running',
       browser(
-        "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample-first')));const row=output.closest('.abele-chat-run-row');row.querySelector('.tree-item-self').click();await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]').some(el=>el.closest('.tree-item-self').textContent.includes('sample-first')));return true;"
+        "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample-first')));const row=output.closest('.abele-chat-run-row');row.querySelector(':scope > .tree-item-self').click();await until(()=>visible('.abele-chat-run-row.is-collapsed').some(row=>row.querySelector('.abele-chat-run__last-output')?.textContent.includes('sample-first')&&row.querySelector('.abele-obsidian-icon[aria-label=Stop]')));return true;"
       )
     )
     await browser(
-      "const stop=await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]')[0]);stop.closest('.tree-item-self').click();return true;"
+      "const stop=await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]')[0]);stop.closest('.tree-item-self')?.click();return true;"
     )
     await capture(
       'growing',
@@ -134,7 +135,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'failed',
       browser(
-        "const exit=await until(()=>visible('.setting-item-description').find(el=>el.textContent.trim()==='Exit code 1'));const row=exit.closest('.abele-chat-run-row');const header=row.querySelector('.tree-item-self');if(header.getAttribute('aria-expanded')==='false')header.click();await until(()=>visible('.abele-chat-msg__run-output').some(el=>el.textContent.includes('sample hook final line')));return true;"
+        "const exit=await until(()=>visible('.setting-item-description').find(el=>el.textContent.trim()==='Exit code 1'));const row=exit.closest('.abele-chat-run-row');const header=row.querySelector(':scope > .tree-item-self');if(header.getAttribute('aria-expanded')==='false')header.click();await until(()=>visible('.abele-chat-msg__run-output').some(el=>el.textContent.includes('sample hook final line')));return true;"
       )
     )
     expect(JSON.parse(failed.calls[0].result)).toMatchObject({
@@ -192,16 +193,18 @@ export async function nodeWholeComputerScenario(
         "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until(()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
       )
     )
-    await browser("visible('.abele-obsidian-icon[aria-label=Stop]')[0].click();return true;")
+    await browser(
+      "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample after reload')));const row=output.closest('.abele-chat-run-row');window.__sampleRestoredRun=row.getAttribute('data-run-ids');const stop=await until(()=>row.querySelector('.abele-obsidian-icon[aria-label=Stop]'));stop.click();return true;"
+    )
     await capture(
       'reloaded-stopped',
       browser(
-        "const stopRow=await until(()=>visible('.abele-chat-run-row .tree-item-self[aria-expanded=false]').find(el=>el.textContent.includes('Check restored monitoring.')));stopRow.click();await until(()=>visible('pre').some(el=>el.textContent.includes('cancelled')));return true;"
+        "const row=await until(()=>visible('.abele-chat-run-row[data-run-ids]').find(el=>el.getAttribute('data-run-ids')===window.__sampleRestoredRun&&!el.querySelector('.abele-obsidian-icon[aria-label=Stop]')));const header=row.querySelector(':scope > .tree-item-self');if(header?.getAttribute('aria-expanded')==='false')header.click();await until(()=>[...row.querySelectorAll('pre')].some(el=>el.textContent.includes('cancelled')));return true;"
       )
     )
   } finally {
     await browser(
-      'if(session){session.abort();await chats.closeTab(session.id)}if(app.vault.getAbstractFileByPath(path))await T.ChatStorage.getInstance().deleteChat(path);delete window.__sampleNodeActionTurn;return true;'
+      `${closeFileTabs}if(session){session.abort();await chats.closeTab(session.id)}if(app.vault.getAbstractFileByPath(path))await T.ChatStorage.getInstance().deleteChat(path);delete window.__sampleNodeActionTurn;delete window.__sampleRestoredRun;return true;`
     ).catch(() => {})
   }
 }
