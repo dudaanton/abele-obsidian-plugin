@@ -80,17 +80,23 @@ interface HostOperationContext extends HostReadContext {
   mode: 'ask' | 'bypass'
   findOperation?(node: string): string | undefined
   retainOperation(node: string): Promise<string>
+  confirmOperation?(id: string): void
 }
 async function recoverHostOperation(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
-  opId: string
+  opId: string,
+  confirm?: (id: string) => void
 ) {
   connection.check()
   const result = await connection.client.call('host.v1.result', { chat_id: chatId, op_id: opId })
   connection.check()
-  if (result.state === 'failed') throw new Error(result.message)
+  if (result.state === 'failed') {
+    confirm?.(opId)
+    throw new Error(result.message)
+  }
   if (result.state !== 'done') throw new Error(`Node operation outcome is ${result.state}`)
+  if (!('state' in result.value) || result.value.state !== 'running') confirm?.(opId)
   return result.value
 }
 interface HostMutationContext extends HostOperationContext {
@@ -106,7 +112,8 @@ export async function dispatchHostMutation(
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
-  if (prior) return recoverHostOperation(connection, context.chatId, prior)
+  if (prior)
+    return recoverHostOperation(connection, context.chatId, prior, context.confirmOperation)
   const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
   if ('text' in params && params.if_version === undefined)
     throw new Error(
@@ -155,6 +162,7 @@ export async function dispatchHostMutation(
         })
   connection.check()
   if (!('change_id' in result)) throw new Error('Node did not return a change receipt')
+  context.confirmOperation?.(op_id)
   return result
 }
 
@@ -190,7 +198,8 @@ export async function dispatchHostCommand(
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
-  if (prior) return recoverHostOperation(connection, context.chatId, prior)
+  if (prior)
+    return recoverHostOperation(connection, context.chatId, prior, context.confirmOperation)
   const directory = cwd ?? connection.cwd ?? '~'
   const mode = context.mode
   connection.check()
@@ -219,6 +228,11 @@ export async function dispatchHostCommand(
     chat_id: context.chatId,
     op_id,
   })
+  if (result.state !== 'running') context.confirmOperation?.(op_id)
+  const publish: HostCommandContext['onOutput'] = (run, stop) => {
+    if (run.state !== 'running' && result.state === 'running') context.confirmOperation?.(op_id)
+    context.onOutput?.(run, stop)
+  }
   if (result.state === 'running' && signal) {
     let abort!: () => void
     const cancellation = new Promise<never>((_, reject) => {
@@ -239,7 +253,7 @@ export async function dispatchHostCommand(
     try {
       if (signal.aborted) return await cancellation
       return await Promise.race([
-        drainHostCommand(connection, context.chatId, result, deadline, follow || undefined, signal),
+        drainHostCommand(connection, context.chatId, result, deadline, publish, signal),
         cancellation,
       ])
     } finally {
@@ -248,13 +262,13 @@ export async function dispatchHostCommand(
   }
   connection.check()
   if (params.background === true && context.onOutput) {
-    void drainHostCommand(connection, context.chatId, result, deadline, context.onOutput).catch(
+    void drainHostCommand(connection, context.chatId, result, deadline, publish).catch(
       (error: unknown) => console.debug('[Abele] Background host output stopped', error)
     )
     return result
   }
   if (result.state === 'running' && !follow) return result
-  return drainHostCommand(connection, context.chatId, result, deadline, follow || undefined)
+  return drainHostCommand(connection, context.chatId, result, deadline, publish)
 }
 
 async function drainHostCommand(

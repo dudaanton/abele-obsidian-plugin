@@ -14,7 +14,7 @@ import {
   dispatchHostRead,
   resolveHostReadConnection,
 } from './hostDispatch'
-import { findHostOperation, reserveHostOperation } from './hostOperationStore'
+import { confirmHostOperation, findHostOperation, reserveHostOperation } from './hostOperationStore'
 
 export function createHostTools(session: ChatSession): AgentTool[] {
   const grants = session.effectiveNodeScope
@@ -162,6 +162,13 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
               return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)
+            },
+            confirmOperation(operationId: string) {
+              try {
+                confirmHostOperation(GlobalStore.getInstance().app, chatId, id, operationId)
+              } catch (error) {
+                console.debug('[Abele] Could not retire a confirmed host operation', error)
+              }
             },
             async retainOperation(node: string) {
               if (operation === 'status' || operation === 'cancel')
