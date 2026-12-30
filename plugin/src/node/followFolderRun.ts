@@ -12,7 +12,7 @@ export async function followFolderRun<T>(
 ): Promise<T> {
   let finished = false
   let state = 'running'
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: number | undefined
   let wake: (() => void) | undefined
   const stop = async () => {
     guard()

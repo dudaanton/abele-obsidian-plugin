@@ -117,7 +117,7 @@ export class NodeConnection {
         return verify(target.project_id, root)
       }
       const resolveWorktree = async (worktree: string) => {
-        const projects = new Set(entries.flatMap((e) => (e.kind === 'node' ? [] : [e.project_id])))
+        const projects = new Set(entries.flatMap((e) => ('project_id' in e ? [e.project_id] : [])))
         for (const project of projects) {
           let cursor: string | undefined
           do {

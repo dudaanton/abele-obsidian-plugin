@@ -273,7 +273,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             if (exactRepository) {
               const row = await connection.client.repository
                 .worktree({ project_id: project, worktree_id: worktree })
-                .catch((error: unknown) => {
+                .catch((error: unknown): undefined => {
                   if (
                     error &&
                     typeof error === 'object' &&
