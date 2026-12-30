@@ -13,6 +13,7 @@ interface HostReadContext {
     client: Pick<HostClient, 'call'>
     check(): void
     cwd?: string
+    shell?: string
   }
 }
 
@@ -29,6 +30,7 @@ export function resolveHostReadConnection(
   const scopeGuard = host.ledger.guardHost(chat, node, principal)
   return {
     client: client.host,
+    shell: client.hostDescription?.shell,
     check() {
       signal?.throwIfAborted()
       scopeGuard()
@@ -74,10 +76,12 @@ function selectHostNode(node: string | undefined, context: HostReadContext) {
 }
 
 type MutationPreview = Exclude<HostResult<'host.v1.write'>, { change_id: string }>
-interface HostMutationContext extends HostReadContext {
+interface HostOperationContext extends HostReadContext {
   mode: 'ask' | 'bypass'
-  approve(node: string, preview: Readonly<MutationPreview>): Promise<boolean>
   retainOperation(node: string): Promise<string>
+}
+interface HostMutationContext extends HostOperationContext {
+  approve(node: string, preview: Readonly<MutationPreview>): Promise<boolean>
 }
 
 export async function dispatchHostMutation(
@@ -89,8 +93,9 @@ export async function dispatchHostMutation(
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
+  const mode = context.mode
   let preview: MutationPreview | undefined
-  if (context.mode === 'ask') {
+  if (mode === 'ask') {
     connection.check()
     const result = await connection.client.call(`host.v1.${operation}`, {
       ...params,
@@ -109,6 +114,7 @@ export async function dispatchHostMutation(
   connection.check()
   const op_id = await context.retainOperation(selected)
   connection.check()
+  if (mode !== context.mode) throw new Error('Node permission mode changed')
   const request = {
     ...base,
     cwd: preview?.cwd ?? base.cwd,
@@ -130,5 +136,59 @@ export async function dispatchHostMutation(
         })
   connection.check()
   if (!('change_id' in result)) throw new Error('Node did not return a change receipt')
+  return result
+}
+
+interface HostCommandContext extends HostOperationContext {
+  approveCommand(
+    node: string,
+    preview: Readonly<{ command: string; cwd: string; shell: string }>
+  ): Promise<boolean>
+}
+
+export async function dispatchHostCommand(
+  operation: 'run' | 'status' | 'cancel',
+  raw: unknown,
+  context: HostCommandContext
+) {
+  if (operation !== 'run') {
+    const { node, ...params } = hostToolSchemas[operation].parse(raw)
+    const connection = context.resolve(selectHostNode(node, context))
+    connection.check()
+    const result = await connection.client.call(`host.v1.${operation}`, {
+      ...params,
+      chat_id: context.chatId,
+    })
+    connection.check()
+    return result
+  }
+
+  const { node, cwd, ...params } = hostToolSchemas.run.parse(raw)
+  const selected = selectHostNode(node, context)
+  const connection = context.resolve(selected)
+  const directory = cwd ?? connection.cwd ?? '~'
+  const mode = context.mode
+  connection.check()
+  if (mode === 'ask') {
+    if (!connection.shell) throw new Error('Node did not report its command shell')
+    const preview = Object.freeze({
+      command: params.command,
+      cwd: directory,
+      shell: connection.shell,
+    })
+    if (!(await context.approveCommand(selected, preview)))
+      throw new Error('Node command was declined')
+  }
+  connection.check()
+  const op_id = await context.retainOperation(selected)
+  connection.check()
+  if (mode !== context.mode) throw new Error('Node permission mode changed')
+  const result = await connection.client.call('host.v1.run', {
+    ...params,
+    cwd: directory,
+    chat_id: context.chatId,
+    op_id,
+  })
+  connection.check()
   return result
 }

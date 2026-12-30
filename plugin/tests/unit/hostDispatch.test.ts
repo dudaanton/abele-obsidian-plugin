@@ -1,11 +1,49 @@
 import { expect, it, vi } from 'vitest'
 import {
   dispatchHostMutation,
+  dispatchHostCommand,
   dispatchHostRead,
   resolveHostReadConnection,
 } from '@/ai/tools/node/hostDispatch'
 import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
+
+it('approves the exact command before retaining it and allows immediate cancellation', async () => {
+  const call = vi.fn().mockResolvedValue({ run_id: 'sample-run' })
+  const approveCommand = vi.fn().mockResolvedValue(true)
+  const retainOperation = vi.fn().mockResolvedValue('sample-operation')
+  const context = {
+    grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }] as const,
+    mixed: false,
+    chatId: 'sample-chat',
+    resolve: () => ({ client: { call }, check: vi.fn(), shell: '/bin/sh', cwd: '/sample' }),
+    mode: 'ask' as const,
+    approveCommand,
+    retainOperation,
+  }
+  await dispatchHostCommand('run', { command: 'echo sample' }, context)
+  expect(approveCommand).toHaveBeenCalledWith('sample-node', {
+    command: 'echo sample',
+    cwd: '/sample',
+    shell: '/bin/sh',
+  })
+  expect(approveCommand.mock.invocationCallOrder[0]).toBeLessThan(
+    retainOperation.mock.invocationCallOrder[0]
+  )
+  expect(call).toHaveBeenNthCalledWith(1, 'host.v1.run', {
+    command: 'echo sample',
+    cwd: '/sample',
+    chat_id: 'sample-chat',
+    op_id: 'sample-operation',
+  })
+  await dispatchHostCommand('cancel', { run_id: 'sample-run' }, context)
+  expect(call).toHaveBeenNthCalledWith(2, 'host.v1.cancel', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-run',
+  })
+  expect(approveCommand).toHaveBeenCalledTimes(1)
+  expect(retainOperation).toHaveBeenCalledTimes(1)
+})
 
 it('binds an approved edit to the canonical path and preview version', async () => {
   const preview = {
