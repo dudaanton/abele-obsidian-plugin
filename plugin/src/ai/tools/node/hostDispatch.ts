@@ -100,7 +100,7 @@ async function recoverHostOperation(
   return result.value
 }
 interface HostMutationContext extends HostOperationContext {
-  approve(node: string, preview: Readonly<MutationPreview>): Promise<boolean>
+  approve(node: string, preview: Readonly<MutationPreview>, proposedText?: string): Promise<boolean>
 }
 
 export async function dispatchHostMutation(
@@ -134,7 +134,35 @@ export async function dispatchHostMutation(
       throw new Error('Node returned an invalid mutation preview')
     }
     preview = Object.freeze(result)
-    if (!(await context.approve(selected, preview))) throw new Error('Node change was declined')
+    let proposedText: string | undefined
+    if (preview.diff_truncated) {
+      if ('text' in params) proposedText = params.text
+      else {
+        const pages: string[] = []
+        let offset: number | undefined = 1
+        while (offset !== undefined) {
+          const page = await connection.client.call('host.v1.read', {
+            chat_id: context.chatId,
+            cwd: preview.cwd,
+            path: preview.path,
+            offset,
+          })
+          connection.check()
+          if (
+            page.path !== preview.path ||
+            page.version !== preview.version ||
+            page.offset !== offset ||
+            (page.next !== undefined && page.next <= offset)
+          )
+            throw new Error('File changed while loading the complete proposal. Read it again.')
+          pages.push(page.text)
+          offset = page.next
+        }
+        proposedText = pages.join('').replace(params.old_text, () => params.new_text)
+      }
+    }
+    if (!(await context.approve(selected, preview, proposedText)))
+      throw new Error('Node change was declined')
   }
 
   connection.check()

@@ -99,6 +99,7 @@ export const streamB = {
   'streamB.nodeHistoryFilesOff':
     'Файлы останутся как есть, пока вы не включите этот переключатель и не подтвердите действие внизу.',
   'streamB.nodeHistoryFileMode': 'Права файла: {before} → {after}',
+  'streamB.hostReviewFullProposal': 'Различия показаны частично. Показать весь предложенный текст',
   'streamB.nodeHistoryTruncated':
     'Это частичный предпросмотр. Подтверждение восстановит всё содержимое файла и права.',
   'streamB.nodeHistoryBinary':

@@ -104,21 +104,26 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             const result = await dispatchHostRead(operation, request, context)
             return operation === 'read' ? fileAnswer(result) : answer(result)
           }
-          const review = async (text: string) => {
+          const review = async (text: string, proposedText?: string) => {
             if (!signal || session.automaticTurn) throw new Error('approval_required')
             const matches = (message: import('../../types').ChatMessage) =>
               message.role === 'tool-call' && message.toolCallId === id
             try {
-              return await requestHostApproval(text, signal, (approval) => {
-                let published = false
-                session.updateChatMessage(matches, (message) => {
-                  const row = { ...message }
-                  attachHostApproval(row, approval)
-                  published = true
-                  return row
-                })
-                return published
-              })
+              return await requestHostApproval(
+                text,
+                signal,
+                (approval) => {
+                  let published = false
+                  session.updateChatMessage(matches, (message) => {
+                    const row = { ...message }
+                    attachHostApproval(row, approval)
+                    published = true
+                    return row
+                  })
+                  return published
+                },
+                proposedText
+              )
             } finally {
               session.updateChatMessage(matches, (message) => ({ ...message }))
             }
@@ -129,8 +134,12 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             get mode(): 'ask' | 'bypass' {
               return session.permissionMode.value === 'allow-all' ? 'bypass' : 'ask'
             },
-            approve: (node: string, preview: { path: string; cwd: string; diff: string }) =>
-              review([node, preview.cwd, preview.path, '', preview.diff].join('\n')),
+            approve: (
+              node: string,
+              preview: { path: string; cwd: string; diff: string },
+              proposedText?: string
+            ) =>
+              review([node, preview.cwd, preview.path, '', preview.diff].join('\n'), proposedText),
             approveCommand: (
               node: string,
               preview: { cwd: string; shell: string; command: string; justification?: string }

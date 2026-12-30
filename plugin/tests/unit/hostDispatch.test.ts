@@ -371,45 +371,52 @@ it('approves the exact command before retaining it and allows immediate cancella
   expect(retainOperation).toHaveBeenCalledTimes(1)
 })
 
-it('binds an approved edit to the canonical path and preview version', async () => {
-  const preview = {
-    path: '/sample/file',
-    cwd: '/sample',
-    version: 'sample-version',
-    diff: 'sample',
-  }
-  const call = vi
-    .fn()
-    .mockResolvedValueOnce(preview)
-    .mockResolvedValueOnce({ ...preview, change_id: 'sample-change' })
-  const approve = vi.fn().mockResolvedValue(true)
-  const retainOperation = vi.fn().mockResolvedValue('sample-operation')
-  await dispatchHostMutation(
-    'edit',
-    { path: 'file', old_text: 'old', new_text: 'new' },
-    {
-      grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
-      mixed: false,
-      chatId: 'sample-chat',
-      resolve: () => ({ client: { call }, check: vi.fn() }),
-      mode: 'ask',
-      approve,
-      retainOperation,
+it.each([false, true])(
+  'binds an approved edit to its preview version (truncated %s)',
+  async (truncated) => {
+    const preview = {
+      path: '/sample/file',
+      cwd: '/sample',
+      version: 'sample-version',
+      diff: 'sample',
+      diff_truncated: truncated,
     }
-  )
-  expect(approve).toHaveBeenCalledWith('sample-node', preview)
-  expect(retainOperation).toHaveBeenCalledTimes(1)
-  expect(call).toHaveBeenCalledTimes(2)
-  expect(call).toHaveBeenLastCalledWith('host.v1.edit', {
-    chat_id: 'sample-chat',
-    cwd: '/sample',
-    path: '/sample/file',
-    op_id: 'sample-operation',
-    old_text: 'old',
-    new_text: 'new',
-    if_version: 'sample-version',
-  })
-})
+    const call = vi.fn().mockResolvedValueOnce(preview)
+    if (truncated) call.mockResolvedValueOnce({ ...preview, offset: 1, text: 'sample old text' })
+    call.mockResolvedValueOnce({ ...preview, change_id: 'sample-change' })
+    const approve = vi.fn().mockResolvedValue(true)
+    const retainOperation = vi.fn().mockResolvedValue('sample-operation')
+    await dispatchHostMutation(
+      'edit',
+      { path: 'file', old_text: 'old', new_text: 'new' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        mode: 'ask',
+        approve,
+        retainOperation,
+      }
+    )
+    expect(approve).toHaveBeenCalledWith(
+      'sample-node',
+      preview,
+      truncated ? 'sample new text' : undefined
+    )
+    expect(retainOperation).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledTimes(truncated ? 3 : 2)
+    expect(call).toHaveBeenLastCalledWith('host.v1.edit', {
+      chat_id: 'sample-chat',
+      cwd: '/sample',
+      path: '/sample/file',
+      op_id: 'sample-operation',
+      old_text: 'old',
+      new_text: 'new',
+      if_version: 'sample-version',
+    })
+  }
+)
 
 it('routes by stable host identity and rejects unissued arguments', async () => {
   const grant = { kind: 'host', node_id: 'sample-node', access: 'run' } as const

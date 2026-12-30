@@ -100,6 +100,7 @@ export const streamB = {
   'streamB.nodeHistoryFilesOff':
     'Faili paliek nemainīti, līdz ieslēdzat šo iespēju un apstiprināt apakšā.',
   'streamB.nodeHistoryFileMode': 'Faila atļaujas: {before} → {after}',
+  'streamB.hostReviewFullProposal': 'Atšķirību skats saīsināts. Rādīt visu piedāvāto tekstu',
   'streamB.nodeHistoryTruncated':
     'Šis priekšskatījums ir daļējs. Apstiprinājums atjaunos pilnu faila saturu un atļaujas.',
   'streamB.nodeHistoryBinary':

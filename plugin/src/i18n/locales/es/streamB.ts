@@ -101,6 +101,7 @@ export const streamB = {
   'streamB.nodeHistoryFilesOff':
     'Los archivos se quedan como están a menos que actives esta opción y lo confirmes abajo.',
   'streamB.nodeHistoryFileMode': 'Permisos del archivo: {before} → {after}',
+  'streamB.hostReviewFullProposal': 'Diff abreviado. Mostrar todo el texto propuesto',
   'streamB.nodeHistoryTruncated':
     'Esta vista previa es parcial. La confirmación restaura todo el contenido y los permisos del archivo.',
   'streamB.nodeHistoryBinary':

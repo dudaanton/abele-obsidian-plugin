@@ -5,6 +5,7 @@ export const HOST_APPROVAL_KEY = 'node:host-review'
 
 interface HostApproval {
   text: string
+  proposedText?: string
   answer(allowed: boolean): void
 }
 
@@ -21,7 +22,8 @@ export function hostApproval(message: ChatMessage): HostApproval | undefined {
 export async function requestHostApproval(
   text: string,
   signal: AbortSignal,
-  publish: (review: HostApproval) => boolean
+  publish: (review: HostApproval) => boolean,
+  proposedText?: string
 ): Promise<boolean> {
   if (signal.aborted) return false
   return new Promise((resolve, reject) => {
@@ -32,7 +34,7 @@ export async function requestHostApproval(
     const abort = () => answer(false)
     signal.addEventListener('abort', abort, { once: true })
     try {
-      if (!publish({ text, answer })) throw new Error('approval_required')
+      if (!publish({ text, answer, proposedText })) throw new Error('approval_required')
     } catch (error) {
       signal.removeEventListener('abort', abort)
       reject(error instanceof Error ? error : new Error(String(error)))

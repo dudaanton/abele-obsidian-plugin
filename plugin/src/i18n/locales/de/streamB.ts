@@ -106,6 +106,7 @@ export const streamB = {
   'streamB.nodeHistoryFilesOff':
     'Dateien bleiben unverändert, solange Sie dies nicht aktivieren und unten bestätigen.',
   'streamB.nodeHistoryFileMode': 'Dateirechte: {before} → {after}',
+  'streamB.hostReviewFullProposal': 'Diff gekürzt. Vollständigen vorgeschlagenen Text anzeigen',
   'streamB.nodeHistoryTruncated':
     'Diese Vorschau ist unvollständig. Die Bestätigung stellt den vollständigen Dateiinhalt und die Rechte wieder her.',
   'streamB.nodeHistoryBinary':

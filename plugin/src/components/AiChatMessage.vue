@@ -179,6 +179,10 @@
         />
         <div v-if="hostReview && !readOnlyHistory" class="abele-chat-msg__detail-row">
           <pre>{{ hostReview.text }}</pre>
+          <details v-if="hostReview.proposedText !== undefined">
+            <summary>{{ t('streamB.hostReviewFullProposal') }}</summary>
+            <pre>{{ hostReview.proposedText }}</pre>
+          </details>
           <Button :text="t('streamB.deny.05a2d7')" @click="hostReview.answer(false)" />
           <Button :text="t('streamB.allow.e213c1')" @click="hostReview.answer(true)" />
         </div>

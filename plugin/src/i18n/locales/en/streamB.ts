@@ -97,6 +97,7 @@ export const streamB = {
   'streamB.nodeHistoryFilesOff':
     'Files stay as they are unless you turn this on and confirm below.',
   'streamB.nodeHistoryFileMode': 'File permissions: {before} → {after}',
+  'streamB.hostReviewFullProposal': 'Diff shortened. Show complete proposed text',
   'streamB.nodeHistoryTruncated':
     'This preview is partial. Confirmation restores the complete file contents and permissions.',
   'streamB.nodeHistoryBinary':
