@@ -271,6 +271,14 @@ function diagramExportCases() {
             !(parseFloat(getComputedStyle(el).getPropertyValue('--keyboard-height')) > 0)
           ), 5000))) throw fail('Keyboard did not close')
         }
+        const drawers = [app.workspace.leftSplit, app.workspace.rightSplit]
+        const originallyCollapsed = drawers.map(drawer => drawer.collapsed)
+        const closeDrawers = async () => {
+          if (!phone) return
+          for (const drawer of drawers) if (!drawer.collapsed) drawer.collapse()
+          if (!(await until(() => drawers.every(drawer => drawer.collapsed), 5000)))
+            throw fail('A sidebar remained open before a gesture')
+        }
         const select = (name) => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(
           item => item.querySelector('.menu-item-title')?.textContent?.trim() === name
         )
@@ -300,14 +308,19 @@ function diagramExportCases() {
           frame.scrollIntoView({ block: 'center' })
           await wait(200)
           const point = async () => {
-            if (phone) return (${phoneTapTarget})(resolveFrame, wait, 10000, 48)
+            if (phone) {
+              await closeDrawers()
+              return (${phoneTapTarget})(resolveFrame, wait, 10000, 48)
+            }
             const box = frame.getBoundingClientRect()
             return { x: box.left + Math.min(box.width / 2, 100), y: box.top + Math.min(box.height / 2, 100) }
           }
           let dragged = false
           if (phone) {
             const { x, y } = await point()
-            await window.__e2eHost.swipe(x, y, x + (x < window.innerWidth / 2 ? 80 : -80), y, { velocity: 250 })
+            const bottom = (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? window.innerHeight)
+            const endY = y + (bottom - y > 128 ? 80 : -80)
+            await window.__e2eHost.swipe(x, y, x, endY, { velocity: 250 })
             await wait(650)
             dragged = !!select('Save to vault')
             frame.scrollIntoView({ block: 'center' })
@@ -390,9 +403,16 @@ function diagramExportCases() {
         } finally {
           console.debug = debug
           clipboard.write = write
-          if (attachment) await app.vault.delete(attachment)
-          await app.vault.modify(file, original)
-          await leafOf()?.view.previewMode.rerender(true)
+          try {
+            if (attachment) await app.vault.delete(attachment)
+            await app.vault.modify(file, original)
+            await leafOf()?.view.previewMode.rerender(true)
+          } finally {
+            if (phone) drawers.forEach((drawer, i) => {
+              if (originallyCollapsed[i] && !drawer.collapsed) drawer.collapse()
+              if (!originallyCollapsed[i] && drawer.collapsed) drawer.expand()
+            })
+          }
         }
       })()`,
         90_000

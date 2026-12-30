@@ -86,12 +86,12 @@
         </div>
       </div>
       <div v-if="drawing && !printing" class="abele-scene-controls" @pointerdown.stop>
-        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
         <Button v-if="!active" :text="t('scene.activate')" @click="active = true" />
         <template v-else>
           <Button :text="t('scene.reset')" @click="reset" />
           <Button :text="t('scene.exit')" @click="exit" />
         </template>
+        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
       </div>
     </template>
   </div>
