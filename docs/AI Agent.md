@@ -117,6 +117,13 @@ content from previous messages is automatically stripped when sending to a non-r
 When you scroll more than a screen away from the latest message, use the down arrow above the
 composer to jump back and follow the reply again. This also works in node chats.
 
+### Whole-computer access
+
+Open the chat's **Access › Nodes** and turn on **Whole computer** for the paired node.
+The switch grants access to the folders and commands available to the node's service
+account. An older node shows **Update the node**. Use **Save as agent default** to
+carry the grant into new chats with that agent.
+
 ### Commands
 
 Type these in the chat input:
