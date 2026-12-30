@@ -10,6 +10,57 @@ import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 import * as hostDispatch from '@/ai/tools/node/hostDispatch'
 
+it.each([false, true])(
+  'observes a recovered launch receipt without replay (same call %s)',
+  async (sameCall) => {
+    const run = {
+      run_id: 'sample-recovered',
+      cwd: '/sample',
+      next: 0,
+      state: 'running',
+      exit_code: null,
+      signal: null,
+      truncated: false,
+      stdout: '',
+      stderr: '',
+      chunks: [],
+    }
+    const call = vi.fn()
+    if (sameCall)
+      call.mockRejectedValueOnce(
+        Object.assign(new Error('Lost reply'), { code: 'outcome_unknown' })
+      )
+    call
+      .mockResolvedValueOnce({ state: 'done', value: run })
+      .mockResolvedValue({ ...run, state: 'exited', exit_code: 0 })
+    const onOutput = vi.fn()
+    await expect(
+      dispatchHostCommand(
+        'run',
+        { command: 'echo sample' },
+        {
+          grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+          mixed: false,
+          chatId: 'sample-chat',
+          mode: 'bypass',
+          resolve: () => ({ client: { call }, check: vi.fn() }),
+          approveCommand: vi.fn(),
+          findOperation: () => (sameCall ? undefined : 'sample-operation'),
+          retainOperation: async () => 'sample-operation',
+          onOutput,
+        }
+      )
+    ).resolves.toMatchObject({ state: 'exited' })
+    expect(onOutput).toHaveBeenNthCalledWith(1, run, expect.any(Function))
+    expect(call.mock.calls.map(([method]) => method)).toEqual([
+      ...(sameCall ? ['host.v1.run'] : []),
+      'host.v1.result',
+      'host.v1.status',
+      'host.v1.status',
+    ])
+  }
+)
+
 it('restores a saved command at its cursor and stops the same run', async () => {
   const saved = {
     run_id: 'sample-restored',
@@ -378,7 +429,18 @@ it('drains terminal command pages in cursor order without rerunning the command'
 })
 
 it('looks up a retained command without asking again or replaying it', async () => {
-  const receipt = { run_id: 'sample-operation', state: 'exited' }
+  const receipt = {
+    run_id: 'sample-operation',
+    state: 'exited',
+    cwd: '/sample',
+    exit_code: 0,
+    signal: null,
+    truncated: false,
+    stdout: '',
+    stderr: '',
+    chunks: [],
+    next: 0,
+  }
   const call = vi.fn().mockResolvedValue({ state: 'done', value: receipt })
   const approveCommand = vi.fn()
   const retainOperation = vi.fn()

@@ -1,3 +1,4 @@
+import { HostRunSchema } from '@abele/node-protocol'
 import type { HostClient, HostResult } from '@abele/node-client'
 import type { NodeScopeChat, NodeScopeEntry } from '../../nodeScope'
 import type { NodeAgentHost } from './call'
@@ -99,7 +100,7 @@ interface HostOperationContext extends HostReadContext {
   mode: 'ask' | 'bypass'
   findOperation?(node: string): string | undefined
   retainOperation(node: string): Promise<string>
-  confirmOperation?(id: string): void
+  confirmOperation?(this: void, id: string): void
 }
 async function recoverHostOperation(
   connection: ReturnType<HostReadContext['resolve']>,
@@ -243,38 +244,17 @@ export async function dispatchHostCommand(
   const signal = params.background === true ? undefined : context.signal
   signal?.throwIfAborted()
   const selected = selectHostNode(node, context)
-  const connection = context.resolve(selected)
+  let connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
-  if (prior)
-    return recoverHostOperation(connection, context.chatId, prior, context.confirmOperation)
-  const directory = cwd ?? connection.cwd ?? '~'
-  const mode = context.mode
-  connection.check()
-  if (mode === 'ask') {
-    if (!connection.shell) throw new Error('Node did not report its command shell')
-    const preview = Object.freeze({
-      command: params.command,
-      cwd: directory,
-      shell: connection.shell,
-      ...(justification ? { justification } : {}),
-    })
-    if (!(await context.approveCommand(selected, preview)))
-      throw new Error('Node command was declined')
-  }
-  connection.check()
-  const op_id = await context.retainOperation(selected)
-  connection.check()
-  if (mode !== context.mode) throw new Error('Node permission mode changed')
-  signal?.throwIfAborted()
   const follow = params.background !== true && context.onOutput
-  const result = await connection.client.call('host.v1.run', {
-    ...params,
-    ...(follow ? { background: true } : {}),
-    cwd: directory,
-    chat_id: context.chatId,
-    op_id,
-  })
+  const { op_id, result } = prior
+    ? {
+        op_id: prior,
+        result: await recoverRun(prior),
+      }
+    : await launch()
   if (result.state !== 'running') context.confirmOperation?.(op_id)
+  if (prior && result.state !== 'running' && !context.onOutput) return result
   const publish: HostCommandContext['onOutput'] = (run, stop) => {
     if (run.state !== 'running' && result.state === 'running') context.confirmOperation?.(op_id)
     context.onOutput?.(run, stop)
@@ -315,6 +295,50 @@ export async function dispatchHostCommand(
   }
   if (result.state === 'running' && !follow) return result
   return observeHostRun(connection, context.chatId, result, publish)
+
+  async function launch() {
+    const directory = cwd ?? connection.cwd ?? '~'
+    const mode = context.mode
+    connection.check()
+    if (mode === 'ask') {
+      if (!connection.shell) throw new Error('Node did not report its command shell')
+      const preview = Object.freeze({
+        command: params.command,
+        cwd: directory,
+        shell: connection.shell,
+        ...(justification ? { justification } : {}),
+      })
+      if (!(await context.approveCommand(selected, preview)))
+        throw new Error('Node command was declined')
+    }
+    connection.check()
+    const op_id = await context.retainOperation(selected)
+    connection.check()
+    if (mode !== context.mode) throw new Error('Node permission mode changed')
+    signal?.throwIfAborted()
+    const receipt = await connection.client
+      .call('host.v1.run', {
+        ...params,
+        ...(follow ? { background: true } : {}),
+        cwd: directory,
+        chat_id: context.chatId,
+        op_id,
+      })
+      .catch(async (error: unknown) => {
+        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+        if (code !== 'outcome_unknown' && code !== 'disconnected') throw error
+        if (code === 'disconnected' && connection.reconnect)
+          connection = await connection.reconnect()
+        return recoverRun(op_id)
+      })
+    return { op_id, result: receipt }
+  }
+
+  async function recoverRun(id: string) {
+    return HostRunSchema.parse(
+      await recoverHostOperation(connection, context.chatId, id, context.confirmOperation)
+    )
+  }
 }
 
 export async function observeHostRun(
