@@ -8,8 +8,9 @@ export function hostAccessProbe(chat: string, action: string): string {
       const detail=await until('command details button',()=>row.querySelector('.abele-chat-msg_tool-call > .abele-chat-msg__icon'));
       if(detail.getAttribute('aria-expanded')==='false')detail.click();
     };
-    const visible=selector=>[...document.querySelectorAll(selector)].filter(el=>el.getClientRects().length);
-    const button=(text,root=document)=>[...root.querySelectorAll('button,[role="button"],.menu-item')].find(el=>el.textContent.trim()===text&&el.getClientRects().length);
+    const surfaces=window.__e2eHost?.surfaces ?? document;
+    const visible=selector=>[...surfaces.querySelectorAll(selector)].filter(el=>el.getClientRects().length);
+    const button=(text,root=surfaces)=>[...root.querySelectorAll('button,[role="button"],.menu-item')].find(el=>el.textContent.trim()===text&&el.getClientRects().length);
     const session=chats.getSessionByFile(path);
     ${action}
   })()`

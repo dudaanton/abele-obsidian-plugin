@@ -3,6 +3,39 @@ import { nodeWholeComputerScenario } from '../e2e/helpers/nodeWholeComputerScena
 import { hostAccessProbe } from '../e2e/helpers/hostAccessProbe'
 import { startNodeAgentTurn } from '../e2e/helpers/nodeAgentTurn'
 import { columnShotProgram } from '../e2e/helpers/columnShots'
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
+
+it.each([false, true])('finds and clicks controls when phone surfaces are %s', async (phone) => {
+  const primary = document.createElement('div')
+  const secondary = document.createElement('div')
+  const root = phone ? secondary : primary
+  const labels: string[] = []
+  for (const [label, className] of [
+    ['Access', 'abele-chat-input__scope'],
+    ['Allow', ''],
+    ['Close', 'modal-close-button'],
+  ]) {
+    const button = root.appendChild(document.createElement('button'))
+    button.textContent = label
+    button.className = className
+    Object.defineProperty(button, 'getClientRects', { value: () => [{ width: 10 }] })
+    Object.defineProperty(button, 'checkVisibility', { value: () => true })
+    button.addEventListener('click', () => labels.push(label))
+  }
+  const program = hostAccessProbe(
+    'Sample.abchat',
+    `visible('.abele-chat-input__scope')[0]?.click();button('Allow')?.click();(${modalDismiss.toString()})(surfaces)?.click();`
+  )
+  const run = new Function('window', 'document', `return ${program}`)
+  await run(
+    {
+      __abeleTest: { ChatService: { getInstance: () => ({ getSessionByFile: () => null }) } },
+      __e2eHost: phone ? { surfaces: secondary } : undefined,
+    },
+    primary
+  )
+  expect(labels).toEqual(['Access', 'Allow', 'Close'])
+})
 
 it('emits valid browser programs for the host fixture and scripted tool turns', () => {
   expect(

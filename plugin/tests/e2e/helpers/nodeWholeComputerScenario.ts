@@ -39,7 +39,7 @@ export async function nodeWholeComputerScenario(
     )
   const dismiss = () =>
     browser(
-      `const control=await until('close setup button',()=> (${modalDismiss.toString()})(document));control.click();return true;`
+      `const control=await until('close setup button',()=> (${modalDismiss.toString()})(surfaces));control.click();return true;`
     )
   const closeFileTabs = `for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(window.__sampleNodeTabs&&!window.__sampleNodeTabs.has(leaf)&&leaf.getViewState().state?.hostFile)leaf.detach();delete window.__sampleNodeTabs;`
   try {
