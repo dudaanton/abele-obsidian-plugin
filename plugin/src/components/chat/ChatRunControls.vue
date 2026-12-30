@@ -1,5 +1,10 @@
 <template>
-  <span v-if="elapsed" class="setting-item-description abele-chat-run__elapsed">{{ elapsed }}</span>
+  <span
+    v-if="elapsed"
+    ref="elapsedLabel"
+    class="setting-item-description abele-chat-run__elapsed"
+    >{{ elapsed }}</span
+  >
   <span v-if="exitCode" class="setting-item-description abele-chat-run__exit">{{
     t('chat.backgroundExit', { code: exitCode })
   }}</span>
@@ -16,6 +21,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
+import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 import type { ChatMessage } from '@/ai/types'
 import { hostRunControl, hostRunObservation, hostRunOffline } from '@/ai/tools/node/hostRunControls'
@@ -30,12 +36,15 @@ const exitCode = computed(
   () => observation.value?.exitCode ?? props.message.hostOperation?.terminal?.exitCode
 )
 const now = ref(Date.now())
-watchEffect((cleanup) => {
-  if (!control.value) return
-  now.value = Date.now()
-  const timer = window.setInterval(() => (now.value = Date.now()), 1000)
-  cleanup(() => window.clearInterval(timer))
-})
+const elapsedLabel = ref<HTMLElement>()
+useViewWindow(elapsedLabel, (_, owner) =>
+  watchEffect((cleanup) => {
+    if (!control.value) return
+    now.value = Date.now()
+    const timer = owner.setInterval(() => (now.value = Date.now()), 1000)
+    cleanup(() => owner.clearInterval(timer))
+  })
+)
 const elapsed = computed(() => {
   const start =
     control.value?.startedAt ??
