@@ -6,15 +6,15 @@
       "method": "host.v1.ls",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner"
+        "cwd": "/sample-host/work"
       }
     },
     "success": {
       "kind": "response",
       "request_id": "request-0",
       "result": {
-        "cwd": "/home/owner",
-        "path": "/home/owner",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work",
         "entries": [
           {
             "name": "notes.txt",
@@ -39,7 +39,7 @@
       "method": "host.v1.read",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "path": "notes.txt"
       }
     },
@@ -47,8 +47,8 @@
       "kind": "response",
       "request_id": "request-1",
       "result": {
-        "cwd": "/home/owner",
-        "path": "/home/owner/notes.txt",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work/notes.txt",
         "text": "hello\n",
         "offset": 1,
         "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -61,7 +61,7 @@
         "code": "not_found",
         "message": "not found",
         "details": {
-          "path": "/home/owner/notes.txt"
+          "path": "/sample-host/work/notes.txt"
         }
       }
     }
@@ -73,7 +73,7 @@
       "method": "host.v1.search",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "query": "hello"
       }
     },
@@ -81,11 +81,11 @@
       "kind": "response",
       "request_id": "request-2",
       "result": {
-        "cwd": "/home/owner",
-        "path": "/home/owner",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work",
         "hits": [
           {
-            "path": "/home/owner/notes.txt",
+            "path": "/sample-host/work/notes.txt",
             "line": 1,
             "text": "hello",
             "clipped": false
@@ -110,8 +110,8 @@
       "method": "host.v1.write",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner",
-        "path": "/home/owner/notes.txt",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work/notes.txt",
         "text": "hello\n",
         "op_id": "o1"
       }
@@ -120,8 +120,8 @@
       "kind": "response",
       "request_id": "request-3",
       "result": {
-        "cwd": "/home/owner",
-        "path": "/home/owner/notes.txt",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work/notes.txt",
         "created": false,
         "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "diff": "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+hello\n",
@@ -145,8 +145,8 @@
       "method": "host.v1.edit",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner",
-        "path": "/home/owner/notes.txt",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work/notes.txt",
         "old_text": "old",
         "new_text": "hello",
         "op_id": "o2",
@@ -157,8 +157,8 @@
       "kind": "response",
       "request_id": "request-4",
       "result": {
-        "cwd": "/home/owner",
-        "path": "/home/owner/notes.txt",
+        "cwd": "/sample-host/work",
+        "path": "/sample-host/work/notes.txt",
         "created": false,
         "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "diff": "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+hello\n",
@@ -181,7 +181,7 @@
       "method": "host.v1.run",
       "params": {
         "chat_id": "chat-1",
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "command": "printf hello",
         "op_id": "r1"
       }
@@ -190,7 +190,7 @@
       "kind": "response",
       "request_id": "request-5",
       "result": {
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "run_id": "r1",
         "state": "exited",
         "exit_code": 0,
@@ -224,7 +224,7 @@
       "kind": "response",
       "request_id": "request-6",
       "result": {
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "run_id": "r1",
         "state": "exited",
         "exit_code": 0,
@@ -258,7 +258,7 @@
       "kind": "response",
       "request_id": "request-7",
       "result": {
-        "cwd": "/home/owner",
+        "cwd": "/sample-host/work",
         "run_id": "r1",
         "state": "exited",
         "exit_code": 0,
@@ -294,7 +294,7 @@
       "result": {
         "state": "done",
         "value": {
-          "cwd": "/home/owner",
+          "cwd": "/sample-host/work",
           "run_id": "r1",
           "state": "exited",
           "exit_code": 0,
@@ -330,7 +330,7 @@
       "kind": "response",
       "request_id": "request-9",
       "result": {
-        "path": "/home/owner/notes.txt",
+        "path": "/sample-host/work/notes.txt",
         "text": "old\n",
         "offset": 1,
         "can_restore": true
@@ -360,7 +360,7 @@
       "kind": "response",
       "request_id": "request-10",
       "result": {
-        "path": "/home/owner/notes.txt",
+        "path": "/sample-host/work/notes.txt",
         "change_id": "c1",
         "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }

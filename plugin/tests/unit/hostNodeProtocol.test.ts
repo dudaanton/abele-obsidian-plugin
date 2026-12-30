@@ -29,7 +29,7 @@ it('cross-parses the golden host v1 requests and responses', async () => {
 })
 
 it('requires the complete host method set and a valid description', () => {
-  const host_v1 = { os: 'linux', shell: '/bin/sh', home: '/home/owner' }
+  const host_v1 = { os: 'linux', shell: '/bin/sh', home: '/sample-host/work' }
   expect(negotiatedHost({ methods: HOST_METHODS, capabilities: { host_v1 } })).toEqual(host_v1)
   expect(
     negotiatedHost({ methods: HOST_METHODS.slice(1), capabilities: { host_v1 } })
