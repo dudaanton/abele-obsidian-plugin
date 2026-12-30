@@ -494,7 +494,10 @@ export class ChatApprovals {
     this.ensurePendingToolCallMessage(tc)
     this.transcript.updateChatMessage(
       (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-      (m) => ({ ...m, toolStatus: 'rejected', toolExecution: interruption, toolResult: undefined })
+      (m) =>
+        m.hostOperation?.terminal
+          ? m
+          : { ...m, toolStatus: 'rejected', toolExecution: interruption, toolResult: undefined }
     )
   }
 

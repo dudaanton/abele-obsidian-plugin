@@ -1,8 +1,5 @@
 <template>
   <span v-if="elapsed" class="setting-item-description abele-chat-run__elapsed">{{ elapsed }}</span>
-  <span v-if="control?.offline" class="setting-item-description">{{
-    t('streamB.codexNetworkOffline')
-  }}</span>
   <span v-if="exitCode" class="setting-item-description abele-chat-run__exit">{{
     t('chat.backgroundExit', { code: exitCode })
   }}</span>
@@ -21,11 +18,13 @@
 import { computed, ref, watch, watchEffect } from 'vue'
 import { t } from '@/i18n'
 import type { ChatMessage } from '@/ai/types'
-import { hostRunControl, hostRunObservation } from '@/ai/tools/node/hostRunControls'
+import { hostRunControl, hostRunObservation, hostRunOffline } from '@/ai/tools/node/hostRunControls'
 import Icon from '../obsidian/Icon.vue'
 
 const props = defineProps<{ message: ChatMessage }>()
-const control = computed(() => hostRunControl(props.message))
+const control = computed(() =>
+  hostRunOffline(props.message) ? undefined : hostRunControl(props.message)
+)
 const observation = computed(() => hostRunObservation(props.message))
 const exitCode = computed(
   () => observation.value?.exitCode ?? props.message.hostOperation?.terminal?.exitCode

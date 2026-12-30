@@ -15,6 +15,8 @@ interface HostRunObservation {
   startedAt?: number
   finishedAt?: number
   exitCode?: number | null
+  state?: string
+  offline?: boolean
 }
 const observations = shallowReactive(new WeakMap<ChatMessage, HostRunObservation>())
 
@@ -62,4 +64,40 @@ export function attachHostRunControl(message: ChatMessage, control: HostRunContr
 
 export function hostRunControl(message: ChatMessage): HostRunControl | undefined {
   return hostRunObservation(message)?.control
+}
+
+export function hostRunOffline(message: ChatMessage): boolean {
+  const observation = hostRunObservation(message)
+  return !!(observation?.offline || observation?.control?.offline)
+}
+
+export function hostRunLabel(message: ChatMessage) {
+  const observation = hostRunObservation(message)
+  const state = observation?.state ?? message.hostOperation?.terminal?.state
+  if (state === 'cancelled') return 'chat.stopped'
+  if (hostRunControl(message) && !hostRunOffline(message)) return 'streamB.runSummary.run.running'
+  if (message.hostOperation?.kind === 'run' && !state) return 'streamB.runSummary.start.running'
+  return 'streamB.runSummary.run.done'
+}
+
+export function interruptedHostResult(
+  message: ChatMessage,
+  run: Pick<import('@abele/node-protocol').HostRun, 'state' | 'exit_code'> &
+    Partial<Pick<import('@abele/node-protocol').HostRun, 'stdout' | 'stderr' | 'chunks'>>,
+  finishedAt: number
+): ChatMessage {
+  if (message.hostOperation?.kind !== 'run' || run.state === 'running') return message
+  const row: ChatMessage = {
+    ...message,
+    toolStatus: 'approved',
+    toolExecution: undefined,
+    toolResult: JSON.stringify(run),
+    hostOperation: {
+      ...message.hostOperation,
+      terminal: { state: run.state, exitCode: run.exit_code, finishedAt },
+    },
+  }
+  const observation = hostRunObservation(message)
+  if (observation) attachHostRunObservation(row, observation)
+  return row
 }

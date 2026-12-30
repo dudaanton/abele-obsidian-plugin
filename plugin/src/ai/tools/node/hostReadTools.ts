@@ -1,11 +1,10 @@
 import type { ChatSession } from '../../ChatSession'
 import type { AgentTool } from '../../client'
 import { registeredToolScopes } from '../../nodeScope'
-import { GlobalStore } from '@/stores/GlobalStore'
 import { t } from '@/i18n'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
-import { attachHostRunObservation } from './hostRunControls'
+import { attachHostRunObservation, interruptedHostResult } from './hostRunControls'
 import type { HostRun } from '@abele/node-protocol'
 import { hostCodeLink } from '@/node/hostCodeLink'
 import { attachHostApproval, HOST_APPROVAL_KEY, requestHostApproval } from './hostApproval'
@@ -27,6 +26,27 @@ function hostFollowers(session: ChatSession) {
   return map
 }
 const followerKey = (chat: string, operation: string) => JSON.stringify([chat, operation])
+
+export async function connectHostChatNodes(session: ChatSession): Promise<void> {
+  const { nodeAgentHost } = await import('./owner')
+  const host = await nodeAgentHost()
+  if (session.destroyed) return
+  for (const node of new Set(
+    session.effectiveNodeScope.flatMap((entry) => (entry.kind === 'host' ? [entry.node_id] : []))
+  )) {
+    try {
+      const connection = host.connection(node, session)
+      if (
+        host.ledger
+          .approvedEntries(session, node, connection.principal())
+          .some((entry) => entry.kind === 'host')
+      )
+        connection.requestConnect?.()
+    } catch (error) {
+      console.debug('[Abele] Host node connection unavailable', error)
+    }
+  }
+}
 
 export async function restoreHostRuns(session: ChatSession): Promise<void> {
   const chatId = session.chatIdentity
@@ -75,7 +95,7 @@ function hostRunView(
   startedAt: number,
   stop: () => Promise<void>,
   offline?: boolean
-) {
+): RunObservation {
   const output = terminalText(
     run.chunks
       .map(({ text }) => text)
@@ -86,9 +106,12 @@ function hostRunView(
     output,
     startedAt,
     ...(run.state === 'running'
-      ? { control: { startedAt, stop, offline } }
+      ? offline
+        ? { offline: true }
+        : { control: { startedAt, stop } }
       : {
           finishedAt: Date.now(),
+          state: run.state,
           exitCode: run.exit_code,
           result: JSON.stringify({
             state: run.state,
@@ -296,6 +319,19 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               const observation = hostRunView(run, startedAt, stop, offline)
               hostFollowers(session).set(followerKey(chatId, row.hostOperation.id), { observation })
               attachHostRunObservation(row, observation)
+              if (
+                signal?.aborted &&
+                run.state !== 'running' &&
+                !session.destroyed &&
+                session.chatIdentity === chatId
+              ) {
+                session.updateChatMessage(
+                  (message) => message.hostOperation?.id === row.hostOperation?.id,
+                  (message) =>
+                    interruptedHostResult(message, run, observation.finishedAt ?? Date.now())
+                )
+                session.markDirty()
+              }
             },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined

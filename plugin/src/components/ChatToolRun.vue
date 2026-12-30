@@ -12,9 +12,7 @@
       },
     ]"
     :icon="row ? KIND_ICON[toolKind(row.toolName)] : icon"
-    :text="
-      row ? (hostRunControl(row) ? t('streamB.runSummary.run.running') : callLabel(row)) : summary
-    "
+    :text="row ? (isNodeCommandDisplay(row) ? t(hostRunLabel(row)) : callLabel(row)) : summary"
     collapsible
     :collapsed="!open"
     :data-message-id="index === 0 ? id : undefined"
@@ -72,7 +70,8 @@ import TreeItem from './obsidian/TreeItem.vue'
 import ChatToolPreview from './chat/ChatToolPreview.vue'
 import ChatRunControls from './chat/ChatRunControls.vue'
 import {
-  hostRunControl,
+  hostRunLabel,
+  hostRunOffline,
   nodeCommandOutput,
   isNodeCommandDisplay,
 } from '@/ai/tools/node/hostRunControls'
@@ -131,7 +130,12 @@ const kind = computed(() => runKind(stableCalls.value))
 const icon = computed(() =>
   state.value === 'running' && kind.value !== 'renameChat' ? 'loader' : KIND_ICON[kind.value]
 )
-const summary = computed(() => runSummary(stableCalls.value))
+const summary = computed(() => {
+  const [row] = stableCalls.value
+  return stableCalls.value.length === 1 && row && isNodeCommandDisplay(row)
+    ? t(hostRunLabel(row))
+    : runSummary(stableCalls.value)
+})
 const headers = computed(() => {
   if (props.open) return [null]
   const rows = foldedCalls(stableCalls.value)
@@ -139,7 +143,11 @@ const headers = computed(() => {
 })
 const rowState = (row: ChatMessage | null) => (row ? callState(row) : state.value)
 const lastOutput = (row: ChatMessage) =>
-  isNodeCommandDisplay(row) ? nodeCommandOutput(row)?.trimEnd().split('\n').at(-1) : undefined
+  hostRunOffline(row)
+    ? t('streamB.codexNetworkOffline')
+    : isNodeCommandDisplay(row)
+      ? nodeCommandOutput(row)?.trimEnd().split('\n').at(-1)
+      : undefined
 const forkLabel = computed(() =>
   t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
 )

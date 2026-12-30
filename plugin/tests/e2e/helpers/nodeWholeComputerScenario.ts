@@ -208,7 +208,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'reloaded-running',
       browser(
-        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until('restored output and Stop',()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
+        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until('previously stopped command stays stopped after reload',()=>visible('.abele-chat-run-row.is-collapsed').some(el=>el.textContent.includes('Check that Chat Stop terminates the process.')&&el.querySelector('.abele-tree-item__text')?.textContent==='Stopped'&&!el.querySelector('[aria-label=Stop]')));await until('restored output and Stop',()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
       )
     )
     await browser(

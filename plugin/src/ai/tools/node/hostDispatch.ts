@@ -65,6 +65,7 @@ export function resolveHostReadConnection(
         const current = host.connection(node, chat)
         if (current.principal() !== principal) throw new Error('Node connection changed identity')
         if (!current.waitUntilConnected) throw new Error('Node is offline')
+        current.requestConnect?.()
         if (await current.waitUntilConnected(waitSignal)) {
           scopeGuard()
           if (host.connection(node, chat).principal() !== principal)
@@ -367,7 +368,6 @@ function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>, on
   return {
     current: () => connection,
     async read<T>(read: (client: typeof connection.client) => Promise<T>): Promise<T> {
-      let backoff = 100
       for (;;) {
         const current = connection
         try {
@@ -378,15 +378,14 @@ function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>, on
         } catch (error) {
           if (!current.reconnect || !transportLost(error)) throw error
           if (current !== connection) continue
-          if (!reconnecting) onLoss?.()
-          reconnecting ??= wait(backoff)
-            .then(() => current.reconnect())
+          if (reconnecting === undefined) onLoss?.()
+          reconnecting ??= current
+            .reconnect()
             .then((fresh) => (connection = fresh))
             .finally(() => {
               reconnecting = undefined
             })
           await reconnecting
-          backoff = Math.min(backoff * 2, 5000)
         }
       }
     },

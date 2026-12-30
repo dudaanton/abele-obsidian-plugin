@@ -4,6 +4,8 @@ import {
   attachHostRunControl,
   hostRunControl,
   hostRunObservation,
+  hostRunLabel,
+  interruptedHostResult,
 } from '@/ai/tools/node/hostRunControls'
 import type { ChatMessage } from '@/ai/types'
 import type { ChatSession } from '@/ai/ChatSession'
@@ -21,6 +23,8 @@ it('restores a running command on another device even when another node is unava
     content: '',
     timestamp: 1,
     toolCallId: 'sample-call',
+    toolName: 'host_command_run',
+    toolExecution: 'interrupted',
     hostOperation: { kind: 'run', id: 'sample-operation', node: 'sample-node' },
   }
   const rows: ChatMessage[] = [
@@ -66,13 +70,18 @@ it('restores a running command on another device even when another node is unava
     await stopped
     return cancelled
   })
-  const client = { host: { call }, connected: true, hostDescription: { shell: '/bin/sh' } }
+  const client = { host: { call }, connected: false, hostDescription: { shell: '/bin/sh' } }
+  let admit!: (ready: boolean) => void
+  const admission = new Promise<boolean>((resolve) => (admit = resolve))
+  const requestConnect = vi.fn()
   vi.mocked(nodeAgentHost).mockResolvedValue({
     ledger: { guardHost: () => () => {}, approvedEntries: () => [{ kind: 'host' }] },
     connection(node: string) {
       if (node !== 'sample-node') throw Error('Node is offline')
       return {
         client,
+        requestConnect,
+        waitUntilConnected: () => admission,
         principal: () => 'sample-principal',
         authorizationGeneration: 1,
       }
@@ -91,6 +100,12 @@ it('restores a running command on another device even when another node is unava
   } as unknown as ChatSession
   await restoreHostRuns(session)
   expect(ensureHostChatId).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(requestConnect).toHaveBeenCalledOnce())
+  expect(call).not.toHaveBeenCalled()
+  expect(hostRunControl(rows[1])).toBeUndefined()
+  expect(hostRunLabel(rows[1])).toBe('streamB.runSummary.start.running')
+  client.connected = true
+  admit(true)
   await vi.waitFor(() => expect(hostRunControl(rows[1])).toBeDefined())
   const live = hostRunControl(rows[1])
   const previous = rows.pop()!
@@ -101,6 +116,7 @@ it('restores a running command on another device even when another node is unava
   expect(receipts).toBe(3)
   await hostRunControl(rows[1])!.stop()
   await vi.waitFor(() => expect(hostRunObservation(rows[1])?.result).toContain('cancelled'))
+  expect(hostRunLabel(rows[1])).toBe('chat.stopped')
   expect(hostRunControl(rows[1])).toBeUndefined()
   expect(markDirty).not.toHaveBeenCalled()
   expect(updateChatMessage).not.toHaveBeenCalled()
@@ -130,6 +146,29 @@ it('restores a running command on another device even when another node is unava
     op_id: 'sample-operation',
   })
   expect(call.mock.calls.every(([method]) => method !== 'host.v1.run')).toBe(true)
+})
+
+it('retains a terminal receipt even when the agent turn was already interrupted', () => {
+  const interrupted: ChatMessage = {
+    id: 'sample-row',
+    role: 'tool-call',
+    content: '',
+    timestamp: 1,
+    toolCallId: 'sample-call',
+    toolName: 'host_command_run',
+    toolExecution: 'interrupted',
+    hostOperation: { kind: 'run', id: 'sample-operation', node: 'sample-node' },
+  }
+  const row = interruptedHostResult(interrupted, { state: 'cancelled', exit_code: 130 }, 20)
+  const restored = JSON.parse(messageLine(row)) as ChatMessage
+  expect(restored.toolExecution).toBeUndefined()
+  expect(restored.hostOperation?.terminal).toEqual({
+    state: 'cancelled',
+    exitCode: 130,
+    finishedAt: 20,
+  })
+  expect(hostRunLabel(restored)).toBe('chat.stopped')
+  expect(hostRunControl(restored)).toBeUndefined()
 })
 
 it('keeps Stop on a quiet background command after tool completion replaces the row', async () => {

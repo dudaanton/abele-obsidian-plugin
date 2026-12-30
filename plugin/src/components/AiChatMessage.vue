@@ -100,11 +100,7 @@
           <span
             v-if="!toolFilePath || !compactToolDetails || hostReview?.file"
             class="abele-chat-msg__tool-name"
-            >{{
-              commandRow
-                ? t(liveHostRun ? 'streamB.runSummary.run.running' : 'streamB.runSummary.run.done')
-                : readableToolName(message.toolName)
-            }}</span
+            >{{ commandRow ? t(hostRunLabel(message)) : readableToolName(message.toolName) }}</span
           >
           <ChatToolFiles
             v-if="toolFilePath && !hostReview?.file"
@@ -167,6 +163,9 @@
             @click.stop="branchFromHere"
           />
         </span>
+        <div v-if="commandRow && hostRunOffline(message)" class="abele-chat-run__last-output">
+          {{ t('streamB.codexNetworkOffline') }}
+        </div>
         <div v-if="previewText" class="abele-chat-msg__tool-output" data-find-part="tool-preview">
           {{ previewText }}
         </div>
@@ -512,7 +511,12 @@ import { Menu, Notice, Platform } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import { hostApproval, hostFileLabel } from '@/ai/tools/node/hostApproval'
-import { hostRunControl, isNodeCommandDisplay } from '@/ai/tools/node/hostRunControls'
+import {
+  hostRunControl,
+  hostRunLabel,
+  hostRunOffline,
+  isNodeCommandDisplay,
+} from '@/ai/tools/node/hostRunControls'
 import { hostCodeLink } from '@/node/hostCodeLink'
 import ChatRunControls from './chat/ChatRunControls.vue'
 import TreeItem from './obsidian/TreeItem.vue'

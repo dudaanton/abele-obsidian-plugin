@@ -19,6 +19,7 @@ import { GIVE_ACCESS, NO_NODE_ACCESS } from './guidance'
 
 export interface NodeAgentConnection {
   client: NodeClient
+  requestConnect?(): void
   waitUntilConnected?(signal?: AbortSignal): Promise<boolean>
   childTitle?(parent: string, workspace: string): string | undefined
   /** Durable registration authority and installation/pin, never a display label. */

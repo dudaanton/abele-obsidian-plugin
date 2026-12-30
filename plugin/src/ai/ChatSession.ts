@@ -876,6 +876,19 @@ export class ChatSession
         { deep: true, flush: 'sync' }
       )
       watch(this.currentChatFile, (file) => file && this.sending.joinQueue(), { flush: 'sync' })
+      watch(
+        [
+          this.currentChatFile,
+          () => JSON.stringify(this.effectiveNodeScope.filter((entry) => entry.kind === 'host')),
+        ],
+        ([file, grants]) => {
+          if (!file || grants === '[]') return
+          void import('./tools/node/hostReadTools')
+            .then(({ connectHostChatNodes }) => connectHostChatNodes(this))
+            .catch((error: unknown) => console.debug('[Abele] Could not connect chat nodes', error))
+        },
+        { immediate: true }
+      )
       watch([this.messages, this.chatIdentityRef], () => {
         if (!this.messages.value.some((row) => row.hostOperation?.kind === 'run')) return
         void import('./tools/node/hostReadTools')
