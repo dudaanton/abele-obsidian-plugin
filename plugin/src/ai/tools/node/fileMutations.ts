@@ -62,7 +62,7 @@ export async function mutateFile(
   call: NodeToolCall,
   { connection, client, id, git }: NodePlace,
   mutation: FileMutation,
-  { read }: NodeReader,
+  { readPredecessor }: NodeReader,
   path: string
 ): Promise<AgentToolResult> {
   const { name, params, session, ctx, guard, safe } = call
@@ -206,7 +206,7 @@ export async function mutateFile(
   const before =
     name === 'node_write' && expected === null
       ? { text: '', content_id: null }
-      : await read(sourcePath)
+      : await readPredecessor(sourcePath, expected)
   if (before.content_id !== expected)
     throw new Error('File content changed; repeat node_read before editing')
   if (NODE_FILE_OPERATIONS.includes(name)) {

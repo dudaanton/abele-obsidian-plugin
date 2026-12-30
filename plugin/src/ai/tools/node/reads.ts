@@ -15,6 +15,8 @@ import { nodePathCall, supportsCapability } from './nodePath'
 
 export const contentHash = (value: string) => bytesToHex(sha256(new TextEncoder().encode(value)))
 const maxReadBytes = 2 * 1024 * 1024
+type VerifiedFile = { text: string; content_id: string }
+const lastExactRead = new WeakMap<NodePlace['client'], { key: string; file: VerifiedFile }>()
 
 /** The path a call names, inside the folder: an absolute one has to lie in it. */
 export async function requestedPath(call: NodeToolCall, place: NodePlace): Promise<string> {
@@ -47,6 +49,15 @@ export function nodeReader(call: NodeToolCall, place: NodePlace) {
   const { name, params, safe } = call
   const { client, id, git } = place
   const repo = client.repository
+  const fileKey = (file: string) =>
+    JSON.stringify([
+      place.target.node_id,
+      place.target.project_id,
+      id,
+      file,
+      place.connection.principal(),
+      place.connection.authorizationGeneration,
+    ])
   const revision = async (includeIgnored = false): Promise<RepositoryRevision> => {
     if (text(params, 'ref'))
       return safe(() => repo.resolve({ worktree_id: id, ref: text(params, 'ref') }))
@@ -122,10 +133,12 @@ export function nodeReader(call: NodeToolCall, place: NodePlace) {
         throw new Error('Node bytes do not match the exact file content identity')
       }
       if (bytes.includes(0)) throw new Error('File is binary')
-      return {
+      const verified = {
         text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
         content_id: current.content_id,
       }
+      lastExactRead.set(client, { key: fileKey(file), file: { ...verified } })
+      return verified
     }
     const blob = git
       ? await readWithIgnoredFallback(
@@ -145,6 +158,13 @@ export function nodeReader(call: NodeToolCall, place: NodePlace) {
     if (contentHash(value) !== blob.content_id)
       throw new Error('Node bytes do not match the exact file content identity')
     return { text: value, content_id: blob.content_id }
+  }
+  const readPredecessor = async (file: string, expected: string | null) => {
+    const cached = lastExactRead.get(client)
+    if (git && expected && cached?.file.content_id === expected && cached.key === fileKey(file)) {
+      return safe(async () => ({ ...cached.file }))
+    }
+    return read(file)
   }
   const paged = async <T>(
     work: (cursor?: string) => Promise<{
@@ -179,7 +199,7 @@ export function nodeReader(call: NodeToolCall, place: NodePlace) {
     }
     throw new Error('Node result exceeds bounded page count; narrow the read')
   }
-  return { revision, captureCurrent, content, read, paged }
+  return { revision, captureCurrent, content, read, readPredecessor, paged }
 }
 export type NodeReader = ReturnType<typeof nodeReader>
 

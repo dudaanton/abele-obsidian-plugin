@@ -31,10 +31,21 @@ it.each([false, true])('uses the exact read RPC only when advertised (%s)', asyn
     },
   }
   const call = { name: 'node_read', params: {}, safe: <T>(work: () => Promise<T>) => work() }
-  const reader = nodeReader(
-    call as NodeToolCall,
-    { client, id: 'sample-worktree', git: true } as unknown as NodePlace
-  )
+  const place = {
+    client,
+    id: 'sample-worktree',
+    git: true,
+    target: { node_id: 'sample-node', project_id: 'sample-project' },
+    connection: { principal: () => 'sample-principal', authorizationGeneration: 1 },
+  } as unknown as NodePlace
+  const reader = nodeReader(call as NodeToolCall, place)
   expect(await reader.read('sample.txt')).toEqual({ text, content_id })
   expect(methods).toEqual(exact ? ['current'] : ['observe', 'blob', 'content'])
+  methods.length = 0
+  const mutationReader = nodeReader({ ...call, name: 'node_edit' } as NodeToolCall, place)
+  expect(await mutationReader.readPredecessor('sample.txt', content_id)).toEqual({
+    text,
+    content_id,
+  })
+  expect(methods).toEqual(exact ? [] : ['observe', 'blob', 'content'])
 })
