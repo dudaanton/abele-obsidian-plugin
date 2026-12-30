@@ -1,0 +1,61 @@
+import type { HostClient } from '@abele/node-client'
+import { createFolderRunOutput } from './folderRunOutput'
+
+/** Observe a known node run while its original operation owns the result. */
+export async function followFolderRun<T>(
+  pending: Promise<T>,
+  client: Pick<HostClient, 'call'>,
+  chatId: string,
+  runId: string,
+  guard: () => void,
+  publish: (output: string, stop?: () => Promise<void>) => void
+): Promise<T> {
+  let finished = false
+  let state = 'running'
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let wake: (() => void) | undefined
+  const stop = async () => {
+    guard()
+    await client.call('host.v1.cancel', { chat_id: chatId, run_id: runId })
+  }
+  const read = createFolderRunOutput(runId, async (cursor) => {
+    const page = await client.call('host.v1.status', {
+      chat_id: chatId,
+      run_id: runId,
+      cursor,
+      wait_ms: 1000,
+    })
+    state = page.state
+    return page
+  })
+  const observe = async () => {
+    while (!finished) {
+      guard()
+      try {
+        const output = await read()
+        if (finished) return
+        guard()
+        publish(output, state === 'running' ? stop : undefined)
+        if (state !== 'running') return
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+        if (code !== 'not_found') throw error
+        if (finished) return
+        await new Promise<void>((resolve) => {
+          wake = resolve
+          timer = window.setTimeout(resolve, 250)
+        })
+      }
+    }
+  }
+  void observe().catch((error: unknown) =>
+    console.debug('[Abele node] Folder command output unavailable', error)
+  )
+  try {
+    return await pending
+  } finally {
+    finished = true
+    window.clearTimeout(timer)
+    wake?.()
+  }
+}

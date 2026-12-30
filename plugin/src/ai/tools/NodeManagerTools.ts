@@ -15,6 +15,7 @@ import { managerCapability } from '@/node/NodeManagerController'
 import { waitNodeCommand } from '@/node/waitNodeCommand'
 import { terminalText } from '../toolLine'
 import { createFolderRunOutput } from '@/node/folderRunOutput'
+import { followFolderRun } from '@/node/followFolderRun'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 
 import { backgroundPolicy } from './backgroundPolicy'
@@ -512,6 +513,40 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           },
           cancel,
         })
+      }
+      if (
+        modernIntegration &&
+        connection.client.hostDescription &&
+        context?.onNodeCommandProgress
+      ) {
+        const progress = context.onNodeCommandProgress
+        const receipt = z
+          .looseObject({ session_id: id, run_id: id, state: z.string() })
+          .parse(value)
+        if (receipt.state === 'pending_approval' || receipt.state === 'running') {
+          const pending = waitNodeCommand(receipt, {
+            schedule: (callback, milliseconds) => {
+              const timer = window.setTimeout(callback, milliseconds)
+              return () => window.clearTimeout(timer)
+            },
+            guard,
+            signal,
+            read: (run) => connection.manager.status(parentId, run.session_id, run.run_id),
+            cancel: (run) =>
+              connection.client.host.call('host.v1.cancel', {
+                chat_id: parentId,
+                run_id: run.run_id,
+              }),
+          })
+          value = await followFolderRun(
+            pending,
+            connection.client.host,
+            parentId,
+            receipt.run_id,
+            guard,
+            (output, stop) => progress(terminalText(output), stop)
+          )
+        }
       }
       guard()
       await connection.refreshDelegations()

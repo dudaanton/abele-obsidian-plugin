@@ -5,6 +5,8 @@ import type { AgentToolResult } from '../../client'
 import { type NodeScopeTarget, nodeTargetId } from '../../nodeScope'
 import { answer, type NodeAgentConnection, type NodePlace, type NodeToolCall } from './call'
 import { nodeMutationKey } from './mutations'
+import { followFolderRun } from '@/node/followFolderRun'
+import { terminalText } from '../../toolLine'
 
 // Committing in a worktree and removing one. Each action happens at most once: a repeated call
 // gets the receipt of the first, even after its worktree is gone.
@@ -149,9 +151,15 @@ export async function runManagerAction(
   if (name === 'node_git_commit') {
     const message = z.string().min(1).max(8192).parse(params.message)
     await requireCommitTrust(call, connection, target)
-    const result = await safe(() =>
-      repo.git.commit({ worktree_id: id, expected_head, message }, operation)
-    )
+    const result = await safe(() => {
+      const progress = call.ctx.onNodeCommandProgress
+      const pending = repo.git.commit({ worktree_id: id, expected_head, message }, operation)
+      return client.hostDescription && progress
+        ? followFolderRun(pending, client.host, id, operation, guard, (output, stop) =>
+            progress(terminalText(output), stop)
+          )
+        : pending
+    })
     console.debug('[Abele node tools] Commit receipt', operation, result.state)
     return answer(managerReceipt(params, result))
   }
