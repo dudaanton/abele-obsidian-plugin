@@ -94,8 +94,18 @@ describe('breadcrumbs over a file', () => {
 
     await click(links[1].element)
     expect(onOpen).toHaveBeenLastCalledWith('https://github.com/o/r/tree/main/src', false)
-    await click(links[2].element, { metaKey: true })
-    expect(onOpen).toHaveBeenLastCalledWith('https://github.com/o/r/tree/main/src/util', 'tab')
+    const browser = vi.spyOn(window, 'open').mockImplementation(() => null)
+    try {
+      await click(links[2].element, { metaKey: true })
+      expect(browser).toHaveBeenCalledWith('https://github.com/o/r/tree/main/src/util', '_external')
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      await click(links[2].element, { metaKey: true, shiftKey: true })
+      expect(onOpen).toHaveBeenLastCalledWith('https://github.com/o/r/tree/main/src/util', 'tab')
+      await links[1].trigger('auxclick', { button: 1 })
+      expect(onOpen).toHaveBeenLastCalledWith('https://github.com/o/r/tree/main/src', 'tab')
+    } finally {
+      browser.mockRestore()
+    }
   })
 })
 

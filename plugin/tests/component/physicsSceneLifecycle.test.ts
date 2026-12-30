@@ -68,6 +68,7 @@ it.each([false, true])(
       },
       global: {
         stubs: {
+          Icon: true,
           Button: {
             template: '<button @click="$emit(\'click\')">{{ text }}</button>',
             props: ['text'],

@@ -118,7 +118,7 @@ describe('a click in rendered GitHub text', () => {
     githubMarkdownClick(e1, { open, anchor })
     const e2 = click(heading)
     githubMarkdownClick(e2, { open, anchor })
-    expect(open).toHaveBeenCalledWith('https://github.com/acme/widgets/blob/HEAD/a.md')
+    expect(open).toHaveBeenCalledWith('https://github.com/acme/widgets/blob/HEAD/a.md', false)
     expect(anchor).toHaveBeenCalledWith('usage')
     expect([e1.defaultPrevented, e2.defaultPrevented]).toEqual([true, true])
   })
