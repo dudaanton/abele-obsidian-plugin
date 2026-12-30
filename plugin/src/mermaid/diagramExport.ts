@@ -135,11 +135,12 @@ export function drawingBackground(root: HTMLElement): string {
 export function appendDrawingText(target: SVGSVGElement, label: Element, toDrawing: DOMMatrix) {
   const doc = label.ownerDocument
   const win = doc.win
+  const inside = (element: Element | null, selector: string) => {
+    const ancestor = element?.closest(selector)
+    return !!ancestor && label.contains(ancestor)
+  }
   for (const formula of Array.from(label.querySelectorAll<SVGSVGElement>('svg'))) {
-    if (
-      formula.closest('mjx-assistive-mml, .katex-mathml') ||
-      formula.parentElement?.closest('svg')
-    )
+    if (inside(formula, 'mjx-assistive-mml, .katex-mathml') || inside(formula.parentElement, 'svg'))
       continue
     const copy = new DOMParser().parseFromString(
       svgMarkup(formula),
@@ -188,7 +189,7 @@ export function appendDrawingText(target: SVGSVGElement, label: Element, toDrawi
     if (
       !parent ||
       !node.textContent?.trim() ||
-      parent.closest('mjx-container, .katex-mathml, svg, script, style')
+      inside(parent, 'mjx-container, .katex-mathml, svg, script, style')
     )
       continue
     const style = win.getComputedStyle(parent)

@@ -166,18 +166,8 @@ const exportMenu = useDiagramMenu(
     }
     const image = async () => {
       if (!frame) throw new Error('No drawing to export')
-      const previous = view.value
-      let size: { width: number; height: number }
-      try {
-        if (active.value) {
-          reset()
-          await nextTick()
-        }
-        captured = markup()
-        size = { width: frame.offsetWidth, height: frame.offsetHeight }
-      } finally {
-        if (view.value !== previous) view.value = previous
-      }
+      captured = markup()
+      const size = { width: frame.offsetWidth, height: frame.offsetHeight }
       return svgToPng(captured, size, drawingBackground(frame), frame.ownerDocument.win)
     }
     return {

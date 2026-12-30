@@ -73,6 +73,31 @@ describe('placeDiagram', () => {
 })
 
 describe('svgMarkup', () => {
+  it('rebuilds text inside a foreignObject in the diagram SVG', async () => {
+    const { appendDrawingText } = await import('@/mermaid/diagramExport')
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const foreign = document.createElementNS(svg.namespaceURI, 'foreignObject')
+    const label = document.createElement('div')
+    label.textContent = 'Sample'
+    foreign.append(label)
+    svg.append(foreign)
+    const output = svg.cloneNode(false) as SVGSVGElement
+    const range = document.createRange()
+    range.getBoundingClientRect = () => new DOMRect(10, 20, 40, 15)
+    const mock = vi.spyOn(document, 'createRange').mockReturnValue(range)
+    const originalWindow = Object.getOwnPropertyDescriptor(document, 'win')
+    Object.defineProperty(document, 'win', { configurable: true, value: window })
+    try {
+      appendDrawingText(output, svg.firstElementChild!, {
+        transformPoint: (point: DOMPointInit) => point,
+      } as DOMMatrix)
+      expect(output.querySelector('text')?.textContent).toBe('Sample')
+    } finally {
+      mock.mockRestore()
+      if (originalWindow) Object.defineProperty(document, 'win', originalWindow)
+      else Reflect.deleteProperty(document, 'win')
+    }
+  })
   it('freezes the current theme variables for a standalone export', async () => {
     const { svgMarkup } = await import('@/mermaid/diagramExport')
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

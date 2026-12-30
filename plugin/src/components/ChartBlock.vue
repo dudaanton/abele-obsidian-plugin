@@ -17,6 +17,7 @@
         :style="{ height: `${physicsChartHeight(config)}px` }"
         :source="built.option"
         :render="draw"
+        :created="rememberChart"
       />
     </div>
     <div class="abele-scene-controls">
@@ -48,18 +49,30 @@ const props = defineProps<{
 }>()
 const root = ref<HTMLElement>()
 const plot = ref<HTMLElement>()
+let liveChart: EChartsType | undefined
+function rememberChart(chart: EChartsType) {
+  liveChart = chart
+  return () => {
+    liveChart = undefined
+  }
+}
 const exportMenu = useDiagramMenu(
   () => root.value,
   () => {
     const host = plot.value
     const size = { width: host?.clientWidth ?? 0, height: host?.clientHeight ?? 0 }
+    const legends = (liveChart?.getOption()?.legend ?? []) as {
+      selected?: Record<string, boolean>
+    }[]
+    const selections = legends.map(({ selected }) => ({ selected: { ...selected } }))
     let svg: string | undefined
     const markup = () => {
       if (!host) return ''
       svg ??= new XMLSerializer().serializeToString(
-        renderChartSvg(host.ownerDocument.win.createDiv(), size.width, size.height, (chart) =>
+        renderChartSvg(host.ownerDocument.win.createDiv(), size.width, size.height, (chart) => {
           draw(chart, false)
-        )
+          if (selections.length) chart.setOption({ legend: selections })
+        })
       )
       return svg
     }
