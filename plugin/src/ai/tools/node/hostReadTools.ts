@@ -1,7 +1,6 @@
 import type { ChatSession } from '../../ChatSession'
 import type { AgentTool } from '../../client'
 import { registeredToolScopes } from '../../nodeScope'
-import { t } from '@/i18n'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
 import {
@@ -130,7 +129,6 @@ export async function restoreHostRuns(session: ChatSession, retry?: RunRetry): P
       )
       if (current) attachHostRunObservation(current, observation)
     }
-    if (!row.hostOperation.runId) publish({ result: t('streamB.runSummary.start.running') })
     let authorized = false
     void Promise.resolve()
       .then(() => {
