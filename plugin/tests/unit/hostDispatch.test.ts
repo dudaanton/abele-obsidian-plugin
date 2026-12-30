@@ -8,6 +8,45 @@ import {
 import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
+import * as hostDispatch from '@/ai/tools/node/hostDispatch'
+
+it('restores a saved command at its cursor and stops the same run', async () => {
+  const saved = {
+    run_id: 'sample-restored',
+    cwd: '/sample',
+    next: 9,
+    state: 'running' as const,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: 'prior',
+    stderr: '',
+    chunks: [{ stream: 'stdout' as const, text: 'prior' }],
+  }
+  const call = vi.fn().mockResolvedValue({ ...saved, chunks: [], state: 'cancelled' })
+  let stop!: () => Promise<void>
+  const publish = vi.fn((_run, cancel: () => Promise<void>) => {
+    stop = cancel
+  })
+  await hostDispatch.observeHostRun(
+    { client: { call }, check: vi.fn() },
+    'sample-chat',
+    saved,
+    publish
+  )
+  expect(publish).toHaveBeenNthCalledWith(1, saved, expect.any(Function))
+  expect(call).toHaveBeenNthCalledWith(1, 'host.v1.status', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-restored',
+    cursor: 9,
+    wait_ms: 25000,
+  })
+  await stop()
+  expect(call).toHaveBeenLastCalledWith('host.v1.cancel', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-restored',
+  })
+})
 
 it.each(['a'.repeat(64), null, undefined])(
   'requires a read version or exclusive creation before a whole-file write (%s)',

@@ -299,7 +299,7 @@ export async function dispatchHostCommand(
     try {
       if (signal.aborted) return await cancellation
       return await Promise.race([
-        drainHostCommand(connection, context.chatId, result, publish, signal),
+        observeHostRun(connection, context.chatId, result, publish, signal),
         cancellation,
       ])
     } finally {
@@ -308,16 +308,16 @@ export async function dispatchHostCommand(
   }
   connection.check()
   if (params.background === true && context.onOutput) {
-    void drainHostCommand(connection, context.chatId, result, publish).catch((error: unknown) =>
+    void observeHostRun(connection, context.chatId, result, publish).catch((error: unknown) =>
       console.debug('[Abele] Background host output stopped', error)
     )
     return result
   }
   if (result.state === 'running' && !follow) return result
-  return drainHostCommand(connection, context.chatId, result, publish)
+  return observeHostRun(connection, context.chatId, result, publish)
 }
 
-async function drainHostCommand(
+export async function observeHostRun(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
   initial: HostResult<'host.v1.run'>,

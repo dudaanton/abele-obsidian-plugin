@@ -2207,6 +2207,9 @@ export class ChatSession
       await this.restoreLoadedChat(file, result, { pages })
       if (this.destroyed) return
       await CommentService.getInstance().inheritNodeScope(this)
+      void import('./tools/node/hostReadTools')
+        .then(({ restoreHostRuns }) => restoreHostRuns(this))
+        .catch((error: unknown) => console.debug('[Abele] Could not restore host command controls', error))
     } finally {
       this.attentionState.restoringAttention = false
     }
