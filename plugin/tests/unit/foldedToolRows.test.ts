@@ -43,6 +43,29 @@ it('shows the purpose of a command and retains the command for its tooltip', () 
   ).toMatchObject({ text: 'Check the parser', tooltip: 'npm test' })
 })
 
+it('keeps command and justification visible together in a folded node row', () => {
+  for (const name of ['node_command_run', 'host_command_run']) {
+    expect(
+      foldedToolLine(
+        call('sample', name, {
+          command: 'echo sample',
+          justification: 'Check the shell',
+        })
+      ).text
+    ).toBe('Check the shell · echo sample')
+  }
+})
+
+it('shows the path of a folded whole-computer edit before its receipt arrives', () => {
+  expect(
+    foldedToolLine({
+      ...call('sample', 'host_edit', { node: 'sample-node', path: '/sample/file.txt' }),
+      toolStatus: 'pending',
+      toolResult: undefined,
+    }).text
+  ).toBe('/sample/file.txt')
+})
+
 it('uses the query instead of a file filter', () => {
   expect(
     foldedToolLine(
