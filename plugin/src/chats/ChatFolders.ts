@@ -68,6 +68,7 @@ export class ChatFolders {
     void this.revision.value
     return this.configuredRoot()
   })
+  private readonly initialLoad: Promise<void>
   constructor(
     private app: App,
     private service: ChatService
@@ -91,9 +92,22 @@ export class ChatFolders {
             )
         })
       )
-    void this.reload().catch((error) =>
+    this.initialLoad = this.reload().catch((error) =>
       console.debug('[Abele] Could not reload chat folders', error)
     )
+  }
+  async waitForInitialLoad(): Promise<void> {
+    let timer: number | undefined
+    try {
+      await Promise.race([
+        this.initialLoad,
+        new Promise<void>((resolve) => {
+          timer = window.setTimeout(resolve, 1500)
+        }),
+      ])
+    } finally {
+      window.clearTimeout(timer)
+    }
   }
   private folderPath(id: string | null | undefined, seen = new Set<string>()): string {
     if (!id || seen.has(id)) return ''

@@ -66,6 +66,7 @@ export interface TurnHost {
   resolveModel(options?: { fallback?: boolean }): ModelConfig | null
   readonly agent: ComputedRef<AgentDefinition | null>
   getTools(): AgentTool[]
+  waitForFolderAccess?(): Promise<void> | undefined
   readonly overrides: Ref<SessionOverrides>
   readonly readGuard: ReadGuard
   readonly results: ResultStore
@@ -549,6 +550,12 @@ export class ChatTurn {
       this.host.markDirty()
 
     try {
+      const folderAccess = this.host.waitForFolderAccess?.()
+      if (folderAccess !== undefined) {
+        await folderAccess
+        if (controller.signal.aborted || this.host.destroyed || generation !== this.host.generation)
+          return
+      }
       const model = this.host.resolveModel()
       if (!model) {
         this.host.errorPresentation.value = this.host.agent.value

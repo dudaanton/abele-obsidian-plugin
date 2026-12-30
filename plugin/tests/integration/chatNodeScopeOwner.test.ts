@@ -63,6 +63,50 @@ beforeEach(() => {
 })
 
 describe('owner node scope actions', () => {
+  it('waits for the initial folder load only when the chat has a placement', async () => {
+    const service = ChatService.getInstance()
+    const session = new ChatSession(service)
+    let release!: () => void
+    const loading = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { ChatFolders } = await import('@/chats/ChatFolders')
+    vi.spyOn(ChatFolders.prototype, 'reload').mockReturnValue(loading)
+    try {
+      expect(session.waitForFolderAccess()).toBeUndefined()
+      expect(service.initializedFolders).toBeUndefined()
+      session.setAccessFolder('sample-folder')
+      let ready = false
+      const waiting = session.waitForFolderAccess()?.then(() => {
+        ready = true
+      })
+      await Promise.resolve()
+      expect(ready).toBe(false)
+      release()
+      await waiting
+      expect(ready).toBe(true)
+    } finally {
+      release()
+      session.destroy()
+    }
+  })
+  it('lets a filed chat proceed when the initial folder load never settles', async () => {
+    const { ChatFolders } = await import('@/chats/ChatFolders')
+    vi.useFakeTimers()
+    const reload = vi.spyOn(ChatFolders.prototype, 'reload').mockReturnValue(new Promise(() => {}))
+    const session = new ChatSession(ChatService.getInstance())
+    try {
+      session.setAccessFolder('sample-folder')
+      const waiting = session.waitForFolderAccess()
+      expect(waiting).toBeDefined()
+      await vi.advanceTimersByTimeAsync(1500)
+      await waiting
+    } finally {
+      reload.mockRestore()
+      session.destroy()
+      vi.useRealTimers()
+    }
+  })
   it.each(['adds', 'removes'] as const)('%s node access across a joined save', async (action) => {
     const session = new ChatSession(ChatService.getInstance())
     const entry = { kind: 'node' as const, node_id: 'sample-node', access: 'read' as const }

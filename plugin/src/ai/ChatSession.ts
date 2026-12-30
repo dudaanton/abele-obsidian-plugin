@@ -644,6 +644,13 @@ export class ChatSession
   get effectiveNodeScope() {
     return nodeScopeEntries(this)
   }
+  waitForFolderAccess(): Promise<void> | undefined {
+    if (this.accessFolder.value?.id) return this.chatService.folders.waitForInitialLoad()
+    const folders = this.chatService.initializedFolders
+    if (!folders) return
+    if (folders.membershipOf(this.chatService.folderLocation(this)))
+      return folders.waitForInitialLoad()
+  }
   public readonly folderToolFloor = computed(() => {
     const modes = this.commonFolderAccess({}).modes
     for (const name of NODE_ACTION_TOOLS) delete modes[name]
