@@ -1,4 +1,4 @@
-import { shallowReactive, toRaw } from 'vue'
+import { shallowRef, toRaw, type ShallowRef } from 'vue'
 import type { ChatMessage } from '../../types'
 
 interface HostRunControl {
@@ -18,11 +18,23 @@ interface HostRunObservation {
   state?: string
   offline?: boolean
 }
-const observations = shallowReactive(new WeakMap<ChatMessage, HostRunObservation>())
-const controls = shallowReactive(new WeakSet<ChatMessage>())
+// Vue tracks reactive collection keys in a strong Map. Keep the row keys weak
+// and track only the refs belonging to an observation.
+const observations = new WeakMap<
+  ChatMessage,
+  { value: ShallowRef<HostRunObservation>; hasControl: ShallowRef<boolean> }
+>()
+const newObservations = shallowRef(0)
+
+function observedRun(message: ChatMessage) {
+  if (message.hostOperation?.kind !== 'run' && !isNodeCommandDisplay(message)) return
+  const entry = observations.get(toRaw(message))
+  if (!entry) void newObservations.value
+  return entry
+}
 
 export function hasHostRunControl(message: ChatMessage): boolean {
-  return controls.has(toRaw(message))
+  return observedRun(message)?.hasControl.value ?? false
 }
 
 export function isNodeCommandDisplay(message: ChatMessage) {
@@ -33,13 +45,21 @@ export function isNodeCommandDisplay(message: ChatMessage) {
 
 export function attachHostRunObservation(message: ChatMessage, observation: HostRunObservation) {
   const row = toRaw(message)
-  observations.set(row, observation)
-  if (observation.control) controls.add(row)
-  else controls.delete(row)
+  const entry = observations.get(row)
+  if (entry) {
+    entry.hasControl.value = !!observation.control
+    entry.value.value = observation
+  } else {
+    observations.set(row, {
+      value: shallowRef(observation),
+      hasControl: shallowRef(!!observation.control),
+    })
+    newObservations.value++
+  }
 }
 
 export function hostRunObservation(message: ChatMessage): HostRunObservation | undefined {
-  return observations.get(toRaw(message))
+  return observedRun(message)?.value.value
 }
 
 export function nodeCommandOutput(message: ChatMessage): string | undefined {

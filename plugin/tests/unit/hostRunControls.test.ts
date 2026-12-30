@@ -1,9 +1,11 @@
+import { computed } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { ChatTurn } from '@/ai/session/ChatTurn'
 import {
   attachHostRunControl,
   attachHostRunObservation,
   hostRunControl,
+  hasHostRunControl,
   hostRunObservation,
   hostRunLabel,
   interruptedHostResult,
@@ -20,6 +22,52 @@ import { messageLine } from '@/ai/log/chatRecords'
 import { ChatLogWriter, parseChat, serializeChat } from '@/ai/ChatLog'
 
 vi.mock('@/ai/tools/node/owner', () => ({ nodeAgentHost: vi.fn() }))
+
+it('does not keep queried rows alive after their computed readers are dropped', async () => {
+  const { setFlagsFromString } = await import('node:v8')
+  const { runInNewContext } = await import('node:vm')
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc') as () => void
+  const refs = ['read', 'node_command_run', 'host_command_run'].map((toolName) => {
+    const row: ChatMessage = {
+      id: toolName,
+      role: 'tool-call',
+      content: '',
+      timestamp: 1,
+      toolName,
+    }
+    if (toolName === 'host_command_run')
+      attachHostRunObservation(row, { state: 'exited', output: 'Sample output' })
+    const reader = computed(() => [hostRunObservation(row)?.output, hasHostRunControl(row)])
+    expect(reader.value[1]).toBe(false)
+    return new WeakRef(row)
+  })
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    collect()
+  }
+  expect(refs.map((ref) => ref.deref() === undefined)).toEqual([true, true, true])
+})
+
+it('invalidates a computed when the first observation arrives', () => {
+  const row: ChatMessage = {
+    id: 'sample-call',
+    role: 'tool-call',
+    content: '',
+    timestamp: 1,
+    toolName: 'node_command_run',
+  }
+  const output = computed(() => hostRunObservation(row)?.output)
+  const controls = computed(() => hasHostRunControl(row))
+  expect(output.value).toBeUndefined()
+  expect(controls.value).toBe(false)
+  attachHostRunObservation(row, {
+    output: 'Sample',
+    control: { startedAt: 1, stop: async () => {} },
+  })
+  expect(output.value).toBe('Sample')
+  expect(controls.value).toBe(true)
+})
 
 it('restores a run when access arrives on an already-connected node', async () => {
   const row: ChatMessage = {

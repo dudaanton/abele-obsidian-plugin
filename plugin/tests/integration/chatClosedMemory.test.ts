@@ -1,3 +1,5 @@
+import { computed } from 'vue'
+import { attachHostRunObservation, hostRunObservation } from '@/ai/tools/node/hostRunControls'
 import { expect, it } from 'vitest'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -27,6 +29,18 @@ it('collects a compacted chat and its transcript after closing the tab', async (
         }
         await session.addUserNote('Sample opening')
         session.rememberInternal({ role: 'user', content: 'Sample opening', timestamp: round })
+        const row = {
+          id: 'sample-run-' + round,
+          role: 'tool-call' as const,
+          timestamp: round,
+          content: '',
+          toolName: 'node_command_run',
+          toolResult: 'Sample result',
+        }
+        session.appendChatMessage(row)
+        attachHostRunObservation(row, { state: 'exited', output: 'Sample output' })
+        expect(computed(() => hostRunObservation(row)?.output).value).toBe('Sample output')
+        refs.push(new WeakRef(row))
         session.applyCompactSummary('Sample summary')
         session.updateVisibleMessages()
         await session.saveForRelease()
@@ -41,14 +55,7 @@ it('collects a compacted chat and its transcript after closing the tab', async (
       await new Promise((resolve) => setTimeout(resolve, 0))
       collect()
     }
-    expect(closed.map((ref) => ref.deref() === undefined)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-    ])
+    expect(closed.map((ref) => ref.deref() === undefined)).toEqual(Array(9).fill(true))
   } finally {
     service.destroy()
   }
