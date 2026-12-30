@@ -95,6 +95,8 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     steps: { budget: () => 18_000 },
     screenshots: 'sample-shots',
     expression: 'true',
+    changed: 'true',
+    beforeDragUndo: 2,
     at: 'return [100,100]',
     path: 'sample.png',
     name: 'sample',

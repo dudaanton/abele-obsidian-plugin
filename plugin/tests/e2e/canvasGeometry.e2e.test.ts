@@ -59,9 +59,9 @@ const until = async (expression: string, label = expression) => {
     18_000
   )
 }
-const saved = (label = 'save settled') =>
+const saved = (label = 'save settled', changed = 'true') =>
   until(
-    "view()?.documentLease&&!view().documentLease.document.session.dirty&&!view().documentLease.document.session.busy&&!button('Undo canvas change').disabled",
+    `view()?.documentLease&&!view().documentLease.document.session.dirty&&!view().documentLease.document.session.busy&&!button('Undo canvas change').disabled&&(${changed})`,
     label
   )
 const point = (id: string, corner = false): number[] =>
@@ -121,6 +121,18 @@ const chrome = canvasChrome({
 })
 /** Presses what does `label` on the canvas's tool bar, its column or the bar over the picked. */
 const click = (label: string) => steps.within('control: ' + label, () => chrome.click(label))
+const changeHistory = async (direction: 'undo' | 'redo', label: string) => {
+  const history = 'view().documentLease.document.session.history'
+  const before = run<{ undo: number; redo: number }>(
+    'return view().documentLease.document.session.history',
+    `before ${direction} ${label}`
+  )
+  const undo = before.undo + (direction === 'undo' ? -1 : 1)
+  const redo = before.redo + (direction === 'redo' ? -1 : 1)
+  const control = direction === 'undo' ? 'Undo canvas change' : 'Redo canvas change'
+  await steps.within(`${direction} ${label}: press control`, () => chrome.click(control))
+  await saved(`${direction} ${label} saved`, `${history}.undo===${undo}&&${history}.redo===${redo}`)
+}
 const fit = () =>
   steps.within('fit camera', async () => {
     await click('Fit diagram')
@@ -215,72 +227,73 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     )
   }, 120_000)
 
-  it(
-    'groups three touch-selected cards, moves the group, ungroups and undoes human and agent changes',
-    () =>
-      steps.within(
-        'group scenario',
-        async () => {
-          await fit()
-          await click('Toggle multiple selection')
-          // Toggle the already-selected note off and on, then add the two other cards.
-          await input(point('note'))
-          await input(point('note'))
-          await input(point('alpha'))
-          await input(point('beta'))
-          expect(run<number>('return view().viewer.selection.size')).toBe(3)
-          await click('Toggle multiple selection')
-          await click('Group selected cards')
-          await saved('new group saved')
-          // A new frame asks for its name at once; a press on the canvas leaves it as it is.
-          await until(`view().editor.controls.naming()`, 'frame name opened')
-          if (onPhone()) {
-            // The keyboard resizes the stage after naming starts. Choose the spot only once it settles.
-            run(`let last=-1,still=0
+  it('groups three touch-selected cards, moves the group, ungroups and undoes human and agent changes', async () => {
+    await fit()
+    await click('Toggle multiple selection')
+    await until('view().editor.multiple', 'multiple selection enabled')
+    // Toggle the already-selected note off and on, then add the two other cards.
+    await input(point('note'))
+    await until('view().viewer.selection.size===0', 'note deselected')
+    await input(point('note'))
+    await until("view().viewer.selection.has('note')", 'note selected')
+    await input(point('alpha'))
+    await until("view().viewer.selection.has('alpha')", 'first card added')
+    await input(point('beta'))
+    await until("view().viewer.selection.has('beta')", 'second card added')
+    expect(run<number>('return view().viewer.selection.size')).toBe(3)
+    await click('Toggle multiple selection')
+    await until('!view().editor.multiple', 'multiple selection disabled')
+    await click('Group selected cards')
+    await saved('new group saved')
+    // A new frame asks for its name at once; a press on the canvas leaves it as it is.
+    await until(`view().editor.controls.naming()`, 'frame name opened')
+    if (onPhone()) {
+      // The keyboard resizes the stage after naming starts. Choose the spot only once it settles.
+      run(`let last=-1,still=0
         return await (${waitForGeometry.toString()})(()=>{
           const height=Math.round(view().viewer.stage.clientHeight)
           still=height===last?still+1:0;last=height
           return still>=4
         },geometryState,'frame naming keyboard layout',15000,250)`)
-          }
-          // This helper already returns a screen point above the keyboard.
-          const emptySpot = await steps.within('finish frame name: reachable canvas', () =>
-            chrome.verifiedEmptySpotInSight()
-          )
-          if (onPhone()) tap(emptySpot[0], emptySpot[1])
-          else await input(emptySpot)
-          // iOS keeps a contenteditable focused after a canvas touch. Finish the name
-          // through the field's blur handler before measuring the next gesture.
-          if (run<boolean>('return !!view().editor.controls.naming()'))
-            run(
-              'view().contentEl.querySelector(".abele-canvas-frame__label[contenteditable=true]")?.blur();return true'
-            )
-          await until(`!view().editor.controls.naming()`, 'frame name closed')
-          if (onPhone())
-            await until(
-              `!document.activeElement?.matches('input, textarea, [contenteditable]') && !(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 0)`,
-              'keyboard dismissed before group drag'
-            )
-          const before = run<{ id: string; x: number; y: number }[]>(
-            'return (await read()).nodes',
-            'snapshot group before drag'
-          )
-          const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
-          await fit()
-          const coords = run<number[]>(
-            `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
-          )
-          // The frame's 40-unit padding is narrower than a touch connection target
-          // once zoomed out. Its label is the deliberate drag handle.
-          expect(
-            run<boolean>(
-              `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();
+    }
+    // This helper already returns a screen point above the keyboard.
+    const emptySpot = await steps.within('finish frame name: reachable canvas', () =>
+      chrome.verifiedEmptySpotInSight()
+    )
+    if (onPhone()) tap(emptySpot[0], emptySpot[1])
+    else await input(emptySpot)
+    // iOS keeps a contenteditable focused after a canvas touch. Finish the name
+    // through the field's blur handler before measuring the next gesture.
+    if (run<boolean>('return !!view().editor.controls.naming()'))
+      run(
+        'view().contentEl.querySelector(".abele-canvas-frame__label[contenteditable=true]")?.blur();return true'
+      )
+    await until(`!view().editor.controls.naming()`, 'frame name closed')
+    if (onPhone())
+      await until(
+        `!document.activeElement?.matches('input, textarea, [contenteditable]') && !(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 0)`,
+        'keyboard dismissed before group drag'
+      )
+    const before = run<{ id: string; x: number; y: number }[]>(
+      'return (await read()).nodes',
+      'snapshot group before drag'
+    )
+    const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
+    await fit()
+    const coords = run<number[]>(
+      `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
+    )
+    // The frame's 40-unit padding is narrower than a touch connection target
+    // once zoomed out. Its label is the deliberate drag handle.
+    expect(
+      run<boolean>(
+        `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();
          const e=document.elementFromPoint(Math.round(r.left+r.width/2),Math.round(r.top+r.height/2));
          return !!e?.closest('.abele-canvas-frame__label[data-frame-id]')`
-            )
-          ).toBe(true)
-          const zoom = run<number>('return view().viewer.camera.zoom')
-          run(`
+      )
+    ).toBe(true)
+    const zoom = run<number>('return view().viewer.camera.zoom')
+    run(`
       const v=view(),stage=v.viewer.stage,label=v.contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]')
       const labelRect=label.getBoundingClientRect(),layout=[Math.round(labelRect.left+labelRect.width/2),Math.round(labelRect.top+labelRect.height/2)]
       const vv=visualViewport,screen=[layout[0]-(vv?.offsetLeft??0),layout[1]-(vv?.offsetTop??0)]
@@ -330,77 +343,75 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
       }
       return true
     `)
-          let trace: unknown
-          try {
-            await steps.within('drag group frame', () =>
-              input(coords, [coords[0] + 24, coords[1] + 18])
-            )
-          } finally {
-            trace = run<unknown>(
-              'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
-            )
-          }
-          await saved('group drag saved')
-          const moved = run<typeof before>('return (await read()).nodes')
-          if (
-            moved.some(
-              (n) =>
-                Math.abs(n.x - before.find((b) => b.id === n.id)!.x - 24 / zoom) > 0.5 ||
-                Math.abs(n.y - before.find((b) => b.id === n.id)!.y - 18 / zoom) > 0.5
-            )
-          )
-            console.info('Canvas group drag witness', JSON.stringify(trace))
-          for (const n of moved) {
-            expect(n.x - before.find((b) => b.id === n.id)!.x).toBeCloseTo(24 / zoom, 0)
-            expect(n.y - before.find((b) => b.id === n.id)!.y).toBeCloseTo(18 / zoom, 0)
-          }
-          shot('moved-group')
-          await click('Ungroup selected group')
-          await until(
-            `(async()=>{const g=await read();return g.nodes.length===3&&!g.nodes.some(n=>n.id===${JSON.stringify(group.id)})})()`,
-            'ungroup persisted'
-          )
-          await saved('ungroup save settled')
-          expect(run<number>('return (await read()).nodes.length')).toBe(3)
-          await steps.within('agent continuation', () =>
-            run(`
+    const beforeDragUndo = run<number>(
+      'return view().documentLease.document.session.history.undo',
+      'history before group drag'
+    )
+    let trace: unknown
+    try {
+      await steps.within('drag group frame', () => input(coords, [coords[0] + 24, coords[1] + 18]))
+    } finally {
+      trace = run<unknown>(
+        'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
+      )
+    }
+    await saved(
+      'group drag saved',
+      `view().documentLease.document.session.history.undo===${beforeDragUndo + 1}`
+    )
+    const moved = run<typeof before>('return (await read()).nodes')
+    if (
+      moved.some(
+        (n) =>
+          Math.abs(n.x - before.find((b) => b.id === n.id)!.x - 24 / zoom) > 0.5 ||
+          Math.abs(n.y - before.find((b) => b.id === n.id)!.y - 18 / zoom) > 0.5
+      )
+    )
+      console.info('Canvas group drag witness', JSON.stringify(trace))
+    for (const n of moved) {
+      expect(n.x - before.find((b) => b.id === n.id)!.x).toBeCloseTo(24 / zoom, 0)
+      expect(n.y - before.find((b) => b.id === n.id)!.y).toBeCloseTo(18 / zoom, 0)
+    }
+    shot('moved-group')
+    await click('Ungroup selected group')
+    await until(
+      `(async()=>{const g=await read();return g.nodes.length===3&&!g.nodes.some(n=>n.id===${JSON.stringify(group.id)})})()`,
+      'ungroup persisted'
+    )
+    await saved('ungroup save settled')
+    expect(run<number>('return (await read()).nodes.length')).toBe(3)
+    await steps.within('agent continuation', () =>
+      run(`
       const scope=new window.__abeleTest.ScopeResolver();scope.setFullVaultAccess(true)
       const ctx={scope,interactive:true},tools=Object.fromEntries(window.__abeleTest.createAgentTools().map(t=>[t.name,t]))
       const read=JSON.parse((await tools.canvas_read.execute('sample-read',{path},undefined,ctx)).content[0].text)
       await tools.canvas_edit.execute('sample-agent',{path,revision:read.revision,ops:[{op:'update',id:'alpha',patch:{text:'Agent continuation'}}]},undefined,ctx)
       return true
     `)
-          )
-          await saved('agent continuation saved')
-          await click('Undo canvas change')
-          await saved('undo agent continuation saved')
-          expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
-            'First concept'
-          )
-          await click('Undo canvas change')
-          await saved('undo ungroup saved')
-          expect(
-            run<boolean>(`return (await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`)
-          ).toBe(true)
-          await click('Undo canvas change')
-          await saved('undo group drag saved')
-          const restored = run<typeof before>('return (await read()).nodes')
-          expect(restored.map((n) => [n.id, n.x, n.y])).toEqual(before.map((n) => [n.id, n.x, n.y]))
-          await click('Redo canvas change')
-          await saved('redo group drag saved')
-          await click('Redo canvas change')
-          await saved('redo ungroup saved')
-          await click('Redo canvas change')
-          await saved('redo agent continuation saved')
-          expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
-            'Agent continuation'
-          )
-          shot('ungrouped-history')
-        },
-        100_000
-      ),
-    120_000
-  )
+    )
+    await saved(
+      'agent continuation saved',
+      "(await read()).nodes.find(n=>n.id==='alpha')?.text==='Agent continuation'"
+    )
+    await changeHistory('undo', 'agent continuation')
+    expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
+      'First concept'
+    )
+    await changeHistory('undo', 'ungroup')
+    expect(
+      run<boolean>(`return (await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`)
+    ).toBe(true)
+    await changeHistory('undo', 'group drag')
+    const restored = run<typeof before>('return (await read()).nodes')
+    expect(restored.map((n) => [n.id, n.x, n.y])).toEqual(before.map((n) => [n.id, n.x, n.y]))
+    await changeHistory('redo', 'group drag')
+    await changeHistory('redo', 'ungroup')
+    await changeHistory('redo', 'agent continuation')
+    expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
+      'Agent continuation'
+    )
+    shot('ungrouped-history')
+  }, 120_000)
 
   it('uses two fingers for navigation without leaving an accidental card move', async () => {
     await fit()

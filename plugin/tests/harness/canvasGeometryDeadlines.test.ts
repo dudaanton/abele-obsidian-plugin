@@ -4,6 +4,15 @@ import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { geometrySteps, waitForGeometry } from '../e2e/helpers/canvasGeometryProbe'
 
+it('gives the group history steps their own deadlines and waits for each history change', () => {
+  const source = readFileSync('tests/e2e/canvasGeometry.e2e.test.ts', 'utf8')
+  const group = source.split('groups three touch-selected cards')[1].split('uses two fingers')[0]
+  expect(group).not.toContain("'group scenario'")
+  for (const step of ['agent continuation', 'ungroup', 'group drag'])
+    for (const action of ['undo', 'redo'])
+      expect(group).toContain(`await changeHistory('${action}', '${step}')`)
+})
+
 it.each([false, true])(
   'serializes cyclic readiness as a boolean (async: %s)',
   async (asyncValue) => {
