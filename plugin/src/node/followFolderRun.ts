@@ -30,14 +30,14 @@ export async function followFolderRun<T>(
     advanced = page.next > cursor
     return page
   })
-  const observe = async () => {
+  const observe = async (draining = false) => {
     for (;;) {
       guard()
       try {
         const output = await read()
         guard()
         publish(output, !finished && state === 'running' ? stop : undefined)
-        if ((finished || state !== 'running') && !advanced) return
+        if (draining ? !advanced : finished || (state !== 'running' && !advanced)) return
       } catch (error) {
         const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
         if (code !== 'not_found') throw error
@@ -49,9 +49,9 @@ export async function followFolderRun<T>(
       }
     }
   }
-  const observation = observe().catch((error: unknown) =>
+  const logFailure = (error: unknown) =>
     console.debug('[Abele node] Folder command output unavailable', error)
-  )
+  const observation = observe().catch(logFailure)
   try {
     return await pending
   } finally {
@@ -59,5 +59,6 @@ export async function followFolderRun<T>(
     window.clearTimeout(timer)
     wake?.()
     await observation
+    await observe(true).catch(logFailure)
   }
 }
