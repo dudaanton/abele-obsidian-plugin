@@ -484,7 +484,15 @@ body.is-mobile .abele-footnote-ref-link {
 
 body.is-mobile :is(.abele-mermaid__frame, .abele-scene-view, .abele-lecture-frame, .abele-chart-export-target) {
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
+}
+
+/* Let the drawing surface receive gestures on pictures, including scene snapshots. */
+:is(.abele-mermaid__frame, .abele-scene-view, .abele-lecture-frame, .abele-chart-export-target) :is(img, svg image) {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
 }
 
 .abele-scene-controls {

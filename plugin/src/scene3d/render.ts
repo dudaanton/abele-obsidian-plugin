@@ -195,6 +195,7 @@ export function createRuntime(
     const image = doc.win.createEl('img')
     image.alt = data.title ?? ''
     image.className = 'abele-scene-picture'
+    image.draggable = false
     const labels = doc.createElementNS(svgNamespace, 'svg')
     labels.classList.add('abele-scene-labels')
     labels.setAttribute('aria-hidden', 'true')

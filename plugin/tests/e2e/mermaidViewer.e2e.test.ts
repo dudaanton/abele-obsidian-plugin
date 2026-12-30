@@ -334,13 +334,28 @@ function diagramExportCases() {
           const menu = async () => {
             const { x, y } = await point()
             const snapshot = geometry()
-            if (phone) await window.__e2eHost.longPress(x, y)
-            else resolveFrame()?.dispatchEvent(new MouseEvent('contextmenu', {
+            const events = []
+            if (phone) {
+              const listener = event => events.push(event.type + ' on ' + (event.target?.nodeName ?? '?'))
+              const types = ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu']
+              for (const type of types) document.addEventListener(type, listener, true)
+              try {
+                await window.__e2eHost.longPress(x, y)
+              } finally {
+                for (const type of types) document.removeEventListener(type, listener, true)
+              }
+            } else resolveFrame()?.dispatchEvent(new MouseEvent('contextmenu', {
               bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y,
             }))
             await until(() => select('Save to vault') || exportFailures.length, 15000)
             const save = select('Save to vault')
-            if (!save) throw fail('Drawing export menu did not offer PNG')
+            if (!save) {
+              const receipt = phone
+                ? '. Page received: ' + (events.join(', ') || 'no pointer events')
+                  + '. A native callout can intercept touches and cannot be dismissed from the page'
+                : ''
+              throw fail('Drawing export menu did not offer PNG' + receipt)
+            }
             return { save, snapshot }
           }
           const geometry = () => {
