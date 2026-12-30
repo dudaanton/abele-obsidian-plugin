@@ -78,7 +78,20 @@ function selectHostNode(node: string | undefined, context: HostReadContext) {
 type MutationPreview = Exclude<HostResult<'host.v1.write'>, { change_id: string }>
 interface HostOperationContext extends HostReadContext {
   mode: 'ask' | 'bypass'
+  findOperation?(node: string): string | undefined
   retainOperation(node: string): Promise<string>
+}
+async function recoverHostOperation(
+  connection: ReturnType<HostReadContext['resolve']>,
+  chatId: string,
+  opId: string
+) {
+  connection.check()
+  const result = await connection.client.call('host.v1.result', { chat_id: chatId, op_id: opId })
+  connection.check()
+  if (result.state === 'failed') throw new Error(result.message)
+  if (result.state !== 'done') throw new Error(`Node operation outcome is ${result.state}`)
+  return result.value
 }
 interface HostMutationContext extends HostOperationContext {
   approve(node: string, preview: Readonly<MutationPreview>): Promise<boolean>
@@ -92,6 +105,8 @@ export async function dispatchHostMutation(
   const { node, cwd, ...params } = hostToolSchemas[operation].parse(raw)
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
+  const prior = context.findOperation?.(selected)
+  if (prior) return recoverHostOperation(connection, context.chatId, prior)
   const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
   const mode = context.mode
   let preview: MutationPreview | undefined
@@ -166,6 +181,8 @@ export async function dispatchHostCommand(
   const { node, cwd, ...params } = hostToolSchemas.run.parse(raw)
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
+  const prior = context.findOperation?.(selected)
+  if (prior) return recoverHostOperation(connection, context.chatId, prior)
   const directory = cwd ?? connection.cwd ?? '~'
   const mode = context.mode
   connection.check()

@@ -1131,6 +1131,12 @@ daemon permission policy still apply. Use the chat's access button, Access › N
 folder to search connected projects and branches; or use Give a chat access in the Node panel.
 Save as agent default copies the chat's complete access and asking mode for new chats.
 
+The **Whole computer** switch grants access to the filesystem and shell available to that
+node's service account. It requires a node that supports host access. Whole-computer calls
+use a stable node ID and can omit it when there is exactly one granted node and no
+registered-folder tools in the chat. In a mixed chat, use the `host_` aliases with an explicit
+node ID. Host reads take a path and optional working directory without a project or worktree.
+
 A model starts with `node_nodes`, then `node_folders` for one node, which lists each folder's
 `project` ID, whether it is Git, and its worktree or workspace IDs. A disappeared or stale
 folder is listed with `missing: true` and no targets; it does not prevent listing healthy

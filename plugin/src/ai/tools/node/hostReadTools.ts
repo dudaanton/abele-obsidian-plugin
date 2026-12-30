@@ -1,45 +1,91 @@
 import type { ChatSession } from '../../ChatSession'
 import type { AgentTool } from '../../client'
 import { registeredToolScopes } from '../../nodeScope'
+import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
 import { hostToolDefinitions } from './hostContract'
-import { dispatchHostRead, resolveHostReadConnection } from './hostDispatch'
+import {
+  dispatchHostCommand,
+  dispatchHostMutation,
+  dispatchHostRead,
+  resolveHostReadConnection,
+} from './hostDispatch'
+import { findHostOperation, reserveHostOperation } from './hostOperationStore'
 
-export function createHostReadTools(session: ChatSession): AgentTool[] {
+export function createHostTools(session: ChatSession): AgentTool[] {
   const grants = session.effectiveNodeScope
   if (session.kind === 'run' || !grants.some((entry) => entry.kind === 'host')) return []
   const mixed = registeredToolScopes(grants).length > 0
   const definitions = hostToolDefinitions(mixed)
-  return (['ls', 'read', 'search'] as const).map((operation) => {
-    const name = `${mixed ? 'host' : 'node'}_${operation}`
-    const definition = definitions.find((tool) => tool.name === name)!
-    return {
-      ...definition,
-      label: definition.description,
-      async execute(_id, args, signal) {
-        const request = structuredClone(args)
-        const version = session.conversationVersion.value
-        const branch = session.branchSelectionVersion
-        const chatId = await session.ensureHostChatId()
-        const { nodeAgentHost } = await import('./owner')
-        const host = await nodeAgentHost()
-        if (
-          version !== session.conversationVersion.value ||
-          branch !== session.branchSelectionVersion ||
-          chatId !== session.chatIdentity ||
-          mixed !== registeredToolScopes(session.effectiveNodeScope).length > 0
-        ) {
-          throw new Error('Chat scope changed before the node request')
-        }
-        return answer(
-          await dispatchHostRead(operation, request, {
+  return (['ls', 'read', 'search', 'write', 'edit', 'run', 'status', 'cancel'] as const).map(
+    (operation) => {
+      const suffix =
+        operation === 'run' || operation === 'status' || operation === 'cancel'
+          ? `command_${operation}`
+          : operation
+      const name = `${mixed ? 'host' : 'node'}_${suffix}`
+      const definition = definitions.find((tool) => tool.name === name)!
+      return {
+        ...definition,
+        label: definition.description,
+        async execute(id, args, signal) {
+          const request = structuredClone(args)
+          const version = session.conversationVersion.value
+          const branch = session.branchSelectionVersion
+          const chatId = await session.ensureHostChatId()
+          const { nodeAgentHost } = await import('./owner')
+          const host = await nodeAgentHost()
+          if (
+            version !== session.conversationVersion.value ||
+            branch !== session.branchSelectionVersion ||
+            chatId !== session.chatIdentity ||
+            mixed !== registeredToolScopes(session.effectiveNodeScope).length > 0
+          ) {
+            throw new Error('Chat scope changed before the node request')
+          }
+          const context = {
             grants,
             mixed,
             chatId,
-            resolve: (node) => resolveHostReadConnection(host, session, node, signal),
-          })
-        )
-      },
+            resolve: (node: string) => resolveHostReadConnection(host, session, node, signal),
+          }
+          if (operation === 'ls' || operation === 'read' || operation === 'search')
+            return answer(await dispatchHostRead(operation, request, context))
+          const refuseApproval = async () => {
+            throw new Error('approval_required')
+          }
+          const operations = {
+            ...context,
+            get mode(): 'ask' | 'bypass' {
+              return session.permissionMode.value === 'allow-all' ? 'bypass' : 'ask'
+            },
+            approve: refuseApproval,
+            approveCommand: refuseApproval,
+            findOperation(node: string) {
+              if (operation === 'status' || operation === 'cancel') return undefined
+              return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)
+            },
+            async retainOperation(node: string) {
+              if (operation === 'status' || operation === 'cancel')
+                throw new Error('Unexpected operation')
+              const stored = reserveHostOperation(
+                GlobalStore.getInstance().app,
+                chatId,
+                id,
+                node,
+                operation
+              )
+              if (stored.repeated) throw new Error('Node operation was already retained')
+              return stored.id
+            },
+          }
+          return answer(
+            operation === 'write' || operation === 'edit'
+              ? await dispatchHostMutation(operation, request, operations)
+              : await dispatchHostCommand(operation, request, operations)
+          )
+        },
+      }
     }
-  })
+  )
 }

@@ -7,7 +7,36 @@ import {
 } from '@/ai/tools/node/hostDispatch'
 import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
-import { createHostReadTools } from '@/ai/tools/node/hostReadTools'
+import { createHostTools } from '@/ai/tools/node/hostReadTools'
+
+it('looks up a retained command without asking again or replaying it', async () => {
+  const receipt = { run_id: 'sample-operation', state: 'exited' }
+  const call = vi.fn().mockResolvedValue({ state: 'done', value: receipt })
+  const approveCommand = vi.fn()
+  const retainOperation = vi.fn()
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        mode: 'ask',
+        approveCommand,
+        retainOperation,
+        findOperation: () => 'sample-operation',
+      }
+    )
+  ).resolves.toEqual(receipt)
+  expect(call).toHaveBeenCalledExactlyOnceWith('host.v1.result', {
+    chat_id: 'sample-chat',
+    op_id: 'sample-operation',
+  })
+  expect(approveCommand).not.toHaveBeenCalled()
+  expect(retainOperation).not.toHaveBeenCalled()
+})
 
 it('offers explicit host aliases only when registered tools share the chat', () => {
   const grant = { kind: 'host', node_id: 'sample-node', access: 'run' } as const
@@ -16,17 +45,27 @@ it('offers explicit host aliases only when registered tools share the chat', () 
     kind: 'chat',
     effectiveNodeScope: [grant],
     ensureHostChatId: vi.fn(),
-  } as unknown as Parameters<typeof createHostReadTools>[0]
-  expect(createHostReadTools(session).map((tool) => tool.name)).toEqual([
+  } as unknown as Parameters<typeof createHostTools>[0]
+  expect(createHostTools(session).map((tool) => tool.name)).toEqual([
     'node_ls',
     'node_read',
     'node_search',
+    'node_write',
+    'node_edit',
+    'node_command_run',
+    'node_command_status',
+    'node_command_cancel',
   ])
   Object.assign(session, { effectiveNodeScope: [grant, folder] })
-  expect(createHostReadTools(session).map((tool) => tool.name)).toEqual([
+  expect(createHostTools(session).map((tool) => tool.name)).toEqual([
     'host_ls',
     'host_read',
     'host_search',
+    'host_write',
+    'host_edit',
+    'host_command_run',
+    'host_command_status',
+    'host_command_cancel',
   ])
 })
 

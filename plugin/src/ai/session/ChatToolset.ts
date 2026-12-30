@@ -49,7 +49,7 @@ import {
   NODE_REPOSITORY_READ_TOOLS,
 } from '../nodeAccess'
 import { registeredToolScopes } from '../nodeScope'
-import { createHostReadTools } from '../tools/node/hostReadTools'
+import { createHostTools } from '../tools/node/hostReadTools'
 import { createEditSelectionTool } from '../tools/EditSelectionTool'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '../tools/ReplyRevisionTool'
 import { NODE_ACTION_TOOLS } from '../nodeActionPermissions'
@@ -296,9 +296,9 @@ export class ChatToolset {
 
     // Every agent can read on in a result it was sent only the start of. Old node names stay
     // callable for an agent that still uses them, but are never offered (`LEGACY_NODE_TOOLS`).
-    const hostReads = createHostReadTools(this.host.chat)
+    const hostTools = createHostTools(this.host.chat)
     const everything = answersOnlyScripts(
-      [...withBook, ...hostReads, createReadResultTool(this.host.results)].filter(
+      [...withBook, ...hostTools, createReadResultTool(this.host.results)].filter(
         (tool) => !this.host.toolCeiling || this.host.toolCeiling(tool)
       )
     )
@@ -313,7 +313,7 @@ export class ChatToolset {
     // Context tools belong to the passage or the conversation, not to a section. The node tools
     // a scope brings wait in the node section, open from the start (`openToolSections`).
     const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
-    for (const tool of hostReads) context.add(tool.name)
+    for (const tool of hostTools) context.add(tool.name)
     if (manageHttp && (this.openToolSections().includes('web') || this.hasBackgroundScriptTools()))
       context.add(manageHttp.name)
     if (offered) context.add(EDIT_SELECTION_TOOL)
