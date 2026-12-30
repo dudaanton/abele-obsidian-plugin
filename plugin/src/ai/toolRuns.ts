@@ -151,7 +151,8 @@ export function foldedCalls(calls: readonly ChatMessage[]): ChatMessage[] {
   for (let index = calls.length - 4; index >= 0; index--) {
     const call = calls[index]
     const state = callState(call)
-    if (state === 'running' || state === 'waiting') return [call, ...recent.slice(1)]
+    if (state === 'running' || state === 'waiting')
+      return [call, ...recent.slice(hasHostRunControl(recent[0]) ? 0 : 1)]
   }
   return recent
 }

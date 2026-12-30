@@ -302,3 +302,11 @@ it('does not inspect host operations in a 3000-message ordinary transcript', () 
   expect(indexChatNavigation(ordinary, ordinary).hasHostRuns).toBe(false)
   expect(reads).toBe(0)
 })
+
+it('keeps a recent live row beside an older waiting row', () => {
+  const waiting = call('read', { toolStatus: 'pending' })
+  const live = call('host_command_run', { toolResult: 'accepted' })
+  attachHostRunControl(live, { startedAt: 1, stop: async () => {} })
+  const finished = Array.from({ length: 2 }, () => call('read', { toolResult: 'done' }))
+  expect(foldedCalls([waiting, live, ...finished])).toEqual([waiting, live, ...finished])
+})
