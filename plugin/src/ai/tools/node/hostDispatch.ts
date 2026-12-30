@@ -155,6 +155,7 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
+  onOutput?(run: HostResult<'host.v1.run'>): void
   approveCommand(
     node: string,
     preview: Readonly<{ command: string; cwd: string; shell: string; justification?: string }>
@@ -201,53 +202,67 @@ export async function dispatchHostCommand(
   const op_id = await context.retainOperation(selected)
   connection.check()
   if (mode !== context.mode) throw new Error('Node permission mode changed')
+  const follow = params.background !== true && context.onOutput
+  const deadline = Date.now() + 120_000
   const result = await connection.client.call('host.v1.run', {
     ...params,
+    ...(follow ? { background: true } : {}),
     cwd: directory,
     chat_id: context.chatId,
     op_id,
   })
   connection.check()
-  if (result.state === 'running') return result
-  return drainHostCommand(connection, context.chatId, result)
+  if (result.state === 'running' && !follow) return result
+  return drainHostCommand(connection, context.chatId, result, deadline, follow || undefined)
 }
 
 async function drainHostCommand(
   connection: ReturnType<HostReadContext['resolve']>,
   chatId: string,
-  initial: HostResult<'host.v1.run'>
+  initial: HostResult<'host.v1.run'>,
+  deadline: number,
+  onOutput?: HostCommandContext['onOutput']
 ) {
   const chunks = [...initial.chunks]
   let latest = initial
   let truncated = initial.truncated
-  // Keep the tool result bounded even if a node keeps advancing its terminal cursor.
-  const pageLimit = 64
-  for (let pageIndex = 0; pageIndex < pageLimit; pageIndex++) {
+  onOutput?.(initial)
+  for (let pageIndex = 0; pageIndex < 64; pageIndex++) {
+    const remaining = deadline - Date.now()
+    if (latest.state === 'running' && remaining <= 0) break
     connection.check()
     const page = await connection.client.call('host.v1.status', {
       chat_id: chatId,
       run_id: initial.run_id,
       cursor: latest.next,
+      ...(latest.state === 'running' ? { wait_ms: Math.min(25_000, remaining) } : {}),
     })
     connection.check()
     if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
     truncated ||= page.truncated
-    if (page.next <= latest.next) break
-    chunks.push(...page.chunks)
+    if (page.next < latest.next) throw new Error('Node command cursor moved backward')
+    const exhausted = latest.state !== 'running' && page.next === latest.next
+    if (page.next > latest.next) chunks.push(...page.chunks)
     latest = page
-    if (pageIndex === pageLimit - 1) truncated = true
+    if (exhausted) break
+    if (pageIndex === 63) truncated = true
+    onOutput?.(snapshot())
   }
-  return {
-    ...latest,
-    chunks,
-    stdout: chunks
-      .filter(({ stream }) => stream === 'stdout')
-      .map(({ text }) => text)
-      .join(''),
-    stderr: chunks
-      .filter(({ stream }) => stream === 'stderr')
-      .map(({ text }) => text)
-      .join(''),
-    truncated,
+  return snapshot()
+
+  function snapshot() {
+    return {
+      ...latest,
+      chunks,
+      stdout: chunks
+        .filter(({ stream }) => stream === 'stdout')
+        .map(({ text }) => text)
+        .join(''),
+      stderr: chunks
+        .filter(({ stream }) => stream === 'stderr')
+        .map(({ text }) => text)
+        .join(''),
+      truncated,
+    }
   }
 }

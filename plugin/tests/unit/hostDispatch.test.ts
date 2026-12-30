@@ -9,6 +9,62 @@ import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 
+it('publishes ordered running output before a foreground command completes', async () => {
+  const first = {
+    cwd: '/sample',
+    run_id: 'sample-operation',
+    state: 'running',
+    next: 1,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: 'first',
+    stderr: '',
+    chunks: [{ stream: 'stdout', text: 'first' }],
+  }
+  const second = {
+    ...first,
+    state: 'exited',
+    exit_code: 0,
+    next: 2,
+    stdout: '',
+    stderr: 'second',
+    chunks: [{ stream: 'stderr', text: 'second' }],
+  }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce({ ...second, chunks: [], stderr: '' })
+  const onOutput = vi.fn()
+  await dispatchHostCommand(
+    'run',
+    { command: 'echo sample' },
+    {
+      grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+      mixed: false,
+      chatId: 'sample-chat',
+      mode: 'bypass',
+      resolve: () => ({ client: { call }, check: vi.fn() }),
+      approveCommand: vi.fn(),
+      retainOperation: async () => 'sample-operation',
+      onOutput,
+    }
+  )
+  expect(call.mock.calls[0][1].background).toBe(true)
+  expect(call.mock.calls[1]).toEqual([
+    'host.v1.status',
+    {
+      chat_id: 'sample-chat',
+      run_id: 'sample-operation',
+      cursor: 1,
+      wait_ms: 25000,
+    },
+  ])
+  expect(onOutput.mock.calls[0][0].state).toBe('running')
+  expect(onOutput.mock.calls.at(-1)?.[0].chunks).toEqual([...first.chunks, ...second.chunks])
+})
+
 it('drains terminal command pages in cursor order without rerunning the command', async () => {
   const first = {
     cwd: '/sample',

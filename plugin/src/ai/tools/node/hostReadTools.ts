@@ -3,6 +3,7 @@ import type { AgentTool } from '../../client'
 import { registeredToolScopes } from '../../nodeScope'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
+import { terminalText } from '../../toolLine'
 import { hostToolDefinitions } from './hostContract'
 import {
   dispatchHostCommand,
@@ -61,6 +62,18 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             },
             approve: refuseApproval,
             approveCommand: refuseApproval,
+            onOutput(run: import('@abele/node-protocol').HostRun) {
+              const output = terminalText(
+                run.chunks
+                  .map(({ text }) => text)
+                  .join('')
+                  .slice(-16_384)
+              )
+              session.updateChatMessage(
+                (message) => message.role === 'tool-call' && message.toolCallId === id,
+                (message) => ({ ...message, hostCommandOutput: output })
+              )
+            },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
               return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)

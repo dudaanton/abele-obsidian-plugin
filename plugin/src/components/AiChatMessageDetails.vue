@@ -102,6 +102,9 @@
       <span class="abele-chat-msg__detail-label">{{ t('streamB.params.7ffdd4') }}</span>
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </div>
+    <pre v-if="!message.toolResult && message.hostCommandOutput" data-find-part="result">{{
+      message.hostCommandOutput
+    }}</pre>
     <div v-if="message.toolResult" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
       <div v-if="chatList" class="abele-chat-list" data-find-part="result">

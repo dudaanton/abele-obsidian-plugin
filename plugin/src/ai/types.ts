@@ -800,6 +800,8 @@ export interface ChatMessage {
   /** Stop outcome is separate from the result: an unfinished call has no fake result. */
   toolExecution?: import('./client/toolInterruption').ToolInterruption
   toolResult?: string
+  /** Bounded live output preview while a whole-computer command is running. */
+  hostCommandOutput?: string
   /** Command identity retained independently of a paged result preview. */
   nodeCommandRun?: { session_id: string; run_id: string }
   /** Submitted wire operation, attached before approval or command completion. */
