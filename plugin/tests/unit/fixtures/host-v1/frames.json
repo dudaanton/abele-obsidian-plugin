@@ -1,0 +1,377 @@
+[
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-0",
+      "method": "host.v1.ls",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-0",
+      "result": {
+        "cwd": "/home/owner",
+        "path": "/home/owner",
+        "entries": [
+          {
+            "name": "notes.txt",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-0",
+      "error": {
+        "code": "bad_cwd",
+        "message": "bad cwd"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-1",
+      "method": "host.v1.read",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner",
+        "path": "notes.txt"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-1",
+      "result": {
+        "cwd": "/home/owner",
+        "path": "/home/owner/notes.txt",
+        "text": "hello\n",
+        "offset": 1,
+        "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-1",
+      "error": {
+        "code": "not_found",
+        "message": "not found",
+        "details": {
+          "path": "/home/owner/notes.txt"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-2",
+      "method": "host.v1.search",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner",
+        "query": "hello"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-2",
+      "result": {
+        "cwd": "/home/owner",
+        "path": "/home/owner",
+        "hits": [
+          {
+            "path": "/home/owner/notes.txt",
+            "line": 1,
+            "text": "hello",
+            "clipped": false
+          }
+        ],
+        "skipped": 0
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-2",
+      "error": {
+        "code": "permission_denied",
+        "message": "permission denied"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-3",
+      "method": "host.v1.write",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner",
+        "path": "/home/owner/notes.txt",
+        "text": "hello\n",
+        "op_id": "o1"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-3",
+      "result": {
+        "cwd": "/home/owner",
+        "path": "/home/owner/notes.txt",
+        "created": false,
+        "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "diff": "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+hello\n",
+        "diff_truncated": false,
+        "change_id": "c1"
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-3",
+      "error": {
+        "code": "changed",
+        "message": "changed"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-4",
+      "method": "host.v1.edit",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner",
+        "path": "/home/owner/notes.txt",
+        "old_text": "old",
+        "new_text": "hello",
+        "op_id": "o2",
+        "dry_run": true
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-4",
+      "result": {
+        "cwd": "/home/owner",
+        "path": "/home/owner/notes.txt",
+        "created": false,
+        "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "diff": "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+hello\n",
+        "diff_truncated": false
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-4",
+      "error": {
+        "code": "no_match",
+        "message": "no match"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-5",
+      "method": "host.v1.run",
+      "params": {
+        "chat_id": "chat-1",
+        "cwd": "/home/owner",
+        "command": "printf hello",
+        "op_id": "r1"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-5",
+      "result": {
+        "cwd": "/home/owner",
+        "run_id": "r1",
+        "state": "exited",
+        "exit_code": 0,
+        "signal": null,
+        "stdout": "hello\n",
+        "stderr": "",
+        "next": 1,
+        "truncated": false
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-5",
+      "error": {
+        "code": "bad_cwd",
+        "message": "bad cwd"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-6",
+      "method": "host.v1.status",
+      "params": {
+        "chat_id": "chat-1",
+        "run_id": "r1"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-6",
+      "result": {
+        "cwd": "/home/owner",
+        "run_id": "r1",
+        "state": "exited",
+        "exit_code": 0,
+        "signal": null,
+        "stdout": "hello\n",
+        "stderr": "",
+        "next": 1,
+        "truncated": false
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-6",
+      "error": {
+        "code": "not_found",
+        "message": "not found"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-7",
+      "method": "host.v1.cancel",
+      "params": {
+        "chat_id": "chat-1",
+        "run_id": "r1"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-7",
+      "result": {
+        "cwd": "/home/owner",
+        "run_id": "r1",
+        "state": "exited",
+        "exit_code": 0,
+        "signal": null,
+        "stdout": "hello\n",
+        "stderr": "",
+        "next": 1,
+        "truncated": false
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-7",
+      "error": {
+        "code": "not_found",
+        "message": "not found"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-8",
+      "method": "host.v1.result",
+      "params": {
+        "chat_id": "chat-1",
+        "op_id": "r1"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-8",
+      "result": {
+        "state": "done",
+        "value": {
+          "cwd": "/home/owner",
+          "run_id": "r1",
+          "state": "exited",
+          "exit_code": 0,
+          "signal": null,
+          "stdout": "hello\n",
+          "stderr": "",
+          "next": 1,
+          "truncated": false
+        }
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-8",
+      "error": {
+        "code": "unauthorized",
+        "message": "unauthorized"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-9",
+      "method": "host.v1.preview",
+      "params": {
+        "chat_id": "chat-1",
+        "change_id": "c1",
+        "side": "before"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-9",
+      "result": {
+        "path": "/home/owner/notes.txt",
+        "text": "old\n",
+        "offset": 1,
+        "can_restore": true
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-9",
+      "error": {
+        "code": "expired",
+        "message": "expired"
+      }
+    }
+  },
+  {
+    "request": {
+      "kind": "request",
+      "request_id": "request-10",
+      "method": "host.v1.restore",
+      "params": {
+        "chat_id": "chat-1",
+        "change_id": "c1",
+        "op_id": "o3"
+      }
+    },
+    "success": {
+      "kind": "response",
+      "request_id": "request-10",
+      "result": {
+        "path": "/home/owner/notes.txt",
+        "change_id": "c1",
+        "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "failure": {
+      "kind": "response",
+      "request_id": "request-10",
+      "error": {
+        "code": "changed",
+        "message": "changed"
+      }
+    }
+  }
+]

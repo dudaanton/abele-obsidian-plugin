@@ -1,3 +1,7 @@
+## Host v1 browser payloads
+
+The browser packages use AbeleNode revision `787abfcb1c49c6040c1ae2c01a34094956c1ffe3`. Apply `patches/host-v1-browser.patch` to that revision, build the four browser packages, and pack them locally using the commands below. This patch carries the browser compatibility changes forward from the previous payloads. The upstream client already retains structured refusal details.
+
 ## Delegation reason compatibility
 
 The node protocol accepts any non-empty delegation reason (up to 1024 characters) upstream
