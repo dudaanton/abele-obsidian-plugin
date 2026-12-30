@@ -16,3 +16,12 @@ it('shows the named target and relative folder while retaining argument boundari
     "printf $'sample\\U0000000a\\U0000202eline'"
   )
 })
+
+it.each([
+  ['c:\\Sample\\src\\tools', 'C:\\sample\\'],
+  ['\\\\Sample-server\\share\\src\\tools', '\\\\sample-server\\share'],
+])('shows a Windows working folder relative to its registered root', (path, root) => {
+  expect(commandFolder(path, root, 'sample')).toBe('sample/src/tools')
+  expect(commandFolder(path)).toBe('tools')
+  expect(commandFolder(path, 'D:\\another-folder', 'sample')).toBe('sample')
+})

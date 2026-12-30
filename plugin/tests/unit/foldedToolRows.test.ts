@@ -79,14 +79,26 @@ it('keeps command and justification visible together in a folded node row', () =
   }
 })
 
-it('shows the path of a folded whole-computer edit before its receipt arrives', () => {
-  expect(
-    foldedToolLine({
-      ...call('sample', 'host_edit', { node: 'sample-node', path: '/sample/file.txt' }),
-      toolStatus: 'pending',
-      toolResult: undefined,
-    }).text
-  ).toBe('/sample/file.txt')
+it.each(['/sample/file.txt', 'C:\\sample folder\\file.txt', '\\\\sample-server\\share\\file.txt'])(
+  'shows the path of a folded whole-computer edit before its receipt arrives (%s)',
+  (path) => {
+    expect(
+      foldedToolLine({
+        ...call('sample', 'host_edit', { node: 'sample-node', path }),
+        toolStatus: 'pending',
+        toolResult: undefined,
+      }).text
+    ).toBe(path)
+  }
+)
+
+it('preserves Windows paths and quoting in the folded command text', () => {
+  const command = 'Get-Content "C:\\sample folder\\file.txt", "\\\\sample-server\\share\\file.txt"'
+  const line = foldedToolLine(
+    call('sample', 'host_command_run', { command, justification: 'Read samples' })
+  )
+  expect(line.text).toBe('Read samples · ' + command)
+  expect(line.tooltip).toBe(command)
 })
 
 it('uses the query instead of a file filter', () => {

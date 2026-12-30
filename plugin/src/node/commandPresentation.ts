@@ -20,13 +20,18 @@ export function commandLine(argv: readonly string[]): string {
 
 export function commandFolder(path: string, root?: string, label?: string): string {
   if (label) {
-    const base = root?.replace(/\/$/, '')
+    const windows = /^[a-z]:[/\\]|^\\\\/i.test(root ?? path)
+    const normalize = (value: string) => (windows ? value.replace(/\\/g, '/') : value)
+    const display = normalize(path)
+    const base = root === undefined ? undefined : normalize(root).replace(/\/$/, '')
+    const comparablePath = windows ? display.toLowerCase() : display
+    const comparableBase = windows ? base?.toLowerCase() : base
     const relative =
-      base && (path === base || path.startsWith(base + '/'))
-        ? path.slice(base.length).replace(/^\//, '')
-        : path.startsWith('/')
+      base && (comparablePath === comparableBase || comparablePath.startsWith(comparableBase + '/'))
+        ? display.slice(base.length).replace(/^\//, '')
+        : /^(?:\/|[a-z]:\/)/i.test(display)
           ? ''
-          : path
+          : display
     return [label, relative].filter(Boolean).join('/')
   }
   const parts = path.replace(/\\/g, '/').split('/').filter(Boolean)
