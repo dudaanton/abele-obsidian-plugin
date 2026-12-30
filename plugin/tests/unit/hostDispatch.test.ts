@@ -61,6 +61,11 @@ it.each([false, true])(
       call.mockRejectedValueOnce(
         Object.assign(new Error('Lost reply'), { code: 'outcome_unknown' })
       )
+    call.mockResolvedValueOnce({ state: 'pending' })
+    if (sameCall)
+      call.mockRejectedValueOnce(
+        Object.assign(new Error('Lost receipt read'), { code: 'outcome_unknown' })
+      )
     call
       .mockResolvedValueOnce({ state: 'done', value: run })
       .mockResolvedValue({ ...run, state: 'exited', exit_code: 0 })
@@ -74,7 +79,11 @@ it.each([false, true])(
           mixed: false,
           chatId: 'sample-chat',
           mode: 'bypass',
-          resolve: () => ({ client: { call }, check: vi.fn() }),
+          resolve: () => ({
+            client: { call },
+            check: vi.fn(),
+            reconnect: async () => ({ client: { call }, check: vi.fn() }),
+          }),
           approveCommand: vi.fn(),
           findOperation: () => (sameCall ? undefined : 'sample-operation'),
           retainOperation: async () => 'sample-operation',
@@ -86,6 +95,8 @@ it.each([false, true])(
     expect(call.mock.calls.map(([method]) => method)).toEqual([
       ...(sameCall ? ['host.v1.run'] : []),
       'host.v1.result',
+      'host.v1.result',
+      ...(sameCall ? ['host.v1.result'] : []),
       'host.v1.status',
       'host.v1.status',
     ])

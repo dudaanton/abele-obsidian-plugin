@@ -296,20 +296,69 @@ export async function dispatchHostCommand(
         chat_id: context.chatId,
         op_id,
       })
-      .catch(async (error: unknown) => {
-        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-        if (code !== 'outcome_unknown' && code !== 'disconnected') throw error
-        if (code === 'disconnected' && connection.reconnect)
-          connection = await connection.reconnect()
+      .catch((error: unknown) => {
+        if (!transportLost(error)) throw error
         return recoverRun(op_id)
       })
     return { op_id, result: receipt }
   }
 
   async function recoverRun(id: string) {
-    return HostRunSchema.parse(
-      await recoverHostOperation(connection, context.chatId, id, context.confirmOperation)
-    )
+    const transport = hostRunTransport(connection)
+    let backoff = 100
+    for (;;) {
+      const receipt = await transport.read((client) =>
+        client.call('host.v1.result', { chat_id: context.chatId, op_id: id })
+      )
+      connection = transport.current()
+      if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
+      if (receipt.state === 'failed') {
+        context.confirmOperation?.(id)
+        throw new Error(receipt.message)
+      }
+      if (receipt.state !== 'pending') throw new Error('Node could not confirm the command launch')
+      await wait(backoff)
+      backoff = Math.min(backoff * 2, 5000)
+    }
+  }
+}
+
+const hostErrorCode = (error: unknown) =>
+  error && typeof error === 'object' && 'code' in error ? error.code : undefined
+
+const transportLost = (error: unknown) =>
+  ['disconnected', 'outcome_unknown', 'timeout'].includes(String(hostErrorCode(error))) ||
+  (error instanceof Error && ['Node connection changed', 'Node is offline'].includes(error.message))
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+function hostRunTransport(connection: ReturnType<HostReadContext['resolve']>) {
+  let reconnecting: Promise<typeof connection> | undefined
+  return {
+    current: () => connection,
+    async read<T>(read: (client: typeof connection.client) => Promise<T>): Promise<T> {
+      let backoff = 100
+      for (;;) {
+        const current = connection
+        try {
+          current.check()
+          const value = await read(current.client)
+          current.check()
+          return value
+        } catch (error) {
+          if (!current.reconnect || !transportLost(error)) throw error
+          if (current !== connection) continue
+          reconnecting ??= wait(backoff)
+            .then(() => current.reconnect())
+            .then((fresh) => (connection = fresh))
+            .finally(() => {
+              reconnecting = undefined
+            })
+          await reconnecting
+          backoff = Math.min(backoff * 2, 5000)
+        }
+      }
+    },
   }
 }
 
@@ -325,15 +374,12 @@ export async function observeHostRun(
   let latest = initial
   let truncated = initial.truncated
   let length = chunks.reduce((total, chunk) => total + chunk.text.length, 0)
-  let reconnecting: Promise<typeof connection> | undefined
+  const transport = hostRunTransport(connection)
   const destination = { chat_id: chatId, run_id: initial.run_id }
-  const request = async (method: 'host.v1.status' | 'host.v1.cancel') => {
-    let backoff = 100
-    for (;;) {
-      const current = connection
-      try {
-        current.check()
-        const receipt = await current.client.call(method, {
+  const request = (method: 'host.v1.status' | 'host.v1.cancel') =>
+    transport
+      .read((client) =>
+        client.call(method, {
           ...destination,
           ...(method === 'host.v1.status'
             ? {
@@ -342,33 +388,11 @@ export async function observeHostRun(
               }
             : {}),
         })
-        current.check()
-        return receipt
-      } catch (error) {
-        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-        if (code === 'not_found')
-          return { ...latest, chunks: [], state: 'outcome_unknown' as const }
-        if (
-          !current.reconnect ||
-          !(
-            ['disconnected', 'outcome_unknown', 'timeout'].includes(String(code)) ||
-            (error instanceof Error &&
-              ['Node connection changed', 'Node is offline'].includes(error.message))
-          )
-        )
-          throw error
-        if (current !== connection) continue
-        reconnecting ??= new Promise<void>((resolve) => window.setTimeout(resolve, backoff))
-          .then(() => current.reconnect())
-          .then((fresh) => (connection = fresh))
-          .finally(() => {
-            reconnecting = undefined
-          })
-        await reconnecting
-        backoff = Math.min(backoff * 2, 5000)
-      }
-    }
-  }
+      )
+      .catch((error: unknown) => {
+        if (hostErrorCode(error) !== 'not_found') throw error
+        return { ...latest, chunks: [], state: 'outcome_unknown' as const }
+      })
   let stopping: Promise<void> | undefined
   const stop = () => {
     stopping ??= request('host.v1.cancel')
