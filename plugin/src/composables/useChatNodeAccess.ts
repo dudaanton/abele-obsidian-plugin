@@ -14,6 +14,7 @@ import { NODE_CODE_LINK_OPENER } from '@/node/codeLinkContext'
 import { NODE_SIDEBAR_VIEW } from '@/node/nodePathNavigation'
 import { chatCodeLinkTarget, openChatCodeLink } from '@/node/openChatCodeLink'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { resolveHostCodeLink } from '@/node/hostCodeLink'
 
 interface ChatNodeAccessOptions {
   session: Ref<ChatSession | null>
@@ -43,6 +44,13 @@ export function useChatNodeAccess({ session, openSetup }: ChatNodeAccessOptions)
     NODE_CODE_LINK_OPENER,
     Object.assign(
       (resource: string) => {
+        const chat = session.value
+        if (chat && resolveHostCodeLink(resource)) {
+          void import('@/node/openHostCodeLink')
+            .then(({ openHostCodeLink }) => openHostCodeLink(resource, chat))
+            .catch((error) => console.debug('[node] Host code link unavailable', error))
+          return
+        }
         void openChatCodeLink(
           resource,
           nodeAccess.value,
@@ -56,12 +64,18 @@ export function useChatNodeAccess({ session, openSetup }: ChatNodeAccessOptions)
             nodeAccess.value,
             chatCodePlaces(nodeAccess.value, session.value?.overrides?.value?.nodeTarget),
           ]),
-        canOpen: (resource: string) =>
-          !!chatCodeLinkTarget(
+        canOpen: (resource: string) => {
+          const host = resolveHostCodeLink(resource)
+          if (host)
+            return nodeAccess.value.some(
+              (entry) => entry.kind === 'host' && entry.node_id === host.node
+            )
+          return !!chatCodeLinkTarget(
             resource,
             nodeAccess.value,
             chatCodePlaces(nodeAccess.value, session.value?.overrides?.value?.nodeTarget)
-          ),
+          )
+        },
       }
     )
   )

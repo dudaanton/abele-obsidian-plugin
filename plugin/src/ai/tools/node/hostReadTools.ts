@@ -5,6 +5,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
 import { attachHostRunControl } from './hostRunControls'
+import { hostCodeLink } from '@/node/hostCodeLink'
 import { attachHostApproval, HOST_APPROVAL_KEY, requestHostApproval } from './hostApproval'
 import { hostToolDefinitions } from './hostContract'
 import {
@@ -62,8 +63,26 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               }
             },
           }
-          if (operation === 'ls' || operation === 'read' || operation === 'search')
-            return answer(await dispatchHostRead(operation, request, context))
+          const fileAnswer = <Value>(result: Value) => {
+            const node =
+              typeof request.node === 'string'
+                ? request.node
+                : grants.find((entry) => entry.kind === 'host')?.node_id
+            if (
+              node &&
+              result &&
+              typeof result === 'object' &&
+              'path' in result &&
+              typeof result.path === 'string'
+            ) {
+              return answer({ ...result, link: hostCodeLink({ node, path: result.path }) })
+            }
+            return answer(result)
+          }
+          if (operation === 'ls' || operation === 'read' || operation === 'search') {
+            const result = await dispatchHostRead(operation, request, context)
+            return operation === 'read' ? fileAnswer(result) : answer(result)
+          }
           const review = async (text: string) => {
             if (!signal || session.automaticTurn) throw new Error('approval_required')
             const matches = (message: import('../../types').ChatMessage) =>
@@ -137,11 +156,9 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               return stored.id
             },
           }
-          return answer(
-            operation === 'write' || operation === 'edit'
-              ? await dispatchHostMutation(operation, request, operations)
-              : await dispatchHostCommand(operation, request, operations)
-          )
+          return operation === 'write' || operation === 'edit'
+            ? fileAnswer(await dispatchHostMutation(operation, request, operations))
+            : answer(await dispatchHostCommand(operation, request, operations))
         },
       }
     }
