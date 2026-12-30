@@ -412,7 +412,7 @@ it('keeps a live connection after one operation has an uncertain outcome', async
   try {
     const request = client.request('repository.diff', {})
     await expect(request).rejects.toThrow(/request may have completed/)
-    await expect(request).rejects.toThrow(/^outcome_unknown:/)
+    await expect(request).rejects.toThrow(/^outcome_unknown:.*repository\.diff.*\d+ ms/)
     expect(debug).toHaveBeenCalledWith('[Abele node] unconfirmed request', {
       method: 'repository.diff',
       elapsedMs: expect.any(Number),
@@ -507,7 +507,8 @@ it('settles a folder menu on a silent transport and describes the replacement pe
     await Promise.resolve()
     silent = true
     const reason = folderDebugReason({ connection } as never)
-    await vi.advanceTimersByTimeAsync(5000)
+    // Both describe attempts share the existing ten-second host deadline.
+    await vi.advanceTimersByTimeAsync(10000)
     expect(await reason).toMatch(/no answer from the node/i)
     expect(connection.state.value).toBe('offline')
     silent = false
@@ -1082,6 +1083,27 @@ it.each([
     } finally {
       retry.resolve({})
       if (!disposed) connection.destroy()
+    }
+  }
+)
+
+it.each(['node.describe', 'stream.head'])(
+  'settles an unanswered command preflight read %s',
+  async (method) => {
+    const request = vi
+      .fn<(method: string, params: unknown) => Promise<unknown>>()
+      .mockRejectedValueOnce(new ChannelError('outcome_unknown'))
+      .mockResolvedValueOnce({ received: true })
+    const client = { connected: true, request, disconnect: vi.fn(async () => {}) }
+    const connection = new NodeConnection(client as never, { close() {} } as never)
+    try {
+      await expect(client.request(method, {})).resolves.toEqual({ received: true })
+      expect(request.mock.calls).toEqual([
+        [method, {}],
+        [method, {}],
+      ])
+    } finally {
+      connection.destroy()
     }
   }
 )

@@ -73,7 +73,6 @@ export class NodeConnection {
   private timer?: number
   private connecting?: Promise<void>
   private transportGeneration = 0
-  private startingAdmissionDescription = false
   private retryGeneration = 0
   private retryStarted = false
   private retryDelay = 2000
@@ -173,7 +172,6 @@ export class NodeConnection {
         const startedAt = performance.now()
         const settled = this.activity.start(method, params)
         const waitMs = nodeRequestWaitMs(method, params)
-        const admissionDescription = this.startingAdmissionDescription && method === 'node.describe'
         const generation = this.transportGeneration
         const hostDeadline = new ChannelError('outcome_unknown')
         let timer: number | undefined
@@ -196,7 +194,8 @@ export class NodeConnection {
             return await attempt()
           } catch (error) {
             const read =
-              admissionDescription ||
+              method === 'node.describe' ||
+              method === 'stream.head' ||
               method === 'job.get' ||
               /^repository\.v1\.(resolve|compare|patch|content)$/.test(method)
             if (
@@ -217,13 +216,14 @@ export class NodeConnection {
             error instanceof ChannelError &&
             ['outcome_unknown', 'disconnected'].includes(error.code)
           ) {
+            const elapsedMs = Math.round(performance.now() - startedAt)
             const failure = new ChannelError(
               error.code,
-              `${error.code}: No answer from the node; the request may have completed.`
+              `${error.code}: No answer from the node; the request may have completed. (${method}, ${elapsedMs} ms)`
             )
             console.debug('[Abele node] unconfirmed request', {
               method,
-              elapsedMs: Math.round(performance.now() - startedAt),
+              elapsedMs,
               source: error === hostDeadline ? 'host-deadline' : 'client',
               connected: client.connected,
             })
@@ -322,19 +322,10 @@ export class NodeConnection {
     }))
   }
 
-  private describeForAdmission(): ReturnType<NodeClient['describe']> {
-    this.startingAdmissionDescription = true
-    try {
-      return this.client.describe()
-    } finally {
-      this.startingAdmissionDescription = false
-    }
-  }
-
   /** What the node can do, read anew on every admitted transport. */
   private async admitCapabilities(generation: number, transport: number): Promise<void> {
     if (!this.client.describe) return
-    const description = await this.describeForAdmission()
+    const description = await this.client.describe()
     if (this.disposed || generation !== this.generation || transport !== this.transportGeneration)
       return
     this.recordVersion(description)
@@ -368,7 +359,7 @@ export class NodeConnection {
       this.executionPolicyReady = true
       return
     }
-    const description = (await this.describeForAdmission()) as {
+    const description = (await this.client.describe()) as {
       capabilities?: { capabilities?: Record<string, { status?: string }> }
     }
     if (description.capabilities?.capabilities?.command_context_v1?.status === 'supported')
@@ -382,7 +373,7 @@ export class NodeConnection {
     const result = await this.client.request('execution.policy.v1.enable', {})
     if (!(result as { enabled?: boolean }).enabled) throw new Error('execution_policy_not_enabled')
     // Extended descriptions must be fetched after this connection opts in.
-    await this.describeForAdmission()
+    await this.client.describe()
     this.executionPolicyReady = true
     console.debug('[Abele node] execution policy enabled')
   }
@@ -405,7 +396,7 @@ export class NodeConnection {
           if (this.disposed || generation !== this.generation) return
           this.admitObsidianTools()
           if (this.client.describe) {
-            const description = await this.describeForAdmission()
+            const description = await this.client.describe()
             if (
               this.disposed ||
               generation !== this.generation ||
