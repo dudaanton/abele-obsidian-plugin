@@ -1,3 +1,4 @@
+import { viewWindow } from '@/helpers/viewDocument'
 const ns = 'http://www.w3.org/2000/svg'
 
 // MathJax uses rectangular padding-box polygons with pixel outsets for stretchy glyphs.
@@ -38,13 +39,13 @@ function mathClip(glyph: Element, formula: Element) {
 /** Project CHTML's positioned glyphs and CSS rules into the drawing coordinate space. */
 export function appendChtmlMath(target: SVGElement, label: Element, transform: DOMMatrix) {
   const doc = label.ownerDocument
-  const win = doc.win
+  const win = viewWindow(label)
   const math = 'mjx-container[jax="CHTML"]'
   let metricsCanvas: CanvasRenderingContext2D | null | undefined
   const point = (x: number, y: number) => transform.transformPoint({ x, y })
   for (const formula of Array.from(label.querySelectorAll(math))) {
     const glyphs = new Set(Array.from(formula.querySelectorAll('mjx-c')))
-    const walker = doc.createTreeWalker(formula, NodeFilter.SHOW_TEXT)
+    const walker = doc.createTreeWalker(formula, win.NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement
       if (node.textContent?.trim() && parent && !parent.closest('mjx-mark, style, script')) {
@@ -53,7 +54,9 @@ export function appendChtmlMath(target: SVGElement, label: Element, transform: D
     }
     const before = target.childElementCount
     for (const glyph of glyphs) {
-      const nodes = Array.from(glyph.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE)
+      const nodes = Array.from(glyph.childNodes).filter(
+        (node) => node.nodeType === win.Node.TEXT_NODE
+      )
       const literal = nodes.some((node) => node.textContent?.trim())
       const css = win.getComputedStyle(glyph, literal ? null : '::before')
       const content = css.content?.match(/^(['"])(.*)\1$/)?.[2]

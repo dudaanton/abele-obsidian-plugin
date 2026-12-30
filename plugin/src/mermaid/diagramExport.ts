@@ -6,6 +6,7 @@
  * into it here.
  */
 
+import { viewWindow } from '@/helpers/viewDocument'
 import { appendChtmlMath, paintMathGlyphs } from './chtmlExport'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -74,7 +75,7 @@ export function svgMarkup(svg: SVGSVGElement, fontFamily = ''): string {
       }
     }
   }
-  let markup = new XMLSerializer().serializeToString(copy)
+  let markup = new (viewWindow(svg).XMLSerializer)().serializeToString(copy)
   // Single quotes only: the value may land inside a double-quoted attribute.
   if (fontFamily) markup = markup.split('var(--font-mermaid)').join(fontFamily.replace(/"/g, "'"))
   return markup
@@ -162,7 +163,7 @@ export function appendDrawingText(target: SVGElement, label: Element, toDrawing:
   for (const formula of Array.from(label.querySelectorAll<SVGSVGElement>('svg'))) {
     if (inside(formula, 'mjx-assistive-mml, .katex-mathml') || inside(formula.parentElement, 'svg'))
       continue
-    const copy = new DOMParser().parseFromString(
+    const copy = new (viewWindow(label).DOMParser)().parseFromString(
       svgMarkup(formula),
       'image/svg+xml'
     ).documentElement
@@ -203,7 +204,7 @@ export function appendDrawingText(target: SVGElement, label: Element, toDrawing:
     target.append(line)
   }
 
-  const walker = doc.createTreeWalker(label, NodeFilter.SHOW_TEXT)
+  const walker = doc.createTreeWalker(label, viewWindow(label).NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement
     if (

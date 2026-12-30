@@ -1,8 +1,42 @@
-import { describe, expect, it } from 'vitest'
+import { effectScope } from 'vue'
+import { Menu } from 'obsidian'
+import { Window as TestWindow } from 'happy-dom'
+import { useDiagramMenu } from '@/mermaid/diagramMenu'
+import { describe, expect, it, vi } from 'vitest'
 import { exportPixels } from '@/mermaid/diagramExport'
 import { diagramFilename, diagramMenuGroups } from '@/mermaid/diagramMenuModel'
 
 describe('drawing export menu', () => {
+  it('anchors a keyboard click to its button in another window', async () => {
+    const popout = new TestWindow()
+    const button = popout.document.createElement('button')
+    popout.document.body.append(button)
+    const element = button as unknown as HTMLElement
+    // Happy DOM shares constructors across Window instances. Simulate the opener realm.
+    vi.stubGlobal('Element', class OpenerElement {})
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(30, 40, 20, 10))
+    const show = vi.spyOn(Menu.prototype, 'showAtPosition')
+    const scope = effectScope()
+    try {
+      const menu = scope.run(() =>
+        useDiagramMenu(
+          () => element,
+          () => ({ source: 'Sample', sourcePath: '' })
+        )
+      )
+      element.addEventListener('click', menu!.open)
+      button.dispatchEvent(new popout.MouseEvent('click', { detail: 0 }))
+      await vi.waitFor(() =>
+        expect(show).toHaveBeenCalledWith({ x: 30, y: 50 }, element.ownerDocument)
+      )
+    } finally {
+      scope.stop()
+      vi.unstubAllGlobals()
+      show.mockRestore()
+      await popout.happyDOM.close()
+    }
+  })
+
   it('orders image, SVG and source actions and omits unavailable formats', () => {
     expect(diagramMenuGroups(true, true)).toEqual([
       ['copyImage', 'saveImage', 'saveVault'],

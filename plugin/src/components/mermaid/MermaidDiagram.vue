@@ -118,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 
 /**
@@ -505,7 +506,7 @@ const exportMenu = useDiagramMenu(
         ?.textContent?.trim() || /^\s*title:\s*["']?(.+?)["']?\s*$/m.exec(props.source)?.[1]
     const hasChtml = svg?.querySelector('mjx-container[jax="CHTML"]')
     let portable: SVGSVGElement | undefined
-    const drawing = () => (portable ??= portableDiagramSvg(svg!, natural, markup()))
+    const drawing = () => (portable ??= portableDiagramSvg(svg, natural, markup()))
     return {
       source: props.source,
       sourcePath: props.sourcePath ?? '',
@@ -515,7 +516,7 @@ const exportMenu = useDiagramMenu(
             if (!hasChtml) return markup()
             const copy = drawing().cloneNode(true) as SVGSVGElement
             await embedMathFonts(copy, svg.ownerDocument)
-            return new XMLSerializer().serializeToString(copy)
+            return new (viewWindow(svg).XMLSerializer)().serializeToString(copy)
           }
         : undefined,
       image:

@@ -98,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import Icon from '@/components/obsidian/Icon.vue'
@@ -148,7 +149,7 @@ const exportMenu = useDiagramMenu(
     const markup = () => {
       if (!frame || !svg) throw new Error('No drawing to export')
       const rect = frame.getBoundingClientRect()
-      const toDrawing = new DOMMatrix()
+      const toDrawing = new (viewWindow(frame).DOMMatrix)()
         .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
         .translate(-rect.x, -rect.y + (titleHeight * rect.height) / frame.offsetHeight)
       const size = { width: frame.offsetWidth, height: frame.offsetHeight + titleHeight }
@@ -156,7 +157,7 @@ const exportMenu = useDiagramMenu(
       const output = frame.ownerDocument.createElementNS(ns, 'svg')
       output.setAttribute('width', String(size.width))
       output.setAttribute('height', String(size.height))
-      const shapes = new DOMParser().parseFromString(
+      const shapes = new (viewWindow(frame).DOMParser)().parseFromString(
         svgMarkup(svg),
         'image/svg+xml'
       ).documentElement
@@ -167,7 +168,7 @@ const exportMenu = useDiagramMenu(
       output.append(shapes)
       if (heading) {
         const bounds = heading.getBoundingClientRect()
-        const titleTransform = new DOMMatrix()
+        const titleTransform = new (viewWindow(frame).DOMMatrix)()
           .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
           .translate(-rect.x, -bounds.top)
         appendDrawingText(output, heading, titleTransform)
@@ -195,7 +196,7 @@ const exportMenu = useDiagramMenu(
               captured ??= markup()
               const copy = captured.cloneNode(true) as SVGSVGElement
               await embedMathFonts(copy, frame.ownerDocument)
-              return new XMLSerializer().serializeToString(copy)
+              return new (viewWindow(frame).XMLSerializer)().serializeToString(copy)
             }
           : undefined,
       image: svg && frame ? image : undefined,

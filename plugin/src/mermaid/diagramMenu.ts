@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { Menu, Notice } from 'obsidian'
 import { onScopeDispose } from 'vue'
 import { t } from '@/i18n'
@@ -145,7 +146,7 @@ export function useDiagramMenu(
       saveSvg: [
         'streamC.diagramExport.saveSvg',
         'download',
-        () => save(new Blob([svg ?? ''], { type: 'image/svg+xml' }), 'svg'),
+        () => save(new win.Blob([svg ?? ''], { type: 'image/svg+xml' }), 'svg'),
       ],
       copySource: [
         'streamC.9ea1fed5d2c1a18d',
@@ -181,7 +182,7 @@ export function useDiagramMenu(
     event.stopPropagation()
     const button = event.currentTarget
     const box =
-      event.type === 'click' && event.detail === 0 && button instanceof Element
+      event.type === 'click' && event.detail === 0 && isDomElement(button)
         ? button.getBoundingClientRect()
         : undefined
     void show({ x: box?.left ?? event.clientX, y: box?.bottom ?? event.clientY })

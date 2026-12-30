@@ -30,6 +30,7 @@
 // An `abele-chart` code block: the kit chart drawn from the block's config, or what is wrong
 // with the block in its place. The kit chart owns ECharts — waiting for a width, resizing,
 // drawing again in the new colours when the theme changes, and disposing on unmount.
+import { viewWindow } from '@/helpers/viewDocument'
 import { physicsChartHeight } from '@/editor/physicsPlot'
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
@@ -68,7 +69,7 @@ const exportMenu = useDiagramMenu(
     let svg: string | undefined
     const markup = () => {
       if (!host) return ''
-      svg ??= new XMLSerializer().serializeToString(
+      svg ??= new (viewWindow(host).XMLSerializer)().serializeToString(
         renderChartSvg(host.ownerDocument.win.createDiv(), size.width, size.height, (chart) => {
           draw(chart, false)
           if (selections.length) chart.setOption({ legend: selections })
