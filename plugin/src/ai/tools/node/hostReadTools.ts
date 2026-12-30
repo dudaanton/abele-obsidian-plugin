@@ -258,6 +258,22 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               )
               session.markDirty()
             },
+            onLaunchFailure() {
+              session.updateChatMessage(
+                (message) => message.role === 'tool-call' && message.toolCallId === id,
+                (message) =>
+                  message.hostOperation
+                    ? {
+                        ...message,
+                        hostOperation: {
+                          ...message.hostOperation,
+                          terminal: { state: 'failed', exitCode: null },
+                        },
+                      }
+                    : message
+              )
+              session.markDirty()
+            },
             onOutput(run: HostRun, stop: () => Promise<void>, offline?: boolean) {
               startedAt ??= Date.now()
               const row = session.allMessages.value.find(

@@ -218,6 +218,7 @@ export async function dispatchHostMutation(
 
 interface HostCommandContext extends HostOperationContext {
   onLaunch?(run: HostResult<'host.v1.run'>): void
+  onLaunchFailure?(): void
   observeConnection?(): ReturnType<HostReadContext['resolve']>
   signal?: AbortSignal
   onOutput?(
@@ -306,11 +307,16 @@ export async function dispatchHostCommand(
 
   async function recoverRun(id: string) {
     const transport = hostRunTransport(connection)
-    const run = await readHostLaunch(transport, context.chatId, id)
+    const run = await readHostLaunch(transport, context.chatId, id).catch((error: unknown) => {
+      if (error instanceof HostLaunchRejection) context.onLaunchFailure?.()
+      throw error
+    })
     connection = transport.current()
     return run
   }
 }
+
+class HostLaunchRejection extends Error {}
 
 async function readHostLaunch(
   transport: ReturnType<typeof hostRunTransport>,
@@ -324,7 +330,7 @@ async function readHostLaunch(
       client.call('host.v1.result', { chat_id: chatId, op_id: opId })
     )
     if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
-    if (receipt.state === 'failed') throw new Error(receipt.message)
+    if (receipt.state === 'failed') throw new HostLaunchRejection(receipt.message)
     if (receipt.state === 'unknown' && Date.now() >= deadline)
       throw new Error('Node could not confirm the command launch')
     await wait(delay)

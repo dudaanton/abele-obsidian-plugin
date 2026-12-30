@@ -10,6 +10,35 @@ import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 import * as hostDispatch from '@/ai/tools/node/hostDispatch'
 
+it('reports a definitive launch rejection to the originating turn without replaying it', async () => {
+  const call = vi
+    .fn()
+    .mockResolvedValue({ state: 'failed', code: 'permission_denied', message: 'Sample refusal' })
+  const onLaunchFailure = vi.fn()
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        approveCommand: vi.fn(),
+        findOperation: () => 'sample-operation',
+        retainOperation: vi.fn(),
+        onLaunchFailure,
+      }
+    )
+  ).rejects.toThrow('Sample refusal')
+  expect(onLaunchFailure).toHaveBeenCalledOnce()
+  expect(call).toHaveBeenCalledExactlyOnceWith('host.v1.result', {
+    chat_id: 'sample-chat',
+    op_id: 'sample-operation',
+  })
+})
+
 it('marks a reopened run offline until fresh node status arrives', async () => {
   const call = vi
     .fn()
