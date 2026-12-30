@@ -290,7 +290,13 @@ it.each([false, true])(
       {
         connect: async () => ({
           authority: { installation_id: 'sample-installation', profile: 'local-token-v1' },
-          welcome: { node_id: 'sample-node', instance_id: 'sample-instance', limits: LIMITS },
+          welcome: {
+            node_id: 'sample-node',
+            instance_id: 'sample-instance',
+            limits: LIMITS,
+            methods: [],
+            capabilities: {},
+          },
           transport: {
             receive: () => queue,
             send: async (bytes: Uint8Array) => {
@@ -336,6 +342,7 @@ it('enables execution policy before replay on every connection and skips older p
   const client = {
     connected: false,
     target: {},
+    invalidateDescription: vi.fn(() => events.push('invalidate')),
     describe: vi.fn(async () => {
       events.push('describe')
       return {
@@ -375,6 +382,8 @@ it('enables execution policy before replay on every connection and skips older p
     await connection.connect()
     expect(events.indexOf('enable')).toBeGreaterThanOrEqual(0)
     expect(events.indexOf('enable')).toBeLessThan(events.indexOf('replay'))
+    expect(events.indexOf('invalidate')).toBeGreaterThan(events.indexOf('enable'))
+    expect(events.indexOf('invalidate')).toBeLessThan(events.lastIndexOf('describe'))
     expect(request).toHaveBeenCalledWith('execution.policy.v1.enable', {})
     expect(request).toHaveBeenCalledWith('command.context.v1.enable', {})
     expect(request).toHaveBeenCalledWith('integration.context.v1.enable', {})
@@ -470,6 +479,8 @@ it('settles a folder menu on a silent transport and describes the replacement pe
           node_id: 'sample-node',
           instance_id: `sample-instance-${current}`,
           limits: LIMITS,
+          methods: [],
+          capabilities: {},
         },
         transport: {
           receive: () => queue,
@@ -508,6 +519,7 @@ it('settles a folder menu on a silent transport and describes the replacement pe
     connection.start()
     await Promise.resolve()
     silent = true
+    client.invalidateDescription()
     const reason = folderDebugReason({ connection } as never)
     // Both describe attempts share the existing ten-second host deadline.
     await vi.advanceTimersByTimeAsync(10000)

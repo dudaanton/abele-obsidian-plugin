@@ -237,13 +237,15 @@ export class NodeManagerController {
     readonly store: NodeClientStore
   ) {}
   async enableContexts(kind: 'command' | 'integration' = 'command') {
-    if (!managerCapability(await this.client.describe(), `${kind}_context_v1`))
+    const description = await this.client.describe()
+    if (!managerCapability(description, `${kind}_context_v1`))
       throw new Error(
         kind === 'command'
           ? agentText('node.manager.contextUpdate')
           : agentText('node.manager.integrationContextUpdate')
       )
     await this.client.request(`${kind}.context.v1.enable`, {})
+    return description
   }
   private async contextOperation(
     parent: string,
@@ -353,11 +355,13 @@ export class NodeManagerController {
     backgroundPolicy?: unknown
   ) {
     try {
-      await this.enableContexts(kind)
+      const description = await this.enableContexts(kind)
       guard()
       const { project_id, worktree_id, session_id: _session, ...command } = raw
       let presentation = raw
-      if (typeof this.client.listProjects === 'function') {
+      if (managerCapability(description, 'repository_exact_file_v1')) {
+        presentation = { ...raw, target_label: worktree_id ?? project_id }
+      } else if (typeof this.client.listProjects === 'function') {
         try {
           const projects = await this.client.listProjects()
           for (const project of projects) {

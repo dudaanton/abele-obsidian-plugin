@@ -373,6 +373,7 @@ export class NodeConnection {
     const result = await this.client.request('execution.policy.v1.enable', {})
     if (!(result as { enabled?: boolean }).enabled) throw new Error('execution_policy_not_enabled')
     // Extended descriptions must be fetched after this connection opts in.
+    this.client.invalidateDescription?.()
     await this.client.describe()
     this.executionPolicyReady = true
     console.debug('[Abele node] execution policy enabled')
@@ -612,6 +613,7 @@ export class NodeConnection {
           this.lastHealthCheck = Date.now()
           // A live socket alone does not prove the peer is answering requests.
           const transportGeneration = this.transportGeneration
+          this.client.invalidateDescription?.()
           await this.client
             .describe()
             .then(async (description) => {

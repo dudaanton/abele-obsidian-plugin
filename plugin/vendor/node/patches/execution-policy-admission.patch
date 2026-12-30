@@ -1,6 +1,6 @@
 --- a/packages/node-client/src/index.ts
 +++ b/packages/node-client/src/index.ts
-@@ -203,7 +203,7 @@
+@@ -254,7 +254,7 @@
    get connected() {
      return !!this.channel
    }
@@ -9,7 +9,7 @@
      await this.disconnect()
      const stored = await this.store.transaction((s) => s.node_id)
      if (stored && this.target.expected_node_id && stored !== this.target.expected_node_id)
-@@ -227,6 +227,12 @@
+@@ -278,6 +278,12 @@
      }
      this.attach(channel)
      this.channel!.start()
@@ -20,5 +20,5 @@
 +      throw error
 +    }
      this.debugger.reconnected()
-     const streams = await this.store.transaction((s) => Object.keys(s.cursors))
-     for (const stream of streams) await this.subscribe(stream)
+     await this.resume()
+     // A git write may take minutes; the connection is of use before it, and what waits for it, ends.
