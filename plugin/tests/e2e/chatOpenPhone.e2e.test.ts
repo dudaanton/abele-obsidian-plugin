@@ -70,8 +70,9 @@ const script = `(async () => {
   const tapEvents = {}
   let stopTapTrace = () => {}
   const opened = () => !!svc.getSessionByFile(chatPath)
-  const tap = async (name, el) => {
-    const {x,y} = await (${phoneTapTarget.toString()})(()=>el,wait)
+  const tap = async (name, resolve) => {
+    let el
+    const {x,y} = await (${phoneTapTarget.toString()})(()=>el=resolve(),wait)
     const doc = el.ownerDocument, win = doc.defaultView
     const under = doc.elementFromPoint(x, y)
     hits[name] = under === el || el.contains(under) ? 'on it' : 'covered by ' + (under ? under.className + (under.closest('.notice') ? ' "' + under.closest('.notice').textContent.trim().slice(0, 160) + '"' : '') : 'nothing')
@@ -214,8 +215,8 @@ const script = `(async () => {
       await svc.openChatFile(host)
       await svc.revealSidebar()
       const panel = app.workspace.getLeavesOfType('abele-ai-sidebar-view')[0]
-      const chip = await until(() => panel?.view.containerEl.querySelector('.abele-chat-msg__attachment-chip'))
-      if (!chip) throw new Error('no attached chat in the message')
+      const chip = () => panel?.view.containerEl.querySelector('.abele-chat-msg__attachment-chip') ?? null
+      if (!(await until(chip))) throw new Error('no attached chat in the message')
       // The chat's own field focused, as after typing in it.
       window.__abeleTest.composer(panel.view.containerEl)?.focus()
       await wait(600)
@@ -231,12 +232,13 @@ const script = `(async () => {
       // visible height, so a reveal made while the drawer still measures nothing draws no row.
       // Reveal again until the row is there, as a person would scroll to it.
       await app.workspace.revealLeaf(explorer)
+      app.workspace.leftSplit.expand()
       const reveal = () => app.internalPlugins.getPluginById('file-explorer').instance.revealInFolder(chat)
       const rowOf = () => explorer.view.containerEl.querySelector('.nav-file-title[data-path="' + chatPath + '"]')
       let row = null
       for (let i = 0; i < 10 && !row; i++) {
         reveal()
-        row = await until(rowOf, 1000)
+        row = await until(() => { const candidate = rowOf(); return candidate?.getBoundingClientRect().height > 0 ? candidate : null }, 1000)
       }
       if (!row) {
         const view = explorer.view
@@ -250,14 +252,13 @@ const script = `(async () => {
           active: app.workspace.activeLeaf?.view?.getViewType() ?? null,
         }))
       }
-      await wait(600)
-      await tap('explorer', row)
+      await tap('explorer', rowOf)
     })
 
     // A link to the chat, tapped in the note in reading mode.
     await road('link', 'preview', async () => {
-      const link = await until(() => middle().view.containerEl.querySelector('.markdown-preview-view a.internal-link'))
-      if (!link) throw new Error('no link in the note')
+      const link = () => middle().view.containerEl.querySelector('.markdown-preview-view a.internal-link')
+      if (!(await until(link))) throw new Error('no link in the note')
       await tap('link', link)
     })
   } catch (e) {

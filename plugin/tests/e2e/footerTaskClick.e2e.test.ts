@@ -144,14 +144,19 @@ const script = `(async () => {
       row = rows()[at] ?? null
     }
     if (!row) throw new Error('the list went out of the editor before the press')
-    const above = rows()[at - 1]
-    if (!above) throw new Error('the preceding logical task is missing')
-    const { target, settled } = pick(row)
+    let { target, settled } = pick(row)
     if (!target) throw new Error('nothing to press in row ' + at + ': ' + row.textContent)
     // A touchstart during scroll deceleration can stop the scroll without a click.
     // Finish positioning before measuring the row whose location must not change.
     if (window.__e2eHost && target.matches('input[type="checkbox"]'))
-      await (${phoneTapTarget})(() => target, wait)
+      await (${phoneTapTarget})(() => {
+        const current = rows()[at]
+        if (!current) return null
+        ;({ target, settled } = pick(current))
+        return target
+      }, wait)
+    const above = rows()[at - 1]
+    if (!above) throw new Error('the preceding logical task is missing')
     const before = above.getBoundingClientRect().top
     await press(target, settled)
     const done = !!(await until(settled, 5000))

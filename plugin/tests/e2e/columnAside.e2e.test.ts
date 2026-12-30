@@ -205,7 +205,11 @@ describe.skipIf(!available)('aside column layouts', () => {
           if (narrow && policy === 'aside-collapse') {
             expect(layout.expanded).toBe('false')
             const point = probe<{ x: number; y: number }>(
-              `${ROOT}return await (${phoneTapTarget.toString()})(()=>root.querySelector('.abele-columns > .callout-content > .abele-column[data-abele-column-role="aside"] > .callout-title'),wait)`
+              `${ROOT}return await (${phoneTapTarget.toString()})(()=>{
+                const current=app.workspace.activeLeaf?.view;
+                const container=current?.getMode()==='preview'?current.previewMode.containerEl:current?.editor.cm.dom;
+                return container?.querySelector('.abele-columns > .callout-content > .abele-column[data-abele-column-role="aside"] > .callout-title') ?? null;
+              },wait)`
             )
             await click(point.x, point.y)
             expect(

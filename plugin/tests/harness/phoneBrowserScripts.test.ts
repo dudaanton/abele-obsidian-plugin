@@ -14,7 +14,7 @@ import { boundedCapture } from '../e2e/helpers/boundedCapture'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 import { Linter } from 'eslint'
 import ts from 'typescript'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { probePrelude } from '../e2e/helpers/layoutProbe'
 import { horizontalOverflow } from '../e2e/helpers/horizontalOverflow'
 import {
@@ -487,6 +487,36 @@ it('finds the chat row in the Files drawer even when another view has the same p
   } finally {
     other.parentNode?.removeChild(other)
   }
+})
+
+it('waits for the chat tree in a phone surface outside the primary document', async () => {
+  const source = readFileSync('tests/e2e/chatTreeVisibility.e2e.test.ts', 'utf8')
+  const surfaces = source.match(/const surfaces = (.*)/)![1]
+  const openTree = source.slice(
+    source.indexOf('      const openTree ='),
+    source.indexOf('      const menu =')
+  )
+  const modal = document.createElement('div')
+  modal.className = 'modal'
+  modal.appendChild(document.createElement('div')).className = 'abele-chat-tree'
+  const surface = document.createElement('div')
+  const trigger = document.createElement('button')
+  trigger.className = 'abele-chat-switch__current'
+  trigger.addEventListener('click', () => surface.append(modal))
+  const modalReady = vi.fn()
+  const run = new Function(
+    'window',
+    'document',
+    'leaf',
+    'modalReady',
+    `const surfaces = ${surfaces}; const until = async find => {
+      if (!find()) throw Error('Chat tree absent')
+    }; ${openTree} return openTree()`
+  )
+  const containerEl = document.createElement('div')
+  containerEl.append(trigger)
+  await run({ __e2eHost: { surfaces: surface } }, document, { view: { containerEl } }, modalReady)
+  expect(modalReady).toHaveBeenCalledWith(modal)
 })
 
 it('requires a phone click receipt before checking the task checkbox write', async () => {

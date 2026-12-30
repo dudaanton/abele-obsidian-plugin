@@ -20,6 +20,9 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         `(async () => {
       ${modalMotion}
       const service = window.__abeleTest.ChatService.getInstance()
+      const surfaces = window.__e2eHost?.surfaces ?? document
+      const getStyle = el => el.ownerDocument.defaultView.getComputedStyle(el)
+      const key = (el, value) => { if (el) el.dispatchEvent(new el.ownerDocument.defaultView.KeyboardEvent('keydown', { key: value, bubbles: true })) }
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
       const until = async (fn, phase = 'Visibility') => { for (let i = 0; i < 150; i++) { if (fn()) return; await wait(50) } throw Error(phase + ' state did not appear: ' + fn) }
       const folder = 'Synthetic visibility collection-${RUN_ID}'
@@ -35,26 +38,26 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         require('fs').writeFileSync(path, image.toPNG())
       }
       const openTree = async () => {
-        if (!document.querySelector('.abele-chat-tree')) leaf.view.containerEl.querySelector('.abele-chat-switch__current').click()
-        await until(() => document.querySelector('.abele-chat-tree'))
-        const modal = document.querySelector('.abele-chat-tree').closest('.modal')
+        if (!surfaces.querySelector('.abele-chat-tree')) leaf.view.containerEl.querySelector('.abele-chat-switch__current').click()
+        await until(() => surfaces.querySelector('.abele-chat-tree'))
+        const modal = surfaces.querySelector('.abele-chat-tree').closest('.modal')
         if (modal) await modalReady(modal)
       }
       const menu = async () => {
-        await until(() => !(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
-        const row = document.querySelector('[data-path="' + folder + '"]')
+        await until(() => !(window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')))
+        const row = surfaces.querySelector('[data-path="' + folder + '"]')
         const button = row.querySelector('[aria-label="' + folder + ': more"]')
         const bounds = button.getBoundingClientRect()
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
-        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
-        const labels = (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(item => item.textContent.trim()).filter(Boolean)
+        button.dispatchEvent(new button.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')))
+        const labels = (window.__e2eHost?.surfaces.menuItems() ?? [...surfaces.querySelectorAll('.menu-item')]).map(item => item.textContent.trim()).filter(Boolean)
         const visibility = labels.find(label => label === 'Hide folder' || label === 'Hide folder and close its chats')
         const expected = service.folders.isHidden(folder)
           ? ['Show folder', 'New chat', 'New folder', 'Access…', 'Rename…', 'Delete']
           : ['New chat', 'New folder', 'Access…', 'Rename…', visibility, 'Delete']
         if (JSON.stringify(labels) !== JSON.stringify(expected)) throw Error('Folder menu order: ' + JSON.stringify(labels))
       }
-      const action = text => menuAction((window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')), text, window.__e2eHost?.surfaces.menus())
+      const action = text => menuAction((window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')), text, window.__e2eHost?.surfaces.menus())
       const make = async title => {
         const id = await service.newTab(); ids.push(id)
         const session = service.getSession(id)
@@ -79,18 +82,18 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         const fresh = await make('Sample newest chat')
         await service.tree.refresh()
         await openTree()
-        await until(() => document.querySelector('[data-path="' + folder + '"]'))
-        const first = document.querySelector('.abele-chat-tree__list > .tree-item')
+        await until(() => surfaces.querySelector('[data-path="' + folder + '"]'))
+        const first = surfaces.querySelector('.abele-chat-tree__list > .tree-item')
         if (first.dataset.chat !== fresh) throw Error('New chat is below folders')
         await shot('new-chat-on-top')
         await menu()
         await shot('menu-open-chats')
         await action('Hide folder and close its chats')
-        await until(() => !document.querySelector('[data-path="' + folder + '"]'))
+        await until(() => !surfaces.querySelector('[data-path="' + folder + '"]'))
         if (service.getSession(filed)) throw Error('Hidden chat still open')
         await shot('hidden')
-        document.querySelector('.abele-chat-tree__head [aria-label="Search closed chats"]').click()
-        await until(() => document.querySelector('.abele-chat-tree__folder_hidden'))
+        surfaces.querySelector('.abele-chat-tree__head [aria-label="Search closed chats"]').click()
+        await until(() => surfaces.querySelector('.abele-chat-tree__folder_hidden'))
         await shot('archive-hidden-folder')
         await menu()
         await action('Show folder')
@@ -101,44 +104,45 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         await until(() => service.folders.isHidden(folder))
         await service.openChatFile(files[0])
         await openTree()
-        await until(() => !service.folders.isHidden(folder) && document.querySelector('[data-path="' + folder + '"]'))
+        await until(() => !service.folders.isHidden(folder) && surfaces.querySelector('[data-path="' + folder + '"]'))
         if (!service.tree.root.value.some(entry => entry.kind === 'folder' && entry.path === folder && entry.children.some(chat => chat.kind === 'chat' && chat.open))) throw Error('Reopened chat left its folder')
         await shot('reopened-in-folder')
-        const originalThemes = ['theme-light', 'theme-dark'].filter(name => document.body.classList.contains(name))
+        const themeBody = surfaces.querySelector('.abele-chat-tree').ownerDocument.body
+        const originalThemes = ['theme-light', 'theme-dark'].filter(name => themeBody.classList.contains(name))
         try {
           for (const theme of ['theme-light', 'theme-dark']) {
-            document.body.classList.remove('theme-light', 'theme-dark')
-            document.body.classList.add(theme)
+            themeBody.classList.remove('theme-light', 'theme-dark')
+            themeBody.classList.add(theme)
             await shot('reopened-in-folder-' + theme)
           }
           if (app.isMobile) {
-            const tree = document.querySelector('.abele-chat-tree')
+            const tree = surfaces.querySelector('.abele-chat-tree')
             if (tree.querySelector('.abele-chat-tree__close-slot, [aria-label="Close"], [aria-label^="New chat in "]')) throw Error('Phone tree retains extra row actions')
             for (const text of tree.querySelectorAll('.abele-tree-item__text:not([contenteditable])')) {
-              const css = getComputedStyle(text)
+              const css = getStyle(text)
               if (css.whiteSpace !== 'nowrap' || css.textOverflow !== 'ellipsis' || css.overflow !== 'hidden') throw Error('Phone tree names must be single-line with ellipsis')
             }
           }
         } finally {
-          document.body.classList.remove('theme-light', 'theme-dark')
-          document.body.classList.add(...originalThemes)
+          themeBody.classList.remove('theme-light', 'theme-dark')
+          themeBody.classList.add(...originalThemes)
         }
         const reopened = service.getSessionByFile(files[0].path)
-        const chatRow = () => document.querySelector('[data-chat="' + reopened.id + '"] > .tree-item-self')
+        const chatRow = () => surfaces.querySelector('[data-chat="' + reopened.id + '"] > .tree-item-self')
         const eventAt = (element, type) => {
           const bounds = element.getBoundingClientRect()
-          element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
+          element.dispatchEvent(new element.ownerDocument.defaultView.MouseEvent(type, { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
         }
         eventAt(chatRow(), 'contextmenu')
-        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')))
         await action('Rename…')
-        await until(() => document.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]'), 'Row-menu rename')
-        const editor = () => document.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]')
-        if (document.getSelection().toString() !== reopened.chatTitle.value) throw Error('Rename did not select the whole name')
+        await until(() => surfaces.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]'), 'Row-menu rename')
+        const editor = () => surfaces.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]')
+        if (editor().ownerDocument.getSelection().toString() !== reopened.chatTitle.value) throw Error('Rename did not select the whole name')
         if (chatRow().querySelector('time, .tree-item-flair-outer')) throw Error('Rename kept row codes or actions')
         await shot('row-rename')
         editor().textContent = 'Manually chosen sample'
-        editor().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        key(editor(), 'Enter')
         try {
           await until(() => reopened.chatTitle.value === 'Manually chosen sample' && !editor())
         } catch (error) {
@@ -165,78 +169,78 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
             keys: scope.keys?.map(binding => ({ key: binding.key, modifiers: binding.modifiers })),
             container: scope.tabFocusContainerEl?.className,
           })
-          return { current: describe(stack?.scope), previous: stack?.prevScopes?.map(describe), focus: document.activeElement?.outerHTML }
+          return { current: describe(stack?.scope), previous: stack?.prevScopes?.map(describe), focus: (chatRow()?.ownerDocument ?? document).activeElement?.outerHTML }
         }
         const scopeBeforeFocus = scopeState()
         // A keyboard shortcut belongs to the row the user has focused.
         chatRow().focus()
         const scopeBeforeF2 = scopeState()
-        chatRow().dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }))
+        key(chatRow(), 'F2')
         try { await until(editor, 'Keyboard rename after commit') } catch (error) {
           throw Error(error.message + ' ' + JSON.stringify({
             renaming: service.tree.renaming.value,
             scopeBeforeFocus, scopeBeforeF2, scopeAfterF2: scopeState(),
             row: chatRow()?.outerHTML,
-            focus: document.activeElement?.outerHTML,
-            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
-            sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
+            focus: (chatRow()?.ownerDocument ?? document).activeElement?.outerHTML,
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...surfaces.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getStyle(el).display, visibility: getStyle(el).visibility })),
+            sheets: [...surfaces.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
         editor().textContent = 'Discarded sample'
-        editor().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        key(editor(), 'Escape')
         await until(() => !editor())
         if (reopened.chatTitle.value !== 'Manually chosen sample') throw Error('Escape renamed the chat ' + JSON.stringify({
           title: reopened.chatTitle.value, renaming: service.tree.renaming.value,
           scopeBeforeFocus, scopeBeforeF2, scopeAfterEscape: scopeState(),
         }))
-        if (!document.querySelector('.abele-chat-tree')) throw Error('Escape closed the tree instead of cancelling the edit')
-        const oldContainer = document.querySelector('.abele-chat-tree').closest('.modal-container')
-        document.querySelector('.abele-chat-tree').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-        await until(() => !document.querySelector('.abele-chat-tree'))
+        if (!surfaces.querySelector('.abele-chat-tree')) throw Error('Escape closed the tree instead of cancelling the edit')
+        const oldContainer = surfaces.querySelector('.abele-chat-tree').closest('.modal-container')
+        key(surfaces.querySelector('.abele-chat-tree'), 'Escape')
+        await until(() => !surfaces.querySelector('.abele-chat-tree'))
         await modalDetached(oldContainer)
         const more = leaf.view.containerEl.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]')
         eventAt(more, 'click')
-        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')))
         await action('Rename…')
         try { await until(editor) } catch (error) {
           throw Error('Header rename: ' + error.message + ' ' + JSON.stringify({
             active: service.activeTabId.value, expected: reopened.id,
             renaming: service.tree.renaming.value,
-            tree: !!document.querySelector('.abele-chat-tree'),
-            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), text: el.textContent.slice(0, 200) })),
-            sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
+            tree: !!surfaces.querySelector('.abele-chat-tree'),
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...surfaces.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), text: el.textContent.slice(0, 200) })),
+            sheets: [...surfaces.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
-        if (document.querySelector('.abele-prompt__field')) throw Error('Header opened a second rename editor')
-        if (document.getSelection().toString() !== 'Manually chosen sample') throw Error('Header rename did not select the name')
+        if (surfaces.querySelector('.abele-prompt__field')) throw Error('Header opened a second rename editor')
+        if (editor().ownerDocument.getSelection().toString() !== 'Manually chosen sample') throw Error('Header rename did not select the name')
         await shot('header-rename-in-tree')
-        editor().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        key(editor(), 'Escape')
         await until(() => !editor())
         await menu()
         await action('Rename…')
         try {
-          await until(() => document.querySelector('[data-path="' + folder + '"] > .tree-item-self [contenteditable]'), 'Folder-menu rename')
+          await until(() => surfaces.querySelector('[data-path="' + folder + '"] > .tree-item-self [contenteditable]'), 'Folder-menu rename')
         } catch (error) {
           throw Error(error.message + ' ' + JSON.stringify({
             renaming: service.tree.renaming.value,
-            folder: document.querySelector('[data-path="' + folder + '"]')?.outerHTML,
+            folder: surfaces.querySelector('[data-path="' + folder + '"]')?.outerHTML,
             scope: scopeState(),
-            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
-            sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...surfaces.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getStyle(el).display, visibility: getStyle(el).visibility })),
+            sheets: [...surfaces.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
-        const folderEditor = document.querySelector('[data-path="' + folder + '"] [contenteditable]')
+        const folderEditor = surfaces.querySelector('[data-path="' + folder + '"] [contenteditable]')
         await shot('folder-rename')
         folderEditor.textContent = '   '
         folderEditor.dispatchEvent(new FocusEvent('blur'))
-        await until(() => !document.querySelector('[data-path="' + folder + '"] [contenteditable]'), 'Empty folder rename cancellation')
+        await until(() => !surfaces.querySelector('[data-path="' + folder + '"] [contenteditable]'), 'Empty folder rename cancellation')
         if (!service.folders.paths.includes(folder)) throw Error('Empty rename removed the folder name')
         return JSON.stringify({ passed: true, scopeBeforeFocus, scopeBeforeF2 })
       } finally {
         service.tree.cancelRename()
-        document.querySelector('.abele-chat-tree')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        key(surfaces.querySelector('.abele-chat-tree'), 'Escape')
         if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus().catch(console.warn)
-        else (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu'))?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        else key((window.__e2eHost?.surfaces.menus()[0] ?? surfaces.querySelector('.menu')), 'Escape')
         for (const file of files) {
           const session = service.getSessionByFile(file.path)
           if (session) await service.closeTab(session.id)

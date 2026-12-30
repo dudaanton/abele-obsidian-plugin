@@ -9,14 +9,35 @@ export async function phoneTapTarget(
   let previous = '',
     stable = 0,
     obstruction = ''
-  resolve()?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  let positioned: HTMLElement | null = null
   while (Date.now() < deadline) {
     const el = resolve()
-    if (el?.isConnected) {
+    if (el?.isConnected && el.ownerDocument.defaultView) {
       const doc = el.ownerDocument,
         win = doc.defaultView!
       const r = el.getBoundingClientRect(),
         viewport = win.visualViewport
+      if (
+        r.width <= 0 ||
+        r.height <= 0 ||
+        (viewport?.width ?? win.innerWidth) <= 0 ||
+        (viewport?.height ?? win.innerHeight) <= 0
+      ) {
+        positioned = null
+        previous = ''
+        stable = 0
+        obstruction = 'Target or its document viewport has no layout'
+        await wait(100)
+        continue
+      }
+      if (positioned !== el) {
+        positioned = el
+        previous = ''
+        stable = 0
+        el.scrollIntoView({ block: 'center', behavior: 'instant' })
+        await wait(100)
+        continue
+      }
       const keyboard = Math.max(
         0,
         ...[doc.body, doc.documentElement].map(
@@ -90,7 +111,11 @@ export async function phoneTapTarget(
       stable = visible && signature === previous ? stable + 1 : 0
       previous = visible ? signature : ''
       if (stable >= 6) return { x, y }
-    } else stable = 0
+    } else {
+      positioned = null
+      previous = ''
+      stable = 0
+    }
     await wait(100)
   }
   throw new Error('Phone tap target did not settle above the keyboard: ' + obstruction)

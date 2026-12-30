@@ -106,6 +106,7 @@ describe('live probe synchronization and failure evidence', () => {
       body: {},
       documentElement: {},
       defaultView: {
+        innerWidth: 390,
         innerHeight: 844,
         getComputedStyle: () => ({ getPropertyValue: () => '320px' }),
       },
@@ -124,7 +125,7 @@ describe('live probe synchronization and failure evidence', () => {
       'window',
       'document',
       'el',
-      `return (async()=>{const wait=async()=>{},hits={},tapEvents={},opened=()=>false;let stopTapTrace=()=>{};${gesture};try {await tap('sample attachment',el)} finally {stopTapTrace()}})()`
+      `return (async()=>{const wait=async()=>{},hits={},tapEvents={},opened=()=>false;let stopTapTrace=()=>{};${gesture};try {await tap('sample attachment',()=>el)} finally {stopTapTrace()}})()`
     )
     await expect(run({ __e2eHost: host }, doc, el)).rejects.toThrow(
       /sample attachment.*on it.*connection was lost/
