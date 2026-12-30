@@ -1,15 +1,14 @@
 # External file validation
 
-Use the exact core/protocol revision in `plugin/vendor/sync/provenance.json`, not a
-mutable server checkout. From `plugin/`, export the independent fixture:
+From `plugin/`, run the real-server external-file test against the independently pinned
+server fixture:
 
 ```sh
-node scripts/vendor-sync.mjs /path/to/sync-repository b6d8066cc7a72ade3d1143985b6f0cd510e854e7 fixture
-node scripts/verify-sync-inputs.mjs
+npm run test:server -- /path/to/sync-repository --tests tests/integration/externalRepresentationServer.test.ts
 ```
 
-Set `ABELE_SYNC_DIR` to the printed clean archive directory. Tests verify its
-provenance and checksums. The integration test uses the installed core engine and
+The runner prepares or reuses the clean archive and verifies its provenance and
+checksums. The integration test uses the installed core engine and
 the real fixture HTTP server, with synthetic filesystem hosts and IndexedDB emulation.
 
 ## Focused matrix

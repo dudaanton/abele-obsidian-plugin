@@ -21,19 +21,13 @@ with one message pointing to `npm run test:server`; explicitly supplied fixtures
 all existing revision/checksum checks and run the same assertions.
 `npm run test:server -- <sync-repository>` builds immutable clean-archive fixtures and sets each
 required fixture variable automatically (omit the repository to reuse verified matching archives
-from `.scratch/sync-inputs/` or explicit fixture variables). The installed core/protocol pin stays
-independent of the released-server owner contract fixture: `ABELE_OWNER_RELEASE_FIXTURE` is checked
-against its own exact revision. The current server-backed tier and installed core/protocol archives are pinned to
-`b6d8066cc7a72ade3d1143985b6f0cd510e854e7`, including the unknown-base fix and final
-external-file implementation. Run the focused matrix in `External file validation.md`
-with its clean-archive fixture and `--maxWorkers=2`.
-Both revisions run `ownerSharingContracts.test.ts`: the older released server still exercises
-preparation, keys, invitations, revocation and security policy, while complete management listing
-must fail closed there because its group-list route does not exist.
+from `.scratch/sync-inputs/` or explicit fixture variables). The server-backed tier uses public
+server release 0.7.4 at `01bb7bf75d8609c320030dbecfee4bab7344967d`. The plugin's installed sync
+SDK has its own independent pin.
 Use `--tests` to run only registered touched areas, without selecting unrelated tiers:
 
 ```sh
-npm run test:server -- <sync-repository> --tests tests/integration/ownerSharingContracts.test.ts tests/integration/ownerHttpApi.test.ts
+npm run test:server -- --tests tests/integration/tokenEngineServer.test.ts tests/integration/syncServer.test.ts
 ```
 
 Explicit wrong revisions or changed archives are failures, never fallback inputs.

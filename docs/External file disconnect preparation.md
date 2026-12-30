@@ -3,8 +3,9 @@
 External attachment records previously caused an unconditional lifecycle refusal;
 `materializeForDisconnect()` was a recovery-required stub. Preparation now uses the
 same personal engine scheduler or scoped host queue as hydration and ordinary sync.
-Core and protocol are pinned to committed revision
-`b6d8066cc7a72ade3d1143985b6f0cd510e854e7`; the server fixture uses that revision too.
+The initial implementation used core, protocol, and server fixture revision
+`b6d8066cc7a72ade3d1143985b6f0cd510e854e7`. The current server fixture is pinned
+independently in `plugin/scripts/server-test-fixtures.mjs`.
 The plugin no longer calls the engine's private scheduler.
 
 `SyncService.inspectDisconnect()` returns the inventory revision, required original
