@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { NodeClientStore } from '@/node/NodeClientStore'
 import { NodeManagerController } from '@/node/NodeManagerController'
 import { ChannelError } from '@abele/channel-protocol'
+import { waitNodeCommand } from '@/node/waitNodeCommand'
 
 const contextTarget = { worktree_id: 'sample-tree' }
 const integrationParams = {
@@ -607,6 +608,71 @@ function fixture(supported = true, kind: 'command' | 'integration' = 'command') 
   vi.spyOn(client, 'head').mockResolvedValue(0)
   return { store, client, request, run, controller: new NodeManagerController(client, store) }
 }
+
+it.each([false, true])('counts folder command RPCs with exact files %s', async (exact) => {
+  const f = fixture()
+  vi.mocked(f.client.subscribe).mockRestore()
+  const original = f.request.getMockImplementation()!
+  f.request.mockImplementation(async (method, params, operation) => {
+    if (method === 'node.describe')
+      return {
+        capabilities: {
+          capabilities: {
+            command_context_v1: { status: 'supported' },
+            ...(exact ? { repository_exact_file_v1: { status: 'supported' } } : {}),
+          },
+        },
+      }
+    if (method === 'command.context.v1.create')
+      return { ...(await original(method, params, operation)), stream_id: 'sample-context' }
+    if (method === 'stream.subscribe') return { head_seq: 0 }
+    if (method === 'command.context.v1.status')
+      return { ...f.run, state: 'exited', exit_code: 0, approval: null, permission_mode: 'bypass' }
+    return original(method, params, operation)
+  })
+  try {
+    const initial = await f.controller.command(
+      'sample-parent',
+      { ...contextTarget, command: 'pwd' },
+      'sample-operation',
+      undefined,
+      'bypass',
+      'Check the sample target.'
+    )
+    const finished = await waitNodeCommand(initial, {
+      read: () => f.controller.status('sample-parent', initial.session_id, initial.run_id),
+      waitTerminal: exact
+        ? (_, signal) =>
+            f.client.waitForCommand(
+              {
+                context_id: 'sample-context',
+                parent_chat_id: 'sample-parent',
+                run_id: initial.run_id,
+              },
+              { signal }
+            )
+        : undefined,
+      cancel: async () => {},
+      guard: () => {},
+      schedule: (callback, ms) => {
+        const timer = setTimeout(callback, ms)
+        return () => clearTimeout(timer)
+      },
+    })
+    expect(finished).toMatchObject({ state: 'exited', exit_code: 0 })
+    expect(f.request.mock.calls.map(([method]) => method)).toEqual([
+      'node.describe',
+      'command.context.v1.enable',
+      ...(exact ? [] : ['project.list']),
+      'command.context.v1.create',
+      'command.context.v1.prepare',
+      'stream.subscribe',
+      'command.context.v1.status',
+    ])
+  } finally {
+    f.store.close()
+  }
+})
 
 it('creates/reuses a durable context and prepares exactly one Ask card without executing', async () => {
   const f = fixture()
