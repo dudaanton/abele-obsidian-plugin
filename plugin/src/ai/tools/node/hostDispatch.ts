@@ -155,6 +155,7 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
+  signal?: AbortSignal
   onOutput?(this: void, run: HostResult<'host.v1.run'>, stop: () => Promise<void>): void
   approveCommand(
     node: string,
@@ -180,6 +181,8 @@ export async function dispatchHostCommand(
   }
 
   const { node, cwd, justification, ...params } = hostToolSchemas.run.parse(raw)
+  const signal = params.background === true ? undefined : context.signal
+  signal?.throwIfAborted()
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
@@ -202,6 +205,7 @@ export async function dispatchHostCommand(
   const op_id = await context.retainOperation(selected)
   connection.check()
   if (mode !== context.mode) throw new Error('Node permission mode changed')
+  signal?.throwIfAborted()
   const follow = params.background !== true && context.onOutput
   const deadline = Date.now() + 120_000
   const result = await connection.client.call('host.v1.run', {
@@ -211,6 +215,33 @@ export async function dispatchHostCommand(
     chat_id: context.chatId,
     op_id,
   })
+  if (result.state === 'running' && signal) {
+    let abort!: () => void
+    const cancellation = new Promise<never>((_, reject) => {
+      abort = () => {
+        Promise.resolve()
+          .then(() => {
+            connection.check()
+            return connection.client.call('host.v1.cancel', {
+              chat_id: context.chatId,
+              run_id: result.run_id,
+            })
+          })
+          .then(() => reject(signal.reason), reject)
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      if (signal.aborted) abort()
+    })
+    try {
+      if (signal.aborted) return await cancellation
+      return await Promise.race([
+        drainHostCommand(connection, context.chatId, result, deadline, follow || undefined, signal),
+        cancellation,
+      ])
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
+  }
   connection.check()
   if (params.background === true && context.onOutput) {
     void drainHostCommand(connection, context.chatId, result, deadline, context.onOutput).catch(
@@ -227,7 +258,8 @@ async function drainHostCommand(
   chatId: string,
   initial: HostResult<'host.v1.run'>,
   deadline: number,
-  onOutput?: HostCommandContext['onOutput']
+  onOutput?: HostCommandContext['onOutput'],
+  signal?: AbortSignal
 ) {
   const chunks = [...initial.chunks]
   let latest = initial
@@ -254,6 +286,7 @@ async function drainHostCommand(
       cursor: latest.next,
       ...(latest.state === 'running' ? { wait_ms: Math.min(25_000, remaining) } : {}),
     })
+    if (signal?.aborted) return snapshot()
     connection.check()
     if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
     truncated ||= page.truncated

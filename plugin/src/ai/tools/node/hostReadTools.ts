@@ -52,8 +52,14 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             grants,
             mixed,
             chatId,
+            signal,
             resolve: (node: string) => {
-              const connection = resolveHostReadConnection(host, session, node, signal)
+              const connection = resolveHostReadConnection(
+                host,
+                session,
+                node,
+                operation === 'run' ? undefined : signal
+              )
               return {
                 ...connection,
                 check() {

@@ -9,6 +9,34 @@ import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 
+it('cancels the foreground run when Chat Stop arrives before its receipt', async () => {
+  const controller = new AbortController()
+  const call = vi.fn(async (method: string) => {
+    if (method === 'host.v1.run') controller.abort()
+    return { run_id: 'sample-run', state: 'running', chunks: [], next: 0 }
+  })
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        signal: controller.signal,
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+      }
+    )
+  ).rejects.toThrow()
+  expect(call).toHaveBeenLastCalledWith('host.v1.cancel', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-run',
+  })
+})
+
 it('returns the background receipt while continuing to follow its output', async () => {
   const receipt = {
     cwd: '/sample',
