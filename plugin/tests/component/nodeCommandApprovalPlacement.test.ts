@@ -9,6 +9,7 @@ import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
 import { nodeManagerFixture } from '@/testing/nodeManagerFixture'
 import { useVault } from '../helpers/testEnv'
 import { fakeChatSession } from '../helpers/fakeChatSession'
+import { attachHostRunObservation } from '@/ai/tools/node/hostRunControls'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -90,6 +91,16 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
     expect(view.get('[data-run-ids="sample-call"]').classes()).toContain('is-collapsed')
     await view.get('[data-run-ids="sample-call"] > .tree-item-self').trigger('click')
     expect(view.get('[data-run-ids="sample-call"] .abele-node-manager-run').exists()).toBe(true)
+    const stop = vi.fn(async () => {})
+    attachHostRunObservation(messages.value[1], {
+      control: { startedAt: Date.now(), stop },
+      output: 'sample hook progress',
+    })
+    await view.get('[data-run-ids="sample-call"] > .tree-item-self').trigger('click')
+    const folded = view.get('[data-run-ids="sample-call"].is-collapsed')
+    expect(folded.text()).toContain('sample hook progress')
+    await folded.get('[aria-label="Stop"]').trigger('click')
+    expect(stop).toHaveBeenCalledOnce()
   } finally {
     view.unmount()
   }

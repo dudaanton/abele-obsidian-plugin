@@ -881,10 +881,10 @@ const runOpen = (partial: Extract<ChatBlock, { kind: 'run' }>): boolean => {
   if (!state) {
     state = computed(
       () =>
-        block.calls.some((call) => hostApproval(call) || hostRunControl(call)) ||
+        block.calls.some((call) => hostApproval(call)) ||
         (runChoice.get(block.id) ??
           (runsShowing.has(block.id) ||
-            block.calls.some((c) => c.toolStatus === 'pending') ||
+            block.calls.some((c) => c.toolStatus === 'pending' || hostRunControl(c)) ||
             (!!currentFindId.value && block.messages.some((m) => m.id === currentFindId.value))))
     )
     runStates.set(block, state)

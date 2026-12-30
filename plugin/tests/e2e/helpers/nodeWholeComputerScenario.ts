@@ -70,18 +70,31 @@ export async function nodeWholeComputerScenario(
     const edited = await capture('edited', finish())
     expect(edited.error, JSON.stringify(edited)).toBeUndefined()
     expect(JSON.parse(edited.calls[0].result).change_id).toBeTruthy()
+    await start('node_write', {
+      path: join(cwd, 'new-sample.txt'),
+      if_version: null,
+      text: 'Sample new file',
+    })
+    await capture(
+      'create-approval',
+      browser(
+        "await until(()=>visible('[data-find-part=newfile]').find(el=>el.textContent.includes('Sample new file')));return true;"
+      )
+    )
+    await approve()
+    expect(JSON.parse((await finish()).calls[0].result).change_id).toBeTruthy()
     await capture(
       'file-link',
       browser(
-        "const link=await until(()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('sample.txt')));link.click();await until(()=>visible('textarea').find(el=>el.value.includes('Sample edited file')));return true;"
+        "const link=await until(()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('/sample.txt')));link.click();await until(()=>visible('[data-host-file-tab] .cm-content').find(el=>el.textContent.includes('Sample edited file')));return true;"
       )
     )
-    await dismiss()
+    await browser('await chats.revealSidebar({focus:false});return true;')
     await browser("session.permissionMode.value='allow-all';return true;")
 
     await start('node_command_run', {
       cwd,
-      command: 'printf "sample-first\\n"; sleep 3; printf "sample-second\\n"; sleep 8',
+      command: 'printf "sample-first\\n"; sleep 5; seq 1 50; printf "sample-second\\n"; sleep 12',
       justification: 'Check ordered output.',
     })
     await capture(
@@ -89,6 +102,15 @@ export async function nodeWholeComputerScenario(
       browser(
         "await until(()=>visible('pre').find(el=>el.textContent.includes('sample-first')));return true;"
       )
+    )
+    await capture(
+      'collapsed-running',
+      browser(
+        "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample-first')));const row=output.closest('.abele-chat-run-row');row.querySelector('.tree-item-self').click();await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]').some(el=>el.closest('.tree-item-self').textContent.includes('sample-first')));return true;"
+      )
+    )
+    await browser(
+      "const stop=await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]')[0]);stop.closest('.tree-item-self').click();return true;"
     )
     await capture(
       'growing',
@@ -112,7 +134,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'failed',
       browser(
-        "await until(()=>visible('pre').some(el=>el.textContent.includes('sample hook final line'))&&visible('pre').some(el=>/exit_code[^0-9]+1/.test(el.textContent)));return true;"
+        "const exit=await until(()=>visible('.setting-item-description').find(el=>el.textContent.trim()==='Exit code 1'));const row=exit.closest('.abele-chat-run-row');const header=row.querySelector('.tree-item-self');if(header.getAttribute('aria-expanded')==='false')header.click();await until(()=>visible('.abele-chat-msg__run-output').some(el=>el.textContent.includes('sample hook final line')));return true;"
       )
     )
     expect(JSON.parse(failed.calls[0].result)).toMatchObject({
@@ -174,7 +196,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'reloaded-stopped',
       browser(
-        "await until(()=>visible('pre').some(el=>el.textContent.includes('cancelled')));return true;"
+        "const stopRow=await until(()=>visible('.abele-chat-run-row .tree-item-self[aria-expanded=false]').find(el=>el.textContent.includes('Check restored monitoring.')));stopRow.click();await until(()=>visible('pre').some(el=>el.textContent.includes('cancelled')));return true;"
       )
     )
   } finally {
