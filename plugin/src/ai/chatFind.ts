@@ -110,7 +110,7 @@ export function searchableParts(message: ChatMessage): Array<{ part: FindPart; t
       if (!ownLine(message)) add('tool-preview', toolPreviewText(message))
       if (message.toolDiff && !message.toolDiff.old) add('newfile', message.toolDiff.new)
       if (message.toolParams) add('params', toolParamsText(message.toolParams))
-      if (message.toolResult) add('result', toolResultText(message.toolResult))
+      if (message.toolResult) add('result', toolResultText(message.toolResult, message.toolName))
       break
     case 'tool-result':
       if (message.toolStatus === 'rejected') add('content', message.content)

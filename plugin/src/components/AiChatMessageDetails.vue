@@ -115,7 +115,9 @@
         />
       </div>
       <div v-if="imageRefusal" class="setting-item-description">{{ imageRefusal }}</div>
-      <pre v-if="!chatList" data-find-part="result">{{ toolResultText(message.toolResult) }}</pre>
+      <pre v-if="!chatList" data-find-part="result">{{
+        toolResultText(message.toolResult, message.toolName)
+      }}</pre>
     </div>
   </div>
 </template>

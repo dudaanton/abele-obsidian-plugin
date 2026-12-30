@@ -5,6 +5,7 @@ import { extractResultPath, toolFilePaths } from './toolFiles'
 import { saidWords } from '@/i18n/saidWords'
 import { diffLineCounts } from '@/components/diffModel'
 import { isRequestCredentialHeader } from '@/secrets/credentialHeaders'
+import { HostRunSchema } from '@abele/node-protocol'
 export { extractResultPath } from './toolFiles'
 
 /**
@@ -353,9 +354,20 @@ export function toolPreviewText(message: ChatMessage): string {
 }
 
 /** The result as the details under a tool call print it. */
-export function toolResultText(result: string): string {
+export function toolResultText(result: string, toolName?: string): string {
   try {
     const value: unknown = JSON.parse(result)
+    if (/^(node|host)_command_(run|status|cancel)$/.test(toolName ?? '')) {
+      const run = HostRunSchema.safeParse(value)
+      if (run.success) {
+        const { state, exit_code, signal, chunks } = run.data
+        const status = [state, exit_code, signal].filter((part) => part !== null).join(' · ')
+        return truncate(
+          terminalText([status, chunks.map(({ text }) => text).join('')].join('\n')),
+          TOOL_RESULT_MAX_LENGTH
+        )
+      }
+    }
     const label = (key: string) => {
       const words = key.replace(/[_-]+/g, ' ')
       return words.charAt(0).toUpperCase() + words.slice(1)

@@ -1,6 +1,6 @@
 import { textRanges } from '@/ai/chatFindDom'
 import { expect, it } from 'vitest'
-import { foldedToolLine, toolChangeText } from '@/ai/toolLine'
+import { foldedToolLine, toolChangeText, toolResultText } from '@/ai/toolLine'
 import { callLabel, foldedCalls, runSummary } from '@/ai/toolRuns'
 import { findInMessages } from '@/ai/chatFind'
 import type { ChatMessage } from '@/ai/types'
@@ -18,6 +18,29 @@ const call = (
   toolParams,
   toolStatus: 'approved',
   toolResult: 'ok',
+})
+
+it('renders host command output in node order without duplicating stream summaries', () => {
+  const result = JSON.stringify({
+    cwd: '/sample',
+    run_id: 'sample-run',
+    state: 'exited',
+    exit_code: 0,
+    signal: null,
+    chunks: [
+      { stream: 'stdout', text: 'sample-first\n' },
+      { stream: 'stderr', text: 'sample-second\n' },
+      { stream: 'stdout', text: 'sample-third\n' },
+    ],
+    stdout: 'sample-first\nsample-third\n',
+    stderr: 'sample-second\n',
+    next: 3,
+    truncated: false,
+  })
+  expect(toolResultText(result, 'host_command_status')).toContain(
+    'sample-first\nsample-second\nsample-third'
+  )
+  expect(toolResultText(result, 'host_command_status').match(/sample-first/g)).toHaveLength(1)
 })
 
 it('uses the script name as the label or the purpose tooltip', () => {

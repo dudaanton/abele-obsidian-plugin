@@ -49,7 +49,7 @@
         :data-find-part="message.toolResult ? 'result' : undefined"
         >{{
           message.toolResult
-            ? toolResultText(message.toolResult)
+            ? toolResultText(message.toolResult, message.toolName)
             : message.content === 'Allowed by your Claude settings'
               ? t('streamB.claudeSettings.5f3600')
               : nodeErrorWords(message.content)
