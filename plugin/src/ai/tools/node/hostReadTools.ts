@@ -75,7 +75,12 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               'path' in result &&
               typeof result.path === 'string'
             ) {
-              return answer({ ...result, link: hostCodeLink({ node, path: result.path }) })
+              const link = hostCodeLink({ node, path: result.path })
+              session.updateChatMessage(
+                (message) => message.role === 'tool-call' && message.toolCallId === id,
+                (message) => ({ ...message, toolPaths: [link] })
+              )
+              return answer({ ...result, link })
             }
             return answer(result)
           }

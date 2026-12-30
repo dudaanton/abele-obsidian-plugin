@@ -20,9 +20,31 @@ import { toolSummary } from '@/ai/toolLine'
 import * as toolRuns from '@/ai/toolRuns'
 import { findInMessages } from '@/ai/chatFind'
 import { textRanges } from '@/ai/chatFindDom'
+import { hostCodeLink } from '@/node/hostCodeLink'
+import { NODE_CODE_LINK_OPENER } from '@/node/codeLinkContext'
 
 vi.mock('@/node/nodeChatPlace', () => ({ openNodeChatResource: vi.fn() }))
 vi.mock('@/ai/openChat', () => ({ openVaultFile: vi.fn() }))
+
+it('opens a host tool file through the scoped opener and labels it by its file name', async () => {
+  const citation = hostCodeLink({ node: 'sample-node', path: '/sample/report.txt' })
+  const opener = Object.assign(vi.fn(), { canOpen: vi.fn().mockReturnValue(true) })
+  const view = mount(ChatToolFiles, {
+    props: { message: call({ toolName: 'host_read', toolPaths: [citation] }), compact: true },
+    global: { provide: { [NODE_CODE_LINK_OPENER]: opener } },
+  })
+  try {
+    const link = view.get('[role="link"]')
+    expect(link.text()).toBe('report.txt')
+    await link.trigger('click')
+    expect(opener).toHaveBeenCalledWith(citation)
+    opener.canOpen.mockReturnValue(false)
+    await link.trigger('click')
+    expect(opener).toHaveBeenCalledTimes(1)
+  } finally {
+    view.unmount()
+  }
+})
 
 it('reuses folded rows when a node projection streams an unrelated reply', async () => {
   useVault([])

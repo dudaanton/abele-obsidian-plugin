@@ -10,23 +10,30 @@
         class="abele-chat-msg__tool-summary abele-chat-msg__tool-link"
         role="link"
         tabindex="0"
-        :aria-disabled="unavailable || undefined"
-        :title="path"
+        :aria-disabled="cannotOpen(path) || undefined"
+        :title="displayPath(path)"
         @click.stop="open(path, $event)"
         @auxclick.middle.stop.prevent="open(path, $event)"
         @keydown.enter.stop="open(path)"
-        >{{ compact ? path.split(/[/\\]/).pop()?.replace(/\.md$/i, '') : path }}</span
+        >{{
+          compact
+            ? displayPath(path).split(/[/\\]/).pop()?.replace(/\.md$/i, '')
+            : displayPath(path)
+        }}</span
       >
     </template>
   </span>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import { toolFilePaths } from '@/ai/toolFiles'
 import { openVaultFile } from '@/ai/openChat'
 import { Keymap, Notice } from 'obsidian'
 import { t } from '@/i18n'
+import { NODE_CODE_LINK_OPENER } from '@/node/codeLinkContext'
+import { isNodeCodeLink } from '@/node/codeLinks'
+import { resolveHostCodeLink } from '@/node/hostCodeLink'
 const props = defineProps<{
   message: ChatMessage
   paths?: string[]
@@ -36,13 +43,28 @@ const props = defineProps<{
   resourceOpener?: (path: string) => void
 }>()
 const paths = computed(() => props.paths ?? toolFilePaths(props.message))
+const codeOpener = inject(NODE_CODE_LINK_OPENER, undefined)
+const displayPath = (path: string) => resolveHostCodeLink(path)?.path ?? path
 const unavailable = computed(
   () =>
     !props.resourceOpener &&
     !props.message.toolNodeTarget &&
     props.message.toolName?.startsWith('node_')
 )
+function cannotOpen(path: string) {
+  if (resolveHostCodeLink(path)) return !codeOpener?.canOpen?.(path)
+  return unavailable.value || !!props.message.toolName?.startsWith('host_')
+}
 function open(path: string, event?: MouseEvent) {
+  if (isNodeCodeLink(path) && resolveHostCodeLink(path)) {
+    if (codeOpener?.canOpen?.(path)) codeOpener(path)
+    else new Notice(t('streamB.nodeUnavailable.14c28f'))
+    return
+  }
+  if (props.message.toolName?.startsWith('host_')) {
+    new Notice(t('streamB.nodeUnavailable.14c28f'))
+    return
+  }
   if (props.resourceOpener) props.resourceOpener(path)
   else if (unavailable.value) new Notice(t('streamB.nodeUnavailable.14c28f'))
   else if (props.message.toolNodeTarget) {

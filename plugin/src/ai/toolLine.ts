@@ -210,6 +210,7 @@ export function foldedToolLine(message: ChatMessage) {
     text = firstText(p.purpose, p.description)
   } else if (
     ['host_write', 'host_edit', 'host_read'].includes(name) &&
+    !message.toolPaths?.length &&
     typeof p.path === 'string'
   ) {
     text = firstText(p.path)
