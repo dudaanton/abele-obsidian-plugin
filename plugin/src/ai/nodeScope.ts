@@ -32,6 +32,15 @@ export type RegisteredNodeScopeEntry = Exclude<NodeScopeEntry, { kind: 'host' }>
 export function isRegisteredNodeScope(entry: NodeScopeEntry): entry is RegisteredNodeScopeEntry {
   return entry.kind !== 'host'
 }
+
+export function registeredToolScopes(
+  entries: readonly NodeScopeEntry[]
+): RegisteredNodeScopeEntry[] {
+  const hostNodes = new Set(
+    entries.filter((entry) => entry.kind === 'host').map((entry) => entry.node_id)
+  )
+  return entries.filter(isRegisteredNodeScope).filter((entry) => !hostNodes.has(entry.node_id))
+}
 export type NodeChatTarget = z.infer<typeof NodeChatTargetSchema>
 export interface NodeScopeTarget {
   node_id: string

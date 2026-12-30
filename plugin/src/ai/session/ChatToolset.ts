@@ -43,7 +43,12 @@ import { createAgentTools, getToolRegistry } from '../tools'
 import { AgentRegistry } from '../agents/AgentRegistry'
 import { NODE_COMMAND_TOOLS } from '../tools/NodeManagerTools'
 import { NODE_AGENT_TOOL_NAMES, NODE_MUTATION_TOOLS } from '../tools/node/agent'
-import { nodeToolAccess, isNodeDelegateInstruction } from '../nodeAccess'
+import {
+  nodeToolAccess,
+  isNodeDelegateInstruction,
+  NODE_REPOSITORY_READ_TOOLS,
+} from '../nodeAccess'
+import { registeredToolScopes } from '../nodeScope'
 import { createEditSelectionTool } from '../tools/EditSelectionTool'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '../tools/ReplyRevisionTool'
 import { NODE_ACTION_TOOLS } from '../nodeActionPermissions'
@@ -164,6 +169,9 @@ export class ChatToolset {
   getTools(): AgentTool[] {
     const agent = this.host.agent.value
     // Bound to this chat's agent, so `remember` writes where this chat's prompt reads from.
+    const nodeScope = this.host.effectiveNodeScope
+    const hostOnly =
+      nodeScope.some((entry) => entry.kind === 'host') && !registeredToolScopes(nodeScope).length
     const allTools = createAgentTools({
       session: this.host.chat,
       agentId: agent?.id,
@@ -183,7 +191,16 @@ export class ChatToolset {
           ? undefined
           : async (connection, signal) =>
               (await import('@/github/approveConnection')).connectionApproval()(connection, signal),
-    })
+    }).filter(
+      (tool) =>
+        !hostOnly ||
+        ![
+          ...NODE_AGENT_TOOL_NAMES,
+          ...NODE_COMMAND_TOOLS,
+          ...NODE_REPOSITORY_READ_TOOLS,
+          'node_propose_edit',
+        ].includes(tool.name)
+    )
 
     // Overrides win over the agent's own tool modes, so a chat that narrowed its permissions
     // stays narrowed. Falls back to the agent when nothing was overridden here.

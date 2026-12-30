@@ -9,7 +9,7 @@ import {
   type NodeScopeTarget,
   type NodeScopeChat,
   nodeScopeEntries,
-  isRegisteredNodeScope,
+  registeredToolScopes,
 } from '../../nodeScope'
 import { NODE_ACCESS_REMOVED, NodeAccessRefusalError, type NodeAccessWant } from './accessRefusal'
 import { GIVE_ACCESS, NO_NODE_ACCESS } from './guidance'
@@ -124,7 +124,7 @@ export class NodeToolCall {
     private readonly signal: AbortSignal | undefined,
     private readonly pages: NodeReadPages
   ) {
-    this.scopes = nodeScopeEntries(session).filter(isRegisteredNodeScope)
+    this.scopes = registeredToolScopes(nodeScopeEntries(session))
   }
   /** Adds a condition every later step of this call has to meet. */
   require(check: () => void): void {
@@ -188,7 +188,7 @@ export class NodeToolCall {
         identity !== session.nodeScopeIdentity ||
         conversation !== session.conversationVersion.value ||
         branch !== session.branchSelectionVersion ||
-        scope !== JSON.stringify(nodeScopeEntries(session).filter(isRegisteredNodeScope)) ||
+        scope !== JSON.stringify(registeredToolScopes(nodeScopeEntries(session))) ||
         !host.ledger.approvedNode(session, node, principal)
       )
         throw new Error('Node scope approval changed or was revoked')

@@ -1,5 +1,18 @@
 import { expect, it } from 'vitest'
-import { NodeScopeEntrySchema, NodeScopeLedger, type NodeScopeChat } from '@/ai/nodeScope'
+import {
+  NodeScopeEntrySchema,
+  NodeScopeLedger,
+  registeredToolScopes,
+  type NodeScopeChat,
+} from '@/ai/nodeScope'
+
+it('keeps registered-folder tools on nodes outside whole-computer access', () => {
+  const covered = { kind: 'node', node_id: 'sample-host', access: 'read' } as const
+  const other = { ...covered, node_id: 'sample-folder' }
+  const host = { kind: 'host', node_id: 'sample-host', access: 'run' } as const
+  expect(registeredToolScopes([covered, other, host])).toEqual([other])
+  expect(registeredToolScopes([covered, other])).toEqual([covered, other])
+})
 
 it('keeps whole-computer access distinct from registered folder access', () => {
   const host = { kind: 'host', node_id: 'sample-node', access: 'run' }

@@ -4,7 +4,7 @@ import {
   type NodeScopeTarget,
   type NodeScopeChat,
   nodeScopeEntries,
-  isRegisteredNodeScope,
+  registeredToolScopes,
   nodeTargetId,
   NodeScopeTargetSchema,
 } from '../../nodeScope'
@@ -56,7 +56,7 @@ export const targetOf = (
       return { ...parsed, target: parsed.target }
     }
     // A chat given one folder or worktree reads there without naming it.
-    const scopes = nodeScopeEntries(session).filter(isRegisteredNodeScope)
+    const scopes = registeredToolScopes(nodeScopeEntries(session))
     if (!scopes.length)
       throw new NodeAccessRefusalError(NO_NODE_ACCESS, { kind: 'no-access', node_id: '' })
     const [only] = scopes
@@ -81,7 +81,7 @@ export function completeTarget(
   params: Record<string, unknown>
 ): void {
   // Resolve display labels only when unambiguous; permission still uses the stable ID.
-  const entries = nodeScopeEntries(session).filter(isRegisteredNodeScope)
+  const entries = registeredToolScopes(nodeScopeEntries(session))
   const requestedNode = text(params, 'node').trim()
   const nodes = [...new Set(entries.map((entry) => entry.node_id))]
   const selectedTarget = session.overrides.value.nodeTarget
