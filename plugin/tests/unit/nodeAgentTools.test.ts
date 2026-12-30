@@ -15,14 +15,19 @@ import { nodeMutationKey } from '@/ai/tools/node/mutations'
 import { digest, hash, project, workspace, setup, setupGit } from '../helpers/nodeAgentFixture'
 
 describe('Obsidian chat node tools', () => {
-  it('uses one exact worktree lookup for admission and absolute path conversion', async () => {
+  it.each([false, true])('counts folder read and edit RPCs with exact files %s', async (exact) => {
     const { call, client, repository } = setupGit()
     Object.assign(client, {
       describe: vi.fn(async () => ({
         capabilities: {
-          capabilities: {
-            repository_exact_file_v1: { status: 'supported', evidence: 'sample node capability' },
-          },
+          capabilities: exact
+            ? {
+                repository_exact_file_v1: {
+                  status: 'supported',
+                  evidence: 'sample node capability',
+                },
+              }
+            : {},
         },
       })),
     })
@@ -37,15 +42,79 @@ describe('Obsidian chat node tools', () => {
       content_id: hash,
       base64: 'b2xk',
     }))
-    Object.assign(repository, { worktree, currentFile })
+    const write = vi.fn(async () => ({ operation_id: 'sample-git-write' }))
+    const mutationResult = vi.fn(async () =>
+      RepositoryMutationResultSchema.parse({
+        operation_id: 'sample-git-write',
+        worktree_id: 'sample-tree',
+        path: 'sample.txt',
+        expected_content_id: hash,
+        predecessor_content_id: hash,
+        content_id: digest('new'),
+        state: 'saved',
+        recovery_path: null,
+      })
+    )
+    Object.assign(repository, { worktree, currentFile, write, mutationResult })
+    const rpc = {
+      project: client.getProject,
+      worktrees: repository.worktrees,
+      observe: repository.observe,
+      blob: repository.blob,
+      content: repository.content,
+      worktree,
+      currentFile,
+      write,
+      mutationResult,
+    }
+    const trace = () =>
+      Object.entries(rpc)
+        .flatMap(([name, mock]) => mock.mock.invocationCallOrder.map((order) => ({ name, order })))
+        .sort((a, b) => a.order - b.order)
+        .map(({ name }) => name)
     await call('node_read', { path: '/sample/sample.txt' })
-    expect(worktree).toHaveBeenCalledExactlyOnceWith({
-      project_id: project.project_id,
-      worktree_id: 'sample-tree',
+    if (exact)
+      expect(worktree).toHaveBeenCalledExactlyOnceWith({
+        project_id: project.project_id,
+        worktree_id: 'sample-tree',
+      })
+    expect(trace()).toEqual(
+      exact
+        ? ['worktree', 'currentFile']
+        : [
+            'project',
+            'worktrees',
+            'project',
+            'worktrees',
+            'worktrees',
+            'observe',
+            'blob',
+            'content',
+          ]
+    )
+    Object.values(rpc).forEach((mock) => mock.mockClear())
+    const edited = await call('node_edit', {
+      path: 'sample.txt',
+      expected_content_id: hash,
+      old_text: 'old',
+      new_text: 'new',
     })
-    expect(currentFile).toHaveBeenCalledTimes(1)
-    expect(repository.worktrees).not.toHaveBeenCalled()
-    expect(client.getProject).not.toHaveBeenCalled()
+    expect(edited.details).toMatchObject({ state: 'saved' })
+    expect(trace()).toEqual(
+      exact
+        ? ['worktree', 'write', 'mutationResult']
+        : [
+            'project',
+            'worktrees',
+            'project',
+            'worktrees',
+            'observe',
+            'blob',
+            'content',
+            'write',
+            'mutationResult',
+          ]
+    )
   })
   it.each(['node_ls', 'node_search'])(
     '%s discards partial pages and reobserves once after an invalidation',
