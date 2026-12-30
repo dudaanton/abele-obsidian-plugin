@@ -357,8 +357,8 @@ export async function observeHostRun(
         )
           throw error
         if (current !== connection) continue
-        reconnecting ??= new Promise<void>((resolve) => setTimeout(resolve, backoff))
-          .then(() => current.reconnect!())
+        reconnecting ??= new Promise<void>((resolve) => window.setTimeout(resolve, backoff))
+          .then(() => current.reconnect())
           .then((fresh) => (connection = fresh))
           .finally(() => {
             reconnecting = undefined
