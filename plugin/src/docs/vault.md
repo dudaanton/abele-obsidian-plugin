@@ -2050,6 +2050,8 @@ Whole-computer grants travel in the chat's existing node scope and in agent defa
 plugin retains a local operation ID before submitting a host write, edit, or command. A repeat
 of the same chat tool call checks that operation's receipt on the node. It keeps the operation
 ID and destination in device-local storage.
+Successful host file operations also retain the node's change ID and canonical path on
+the tool call in the chat transcript. The node keeps the file versions used by rewind.
 
 Node action tool overrides for a chat are device-local browser storage, keyed by chat identity
 and agent identity. They are not authority in a chat file or a folder permission floor.

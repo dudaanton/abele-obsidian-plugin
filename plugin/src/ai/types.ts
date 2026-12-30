@@ -802,6 +802,8 @@ export interface ChatMessage {
   toolResult?: string
   /** Bounded live output preview while a whole-computer command is running. */
   hostCommandOutput?: string
+  /** Node-side change journal entry for an explicitly restorable whole-computer edit. */
+  hostFileChange?: { node: string; path: string; changeId: string }
   /** Command identity retained independently of a paged result preview. */
   nodeCommandRun?: { session_id: string; run_id: string }
   /** Submitted wire operation, attached before approval or command completion. */
