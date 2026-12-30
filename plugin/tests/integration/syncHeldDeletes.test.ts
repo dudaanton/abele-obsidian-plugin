@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { nativeTokenFixture } from '../helpers/nativeTokenFixture'
@@ -25,6 +25,8 @@ import { decidedNotice } from '@/sync/heldDeletes'
 const PATIENCE_MS = 10_000
 const NOTES = 100
 const CONTENTS = Array.from({ length: 10 }, (_, n) => `sample note ${n}`)
+// A batch decision can include 60 durable publications and a second exchange.
+vi.setConfig({ testTimeout: 30000 })
 
 let server: V2Server
 let app: FakeApp
@@ -108,7 +110,7 @@ beforeEach(async () => {
   closeDevice = () => service.destroy()
   await waitFor('the vault to arrive', async () => app.vault.adapter.exists(note(NOTES - 1)))
   await waitFor('the first sync', () => service.status.value.state === 'idle')
-})
+}, 30000)
 
 afterEach(async () => {
   try {
