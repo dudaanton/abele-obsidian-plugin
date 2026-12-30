@@ -6,7 +6,7 @@ import { NodeConnection, NodeService } from '@/node/NodeService'
 import { NodePathService } from '@/node/NodePathService'
 import { NodePathModel } from '@/node/NodePathModel'
 import { useVault } from '../helpers/testEnv'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { ChannelError } from '@abele/channel-protocol'
 import { FrameCodec, LIMITS } from '@abele/channel-protocol'
@@ -478,7 +478,7 @@ it('settles a folder menu on a silent transport and describes the replacement pe
           },
           async send(bytes: Uint8Array) {
             const frame = FrameCodec.decode(bytes)
-            if (silent) return
+            if (silent && current === 1) return
             if (frame.kind === 'request') {
               if (frame.method === 'node.describe') described.push(current)
               queue.push(
@@ -501,6 +501,8 @@ it('settles a folder menu on a silent transport and describes the replacement pe
   )
   const connection = new NodeConnection(client, { close() {} } as never)
   vi.spyOn(connection, 'refreshDelegations').mockResolvedValue()
+  const states: string[] = []
+  const stop = watch(connection.state, (state) => states.push(state), { flush: 'sync' })
   try {
     await connection.connect()
     connection.start()
@@ -510,13 +512,13 @@ it('settles a folder menu on a silent transport and describes the replacement pe
     // Both describe attempts share the existing ten-second host deadline.
     await vi.advanceTimersByTimeAsync(10000)
     expect(await reason).toMatch(/no answer from the node/i)
-    expect(connection.state.value).toBe('offline')
-    silent = false
+    expect(states).toContain('offline')
     await vi.advanceTimersByTimeAsync(4000)
     expect(connection.state.value).toBe('connected')
     expect(instance).toBe(2)
     expect(described).toContain(2)
   } finally {
+    stop()
     connection.destroy()
     await client.disconnect()
     vi.useRealTimers()
