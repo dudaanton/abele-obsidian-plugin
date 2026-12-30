@@ -211,7 +211,7 @@ function runNativeStartupProbe(
 ): Promise<NativeHttpResponse> {
   if (!id) return send()
   const previous = nativeStartupProbes.get(id)
-  const current = previous ? previous.then(send, send) : send()
+  const current = previous !== undefined ? previous.then(send, send) : send()
   nativeStartupProbes.set(id, current)
   return current.finally(() => {
     if (nativeStartupProbes.get(id) === current) nativeStartupProbes.delete(id)

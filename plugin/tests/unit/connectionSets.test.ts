@@ -94,7 +94,9 @@ describe('connection item sets', () => {
           { protocol: 2, token_id: id, space_id: 'space', scope, status: 'active' },
           secrets
         )
-      const ui = new TokenUi(registry, secrets, fetch)
+      const ui = new TokenUi(registry, secrets, async () => {
+        throw new Error('No network')
+      })
       ui.itemSets.store.create(
         parent,
         'Sample share',
