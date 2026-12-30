@@ -58,17 +58,37 @@ describe.skipIf(!available)('opening vault files without a registered view', () 
             app.workspace.setActiveLeaf(leaf, { focus: true })
             const type = leaf.view.getViewType()
             const controls = leaf.view.contentEl
+            const checkBanner = () => {
+              const text = controls.querySelector('.abele-code-status__text')
+              const inset = text ? text.getBoundingClientRect().left - controls.getBoundingClientRect().left : 0
+              if (inset < 8) throw Error(name + ': read-only text inset is ' + inset + 'px')
+            }
             let correct = true
             if (binary) {
               const anyway = [...controls.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Open anyway')
               correct = !!anyway && !controls.querySelector('.cm-editor') && controls.textContent.includes('This file may be binary.')
               if (!anyway) throw new Error('Binary confirmation missing for ' + name)
+              const actions = anyway.closest('.abele-code-question-actions')
+              const center = controls.getBoundingClientRect().left + controls.clientWidth / 2
+              const buttons = [...actions.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+              const [first, second] = buttons
+              const stacked = second && second.top >= first.bottom
+              if (target === 'phone' && second && !stacked)
+                throw Error(name + ': question actions did not stack on the phone')
+              const centers = !second || stacked
+                ? buttons.map(rect => (rect.left + rect.right) / 2)
+                : [(first.left + second.right) / 2]
+              if (centers.some(x => Math.abs(x - center) > 2))
+                throw Error(name + ': question actions are off center: ' + JSON.stringify({ center, centers }))
+              if (second && (stacked ? second.top - first.bottom : second.left - first.right) < 4)
+                throw Error(name + ': question action gap is below 4px')
               await shot(name + '-question')
               anyway.click()
               for (let i = 0; i < 100 && !leaf.view.editor; i++) await new Promise((resolve) => setTimeout(resolve, 20))
               const editor = leaf.view.editor
               correct &&= editor?.contentDOM.getAttribute('contenteditable') === 'false' &&
                 editor.state.readOnly && controls.textContent.includes('Read only.')
+              checkBanner()
               await shot(name + '-read-only')
               if (editor) editor.dispatch({ changes: { from: 0, insert: 'unexpected write' } })
               await leaf.view.save()
@@ -76,6 +96,7 @@ describe.skipIf(!available)('opening vault files without a registered view', () 
               const editor = leaf.view.editor
               correct = !!editor && editor.state.readOnly === encodingPreview && editor.state.doc.length > 0
               if (encodingPreview) {
+                checkBanner()
                 editor.dispatch({ changes: { from: 0, insert: 'unexpected write' } })
                 await leaf.view.save()
               }

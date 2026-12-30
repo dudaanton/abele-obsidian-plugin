@@ -1,0 +1,35 @@
+.abele-code-question .abele-empty-state__action {
+  max-inline-size: 100%;
+}
+
+.abele-code-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.is-phone .abele-code-question-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.abele-code-status {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+
+  .clickable-icon {
+    flex: none;
+  }
+}
+
+.abele-code-status__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

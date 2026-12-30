@@ -28,6 +28,8 @@ import { mountFileChats, type FileChatsModel } from './codeViewChats'
 import { codeEditing } from '@/editor/codeEditing'
 
 import { codeSyntax } from '@/components/codeSyntax'
+import Icon from '@/components/obsidian/Icon.vue'
+import './codeViewStatus.scss'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import Button from '@/components/obsidian/Button.vue'
 import { formatBytes } from '@/helpers/displayFormat'
@@ -292,39 +294,44 @@ export class CodeView extends TextFileView {
     const el = this.contentEl.createDiv()
     this.contentEl.prepend(el)
     const app = this.app as typeof this.app & { openWithDefaultApp?(path: string): Promise<void> }
+    const openDefault =
+      typeof app.openWithDefaultApp === 'function'
+        ? (): void => void app.openWithDefaultApp?.(file.path)
+        : undefined
     const status = mountKit(el, {
       render: () =>
-        h(
-          EmptyState,
-          {
-            title: question ? message : undefined,
-            text: question ? formatBytes(size) : `${message} · ${formatBytes(size)}`,
-          },
-          {
-            action: () => [
-              ...(question
-                ? [
+        question
+          ? h(
+              EmptyState,
+              { class: 'abele-code-question', title: message, text: formatBytes(size) },
+              {
+                action: () =>
+                  h('div', { class: 'abele-code-question-actions' }, [
                     h(Button, {
                       text: t('code.openAnyway'),
                       tooltip: t('code.openAnyway'),
-                      onClick: () => {
-                        void this.inspect(file, true)
-                      },
+                      wrap: true,
+                      onClick: () => void this.inspect(file, true),
                     }),
-                  ]
-                : []),
-              ...(typeof app.openWithDefaultApp === 'function'
-                ? [
-                    h(Button, {
-                      text: t('code.openDefault'),
-                      tooltip: t('code.openDefault'),
-                      onClick: () => void app.openWithDefaultApp?.(file.path),
-                    }),
-                  ]
-                : []),
-            ],
-          }
-        ),
+                    openDefault &&
+                      h(Button, {
+                        text: t('code.openDefault'),
+                        tooltip: t('code.openDefault'),
+                        wrap: true,
+                        onClick: openDefault,
+                      }),
+                  ]),
+              }
+            )
+          : h('div', { class: 'abele-code-status', role: 'status' }, [
+              h('span', { class: 'abele-code-status__text' }, `${message} · ${formatBytes(size)}`),
+              openDefault &&
+                h(Icon, {
+                  icon: 'external-link',
+                  tooltip: t('code.openDefault'),
+                  onClick: openDefault,
+                }),
+            ]),
     })
     this.unmountStatus = () => {
       status.unmount()
