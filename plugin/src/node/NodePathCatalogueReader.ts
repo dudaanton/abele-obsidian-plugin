@@ -87,6 +87,7 @@ export class NodePathCatalogueReader {
     capabilities?.([...this.node.capabilities()])
     const guarded = supportsExpectedTarget(description)
     const enriched = this.node.capabilities().includes('node_path_v2')
+    const lazyDirty = this.node.capabilities().includes('repository_exact_file_v1')
     const [projects, sessions] = await Promise.all([
       nodePages(
         (after) => timed('listProjects', () => this.node.client.listProjects(after)),
@@ -154,6 +155,7 @@ export class NodePathCatalogueReader {
                 this.node.client.repository.worktrees({
                   project_id: project.project_id,
                   cursor,
+                  ...(lazyDirty ? { include_dirty: false } : {}),
                   ...(enriched ? { include_selection: true } : {}),
                   ...(nodeAdvertisesMethod(this.node.client, 'repository.v1.file.directory')
                     ? { include_identity: true }
