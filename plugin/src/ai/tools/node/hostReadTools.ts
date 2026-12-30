@@ -40,16 +40,23 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   for (const row of rows) {
     const { id, node, startedAt = row.timestamp } = row.hostOperation
     if (hostRunControl(row) || observations.has(id)) continue
-    const connection = resolveHostReadConnection(host, session, node, undefined, active)
     observations.add(id)
-    void observeHostRun(connection, chatId, id, (run, stop, offline) => {
-      if (!active()) return
-      session.updateChatMessage(
-        (message) => message.id === row.id,
-        (message) => hostRunRow(message, run, startedAt, stop, offline)
+    void Promise.resolve()
+      .then(() =>
+        observeHostRun(
+          resolveHostReadConnection(host, session, node, undefined, active),
+          chatId,
+          id,
+          (run, stop, offline) => {
+            if (!active()) return
+            session.updateChatMessage(
+              (message) => message.id === row.id,
+              (message) => hostRunRow(message, run, startedAt, stop, offline)
+            )
+            if (run.state !== 'running') session.markDirty()
+          }
+        )
       )
-      if (run.state !== 'running') session.markDirty()
-    })
       .catch((error: unknown) => console.debug('[Abele] Restored host output stopped', error))
       .finally(() => observations.delete(id))
   }

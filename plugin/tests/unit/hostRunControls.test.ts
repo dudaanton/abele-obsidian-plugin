@@ -2,6 +2,91 @@ import { expect, it, vi } from 'vitest'
 import { ChatTurn } from '@/ai/session/ChatTurn'
 import { attachHostRunControl, hostRunControl } from '@/ai/tools/node/hostRunControls'
 import type { ChatMessage } from '@/ai/types'
+import type { ChatSession } from '@/ai/ChatSession'
+import { restoreHostRuns } from '@/ai/tools/node/hostReadTools'
+import { nodeAgentHost } from '@/ai/tools/node/owner'
+import { messageLine } from '@/ai/log/chatRecords'
+
+vi.mock('@/ai/tools/node/owner', () => ({ nodeAgentHost: vi.fn() }))
+
+it('restores a running command on another device even when another node is unavailable', async () => {
+  const saved: ChatMessage = {
+    id: 'sample-row',
+    role: 'tool-call',
+    content: '',
+    timestamp: 1,
+    toolCallId: 'sample-call',
+    hostOperation: { kind: 'run', id: 'sample-run', node: 'sample-node' },
+  }
+  const rows: ChatMessage[] = [
+    {
+      ...saved,
+      id: 'sample-unavailable',
+      hostOperation: { kind: 'run', id: 'sample-other-run', node: 'sample-other-node' },
+    },
+    JSON.parse(messageLine(saved)),
+  ]
+  const receipt = {
+    run_id: 'sample-run',
+    cwd: '~',
+    state: 'running',
+    next: 0,
+    chunks: [],
+    exit_code: null,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    truncated: false,
+  }
+  const cancelled = { ...receipt, state: 'cancelled' }
+  let release!: () => void
+  const stopped = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const call = vi.fn(async (method: string, params: { wait_ms?: number }) => {
+    if (method === 'host.v1.cancel') release()
+    else if (!params.wait_ms && call.mock.calls.length === 1) return receipt
+    await stopped
+    return cancelled
+  })
+  const client = { host: { call }, connected: true, hostDescription: { shell: '/bin/sh' } }
+  vi.mocked(nodeAgentHost).mockResolvedValue({
+    ledger: { guardHost: () => () => {} },
+    connection(node: string) {
+      if (node !== 'sample-node') throw Error('Node is offline')
+      return {
+        client,
+        principal: () => 'sample-principal',
+        authorizationGeneration: 1,
+      }
+    },
+  } as never)
+  const markDirty = vi.fn()
+  await restoreHostRuns({
+    chatIdentity: 'sample-chat',
+    conversationVersion: { value: 1 },
+    messages: { value: rows },
+    ensureHostChatId: async () => 'sample-chat',
+    markDirty,
+    updateChatMessage(
+      predicate: (row: ChatMessage) => boolean,
+      update: (row: ChatMessage) => ChatMessage
+    ) {
+      const index = rows.findIndex(predicate)
+      if (index >= 0) rows[index] = update(rows[index])
+    },
+  } as unknown as ChatSession)
+  await vi.waitFor(() => expect(hostRunControl(rows[1])).toBeDefined())
+  await hostRunControl(rows[1])!.stop()
+  await vi.waitFor(() => expect(rows[1].hostOperation?.terminal?.state).toBe('cancelled'))
+  expect(hostRunControl(rows[1])).toBeUndefined()
+  expect(markDirty).toHaveBeenCalledOnce()
+  expect(call).toHaveBeenCalledWith('host.v1.cancel', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-run',
+  })
+  expect(call.mock.calls.every(([method]) => method !== 'host.v1.run')).toBe(true)
+})
 
 it('keeps Stop on a quiet background command after tool completion replaces the row', async () => {
   let row: ChatMessage = {
