@@ -217,7 +217,9 @@ points:
 objects:
   - { type: wire, points: [A, B, C], label: '$x^2$' }
 notes:
-  - '$\sqrt{x^2 + y^2}$'`,
+  - '$\sqrt{x^2 + y^2}$'
+  - '$\frac{a}{b}$'
+  - '$\left(\begin{matrix}1\\2\\3\end{matrix}\right)$'`,
   ],
   [
     'physics',
@@ -364,26 +366,47 @@ function diagramExportCases() {
           const svg = frame?.querySelector('.abele-mermaid__canvas > svg')
           const plot = svg?.parentElement
           const width = plot ? parseFloat(plot.style.width) || svg.width.baseVal.value : frame?.clientWidth ?? 0
-          const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame?.clientHeight ?? 0
+          const heading = frame?.parentElement?.querySelector(':scope > .abele-scene-title')
+          const titleHeight = heading?.offsetHeight ?? 0
+          const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : (frame?.clientHeight ?? 0) + titleHeight
           const factor = Math.min(2, 4096 / width, 4096 / height)
           const expected = [Math.floor(width * factor), Math.floor(height * factor)]
           const glyphBoxes = []
           const diagnostic = { attached: !!frame?.isConnected, glyphCount: frame?.querySelectorAll('mjx-c').length ?? 0, groups: {} }
-          const collect = (selector, group) => {
-            const glyphs = Array.from(frame?.querySelectorAll(selector) ?? [])
-            const values = glyphs.map(glyph => getComputedStyle(glyph, '::before').content)
-            diagnostic.groups[group] = { count: glyphs.length, values }
-            for (const [index, glyph] of glyphs.entries()) {
-              if (glyph.localName === 'mjx-c' && !/^['"]/.test(values[index])) continue
-              glyphBoxes.push({ group, rect: glyph.getBoundingClientRect() })
+          const collect = (selector, groupOf) => {
+            for (const formula of frame?.querySelectorAll(selector) ?? []) {
+              const glyphs = new Set(formula.querySelectorAll('mjx-c'))
+              const walker = document.createTreeWalker(formula, window.NodeFilter.SHOW_TEXT)
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const parent = node.parentElement
+                if (node.textContent.trim() && parent && !parent.closest('mjx-spacer, mjx-mark, style, script')) {
+                  glyphs.add(parent)
+                }
+              }
+              for (const glyph of glyphs) {
+                const group = groupOf(glyph)
+                const text = Array.from(glyph.childNodes)
+                  .filter(node => node.nodeType === 3).map(node => node.textContent).join('').trim()
+                const value = text || getComputedStyle(glyph, '::before').content
+                const record = diagnostic.groups[group] ??= { count: 0, values: [] }
+                record.count++
+                record.values.push(value)
+                if (!text && !/^['"]/.test(value)) continue
+                const rect = glyph.getBoundingClientRect()
+                if (rect.width && rect.height) glyphBoxes.push({ group, rect })
+              }
             }
           }
           if (kind === 'lecture') {
-            collect('.abele-lecture-label mjx-c', 'label')
-            collect('.abele-lecture-notes mjx-c', 'note')
+            collect('.abele-lecture-label mjx-container', () => 'label')
+            collect('.abele-lecture-notes mjx-container', glyph => {
+              if (glyph.closest('mjx-mfrac')) return 'fraction'
+              if (glyph.closest('mjx-stretchy-v')) return 'brackets'
+              return 'note'
+            })
           }
           if (kind === 'flowchart') {
-            collect('mjx-c', 'flowchart')
+            collect('mjx-container', () => 'flowchart')
             if (!glyphBoxes.length && svg) {
               // Pele may draw the formula label as ordinary HTML or SVG text.
               const walker = document.createTreeWalker(svg, window.NodeFilter.SHOW_TEXT)
@@ -413,7 +436,10 @@ function diagramExportCases() {
               }
             }
           }
-          const pictureBounds = svg?.getBoundingClientRect() ?? bounds
+          const pictureBounds = svg?.getBoundingClientRect() ?? (bounds && {
+            left: bounds.left, top: bounds.top - titleHeight,
+            width: bounds.width, height: bounds.height + titleHeight,
+          })
           return { expected, glyphBoxes, pictureBounds, diagnostic }
           }
           const { snapshot: copyGeometry } = await menu()
@@ -528,6 +554,14 @@ function diagramExportCases() {
             glyphs.filter(({ group }) => group === 'note').length,
             diagnostic
           ).toBeGreaterThanOrEqual(5)
+          expect(
+            glyphs.filter(({ group }) => group === 'fraction').length,
+            diagnostic
+          ).toBeGreaterThanOrEqual(2)
+          expect(
+            glyphs.filter(({ group }) => group === 'brackets').length,
+            diagnostic
+          ).toBeGreaterThanOrEqual(4)
         }
         if (name === 'flowchart') expect(glyphs.length, diagnostic).toBeGreaterThanOrEqual(2)
       }

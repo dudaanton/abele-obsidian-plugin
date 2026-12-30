@@ -416,7 +416,31 @@ export function createRuntime(
         }
         if (overlay !== undefined)
           context.drawImage(await overlay, 0, 0, output.width, output.height)
-        return await canvasBlob(output)
+        const heading = host.parentElement?.querySelector<HTMLElement>('.abele-scene-title')
+        if (!heading?.textContent) return await canvasBlob(output)
+        const styled = win.getComputedStyle(heading)
+        const { width, height } = size()
+        const pixels = exportPixels({ width, height: height + heading.offsetHeight })
+        const ratio = pixels.width / width
+        const titleHeight = Math.round(heading.offsetHeight * ratio)
+        const titled = doc.win.createEl('canvas')
+        titled.width = pixels.width
+        titled.height = pixels.height
+        const paint = titled.getContext('2d')
+        if (!paint) throw new Error('No canvas to draw the scene title')
+        try {
+          paint.fillStyle = background
+          paint.fillRect(0, 0, titled.width, titleHeight)
+          paint.drawImage(output, 0, titleHeight, titled.width, titled.height - titleHeight)
+          paint.font = `${styled.fontWeight} ${parseFloat(styled.fontSize) * ratio}px ${styled.fontFamily}`
+          paint.fillStyle = styled.color
+          paint.textAlign = 'center'
+          paint.textBaseline = 'middle'
+          paint.fillText(heading.textContent, titled.width / 2, titleHeight / 2, titled.width)
+          return await canvasBlob(titled)
+        } finally {
+          titled.width = titled.height = 0
+        }
       } finally {
         output.width = output.height = 0
       }

@@ -143,13 +143,15 @@ const exportMenu = useDiagramMenu(
     const frame = drawingFrame.value
     const svg = plot.value?.querySelector('svg')
     let captured: SVGSVGElement | undefined
+    const heading = root.value?.querySelector<HTMLElement>('.abele-scene-title')
+    const titleHeight = heading?.offsetHeight ?? 0
     const markup = () => {
       if (!frame || !svg) throw new Error('No drawing to export')
       const rect = frame.getBoundingClientRect()
       const toDrawing = new DOMMatrix()
         .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
-        .translate(-rect.x, -rect.y)
-      const size = { width: frame.offsetWidth, height: frame.offsetHeight }
+        .translate(-rect.x, -rect.y + (titleHeight * rect.height) / frame.offsetHeight)
+      const size = { width: frame.offsetWidth, height: frame.offsetHeight + titleHeight }
       const ns = 'http://www.w3.org/2000/svg'
       const output = frame.ownerDocument.createElementNS(ns, 'svg')
       output.setAttribute('width', String(size.width))
@@ -163,6 +165,13 @@ const exportMenu = useDiagramMenu(
       shapes.setAttribute('x', String(start.x))
       shapes.setAttribute('y', String(start.y))
       output.append(shapes)
+      if (heading) {
+        const bounds = heading.getBoundingClientRect()
+        const titleTransform = new DOMMatrix()
+          .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
+          .translate(-rect.x, -bounds.top)
+        appendDrawingText(output, heading, titleTransform)
+      }
       for (const label of Array.from(
         frame.querySelectorAll('.abele-lecture-label, .abele-lecture-note')
       )) {
@@ -173,7 +182,7 @@ const exportMenu = useDiagramMenu(
     const image = async () => {
       if (!frame) throw new Error('No drawing to export')
       captured ??= markup()
-      const size = { width: frame.offsetWidth, height: frame.offsetHeight }
+      const size = { width: frame.offsetWidth, height: frame.offsetHeight + titleHeight }
       return drawingSvgToPng(captured, size, drawingBackground(frame), frame.ownerDocument)
     }
     return {
