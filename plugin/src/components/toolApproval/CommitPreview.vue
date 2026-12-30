@@ -3,7 +3,7 @@
   <p v-if="commitPreviewError" role="status" :title="commitPreviewError">
     {{ nodeErrorWords(commitPreviewError) }}
   </p>
-  <p v-if="patchTimedOut" role="status">{{ nodeErrorWords('timed_out') }}</p>
+  <p v-if="patchTimedOut" role="status">{{ timedOutWords }}</p>
   <Button
     v-if="commitPreviewError || patchTimedOut"
     data-node-commit-refresh
@@ -50,6 +50,7 @@ const props = defineProps<{
 }>()
 const originalOpen = defineModel<boolean>('originalOpen', { required: true })
 const { commitPreview, commitPreviewError, commitRefresh, commitDiffs } = props.preview
+const timedOutWords = computed(() => nodeErrorWords('timed_out'))
 const patchTimedOut = computed(() =>
   commitPreview.value?.files.some((file) => file.error === 'timed_out')
 )
