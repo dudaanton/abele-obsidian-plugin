@@ -36,19 +36,21 @@ export async function planChatHostRewind(session: ChatSession, messageId: string
       target: { t: 'missing' },
       refs: [],
     }
-    if (new Set(changes.map(({ changeId }) => changeId)).size === 1) {
-      try {
-        const connection = resolveHostReadConnection(host, session, change.node)
-        const preview = await prepareHostRestore(connection, chatId, change.changeId)
-        item.diff = { old: preview.current ?? '', new: preview.before ?? '' }
-        item.conflict = !preview.canRestore
-        item.action = preview.before === null ? 'remove' : 'rewrite'
-        if (preview.path !== change.path) throw new Error('Node rewind path changed')
-        entries.push({ item, restore: preview.canRestore ? preview.restore : undefined })
-        continue
-      } catch {
-        item.action = 'unrestorable'
-      }
+    try {
+      const connection = resolveHostReadConnection(host, session, change.node)
+      const preview = await prepareHostRestore(
+        connection,
+        chatId,
+        changes.map(({ changeId }) => changeId)
+      )
+      item.diff = { old: preview.current ?? '', new: preview.before ?? '' }
+      item.conflict = !preview.canRestore
+      item.action = preview.before === null ? 'remove' : 'rewrite'
+      if (preview.path !== change.path) throw new Error('Node rewind path changed')
+      entries.push({ item, restore: preview.canRestore ? preview.restore : undefined })
+      continue
+    } catch {
+      item.action = 'unrestorable'
     }
     entries.push({ item })
   }
