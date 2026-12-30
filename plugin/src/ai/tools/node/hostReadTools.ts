@@ -5,6 +5,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
 import { attachHostRunControl } from './hostRunControls'
+import { attachHostApproval, HOST_APPROVAL_KEY, requestHostApproval } from './hostApproval'
 import { hostToolDefinitions } from './hostContract'
 import {
   dispatchHostCommand,
@@ -30,6 +31,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
       return {
         ...definition,
         label: definition.description,
+        permissionKey: HOST_APPROVAL_KEY,
         async execute(id, args, signal) {
           const request = structuredClone(args)
           const version = session.conversationVersion.value
@@ -62,8 +64,24 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           }
           if (operation === 'ls' || operation === 'read' || operation === 'search')
             return answer(await dispatchHostRead(operation, request, context))
-          const refuseApproval = async () => {
-            throw new Error('approval_required')
+          const review = async (text: string) => {
+            if (!signal || session.automaticTurn) throw new Error('approval_required')
+            const matches = (message: import('../../types').ChatMessage) =>
+              message.role === 'tool-call' && message.toolCallId === id
+            try {
+              return await requestHostApproval(text, signal, (approval) => {
+                let published = false
+                session.updateChatMessage(matches, (message) => {
+                  const row = { ...message }
+                  attachHostApproval(row, approval)
+                  published = true
+                  return row
+                })
+                return published
+              })
+            } finally {
+              session.updateChatMessage(matches, (message) => ({ ...message }))
+            }
           }
           let startedAt: number | undefined
           const operations = {
@@ -71,8 +89,17 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             get mode(): 'ask' | 'bypass' {
               return session.permissionMode.value === 'allow-all' ? 'bypass' : 'ask'
             },
-            approve: refuseApproval,
-            approveCommand: refuseApproval,
+            approve: (node: string, preview: { path: string; cwd: string; diff: string }) =>
+              review([node, preview.cwd, preview.path, '', preview.diff].join('\n')),
+            approveCommand: (
+              node: string,
+              preview: { cwd: string; shell: string; command: string; justification?: string }
+            ) =>
+              review(
+                [node, preview.cwd, preview.shell, preview.justification, '', preview.command]
+                  .filter((line) => line !== undefined)
+                  .join('\n')
+              ),
             onOutput(run: import('@abele/node-protocol').HostRun, stop: () => Promise<void>) {
               const output = terminalText(
                 run.chunks

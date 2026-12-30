@@ -42,6 +42,7 @@ import { abortable } from '../client/abortable'
 import { failedToolResult } from '../client/AgentLoop'
 import type { ReplyProposal } from '../replyAnnotations'
 import { nodeAccessRefusalOf } from '../tools/node/accessRefusal'
+import { HOST_APPROVAL_KEY } from '../tools/node/hostApproval'
 import { composerText } from '../replyLinks'
 import { callStarted, claimCall } from '../startedCalls'
 import type { ChatAttentionState } from './ChatAttentionState'
@@ -224,6 +225,7 @@ export class ChatApprovals {
   }
 
   needsApproval(toolName: string, args?: Record<string, unknown>, permissionKey?: string): boolean {
+    if (permissionKey === HOST_APPROVAL_KEY) return false
     if (toolName === 'send_message_to_chat' && this.host.letterAuthority(args).length) return true
     return ordinaryNeedsApproval(
       {

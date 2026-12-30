@@ -177,6 +177,11 @@
           :given="nodeAccessGiven"
           @act="(r: Refusal) => emit('node-access', r)"
         />
+        <div v-if="hostReview && !readOnlyHistory" class="abele-chat-msg__detail-row">
+          <pre>{{ hostReview.text }}</pre>
+          <Button :text="t('streamB.deny.05a2d7')" @click="hostReview.answer(false)" />
+          <Button :text="t('streamB.allow.e213c1')" @click="hostReview.answer(true)" />
+        </div>
         <AiChatMessageDetails
           v-if="expanded"
           :message="message"
@@ -320,7 +325,12 @@
       <!-- Attachments -->
       <div v-if="message.attachments?.length" class="abele-chat-msg__attachments">
         <template v-for="path in message.attachments" :key="path">
-          <ChatPicture v-if="!resourceOpener && isImagePath(path)" :path="path" link-menu @menu="onAttachmentContextMenu($event, path)" />
+          <ChatPicture
+            v-if="!resourceOpener && isImagePath(path)"
+            :path="path"
+            link-menu
+            @menu="onAttachmentContextMenu($event, path)"
+          />
           <span
             v-else
             class="abele-chat-msg__attachment-chip"
@@ -460,6 +470,8 @@ import type { ChatRevision, RenderedRange } from '@/selection/types'
 import { streamBTime as formatTimestamp } from '@/i18n/streamBDate'
 import { Menu, Notice, Platform } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
+import Button from './obsidian/Button.vue'
+import { hostApproval } from '@/ai/tools/node/hostApproval'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'
 import AiReplyOriginalDialog from './AiReplyOriginalDialog.vue'
@@ -544,6 +556,7 @@ const props = defineProps<{
   scripts?: SelectionMenuItem[]
   scriptMenu?: () => SelectionMenuItem[]
 }>()
+const hostReview = computed(() => hostApproval(props.message))
 
 const emit = defineEmits<{
   (event: 'insert-image-link', link: string): void
