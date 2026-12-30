@@ -106,7 +106,7 @@
     "fparser": "4.2.0",
     "hyperformula": "3.4.0",
     "ical.js": "2.2.1",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "jsqr": "1.4.0",
     "maplibre-gl": "6.10.0",
     "nanoid": "5.1.16",
@@ -119,6 +119,7 @@
     "zxing-wasm": "3.1.5"
   },
   "overrides": {
+    "js-yaml": "4.3.3",
     "moment": "2.31.0",
     "semver@^7": "7.8.6"
   }
