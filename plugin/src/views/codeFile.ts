@@ -55,19 +55,25 @@ const asciiAt = (bytes: Uint8Array, at: number, tag: string) =>
 
 export function codeKind(bytes: Uint8Array, partial = false): 'binary' | 'encoding' | 'text' {
   const encoding = codeEncoding(bytes)
-  if (
+  const signature =
     binarySignatures.some((prefix) => startsWith(bytes, prefix)) ||
     ['GIF87a', 'GIF89a', '%PDF-', 'OggS', 'fLaC', 'ID3', 'RIFF'].some((tag) =>
       asciiAt(bytes, 0, tag)
     ) ||
     asciiAt(bytes, 4, 'ftyp') ||
     asciiAt(bytes, 257, 'ustar')
-  )
-    return 'binary'
   try {
-    if (decodeCode(bytes, encoding, true, partial).includes('\0')) return 'binary'
+    const text = decodeCode(bytes, encoding, true, partial)
+    if (text.includes('\0')) return 'binary'
+    if (signature) {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i)
+        if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127)
+          return 'binary'
+      }
+    }
     return encoding === 'utf16le' || encoding === 'utf16be' ? 'encoding' : 'text'
   } catch {
-    return 'encoding'
+    return signature ? 'binary' : 'encoding'
   }
 }

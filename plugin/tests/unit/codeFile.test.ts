@@ -3,6 +3,10 @@ import { codeEncoding, decodeCode, codeKind } from '@/views/codeFile'
 import { installCodeFallback } from '@/views/codeFallback'
 
 describe('code file bytes', () => {
+  it.each(['ID3 = 1', 'RIFF = 1', 'GIF87a = 1', '%PDF- notes', 'MZ = 1'])(
+    'keeps valid UTF-8 text with a signature-like prefix editable: %s',
+    (text) => expect(codeKind(new TextEncoder().encode(text))).toBe('text')
+  )
   it('distinguishes binaries, unsupported encodings and a truncated UTF-8 sample', () => {
     expect(codeKind(new Uint8Array([0x61, 0]))).toBe('binary')
     expect(codeKind(new Uint8Array([0x50, 0x4b, 3, 4]))).toBe('binary')

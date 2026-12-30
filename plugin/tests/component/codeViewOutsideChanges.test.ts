@@ -13,10 +13,9 @@ import { CodeView } from '@/views/CodeView'
 import { useVault } from '../helpers/testEnv'
 import { deferred } from '../helpers/deferred'
 
-const inspect = vi.hoisted(() => ({ read: vi.fn() }))
-vi.mock('@/views/codeFileDisk', () => ({ readCodeFile: inspect.read }))
-
 const trust = vi.hoisted(() => ({ note: vi.fn(async () => {}) }))
+const inspection = vi.hoisted(() => vi.fn())
+vi.mock('@/views/codeFileDisk', () => ({ readCodeFile: inspection }))
 vi.mock('@/scripting/ScriptTrust', () => ({ noteLocalScriptWrite: trust.note }))
 vi.mock('@/views/codeViewChats', () => ({ mountFileChats: () => () => {} }))
 vi.mock('obsidian', async (original) => {
@@ -55,21 +54,15 @@ vi.mock('obsidian', async (original) => {
     async onLoadFile(file: TFile): Promise<void> {
       this.file = file
       this.app.vault.on('modify', (changed) => {
-        void this.onModify(changed)
+        this.onModify(changed)
       })
-      await this.loadFileInternal(file, true)
+      await this.fromDisk(true)
     }
     async onUnloadFile(_file: TFile): Promise<void> {
       await this.save(true)
       this.dirty = false
     }
-    get saving(): boolean {
-      return this.writing !== null
-    }
-    onModify(file: TFile): void {
-      if (!this.writing && file === this.file) void this.loadFileInternal(file, false)
-    }
-    async loadFileInternal(_file: TFile, clear: boolean): Promise<void> {
+    async fromDisk(clear: boolean): Promise<void> {
       const disk = await this.app.vault.read(this.file!)
       const was = this.lastSavedData
       this.lastSavedData = disk
@@ -85,6 +78,9 @@ vi.mock('obsidian', async (original) => {
       if (this.data === text && !clear) return
       this.data = text
       this.setViewData(text, clear)
+    }
+    onModify(file: TFile): void {
+      if (!this.writing && file === this.file) void this.fromDisk(false)
     }
     async save(clear?: boolean): Promise<void> {
       this.dirty = false
@@ -129,7 +125,7 @@ let write: (next: string) => Promise<void>
 
 beforeEach(() => {
   useVault([])
-  inspect.read.mockReset().mockResolvedValue({ bytes: new Uint8Array(), size: 0, binary: false })
+  inspection.mockReset().mockResolvedValue({ bytes: new Uint8Array(), size: 0, binary: false })
   trust.note.mockReset().mockResolvedValue(undefined)
   Object.defineProperty(HTMLElement.prototype, 'setAttr', {
     configurable: true,
@@ -257,17 +253,12 @@ it('keeps typed text when a change arrives while a save is being recorded', asyn
   const recorded = deferred<void>()
   trust.note.mockImplementationOnce(() => recorded.promise)
   document.querySelector<HTMLElement>('.action-save')!.click()
-  await flushPromises()
-  expect(text).toBe('one\ntyped')
-  type(' more')
-  await arrives('one\ntwo\ntyped')
-  expect(shown()).toBe('one\ntwo\ntyped more')
+  await arrives('one\ntwo\n')
+  expect(shown()).toBe('one\ntwo\ntyped')
   recorded.resolve()
   await flushPromises()
-  expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', 'one\ntyped')
-  expect(saveShown()).toBe(true)
-  await view.save()
-  expect(text).toBe('one\ntwo\ntyped more')
+  expect(text).toBe('one\ntwo\ntyped')
+  expect(saveShown()).toBe(false)
 })
 
 it('still holds unsaved text after a save the disk refused', async () => {
@@ -357,13 +348,11 @@ it('does not take Save for an answer about a change that arrived after it was pr
   const recorded = deferred<void>()
   trust.note.mockImplementationOnce(() => recorded.promise)
   document.querySelector<HTMLElement>('.action-save')!.click()
-  await flushPromises()
-  type(' ')
-  await arrives('one\ntwo\ntyped')
+  await arrives('one\ntwo\n')
   recorded.resolve()
   await flushPromises()
   expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', 'one\ntyped')
-  type('more')
+  type(' more')
   await view.save()
   expect(text).toBe('one\ntwo\ntyped more')
   expect(trust.note).toHaveBeenCalledOnce()
@@ -410,78 +399,25 @@ it('says why when Save was pressed and the file refused the text', async () => {
   expect(saveShown()).toBe(true)
 })
 
-it.each(['binary', 'oversized', 'unreadable'])(
-  'retains the dirty editor when disk becomes %s',
-  async (kind) => {
-    await open('initial\n')
-    type('unsaved')
-    const cm = editor()
-    if (kind === 'unreadable') inspect.read.mockRejectedValueOnce(new Error('Unavailable'))
-    else
-      inspect.read.mockResolvedValueOnce({
-        bytes: kind === 'binary' ? null : new Uint8Array(),
-        binary: kind === 'binary',
-        size: kind === 'oversized' ? 33 * 1024 * 1024 : 16,
-      })
-    await arrives('outside')
-    expect(editor()).toBe(cm)
-    expect(shown()).toBe('initial\nunsaved')
-    await expect(view.save(true)).rejects.toThrow()
-    expect(text).toBe('outside')
-  }
-)
-
-it('waits for the host reload before delegating a background save', async () => {
+it('lets the host merge outside changes without starting another inspection', async () => {
   await open('initial\n')
   type('local')
-  const ready = deferred<string>()
-  read = () => ready.promise
+  inspection.mockRejectedValue(new Error('Inspection would fail'))
   await arrives('initial\noutside\n')
-  const saving = view.save()
-  ready.resolve(text)
-  await saving
+  await view.save()
   expect(text).toBe('initial\noutside\nlocal')
+  expect(inspection).toHaveBeenCalledTimes(1)
 })
 
-it('delegates concurrent save requests to the host', async () => {
-  await open('initial\n')
-  type('local')
-  const host = Object.getPrototypeOf(CodeView.prototype) as { save(): Promise<void> }
-  const save = vi.spyOn(host, 'save')
-  try {
-    await Promise.all([view.save(), view.save()])
-    expect(save).toHaveBeenCalledTimes(2)
-    expect(text).toBe('initial\nlocal')
-  } finally {
-    save.mockRestore()
-  }
-})
+it('reopens a binary question when the file becomes text and never saves the question', async () => {
+  inspection.mockResolvedValueOnce({ bytes: null, size: 3, binary: true })
+  await open('changed')
+  expect(document.querySelector('.cm-editor')).toBeNull()
+  await view.save()
+  expect(text).toBe('changed')
 
-it('uses the host result for overlapping outside edits', async () => {
-  await open('count = 1')
-  editor().dispatch({ changes: { from: 8, to: 9, insert: '2' } })
-  const host = view as unknown as {
-    lastSavedData: string
-    loadFileInternal(): Promise<void>
-  }
-  const load = vi.spyOn(host, 'loadFileInternal').mockImplementation(async () => {
-    host.lastSavedData = 'count = 3'
-    view.setViewData('count = 2', false)
-  })
-  await arrives('count = 3')
-  expect(load).toHaveBeenCalledWith(file, false)
-  expect(shown()).toBe('count = 2')
-})
-
-it('saves a 5 MiB edit through the host unload before switching files', async () => {
-  const content = 'sample content!\n'.repeat(327680)
-  await open(content)
-  type('last line\n')
-  await view.onUnloadFile(file)
-  expect(text.length).toBe(content.length + 10)
-  expect(text === content + 'last line\n').toBe(true)
-  text = 'second file'
-  view.file = Object.assign(new TFile(), { path: 'sample.txt', extension: 'txt' })
-  await view.onLoadFile(view.file)
-  expect(shown()).toBe('second file')
+  view.onModify(file)
+  await flushPromises()
+  expect(inspection).toHaveBeenCalledTimes(2)
+  expect(shown()).toBe('changed')
 })

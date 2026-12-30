@@ -51,8 +51,6 @@ const langByExt: Record<string, () => Extension> = {
 
 export class CodeView extends TextFileView {
   private preview = false
-  private blocked = false
-  private inspection?: Promise<void>
   private inspectionId = 0
   private unmountStatus?: () => void
 
@@ -134,19 +132,24 @@ export class CodeView extends TextFileView {
   }
 
   private async write(clear: boolean | undefined, pressed: boolean): Promise<void> {
-    while (this.inspection !== undefined) await this.inspection
-    if (this.blocked && this.dirty) throw new Error(t('code.readFailed'))
-    if (this.preview || this.blocked) return
-
+    if (this.preview) return
     const edited = this.dirty
     const path = this.file?.path
-    const before = this.diskText()
-    const candidate =
-      !this.hostSaving() && edited && path && (pressed || !this.mergedOutside)
-        ? this.getViewData()
-        : null
+    let recorded: string | null = null
+    let unconfirmed = false
+    if (edited && path && (pressed || !this.mergedOutside)) {
+      recorded = this.getViewData()
+      try {
+        await noteLocalScriptWrite(path, recorded)
+      } catch (error) {
+        // The text is saved all the same; the script stays unconfirmed, and asks before it runs.
+        console.error('[Abele] a script written here could not be confirmed', error)
+        recorded = null
+        unconfirmed = true
+      }
+    }
     const saving = super.save(clear)
-    const submitted = candidate !== null && before !== null && this.hostSaving()
+    // Not before: a change arriving while the edit was being recorded has to be merged into it.
     this.setDirty(false)
     try {
       await saving
@@ -154,27 +157,9 @@ export class CodeView extends TextFileView {
       if (edited) this.setDirty(true)
       throw error
     }
-    const saved = this.diskText()
-    let recorded: string | null = null
-    let unconfirmed = false
-    this.takenText = saved
-    if (
-      path &&
-      submitted &&
-      candidate !== null &&
-      candidate !== before &&
-      (saved === candidate || (clear && saved === null))
-    ) {
-      try {
-        await noteLocalScriptWrite(path, candidate)
-        recorded = candidate
-      } catch (error) {
-        console.error('[Abele] a script written here could not be confirmed', error)
-        unconfirmed = true
-      }
-    }
     if (unconfirmed && !this.toldUnconfirmed) new Notice(t('scripts.saved-unconfirmed'), 0)
     if (unconfirmed || recorded !== null) this.toldUnconfirmed = unconfirmed
+    this.takenText = this.diskText()
     // Not when a change was merged in after Save was pressed: that text was not the one recorded.
     if (recorded !== null && this.takenText === recorded) this.mergedOutside = false
   }
@@ -183,10 +168,6 @@ export class CodeView extends TextFileView {
   private diskText(): string | null {
     const text = (this as unknown as { lastSavedData?: unknown }).lastSavedData
     return typeof text === 'string' ? text : null
-  }
-
-  private hostSaving(): boolean {
-    return !!(this as unknown as { saving?: boolean }).saving
   }
 
   getViewType() {
@@ -242,29 +223,26 @@ export class CodeView extends TextFileView {
   }
 
   async onLoadFile(file: TFile): Promise<void> {
-    this.preview = false
-    this.blocked = false
-    await this.inspect(file, true)
+    this.preview = true
+    await this.inspect(file)
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
-    await super.onUnloadFile(file)
-    this.inspectionId++
     this.chatsModel.path = ''
+    await super.onUnloadFile(file)
   }
 
-  // The host's modify hook is private in its declarations. Once the file has
-  // passed inspection, let TextFileView handle the actual reload and merge.
   onModify(file: TFile): void {
-    if (file !== this.file || this.hostSaving()) return
-    const checking = this.inspect(file, false)
-    this.inspection = checking
-    void checking.finally(() => {
-      if (this.inspection === checking) this.inspection = undefined
-    })
+    if (this.preview) {
+      if (file === this.file) void this.inspect(file)
+      return
+    }
+    // TextFileView's host event handler is not in the published declarations.
+    const host = TextFileView.prototype as TextFileView & { onModify(file: TFile): void }
+    host.onModify.call(this, file)
   }
 
-  private async inspect(file: TFile, initial: boolean, consent = false): Promise<void> {
+  private async inspect(file: TFile, consent = false): Promise<void> {
     const id = ++this.inspectionId
     const path = file.path
     const current = () => this.file === file && file.path === path && id === this.inspectionId
@@ -286,32 +264,20 @@ export class CodeView extends TextFileView {
               ? t('code.largePartial')
               : ''
       if (reason) {
-        this.blocked = true
-        if (!this.dirty) {
-          this.preview = true
-          this.clear()
-          this.contentEl.empty()
-          if (!question && bytes) this.buildEditor(decodeCode(bytes, encoding, false, partial))
-        }
-        this.showStatus(file, reason, size, question && !this.dirty)
+        this.clear()
+        this.contentEl.empty()
+        if (!question && bytes) this.buildEditor(decodeCode(bytes, encoding, false, partial))
+        this.showStatus(file, reason, size, question)
         return
       }
-      this.blocked = false
-      this.unmountStatus?.()
-      if (initial || this.preview) {
-        this.preview = false
-        await super.onLoadFile(file)
-        if (current()) this.showChats(file)
-      } else {
-        const host = this as unknown as {
-          loadFileInternal(file: TFile, clear: boolean): Promise<void>
-        }
-        if (!this.hostSaving()) await host.loadFileInternal(file, false)
-      }
+      this.clear()
+      this.preview = false
+      await super.onLoadFile(file)
+      if (current()) this.showChats(file)
     } catch (error) {
       if (!current()) return
       console.debug('[Abele] code file preview failed', error)
-      this.blocked = true
+      this.preview = true
       this.showStatus(file, t('code.readFailed'), file.stat.size, false)
     }
   }
@@ -342,7 +308,7 @@ export class CodeView extends TextFileView {
                       text: t('code.openAnyway'),
                       tooltip: t('code.openAnyway'),
                       onClick: () => {
-                        void this.inspect(file, true, true)
+                        void this.inspect(file, true)
                       },
                     }),
                   ]
@@ -367,6 +333,7 @@ export class CodeView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
+    this.inspectionId++
     this.unmountStatus?.()
     this.unmountSelection?.()
     this.unmountSelection = null
