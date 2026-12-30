@@ -394,22 +394,18 @@ export class ChatToolset {
         const ctx: ToolContext = {
           onNodeCommandProgress: (output, stop) => {
             if (!isCurrent()) return
-            this.transcript.updateChatMessage(
-              (message) => message.role === 'tool-call' && message.toolCallId === id,
-              (message) => {
-                const row = { ...message, hostCommandOutput: output }
-                if (stop) {
-                  commandStartedAt ??= Date.now()
-                  attachHostRunObservation(row, { control: { startedAt: commandStartedAt, stop } })
-                } else if (commandStartedAt !== undefined) {
-                  attachHostRunObservation(row, {
-                    startedAt: commandStartedAt,
-                    finishedAt: Date.now(),
-                  })
-                }
-                return row
-              }
+            const row = this.transcript.allMessages.value.findLast(
+              (message) => message.role === 'tool-call' && message.toolCallId === id
             )
+            if (!row) return
+            if (stop) commandStartedAt ??= Date.now()
+            attachHostRunObservation(row, {
+              output,
+              startedAt: commandStartedAt,
+              ...(stop && commandStartedAt !== undefined
+                ? { control: { startedAt: commandStartedAt, stop } }
+                : { finishedAt: Date.now() }),
+            })
           },
           delegate: this.host.delegateHost,
           scope: this.host.scopeResolver,

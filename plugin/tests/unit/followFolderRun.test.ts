@@ -75,3 +75,19 @@ it('publishes the hook output and cancels its exact operation while the commit i
     run_id: 'sample-operation',
   })
 })
+
+it('publishes no duplicate progress during sixty quiet polls', async () => {
+  let complete!: () => void
+  const pending = new Promise<void>((resolve) => {
+    complete = resolve
+  })
+  let polls = 0
+  const call = vi.fn(async () => {
+    if (++polls === 60) complete()
+    return { run_id: 'sample-run', next: 0, chunks: [], state: polls < 60 ? 'running' : 'exited' }
+  })
+  const publish = vi.fn()
+  await followFolderRun(pending, { call }, 'sample-chat', 'sample-run', vi.fn(), publish)
+  expect(call).toHaveBeenCalledTimes(61)
+  expect(publish).toHaveBeenCalledTimes(2)
+})

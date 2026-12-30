@@ -19,6 +19,8 @@ export async function followFolderRun<T>(
     guard()
     await client.call('host.v1.cancel', { chat_id: chatId, run_id: runId })
   }
+  let lastOutput: string | undefined
+  let lastStop: typeof stop | undefined
   const read = createFolderRunOutput(runId, async (cursor) => {
     const page = await client.call('host.v1.status', {
       chat_id: chatId,
@@ -36,7 +38,12 @@ export async function followFolderRun<T>(
       try {
         const output = await read()
         guard()
-        publish(output, !finished && state === 'running' ? stop : undefined)
+        const control = !finished && state === 'running' ? stop : undefined
+        if (output !== lastOutput || control !== lastStop) {
+          lastOutput = output
+          lastStop = control
+          publish(output, control)
+        }
         if (draining ? !advanced : finished || (state !== 'running' && !advanced)) return
       } catch (error) {
         const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
