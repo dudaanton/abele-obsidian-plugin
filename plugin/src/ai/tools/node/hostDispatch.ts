@@ -1,4 +1,4 @@
-import type { HostClient } from '@abele/node-client'
+import type { HostClient, HostResult } from '@abele/node-client'
 import type { NodeScopeChat, NodeScopeEntry } from '../../nodeScope'
 import type { NodeAgentHost } from './call'
 import { hostToolSchemas } from './hostContract'
@@ -52,6 +52,16 @@ export async function dispatchHostRead(
   context: HostReadContext
 ) {
   const { node, cwd, ...params } = hostToolSchemas[operation].parse(raw)
+  const selected = selectHostNode(node, context)
+  const connection = context.resolve(selected)
+  const request = { ...params, chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~' }
+  connection.check()
+  const result = await connection.client.call(`host.v1.${operation}`, request)
+  connection.check()
+  return result
+}
+
+function selectHostNode(node: string | undefined, context: HostReadContext) {
   const granted = new Set(
     context.grants.filter((entry) => entry.kind === 'host').map((entry) => entry.node_id)
   )
@@ -60,10 +70,65 @@ export async function dispatchHostRead(
     throw new Error('Choose a node by its stable ID from the whole-computer grants')
   }
 
+  return selected
+}
+
+type MutationPreview = Exclude<HostResult<'host.v1.write'>, { change_id: string }>
+interface HostMutationContext extends HostReadContext {
+  mode: 'ask' | 'bypass'
+  approve(node: string, preview: Readonly<MutationPreview>): Promise<boolean>
+  retainOperation(node: string): Promise<string>
+}
+
+export async function dispatchHostMutation(
+  operation: 'write' | 'edit',
+  raw: unknown,
+  context: HostMutationContext
+) {
+  const { node, cwd, ...params } = hostToolSchemas[operation].parse(raw)
+  const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
-  const request = { ...params, chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~' }
+  const base = { chat_id: context.chatId, cwd: cwd ?? connection.cwd ?? '~', path: params.path }
+  let preview: MutationPreview | undefined
+  if (context.mode === 'ask') {
+    connection.check()
+    const result = await connection.client.call(`host.v1.${operation}`, {
+      ...params,
+      ...base,
+      op_id: crypto.randomUUID(),
+      dry_run: true,
+    })
+    connection.check()
+    if ('change_id' in result || (operation === 'edit' && result.version === null)) {
+      throw new Error('Node returned an invalid mutation preview')
+    }
+    preview = Object.freeze(result)
+    if (!(await context.approve(selected, preview))) throw new Error('Node change was declined')
+  }
+
   connection.check()
-  const result = await connection.client.call(`host.v1.${operation}`, request)
+  const op_id = await context.retainOperation(selected)
   connection.check()
+  const request = {
+    ...base,
+    cwd: preview?.cwd ?? base.cwd,
+    path: preview?.path ?? base.path,
+    op_id,
+  }
+  const result =
+    'text' in params
+      ? await connection.client.call('host.v1.write', {
+          ...request,
+          text: params.text,
+          if_version: preview?.version,
+        })
+      : await connection.client.call('host.v1.edit', {
+          ...request,
+          old_text: params.old_text,
+          new_text: params.new_text,
+          if_version: preview?.version ?? undefined,
+        })
+  connection.check()
+  if (!('change_id' in result)) throw new Error('Node did not return a change receipt')
   return result
 }
