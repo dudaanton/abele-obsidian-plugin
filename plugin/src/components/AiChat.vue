@@ -636,6 +636,8 @@ import { chatBlocks, type ChatBlock } from '@/ai/toolRuns'
 import { chatRenderCost } from '@/ai/chatRenderCost'
 import { toolImage } from '@/ai/chatArtifacts'
 import ChatToolRun from './ChatToolRun.vue'
+import { hostApproval } from '@/ai/tools/node/hostApproval'
+import { hostRunControl } from '@/ai/tools/node/hostRunControls'
 import ChatToolImage from './chat/ChatToolImage.vue'
 import ChatQueuedMessages from './chat/ChatQueuedMessages.vue'
 import ChatThinking from './ChatThinking.vue'
@@ -879,10 +881,11 @@ const runOpen = (partial: Extract<ChatBlock, { kind: 'run' }>): boolean => {
   if (!state) {
     state = computed(
       () =>
-        runChoice.get(block.id) ??
-        (runsShowing.has(block.id) ||
-          block.calls.some((c) => c.toolStatus === 'pending') ||
-          (!!currentFindId.value && block.messages.some((m) => m.id === currentFindId.value)))
+        block.calls.some((call) => hostApproval(call) || hostRunControl(call)) ||
+        (runChoice.get(block.id) ??
+          (runsShowing.has(block.id) ||
+            block.calls.some((c) => c.toolStatus === 'pending') ||
+            (!!currentFindId.value && block.messages.some((m) => m.id === currentFindId.value))))
     )
     runStates.set(block, state)
   }

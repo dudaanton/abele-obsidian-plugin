@@ -183,7 +183,7 @@
           <Button :text="t('streamB.allow.e213c1')" @click="hostReview.answer(true)" />
         </div>
         <AiChatMessageDetails
-          v-if="expanded"
+          v-if="expanded || liveHostRun"
           :message="message"
           actions
           :read-only-history="readOnlyHistory"
@@ -472,6 +472,7 @@ import { Menu, Notice, Platform } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import { hostApproval } from '@/ai/tools/node/hostApproval'
+import { hostRunControl } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'
 import AiReplyOriginalDialog from './AiReplyOriginalDialog.vue'
@@ -557,6 +558,7 @@ const props = defineProps<{
   scriptMenu?: () => SelectionMenuItem[]
 }>()
 const hostReview = computed(() => hostApproval(props.message))
+const liveHostRun = computed(() => hostRunControl(props.message))
 
 const emit = defineEmits<{
   (event: 'insert-image-link', link: string): void
