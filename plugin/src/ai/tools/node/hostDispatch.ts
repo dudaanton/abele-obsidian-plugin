@@ -155,7 +155,7 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
-  onOutput?(run: HostResult<'host.v1.run'>): void
+  onOutput?(this: void, run: HostResult<'host.v1.run'>, stop: () => Promise<void>): void
   approveCommand(
     node: string,
     preview: Readonly<{ command: string; cwd: string; shell: string; justification?: string }>
@@ -226,7 +226,18 @@ async function drainHostCommand(
   const chunks = [...initial.chunks]
   let latest = initial
   let truncated = initial.truncated
-  onOutput?.(initial)
+  let stopping: Promise<void> | undefined
+  const stop = () => {
+    stopping ??= (async () => {
+      connection.check()
+      await connection.client.call('host.v1.cancel', { chat_id: chatId, run_id: initial.run_id })
+    })().catch((error: unknown) => {
+      stopping = undefined
+      throw error
+    })
+    return stopping
+  }
+  onOutput?.(initial, stop)
   for (let pageIndex = 0; pageIndex < 64; pageIndex++) {
     const remaining = deadline - Date.now()
     if (latest.state === 'running' && remaining <= 0) break
@@ -246,7 +257,7 @@ async function drainHostCommand(
     latest = page
     if (exhausted) break
     if (pageIndex === 63) truncated = true
-    onOutput?.(snapshot())
+    onOutput?.(snapshot(), stop)
   }
   return snapshot()
 

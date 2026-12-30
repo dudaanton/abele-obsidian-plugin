@@ -102,6 +102,11 @@
       <span class="abele-chat-msg__detail-label">{{ t('streamB.params.7ffdd4') }}</span>
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </div>
+    <div v-if="runControl && !message.toolResult" class="abele-chat-msg__detail-row">
+      <span>{{ runElapsed }}</span>
+      <Button :text="t('streamB.stop.cae7d5')" :disabled="stoppingRun" @click="stopRun" />
+      <div v-if="stopError" role="alert">{{ stopError }}</div>
+    </div>
     <pre v-if="!message.toolResult && message.hostCommandOutput" data-find-part="result">{{
       message.hostCommandOutput
     }}</pre>
@@ -133,7 +138,8 @@ import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import type { ChatMessage } from '@/ai/types'
 import { toolParamsText, toolResultText } from '@/ai/toolLine'
-import { computed } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
+import { hostRunControl } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 
 const props = withDefaults(
@@ -148,6 +154,34 @@ const props = withDefaults(
   }>(),
   { actions: true }
 )
+const runControl = computed(() => hostRunControl(props.message))
+const now = ref(Date.now())
+watchEffect((cleanup) => {
+  if (!runControl.value || props.message.toolResult) return
+  const timer = window.setInterval(() => (now.value = Date.now()), 1000)
+  cleanup(() => window.clearInterval(timer))
+})
+const runElapsed = computed(() => {
+  const seconds = Math.max(
+    0,
+    Math.floor((now.value - (runControl.value?.startedAt ?? now.value)) / 1000)
+  )
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+})
+const stoppingRun = ref(false)
+const stopError = ref('')
+async function stopRun() {
+  const control = runControl.value
+  if (!control || stoppingRun.value) return
+  stoppingRun.value = true
+  stopError.value = ''
+  try {
+    await control.stop()
+  } catch (error) {
+    stopError.value = error instanceof Error ? error.message : String(error)
+    stoppingRun.value = false
+  }
+}
 /** The result stays as the agent read it; why there is no picture is said above it. */
 const imageRefusal = computed(() =>
   ['generate_image', 'edit_image'].includes(props.message.toolName ?? '')

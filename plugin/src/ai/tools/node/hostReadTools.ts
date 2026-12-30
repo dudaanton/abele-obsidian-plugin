@@ -4,6 +4,7 @@ import { registeredToolScopes } from '../../nodeScope'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
+import { attachHostRunControl } from './hostRunControls'
 import { hostToolDefinitions } from './hostContract'
 import {
   dispatchHostCommand,
@@ -55,6 +56,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           const refuseApproval = async () => {
             throw new Error('approval_required')
           }
+          let startedAt: number | undefined
           const operations = {
             ...context,
             get mode(): 'ask' | 'bypass' {
@@ -62,7 +64,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             },
             approve: refuseApproval,
             approveCommand: refuseApproval,
-            onOutput(run: import('@abele/node-protocol').HostRun) {
+            onOutput(run: import('@abele/node-protocol').HostRun, stop: () => Promise<void>) {
               const output = terminalText(
                 run.chunks
                   .map(({ text }) => text)
@@ -71,7 +73,14 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               )
               session.updateChatMessage(
                 (message) => message.role === 'tool-call' && message.toolCallId === id,
-                (message) => ({ ...message, hostCommandOutput: output })
+                (message) => {
+                  const row = { ...message, hostCommandOutput: output }
+                  if (run.state === 'running') {
+                    startedAt ??= Date.now()
+                    attachHostRunControl(row, { startedAt, stop })
+                  }
+                  return row
+                }
               )
             },
             findOperation(node: string) {

@@ -65,6 +65,45 @@ it('publishes ordered running output before a foreground command completes', asy
   expect(onOutput.mock.calls.at(-1)?.[0].chunks).toEqual([...first.chunks, ...second.chunks])
 })
 
+it('sends Stop for the exact run even before the first status response', async () => {
+  const receipt = {
+    cwd: '/sample',
+    run_id: 'sample-operation',
+    state: 'running',
+    next: 0,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: '',
+    stderr: '',
+    chunks: [],
+  }
+  const stopped = { ...receipt, state: 'cancelled' }
+  const call = vi.fn(async (method: string) => (method === 'host.v1.run' ? receipt : stopped))
+  let stopping: Promise<void> | undefined
+  await dispatchHostCommand(
+    'run',
+    { command: 'echo sample' },
+    {
+      grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+      mixed: false,
+      chatId: 'sample-chat',
+      mode: 'bypass',
+      resolve: () => ({ client: { call } as never, check: vi.fn() }),
+      approveCommand: vi.fn(),
+      retainOperation: async () => 'sample-operation',
+      onOutput: (run, stop) => {
+        if (run.state === 'running') stopping = stop()
+      },
+    }
+  )
+  await stopping
+  expect(call).toHaveBeenNthCalledWith(2, 'host.v1.cancel', {
+    chat_id: 'sample-chat',
+    run_id: 'sample-operation',
+  })
+})
+
 it('drains terminal command pages in cursor order without rerunning the command', async () => {
   const first = {
     cwd: '/sample',
