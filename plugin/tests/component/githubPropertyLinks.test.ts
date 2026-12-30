@@ -86,11 +86,12 @@ let handler: (evt: MouseEvent) => void
 
 /** A click the way the capture listener on the document sees it, before Obsidian's own. */
 function click(el: Element, mods: MouseEventInit = {}): MouseEvent {
-  const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...mods })
+  const type = mods.button === 1 ? 'auxclick' : 'click'
+  const evt = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...mods })
   const listener = (e: Event) => handler(e as MouseEvent)
-  document.addEventListener('click', listener, { capture: true })
+  document.addEventListener(type, listener, { capture: true })
   el.dispatchEvent(evt)
-  document.removeEventListener('click', listener, { capture: true })
+  document.removeEventListener(type, listener, { capture: true })
   return evt
 }
 
@@ -116,14 +117,20 @@ describe('a GitHub link in a property', () => {
     expect(opened).toEqual([[ISSUE, false]])
   })
 
-  it('opens in a new tab on a Mod-click, and goes to the browser on an Alt-click', () => {
+  it('opens the browser on Mod and Alt and a new tab on Mod+Shift and middle click', () => {
     const leaf = properties()
+    const browser = vi.spyOn(window, 'open').mockReturnValue(null)
     click(leaf.querySelector('.metadata-link-inner')!, { metaKey: true })
-    expect(opened).toEqual([[PR, 'tab']])
-
-    const alt = click(leaf.querySelector('.metadata-link-inner')!, { altKey: true })
-    expect(opened).toHaveLength(1)
-    expect(alt.defaultPrevented).toBe(false)
+    click(leaf.querySelector('.metadata-link-inner')!, { altKey: true })
+    const urls = browser.mock.calls.map(([url]) => url)
+    browser.mockRestore()
+    expect(urls).toEqual([PR, PR])
+    click(leaf.querySelector('.metadata-link-inner')!, { metaKey: true, shiftKey: true })
+    click(leaf.querySelector('.metadata-link-inner')!, { button: 1 })
+    expect(opened).toEqual([
+      [PR, 'tab'],
+      [PR, 'tab'],
+    ])
   })
 
   it('leaves a link that is not GitHub, the pencil, and the integration switched off alone', () => {

@@ -8,6 +8,7 @@
         class="abele-github-crumbs__link"
         :href="crumb.url"
         @click="follow($event, crumb.url)"
+        @auxclick.middle="follow($event, crumb.url)"
         >{{ crumb.label }}</a
       >
       <span
@@ -27,12 +28,11 @@ import { openExternal } from '@/helpers/openExternal'
 import type { PaneType } from 'obsidian'
 import Badge from '../obsidian/Badge.vue'
 import type { Crumb } from '@/github/tree/fileTree'
-import { paneForClick } from '@/github/links'
+import { githubLinkClick, paneForClick } from '@/github/links'
 
 /**
  * `owner / repo / dir / sub / name`, each folder a link to its listing at the version shown, and
- * that version beside it. A plain click follows it in this tab, Mod opens a new tab, Alt the
- * browser — the clicks of any link here.
+ * that version beside it. A plain click follows it in this tab.
  */
 defineProps<{
   crumbs: Crumb[]
@@ -48,8 +48,10 @@ const follow = (event: MouseEvent, url: string) => {
   // Obsidian's link handling may have taken it already, when links open in tabs.
   if (event.defaultPrevented) return
   event.preventDefault()
-  const pane = paneForClick(event, false)
-  if (pane === null) openExternal(url)
+  const pane = /^https?:\/\//i.test(url)
+    ? githubLinkClick(event, false)
+    : paneForClick(event, false)
+  if (pane === 'browser' || pane === null) openExternal(url, '_external')
   else emit('open', url, pane)
 }
 </script>

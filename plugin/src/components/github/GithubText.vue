@@ -4,6 +4,7 @@
     class="abele-markdown abele-github-text"
     :class="{ 'markdown-rendered': asDocument }"
     @click="onClick"
+    @auxclick.middle="onClick"
   ></div>
 </template>
 

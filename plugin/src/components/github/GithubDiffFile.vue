@@ -40,6 +40,7 @@
               class="abele-github-file__folder-link"
               :href="dir.url"
               @click.stop="openFolder($event, dir.url)"
+              @auxclick.middle.stop="openFolder($event, dir.url)"
               @keydown.enter.stop
               >{{ dir.name }}</a
             >/</template
@@ -51,6 +52,7 @@
             @mouseenter="refreshLink"
             @focus="refreshLink"
             @click.stop="openFolder($event, openUrl!)"
+            @auxclick.middle.stop="openFolder($event, openUrl!)"
             @keydown.enter.stop
             >{{ fileName }}</a
           >
@@ -169,7 +171,7 @@ import { linesFor, parsePatch } from '@/github/patch'
 import { mountDiff, type Viewer } from '@/github/codeViewer'
 import { LINE_CONTEXT, elementTop, pinIntoView } from '@/github/scrollTo'
 
-import { paneForClick } from '@/github/links'
+import { githubLinkClick, paneForClick } from '@/github/links'
 import { ancestors, treeUrl } from '@/github/tree/fileTree'
 import { useRepositorySource } from '@/repository/context'
 
@@ -459,8 +461,8 @@ const openFolder = (evt: MouseEvent, url: string) => {
   // Obsidian's link handling may have taken it already, when links open in tabs.
   if (evt.defaultPrevented) return
   evt.preventDefault()
-  const pane = paneForClick(evt, false)
-  if (pane === null) openExternal(url)
+  const pane = /^https?:\/\//i.test(url) ? githubLinkClick(evt, false) : paneForClick(evt, false)
+  if (pane === 'browser' || pane === null) openExternal(url, '_external')
   else emit('open', url, pane)
 }
 

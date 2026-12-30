@@ -124,6 +124,13 @@ With **Open GitHub links in Obsidian** on, a click on a GitHub link in a note op
 
 Anything else, such as a release, still goes to the browser.
 
+On desktop, **Cmd-click** (macOS) or **Ctrl-click** (Windows and Linux) opens a
+GitHub link in your browser. **Alt-click** does the same. **Mod+Shift-click**
+and middle-click open a new Obsidian tab. **Mod+Alt-click** opens a split, and
+**Mod+Alt+Shift-click** opens a window. In Source mode, **Mod-click** opens
+the link in Obsidian, and **Alt-click** opens it in your browser. In a link's
+context menu, use Obsidian's **Open in browser** action.
+
 ## Comparing file links against a pinned base
 
 On a file, folder or repository page, choose **Compare against…** and enter a commit SHA,

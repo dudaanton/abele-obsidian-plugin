@@ -16,7 +16,9 @@
  * outside it. It is rendered with an empty source path — no note of the vault — and into an
  * element away from the page, which is swapped in whole.
  */
-import type { Component } from 'obsidian'
+import type { Component, PaneType } from 'obsidian'
+import { openExternal } from '@/helpers/openExternal'
+import { githubLinkClick } from './links'
 import { renderUntrustedMarkdown, type RenderPolicy } from '@/markdown/renderUntrusted'
 import { isPrintMode, markPrintRoot } from '@/markdown/printMode'
 import { guardGithubImages } from './remoteImages'
@@ -97,8 +99,9 @@ export function repoOfUrl(url: string): RepoFile | null {
  */
 export function githubMarkdownClick(
   event: MouseEvent,
-  on: { open?: (url: string) => void; anchor?: (slug: string) => void }
+  on: { open?: (url: string, pane: PaneType | false) => void; anchor?: (slug: string) => void }
 ): void {
+  if (event.defaultPrevented) return
   const a = (event.target as Element | null)?.closest?.('a') as HTMLElement | null
   if (!a) return
   const data = a.dataset
@@ -108,12 +111,15 @@ export function githubMarkdownClick(
     event.preventDefault()
     on.anchor?.(data.abeleAnchor)
   } else if (data.abeleRepo !== undefined) {
-    event.preventDefault()
     const url = a.getAttribute('href') ?? ''
-    if (on.open) on.open(url)
+    const pane = githubLinkClick(event, false)
+    if (pane === null) return
+    event.preventDefault()
+    if (pane === 'browser') openExternal(url, '_external')
+    else if (on.open) on.open(url, pane)
     else
       void import('./GithubService').then((m) =>
-        m.openGithubUrl(GlobalStore.getInstance().app, url)
+        m.openGithubUrl(GlobalStore.getInstance().app, url, pane)
       )
   }
 }

@@ -2,15 +2,15 @@
  * Which tab a GitHub link lands in.
  *
  * A plain click brings forward the tab already showing the item; failing that it points the
- * GitHub tab used last at the link; only with no GitHub tab open does it make a new one. A
- * Mod-click always makes a new one, of the kind `Keymap.isModEvent` names.
+ * GitHub tab used last at the link. An explicit request for a tab, split or window
+ * opens a new pane.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { WorkspaceLeaf, Menu, type App, type PaneType } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_GITHUB_SETTINGS } from '@/github/settings'
 import { GITHUB_VIEW_TYPE, noteActiveLeaf, openGithubUrl } from '@/github/GithubService'
-import { paneForClick } from '@/github/register'
+import { githubLinkClick, paneForClick } from '@/github/links'
 import { parseGithubUrl, targetKey } from '@/github/urls'
 import { useVault } from '../helpers/testEnv'
 
@@ -208,7 +208,7 @@ describe('a plain click on a GitHub link', () => {
   })
 })
 
-describe('a Mod-click', () => {
+describe('a request for a new pane', () => {
   it('opens a new tab even when the item is already open', async () => {
     const same = new Leaf(PR)
     const { app, created } = workspace([same])
@@ -233,7 +233,7 @@ const click = (mods: Partial<MouseEventInit> = {}) =>
   new MouseEvent('click', { button: 0, ...mods })
 
 describe('what a click asks for', () => {
-  it('in reading view and Live Preview: plain reuses, Mod opens anew, Alt goes to the browser', () => {
+  it('keeps the existing pane shortcuts for file and repository rows', () => {
     expect(paneForClick(click(), false)).toBe(false)
     expect(paneForClick(click({ metaKey: true }), false)).toBe('tab')
     expect(paneForClick(click({ ctrlKey: true }), false)).toBe('tab')
@@ -245,12 +245,12 @@ describe('what a click asks for', () => {
   })
 
   it('in source mode: a plain click is the cursor, Mod opens with reuse, Mod+Shift anew', () => {
-    expect(paneForClick(click(), true)).toBeNull()
-    expect(paneForClick(click({ altKey: true }), true)).toBeNull()
-    expect(paneForClick(click({ metaKey: true }), true)).toBe(false)
-    expect(paneForClick(click({ metaKey: true, shiftKey: true }), true)).toBe('tab')
-    expect(paneForClick(click({ metaKey: true, altKey: true }), true)).toBe('split')
-    expect(paneForClick(click({ metaKey: true, altKey: true, shiftKey: true }), true)).toBe(
+    expect(githubLinkClick(click(), true)).toBeNull()
+    expect(githubLinkClick(click({ altKey: true }), true)).toBe('browser')
+    expect(githubLinkClick(click({ metaKey: true }), true)).toBe(false)
+    expect(githubLinkClick(click({ metaKey: true, shiftKey: true }), true)).toBe('tab')
+    expect(githubLinkClick(click({ metaKey: true, altKey: true }), true)).toBe('split')
+    expect(githubLinkClick(click({ metaKey: true, altKey: true, shiftKey: true }), true)).toBe(
       'window'
     )
   })

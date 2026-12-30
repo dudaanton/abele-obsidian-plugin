@@ -6,7 +6,7 @@ import { t } from '@/i18n'
  * restart; everything that acts — the click, the menu item, the command — asks the settings
  * first, so switching the feature off takes effect at once without a reload.
  */
-import { MarkdownView, Platform, type App, type Plugin } from 'obsidian'
+import { MarkdownView, Menu, Platform, type App, type Plugin } from 'obsidian'
 import type { EditorView } from '@codemirror/view'
 import { GithubView } from './GithubView'
 import {
@@ -16,7 +16,8 @@ import {
   openGithubUrl,
   parseForSettings,
 } from './GithubService'
-import { linkAtClick, paneForClick, urlAtCursor } from './links'
+import { githubLinkClick, linkAtClick, paneForClick, urlAtCursor } from './links'
+import { openExternal } from '@/helpers/openExternal'
 import { registerSnippetBlock, registerForgeSnippetBlock } from './snippetCard'
 import { OpenPicker } from './open/OpenPicker'
 import { RepoPicker } from './open/RepoPicker'
@@ -53,7 +54,8 @@ export { paneForClick }
 export function linkClickHandler(app: App) {
   return (evt: MouseEvent) => {
     const settings = githubSettings()
-    if (evt.button !== 0 || evt.defaultPrevented) return
+    if (evt.defaultPrevented || (evt.button !== 0 && (evt.button !== 1 || Platform.isMobile)))
+      return
 
     const target = evt.target as Element | null
     if (!target?.closest?.(NOTE_SURFACES)) return
@@ -62,6 +64,7 @@ export function linkClickHandler(app: App) {
     const raw = anchor?.getAttribute('href') ?? anchor?.getAttribute('data-href')
     const nodeTarget = raw ? parseNodeRepositoryLink(raw) : null
     if (nodeTarget) {
+      if (evt.button !== 0) return
       const pane = paneForClick(evt, false)
       if (pane === null) return
       evt.preventDefault()
@@ -72,12 +75,18 @@ export function linkClickHandler(app: App) {
     if (!settings.enabled || !settings.openLinks) return
     const link = linkAtClick(target)
     if (!link) return
-    const pane = paneForClick(evt, link.sourceMode)
+    const pane = Platform.isMobile
+      ? paneForClick(evt, link.sourceMode)
+      : githubLinkClick(evt, link.sourceMode)
     if (pane === null) return
     if (!parseForSettings(link.url)) return
 
     evt.preventDefault()
     evt.stopImmediatePropagation()
+    if (pane === 'browser') {
+      openExternal(link.url, '_external')
+      return
+    }
     const source = (app.workspace?.getLeavesOfType?.(GITHUB_VIEW_TYPE) ?? [])
       .map((leaf) => leaf.view as GithubView)
       .find((view) => view.containerEl?.contains(target))
@@ -118,9 +127,37 @@ export function registerGithub(plugin: Plugin): void {
 
   // Capture phase, so this runs before Obsidian's own handler on the link and can stop it.
   const onClick = linkClickHandler(app)
-  inEveryWindow(plugin, (doc) =>
+  inEveryWindow(plugin, (doc) => {
     plugin.registerDomEvent(doc, OPENING_EVENT, onClick, { capture: true })
-  )
+    if (!Platform.isMobile) {
+      plugin.registerDomEvent(
+        doc,
+        'auxclick',
+        (evt) => {
+          if (evt.button === 1) onClick(evt)
+        },
+        { capture: true }
+      )
+      // Obsidian's rendered note links already populate a URL menu and cancel the
+      // event. Supply the browser action for links rendered outside that pipeline.
+      plugin.registerDomEvent(doc, 'contextmenu', (evt) => {
+        const target = evt.target as Element | null
+        if (evt.defaultPrevented || !target?.closest?.(NOTE_SURFACES)) return
+        if (!githubSettings().enabled) return
+        const link = linkAtClick(target)
+        if (!link || !parseForSettings(link.url)) return
+        evt.preventDefault()
+        const menu = new Menu()
+        menu.addItem((item) =>
+          item
+            .setTitle(t('settings.git.openBrowser'))
+            .setIcon('globe')
+            .onClick(() => openExternal(link.url, '_external'))
+        )
+        menu.showAtMouseEvent(evt)
+      })
+    }
+  })
 
   plugin.registerEvent(
     app.workspace.on('url-menu', (menu, url) => {

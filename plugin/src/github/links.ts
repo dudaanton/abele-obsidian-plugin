@@ -11,7 +11,7 @@ import { isDomElement } from '@/helpers/viewDocument'
  * that line.
  */
 import { EditorView } from '@codemirror/view'
-import { Keymap, type PaneType } from 'obsidian'
+import { Keymap, Platform, type PaneType } from 'obsidian'
 
 /** `[text](url)`, `[text](<url> "title")`, `<url>`, and a bare `http(s)://…`. */
 const LINK_PATTERNS: RegExp[] = [
@@ -122,5 +122,18 @@ export function paneForClick(evt: MouseEvent, sourceMode: boolean): PaneType | f
     return pane
   }
   if (evt.altKey && !pane) return null
+  return pane
+}
+
+/** Navigation for URLs. File and repository rows keep Obsidian's pane shortcuts. */
+export function githubLinkClick(
+  evt: MouseEvent,
+  sourceMode: boolean
+): PaneType | false | 'browser' | null {
+  if (Platform.isMobile) return paneForClick(evt, sourceMode)
+  if (evt.button === 1) return 'tab'
+  const pane = paneForClick(evt, sourceMode)
+  if (evt.altKey && pane === null) return 'browser'
+  if (!sourceMode && pane === 'tab' && !evt.shiftKey) return 'browser'
   return pane
 }

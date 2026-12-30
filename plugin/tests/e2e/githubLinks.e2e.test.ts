@@ -6,9 +6,9 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
  * under test is who gets the click: the plugin's capture listener, or Obsidian's own handler that
  * would send the link to the browser. A dispatched DOM event would skip half of that.
  *
- * Covered: Reading view and Live Preview, the tab a plain click reuses, a Mod-click's new tab, the
+ * Covered: Reading view and Live Preview, the tab a plain click reuses, a Mod+Shift-click's new tab, the
  * tab's back arrow, a comparison's link, and the links in a note's properties — in the Properties panel and in the note
- * — with Alt taking one to the browser (`window.open` stubbed, so no browser actually opens).
+ * — with Mod and Alt taking one to the browser (`window.open` stubbed).
  *
  * The integration is switched on in memory against the fake server and put back after; the note
  * the file writes is deleted. See `helpers/githubLive.ts`.
@@ -30,6 +30,7 @@ import {
 import { BASE_SHA } from './helpers/fakeGithubRepo'
 
 const NOTE = 'Abele GitHub links probe.md'
+const SHIFT = 8
 const available = isObsidianRunning() && hasTestApi()
 
 interface Tab {
@@ -163,12 +164,12 @@ describe.skipIf(!available)('GitHub links in a note', () => {
     expect(tabs.map((t) => t.url)).toEqual([PR])
   })
 
-  it('a Mod-click opens a new tab, and the one already open stays as it was', async () => {
+  it('a Mod+Shift-click opens a new tab, and the one already open stays as it was', async () => {
     showNote('preview')
     const at = centreOf(
       `${noteLeaf}.view.previewMode.containerEl.querySelector('a[href="${ISSUE}"]')`
     )
-    await realClick(at!.x, at!.y, META)
+    await realClick(at!.x, at!.y, META | SHIFT)
 
     const { tabs } = tabsOnce('Loader hangs on an empty list')
     expect(tabs.map((t) => t.url).sort()).toEqual([ISSUE, PR].sort())
@@ -227,7 +228,7 @@ describe.skipIf(!available)('GitHub links in a note', () => {
       expect(tabs.map((t) => t.url)).toEqual([PR])
     })
 
-    it('opens a list property’s address in a new tab on a Mod-click', async () => {
+    it('opens a list property’s address in a new tab on a Mod+Shift-click', async () => {
       evalAsync(`(async () => {
         ${PRELUDE}
         // The tab the first click opened went in front of the panel, in the panel's own group.
@@ -240,13 +241,13 @@ describe.skipIf(!available)('GitHub links in a note', () => {
       const at = centreOf(
         `app.workspace.getLeavesOfType('file-properties').find((l) => l.__abeleE2E).view.containerEl.querySelector('.multi-select-pill-content')`
       )
-      await realClick(at!.x, at!.y, META)
+      await realClick(at!.x, at!.y, META | SHIFT)
 
       const { tabs } = tabsOnce('Loader hangs on an empty list')
       expect(tabs.map((t) => t.url).sort()).toEqual([ISSUE, PR].sort())
     })
 
-    it('opens from the properties shown in the note, and Alt leaves it to the browser', async () => {
+    it('opens from the properties shown in the note, and Mod and Alt open it in the browser', async () => {
       const setup = evalAsync<{ ok: boolean; before: string }>(`(async () => {
         ${PRELUDE}
         for (const l of githubLeaves()) l.detach()
@@ -276,7 +277,7 @@ describe.skipIf(!available)('GitHub links in a note', () => {
         expect(setup.ok).toBe(true)
         const link = `${noteLeaf}.view.containerEl.querySelector('.markdown-reading-view .metadata-link-inner')`
 
-        // Alt first, with the browser stubbed: it must be Obsidian that opens it, and no tab.
+        // Stub the browser while checking both shortcuts.
         evalAsync(`(async () => {
           window.__abeleGithubE2E.opened = []
           window.__abeleGithubE2E.open = window.open
@@ -285,13 +286,14 @@ describe.skipIf(!available)('GitHub links in a note', () => {
         })()`)
         const at = centreOf(link)
         await realClick(at!.x, at!.y, ALT)
+        await realClick(at!.x, at!.y, META)
         const alt = evalAsync<{ opened: string[]; tabs: number }>(`(async () => {
           ${PRELUDE}
-          await until(() => window.__abeleGithubE2E.opened.length, 3000)
+          await until(() => window.__abeleGithubE2E.opened.length === 2, 3000)
           window.open = window.__abeleGithubE2E.open
           return { opened: window.__abeleGithubE2E.opened, tabs: githubLeaves().length }
         })()`)
-        expect(alt).toEqual({ opened: [PR], tabs: 0 })
+        expect(alt).toEqual({ opened: [PR, PR], tabs: 0 })
 
         const again = centreOf(link)
         await realClick(again!.x, again!.y)
