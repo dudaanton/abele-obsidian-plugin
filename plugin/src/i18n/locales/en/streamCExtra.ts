@@ -1,4 +1,9 @@
 export const extra = {
+  'streamC.diagramExport.actions': 'Drawing actions',
+  'streamC.diagramExport.saveImage': 'Save image…',
+  'streamC.diagramExport.saveVault': 'Save to vault',
+  'streamC.diagramExport.saveSvg': 'Save as SVG…',
+  'streamC.diagramExport.failed': 'Could not export the drawing',
   'scene.drawing': 'Lecture drawing',
   'scene.activate': 'Rotate scene',
   'scene.reset': 'Reset view',
@@ -1043,7 +1048,7 @@ export const extra = {
   'streamC.7e81e38e4e892e29': 'Diagram copied as a picture',
   'streamC.55eaa21ba7d1e169': 'Could not copy the diagram as a picture',
   'streamC.9ea1fed5d2c1a18d': 'Copy source',
-  'streamC.9623e42f39fba4e4': 'Copy as picture',
+  'streamC.9623e42f39fba4e4': 'Copy as image',
   'streamC.e9078c392aaa2c93': 'Copy as SVG',
   'streamC.7620eda5e4d0df49': 'Diagram source copied',
   'streamC.6a85f2ea3b2cfd32': 'Diagram copied as SVG',

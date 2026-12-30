@@ -30,11 +30,11 @@ export type SavedTo =
   /** The person closed the dialog or the sheet. */
   | { road: 'cancelled' }
 
-export interface SaveRoads {
+export interface SaveRoads<T = string> {
   /** The system's save dialog: the path chosen, or null when it was closed. */
   pickPath: ((name: string) => Promise<string | null>) | null
   /** Writes a file outside the vault; present whenever `pickPath` is. */
-  writeFile: ((path: string, text: string) => Promise<void>) | null
+  writeFile: ((path: string, data: T) => Promise<void>) | null
   /** The share sheet, when this window has one that takes files. */
   share: ((file: File) => Promise<void>) | null
 }
@@ -45,30 +45,42 @@ export async function saveTransfer(
   name: string,
   roads: SaveRoads
 ): Promise<SavedTo> {
-  if (roads.pickPath && roads.writeFile) {
-    const path = await roads.pickPath(name)
-    if (path === null) return { road: 'cancelled' }
-    await roads.writeFile(path, text)
-    return { road: 'disk', path }
-  }
-
-  if (roads.share) {
-    try {
-      await roads.share(new File([text], name, { type: 'text/plain' }))
-      return { road: 'shared' }
-    } catch (error) {
-      if ((error as { name?: unknown } | null)?.name === 'AbortError') return { road: 'cancelled' }
-      // A sheet that would not open — not allowed here, or not for this file — leaves the
-      // last road.
-      console.debug('[Abele] the share sheet would not take the transfer', error)
-    }
-  }
+  const saved = await saveOnPlatform(text, name, 'text/plain', roads)
+  if (saved) return saved
 
   const adapter = app.vault.adapter
   if (!(await adapter.exists(HIDDEN_FOLDER))) await adapter.mkdir(HIDDEN_FOLDER)
   const path = `${HIDDEN_FOLDER}/${name}`
   await adapter.writeBinary(path, new TextEncoder().encode(text).buffer)
   return { road: 'vault', path }
+}
+
+export async function saveOnPlatform<T extends string | Blob>(
+  data: T,
+  name: string,
+  type: string,
+  roads: SaveRoads<T>
+): Promise<SavedTo | undefined> {
+  if (roads.pickPath && roads.writeFile) {
+    const path = await roads.pickPath(name)
+    if (path === null) return { road: 'cancelled' }
+    await roads.writeFile(path, data)
+    return { road: 'disk', path }
+  }
+
+  if (roads.share) {
+    try {
+      await roads.share(new File([data], name, { type }))
+      return { road: 'shared' }
+    } catch (error) {
+      if ((error as { name?: unknown } | null)?.name === 'AbortError') return { road: 'cancelled' }
+      // A sheet that would not open — not allowed here, or not for this file — leaves the
+      // last road.
+      console.debug('[Abele] the share sheet would not take the file', error)
+    }
+  }
+
+  return undefined
 }
 
 interface ElectronRemote {
@@ -83,9 +95,9 @@ interface ElectronRemote {
 }
 
 /** What `window.require` hands back on the desktop, and nothing on a phone. */
-function desktopModule<T>(name: string): T | null {
+function desktopModule<T>(win: Window, name: string): T | null {
   try {
-    const req = (window as unknown as { require?: (name: string) => unknown }).require
+    const req = (win as unknown as { require?: (name: string) => unknown }).require
     return (req?.(name) as T | undefined) ?? null
   } catch {
     return null
@@ -93,17 +105,30 @@ function desktopModule<T>(name: string): T | null {
 }
 
 /** The roads this window has. `win` is the settings' own window, which may be a popout. */
-export function platformRoads(win: Window): SaveRoads {
-  const remote = desktopModule<{ remote?: ElectronRemote }>('electron')?.remote ?? null
-  const fs = desktopModule<{ promises?: { writeFile(p: string, d: string): Promise<void> } }>(
-    'fs'
-  )?.promises
+export function platformRoads(win: Window): SaveRoads
+export function platformRoads(
+  win: Window,
+  format: { type: string; extension: string }
+): SaveRoads<Blob>
+export function platformRoads(
+  win: Window,
+  format?: { type: string; extension: string }
+): SaveRoads<string | Blob> {
+  const remote =
+    desktopModule<ElectronRemote>(win, '@electron/remote') ??
+    desktopModule<{ remote?: ElectronRemote }>(win, 'electron')?.remote
+  const fs = desktopModule<{
+    promises?: {
+      writeFile(p: string, d: string | Uint8Array, opts?: { flag: 'wx' }): Promise<void>
+    }
+  }>(win, 'fs')?.promises
   const desktop = remote?.dialog?.showSaveDialog && fs ? { remote, fs } : null
 
   const nav = win.navigator as Navigator & {
     canShare?: (data: { files: File[] }) => boolean
   }
-  const probe = (): File => new File([''], 'transfer.txt', { type: 'text/plain' })
+  const probe = (): File =>
+    new File([''], 'sample.' + (format?.extension ?? 'txt'), { type: format?.type ?? 'text/plain' })
   const sharesFiles =
     typeof nav.share === 'function' && nav.canShare?.({ files: [probe()] }) === true
 
@@ -119,14 +144,23 @@ export function platformRoads(win: Window): SaveRoads {
           const picked = await desktop.remote.dialog.showSaveDialog({
             defaultPath: folder ? `${folder}/${name}` : name,
             filters: [
-              { name: t('settings.ai.AgentEditorModal.text.71988c4d'), extensions: ['txt'] },
+              format
+                ? { name: format.extension.toUpperCase(), extensions: [format.extension] }
+                : { name: t('settings.ai.AgentEditorModal.text.71988c4d'), extensions: ['txt'] },
             ],
             properties: ['showOverwriteConfirmation'],
           })
           return picked.canceled || !picked.filePath ? null : picked.filePath
         }
       : null,
-    writeFile: desktop ? (path, text) => desktop.fs.writeFile(path, text) : null,
+    writeFile: desktop
+      ? async (path, data) =>
+          desktop.fs.writeFile(
+            path,
+            typeof data === 'string' ? data : new Uint8Array(await data.arrayBuffer()),
+            format ? { flag: 'wx' } : undefined
+          )
+      : null,
     share: sharesFiles ? (file) => nav.share({ files: [file], title: file.name }) : null,
   }
 }

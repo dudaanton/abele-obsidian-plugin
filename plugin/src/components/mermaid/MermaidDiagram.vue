@@ -35,12 +35,14 @@
       tabindex="0"
       role="figure"
       :aria-label="t('streamC.24743700e0c0f4ac')"
+      @contextmenu="exportMenu.context"
+      @lostpointercapture="exportMenu.cancel"
       @wheel="onWheel"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
-      @click.capture="onClick"
+      @click.capture="onDrawingClick"
       @keydown="onKey"
     >
       <div ref="canvas" class="abele-mermaid__canvas" />
@@ -48,7 +50,7 @@
     <div v-if="error === null" class="abele-mermaid__bar">
       <div class="abele-mermaid__controls abele-mermaid__controls_top">
         <Icon v-if="edit" icon="code-2" :tooltip="t('streamC.6c195c66e631e071')" @click="edit()" />
-        <Icon icon="copy" :tooltip="t('streamC.36ee7061f4f9c60a')" @click="openCopyMenu" />
+        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="openCopyMenu" />
         <Icon
           v-if="!full"
           icon="maximize-2"
@@ -133,13 +135,14 @@ import { t } from '@/i18n'
  * outside the frame the page scrolls as ever.
  */
 import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { Keymap, Menu, Notice, Platform } from 'obsidian'
+import { Keymap, Notice, Platform } from 'obsidian'
 import Icon from '@/components/obsidian/Icon.vue'
 import Modal from '@/components/obsidian/Modal.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { printStyleScope } from '@/markdown/printMode'
 import { renderDiagram, placeDiagram } from '@/mermaid/renderMermaid'
-import { svgMarkup, svgToPng } from '@/mermaid/diagramExport'
+import { exportSvgPicture, svgMarkup } from '@/mermaid/diagramExport'
+import { useDiagramMenu } from '@/mermaid/diagramMenu'
 import type { DiagramTheme } from '@/mermaid/mermaidSource'
 import {
   fitView,
@@ -380,6 +383,7 @@ const inControls = (event: Event) =>
   !!(event.target as Element | null)?.closest?.('.abele-mermaid__controls')
 
 const onPointerDown = (event: PointerEvent) => {
+  exportMenu.down(event)
   if (inControls(event)) return
   if (event.pointerType === 'mouse' && event.button !== 0) return
   frame.value?.setPointerCapture?.(event.pointerId)
@@ -389,6 +393,7 @@ const onPointerDown = (event: PointerEvent) => {
 }
 
 const onPointerMove = (event: PointerEvent) => {
+  exportMenu.move(event)
   if (!pointers.has(event.pointerId)) return
   const now = pointAt(event)
   pointers.set(event.pointerId, now)
@@ -414,6 +419,7 @@ const onPointerMove = (event: PointerEvent) => {
 }
 
 const onPointerUp = (event: PointerEvent) => {
+  exportMenu.cancel()
   if (!pointers.delete(event.pointerId)) return
   if (pointers.size === 0) {
     dragged = moved >= DRAG_THRESHOLD
@@ -481,47 +487,29 @@ const markup = (): string => {
   return svgMarkup(svgEl.value, font)
 }
 
-const copyPng = async () => {
-  if (!root.value) return
-  try {
-    const background = win()
-      .getComputedStyle(root.value)
-      .getPropertyValue('--background-primary')
-      .trim()
-    const blob = await svgToPng(markup(), natural, background, win())
-    await win().navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-    new Notice(t('streamC.7e81e38e4e892e29'))
-  } catch (reason) {
-    console.debug('Abele: copying a diagram as PNG failed', reason)
-    new Notice(t('streamC.55eaa21ba7d1e169'))
+const exportMenu = useDiagramMenu(
+  () => root.value,
+  () => {
+    const svg = svgEl.value
+    const element = root.value
+    const title =
+      svg
+        ?.querySelector('title, .pele-title, .chart-title, .diagram-title, .titleText')
+        ?.textContent?.trim() || /^\s*title:\s*["']?(.+?)["']?\s*$/m.exec(props.source)?.[1]
+    return {
+      source: props.source,
+      sourcePath: props.sourcePath,
+      title,
+      svg: svg ? markup : undefined,
+      image: svg && element ? () => exportSvgPicture(svg, natural, element, markup()) : undefined,
+    }
   }
+)
+const onDrawingClick = (event: MouseEvent) => {
+  exportMenu.click(event)
+  if (!event.defaultPrevented) onClick(event)
 }
-
-const openCopyMenu = (event: MouseEvent) => {
-  // Drawn by Obsidian in the page, as the plugin's other menus are, not the system's own.
-  const menu = new Menu()
-  menu.addItem((item) =>
-    item
-      .setTitle(t('streamC.9ea1fed5d2c1a18d'))
-      .setIcon('code-2')
-      .onClick(() => void copySource())
-  )
-  if (svgEl.value) {
-    menu.addItem((item) =>
-      item
-        .setTitle(t('streamC.9623e42f39fba4e4'))
-        .setIcon('image')
-        .onClick(() => void copyPng())
-    )
-    menu.addItem((item) =>
-      item
-        .setTitle(t('streamC.e9078c392aaa2c93'))
-        .setIcon('file-code')
-        .onClick(() => void copyText(markup(), t('streamC.6a85f2ea3b2cfd32')))
-    )
-  }
-  menu.showAtMouseEvent(event)
-}
+const openCopyMenu = exportMenu.open
 
 defineExpose({ openCopyMenu })
 </script>

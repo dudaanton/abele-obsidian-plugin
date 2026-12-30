@@ -109,7 +109,10 @@ whose places are brought over the first time; keep only one of the two on.
 ## Diagrams
 
 A ` ```mermaid ` or ` ```pele ` block is drawn at the width of the note, with zoom and drag, full screen,
-and copying as source, SVG or a picture. Turn this off in **Settings → Abele → Other** to get
+and exporting the whole drawing as a PNG. Open the copy icon, right-click the drawing,
+or hold a finger on it to copy the image or source, save to a location you choose, or save
+to the note’s attachment folder without editing the note. On a phone, **Save image…** opens
+the system share sheet. Vector drawings also offer SVG. Turn this off in **Settings → Abele → Other** to get
 the source as ordinary code. Pele draws diagrams in the current theme, including sequence,
 Gantt, Sankey, XY, radar and treemap charts. Errors show their line, column and caret snippet.
 

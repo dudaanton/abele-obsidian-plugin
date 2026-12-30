@@ -163,6 +163,11 @@ graph LR
   Idea --> Draft --> Done
 ```
 
+The drawing menu opens from the copy icon, a right-click, or a long press. It offers copying
+the image and source, saving the whole drawing as PNG, saving to the note’s attachment
+folder, and copying or saving SVG for vector drawings. Saving an attachment leaves the
+note text intact. 3D images preserve the chosen camera angle.
+
 Pele draws every diagram using the current Obsidian theme. Call `check_diagram({source})`
 before writing one; an invalid block shows the message, line, column and caret snippet.
 When **Draw diagrams** is off the source appears as ordinary code.

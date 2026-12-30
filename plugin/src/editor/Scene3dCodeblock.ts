@@ -15,8 +15,8 @@ export function registerScene3dCodeblock(
     try {
       const spec = parseSceneBlock(source)
       const mount = isDrawingScene(spec)
-        ? mountKit(el, LectureDrawingBlock, { spec })
-        : mountKit(el, Scene3dBlock, { spec })
+        ? mountKit(el, LectureDrawingBlock, { spec, source, sourcePath: ctx.sourcePath })
+        : mountKit(el, Scene3dBlock, { spec, source, sourcePath: ctx.sourcePath })
       const child = new MarkdownRenderChild(el)
       child.register(mount.unmount)
       ctx.addChild(child)

@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The mermaid viewer in the running app: a note holding a flowchart far wider than any note,
@@ -112,6 +114,16 @@ function diagramStateCases(phoneLayout: boolean): void {
     'renders pele alias and captures %s in both themes',
     async (name, source) => {
       const savedSize = windowSize()
+      const stateClasses: Record<string, string> = {
+        flowchart: 'flowchart',
+        sequence: 'sequence',
+        gantt: 'gantt',
+        xy: 'xychart',
+      }
+      const stateSelector =
+        name === 'error'
+          ? '.abele-mermaid__error-text'
+          : '.abele-mermaid__canvas svg.pele-' + stateClasses[name]
       const r = evalAsync<{
         error?: string
         shots: string[]
@@ -137,7 +149,7 @@ function diagramStateCases(phoneLayout: boolean): void {
               document.body.classList.toggle('theme-dark', mode === 'dark')
               await leaf.view.previewMode.rerender(true)
               const root = leaf.view.containerEl
-              const found = await until(() => root.querySelector(${JSON.stringify(name === 'error' ? '.abele-mermaid__error-text' : `.abele-mermaid__canvas svg.pele-${({ flowchart: 'flowchart', sequence: 'sequence', gantt: 'gantt', xy: 'xychart' } as Record<string, string>)[name]}`)}))
+              const found = await until(() => root.querySelector(${JSON.stringify(stateSelector)}))
               if (!found) return { error: 'missing pele state', shots, colours }
               if (${JSON.stringify(name)} === 'error' && !/Line \\d+, column \\d+/.test(found.textContent)) return { error: 'missing error location', shots, colours }
               if (${JSON.stringify(name)} === 'error') {
@@ -176,6 +188,206 @@ function diagramStateCases(phoneLayout: boolean): void {
       }
     },
     180_000
+  )
+}
+
+const EXPORT_CASES = [
+  ['flowchart', 'mermaid', 'flowchart LR\n A["Sample <b>label</b>"] --> B[Finish]'],
+  ['xy', 'pele', 'xychart-beta\n title "Sample values"\n x-axis [First, Second]\n bar [3, 6]'],
+  [
+    'circuit',
+    'pele',
+    'circuit\ntitle Sample circuit\nE: emf "E"\nR: R "R_1"\nnet high: E.b R.1\nnet low: E.a R.2',
+  ],
+  [
+    'scene',
+    'abele-3d',
+    'title: Sample surface\naxes: { x: { min: -2, max: 2 }, y: { min: -2, max: 2 }, z: { min: -1, max: 1 } }\nobjects:\n  - { type: surface, z: "sin(x) * cos(y)", samples: [12, 12] }',
+  ],
+  [
+    'lecture',
+    'abele-3d',
+    String.raw`look: drawing
+title: Sample angle
+points:
+  A: [-1, 0, 0]
+  B: [1, 0, 0]
+  C: [1, 1, 0]
+objects:
+  - { type: wire, points: [A, B, C], label: '$x^2$' }
+notes:
+  - '$\sqrt{x^2 + y^2}$'`,
+  ],
+  [
+    'physics',
+    'abele-chart',
+    'title: Sample ramp\nx: { variable: t, min: 0, max: 1 }\nseries: [{ formula: "t^2" }]',
+  ],
+] as const
+
+function diagramExportCases() {
+  it.each(EXPORT_CASES)(
+    'copies and saves the whole %s as a PNG',
+    (name, language, source) => {
+      const report = evalAsync<{
+        size: number[]
+        expected: number[]
+        copiedSize: number[]
+        signature: number[]
+        copiedSignature: number[]
+        colours: number
+        copiedColours: number
+        formula: boolean
+        formulaInk: boolean
+        dragged: boolean
+        unchanged: boolean
+        png: string
+        shot: string
+      }>(
+        `(async () => {
+        ${PRELUDE}
+        const file = app.vault.getFileByPath(${JSON.stringify(NOTE)})
+        const original = await app.vault.read(file)
+        const content = '# Sample export\\n\\n' + '\`\`\`' + ${JSON.stringify(language)} + '\\n' + ${JSON.stringify(source)} + '\\n\`\`\`\\n'
+        const phone = ${onPhone()}
+        const kind = ${JSON.stringify(name)}
+        const select = (name) => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(
+          item => item.querySelector('.menu-item-title')?.textContent?.trim() === name
+        )
+        const clipboard = navigator.clipboard
+        const write = clipboard.write
+        let copied
+        const initial = new Set(app.vault.getFiles().map(file => file.path))
+        let attachment
+        clipboard.write = async ([item]) => { copied = await item.getType('image/png') }
+        try {
+          await app.vault.modify(file, content)
+          const leaf = await openNote('preview')
+          await leaf.view.previewMode.rerender(true)
+          const pane = leaf.view.containerEl.querySelector('.markdown-preview-view')
+          const frame = await until(() => {
+            if (kind === 'scene') return pane.querySelector('.abele-scene-view[data-webgl="snapshot"]')
+            if (kind === 'physics') return pane.querySelector('.abele-chart-container:has(canvas, svg)')
+            if (kind === 'lecture') return pane.querySelector('.abele-lecture-frame:has(mjx-container svg)')
+            return drawn(pane)?.closest('.abele-mermaid__frame')
+          })
+          if (!frame) throw Error('Drawing did not render')
+          frame.scrollIntoView({ block: 'center' })
+          await wait(200)
+          const point = () => {
+            const box = frame.getBoundingClientRect()
+            return { x: box.left + Math.min(box.width / 2, 100), y: box.top + Math.min(box.height / 2, 100) }
+          }
+          let dragged = false
+          if (phone) {
+            const { x, y } = point()
+            await window.__e2eHost.swipe(x, y, x + 40, y)
+            await wait(650)
+            dragged = !!select('Save to vault')
+            frame.scrollIntoView({ block: 'center' })
+            await wait(200)
+          }
+          const menu = async () => {
+            const { x, y } = point()
+            if (phone) await window.__e2eHost.longPress(x, y)
+            else frame.dispatchEvent(new MouseEvent('contextmenu', {
+              bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y,
+            }))
+            const save = await until(() => select('Save to vault'), 5000)
+            if (!save) throw Error('Drawing export menu did not offer PNG')
+            return save
+          }
+          const bounds = frame.getBoundingClientRect()
+          await menu()
+          const shot = await shoot('export-menu-' + (phone ? 'phone-' : 'desktop-') + kind)
+          const copy = select('Copy as image')
+          if (!copy) throw Error('Missing copy action')
+          copy.click()
+          if (!(await until(() => copied, 5000))) throw Error('Clipboard did not receive PNG')
+          // Opening again reacquires the drawing after the previous menu was dismissed.
+          if (!(await until(() => !select('Save to vault'), 5000))) throw Error('Copy menu stayed open')
+          ;(await menu()).click()
+          attachment = await until(() => app.vault.getFiles().find(file => file.extension === 'png' && !initial.has(file.path)))
+          if (!attachment) throw Error('No PNG saved to the vault')
+          const bytes = new Uint8Array(await app.vault.readBinary(attachment))
+          const svg = frame.querySelector('.abele-mermaid__canvas > svg')
+          const plot = svg?.parentElement
+          const width = plot ? parseFloat(plot.style.width) || svg.width.baseVal.value : frame.clientWidth
+          const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame.clientHeight
+          const factor = Math.min(2, 4096 / width, 4096 / height)
+          const expected = [Math.floor(width * factor), Math.floor(height * factor)]
+          const formulaNode = frame.querySelector('.abele-lecture-notes mjx-container svg')
+          const inspect = async (blob) => {
+            const url = URL.createObjectURL(blob)
+            try {
+              const picture = new Image()
+              picture.src = url
+              await picture.decode()
+              const sample = document.createElement('canvas')
+              sample.width = picture.naturalWidth
+              sample.height = picture.naturalHeight
+              const ctx = sample.getContext('2d')
+              ctx.drawImage(picture, 0, 0)
+              const pixels = ctx.getImageData(0, 0, sample.width, sample.height).data
+              const colours = new Set()
+              for (let i = 0; i < pixels.length; i += 28)
+                colours.add(pixels[i] + ',' + pixels[i + 1] + ',' + pixels[i + 2])
+              let formulaInk = false
+              if (formulaNode) {
+                const f = formulaNode.getBoundingClientRect()
+                const left = Math.max(0, Math.floor((f.left - bounds.left) * sample.width / bounds.width))
+                const top = Math.max(0, Math.floor((f.top - bounds.top) * sample.height / bounds.height))
+                const w = Math.max(1, Math.floor(f.width * sample.width / bounds.width))
+                const h = Math.max(1, Math.floor(f.height * sample.height / bounds.height))
+                const ink = ctx.getImageData(left, top, w, h).data
+                for (let i = 0; i < ink.length; i += 4) {
+                  if (Math.abs(ink[i] - pixels[0]) > 50) { formulaInk = true; break }
+                }
+              }
+              return { size: [sample.width, sample.height], colours: colours.size, formulaInk }
+            } finally {
+              URL.revokeObjectURL(url)
+            }
+          }
+          const result = await inspect(new Blob([bytes], { type: 'image/png' }))
+          const clipboardResult = await inspect(copied)
+          let png = ''
+          for (let i = 0; i < bytes.length; i += 0x4000) png += String.fromCharCode(...bytes.subarray(i, i + 0x4000))
+          return {
+            ...result, expected, formula: !!formulaNode, dragged, shot,
+            copiedSize: clipboardResult.size, copiedColours: clipboardResult.colours,
+            signature: [...bytes.slice(0, 8)], png: btoa(png),
+            copiedSignature: [...new Uint8Array(await copied.slice(0, 8).arrayBuffer())],
+            unchanged: await app.vault.read(file) === content,
+          }
+        } finally {
+          clipboard.write = write
+          if (attachment) await app.vault.delete(attachment)
+          await app.vault.modify(file, original)
+          await leafOf()?.view.previewMode.rerender(true)
+        }
+      })()`,
+        90_000
+      )
+      expect(report.signature).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
+      expect(report.copiedSignature).toEqual(report.signature)
+      expect(report.size).toEqual(report.expected)
+      expect(report.copiedSize).toEqual(report.expected)
+      expect(report.colours).toBeGreaterThan(1)
+      expect(report.copiedColours).toBeGreaterThan(1)
+      expect(report.dragged).toBe(false)
+      expect(report.unchanged).toBe(true)
+      if (name === 'lecture') {
+        expect(report.formula).toBe(true)
+        expect(report.formulaInk).toBe(true)
+      }
+      expect(report.shot).toMatch(/\.png$/)
+      writeFileSync(
+        join(SHOTS, `exported-${onPhone() ? 'phone' : 'desktop'}-${name}.png`),
+        Buffer.from(report.png, 'base64')
+      )
+    },
+    120_000
   )
 }
 
@@ -409,7 +621,10 @@ describe.skipIf(!available)('the mermaid viewer', () => {
     expect(result.cursorLine).toBe(result.fenceLine)
   })
 
-  describe.skipIf(onPhone())('desktop diagram states', () => diagramStateCases(false))
+  describe.skipIf(onPhone())('desktop diagram states', () => {
+    diagramStateCases(false)
+    diagramExportCases()
+  })
 
   describe('on a phone', () => {
     let size: [number, number] = [0, 0]
@@ -482,6 +697,7 @@ describe.skipIf(!available)('the mermaid viewer', () => {
     }, 180_000)
 
     diagramStateCases(true)
+    if (onPhone()) diagramExportCases()
 
     it('fits the screen and nothing scrolls sideways', () => {
       expect(phone.error).toBeUndefined()

@@ -167,30 +167,41 @@ export function printChartWith(
   height: number,
   render: (chart: EChartsType) => void
 ): void {
-  const { init } = chartLibrary()
   const width = Math.min(el.clientWidth || 720, 720)
+  const snapshot = renderChartSvg(el, width, height, render, printStyleScope(el))
+  el.classList.add('abele-print-chart')
+  el.replaceChildren(snapshot)
+}
+
+/** Draw the complete chart as SVG at the requested layout size. */
+export function renderChartSvg(
+  el: HTMLElement,
+  width: number,
+  height: number,
+  render: (chart: EChartsType) => void,
+  scope?: Element
+): SVGSVGElement {
+  const { init } = chartLibrary()
   const chart = init(
     el,
-    { ...buildTheme(el.ownerDocument, printStyleScope(el)), animation: false },
+    { ...buildTheme(el.ownerDocument, scope), animation: false },
     {
       renderer: 'svg',
       width,
       height,
     }
   )
-  let snapshot: SVGSVGElement
   try {
     render(chart)
     const svg = el.querySelector('svg')
     if (!svg) throw new Error('Chart produced no SVG')
     // Clone DOM instead of parsing serialized markup: CSS font families can contain quotes.
-    snapshot = svg.cloneNode(true) as SVGSVGElement
+    const snapshot = svg.cloneNode(true) as SVGSVGElement
     snapshot.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    return snapshot
   } finally {
     chart.dispose()
   }
-  el.classList.add('abele-print-chart')
-  el.replaceChildren(snapshot)
 }
 
 /** Get current resolved Obsidian CSS color values for use in chart options */

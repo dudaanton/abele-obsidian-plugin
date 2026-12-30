@@ -89,6 +89,7 @@ const files = [
   'helpers/listenerFixture',
   'pdfExport',
   'physicsPlots',
+  'mermaidViewer',
   'galleryPdfPhone',
   'canvasEmbedPhone',
   'scene3dPhone',
@@ -105,6 +106,7 @@ const cases = files.flatMap((file) =>
     'stlViewer',
     'pdfExport',
     'physicsPlots',
+    'mermaidViewer',
     'galleryPdfPhone',
     'chatScrollDown',
     'helpers/listenerFixture',
@@ -120,11 +122,12 @@ const cases = files.flatMap((file) =>
 const selfContained = new Set([
   'scriptReviewSwitch',
   'physicsPlots',
+  'mermaidViewer',
   'scene3dPhone',
   'helpers/shrinkPicturesScenario',
 ])
 const pageGlobals =
-  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL'
+  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle'
 
 const browserLinter = new Linter()
 const browserGlobals = Object.fromEntries(
@@ -145,6 +148,13 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
+    name: 'flowchart',
+    source: 'sample',
+    language: 'pele',
+    phoneLayout: phone,
+    stateSelector: '.sample-drawing',
+    CONTENT: 'Sample drawing',
+    desktop: { size: [800, 600], panels: [true, true] },
     modalMotion,
     visibleChatAnchor,
     layout: phone ? 'phone' : 'sidebar',

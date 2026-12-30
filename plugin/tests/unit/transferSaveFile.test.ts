@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { App } from 'obsidian'
-import { HIDDEN_FOLDER, saveTransfer, type SaveRoads } from '@/transfer/saveFile'
+import { HIDDEN_FOLDER, saveOnPlatform, saveTransfer, type SaveRoads } from '@/transfer/saveFile'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
 
@@ -78,5 +78,32 @@ describe('saving a transfer as a file', () => {
     await save(none)
     const saved = await save(none)
     expect(saved).toEqual({ road: 'vault', path: `${HIDDEN_FOLDER}/${NAME}` })
+  })
+})
+
+describe('system save roads for binary files', () => {
+  const name = 'Sample drawing.png'
+  const blob = new Blob([Uint8Array.of(137, 80, 78, 71)], { type: 'image/png' })
+
+  it('passes the binary payload and suggested name to the desktop save path', async () => {
+    const pickPath = vi.fn().mockResolvedValue('/sample/drawing.png')
+    const writeFile = vi.fn().mockResolvedValue(undefined)
+    await expect(
+      saveOnPlatform(blob, name, blob.type, { pickPath, writeFile, share: null })
+    ).resolves.toEqual({ road: 'disk', path: '/sample/drawing.png' })
+    expect(pickPath).toHaveBeenCalledWith(name)
+    expect(writeFile).toHaveBeenCalledWith('/sample/drawing.png', blob)
+  })
+
+  it('shares the requested file type and keeps cancellation distinct from fallback', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'))
+    const roads: SaveRoads<Blob> = { pickPath: null, writeFile: null, share }
+    await expect(saveOnPlatform(blob, name, blob.type, roads)).resolves.toEqual({
+      road: 'cancelled',
+    })
+    expect(share.mock.calls[0][0]).toMatchObject({ name, type: 'image/png', size: 4 })
+    await expect(
+      saveOnPlatform(blob, name, blob.type, { ...roads, share: null })
+    ).resolves.toBeUndefined()
   })
 })

@@ -482,6 +482,11 @@ body.is-mobile .abele-footnote-ref-link {
   touch-action: none;
 }
 
+body.is-mobile :is(.abele-mermaid__frame, .abele-scene-view, .abele-lecture-frame, .abele-chart-export-target) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 .abele-scene-controls {
   display: flex;
   justify-content: center;

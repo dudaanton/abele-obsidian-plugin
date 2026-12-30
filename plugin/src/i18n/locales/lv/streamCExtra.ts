@@ -1,4 +1,9 @@
 export const extra = {
+  'streamC.diagramExport.actions': 'Zīmējuma darbības',
+  'streamC.diagramExport.saveImage': 'Saglabāt attēlu…',
+  'streamC.diagramExport.saveVault': 'Saglabāt glabātavā',
+  'streamC.diagramExport.saveSvg': 'Saglabāt kā SVG…',
+  'streamC.diagramExport.failed': 'Neizdevās eksportēt zīmējumu',
   'scene.drawing': 'Lekcijas zīmējums',
   'scene.activate': 'Pagriezt ainu',
   'scene.reset': 'Atiestatīt skatu',

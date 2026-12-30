@@ -7,7 +7,18 @@
     <EmptyState v-if="error" variant="error" :text="t('screens.chart.error', { error })" />
     <template v-else>
       <div v-if="spec.title" class="abele-scene-title">{{ spec.title }}</div>
-      <div class="abele-lecture-frame" :class="{ 'has-notes': drawing?.notes.length }">
+      <div
+        ref="drawingFrame"
+        class="abele-lecture-frame"
+        :class="{ 'has-notes': drawing?.notes.length }"
+        @contextmenu="exportMenu.context"
+        @pointerdown.capture="exportMenu.down"
+        @pointermove.capture="exportMenu.move"
+        @pointerup.capture="exportMenu.cancel"
+        @pointercancel.capture="exportMenu.cancel"
+        @lostpointercapture.capture="exportMenu.cancel"
+        @click.capture="exportMenu.click"
+      >
         <div
           v-if="drawing"
           ref="plot"
@@ -75,6 +86,7 @@
         </div>
       </div>
       <div v-if="drawing && !printing" class="abele-scene-controls" @pointerdown.stop>
+        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
         <Button v-if="!active" :text="t('scene.activate')" @click="active = true" />
         <template v-else>
           <Button :text="t('scene.reset')" @click="reset" />
@@ -88,6 +100,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/i18n'
+import Icon from '@/components/obsidian/Icon.vue'
+import { useDiagramMenu } from '@/mermaid/diagramMenu'
+import { appendDrawingText, drawingBackground, svgMarkup, svgToPng } from '@/mermaid/diagramExport'
 import Button from '@/components/obsidian/Button.vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import DrawingText from '@/components/DrawingText.vue'
@@ -104,9 +119,76 @@ import {
   type ProjectedDrawing,
 } from '@/scene3d/drawing'
 
-const { spec } = defineProps<{ spec: DrawingSpec }>()
+const {
+  spec,
+  source = '',
+  sourcePath = '',
+} = defineProps<{
+  spec: DrawingSpec
+  source?: string
+  sourcePath?: string
+}>()
 const root = ref<HTMLElement>()
 const plot = ref<HTMLElement>()
+const drawingFrame = ref<HTMLElement>()
+const exportMenu = useDiagramMenu(
+  () => root.value,
+  () => {
+    const frame = drawingFrame.value
+    const svg = plot.value?.querySelector('svg')
+    let captured: string | undefined
+    const markup = () => {
+      if (!frame || !svg) return ''
+      const rect = frame.getBoundingClientRect()
+      const toDrawing = new DOMMatrix()
+        .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
+        .translate(-rect.x, -rect.y)
+      const size = { width: frame.offsetWidth, height: frame.offsetHeight }
+      const ns = 'http://www.w3.org/2000/svg'
+      const output = frame.ownerDocument.createElementNS(ns, 'svg')
+      output.setAttribute('width', String(size.width))
+      output.setAttribute('height', String(size.height))
+      const shapes = new DOMParser().parseFromString(
+        svgMarkup(svg),
+        'image/svg+xml'
+      ).documentElement
+      const plotBounds = svg.getBoundingClientRect()
+      const start = toDrawing.transformPoint({ x: plotBounds.x, y: plotBounds.y })
+      shapes.setAttribute('x', String(start.x))
+      shapes.setAttribute('y', String(start.y))
+      output.append(shapes)
+      for (const label of Array.from(
+        frame.querySelectorAll('.abele-lecture-label, .abele-lecture-note')
+      )) {
+        appendDrawingText(output, label, toDrawing)
+      }
+      return new XMLSerializer().serializeToString(output)
+    }
+    const image = async () => {
+      if (!frame) throw new Error('No drawing to export')
+      const previous = view.value
+      let size: { width: number; height: number }
+      try {
+        if (active.value) {
+          reset()
+          await nextTick()
+        }
+        captured = markup()
+        size = { width: frame.offsetWidth, height: frame.offsetHeight }
+      } finally {
+        if (view.value !== previous) view.value = previous
+      }
+      return svgToPng(captured, size, drawingBackground(frame), frame.ownerDocument.win)
+    }
+    return {
+      source,
+      sourcePath,
+      title: spec.title,
+      svg: svg && frame ? () => captured ?? markup() : undefined,
+      image: svg && frame ? image : undefined,
+    }
+  }
+)
 const active = ref(false)
 const printing = ref(false)
 const error = ref('')

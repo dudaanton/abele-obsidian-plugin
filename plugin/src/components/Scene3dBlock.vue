@@ -3,8 +3,19 @@
     <EmptyState v-if="error" variant="error" :text="t('screens.chart.error', { error })" />
     <template v-else>
       <div v-if="spec.title" class="abele-scene-title">{{ spec.title }}</div>
-      <div ref="plot" class="abele-scene-view" />
+      <div
+        ref="plot"
+        class="abele-scene-view"
+        @contextmenu="exportMenu.context"
+        @pointerdown.capture="exportMenu.down"
+        @pointermove.capture="exportMenu.move"
+        @pointerup.capture="exportMenu.cancel"
+        @pointercancel.capture="exportMenu.cancel"
+        @lostpointercapture.capture="exportMenu.cancel"
+        @click.capture="exportMenu.click"
+      />
       <div v-if="!printing && ready" class="abele-scene-controls">
+        <Icon icon="copy" :tooltip="t('streamC.diagramExport.actions')" @click="exportMenu.open" />
         <Button v-if="!active" :text="t('scene.activate')" @click="activate" />
         <template v-else>
           <Button :text="t('scene.reset')" @click="renderer?.reset()" />
@@ -32,6 +43,8 @@ function enqueueScene(doc: Document, draw: () => Promise<void>): Promise<void> {
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { t } from '@/i18n'
+import Icon from '@/components/obsidian/Icon.vue'
+import { useDiagramMenu } from '@/mermaid/diagramMenu'
 import Button from '@/components/obsidian/Button.vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -41,7 +54,15 @@ import type { SceneGeometry, SceneSpec } from '@/scene3d/geometry'
 import { sceneRenderer } from '@/scene3d/runtime'
 import GeometryWorker from '@/scene3d/geometry.worker?worker&inline'
 
-const { spec } = defineProps<{ spec: SceneSpec }>()
+const {
+  spec,
+  source = '',
+  sourcePath = '',
+} = defineProps<{
+  spec: SceneSpec
+  source?: string
+  sourcePath?: string
+}>()
 const root = ref<HTMLElement>()
 const plot = ref<HTMLElement>()
 const ready = ref(false)
@@ -49,6 +70,15 @@ const active = ref(false)
 const error = ref('')
 const printing = ref(false)
 let renderer: ReturnType<Awaited<ReturnType<typeof sceneRenderer>>['attach']> | undefined
+const exportMenu = useDiagramMenu(
+  () => root.value,
+  () => ({
+    source,
+    sourcePath,
+    title: spec.title,
+    image: renderer?.exportImage,
+  })
+)
 let visibility: IntersectionObserver | undefined
 let resize: ResizeObserver | undefined
 let worker: Worker | undefined

@@ -1,3 +1,4 @@
+import { canvasBlob, exportPixels, loadSvgImage, svgMarkup } from '@/mermaid/diagramExport'
 import type { Material, Object3D } from 'three'
 import { themePalette } from '@/bases/echarts'
 import { sceneAxes, sceneFrame, layoutSceneAxes } from './appearance'
@@ -325,7 +326,7 @@ export function createRuntime(
         labels.append(node)
       }
     }
-    function draw(snapshot: boolean) {
+    function draw(snapshot: boolean, capture?: (width: number, height: number) => void) {
       if (renderer.getContext().isContextLost()) {
         view.setContext('lost')
         return
@@ -335,8 +336,13 @@ export function createRuntime(
       const bounds = host.getBoundingClientRect()
       const visibleScale = snapshot && bounds.width > 0 ? bounds.width / width : 1
       const scale = Math.min(1, 960 / width, visibleScale)
-      renderer.setPixelRatio(Math.min(win.devicePixelRatio || 1, 1.5))
-      renderer.setSize(Math.max(1, width * scale), Math.max(1, height * scale), false)
+      const pixels = exportPixels({ width, height })
+      renderer.setPixelRatio(capture ? 1 : Math.min(win.devicePixelRatio || 1, 1.5))
+      renderer.setSize(
+        capture ? pixels.width : Math.max(1, width * scale),
+        capture ? pixels.height : Math.max(1, height * scale),
+        false
+      )
       prepareGeometry()
       renderer.render(scene, camera)
       if (renderer.getContext().isContextLost()) {
@@ -346,13 +352,61 @@ export function createRuntime(
       }
       view.setContext(snapshot ? 'snapshot' : 'active')
       drawLabels(width, height)
-      if (snapshot) {
+      if (capture) {
+        try {
+          capture(width, height)
+        } finally {
+          if (!controls) releaseGeometry()
+        }
+      } else if (snapshot) {
         try {
           image.src = canvas.toDataURL('image/png')
         } finally {
           releaseGeometry()
         }
       }
+    }
+    async function exportImage() {
+      const output = doc.win.createEl('canvas')
+      const context = output.getContext('2d')
+      if (!context) throw new Error('No canvas to draw on')
+      let overlay: Promise<HTMLImageElement> | undefined
+      output.width = 0
+      const zoom = camera.zoom
+      camera.zoom = data.view.zoom
+      camera.updateProjectionMatrix()
+      try {
+        draw(false, (width, height) => {
+          output.width = canvas.width
+          output.height = canvas.height
+          context.drawImage(canvas, 0, 0)
+          if (labels.childElementCount) {
+            labels.setAttribute('width', String(width))
+            labels.setAttribute('height', String(height))
+            try {
+              overlay = loadSvgImage(svgMarkup(labels), win)
+            } finally {
+              labels.removeAttribute('width')
+              labels.removeAttribute('height')
+            }
+          }
+        })
+      } finally {
+        camera.zoom = zoom
+        camera.updateProjectionMatrix()
+        if (controls) draw(false)
+        else {
+          view.setContext('snapshot')
+          const { width, height } = size()
+          drawLabels(width, height)
+          active?.redraw()
+        }
+      }
+      if (!output.width || !output.height || renderer.getContext().isContextLost()) {
+        throw new Error('No scene to export')
+      }
+      if (overlay !== undefined) context.drawImage(await overlay, 0, 0, output.width, output.height)
+      return canvasBlob(output)
     }
     const schedule = () => {
       if (frame) return
@@ -426,6 +480,7 @@ export function createRuntime(
     resize()
     return {
       activate,
+      exportImage,
       snapshotReady: () => (image.src ? image.decode() : Promise.resolve()),
       exit,
       resize,

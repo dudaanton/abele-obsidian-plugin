@@ -1,4 +1,9 @@
 export const extra = {
+  'streamC.diagramExport.actions': 'Acciones del dibujo',
+  'streamC.diagramExport.saveImage': 'Guardar imagen…',
+  'streamC.diagramExport.saveVault': 'Guardar en la bóveda',
+  'streamC.diagramExport.saveSvg': 'Guardar como SVG…',
+  'streamC.diagramExport.failed': 'No se pudo exportar el dibujo',
   'scene.drawing': 'Dibujo de clase',
   'scene.activate': 'Girar escena',
   'scene.reset': 'Restablecer vista',

@@ -1,4 +1,29 @@
 {
+  "streamC.diagramExport.actions": {
+    "englishHash": "89f7d2586af1ac219c9150c4241d052fae701441ba906aa853f3da8d933cdf54",
+    "context": "Drawing export menu and feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "streamC.diagramExport.saveImage": {
+    "englishHash": "64bfacebb8753ee53a18cf5e2f06bf1b3650e6d76190094ce85cdd8ea7a2e62d",
+    "context": "Drawing export menu and feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "streamC.diagramExport.saveVault": {
+    "englishHash": "aa3482295618e27fcde312eb7774e6323eb8d66a8d06819e28675f2f753bd533",
+    "context": "Drawing export menu and feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "streamC.diagramExport.saveSvg": {
+    "englishHash": "a18210c650db42643d17eddda03483976ef81b3034f9bcee48de6749e87c3375",
+    "context": "Drawing export menu and feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "streamC.diagramExport.failed": {
+    "englishHash": "83815e4c03c3efcff74cfb6480bc2176624e8b22a6824bbaa648f30a6765fac1",
+    "context": "Drawing export menu and feedback",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "scene.drawing": {
     "englishHash": "c9f8e85a34eacfc2fe58caa0dedf35fdb614ebd8c2980d580fb16822cf56d048",
     "context": "Accessible name for an untitled lecture drawing",
@@ -4750,7 +4775,7 @@
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
   "streamC.9623e42f39fba4e4": {
-    "englishHash": "f0714e25c92de1626e3489dc92012ebf5b0c5a02c2c10bc88470c1b3f461341c",
+    "englishHash": "bbcbc2be92c34d97ad2ddb68fbb2863e36f7dde9a8f1631c0ef2ab0832efa21b",
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

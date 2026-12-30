@@ -31,7 +31,7 @@ class ChartRenderChild extends MarkdownRenderChild {
 function mountChart(
   el: HTMLElement,
   ctx: MarkdownPostProcessorContext,
-  props: { config?: ChartConfig; error?: string }
+  props: { config?: ChartConfig; error?: string; source?: string }
 ): void {
   if (isPrintMode(el)) {
     try {
@@ -47,7 +47,7 @@ function mountChart(
     }
     return
   }
-  const mount = mountKit(el, ChartBlock, props)
+  const mount = mountKit(el, ChartBlock, { ...props, sourcePath: ctx.sourcePath })
   ctx.addChild(new ChartRenderChild(el, mount.unmount))
 }
 
@@ -82,6 +82,6 @@ export function registerChartCodeblock(
 
     if (!config || (!config.series?.length && !config.panels?.length))
       return mountChart(el, ctx, { error: t('screens.chart.noSeries') })
-    mountChart(el, ctx, { config })
+    mountChart(el, ctx, { config, source })
   })
 }
