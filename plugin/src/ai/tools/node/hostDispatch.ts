@@ -238,6 +238,8 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
+  claimObservation?(opId: string): boolean
+  onObservationFailure?(error: unknown): void
   onLaunch?(run: HostResult<'host.v1.run'>): void
   onLaunchFailure?(): void
   observeConnection?(): ReturnType<HostReadContext['resolve']>
@@ -279,6 +281,7 @@ export async function dispatchHostCommand(
   const prior = context.findOperation?.(selected)
   const follow = params.background !== true && context.onOutput
   const result = prior ? await recoverRun(prior) : await launch()
+  if (prior && context.claimObservation && !context.claimObservation(prior)) return result
   connection = context.observeConnection?.() ?? connection
   context.onLaunch?.(result)
   if (prior && result.state !== 'running' && !context.onOutput) return result
@@ -290,7 +293,10 @@ export async function dispatchHostCommand(
         result,
         context.onOutput,
         signal?.aborted ? signal : undefined
-      ).catch((error: unknown) => console.debug('[Abele] Background host output stopped', error))
+      ).catch((error: unknown) => {
+        context.onObservationFailure?.(error)
+        console.debug('[Abele] Background host output stopped', error)
+      })
     return result
   }
   if (result.state === 'running' && !follow && !signal) return result

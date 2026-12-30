@@ -38,6 +38,7 @@ export async function connectHostChatNodes(
   const { nodeAgentHost } = await import('./owner')
   const host = await nodeAgentHost()
   if (session.destroyed) return
+  let approved = false
   for (const node of new Set(
     session.effectiveNodeScope.flatMap((entry) => (entry.kind === 'host' ? [entry.node_id] : []))
   )) {
@@ -48,6 +49,7 @@ export async function connectHostChatNodes(
           .approvedEntries(session, node, connection.principal())
           .some((entry) => entry.kind === 'host')
       ) {
+        approved = true
         const unsubscribe = connection.onConnected?.(() => {
           if (session.transcript.navigationIndex.value?.hasHostRuns)
             void restoreHostRuns(session).catch((error: unknown) =>
@@ -64,6 +66,7 @@ export async function connectHostChatNodes(
       console.debug('[Abele] Host node connection unavailable', error)
     }
   }
+  if (approved) await restoreHostRuns(session)
 }
 
 export async function restoreHostRuns(session: ChatSession): Promise<void> {
@@ -118,6 +121,7 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
         publish({
           result: error instanceof Error ? error.message : String(error),
         })
+        observations.delete(key)
       })
       .finally(() => {
         if (observations.get(key) === follower) observations.delete(key)
@@ -292,6 +296,31 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             }
           }
           let startedAt: number | undefined
+          let owned: { key: string; entry: { observation?: RunObservation } } | undefined
+          const claimObservation = (operation: string) => {
+            const map = hostFollowers(session)
+            const key = followerKey(chatId, operation)
+            if (owned?.key === key && map.get(key) === owned.entry) return true
+            if (map.has(key)) return false
+            const entry = {}
+            map.set(key, entry)
+            owned = { key, entry }
+            return true
+          }
+          const releaseObservation = (error: unknown) => {
+            if (!owned || hostFollowers(session).get(owned.key) !== owned.entry) return
+            hostFollowers(session).delete(owned.key)
+            const row = session.allMessages.value.find(
+              (message) =>
+                message.toolCallId === id &&
+                message.hostOperation &&
+                followerKey(chatId, message.hostOperation.id) === owned?.key
+            )
+            if (row && !session.destroyed && session.chatIdentity === chatId)
+              attachHostRunObservation(row, {
+                result: error instanceof Error ? error.message : String(error),
+              })
+          }
           const operations = {
             ...context,
             get mode(): 'ask' | 'bypass' {
@@ -367,7 +396,8 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               const observation = hostRunView(run, startedAt, stop, offline)
               const followers = hostFollowers(session)
               const key = followerKey(chatId, row.hostOperation.id)
-              if (run.state === 'running') followers.set(key, { observation })
+              if (!owned || followers.get(key) !== owned.entry) return
+              if (run.state === 'running') owned.entry.observation = observation
               else followers.delete(key)
               attachHostRunObservation(row, observation)
               if (
@@ -384,6 +414,8 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 session.markDirty()
               }
             },
+            claimObservation,
+            onObservationFailure: releaseObservation,
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
               return findHostOperation(session.allMessages.value, id, node, operation)
@@ -401,8 +433,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 throw new Error('Chat scope changed before the node request')
               if (operations.findOperation(node))
                 throw new Error('Node operation was already retained')
-              if (operation === 'run')
-                hostFollowers(session).set(followerKey(chatId, operationId), {})
+              if (operation === 'run') claimObservation(operationId)
               let retained = false
               session.updateChatMessage(
                 (message) => message.role === 'tool-call' && message.toolCallId === id,
@@ -431,7 +462,12 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           }
           if (operation === 'write' || operation === 'edit')
             return fileAnswer(await dispatchHostMutation(operation, request, operations))
-          const result = await dispatchHostCommand(operation, request, operations)
+          const result = await dispatchHostCommand(operation, request, operations).catch(
+            (error: unknown) => {
+              releaseObservation(error)
+              throw error
+            }
+          )
           return answer(result, operation === 'run' ? { hostRun: result } : undefined)
         },
       }

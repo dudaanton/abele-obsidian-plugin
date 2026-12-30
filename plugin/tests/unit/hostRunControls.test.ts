@@ -10,12 +10,129 @@ import {
 } from '@/ai/tools/node/hostRunControls'
 import type { ChatMessage } from '@/ai/types'
 import type { ChatSession } from '@/ai/ChatSession'
-import { restoreHostRuns } from '@/ai/tools/node/hostReadTools'
+import {
+  connectHostChatNodes,
+  createHostTools,
+  restoreHostRuns,
+} from '@/ai/tools/node/hostReadTools'
 import { nodeAgentHost } from '@/ai/tools/node/owner'
 import { messageLine } from '@/ai/log/chatRecords'
 import { ChatLogWriter, parseChat, serializeChat } from '@/ai/ChatLog'
 
 vi.mock('@/ai/tools/node/owner', () => ({ nodeAgentHost: vi.fn() }))
+
+it('restores a run when access arrives on an already-connected node', async () => {
+  const row: ChatMessage = {
+    id: 'sample-row',
+    role: 'tool-call',
+    content: '',
+    timestamp: 1,
+    toolCallId: 'sample-call',
+    hostOperation: {
+      kind: 'run',
+      id: 'sample-operation',
+      node: 'sample-node',
+      runId: 'sample-run',
+    },
+  }
+  const grant = { kind: 'host', node_id: 'sample-node' }
+  const call = vi.fn().mockResolvedValue({
+    run_id: 'sample-run',
+    state: 'cancelled',
+    next: 0,
+    chunks: [],
+    exit_code: null,
+  })
+  const requestConnect = vi.fn()
+  const client = { connected: true, hostDescription: {}, host: { call } }
+  vi.mocked(nodeAgentHost).mockResolvedValue({
+    ledger: { approvedEntries: () => [grant] },
+    connection: () => ({
+      client,
+      principal: () => 'sample-principal',
+      requestConnect,
+    }),
+  } as never)
+  await connectHostChatNodes({
+    chatIdentity: 'sample-chat',
+    messages: { value: [row] },
+    effectiveNodeScope: [grant],
+    transcript: { navigationIndex: { value: { hasHostRuns: true } } },
+  } as unknown as ChatSession)
+  await vi.waitFor(() => expect(hostRunLabel(row)).toBe('chat.stopped'))
+  expect(requestConnect).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])(
+  'releases an originating reservation after a run failure (lost launch: %s)',
+  async (lostLaunch) => {
+    const rows: ChatMessage[] = [
+      {
+        id: 'sample-row',
+        role: 'tool-call',
+        content: '',
+        timestamp: 1,
+        toolCallId: 'sample-call',
+      },
+    ]
+    const grant = { kind: 'host', node_id: 'sample-node', access: 'run' }
+    const run = {
+      run_id: 'sample-run',
+      cwd: '~',
+      state: 'running',
+      next: 0,
+      chunks: [],
+      exit_code: null,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      truncated: false,
+    }
+    const call = vi.fn()
+    if (lostLaunch) {
+      call.mockRejectedValueOnce(
+        Object.assign(new Error('Lost launch reply'), { code: 'outcome_unknown' })
+      )
+    } else {
+      call.mockResolvedValueOnce(run)
+    }
+    call.mockRejectedValueOnce(new Error('Sample observation failure'))
+    call.mockImplementation(async (method: string) =>
+      method === 'host.v1.result'
+        ? { state: 'done', value: { ...run, state: 'cancelled' } }
+        : { ...run, state: 'cancelled' }
+    )
+    const client = { connected: true, hostDescription: {}, host: { call } }
+    vi.mocked(nodeAgentHost).mockResolvedValue({
+      ledger: { approvedEntries: () => [grant], guardHost: () => () => {} },
+      connection: () => ({ client, principal: () => 'sample-principal' }),
+    } as never)
+    const session = {
+      effectiveNodeScope: [grant],
+      chatIdentity: 'sample-chat',
+      ensureHostChatId: async () => 'sample-chat',
+      conversationVersion: { value: 0 },
+      permissionMode: { value: 'allow-all' },
+      messages: { value: rows },
+      allMessages: { value: rows },
+      markDirty: vi.fn(),
+      flush: vi.fn(),
+      updateChatMessage(
+        predicate: (row: ChatMessage) => boolean,
+        update: (row: ChatMessage) => ChatMessage
+      ) {
+        if (predicate(rows[0])) rows[0] = update(rows[0])
+      },
+    } as unknown as ChatSession
+    const tool = createHostTools(session).find(({ name }) => name === 'node_command_run')!
+    await expect(tool.execute('sample-call', { command: 'echo sample' })).rejects.toThrow(
+      'Sample observation failure'
+    )
+    await restoreHostRuns(session)
+    await vi.waitFor(() => expect(hostRunLabel(rows[0])).toBe('chat.stopped'))
+    expect(call.mock.calls.filter(([method]) => method === 'host.v1.run')).toHaveLength(1)
+  }
+)
 
 it('uses a neutral label when a previously launched run is offline', () => {
   const row: ChatMessage = {
