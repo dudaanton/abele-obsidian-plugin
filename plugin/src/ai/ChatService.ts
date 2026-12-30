@@ -64,9 +64,12 @@ export class ChatService {
   get tree(): ChatTreeModel {
     return (this.chatTree ??= new ChatTreeModel(this))
   }
-  private chatFolders?: ChatFolders
+  private readonly chatFolders = shallowRef<ChatFolders>()
   get folders(): ChatFolders {
-    return (this.chatFolders ??= new ChatFolders(GlobalStore.getInstance().app, this))
+    return (this.chatFolders.value ??= new ChatFolders(GlobalStore.getInstance().app, this))
+  }
+  get initializedFolders(): ChatFolders | undefined {
+    return this.chatFolders.value
   }
   private static instance: ChatService | null = null
 
@@ -1395,7 +1398,7 @@ export class ChatService {
     this.stopTabUse()
     this.chatTree?.destroy()
     if (chatTreeSource.value === this.chatTree) chatTreeSource.value = null
-    this.chatFolders?.destroy()
+    this.chatFolders.value?.destroy()
     this.disposed = true
     this.layout.abandonRestore()
     this.fileLoads.clear()

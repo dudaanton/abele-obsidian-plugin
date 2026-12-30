@@ -625,7 +625,10 @@ export class ChatSession
     )
   )
   get inheritedNodeScopes() {
-    const folders = this.chatService.folders
+    // Scope inspection must not initialize the vault-wide folder index. Its
+    // existing owner loads it, and consumers react when that catalog arrives.
+    const folders = this.chatService.initializedFolders
+    if (!folders) return []
     const pinned = this.accessFolderPath
     const present = this.presentAccessFolderPath
     const sources = folders.nodeScopesForFolder(pinned)
@@ -879,7 +882,10 @@ export class ChatSession
       watch(
         [
           this.currentChatFile,
-          () => JSON.stringify(this.effectiveNodeScope.filter((entry) => entry.kind === 'host')),
+          () => {
+            if (!this.currentChatFile.value) return '[]'
+            return JSON.stringify(this.effectiveNodeScope.filter((entry) => entry.kind === 'host'))
+          },
         ],
         ([file, grants], _, onCleanup) => {
           if (!file || grants === '[]') return
