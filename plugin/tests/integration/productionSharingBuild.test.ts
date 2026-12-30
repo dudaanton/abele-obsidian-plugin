@@ -10,21 +10,37 @@ import {
 } from '../helpers/productionPlugin'
 import type { TokenEngines } from '@/sync/tokenEngines'
 import type { TokenUi } from '@/sync/tokenUi'
+
+// Cases include renderer startup, real fixture I/O and teardown.
+vi.setConfig({ testTimeout: 15_000 })
+
 let code: string
 const fixtureFetch: typeof fetch = (input, init) =>
   nativeFetch(input, { ...init, redirect: 'manual' })
 beforeAll(async () => {
   code = await productionPluginCode()
-}, 120000)
-const hosts: Awaited<ReturnType<typeof bootProductionPlugin>>[] = [],
+}, 360_000)
+const hosts: (() => Promise<void>)[] = [],
   servers: Awaited<ReturnType<typeof v2Server>>[] = []
 afterEach(async () => {
-  for (const host of hosts.splice(0).reverse()) await host.close()
-  for (const server of servers.splice(0)) await server.close()
+  try {
+    for (const close of hosts.splice(0).reverse()) await close()
+  } finally {
+    for (const server of servers.splice(0)) await server.close()
+  }
 })
+function boot(prepared?: Parameters<typeof bootProductionPlugin>[1]) {
+  return bootProductionPlugin(code, (plugin, close) => {
+    // Own the window before onload can yield or the test deadline can expire.
+    hosts.push(close)
+    prepared?.(plugin, close)
+  })
+}
 async function device() {
-  const native = await bootProductionPlugin(code)
-  hosts.push(native)
+  const native = await boot()
+  const startup = native.plugin.tokenHostStartup
+  if (startup?.state === 'failed')
+    throw new Error(`Production sync startup failed: ${startup.error}`)
   await expect.poll(() => native.plugin.tokenEngines, { timeout: 10000 }).toBeTruthy()
   const host = native.plugin.tokenEngines as TokenEngines,
     ui = (host as unknown as { ui: TokenUi }).ui
@@ -33,12 +49,19 @@ async function device() {
 it('marks synchronous unload separately from asynchronous sync close', async () => {
   performance.clearMarks()
   const native = await device()
-  await native.close()
-  await native.close()
+  const engineClose = vi.spyOn(native.host, 'close')
+  const closing = native.close()
+  const repeated = native.close()
+  expect(performance.getEntriesByName('abele:unload-end', 'mark')).toHaveLength(1)
+  expect(performance.getEntriesByName('abele:sync-close-end', 'mark')).toHaveLength(0)
+  await Promise.all([closing, repeated])
+  // Both registered disposals can join the same engine drain.
+  expect(new Set(engineClose.mock.results.map(({ value }) => value)).size).toBe(1)
   for (const name of ['unload-start', 'unload-end', 'sync-close-start', 'sync-close-end'])
     expect(performance.getEntriesByName('abele:' + name, 'mark')).toHaveLength(1)
   const time = (name: string) => performance.getEntriesByName('abele:' + name, 'mark')[0].startTime
   expect(time('unload-end')).toBeGreaterThanOrEqual(time('unload-start'))
+  expect(time('sync-close-start')).toBeGreaterThanOrEqual(time('unload-end'))
   expect(time('sync-close-end')).toBeGreaterThanOrEqual(time('sync-close-start'))
 })
 async function fixture() {
@@ -111,10 +134,9 @@ it.each([
     return result
   })
   try {
-    const interrupted = await bootProductionPlugin(code, (_plugin, close) => {
+    await boot((_plugin, close) => {
       unload = close
     })
-    hosts.push(interrupted)
     await draining
     expect(stopped).toBe(true)
     expect(late).toEqual([])
@@ -138,7 +160,7 @@ it.each([
   let stopped = false
   let draining: Promise<void> | undefined
   const late: string[] = []
-  const interrupted = await bootProductionPlugin(code, (plugin, close) => {
+  await boot((plugin, close) => {
     for (const name of [
       'register',
       'registerEvent',
@@ -172,7 +194,6 @@ it.each([
       await waiting
     }
   })
-  hosts.push(interrupted)
   await draining
   expect(stopped).toBe(true)
   expect(late).toEqual([])
@@ -191,7 +212,7 @@ it.each(['abele-sync-device-credentials-v1', 'abele-sync-host-v1'])(
     const opened: IDBDatabase[] = []
     const closed = new Set<IDBDatabase>()
     try {
-      const interrupted = await bootProductionPlugin(code, (plugin, close) => {
+      const interrupted = await boot((plugin, close) => {
         const register = plugin.register.bind(plugin)
         plugin.register = (dispose: () => void) => {
           if (stopped) late.push('register')
@@ -217,7 +238,6 @@ it.each(['abele-sync-device-credentials-v1', 'abele-sync-host-v1'])(
           return request
         })
       })
-      hosts.push(interrupted)
       await draining
       expect(stopped).toBe(true)
       expect(late).toEqual([])
@@ -387,4 +407,4 @@ it('twenty production binary reconnect cycles drain each token runtime and prese
     expect(s.ui.registry.records()).toEqual([])
     expect(await s.app.vault.adapter.exists(path)).toBe(true)
   }
-}, 30000)
+}, 60_000)

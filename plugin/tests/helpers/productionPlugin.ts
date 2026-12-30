@@ -7,6 +7,11 @@ import { load as loadYaml } from 'js-yaml'
 import { request as httpRequest } from 'node:http'
 import * as obsidian from '../mocks/obsidian'
 import { buildFakeVault } from './fakeVault'
+import { productionWindowLocks } from './productionWindowLocks'
+
+const locks = productionWindowLocks()
+const syncWindowShutdown = Symbol.for('abele.sync.window-shutdown')
+const syncTeardown = Symbol.for('abele.sync.teardown')
 
 /** Electron's native session has no WebView CORS policy and never follows a redirect here. */
 export const nativeFetch: typeof fetch = async (input, init) => {
@@ -66,6 +71,8 @@ export async function bootProductionPlugin(
   prepared?: (plugin: any, unload: () => Promise<void>) => void
 ) {
   const app = buildFakeVault([]) as any
+  if (!navigator.locks)
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
   app.appId = 'sample-' + crypto.randomUUID()
   app.vault.getConfig = (key: string) =>
     key === 'tabSize' ? 4 : key === 'showIndentGuide' ? true : undefined
@@ -237,20 +244,19 @@ export async function bootProductionPlugin(
     registerObsidianProtocolHandler: () => {},
     addRibbonIcon: () => {},
   })
-  let closed = false
-  const close = async () => {
-    if (closed) return
-    closed = true
-    const host = plugin.tokenEngines
+  let closing: Promise<void> | undefined
+  const destroy = async () => {
     try {
       plugin.onunload()
     } finally {
       for (const dispose of disposals.splice(0).reverse()) dispose()
     }
-    await host?.close()
+    // The plugin's registered disposal owns the engine and the final storage and lock barriers.
+    await Promise.all([app[syncWindowShutdown], app[syncTeardown]])
     for (const listener of [...destroyed]) listener()
     if (handlers.size) throw new Error('Sample window retained IPC handlers after destruction')
   }
+  const close = () => (closing ??= destroy())
   prepared?.(plugin, close)
   await plugin.onload()
   layoutReady = true
