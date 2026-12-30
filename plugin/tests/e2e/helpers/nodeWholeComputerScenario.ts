@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path'
 import { hostAccessProbe } from './hostAccessProbe'
 import { startNodeAgentTurn, type NodeAgentTurn } from './nodeAgentTurn'
 import { modalDismiss } from './modalDismiss'
-import { openChatSetup } from '../../helpers/chatProbeInteractions'
 
 export async function nodeWholeComputerScenario(
   state: string,
@@ -35,26 +34,39 @@ export async function nodeWholeComputerScenario(
   const finish = async () =>
     JSON.parse(await evalLong('window.__sampleNodeActionTurn', 90000)) as NodeAgentTurn
   const approve = () =>
-    browser("const allow=await until(()=>button('Allow'));allow.click();return true;")
+    browser(
+      "const allow=await until('Allow approval button',()=>button('Allow'));allow.click();return true;"
+    )
   const dismiss = () =>
     browser(
-      `const control=await until(()=> (${modalDismiss.toString()})(document));control.click();return true;`
+      `const control=await until('close setup button',()=> (${modalDismiss.toString()})(document));control.click();return true;`
     )
   const closeFileTabs = `for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(window.__sampleNodeTabs&&!window.__sampleNodeTabs.has(leaf)&&leaf.getViewState().state?.hostFile)leaf.detach();delete window.__sampleNodeTabs;`
   try {
-    await browser(`
+    await capture(
+      'setup-entry',
+      browser(`
       await chats.openChatFile(await app.vault.create(path,JSON.stringify({v:2,k:'meta',type:'abele-chat',title:'Sample whole computer',created:'2026-01-01'})+'\\n'));
       await chats.revealSidebar({focus:false});
-      const root=await until(()=>visible('.abele-ai-chat')[0]);
-      await (${openChatSetup.toString()})(root,until);
-      const access=button('Access');if(access)access.click();
-      const toggle=await until(()=>visible('[role="checkbox"]').find(el=>el.getAttribute('aria-label')?.startsWith('Whole computer')));
-      toggle.click();return true;
+      await until('composer Access button',()=>visible('.abele-ai-chat .abele-chat-input__scope')[0]);return true;
     `)
+    )
+    await capture(
+      'setup-access',
+      browser(
+        "visible('.abele-ai-chat .abele-chat-input__scope')[0].click();await until('Access pane in chat setup',()=>visible('.abele-chat-setup .abele-scope-mgr')[0]);return true;"
+      )
+    )
+    await capture(
+      'whole-computer-toggle',
+      browser(
+        `const toggle=await until('Whole computer switch in Nodes',()=>visible('.abele-node-scope-editor [role=checkbox]').find(el=>el.getAttribute('aria-label')?.startsWith('Whole computer')));toggle.scrollIntoView({block:'nearest'});toggle.click();return true;`
+      )
+    )
     await capture(
       'access',
       browser(
-        `await until(()=>visible('[role="checkbox"]').find(el=>el.getAttribute('aria-label')?.startsWith('Whole computer')&&el.getAttribute('aria-checked')==='true'));return true;`
+        `await until('enabled Whole computer switch',()=>visible('[role="checkbox"]').find(el=>el.getAttribute('aria-label')?.startsWith('Whole computer')&&el.getAttribute('aria-checked')==='true'));return true;`
       )
     )
     await dismiss()
@@ -64,7 +76,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'diff-approval',
       browser(
-        "await until(()=>visible('.abele-chat-msg__diff').find(el=>el.textContent.includes('Sample edited file')));return true;"
+        "await until('edit approval diff',()=>visible('.abele-chat-msg__diff').find(el=>el.textContent.includes('Sample edited file')));return true;"
       )
     )
     await approve()
@@ -79,7 +91,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'create-approval',
       browser(
-        "await until(()=>visible('[data-find-part=newfile]').find(el=>el.textContent.includes('Sample new file')));return true;"
+        "await until('create approval diff',()=>visible('[data-find-part=newfile]').find(el=>el.textContent.includes('Sample new file')));return true;"
       )
     )
     await approve()
@@ -87,7 +99,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'file-link',
       browser(
-        "window.__sampleNodeTabs=new Set(app.workspace.getLeavesOfType('abele-node-file'));const link=await until(()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('/sample.txt')));link.click();await until(()=>visible('[data-host-file-tab] .cm-content').find(el=>el.textContent.includes('Sample edited file')));return true;"
+        "window.__sampleNodeTabs=new Set(app.workspace.getLeavesOfType('abele-node-file'));const link=await until('edited file link',()=>visible('[role=link]').find(el=>el.getAttribute('title')?.endsWith('/sample.txt')));link.click();await until('edited text in file tab',()=>visible('[data-host-file-tab] .cm-content').find(el=>el.textContent.includes('Sample edited file')));return true;"
       )
     )
     await browser(`${closeFileTabs}await chats.revealSidebar({focus:false});return true;`)
@@ -101,22 +113,22 @@ export async function nodeWholeComputerScenario(
     await capture(
       'running',
       browser(
-        "await until(()=>visible('pre').find(el=>el.textContent.includes('sample-first')));return true;"
+        "await until('first command output',()=>visible('pre').find(el=>el.textContent.includes('sample-first')));return true;"
       )
     )
     await capture(
       'collapsed-running',
       browser(
-        "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample-first')));const row=output.closest('.abele-chat-run-row');row.querySelector(':scope > .tree-item-self').click();await until(()=>visible('.abele-chat-run-row.is-collapsed').some(row=>row.querySelector('.abele-chat-run__last-output')?.textContent.includes('sample-first')&&row.querySelector('.abele-obsidian-icon[aria-label=Stop]')));return true;"
+        "const output=await until('open command output',()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample-first')));const row=output.closest('.abele-chat-run-row');row.querySelector(':scope > .tree-item-self').click();await until('folded command output and Stop',()=>visible('.abele-chat-run-row.is-collapsed').some(row=>row.querySelector('.abele-chat-run__last-output')?.textContent.includes('sample-first')&&row.querySelector('.abele-obsidian-icon[aria-label=Stop]')));return true;"
       )
     )
     await browser(
-      "const stop=await until(()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]')[0]);stop.closest('.tree-item-self')?.click();return true;"
+      "const stop=await until('folded command Stop',()=>visible('.abele-chat-run-row .abele-obsidian-icon[aria-label=Stop]')[0]);stop.closest('.tree-item-self')?.click();return true;"
     )
     await capture(
       'growing',
       browser(
-        "await until(()=>visible('pre').find(el=>el.textContent.includes('sample-second')));return true;"
+        "await until('growing command output',()=>visible('pre').find(el=>el.textContent.includes('sample-second')));return true;"
       )
     )
     const completed = await capture('finished', finish())
@@ -133,9 +145,15 @@ export async function nodeWholeComputerScenario(
     })
     const failed = await capture('failed-receipt', finish())
     await capture(
+      'collapsed-failed',
+      browser(
+        "const exit=await until('failed command exit code before folding',()=>visible('.abele-chat-run__exit')[0]);const row=exit.closest('.abele-chat-run-row');const header=row.querySelector(':scope > .tree-item-self[aria-expanded=true]');if(header)header.click();await until('last output under folded failed command',()=>visible('.abele-chat-run-row.is-collapsed .abele-chat-run__last-output').find(el=>el.textContent.includes('sample hook final line')));return true;"
+      )
+    )
+    await capture(
       'failed',
       browser(
-        "const exit=await until(()=>visible('.setting-item-description').find(el=>el.textContent.trim()==='Exit code 1'));const row=exit.closest('.abele-chat-run-row');const header=row.querySelector(':scope > .tree-item-self');if(header.getAttribute('aria-expanded')==='false')header.click();await until(()=>visible('.abele-chat-msg__run-output').some(el=>el.textContent.includes('sample hook final line')));return true;"
+        "const exit=await until('failed command exit code',()=>visible('.setting-item-description').find(el=>el.textContent.trim()==='Exit code 1'));const row=exit.closest('.abele-chat-run-row');await openDetails(row);await until('failed hook final output',()=>visible('.abele-chat-msg__run-output').some(el=>el.textContent.includes('sample hook final line')));return true;"
       )
     )
     expect(JSON.parse(failed.calls[0].result)).toMatchObject({
@@ -149,7 +167,7 @@ export async function nodeWholeComputerScenario(
       justification: 'Check cancellation.',
     })
     await browser(
-      "const stop=await until(()=>visible('.abele-obsidian-icon[aria-label=Stop]')[0]);stop.click();return true;"
+      "const stop=await until('running command Stop',()=>visible('.abele-obsidian-icon[aria-label=Stop]')[0]);stop.click();return true;"
     )
     expect(JSON.parse((await capture('stopped', finish())).calls[0].result).state).toBe('cancelled')
 
@@ -162,7 +180,7 @@ export async function nodeWholeComputerScenario(
       await capture(
         'chat-stop-running',
         browser(
-          "return Number(await until(()=>visible('pre').map(el=>/sample pid ([0-9]+)/.exec(el.textContent)?.[1]).find(Boolean)));"
+          "return Number(await until('child PID output',()=>visible('pre').map(el=>/sample pid ([0-9]+)/.exec(el.textContent)?.[1]).find(Boolean)));"
         )
       )
     )
@@ -183,23 +201,23 @@ export async function nodeWholeComputerScenario(
     await capture(
       'before-reload',
       browser(
-        "await until(()=>visible('pre').some(el=>el.textContent.includes('sample before reload')));session.markDirty();await session.flush();return true;"
+        "await until('background output before reload',()=>visible('pre').some(el=>el.textContent.includes('sample before reload')));session.markDirty();await session.flush();return true;"
       )
     )
     await reloadApp('location.reload()')
     await capture(
       'reloaded-running',
       browser(
-        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until(()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
+        "await chats.openChatFile(app.vault.getAbstractFileByPath(path));await chats.revealSidebar({focus:false});await until('restored output and Stop',()=>visible('pre').some(el=>el.textContent.includes('sample after reload'))&&visible('.abele-obsidian-icon[aria-label=Stop]')[0]);return true;"
       )
     )
     await browser(
-      "const output=await until(()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample after reload')));const row=output.closest('.abele-chat-run-row');window.__sampleRestoredRun=row.getAttribute('data-run-ids');const stop=await until(()=>row.querySelector('.abele-obsidian-icon[aria-label=Stop]'));stop.click();return true;"
+      "const output=await until('restored command output',()=>visible('.abele-chat-msg__run-output').find(el=>el.textContent.includes('sample after reload')));const row=output.closest('.abele-chat-run-row');window.__sampleRestoredRun=row.getAttribute('data-run-ids');const stop=await until('restored command Stop',()=>row.querySelector('.abele-obsidian-icon[aria-label=Stop]'));stop.click();return true;"
     )
     await capture(
       'reloaded-stopped',
       browser(
-        "const row=await until(()=>visible('.abele-chat-run-row[data-run-ids]').find(el=>el.getAttribute('data-run-ids')===window.__sampleRestoredRun&&!el.querySelector('.abele-obsidian-icon[aria-label=Stop]')));const header=row.querySelector(':scope > .tree-item-self');if(header?.getAttribute('aria-expanded')==='false')header.click();await until(()=>[...row.querySelectorAll('pre')].some(el=>el.textContent.includes('cancelled')));return true;"
+        "const row=await until('restored run after cancellation',()=>visible('.abele-chat-run-row[data-run-ids]').find(el=>el.getAttribute('data-run-ids')===window.__sampleRestoredRun&&!el.querySelector('.abele-obsidian-icon[aria-label=Stop]')));await openDetails(row);await until('cancelled command receipt',()=>[...row.querySelectorAll('pre')].some(el=>el.textContent.includes('cancelled')));return true;"
       )
     )
   } finally {

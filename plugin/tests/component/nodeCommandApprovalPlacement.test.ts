@@ -108,6 +108,16 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
     expect(folded.get(':scope > .abele-chat-run__last-output').text()).toBe('sample hook progress')
     await folded.get(':scope > .tree-item-self [aria-label="Stop"]').trigger('click')
     expect(stop).toHaveBeenCalledOnce()
+    attachHostRunObservation(messages.value[1], { exitCode: 1 })
+    messages.value[1].toolResult = JSON.stringify({
+      state: 'exited',
+      exit_code: 1,
+      stdout: 'sample hook failed\n',
+      stderr: 'sample hook warning\n',
+      chunks: [{ text: 'sample hook warning\n' }, { text: 'sample hook failed\n' }],
+    })
+    await flushPromises()
+    expect(folded.get(':scope > .abele-chat-run__last-output').text()).toBe('sample hook failed')
   } finally {
     view.unmount()
   }

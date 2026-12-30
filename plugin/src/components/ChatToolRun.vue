@@ -73,7 +73,7 @@ import ChatToolPreview from './chat/ChatToolPreview.vue'
 import ChatRunControls from './chat/ChatRunControls.vue'
 import {
   hostRunControl,
-  hostRunObservation,
+  nodeCommandOutput,
   isNodeCommandDisplay,
 } from '@/ai/tools/node/hostRunControls'
 import Icon from './obsidian/Icon.vue'
@@ -139,9 +139,7 @@ const headers = computed(() => {
 })
 const rowState = (row: ChatMessage | null) => (row ? callState(row) : state.value)
 const lastOutput = (row: ChatMessage) =>
-  isNodeCommandDisplay(row)
-    ? (hostRunObservation(row)?.output ?? row.hostCommandOutput)?.trimEnd().split('\n').at(-1)
-    : undefined
+  isNodeCommandDisplay(row) ? nodeCommandOutput(row)?.trimEnd().split('\n').at(-1) : undefined
 const forkLabel = computed(() =>
   t('streamB.theChatWentWaysFromACall.6a5477', { v0: String(props.forks) })
 )
@@ -223,6 +221,9 @@ const forkLabel = computed(() =>
     flex-shrink: 0;
     margin-inline-start: auto;
   }
+}
+.abele-chat-run_preview > .tree-item-self .abele-tree-item__end {
+  align-items: baseline;
 }
 .abele-ai-chat__messages > .abele-chat-run-row + .abele-chat-run-row:not(.abele-chat-run) {
   margin-top: 0;

@@ -3,7 +3,7 @@
   <span v-if="control?.offline" class="setting-item-description">{{
     t('streamB.codexNetworkOffline')
   }}</span>
-  <span v-if="exitCode" class="setting-item-description">{{
+  <span v-if="exitCode" class="setting-item-description abele-chat-run__exit">{{
     t('chat.backgroundExit', { code: exitCode })
   }}</span>
   <Icon
@@ -71,7 +71,8 @@ async function stop() {
 </script>
 
 <style scoped>
-.abele-chat-run__elapsed {
+.abele-chat-run__elapsed,
+.abele-chat-run__exit {
   flex: none;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

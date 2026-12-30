@@ -401,6 +401,8 @@ const lineClass = (line: DiffLine) => ({
 }
 .abele-diff__stats {
   display: flex;
+  flex: none;
+  white-space: nowrap;
   gap: var(--size-4-2);
   margin-inline-start: auto;
   font-family: var(--font-monospace);

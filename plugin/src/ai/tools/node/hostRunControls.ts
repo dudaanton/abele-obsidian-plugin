@@ -32,6 +32,30 @@ export function hostRunObservation(message: ChatMessage): HostRunObservation | u
   return observations.get(toRaw(message))
 }
 
+export function nodeCommandOutput(message: ChatMessage): string | undefined {
+  const live = hostRunObservation(message)?.output ?? message.hostCommandOutput
+  if (live || !isNodeCommandDisplay(message) || !message.toolResult) return live
+  try {
+    const receipt = JSON.parse(message.toolResult) as {
+      chunks?: { text?: unknown }[]
+      stdout?: unknown
+      stderr?: unknown
+    } | null
+    if (Array.isArray(receipt?.chunks)) {
+      const ordered = receipt.chunks
+        .map((chunk) => (typeof chunk?.text === 'string' ? chunk.text : ''))
+        .join('')
+      if (ordered) return ordered
+    }
+    const output = [receipt?.stdout, receipt?.stderr]
+      .filter((stream): stream is string => typeof stream === 'string' && stream.length > 0)
+      .join('\n')
+    return output || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function attachHostRunControl(message: ChatMessage, control: HostRunControl): void {
   attachHostRunObservation(message, { control })
 }

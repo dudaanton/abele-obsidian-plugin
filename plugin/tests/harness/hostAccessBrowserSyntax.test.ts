@@ -8,7 +8,7 @@ it('emits valid browser programs for the host fixture and scripted tool turns', 
   expect(
     () =>
       new Function(
-        `return ${hostAccessProbe('Sample.abchat', "await until(()=>button('Allow'));return true;")}`
+        `return ${hostAccessProbe('Sample.abchat', "await until('Allow approval button',()=>button('Allow'));return true;")}`
       )
   ).not.toThrow()
   expect(
@@ -58,11 +58,14 @@ it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario',
   for (const script of [...scripts, ...capturePrograms])
     expect.soft(() => new Function(`return (${script})`), script).not.toThrow()
   expect(receipts).toHaveLength(0)
-  expect(scripts).toHaveLength(39)
+  expect(scripts).toHaveLength(42)
   expect(
     scripts.filter((script) => script.startsWith('(()=>{window.__sampleNodeActionTurn='))
   ).toHaveLength(7)
   expect(shots).toEqual([
+    'setup-entry',
+    'setup-access',
+    'whole-computer-toggle',
     'access',
     'diff-approval',
     'edited',
@@ -73,6 +76,7 @@ it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario',
     'growing',
     'finished',
     'failed-receipt',
+    'collapsed-failed',
     'failed',
     'stopped',
     'chat-stop-running',

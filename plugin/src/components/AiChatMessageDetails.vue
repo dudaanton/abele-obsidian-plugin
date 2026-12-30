@@ -151,6 +151,7 @@ import {
   hostRunControl,
   hostRunObservation,
   isNodeCommandDisplay,
+  nodeCommandOutput,
 } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 
@@ -167,9 +168,7 @@ const props = withDefaults(
   { actions: true }
 )
 const runControl = computed(() => hostRunControl(props.message))
-const runOutput = computed(
-  () => hostRunObservation(props.message)?.output ?? props.message.hostCommandOutput
-)
+const runOutput = computed(() => nodeCommandOutput(props.message))
 const runResult = computed(
   () => hostRunObservation(props.message)?.result ?? props.message.toolResult
 )

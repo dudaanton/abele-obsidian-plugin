@@ -208,7 +208,9 @@
                   compact
                 />
                 <span v-else :title="hostReview.file.path">{{ hostReviewLabel.name }}</span>
-                <span class="setting-item-description"> {{ hostReviewLabel.folder }}</span>
+                <span class="setting-item-description abele-chat-msg__review-folder">{{
+                  hostReviewLabel.folder
+                }}</span>
               </template>
             </Diff>
           </template>
