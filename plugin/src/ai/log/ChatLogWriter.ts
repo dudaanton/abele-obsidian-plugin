@@ -244,13 +244,21 @@ function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean 
   const a = left as Record<string, unknown>
   const b = right as Record<string, unknown>
   // JSON omits undefined object properties; the record discriminator is not part of the message.
-  const persisted = (key: string) => !recordRoot || (key !== 'k' && key !== 'hostCommandOutput')
-  const keys = Object.keys(a).filter((key) => persisted(key) && a[key] !== undefined)
-  const other = Object.keys(b).filter((key) => persisted(key) && b[key] !== undefined)
-  return (
-    keys.length === other.length &&
-    keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameRecord(a[key], b[key]))
-  )
+  let count = 0
+  for (const key in a) {
+    if (!Object.hasOwn(a, key) || (recordRoot && (key === 'k' || key === 'hostCommandOutput')))
+      continue
+    const value = a[key]
+    if (value === undefined) continue
+    if (!Object.hasOwn(b, key) || !sameRecord(value, b[key])) return false
+    count++
+  }
+  for (const key in b) {
+    if (!Object.hasOwn(b, key) || (recordRoot && (key === 'k' || key === 'hostCommandOutput')))
+      continue
+    if (b[key] !== undefined) count--
+  }
+  return count === 0
 }
 
 /**
