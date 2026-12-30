@@ -37,7 +37,6 @@ const emit = defineEmits<{ jump: [] }>()
     box-sizing: border-box;
     inline-size: var(--abele-chat-jump-size);
     block-size: var(--abele-chat-jump-size);
-    padding: 0;
     flex-shrink: 0;
     border-radius: 50%;
     border: var(--border-width) solid var(--background-modifier-border);

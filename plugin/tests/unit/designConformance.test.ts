@@ -169,8 +169,8 @@ describe('glyph button boxes', () => {
               if (
                 name(path) === 'chat/ChatScrollDown.vue' &&
                 rule.selector === '.abele-chat-scroll-down > .abele-obsidian-icon.clickable-icon' &&
-                ((decl.prop === 'padding' && decl.value === '0') ||
-                  (decl.prop === 'block-size' && decl.value === 'var(--abele-chat-jump-size)'))
+                decl.prop === 'block-size' &&
+                decl.value === 'var(--abele-chat-jump-size)'
               )
                 return
               if (
@@ -362,6 +362,7 @@ describe('parsed incremental design standard', () => {
     const button = source.match(/> \.abele-obsidian-icon\.clickable-icon\s*\{([^@]+)@/)?.[1] ?? ''
     expect(button).toContain('inline-size: var(--abele-chat-jump-size)')
     expect(button).toContain('block-size: var(--abele-chat-jump-size)')
+    expect(button).not.toMatch(/\bpadding(?:-[\w-]+)?:/)
     expect(button).toContain('border-radius: 50%')
     expect(source).toMatch(
       /body:is\(\.is-phone, \.is-mobile\) \.abele-chat-scroll-down\s*\{\s*--abele-chat-jump-size: var\(--abele-touch-min, 44px\)/
