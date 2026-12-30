@@ -20,7 +20,7 @@ it('restores a running command on another device even when another node is unava
     content: '',
     timestamp: 1,
     toolCallId: 'sample-call',
-    hostOperation: { kind: 'run', id: 'sample-run', node: 'sample-node' },
+    hostOperation: { kind: 'run', id: 'sample-operation', node: 'sample-node' },
   }
   const rows: ChatMessage[] = [
     {
@@ -47,9 +47,16 @@ it('restores a running command on another device even when another node is unava
   const stopped = new Promise<void>((resolve) => {
     release = resolve
   })
+  let receipts = 0
+  let reads = 0
   const call = vi.fn(async (method: string, params: { wait_ms?: number }) => {
+    if (method === 'host.v1.result') {
+      if (++receipts === 1) return { state: 'unknown' }
+      if (receipts === 2) return { state: 'pending' }
+      return { state: 'done', value: receipt }
+    }
     if (method === 'host.v1.cancel') release()
-    else if (!params.wait_ms && call.mock.calls.length === 1) return receipt
+    else if (!params.wait_ms && ++reads === 1) return receipt
     await stopped
     return cancelled
   })
@@ -87,6 +94,10 @@ it('restores a running command on another device even when another node is unava
   expect(call).toHaveBeenCalledWith('host.v1.cancel', {
     chat_id: 'sample-chat',
     run_id: 'sample-run',
+  })
+  expect(call).toHaveBeenNthCalledWith(1, 'host.v1.result', {
+    chat_id: 'sample-chat',
+    op_id: 'sample-operation',
   })
   expect(call.mock.calls.every(([method]) => method !== 'host.v1.run')).toBe(true)
 })

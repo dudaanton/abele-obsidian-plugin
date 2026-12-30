@@ -809,6 +809,7 @@ export interface ChatMessage {
     kind: 'write' | 'edit' | 'run'
     title?: string
     startedAt?: number
+    runId?: string
     terminal?: { state: string; exitCode: number | null }
   }
   /** Node-side change journal entry for an explicitly restorable whole-computer edit. */

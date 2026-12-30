@@ -2,6 +2,7 @@ import type { ChatSession } from '../../ChatSession'
 import type { AgentTool } from '../../client'
 import { registeredToolScopes } from '../../nodeScope'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { t } from '@/i18n'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
 import { attachHostRunObservation, hostRunControl } from './hostRunControls'
@@ -13,7 +14,7 @@ import {
   dispatchHostCommand,
   dispatchHostMutation,
   dispatchHostRead,
-  observeHostRun,
+  observeSavedHostRun,
   resolveHostReadConnection,
 } from './hostDispatch'
 import { activeHostRuns, findHostOperation, hostOperationId } from './hostOperationStore'
@@ -39,13 +40,15 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   for (const row of rows) {
     const { id, node, startedAt = row.timestamp } = row.hostOperation
     if (hostRunControl(row) || observations.has(id)) continue
+    if (!row.hostOperation.runId)
+      attachHostRunObservation(row, { result: t('streamB.runSummary.start.running') })
     observations.add(id)
     void Promise.resolve()
       .then(() =>
-        observeHostRun(
+        observeSavedHostRun(
           resolveHostReadConnection(host, session, node, undefined, active),
           chatId,
-          id,
+          row.hostOperation,
           (run, stop, offline) => {
             if (!active()) return
             const current = session.messages.value.find((message) => message.id === row.id)
@@ -53,7 +56,13 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
           }
         )
       )
-      .catch((error: unknown) => console.debug('[Abele] Restored host output stopped', error))
+      .catch((error: unknown) => {
+        const current = session.messages.value.find((message) => message.id === row.id)
+        if (active() && current)
+          attachHostRunObservation(current, {
+            result: error instanceof Error ? error.message : String(error),
+          })
+      })
       .finally(() => observations.delete(id))
   }
 }
@@ -219,6 +228,16 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   .filter((line) => line !== undefined)
                   .join('\n')
               ),
+            onLaunch(run: HostRun) {
+              session.updateChatMessage(
+                (message) => message.role === 'tool-call' && message.toolCallId === id,
+                (message) =>
+                  message.hostOperation && !message.hostOperation.runId
+                    ? { ...message, hostOperation: { ...message.hostOperation, runId: run.run_id } }
+                    : message
+              )
+              session.markDirty()
+            },
             onOutput(run: HostRun, stop: () => Promise<void>, offline?: boolean) {
               startedAt ??= Date.now()
               const row = session.allMessages.value.find(

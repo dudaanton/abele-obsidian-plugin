@@ -209,6 +209,7 @@ export async function dispatchHostMutation(
 }
 
 interface HostCommandContext extends HostOperationContext {
+  onLaunch?(run: HostResult<'host.v1.run'>): void
   signal?: AbortSignal
   onOutput?(
     this: void,
@@ -247,6 +248,7 @@ export async function dispatchHostCommand(
   const prior = context.findOperation?.(selected)
   const follow = params.background !== true && context.onOutput
   const result = prior ? await recoverRun(prior) : await launch()
+  context.onLaunch?.(result)
   if (prior && result.state !== 'running' && !context.onOutput) return result
   if (params.background === true && context.onOutput) {
     void observeHostRun(connection, context.chatId, result, context.onOutput).catch(
@@ -294,21 +296,42 @@ export async function dispatchHostCommand(
 
   async function recoverRun(id: string) {
     const transport = hostRunTransport(connection)
-    let backoff = 100
-    for (;;) {
-      const receipt = await transport.read((client) =>
-        client.call('host.v1.result', { chat_id: context.chatId, op_id: id })
-      )
-      connection = transport.current()
-      if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
-      if (receipt.state === 'failed') {
-        throw new Error(receipt.message)
-      }
-      if (receipt.state !== 'pending') throw new Error('Node could not confirm the command launch')
-      await wait(backoff)
-      backoff = Math.min(backoff * 2, 5000)
-    }
+    const run = await readHostLaunch(transport, context.chatId, id)
+    connection = transport.current()
+    return run
   }
+}
+
+async function readHostLaunch(
+  transport: ReturnType<typeof hostRunTransport>,
+  chatId: string,
+  opId: string,
+  graceMs = 10_000
+): Promise<HostResult<'host.v1.run'>> {
+  const deadline = Date.now() + graceMs
+  for (let delay = 100; ; delay = Math.min(delay * 2, 1000)) {
+    const receipt = await transport.read((client) =>
+      client.call('host.v1.result', { chat_id: chatId, op_id: opId })
+    )
+    if (receipt.state === 'done') return HostRunSchema.parse(receipt.value)
+    if (receipt.state === 'failed') throw new Error(receipt.message)
+    if (receipt.state === 'unknown' && Date.now() >= deadline)
+      throw new Error('Node could not confirm the command launch')
+    await wait(delay)
+  }
+}
+
+export async function observeSavedHostRun(
+  connection: ReturnType<HostReadContext['resolve']>,
+  chatId: string,
+  operation: { id: string; runId?: string },
+  onOutput: HostCommandContext['onOutput'],
+  graceMs?: number
+) {
+  if (operation.runId) return observeHostRun(connection, chatId, operation.runId, onOutput)
+  const transport = hostRunTransport(connection)
+  const run = await readHostLaunch(transport, chatId, operation.id, graceMs)
+  return observeHostRun(transport.current(), chatId, run, onOutput, undefined, true)
 }
 
 const hostErrorCode = (error: unknown) =>
