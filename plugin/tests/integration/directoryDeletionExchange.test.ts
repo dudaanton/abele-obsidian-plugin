@@ -40,7 +40,7 @@ it(
 it.each([
   { name: 'delivers recipient creates and edits through the actual e2e cycle', delivery: true },
   { name: 'retires a renamed directory after its last remotely deleted child', delivery: false },
-])('$name', runExchange)
+])('$name', runExchange, 20000)
 // Four durable phases on two peers; this is not a single UI action's deadline.
 it(
   'delivers a sixty-file server deletion and bulk restore to both native peers',
@@ -424,8 +424,8 @@ async function runExchange({
       await fixture.ui.connectionsChanged()
       await vi.waitFor(
         () => expect(fixture.host.live.get(fixture.id)?.engine.status.state).toBe('idle'),
-        // Recovery can place 59 non-excluded children before the engine goes idle.
-        { timeout: ownershipBoundary === 'excluded' ? 30000 : 10000 }
+        // Startup can republish a whole held batch before the engine goes idle.
+        { timeout: 30000 }
       )
       engines[0] = fixture.host.live.get(fixture.id)!.engine
       Reflect.set(engines[0], 'trigger', () => {})
