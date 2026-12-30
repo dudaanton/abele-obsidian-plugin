@@ -323,7 +323,8 @@ afterEach(async () => {
   setSecrets(null)
 })
 
-describe('Abele settings between two devices', () => {
+// Each device joins a real server and completes several exchanges with durable writes.
+describe('Abele settings between two devices', { timeout: 30000 }, () => {
   it('waits for an external-settings reload to complete instead of sleeping through it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     let finish!: () => void
