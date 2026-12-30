@@ -10,12 +10,9 @@ files such as `sample.ps1`, `sample.py`, `Dockerfile` and `LICENSE`. Enable
 Obsidian’s **Detect all file extensions** if the file is missing from the file
 explorer or quick switcher.
 
-The editor preserves UTF-8 and BOM-marked UTF-16, along with the BOM and line
-endings. A file that may be binary asks before showing its contents.
-**Open anyway** shows up to 2 MB in a read-only preview. **Open in the default
-app** uses the system’s file-opening action. Large files show a partial
-read-only preview. The editor also explains when it cannot guarantee a
-lossless save.
+The editor uses Obsidian’s text saving behavior for UTF-8 files. Other encodings,
+including UTF-16, and large files open read only. Suspected binary files ask
+before opening a limited read-only preview.
 
 ## Image galleries
 

@@ -34,8 +34,8 @@ describe.skipIf(!available)('opening vault files without a registered view', () 
       }
       const utf8 = (text) => new TextEncoder().encode(text)
       const fixtures = [
-        ['sample.ps1', utf16('Write-Output "Sample"\\r\\n'), utf16('Write-Output "Sample"\\r\\n# Updated\\r\\n')],
-        ['sample-tool.py', utf8('print("Sample")\\n')],
+        ['sample.ps1', utf16('Write-Output "Sample"\\r\\n')],
+        ['sample-tool.py', utf8('print("Sample")\\n'), utf8('print("Sample")\\n# Updated\\n')],
         ['LICENSE', utf8('Sample license text.\\n')],
         ['sample-binary.blob', new Uint8Array([0x61, 0, 0x62])],
         ['sample-broken.odd', new Uint8Array([0x61, 0xc3, 0x28])],
@@ -51,7 +51,8 @@ describe.skipIf(!available)('opening vault files without a registered view', () 
         for (const [name, bytes, edited] of fixtures) {
           const file = await app.vault.createBinary(folder.path + '/' + name, bytes.buffer)
           const leaf = createTab(app.workspace)
-          const binary = name.endsWith('.blob') || name.endsWith('.odd')
+          const binary = name.endsWith('.blob')
+          const encodingPreview = name.endsWith('.ps1') || name.endsWith('.odd')
           try {
             await leaf.openFile(file, { active: true })
             app.workspace.setActiveLeaf(leaf, { focus: true })
@@ -73,7 +74,11 @@ describe.skipIf(!available)('opening vault files without a registered view', () 
               await leaf.view.save()
             } else {
               const editor = leaf.view.editor
-              correct = !!editor && !editor.state.readOnly && editor.state.doc.length > 0
+              correct = !!editor && editor.state.readOnly === encodingPreview && editor.state.doc.length > 0
+              if (encodingPreview) {
+                editor.dispatch({ changes: { from: 0, insert: 'unexpected write' } })
+                await leaf.view.save()
+              }
               if (edited) {
                 await shot('code')
                 editor.dispatch({ changes: { from: editor.state.doc.length, insert: '# Updated\\n' } })

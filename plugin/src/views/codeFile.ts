@@ -1,5 +1,3 @@
-import { diff } from '@codemirror/merge'
-
 export const SAMPLE_BYTES = 64 * 1024
 export const PREVIEW_BYTES = 2 * 1024 * 1024
 export const EDIT_BYTES = 32 * 1024 * 1024
@@ -35,66 +33,6 @@ export function decodeCode(
   )
 }
 
-export function encodeCode(text: string, encoding: Encoding): Uint8Array<ArrayBuffer> {
-  const bom = boms[encoding]
-  if (encoding === 'utf8') return new TextEncoder().encode(text)
-  if (encoding === 'utf8bom') {
-    const body = new TextEncoder().encode(text)
-    const bytes = new Uint8Array(bom.length + body.length)
-    bytes.set(bom)
-    bytes.set(body, bom.length)
-    return bytes
-  }
-  const bytes = new Uint8Array(bom.length + text.length * 2)
-  bytes.set(bom)
-  const view = new DataView(bytes.buffer)
-  for (let i = 0; i < text.length; i++) {
-    view.setUint16(bom.length + i * 2, text.charCodeAt(i), encoding === 'utf16le')
-  }
-  return bytes
-}
-
-export function equalCodeBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false
-  }
-  return true
-}
-
-export function normalizeCodeLines(text: string): string {
-  return text.replace(/\r\n?/g, '\n')
-}
-
-/** Reuse the original separator on surviving line breaks, including mixed files. */
-export function restoreCodeLines(original: string, text: string): string {
-  const separator = original.match(/\r\n|\r|\n/)?.[0] ?? '\n'
-  if (separator === '\n' && !original.includes('\r')) return text
-  if (separator === '\r\n' && !/[\r\n]/.test(original.replaceAll(separator, '')))
-    return text.replaceAll('\n', separator)
-  if (separator === '\r' && !original.includes('\n')) return text.replaceAll('\n', separator)
-  const base = normalizeCodeLines(original)
-  if (text === base) return original
-  const endings = new Map<number, string>()
-  let extra = 0
-  for (const match of original.matchAll(/\r\n|\r|\n/g)) {
-    endings.set(match.index - extra, match[0])
-    extra += match[0].length - 1
-  }
-  const changes = diff(base, text, { scanLimit: 500 })
-  let next = 0
-  let offset = 0
-  return text.replace(/\n/g, (_line, index: number) => {
-    while (next < changes.length && changes[next].toB <= index) {
-      offset = changes[next].toA - changes[next].toB
-      next++
-    }
-    return changes[next] && changes[next].fromB <= index
-      ? separator
-      : (endings.get(index + offset) ?? separator)
-  })
-}
-
 const binarySignatures = [
   [0x4d, 0x5a], // PE
   [0x7f, 0x45, 0x4c, 0x46], // ELF
@@ -115,7 +53,7 @@ const binarySignatures = [
 const asciiAt = (bytes: Uint8Array, at: number, tag: string) =>
   Array.from(tag).every((char, i) => bytes[at + i] === char.charCodeAt(0))
 
-export function maybeBinary(bytes: Uint8Array, partial = false): boolean {
+export function codeKind(bytes: Uint8Array, partial = false): 'binary' | 'encoding' | 'text' {
   const encoding = codeEncoding(bytes)
   if (
     binarySignatures.some((prefix) => startsWith(bytes, prefix)) ||
@@ -125,10 +63,11 @@ export function maybeBinary(bytes: Uint8Array, partial = false): boolean {
     asciiAt(bytes, 4, 'ftyp') ||
     asciiAt(bytes, 257, 'ustar')
   )
-    return true
+    return 'binary'
   try {
-    return decodeCode(bytes, encoding, true, partial).includes('\0')
+    if (decodeCode(bytes, encoding, true, partial).includes('\0')) return 'binary'
+    return encoding === 'utf16le' || encoding === 'utf16be' ? 'encoding' : 'text'
   } catch {
-    return true
+    return 'encoding'
   }
 }

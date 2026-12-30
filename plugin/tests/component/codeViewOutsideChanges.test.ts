@@ -10,20 +10,15 @@ import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { Notice, TFile } from 'obsidian'
 import { CodeView } from '@/views/CodeView'
-import { codeEncoding, decodeCode, encodeCode, maybeBinary } from '@/views/codeFile'
 import { useVault } from '../helpers/testEnv'
 import { deferred } from '../helpers/deferred'
+
+const inspect = vi.hoisted(() => ({ read: vi.fn() }))
+vi.mock('@/views/codeFileDisk', () => ({ readCodeFile: inspect.read }))
 
 const trust = vi.hoisted(() => ({ note: vi.fn(async () => {}) }))
 vi.mock('@/scripting/ScriptTrust', () => ({ noteLocalScriptWrite: trust.note }))
 vi.mock('@/views/codeViewChats', () => ({ mountFileChats: () => () => {} }))
-vi.mock('@/views/codeFileDisk', () => ({
-  readCodeFile: async (_vault: unknown, _file: unknown, consent: boolean) => {
-    const bytes = await read()
-    const binary = maybeBinary(bytes)
-    return { bytes: binary && !consent ? null : bytes, size: bytes.length, binary }
-  },
-}))
 vi.mock('obsidian', async (original) => {
   const host = await original<typeof import('obsidian')>()
   const Item = host.ItemView as unknown as new (leaf: unknown) => {
@@ -31,29 +26,90 @@ vi.mock('obsidian', async (original) => {
     load(): void
   }
   interface Vault {
+    read(file: TFile): Promise<string>
+    modify(file: TFile, text: string): Promise<void>
     on(name: string, cb: (file: TFile) => void): unknown
   }
+  /** What the host's own text view does of a change on disk, a merge and a save. */
   class TextFileView extends Item {
     file: TFile | null = null
-    data = ''
+    data: string | null = null
+    lastSavedData: string | null = null
+    dirty = false
+    writing: Promise<void> | null = null
     contentEl = document.body.createDiv()
     constructor(leaf: { app: { vault: Vault } }) {
       super(leaf)
       this.app = leaf.app
-      leaf.app.vault.on('modify', (file) => this.onModify(file))
     }
-    addAction(icon: string, _name: string, run: () => void) {
+    addAction(icon: string, name: string, run: () => void) {
       const el = document.body.createDiv({ cls: `action-${icon}` })
       el.addEventListener('click', run)
       return el
     }
-    onModify(_file: TFile): void {}
-    async onRename(_file: TFile): Promise<void> {}
-    async onUnloadFile(_file: TFile): Promise<void> {}
-    async onClose(): Promise<void> {
-      if (this.file) await this.onUnloadFile(this.file)
+    getViewData(): string {
+      return ''
+    }
+    setViewData(_data: string, _clear: boolean): void {}
+    clear(): void {}
+    async onLoadFile(file: TFile): Promise<void> {
+      this.file = file
+      this.app.vault.on('modify', (changed) => {
+        void this.onModify(changed)
+      })
+      await this.loadFileInternal(file, true)
+    }
+    async onUnloadFile(_file: TFile): Promise<void> {
+      await this.save(true)
+      this.dirty = false
+    }
+    get saving(): boolean {
+      return this.writing !== null
+    }
+    onModify(file: TFile): void {
+      if (!this.writing && file === this.file) void this.loadFileInternal(file, false)
+    }
+    async loadFileInternal(_file: TFile, clear: boolean): Promise<void> {
+      const disk = await this.app.vault.read(this.file!)
+      const was = this.lastSavedData
+      this.lastSavedData = disk
+      let text = disk
+      if (!clear && was) {
+        if (was === disk) return
+        if (this.dirty) {
+          const mine = this.getViewData()
+          if (mine === disk) return
+          if (mine !== was) text = merged(was, mine, disk)
+        }
+      }
+      if (this.data === text && !clear) return
+      this.data = text
+      this.setViewData(text, clear)
+    }
+    async save(clear?: boolean): Promise<void> {
+      this.dirty = false
+      while (this.writing) await this.writing.catch(() => {})
+      const text = this.getViewData()
+      const was = this.lastSavedData
+      if (text === was || was === null) return
+      this.data = this.lastSavedData = text
+      this.writing = this.app.vault.modify(this.file!, text).catch((error) => {
+        this.lastSavedData = was
+        throw error
+      })
+      try {
+        await this.writing
+      } finally {
+        this.writing = null
+      }
+      if (clear) {
+        this.data = this.lastSavedData = null
+        this.clear()
+      }
     }
   }
+  /** These tests only ever append, so mine is what was appended here after what arrived. */
+  const merged = (was: string, mine: string, theirs: string) => theirs + mine.slice(was.length)
   class TextComponent {
     inputEl: HTMLInputElement
     constructor(parent: HTMLElement) {
@@ -68,12 +124,12 @@ let view: CodeView
 let text: string
 let file: TFile
 let changed: ((file: TFile) => void)[]
-let raw: Uint8Array | undefined
-let read: () => Promise<Uint8Array>
+let read: () => Promise<string>
 let write: (next: string) => Promise<void>
 
 beforeEach(() => {
   useVault([])
+  inspect.read.mockReset().mockResolvedValue({ bytes: new Uint8Array(), size: 0, binary: false })
   trust.note.mockReset().mockResolvedValue(undefined)
   Object.defineProperty(HTMLElement.prototype, 'setAttr', {
     configurable: true,
@@ -88,25 +144,19 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'setAttr')
 })
 
-async function open(content: string, bytes?: Uint8Array) {
+async function open(content: string) {
   text = content
   changed = []
-  raw = bytes
-  read = async () => raw ?? encodeCode(text, 'utf8')
+  read = async () => text
   write = async (next) => {
     text = next
   }
-  file = Object.assign(new TFile(), {
-    path: 'Scripts/sample.js',
-    extension: 'js',
-    stat: { size: bytes?.length ?? content.length },
-  })
+  file = Object.assign(new TFile(), { path: 'Scripts/sample.js', extension: 'js' })
   const app = {
     vault: {
-      modifyBinary: async (_file: TFile, buffer: ArrayBuffer) => {
-        const bytes = new Uint8Array(buffer)
-        await write(decodeCode(bytes, codeEncoding(bytes)))
-        if (raw) raw = bytes
+      read: () => read(),
+      modify: async (_file: TFile, next: string) => {
+        await write(next)
         for (const tell of changed) tell(file)
       },
       on: (name: string, cb: (file: TFile) => void) => {
@@ -131,100 +181,12 @@ const type = (words: string) =>
     changes: { from: editor().state.doc.length, insert: words },
     userEvent: 'input.type',
   })
-
-it('saves a generated 5 MiB file exactly when the tab closes immediately', async () => {
-  const content = 'sample content!\n'.repeat(327680)
-  await open('', encodeCode(content, 'utf8'))
-  expect(editor().contentDOM.classList.contains('cm-lineWrapping')).toBe(false)
-  type('last line\n')
-  await view.onClose()
-  expect(raw?.length).toBe(content.length + 10)
-  expect(raw && decodeCode(raw, 'utf8')).toBe(content + 'last line\n')
-})
-
-it('keeps unsaved text when closing fails', async () => {
-  await open('initial\n')
-  type('unsaved\n')
-  write = async () => {
-    throw new Error('Sample disk full')
-  }
-  await expect(view.onClose()).rejects.toThrow('Sample disk full')
-  expect(shown()).toBe('initial\nunsaved\n')
-  expect(Notice.shown.at(-1)).toContain('Sample disk full')
-})
-
-it('saves before the host switches the file in the same tab', async () => {
-  await open('initial\n')
-  type('saved before switch\n')
-  await view.onUnloadFile(file)
-  expect(text).toBe('initial\nsaved before switch\n')
-  text = 'second file'
-  view.file = Object.assign(new TFile(), { path: 'sample.txt', extension: 'txt' })
-  await view.onLoadFile(view.file)
-  expect(shown()).toBe('second file')
-})
-
-it('maps the caret through a clean outside edit', async () => {
-  await open('first\nsecond\nthird\n')
-  const cm = editor()
-  cm.dispatch({ selection: { anchor: 8 } })
-  cm.scrollDOM.scrollTop = 42
-  const dispatch = vi.spyOn(cm, 'dispatch')
-  await arrives('inserted\nfirst\nsecond\nthird\n')
-  expect(editor()).toBe(cm)
-  expect(cm.state.selection.main.head).toBe(17)
-  expect(cm.scrollDOM.scrollTop).toBe(42)
-  expect(saveShown()).toBe(false)
-  expect(dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({ annotations: isolateHistory.of('full') })
-  )
-})
 /** The file written by something other than this tab. */
 async function arrives(next: string) {
   text = next
   for (const tell of changed) tell(file)
   await flushPromises()
 }
-
-it('preserves UTF-16 BOM and CRLF after an edit and close', async () => {
-  await open('', encodeCode('one\r\n', 'utf16le'))
-  type('two\n')
-  await view.onUnloadFile(file)
-  expect(raw).toEqual(encodeCode('one\r\ntwo\r\n', 'utf16le'))
-})
-
-it('rechecks the bytes before saving if a text file was replaced by a binary', async () => {
-  await open('sample\n')
-  type('unsaved')
-  const binary = new Uint8Array([0x61, 0, 0x62])
-  raw = binary
-  await view.save()
-  expect(document.querySelector('.cm-editor')).toBeNull()
-  expect(document.body.textContent).toContain('This file may be binary.')
-  await view.onUnloadFile(file)
-  expect(raw).toBe(binary)
-})
-
-it.each([new Uint8Array([0x61, 0x00]), new Uint8Array([0xc3, 0x28])])(
-  'keeps a binary preview read only through edits, rename and close',
-  async (bytes) => {
-    await open('', bytes)
-    expect(document.querySelector('.cm-editor')).toBeNull()
-    expect(document.body.textContent).toContain('This file may be binary.')
-    await view.save()
-    const button = [...document.querySelectorAll('button')].find((item) =>
-      item.textContent?.includes('Open anyway')
-    )
-    button!.click()
-    await flushPromises()
-    expect(editor().contentDOM.getAttribute('contenteditable')).toBe('false')
-    type('discarded')
-    file.path = 'sample-renamed'
-    await view.onRename(file)
-    await view.onUnloadFile(file)
-    expect(raw).toBe(bytes)
-  }
-)
 
 it('takes an outside change as it is when nothing was typed', async () => {
   await open('one\n')
@@ -257,7 +219,7 @@ it('keeps what was typed while the file that arrived was being read', async () =
   const held = deferred<void>()
   read = async () => {
     await held.promise
-    return encodeCode(text, 'utf8')
+    return text
   }
   await arrives('one\ntwo\n')
   type('typed')
@@ -295,12 +257,17 @@ it('keeps typed text when a change arrives while a save is being recorded', asyn
   const recorded = deferred<void>()
   trust.note.mockImplementationOnce(() => recorded.promise)
   document.querySelector<HTMLElement>('.action-save')!.click()
-  await arrives('one\ntwo\n')
-  expect(shown()).toBe('one\ntwo\ntyped')
+  await flushPromises()
+  expect(text).toBe('one\ntyped')
+  type(' more')
+  await arrives('one\ntwo\ntyped')
+  expect(shown()).toBe('one\ntwo\ntyped more')
   recorded.resolve()
   await flushPromises()
-  expect(text).toBe('one\ntwo\ntyped')
-  expect(saveShown()).toBe(false)
+  expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', 'one\ntyped')
+  expect(saveShown()).toBe(true)
+  await view.save()
+  expect(text).toBe('one\ntwo\ntyped more')
 })
 
 it('still holds unsaved text after a save the disk refused', async () => {
@@ -390,11 +357,13 @@ it('does not take Save for an answer about a change that arrived after it was pr
   const recorded = deferred<void>()
   trust.note.mockImplementationOnce(() => recorded.promise)
   document.querySelector<HTMLElement>('.action-save')!.click()
-  await arrives('one\ntwo\n')
+  await flushPromises()
+  type(' ')
+  await arrives('one\ntwo\ntyped')
   recorded.resolve()
   await flushPromises()
   expect(trust.note).toHaveBeenCalledExactlyOnceWith('Scripts/sample.js', 'one\ntyped')
-  type(' more')
+  type('more')
   await view.save()
   expect(text).toBe('one\ntwo\ntyped more')
   expect(trust.note).toHaveBeenCalledOnce()
@@ -439,4 +408,80 @@ it('says why when Save was pressed and the file refused the text', async () => {
   await flushPromises()
   expect(Notice.shown).toEqual(['Not saved: Sample refusal'])
   expect(saveShown()).toBe(true)
+})
+
+it.each(['binary', 'oversized', 'unreadable'])(
+  'retains the dirty editor when disk becomes %s',
+  async (kind) => {
+    await open('initial\n')
+    type('unsaved')
+    const cm = editor()
+    if (kind === 'unreadable') inspect.read.mockRejectedValueOnce(new Error('Unavailable'))
+    else
+      inspect.read.mockResolvedValueOnce({
+        bytes: kind === 'binary' ? null : new Uint8Array(),
+        binary: kind === 'binary',
+        size: kind === 'oversized' ? 33 * 1024 * 1024 : 16,
+      })
+    await arrives('outside')
+    expect(editor()).toBe(cm)
+    expect(shown()).toBe('initial\nunsaved')
+    await expect(view.save(true)).rejects.toThrow()
+    expect(text).toBe('outside')
+  }
+)
+
+it('waits for the host reload before delegating a background save', async () => {
+  await open('initial\n')
+  type('local')
+  const ready = deferred<string>()
+  read = () => ready.promise
+  await arrives('initial\noutside\n')
+  const saving = view.save()
+  ready.resolve(text)
+  await saving
+  expect(text).toBe('initial\noutside\nlocal')
+})
+
+it('delegates concurrent save requests to the host', async () => {
+  await open('initial\n')
+  type('local')
+  const host = Object.getPrototypeOf(CodeView.prototype) as { save(): Promise<void> }
+  const save = vi.spyOn(host, 'save')
+  try {
+    await Promise.all([view.save(), view.save()])
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(text).toBe('initial\nlocal')
+  } finally {
+    save.mockRestore()
+  }
+})
+
+it('uses the host result for overlapping outside edits', async () => {
+  await open('count = 1')
+  editor().dispatch({ changes: { from: 8, to: 9, insert: '2' } })
+  const host = view as unknown as {
+    lastSavedData: string
+    loadFileInternal(): Promise<void>
+  }
+  const load = vi.spyOn(host, 'loadFileInternal').mockImplementation(async () => {
+    host.lastSavedData = 'count = 3'
+    view.setViewData('count = 2', false)
+  })
+  await arrives('count = 3')
+  expect(load).toHaveBeenCalledWith(file, false)
+  expect(shown()).toBe('count = 2')
+})
+
+it('saves a 5 MiB edit through the host unload before switching files', async () => {
+  const content = 'sample content!\n'.repeat(327680)
+  await open(content)
+  type('last line\n')
+  await view.onUnloadFile(file)
+  expect(text.length).toBe(content.length + 10)
+  expect(text === content + 'last line\n').toBe(true)
+  text = 'second file'
+  view.file = Object.assign(new TFile(), { path: 'sample.txt', extension: 'txt' })
+  await view.onLoadFile(view.file)
+  expect(shown()).toBe('second file')
 })

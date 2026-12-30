@@ -1,7 +1,7 @@
 import type { TFile, Vault } from 'obsidian'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { vaultDisk } from '@/sync/vaultPathLinks'
-import { EDIT_BYTES, PREVIEW_BYTES, SAMPLE_BYTES, maybeBinary } from './codeFile'
+import { EDIT_BYTES, PREVIEW_BYTES, SAMPLE_BYTES, codeKind } from './codeFile'
 
 const editReaders = new WeakMap<Vault, BoundedVaultIo>()
 const previewReaders = new WeakMap<Vault, BoundedVaultIo>()
@@ -31,12 +31,17 @@ export async function readCodeFile(vault: Vault, file: TFile, consent: boolean) 
   const source = await reader.openRead(file.path)
   try {
     const sample = await source.read(0, Math.min(source.size, SAMPLE_BYTES))
-    const binary = maybeBinary(sample, source.size > sample.length)
+    const kind = codeKind(sample, source.size > sample.length)
+    const binary = kind === 'binary'
     if (binary && !consent) {
       await source.assertUnchanged()
       return { size: source.size, binary, bytes: null }
     }
-    const limit = consent ? PREVIEW_BYTES : source.size > EDIT_BYTES ? 4 * SAMPLE_BYTES : EDIT_BYTES
+    const limit = consent
+      ? PREVIEW_BYTES
+      : source.size > EDIT_BYTES || kind === 'encoding'
+        ? 4 * SAMPLE_BYTES
+        : EDIT_BYTES
     const length = Math.min(source.size, limit)
     const bytes = new Uint8Array(length)
     bytes.set(sample)

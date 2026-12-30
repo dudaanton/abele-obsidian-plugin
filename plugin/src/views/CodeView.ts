@@ -11,8 +11,7 @@ import {
 } from 'obsidian'
 import { EditorView, lineNumbers, keymap } from '@codemirror/view'
 import type { Annotation, Extension } from '@codemirror/state'
-import { ChangeSet, Compartment, EditorState, Text } from '@codemirror/state'
-import { diff } from '@codemirror/merge'
+import { EditorState } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { SearchQuery, setSearchQuery } from '@codemirror/search'
 import { SearchCursor } from '@codemirror/search'
@@ -27,21 +26,12 @@ import { isScriptPath } from '@/scripting/scriptPath'
 import { noteLocalScriptWrite } from '@/scripting/ScriptTrust'
 import { mountFileChats, type FileChatsModel } from './codeViewChats'
 import { codeEditing } from '@/editor/codeEditing'
+
 import { codeSyntax } from '@/components/codeSyntax'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import Button from '@/components/obsidian/Button.vue'
 import { formatBytes } from '@/helpers/displayFormat'
-import {
-  codeEncoding,
-  decodeCode,
-  EDIT_BYTES,
-  DECORATION_BYTES,
-  encodeCode,
-  equalCodeBytes,
-  maybeBinary,
-  normalizeCodeLines,
-  restoreCodeLines,
-} from './codeFile'
+import { codeEncoding, decodeCode, EDIT_BYTES, DECORATION_BYTES, codeKind } from './codeFile'
 import { readCodeFile } from './codeFileDisk'
 
 export const CODE_VIEW_TYPE = 'abele-code'
@@ -59,24 +49,14 @@ const langByExt: Record<string, () => Extension> = {
   yml: yaml,
 }
 
-function mergeCodeEdits(base: string, mine: string, disk: string): string {
-  if (mine === disk) return disk
-  const lines = (text: string) => Text.of(text.split('\n'))
-  const changes = (text: string) =>
-    ChangeSet.of(
-      diff(base, text, { scanLimit: 500 }).map((change) => ({
-        from: change.fromA,
-        to: change.toA,
-        insert: lines(text.slice(change.fromB, change.toB)),
-      })),
-      base.length
-    )
-  return changes(mine).map(changes(disk)).apply(lines(disk)).toString()
-}
-
 export class CodeView extends TextFileView {
+  private preview = false
+  private blocked = false
+  private inspection?: Promise<void>
+  private inspectionId = 0
+  private unmountStatus?: () => void
+
   private editor: EditorView | null = null
-  private readonly syntax = new Compartment()
   /**
    * Whether the tab holds text its file does not. Obsidian's `TextFileView` keeps the same field
    * under the same name and reads it when the file changes on disk: set, it merges the change
@@ -84,17 +64,6 @@ export class CodeView extends TextFileView {
    */
   private dirty = false
   private suppressDirty = false
-  private openedFile: TFile | null = null
-  private bytes: Uint8Array | null = null
-  private encoding: ReturnType<typeof codeEncoding> = 'utf8'
-  private rawText = ''
-  private readOnly = true
-  private binaryConsent = false
-  private loadRevision = 0
-  private pendingLoad: Promise<void> = Promise.resolve()
-  private pendingSave: Promise<void> = Promise.resolve()
-  private writing = false
-  private unmountStatus: (() => void) | null = null
   /**
    * The text has a change from outside merged into it that nobody has pressed Save on since.
    * Writing the file does not clear it: the host does that on its own.
@@ -151,94 +120,73 @@ export class CodeView extends TextFileView {
    * a phone puts it in the background.
    */
   async save(clear?: boolean): Promise<void> {
-    await this.queueSave(clear, false)
+    await this.write(clear, false)
   }
 
   /** Save pressed in this tab, on the button or the keyboard. */
   private async savePressed(): Promise<void> {
-    await this.queueSave(undefined, true).catch(() => {})
+    try {
+      await this.write(undefined, true)
+    } catch (error) {
+      console.error('[Abele] the file could not be saved', error)
+      new Notice(t('streamC.7e1efe342c6d71de', { v1: (error as Error).message }))
+    }
   }
 
-  private queueSave(clear: boolean | undefined, pressed: boolean): Promise<void> {
-    const file = this.openedFile
-    const recorded =
-      !this.readOnly && this.dirty && (pressed || !this.mergedOutside)
-        ? restoreCodeLines(this.rawText, this.getViewData())
+  private async write(clear: boolean | undefined, pressed: boolean): Promise<void> {
+    while (this.inspection !== undefined) await this.inspection
+    if (this.blocked && this.dirty) throw new Error(t('code.readFailed'))
+    if (this.preview || this.blocked) return
+
+    const edited = this.dirty
+    const path = this.file?.path
+    const before = this.diskText()
+    const candidate =
+      !this.hostSaving() && edited && path && (pressed || !this.mergedOutside)
+        ? this.getViewData()
         : null
-    const saving = this.pendingSave
-      .catch(() => {})
-      .then(async () => {
-        if (!file || this.openedFile !== file) return
-        await this.write(file, recorded)
-        if (clear && this.openedFile === file) {
-          if (this.dirty) throw new Error(t('code.readFailed'))
-          this.clear()
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('[Abele] the file could not be saved', error)
-        new Notice(
-          t('streamC.7e1efe342c6d71de', {
-            v1: String(error instanceof Error ? error.message : error),
-          })
-        )
-        throw error
-      })
-    this.pendingSave = saving
-    return saving
-  }
-
-  private async write(file: TFile, recorded: string | null): Promise<void> {
-    await this.pendingLoad
-    if (this.openedFile !== file || this.readOnly || !this.dirty) return
-
-    const path = file.path
-    let confirmed = false
+    const saving = super.save(clear)
+    const submitted = candidate !== null && before !== null && this.hostSaving()
+    this.setDirty(false)
+    try {
+      await saving
+    } catch (error) {
+      if (edited) this.setDirty(true)
+      throw error
+    }
+    const saved = this.diskText()
+    let recorded: string | null = null
     let unconfirmed = false
-    if (recorded !== null) {
+    this.takenText = saved
+    if (
+      path &&
+      submitted &&
+      candidate !== null &&
+      candidate !== before &&
+      (saved === candidate || (clear && saved === null))
+    ) {
       try {
-        await noteLocalScriptWrite(path, recorded)
-        confirmed = true
+        await noteLocalScriptWrite(path, candidate)
+        recorded = candidate
       } catch (error) {
         console.error('[Abele] a script written here could not be confirmed', error)
         unconfirmed = true
       }
     }
-
-    await this.pendingLoad
-    if (this.openedFile !== file || file.path !== path || this.readOnly || !this.bytes) return
-    const revision = this.loadRevision
-    const disk = await readCodeFile(this.app.vault, file, false)
-    if (this.openedFile !== file || file.path !== path || revision !== this.loadRevision) return
-    if (!disk.bytes || !equalCodeBytes(this.bytes, disk.bytes)) {
-      await this.loadBytes(file, false)
-      return
-    }
-
-    const text = this.getViewData()
-    const source = restoreCodeLines(this.rawText, text)
-    const bytes = encodeCode(source, this.encoding)
-    if (decodeCode(bytes, this.encoding, false) !== source) {
-      new Notice(t('code.encodingReadOnly'))
-      this.readOnly = true
-      this.buildEditor(text)
-      this.showStatus(file, t('code.encodingReadOnly'), file.stat.size, false)
-      return
-    }
-
-    this.writing = true
-    try {
-      await this.app.vault.modifyBinary(file, bytes.buffer)
-    } finally {
-      this.writing = false
-    }
-    this.bytes = bytes
-    this.rawText = source
-    this.takenText = text
-    this.setDirty(this.getViewData() !== text)
     if (unconfirmed && !this.toldUnconfirmed) new Notice(t('scripts.saved-unconfirmed'), 0)
-    if (unconfirmed || confirmed) this.toldUnconfirmed = unconfirmed
-    if (confirmed && recorded === source) this.mergedOutside = false
+    if (unconfirmed || recorded !== null) this.toldUnconfirmed = unconfirmed
+    // Not when a change was merged in after Save was pressed: that text was not the one recorded.
+    if (recorded !== null && this.takenText === recorded) this.mergedOutside = false
+  }
+
+  /** The file's text as the host last read or wrote it; not in its published types. */
+  private diskText(): string | null {
+    const text = (this as unknown as { lastSavedData?: unknown }).lastSavedData
+    return typeof text === 'string' ? text : null
+  }
+
+  private hostSaving(): boolean {
+    return !!(this as unknown as { saving?: boolean }).saving
   }
 
   getViewType() {
@@ -254,21 +202,24 @@ export class CodeView extends TextFileView {
   }
 
   getViewData(): string {
-    return this.editor?.state.doc.toString() ?? ''
+    return this.editor?.state.doc.toString() ?? this.data
   }
 
   setViewData(data: string, clear: boolean): void {
-    const disk = this.takenText ?? data
+    const disk = this.diskText() ?? data
+    if (!clear && this.dirty && this.takenText === '' && data === disk) {
+      // The host merges into nothing it takes for a file never read, and an empty file is that
+      // to it: the text typed here is kept above what arrived.
+      const typed = this.getViewData()
+      if (typed && typed !== data) data = typed.endsWith('\n') ? typed + data : `${typed}\n${data}`
+    }
+    this.takenText = disk
     this.suppressDirty = true
     if (clear || !this.editor) {
       this.buildEditor(data)
     } else {
       this.editor.dispatch({
-        changes: diff(this.getViewData(), data, { scanLimit: 500 }).map((change) => ({
-          from: change.fromA,
-          to: change.toA,
-          insert: data.slice(change.fromB, change.toB),
-        })),
+        changes: { from: 0, to: this.editor.state.doc.length, insert: data },
         // A step of its own to undo, apart from whatever was typed a moment before it.
         annotations: isolateHistory.of('full') as unknown as Annotation<unknown>,
       })
@@ -283,124 +234,94 @@ export class CodeView extends TextFileView {
 
   clear(): void {
     this.unmountStatus?.()
-    this.unmountStatus = null
+    this.unmountStatus = undefined
     this.unmountSelection?.()
     this.unmountSelection = null
     this.editor?.destroy()
     this.editor = null
-    this.searchEl = null
-    this.searchInput = null
-    this.searchCountEl = null
-    this.contentEl.empty()
   }
 
   async onLoadFile(file: TFile): Promise<void> {
-    this.openedFile = file
-    this.binaryConsent = false
-    this.mergedOutside = false
-    this.takenText = null
-    this.bytes = null
-    this.readOnly = true
-    this.setDirty(false)
-    this.clear()
-    await this.refresh(file, true)
+    this.preview = false
+    this.blocked = false
+    await this.inspect(file, true)
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
-    await this.save(true)
-    if (this.openedFile !== file) return
-    this.loadRevision++
-    this.openedFile = null
-    this.bytes = null
+    await super.onUnloadFile(file)
+    this.inspectionId++
     this.chatsModel.path = ''
+  }
+
+  // The host's modify hook is private in its declarations. Once the file has
+  // passed inspection, let TextFileView handle the actual reload and merge.
+  onModify(file: TFile): void {
+    if (file !== this.file || this.hostSaving()) return
+    const checking = this.inspect(file, false)
+    this.inspection = checking
+    void checking.finally(() => {
+      if (this.inspection === checking) this.inspection = undefined
+    })
+  }
+
+  private async inspect(file: TFile, initial: boolean, consent = false): Promise<void> {
+    const id = ++this.inspectionId
+    const path = file.path
+    const current = () => this.file === file && file.path === path && id === this.inspectionId
+    try {
+      const { bytes, size, binary } = await readCodeFile(this.app.vault, file, consent)
+      if (!current()) return
+      const partial = !!bytes && bytes.length < size
+      const encoding = bytes ? codeEncoding(bytes) : 'utf8'
+      const kind = bytes ? codeKind(bytes, partial) : 'binary'
+      const suspicious = binary || kind === 'binary'
+      const question = suspicious && !consent
+      const reason = question
+        ? t('code.binaryQuestion')
+        : suspicious || consent
+          ? t(partial ? 'code.binaryPartial' : 'code.binaryReadOnly')
+          : kind === 'encoding'
+            ? t('code.encodingReadOnly')
+            : size > EDIT_BYTES
+              ? t('code.largePartial')
+              : ''
+      if (reason) {
+        this.blocked = true
+        if (!this.dirty) {
+          this.preview = true
+          this.clear()
+          this.contentEl.empty()
+          if (!question && bytes) this.buildEditor(decodeCode(bytes, encoding, false, partial))
+        }
+        this.showStatus(file, reason, size, question && !this.dirty)
+        return
+      }
+      this.blocked = false
+      this.unmountStatus?.()
+      if (initial || this.preview) {
+        this.preview = false
+        await super.onLoadFile(file)
+        if (current()) this.showChats(file)
+      } else {
+        const host = this as unknown as {
+          loadFileInternal(file: TFile, clear: boolean): Promise<void>
+        }
+        if (!this.hostSaving()) await host.loadFileInternal(file, false)
+      }
+    } catch (error) {
+      if (!current()) return
+      console.debug('[Abele] code file preview failed', error)
+      this.blocked = true
+      this.showStatus(file, t('code.readFailed'), file.stat.size, false)
+    }
   }
 
   async onRename(file: TFile): Promise<void> {
     await super.onRename(file)
     this.chatsModel.path = isScriptPath(file.path) ? file.path : ''
-    if (this.openedFile === file) {
-      await this.refresh(file, false)
-      this.editor?.dispatch({ effects: this.syntax.reconfigure(this.language()) })
-    }
-  }
-
-  // TextFileView registers this handler on the vault. Its text loader can decode
-  // lossily and its writer always uses UTF-8, so both lifecycle paths use bytes here.
-  onModify(file: TFile): void {
-    if (!this.writing && this.openedFile === file) void this.refresh(file, false)
-  }
-
-  private refresh(file: TFile, reset: boolean): Promise<void> {
-    this.pendingLoad = this.loadBytes(file, reset)
-    return this.pendingLoad
-  }
-
-  private async loadBytes(file: TFile, reset: boolean): Promise<void> {
-    const revision = ++this.loadRevision
-    const path = file.path
-    const current = () =>
-      this.openedFile === file && revision === this.loadRevision && file.path === path
-    try {
-      const result = await readCodeFile(this.app.vault, file, this.binaryConsent)
-      if (!current()) return
-      const { bytes, size } = result
-      if (!bytes) {
-        this.showStatus(file, t('code.binaryQuestion'), size, true)
-        return
-      }
-      const encoding = codeEncoding(bytes)
-      const partial = bytes.length < size
-      const binary = result.binary || maybeBinary(bytes, partial)
-      if (binary && !this.binaryConsent) {
-        this.showStatus(file, t('code.binaryQuestion'), size, true)
-        return
-      }
-      const raw = decodeCode(bytes, encoding, !binary, partial)
-      const incompatible = !partial && !equalCodeBytes(bytes, encodeCode(raw, encoding))
-      const reason =
-        this.binaryConsent || binary
-          ? t(partial ? 'code.binaryPartial' : 'code.binaryReadOnly')
-          : size > EDIT_BYTES
-            ? t('code.largePartial')
-            : incompatible
-              ? t('code.encodingReadOnly')
-              : ''
-      const wasReadOnly = this.readOnly
-      const previous = this.takenText
-      const disk = normalizeCodeLines(raw)
-      if (!reset && !reason && !wasReadOnly && previous === disk) {
-        this.bytes = bytes
-        this.encoding = encoding
-        this.rawText = raw
-        return
-      }
-      this.readOnly = !!reason
-      this.bytes = reason ? null : bytes
-      this.encoding = encoding
-      this.rawText = raw
-      this.takenText = disk
-      const rebuild = reset || wasReadOnly || this.readOnly || !this.editor
-      const text =
-        !rebuild && previous !== null && this.dirty
-          ? mergeCodeEdits(previous, this.getViewData(), disk)
-          : disk
-      this.setViewData(text, rebuild)
-      if (reason) this.showStatus(file, reason, size, false)
-      if (rebuild && !this.readOnly) this.showChats(file)
-    } catch (error) {
-      if (current()) {
-        console.debug('[Abele] code file preview failed', error)
-        this.clear()
-        this.showStatus(file, t('code.readFailed'), file.stat.size, false)
-      }
-    }
   }
 
   private showStatus(file: TFile, message: string, size: number, question: boolean): void {
-    this.readOnly = true
-    this.bytes = null
-    this.setDirty(false)
-    if (question) this.clear()
     this.unmountStatus?.()
     const el = this.contentEl.createDiv()
     this.contentEl.prepend(el)
@@ -421,8 +342,7 @@ export class CodeView extends TextFileView {
                       text: t('code.openAnyway'),
                       tooltip: t('code.openAnyway'),
                       onClick: () => {
-                        this.binaryConsent = true
-                        void this.refresh(file, true)
+                        void this.inspect(file, true, true)
                       },
                     }),
                   ]
@@ -447,12 +367,13 @@ export class CodeView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
-    if (this.openedFile) await this.onUnloadFile(this.openedFile)
-    await super.onClose()
-    this.clear()
+    this.unmountStatus?.()
+    this.unmountSelection?.()
+    this.unmountSelection = null
     this.unmountChats?.()
     this.unmountChats = null
     this.chatsEl = null
+    await super.onClose()
   }
 
   private showChats(file: TFile): void {
@@ -567,7 +488,10 @@ export class CodeView extends TextFileView {
   }
 
   private buildEditor(doc: string) {
-    this.clear()
+    this.unmountSelection?.()
+    this.unmountSelection = null
+    this.editor?.destroy()
+    this.contentEl.empty()
 
     const header = this.contentEl.createDiv({ cls: 'abele-code-header' })
 
@@ -611,6 +535,9 @@ export class CodeView extends TextFileView {
       }
     })
 
+    const ext = this.file?.extension ?? ''
+    const langFactory = Object.hasOwn(langByExt, ext) ? langByExt[ext] : undefined
+
     this.editor = new EditorView({
       state: EditorState.create({
         doc,
@@ -619,12 +546,12 @@ export class CodeView extends TextFileView {
           history(),
           ...codeEditing(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-          this.syntax.of(this.language()),
-          EditorState.readOnly.of(this.readOnly),
-          EditorView.editable.of(!this.readOnly),
-          ...(this.readOnly || (this.bytes?.length ?? 0) > DECORATION_BYTES
-            ? []
-            : [EditorView.lineWrapping]),
+          ...(!this.preview && (this.file?.stat?.size ?? 0) <= DECORATION_BYTES
+            ? [langFactory ? langFactory() : codeSyntax(this.file?.path ?? '')]
+            : []),
+          EditorState.readOnly.of(this.preview),
+          EditorView.editable.of(!this.preview),
+          ...((this.file?.stat?.size ?? 0) <= DECORATION_BYTES ? [EditorView.lineWrapping] : []),
           keymap.of([
             {
               key: 'Mod-s',
@@ -644,7 +571,7 @@ export class CodeView extends TextFileView {
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged && !this.suppressDirty && !this.readOnly) {
+            if (update.docChanged && !this.suppressDirty) {
               this.setDirty(true)
             }
           }),
@@ -680,13 +607,5 @@ export class CodeView extends TextFileView {
         }),
     })
     this.unmountSelection = bar.unmount
-  }
-
-  private language(): Extension {
-    if (this.readOnly || (this.bytes?.length ?? 0) > DECORATION_BYTES) return []
-    const file = this.openedFile ?? this.file
-    const extension = file?.extension?.toLowerCase() ?? ''
-    const factory = Object.hasOwn(langByExt, extension) ? langByExt[extension] : undefined
-    return factory ? factory() : codeSyntax(file?.path ?? '')
   }
 }

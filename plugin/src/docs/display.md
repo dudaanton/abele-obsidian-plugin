@@ -21,9 +21,9 @@ would link them — by name, or by vault path when the name is not unique.
 Vault links to files without an assigned viewer open a CodeView tab. This
 includes extensionless files that Obsidian shows. Obsidian’s **Detect all
 file extensions** setting controls whether otherwise hidden files are listed.
-Embeds use their existing renderers. CodeView preserves UTF-8 and BOM-marked
-UTF-16 on save. Potential binary files prompt before displaying a bounded,
-read-only preview. Large files open as partial read-only previews.
+Embeds use their existing renderers. CodeView edits UTF-8 text through
+Obsidian’s text editor lifecycle. Other encodings and large files open read only.
+Potential binary files ask before showing a preview.
 
 ## Agent views
 
