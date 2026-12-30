@@ -57,7 +57,7 @@ it.each(['desktop', 'phone'])('parses every program emitted by the %s scenario',
   for (const script of [...scripts, ...capturePrograms])
     expect.soft(() => new Function(`return (${script})`), script).not.toThrow()
   expect(receipts).toHaveLength(0)
-  expect(scripts).toHaveLength(35)
+  expect(scripts).toHaveLength(33)
   expect(
     scripts.filter((script) => script.startsWith('(()=>{window.__sampleNodeActionTurn='))
   ).toHaveLength(6)

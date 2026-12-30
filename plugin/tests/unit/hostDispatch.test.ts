@@ -681,7 +681,7 @@ it.each([false, true])(
       diff_truncated: truncated,
     }
     const call = vi.fn().mockResolvedValueOnce(preview)
-    if (truncated) call.mockResolvedValueOnce({ ...preview, offset: 1, text: 'sample old text' })
+    call.mockResolvedValueOnce({ ...preview, offset: 1, text: 'sample old text' })
     call.mockResolvedValueOnce({ ...preview, change_id: 'sample-change' })
     const approve = vi.fn().mockResolvedValue(true)
     const retainOperation = vi.fn().mockResolvedValue('sample-operation')
@@ -701,10 +701,10 @@ it.each([false, true])(
     expect(approve).toHaveBeenCalledWith(
       'sample-node',
       preview,
-      truncated ? 'sample new text' : undefined
+      { old: 'sample old text', new: 'sample new text' }
     )
     expect(retainOperation).toHaveBeenCalledTimes(1)
-    expect(call).toHaveBeenCalledTimes(truncated ? 3 : 2)
+    expect(call).toHaveBeenCalledTimes(3)
     expect(call).toHaveBeenLastCalledWith('host.v1.edit', {
       chat_id: 'sample-chat',
       cwd: '/sample',

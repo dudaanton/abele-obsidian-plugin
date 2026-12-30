@@ -188,7 +188,11 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             const result = await dispatchHostRead(operation, request, context)
             return operation === 'read' ? fileAnswer(result) : answer(result)
           }
-          const review = async (text: string, proposedText?: string) => {
+          const review = async (
+            text: string,
+            proposedText?: string,
+            file?: { path: string; cwd: string; old: string; new: string }
+          ) => {
             if (!signal || session.automaticTurn) throw new Error('approval_required')
             const matches = (message: import('../../types').ChatMessage) =>
               message.role === 'tool-call' && message.toolCallId === id
@@ -206,7 +210,8 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   })
                   return published
                 },
-                proposedText
+                proposedText,
+                file
               )
             } finally {
               session.updateChatMessage(matches, (message) => ({ ...message }))
@@ -219,11 +224,15 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               return session.permissionMode.value === 'allow-all' ? 'bypass' : 'ask'
             },
             approve: (
-              node: string,
-              preview: { path: string; cwd: string; diff: string },
-              proposedText?: string
+              _node: string,
+              preview: { path: string; cwd: string; diff_truncated: boolean },
+              diff: { old: string; new: string }
             ) =>
-              review([node, preview.cwd, preview.path, '', preview.diff].join('\n'), proposedText),
+              review('', preview.diff_truncated ? diff.new : undefined, {
+                path: preview.path,
+                cwd: preview.cwd,
+                ...diff,
+              }),
             approveCommand: (
               node: string,
               preview: { cwd: string; shell: string; command: string; justification?: string }

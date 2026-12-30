@@ -178,7 +178,20 @@
           @act="(r: Refusal) => emit('node-access', r)"
         />
         <div v-if="hostReview && !readOnlyHistory" class="abele-chat-msg__detail-row">
-          <pre>{{ hostReview.text }}</pre>
+          <template v-if="hostReview.file && hostReviewLabel">
+            <div :title="hostReview.file.path">
+              {{ hostReviewLabel.name }}
+              <span class="setting-item-description">{{ hostReviewLabel.folder }}</span>
+            </div>
+            <Diff
+              :text-left="hostReview.file.old"
+              :text-right="hostReview.file.new"
+              :path="hostReview.file.path"
+              :data-find-part="!hostReview.file.old ? 'newfile' : undefined"
+              class="abele-chat-msg__diff"
+            />
+          </template>
+          <pre v-else>{{ hostReview.text }}</pre>
           <details v-if="hostReview.proposedText !== undefined">
             <summary>{{ t('streamB.hostReviewFullProposal') }}</summary>
             <pre>{{ hostReview.proposedText }}</pre>
@@ -475,7 +488,7 @@ import { streamBTime as formatTimestamp } from '@/i18n/streamBDate'
 import { Menu, Notice, Platform } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
-import { hostApproval } from '@/ai/tools/node/hostApproval'
+import { hostApproval, hostFileLabel } from '@/ai/tools/node/hostApproval'
 import { hostRunControl } from '@/ai/tools/node/hostRunControls'
 import TreeItem from './obsidian/TreeItem.vue'
 import StatusDot from './obsidian/StatusDot.vue'
@@ -562,6 +575,10 @@ const props = defineProps<{
   scriptMenu?: () => SelectionMenuItem[]
 }>()
 const hostReview = computed(() => hostApproval(props.message))
+const hostReviewLabel = computed(() => {
+  const file = hostReview.value?.file
+  return file && hostFileLabel(file.path, file.cwd)
+})
 const liveHostRun = computed(() => hostRunControl(props.message))
 
 const emit = defineEmits<{

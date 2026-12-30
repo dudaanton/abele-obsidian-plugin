@@ -63,7 +63,7 @@ export async function nodeWholeComputerScenario(
     await capture(
       'diff-approval',
       browser(
-        "await until(()=>visible('pre').find(el=>el.textContent.includes('+Sample edited file')));return true;"
+        "await until(()=>visible('.abele-chat-msg__diff').find(el=>el.textContent.includes('Sample edited file')));return true;"
       )
     )
     await approve()
@@ -90,16 +90,12 @@ export async function nodeWholeComputerScenario(
         "await until(()=>visible('pre').find(el=>el.textContent.includes('sample-first')));return true;"
       )
     )
-    await browser(
-      'window.__sampleClock=Date.now;Date.now=()=>window.__sampleClock()+121000;return true;'
-    )
     await capture(
       'growing',
       browser(
         "await until(()=>visible('pre').find(el=>el.textContent.includes('sample-second')));return true;"
       )
     )
-    await browser('Date.now=window.__sampleClock;delete window.__sampleClock;return true;')
     const completed = await capture('finished', finish())
     expect(JSON.parse(completed.calls[0].result)).toMatchObject({ state: 'exited', exit_code: 0 })
 
@@ -183,7 +179,7 @@ export async function nodeWholeComputerScenario(
     )
   } finally {
     await browser(
-      'if(window.__sampleClock){Date.now=window.__sampleClock;delete window.__sampleClock}if(session){session.abort();await chats.closeTab(session.id)}if(app.vault.getAbstractFileByPath(path))await T.ChatStorage.getInstance().deleteChat(path);delete window.__sampleNodeActionTurn;return true;'
+      'if(session){session.abort();await chats.closeTab(session.id)}if(app.vault.getAbstractFileByPath(path))await T.ChatStorage.getInstance().deleteChat(path);delete window.__sampleNodeActionTurn;return true;'
     ).catch(() => {})
   }
 }
