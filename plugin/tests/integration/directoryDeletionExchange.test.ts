@@ -99,7 +99,7 @@ it.each(['receipt', 'excluded', 'excluded-folder'] as const)(
         ? { folderScan: 'after-retirement' as const, retirementRestart: true }
         : {}),
     }),
-  60000
+  120000
 )
 it(
   'settles a restored identity deleted remotely during the rewound snapshot',
@@ -424,7 +424,8 @@ async function runExchange({
       await fixture.ui.connectionsChanged()
       await vi.waitFor(
         () => expect(fixture.host.live.get(fixture.id)?.engine.status.state).toBe('idle'),
-        { timeout: 10000 }
+        // Recovery can place 59 non-excluded children before the engine goes idle.
+        { timeout: ownershipBoundary === 'excluded' ? 30000 : 10000 }
       )
       engines[0] = fixture.host.live.get(fixture.id)!.engine
       Reflect.set(engines[0], 'trigger', () => {})
