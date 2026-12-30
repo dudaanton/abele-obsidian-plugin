@@ -2,7 +2,10 @@ import { z } from 'zod'
 import type { ToolDefinition } from '../../client'
 
 const id = z.string().min(1).max(128)
-const path = z.string().min(1).regex(/^[^\0]+$/)
+const path = z
+  .string()
+  .min(1)
+  .regex(/^[^\0]+$/)
 const node = { node: id.optional() }
 const location = { ...node, cwd: path.optional() }
 const cursor = z.string().min(1).optional()
@@ -35,6 +38,7 @@ export const hostToolSchemas = {
   run: z.strictObject({
     ...location,
     command: z.string().min(1).max(32768),
+    justification: z.string().min(1).max(200).optional(),
     background: z.boolean().optional(),
     timeout_ms: z.int().min(1).max(86400000).optional(),
   }),
@@ -54,7 +58,10 @@ const offers = {
   search: ['search', 'Find literal text. Case sensitive by default.'],
   write: ['write', 'Create or overwrite a text file.'],
   edit: ['edit', 'Replace exactly one occurrence of old_text.'],
-  run: ['command_run', 'Run a shell command. Default timeout 600000 ms.'],
+  run: [
+    'command_run',
+    'Run a shell command. Give a short justification. Default timeout 600000 ms.',
+  ],
   status: ['command_status', 'Read command output from a cursor, optionally waiting.'],
   cancel: ['command_cancel', 'Stop a running command.'],
 } satisfies Record<HostToolOperation, [string, string]>

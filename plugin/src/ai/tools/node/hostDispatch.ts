@@ -157,7 +157,7 @@ export async function dispatchHostMutation(
 interface HostCommandContext extends HostOperationContext {
   approveCommand(
     node: string,
-    preview: Readonly<{ command: string; cwd: string; shell: string }>
+    preview: Readonly<{ command: string; cwd: string; shell: string; justification?: string }>
   ): Promise<boolean>
 }
 
@@ -178,7 +178,7 @@ export async function dispatchHostCommand(
     return result
   }
 
-  const { node, cwd, ...params } = hostToolSchemas.run.parse(raw)
+  const { node, cwd, justification, ...params } = hostToolSchemas.run.parse(raw)
   const selected = selectHostNode(node, context)
   const connection = context.resolve(selected)
   const prior = context.findOperation?.(selected)
@@ -192,6 +192,7 @@ export async function dispatchHostCommand(
       command: params.command,
       cwd: directory,
       shell: connection.shell,
+      ...(justification ? { justification } : {}),
     })
     if (!(await context.approveCommand(selected, preview)))
       throw new Error('Node command was declined')

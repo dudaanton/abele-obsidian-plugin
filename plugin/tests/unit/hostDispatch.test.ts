@@ -82,11 +82,16 @@ it('approves the exact command before retaining it and allows immediate cancella
     approveCommand,
     retainOperation,
   }
-  await dispatchHostCommand('run', { command: 'echo sample' }, context)
+  await dispatchHostCommand(
+    'run',
+    { command: 'echo sample', justification: 'Check the shell' },
+    context
+  )
   expect(approveCommand).toHaveBeenCalledWith('sample-node', {
     command: 'echo sample',
     cwd: '/sample',
     shell: '/bin/sh',
+    justification: 'Check the shell',
   })
   expect(approveCommand.mock.invocationCallOrder[0]).toBeLessThan(
     retainOperation.mock.invocationCallOrder[0]

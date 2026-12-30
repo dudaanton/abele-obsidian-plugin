@@ -1348,3 +1348,13 @@ it('round-trips remembered node effort with the whole node agent definition', ()
   destination.ai.agents = []
   expect(applyEntries([entry], destination).ai.agents[0].node).toEqual(node)
 })
+
+it('round-trips whole-computer access in agent defaults', () => {
+  const source = settings()
+  const scope = [{ kind: 'host', node_id: 'sample-node', access: 'run' }] as const
+  source.ai.agents = [createAgent({ id: 'sample-host-agent', nodeScope: [...scope] })]
+  const entry = find(collectEntries(source), 'ai-agents', 'sample-host-agent')!
+  const destination = settings()
+  destination.ai.agents = []
+  expect(applyEntries([entry], destination).ai.agents[0].nodeScope).toEqual(scope)
+})

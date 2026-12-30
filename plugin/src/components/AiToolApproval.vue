@@ -519,7 +519,9 @@ const justificationOpen = ref(false)
 const justification = computed(() => {
   if (
     !managerApproval.value &&
-    !['node_command_run', 'node_git_integrate'].includes(props.message.toolName ?? '')
+    !['node_command_run', 'host_command_run', 'node_git_integrate'].includes(
+      props.message.toolName ?? ''
+    )
   )
     return ''
   const text = params.value.justification
