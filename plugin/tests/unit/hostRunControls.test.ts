@@ -141,4 +141,18 @@ it('keeps Stop on a quiet background command after tool completion replaces the 
   expect(hostRunControl(row)?.startedAt).toBe(1)
   await hostRunControl(row)?.stop()
   expect(stop).toHaveBeenCalledOnce()
+
+  row.hostOperation = { kind: 'run', id: 'sample-operation', node: 'sample-node' }
+  ChatTurn.prototype.handleAgentEvent.call(turn, {
+    type: 'tool_end',
+    toolName: 'host_command_run',
+    toolCallId: 'sample-call',
+    result: {
+      content: [{ type: 'text', text: 'sample final receipt' }],
+      details: { hostRun: { state: 'exited', exit_code: 3 } },
+    },
+    isError: false,
+  })
+  expect(row.hostOperation.terminal).toEqual({ state: 'exited', exitCode: 3 })
+  expect(row.toolResult).toBe('sample final receipt')
 })

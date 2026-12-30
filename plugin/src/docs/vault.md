@@ -2049,8 +2049,7 @@ follow-up receipt recovery. A fresh input never silently discards an outstanding
 Whole-computer grants travel in the chat's existing node scope and in agent defaults. The
 plugin derives the operation ID from the chat and tool call IDs and saves the ID and destination
 on the tool call before submitting a host write, edit, or command. A repeat of the same chat tool
-call checks that operation's receipt on the node. Older calls can also use their existing
-device-local records for receipt recovery.
+call checks that operation's receipt on the node.
 The tool message carries the run ID and its terminal outcome. A reopened chat checks the node
 for current status and output. Live output and the status cursor stay in memory while it runs.
 Successful host file operations also retain the node's change ID and canonical path on

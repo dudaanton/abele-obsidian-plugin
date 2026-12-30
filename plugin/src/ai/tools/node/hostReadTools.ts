@@ -270,15 +270,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
-              const retained = session.allMessages.value.find(
-                (message) => message.role === 'tool-call' && message.toolCallId === id
-              )?.hostOperation
-              if (retained) {
-                if (retained.node !== node || retained.kind !== operation)
-                  throw new Error('Node operation identity changed')
-                return retained.id
-              }
-              return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)
+              return findHostOperation(session.allMessages.value, id, node, operation)
             },
             async retainOperation(node: string) {
               if (operation === 'status' || operation === 'cancel')
@@ -321,9 +313,10 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               return operationId
             },
           }
-          return operation === 'write' || operation === 'edit'
-            ? fileAnswer(await dispatchHostMutation(operation, request, operations))
-            : answer(await dispatchHostCommand(operation, request, operations))
+          if (operation === 'write' || operation === 'edit')
+            return fileAnswer(await dispatchHostMutation(operation, request, operations))
+          const result = await dispatchHostCommand(operation, request, operations)
+          return answer(result, operation === 'run' ? { hostRun: result } : undefined)
         },
       }
     }

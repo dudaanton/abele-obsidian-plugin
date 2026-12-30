@@ -61,18 +61,19 @@ it('keeps an old operation identity after many later calls', async () => {
   expect(await operations.hostOperationId('sample-chat', 'sample-call')).toBe(first)
 })
 
-it('recovers a legacy ID and rejects reusing its call on another node', () => {
-  const id = crypto.randomUUID()
-  const storage = {
-    loadLocalStorage: (key: string) =>
-      key === 'abele.host-operation:["sample-chat","sample-call"]'
-        ? { id, node: 'sample-node', operation: 'edit' }
-        : undefined,
-  }
-  expect(
-    operations.findHostOperation(storage, 'sample-chat', 'sample-call', 'sample-node', 'edit')
-  ).toBe(id)
-  expect(() =>
-    operations.findHostOperation(storage, 'sample-chat', 'sample-call', 'other-node', 'edit')
-  ).toThrow()
+it('recovers a shared ID and rejects reusing its call on another node', () => {
+  const rows = [
+    {
+      id: 'sample-row',
+      role: 'tool-call' as const,
+      content: '',
+      timestamp: 1,
+      toolCallId: 'sample-call',
+      hostOperation: { kind: 'edit' as const, id: 'sample-operation', node: 'sample-node' },
+    },
+  ]
+  expect(operations.findHostOperation(rows, 'sample-call', 'sample-node', 'edit')).toBe(
+    'sample-operation'
+  )
+  expect(() => operations.findHostOperation(rows, 'sample-call', 'other-node', 'edit')).toThrow()
 })

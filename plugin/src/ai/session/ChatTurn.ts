@@ -345,6 +345,18 @@ export class ChatTurn {
           (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
           (m) => {
             const row = { ...m, ...finishedCallFields(event.toolName, event.result, event.isError) }
+            const run = (
+              event.result.details as
+                | {
+                    hostRun?: Pick<import('@abele/node-protocol').HostRun, 'state' | 'exit_code'>
+                  }
+                | undefined
+            )?.hostRun
+            if (row.hostOperation?.kind === 'run' && run && run.state !== 'running')
+              row.hostOperation = {
+                ...row.hostOperation,
+                terminal: { state: run.state, exitCode: run.exit_code },
+              }
             const observation = hostRunObservation(m)
             if (observation) attachHostRunObservation(row, observation)
             return row
