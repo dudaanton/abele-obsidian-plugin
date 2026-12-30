@@ -75,7 +75,19 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
             active:chats.activeTabId.value,session:root().querySelector('.abele-node-chat')?.dataset.sessionId,
             runs:[...root().querySelectorAll('[data-run-ids]')].map(el=>({ids:el.dataset.runIds,open:el.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')}))}))
         }
-        if(node){await until(()=>root().querySelectorAll('a[data-node-resource]').length>=2);const citations=[...root().querySelectorAll('a[data-node-resource]')];for(const path of ['src/sample.ts:3-7','src/other.ts:9']){const link=citations.find(a=>a.getAttribute('data-node-resource')===path);if(!link)throw Error('Code citation missing: '+path);await follow(path,()=>link.click())}citations.find(a=>a.getAttribute('data-node-resource')==='src/sample.ts:3-7').scrollIntoView({block:'center'});await shot('code-citations')}
+        if(node){
+          const citation=path=>[...root().querySelectorAll("a[data-node-resource]")]
+            .find(a=>a.isConnected&&a.getAttribute("data-node-resource")===path)
+          for(const path of ["src/sample.ts:3-7","src/other.ts:9"]){
+            // Revealing the chat after closing a file can replace its rendered Markdown.
+            // Resolve the anchor again, as a person tapping the newly shown chat would.
+            const link=await until(()=>citation(path))
+            await follow(path,()=>link.click())
+          }
+          const first=await until(()=>citation("src/sample.ts:3-7"))
+          first.scrollIntoView({block:"center"})
+          await shot("code-citations")
+        }
         const paneWidth=owned.containerEl.getBoundingClientRect().width
         if(!${phone}&&Math.abs(paneWidth-760)>=1)throw Error('Unexpected file-link pane width: '+paneWidth)
         const folded=links().map(el=>el.textContent)
