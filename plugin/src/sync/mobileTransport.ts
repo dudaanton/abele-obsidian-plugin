@@ -202,16 +202,35 @@ export interface StartupProbeInit extends RequestInit {
   startupProbe?: string
 }
 
+function nativeRequestTimeout(deadlineMs: number): Error {
+  return new Error(`Native request did not answer within ${deadlineMs / 1000} seconds`)
+}
+
 // A stage deadline can reject the caller before Capacitor releases its native request.
 const nativeStartupProbes = new Map<string, Promise<NativeHttpResponse>>()
 
 function runNativeStartupProbe(
   id: string | undefined,
+  deadlineMs: number,
   send: () => Promise<NativeHttpResponse>
 ): Promise<NativeHttpResponse> {
   if (!id) return send()
+  const start = async () => {
+    let timer: number | undefined
+    try {
+      return await Promise.race([
+        send(),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(nativeRequestTimeout(deadlineMs)), deadlineMs)
+        }),
+      ])
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
   const previous = nativeStartupProbes.get(id)
-  const current = previous !== undefined ? previous.then(send, send) : send()
+  // Start the deadline when this request reaches the bridge, after any predecessor.
+  const current = previous !== undefined ? previous.then(start, start) : start()
   nativeStartupProbes.set(id, current)
   return current.finally(() => {
     if (nativeStartupProbes.get(id) === current) nativeStartupProbes.delete(id)
@@ -332,6 +351,7 @@ function capacitorFetch(native: NativeHttp): typeof fetch {
       // The native bridge exposes no byte-progress callbacks. Native inactivity
       // timeouts remain 30s; this last-resort overall bound allows 32 KiB/s.
       const deadlineMs = 30000 + Math.ceil((requestBytes + expectedBytes) / (32 * 1024)) * 1000
+      const startupProbe = (init as StartupProbeInit | undefined)?.startupProbe
       let timer: number | undefined
       let sent = false
       let expired = false
@@ -343,39 +363,37 @@ function capacitorFetch(native: NativeHttp): typeof fetch {
       let rejectRequest: ((error: unknown) => void) | undefined
       const answer = await new Promise<NativeHttpResponse>((resolve, reject) => {
         rejectRequest = reject
-        timer = window.setTimeout(() => {
-          expired = true
-          reject(new Error(`Native request did not answer within ${deadlineMs / 1000} seconds`))
-        }, deadlineMs)
+        if (!startupProbe)
+          timer = window.setTimeout(() => {
+            expired = true
+            reject(nativeRequestTimeout(deadlineMs))
+          }, deadlineMs)
         signal?.addEventListener('abort', aborted, { once: true })
         Promise.resolve()
           .then(() =>
-            runNativeStartupProbe(
-              (init as StartupProbeInit | undefined)?.startupProbe,
-              async () => {
-                if (signal?.aborted || expired) throw abortError()
-                sent = true
-                // A bridge may retain its request envelope after acknowledgement.
-                // Keep bytes until native completion (including after JS abort), then
-                // release our encoded copy without changing the retry source body.
-                const encodedBytes = typeof options.data === 'string' ? options.data.length : 0
-                bodyMemory.activeEncodedBytes += encodedBytes
-                bodyMemory.peakEncodedBytes = Math.max(
-                  bodyMemory.peakEncodedBytes,
-                  bodyMemory.activeEncodedBytes
-                )
-                bodyMemory.encodedBytes += encodedBytes
-                const acknowledged = submittedMobileAllocation(encodedBytes)
-                try {
-                  return await native.request(options)
-                } finally {
-                  options.data = undefined
-                  bodyMemory.activeEncodedBytes -= encodedBytes
-                  bodyMemory.completedRequests++
-                  acknowledged?.()
-                }
+            runNativeStartupProbe(startupProbe, deadlineMs, async () => {
+              if (signal?.aborted || expired) throw abortError()
+              sent = true
+              // A bridge may retain its request envelope after acknowledgement.
+              // Keep bytes until native completion (including after JS abort), then
+              // release our encoded copy without changing the retry source body.
+              const encodedBytes = typeof options.data === 'string' ? options.data.length : 0
+              bodyMemory.activeEncodedBytes += encodedBytes
+              bodyMemory.peakEncodedBytes = Math.max(
+                bodyMemory.peakEncodedBytes,
+                bodyMemory.activeEncodedBytes
+              )
+              bodyMemory.encodedBytes += encodedBytes
+              const acknowledged = submittedMobileAllocation(encodedBytes)
+              try {
+                return await native.request(options)
+              } finally {
+                options.data = undefined
+                bodyMemory.activeEncodedBytes -= encodedBytes
+                bodyMemory.completedRequests++
+                acknowledged?.()
               }
-            )
+            })
           )
           .then((value) => (signal?.aborted ? reject(cancellation()) : resolve(value)), reject)
       }).finally(() => {

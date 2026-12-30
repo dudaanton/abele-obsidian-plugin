@@ -35,6 +35,50 @@ it('waits for the native startup probe to finish after JavaScript aborts it', as
   expect(request).toHaveBeenCalledTimes(2)
 })
 
+it('releases a lost native startup probe at its deadline without releasing its successor', async () => {
+  vi.useFakeTimers()
+  const url = 'https://sync.example/v2/connection'
+  const response = { status: 200, url, headers: {}, data: null }
+  const lost = deferred<typeof response>()
+  const running = deferred<typeof response>()
+  const request = vi
+    .fn(async () => response)
+    .mockImplementationOnce(() => lost.promise)
+    .mockImplementationOnce(() => running.promise)
+  const fetch = fetchViaCapacitorHttp({ request })
+  const init = { startupProbe: 'sample-lost-connection' }
+  const abort = new AbortController()
+  try {
+    const first = fetch(url, { ...init, signal: abort.signal })
+    const cancelled = expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    abort.abort()
+    await cancelled
+
+    const second = fetch(url, { ...init, signal: new AbortController().signal })
+    void second.catch(() => {})
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(request).toHaveBeenCalledTimes(2)
+
+    lost.resolve(response)
+    await vi.advanceTimersByTimeAsync(0)
+    const third = fetch(url, { ...init, signal: new AbortController().signal })
+    void third.catch(() => {})
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(request).toHaveBeenCalledTimes(2)
+    running.resolve(response)
+    await expect(second).resolves.toMatchObject({ status: 200 })
+    await expect(third).resolves.toMatchObject({ status: 200 })
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally {
+    lost.resolve(response)
+    running.resolve(response)
+    vi.useRealTimers()
+  }
+})
+
 it('marks an aborted native commit as unknown and retries its durable key without another effect', async () => {
   const entered = deferred<void>(),
     finish = deferred<void>()
