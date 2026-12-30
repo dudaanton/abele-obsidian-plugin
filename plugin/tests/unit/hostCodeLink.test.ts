@@ -1,10 +1,14 @@
 import { expect, it } from 'vitest'
 import { hostCodeLink, resolveHostCodeLink } from '@/node/hostCodeLink'
 
-it('round trips a host citation with its immutable node and line range', () => {
+it.each([
+  '/sample/folder/file #1.txt',
+  'C:\\sample folder\\file #1.txt',
+  '\\\\sample-server\\share\\file #1.txt',
+])('round trips a host citation for %s with its immutable node and line range', (path) => {
   const destination = {
     node: 'sample-node',
-    path: '/sample/folder/file #1.txt',
+    path,
     line: 2,
     endLine: 4,
   }
