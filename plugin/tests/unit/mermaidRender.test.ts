@@ -195,7 +195,7 @@ it('embeds only the math font faces used by the exported glyphs', async () => {
 })
 
 it('exports CHTML fraction, superscript, and root glyphs with their rules', async () => {
-  const { appendChtmlMath } = await import('@/mermaid/chtmlExport')
+  const { appendChtmlMath, paintMathGlyphs } = await import('@/mermaid/chtmlExport')
   const label = document.createElement('div')
   const add = (parent: Element, tag: string) => {
     const node = document.createElement(tag)
@@ -244,6 +244,19 @@ it('exports CHTML fraction, superscript, and root glyphs with their rules', asyn
     expect(output.querySelectorAll('rect')).toHaveLength(2)
     expect(output.querySelector('text')?.getAttribute('font-family')).toBe('MJXTEX-I')
     expect(output.querySelectorAll('text')[1].getAttribute('y')).toBe('28')
+    const fillText = vi.fn()
+    const load = vi.fn().mockResolvedValue([{}])
+    await paintMathGlyphs(
+      output,
+      { fonts: { load } } as unknown as Document,
+      { fillText } as unknown as CanvasRenderingContext2D
+    )
+    expect(load).toHaveBeenCalledWith('12px "MJXTEX-I"', 'x2√')
+    expect(fillText.mock.calls).toEqual([
+      ['x', 10, 30],
+      ['2', 22, 28],
+      ['√', 34, 26],
+    ])
   } finally {
     computed.mockRestore()
     if (original) Object.defineProperty(document, 'win', original)

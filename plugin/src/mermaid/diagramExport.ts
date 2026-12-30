@@ -6,7 +6,7 @@
  * into it here.
  */
 
-import { appendChtmlMath, embedMathFonts } from './chtmlExport'
+import { appendChtmlMath, paintMathGlyphs } from './chtmlExport'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 type SvgWindow = Window & {
@@ -92,7 +92,8 @@ export async function svgToPng(
   size: { width: number; height: number },
   background: string,
   win: Window,
-  scale = 2
+  scale = 2,
+  overlay?: (context: CanvasRenderingContext2D) => Promise<void>
 ): Promise<Blob> {
   const image = await loadSvgImage(markup, win)
 
@@ -108,6 +109,7 @@ export async function svgToPng(
   }
   try {
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    await overlay?.(context)
     return await canvasBlob(canvas)
   } finally {
     canvas.width = canvas.height = 0
@@ -241,11 +243,43 @@ export function appendDrawingText(target: SVGElement, label: Element, toDrawing:
   }
 }
 
-export async function portableDiagramSvg(
+export function drawingSvgToPng(
+  svg: SVGSVGElement,
+  size: { width: number; height: number },
+  background: string,
+  source: Document
+): Promise<Blob> {
+  const win = source.win as SvgWindow
+  const raster = svg.cloneNode(true) as SVGSVGElement
+  const glyphs = raster.querySelectorAll('[data-abele-math-font]')
+  glyphs.forEach((glyph) => glyph.remove())
+  const box = svg.getAttribute('viewBox')?.trim().split(/[ ,]+/).map(Number)
+  return svgToPng(
+    new win.XMLSerializer().serializeToString(raster),
+    size,
+    background,
+    win,
+    2,
+    glyphs.length
+      ? async (ctx) => {
+          ctx.scale(ctx.canvas.width / size.width, ctx.canvas.height / size.height)
+          if (box && box.length === 4 && box[2] > 0 && box[3] > 0) {
+            const scale = Math.min(size.width / box[2], size.height / box[3])
+            ctx.translate((size.width - box[2] * scale) / 2, (size.height - box[3] * scale) / 2)
+            ctx.scale(scale, scale)
+            ctx.translate(-box[0], -box[1])
+          }
+          await paintMathGlyphs(svg, source, ctx)
+        }
+      : undefined
+  )
+}
+
+export function portableDiagramSvg(
   svg: SVGSVGElement,
   size: { width: number; height: number },
   markup: string
-): Promise<string> {
+): SVGSVGElement {
   const win = svg.ownerDocument.win
   const doc = new (win as SvgWindow).DOMParser().parseFromString(markup, 'image/svg+xml')
   const copy = doc.documentElement
@@ -308,8 +342,7 @@ export async function portableDiagramSvg(
     copy.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`)
   copy.setAttribute('width', String(size.width))
   copy.setAttribute('height', String(size.height))
-  await embedMathFonts(copy, svg.ownerDocument)
-  return new (win as SvgWindow).XMLSerializer().serializeToString(copy)
+  return copy as unknown as SVGSVGElement
 }
 
 export async function exportSvgPicture(
@@ -324,7 +357,7 @@ export async function exportSvgPicture(
   if (!labels.length) return svgToPng(markup, size, background, win)
 
   const plain = async () =>
-    svgToPng(await portableDiagramSvg(svg, size, markup), size, background, win)
+    drawingSvgToPng(portableDiagramSvg(svg, size, markup), size, background, svg.ownerDocument)
 
   const webkit =
     /AppleWebKit/.test(win.navigator.userAgent) &&

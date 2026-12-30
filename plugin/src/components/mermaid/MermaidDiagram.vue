@@ -146,8 +146,9 @@ import {
   exportSvgPicture,
   portableDiagramSvg,
   svgMarkup,
-  svgToPng,
+  drawingSvgToPng,
 } from '@/mermaid/diagramExport'
+import { embedMathFonts } from '@/mermaid/chtmlExport'
 import { useDiagramMenu } from '@/mermaid/diagramMenu'
 import type { DiagramTheme } from '@/mermaid/mermaidSource'
 import {
@@ -503,23 +504,29 @@ const exportMenu = useDiagramMenu(
         ?.querySelector('title, .pele-title, .chart-title, .diagram-title, .titleText')
         ?.textContent?.trim() || /^\s*title:\s*["']?(.+?)["']?\s*$/m.exec(props.source)?.[1]
     const hasChtml = svg?.querySelector('mjx-container[jax="CHTML"]')
-    let portable: Promise<string> | undefined
-    const exportMarkup = () =>
-      hasChtml && svg ? (portable ??= portableDiagramSvg(svg, natural, markup())) : markup()
+    let portable: SVGSVGElement | undefined
+    const drawing = () => (portable ??= portableDiagramSvg(svg!, natural, markup()))
     return {
       source: props.source,
-      sourcePath: props.sourcePath,
+      sourcePath: props.sourcePath ?? '',
       title,
-      svg: svg ? exportMarkup : undefined,
+      svg: svg
+        ? async () => {
+            if (!hasChtml) return markup()
+            const copy = drawing().cloneNode(true) as SVGSVGElement
+            await embedMathFonts(copy, svg.ownerDocument)
+            return new XMLSerializer().serializeToString(copy)
+          }
+        : undefined,
       image:
         svg && element
-          ? async () =>
+          ? () =>
               hasChtml
-                ? svgToPng(
-                    await exportMarkup(),
+                ? drawingSvgToPng(
+                    drawing(),
                     natural,
                     drawingBackground(element),
-                    element.ownerDocument.win
+                    element.ownerDocument
                   )
                 : exportSvgPicture(svg, natural, element, markup())
           : undefined,

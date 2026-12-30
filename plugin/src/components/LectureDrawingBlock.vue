@@ -103,7 +103,12 @@ import { t } from '@/i18n'
 import Icon from '@/components/obsidian/Icon.vue'
 import { useDiagramMenu } from '@/mermaid/diagramMenu'
 import { embedMathFonts } from '@/mermaid/chtmlExport'
-import { appendDrawingText, drawingBackground, svgMarkup, svgToPng } from '@/mermaid/diagramExport'
+import {
+  appendDrawingText,
+  drawingBackground,
+  drawingSvgToPng,
+  svgMarkup,
+} from '@/mermaid/diagramExport'
 import Button from '@/components/obsidian/Button.vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
 import DrawingText from '@/components/DrawingText.vue'
@@ -137,9 +142,9 @@ const exportMenu = useDiagramMenu(
   () => {
     const frame = drawingFrame.value
     const svg = plot.value?.querySelector('svg')
-    let captured: Promise<string> | undefined
-    const markup = async () => {
-      if (!frame || !svg) return ''
+    let captured: SVGSVGElement | undefined
+    const markup = () => {
+      if (!frame || !svg) throw new Error('No drawing to export')
       const rect = frame.getBoundingClientRect()
       const toDrawing = new DOMMatrix()
         .scale(frame.offsetWidth / rect.width, frame.offsetHeight / rect.height)
@@ -163,20 +168,27 @@ const exportMenu = useDiagramMenu(
       )) {
         appendDrawingText(output, label, toDrawing)
       }
-      await embedMathFonts(output, frame.ownerDocument)
-      return new XMLSerializer().serializeToString(output)
+      return output
     }
     const image = async () => {
       if (!frame) throw new Error('No drawing to export')
       captured ??= markup()
       const size = { width: frame.offsetWidth, height: frame.offsetHeight }
-      return svgToPng(await captured, size, drawingBackground(frame), frame.ownerDocument.win)
+      return drawingSvgToPng(captured, size, drawingBackground(frame), frame.ownerDocument)
     }
     return {
       source,
       sourcePath,
       title: spec.title,
-      svg: svg && frame ? () => (captured ??= markup()) : undefined,
+      svg:
+        svg && frame
+          ? async () => {
+              captured ??= markup()
+              const copy = captured.cloneNode(true) as SVGSVGElement
+              await embedMathFonts(copy, frame.ownerDocument)
+              return new XMLSerializer().serializeToString(copy)
+            }
+          : undefined,
       image: svg && frame ? image : undefined,
     }
   }

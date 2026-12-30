@@ -238,8 +238,8 @@ function diagramExportCases() {
         copiedSignature: number[]
         colours: number
         copiedColours: number
-        formula: boolean
-        formulaInk: boolean
+        glyphInk: { group: string; ink: boolean }[]
+        copiedGlyphInk: { group: string; ink: boolean }[]
         dragged: boolean
         unchanged: boolean
         png: string
@@ -356,7 +356,47 @@ function diagramExportCases() {
           const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame.clientHeight
           const factor = Math.min(2, 4096 / width, 4096 / height)
           const expected = [Math.floor(width * factor), Math.floor(height * factor)]
-          const formulaNode = frame.querySelector('.abele-lecture-notes mjx-container :is(svg, mjx-math)')
+          const glyphBoxes = []
+          const collect = (selector, group) => {
+            for (const glyph of frame.querySelectorAll(selector)) {
+              if (glyph.localName === 'mjx-c' && !/^['"]/.test(getComputedStyle(glyph, '::before').content)) continue
+              glyphBoxes.push({ group, rect: glyph.getBoundingClientRect() })
+            }
+          }
+          if (kind === 'lecture') {
+            collect('.abele-lecture-label mjx-c', 'label')
+            collect('.abele-lecture-notes mjx-c', 'note')
+          }
+          if (kind === 'flowchart') {
+            collect('mjx-c', 'flowchart')
+            if (!glyphBoxes.length && svg) {
+              // Pele may draw the formula label as ordinary HTML or SVG text.
+              const walker = document.createTreeWalker(svg, window.NodeFilter.SHOW_TEXT)
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const start = node.textContent.indexOf('x^2')
+                if (start < 0 || node.parentElement.closest('style, defs')) continue
+                const parent = node.parentElement
+                for (let i = start; i < start + 3; i++) {
+                  let rect
+                  if (typeof parent.getExtentOfChar === 'function') {
+                    const box = parent.getExtentOfChar(i)
+                    const matrix = parent.getScreenCTM()
+                    const a = matrix.transformPoint({ x: box.x, y: box.y })
+                    const b = matrix.transformPoint({ x: box.x + box.width, y: box.y + box.height })
+                    rect = { left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y }
+                  } else {
+                    const range = document.createRange()
+                    range.setStart(node, i)
+                    range.setEnd(node, i + 1)
+                    rect = range.getBoundingClientRect()
+                  }
+                  glyphBoxes.push({ group: 'flowchart', rect })
+                }
+                break
+              }
+            }
+          }
+          const pictureBounds = svg?.getBoundingClientRect() ?? bounds
           const inspect = async (blob) => {
             const url = URL.createObjectURL(blob)
             try {
@@ -372,19 +412,25 @@ function diagramExportCases() {
               const colours = new Set()
               for (let i = 0; i < pixels.length; i += 28)
                 colours.add(pixels[i] + ',' + pixels[i + 1] + ',' + pixels[i + 2])
-              let formulaInk = false
-              if (formulaNode) {
-                const f = formulaNode.getBoundingClientRect()
-                const left = Math.max(0, Math.floor((f.left - bounds.left) * sample.width / bounds.width))
-                const top = Math.max(0, Math.floor((f.top - bounds.top) * sample.height / bounds.height))
-                const w = Math.max(1, Math.floor(f.width * sample.width / bounds.width))
-                const h = Math.max(1, Math.floor(f.height * sample.height / bounds.height))
-                const ink = ctx.getImageData(left, top, w, h).data
-                for (let i = 0; i < ink.length; i += 4) {
-                  if (Math.abs(ink[i] - ink[0]) + Math.abs(ink[i + 1] - ink[1]) + Math.abs(ink[i + 2] - ink[2]) > 75) { formulaInk = true; break }
+              const glyphInk = glyphBoxes.map(({ group, rect: f }) => {
+                const left = Math.max(0, Math.floor((f.left - pictureBounds.left) * sample.width / pictureBounds.width))
+                const top = Math.max(0, Math.floor((f.top - pictureBounds.top) * sample.height / pictureBounds.height))
+                const w = Math.max(1, Math.ceil(f.width * sample.width / pictureBounds.width))
+                const h = Math.max(1, Math.ceil(f.height * sample.height / pictureBounds.height))
+                const pixels = ctx.getImageData(left, top, w, h).data
+                // Ignore full-width horizontal rules: the vinculum alone cannot pass.
+                let ink = false
+                for (let row = 0; row < h; row++) {
+                  let dark = 0
+                  for (let col = 0; col < w; col++) {
+                    const i = (row * w + col) * 4
+                    if (Math.abs(pixels[i] - pixels[0]) + Math.abs(pixels[i + 1] - pixels[1]) + Math.abs(pixels[i + 2] - pixels[2]) > 75) dark++
+                  }
+                  if (dark > 0 && dark < w) { ink = true; break }
                 }
-              }
-              return { size: [sample.width, sample.height], colours: colours.size, formulaInk }
+                return { group, ink }
+              })
+              return { size: [sample.width, sample.height], colours: colours.size, glyphInk }
             } finally {
               URL.revokeObjectURL(url)
             }
@@ -394,7 +440,7 @@ function diagramExportCases() {
           let png = ''
           for (let i = 0; i < bytes.length; i += 0x4000) png += String.fromCharCode(...bytes.subarray(i, i + 0x4000))
           return {
-            ...result, expected, formula: !!formulaNode, dragged, shot,
+            ...result, expected, dragged, shot, copiedGlyphInk: clipboardResult.glyphInk,
             copiedSize: clipboardResult.size, copiedColours: clipboardResult.colours,
             signature: [...bytes.slice(0, 8)], png: btoa(png),
             copiedSignature: [...new Uint8Array(await copied.slice(0, 8).arrayBuffer())],
@@ -426,9 +472,16 @@ function diagramExportCases() {
       expect(report.dragged).toBe(false)
       expect(report.unchanged).toBe(true)
       if (name === 'lecture') {
-        expect(report.formula).toBe(true)
-        expect(report.formulaInk).toBe(true)
+        expect(
+          report.glyphInk.filter(({ group }) => group === 'label').length
+        ).toBeGreaterThanOrEqual(2)
+        expect(
+          report.glyphInk.filter(({ group }) => group === 'note').length
+        ).toBeGreaterThanOrEqual(5)
       }
+      if (name === 'flowchart') expect(report.glyphInk.length).toBeGreaterThanOrEqual(2)
+      expect(report.glyphInk.filter(({ ink }) => !ink)).toEqual([])
+      expect(report.copiedGlyphInk.filter(({ ink }) => !ink)).toEqual([])
       expect(report.shot).toMatch(/\.png$/)
       writeFileSync(
         join(SHOTS, `exported-${onPhone() ? 'phone' : 'desktop'}-${name}.png`),

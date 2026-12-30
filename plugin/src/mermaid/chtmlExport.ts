@@ -123,3 +123,33 @@ export async function embedMathFonts(svg: Element, source: Document): Promise<vo
   svg.prepend(style)
   glyphs.forEach((glyph) => glyph.removeAttribute('data-abele-math-font'))
 }
+
+/** Paint the positioned CHTML glyphs using the live page's font set. */
+export async function paintMathGlyphs(
+  svg: Element,
+  source: Document,
+  context: CanvasRenderingContext2D
+): Promise<void> {
+  const glyphs = Array.from(svg.querySelectorAll('[data-abele-math-font]'), (node) => ({
+    font: `${node.getAttribute('font-size')}px ${JSON.stringify(node.getAttribute('data-abele-math-font'))}`,
+    text: node.textContent ?? '',
+    x: Number(node.getAttribute('x')),
+    y: Number(node.getAttribute('y')),
+    colour: node.getAttribute('fill') ?? 'black',
+  }))
+  const fonts = new Map<string, string>()
+  for (const glyph of glyphs) fonts.set(glyph.font, (fonts.get(glyph.font) ?? '') + glyph.text)
+  await Promise.all(
+    Array.from(fonts, async ([font, text]) => {
+      if (!(await source.fonts.load(font, text)).length)
+        throw new Error(`Math font did not load: ${font}`)
+    })
+  )
+  context.textBaseline = 'alphabetic'
+  context.textAlign = 'left'
+  for (const glyph of glyphs) {
+    context.font = glyph.font
+    context.fillStyle = glyph.colour
+    context.fillText(glyph.text, glyph.x, glyph.y)
+  }
+}
