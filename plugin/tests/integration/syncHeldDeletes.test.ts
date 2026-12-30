@@ -29,6 +29,8 @@ const CONTENTS = Array.from({ length: 10 }, (_, n) => `sample note ${n}`)
 let server: V2Server
 let app: FakeApp
 let service: Awaited<ReturnType<typeof nativeTokenFixture>>
+let closeDevice: (() => Promise<void>) | undefined
+let closeServer: (() => Promise<void>) | undefined
 let other: V2EngineClient
 /** Flipped by a test to make every request fail the way a lost network does. */
 let offline = false
@@ -66,7 +68,9 @@ async function remove(from: number, to: number): Promise<void> {
 
 beforeEach(async () => {
   offline = false
+  closeDevice = closeServer = undefined
   server = await v2Server()
+  closeServer = () => server.close()
   Platform.isMobile = false
   AbeleConfig.getInstance().init(plugin)
   AbeleConfig.getInstance().applySettings(undefined)
@@ -101,14 +105,21 @@ beforeEach(async () => {
   service = await nativeTokenFixture(app, user.token, (input, init) =>
     offline ? Promise.reject(new Error('the network is gone')) : globalThis.fetch(input, init)
   )
+  closeDevice = () => service.destroy()
   await waitFor('the vault to arrive', async () => app.vault.adapter.exists(note(NOTES - 1)))
   await waitFor('the first sync', () => service.status.value.state === 'idle')
 })
 
 afterEach(async () => {
-  await service.destroy()
-  await server.close()
-  setSecrets(null)
+  try {
+    await closeDevice?.()
+  } finally {
+    try {
+      await closeServer?.()
+    } finally {
+      setSecrets(null)
+    }
+  }
 })
 
 describe('many files deleted at once on this device', () => {
