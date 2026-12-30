@@ -47,6 +47,9 @@ import NodePathFilePane from '@/components/nodeWork/NodePathFilePane.vue'
 import NodePathHistoryPane from '@/components/nodeWork/NodePathHistoryPane.vue'
 import NodePathEditorPane from '@/components/nodeWork/NodePathEditorPane.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
+import { hostFileTabs } from '@/node/hostFileTab'
+import { hostFileLabel } from '@/ai/tools/node/hostApproval'
+import HostFilePane from '@/components/nodeWork/HostFilePane.vue'
 
 /** Thin ItemView adapter; every callback is bound to this tab, not the sidebar selection. */
 export class NodePathMainView extends ItemView {
@@ -56,6 +59,7 @@ export class NodePathMainView extends ItemView {
   private readonly navigationEndLine = shallowRef<number>()
   private readonly navigationMatch = shallowRef<{ column: number; length: number }>()
   private ui?: KitMount
+  private showingHostFile = false
   private stops: WatchStopHandle[] = []
   private file?: NodePathFileModel
   private history?: NodePathHistoryModel
@@ -150,6 +154,8 @@ export class NodePathMainView extends ItemView {
           : 'file-diff'
   }
   getDisplayText(): string {
+    const hostFile = this.showingHostFile && hostFileTabs.get(this.leaf)
+    if (hostFile) return hostFileLabel(hostFile.path).name
     const state = this.saved
     return state?.kind === 'file' || state?.kind === 'editor'
       ? (state.path.split('/').pop() ?? t('streamB.file.50009c'))
@@ -158,6 +164,7 @@ export class NodePathMainView extends ItemView {
         : t('streamBMeta.c37e36d928')
   }
   getState(): Record<string, unknown> {
+    if (this.showingHostFile) return { hostFile: true }
     if (!this.saved) return {}
     return this.saved.kind === 'file' && this.navigationOriginLine
       ? { ...this.saved, line: this.navigationOriginLine, endLine: undefined, match: undefined }
@@ -219,6 +226,23 @@ export class NodePathMainView extends ItemView {
     if (this.saved && !this.ui) this.startBinding(this.saved)
   }
   async setState(raw: unknown, result: ViewStateResult): Promise<void> {
+    if (
+      this.viewType === NODE_FILE_VIEW &&
+      (raw as { hostFile?: boolean } | null)?.hostFile === true
+    ) {
+      if (!this.showingHostFile || !this.ui) {
+        this.clearBinding()
+        this.saved = undefined
+        this.showingHostFile = true
+        const file = hostFileTabs.get(this.leaf)
+        if (file) this.ui = mountKit(this.contentEl, { render: () => h(HostFilePane, { file }) })
+        else this.contentEl.setText(t('streamB.nodeUnavailable.14c28f'))
+        this.fileTab.render()
+        this.refreshHeader()
+      }
+      await super.setState(raw, result)
+      return
+    }
     const parsed = NodePathTabSchema.parse(raw)
     const originLine = this.navigationOriginLine
     this.navigationOriginLine = undefined
@@ -329,6 +353,7 @@ export class NodePathMainView extends ItemView {
       })
   }
   private clearBinding(): void {
+    this.showingHostFile = false
     ++this.lifetime
     this.ui?.unmount()
     this.ui = undefined
@@ -752,5 +777,6 @@ export class NodePathMainView extends ItemView {
   }
   async onClose(): Promise<void> {
     this.clearBinding()
+    hostFileTabs.delete(this.leaf)
   }
 }

@@ -21,3 +21,23 @@ it('saves against the displayed canonical path and exact file version', async ()
     hostFileSave({ client: { call }, check }, 'sample-chat', { ...file, next: 2 })
   ).toBeUndefined()
 })
+
+it('uses the confirmed version for each subsequent save in the same tab', async () => {
+  const file = { cwd: '/sample', path: '/sample/file.ts', version: 'before', offset: 1 }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({ change_id: 'sample-change-1', version: 'after-first' })
+    .mockResolvedValueOnce({ change_id: 'sample-change-2', version: 'after-second' })
+  const save = hostFileSave({ client: { call }, check() {} }, 'sample-chat', file)!
+  await save('first text')
+  await save('second text')
+  expect(call).toHaveBeenNthCalledWith(
+    2,
+    'host.v1.write',
+    expect.objectContaining({
+      if_version: 'after-first',
+      text: 'second text',
+    })
+  )
+  expect(call.mock.calls[0][1].op_id).not.toBe(call.mock.calls[1][1].op_id)
+})
