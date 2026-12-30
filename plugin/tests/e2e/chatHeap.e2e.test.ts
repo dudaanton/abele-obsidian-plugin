@@ -44,6 +44,11 @@ function heapProbe(fixture: string) {
       session.attention.value = { ...session.attention.value, tools: { ...completedTools } }
       await session.saveForRelease()
       const file = session.currentChatFile.value
+      closedSeeds.push({
+        compact,
+        session: new WeakRef(session),
+        transcript: new WeakRef(session.allChatMessages),
+      })
       await chats.closeTab(owned); owned = undefined; session = undefined
       if (compact === 200) return file
       owned = chats.createTab(); session = chats.getSession(owned)
@@ -59,6 +64,7 @@ function heapProbe(fixture: string) {
     const debug = require('@electron/remote').getCurrentWebContents().debugger
     const attached = debug.isAttached()
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const closedSeeds = []
     let owned, session, serial = 0, sampling = false
     const append = (role, content, extra = {}) => {
       const message = { id: 'heap-' + serial++, role, content, timestamp: serial, ...extra }
@@ -85,6 +91,11 @@ function heapProbe(fixture: string) {
       owned = chats.createTab(); session = chats.getSession(owned)
       await session.load(file); await chats.revealSidebar({focus:false})
       const retained = {0: await heap() - baseline}, peaks = []
+      const closedAtOpen = closedSeeds.map(seed => ({
+        compact: seed.compact,
+        session: seed.session.deref() !== undefined,
+        transcript: seed.transcript.deref() !== undefined,
+      }))
       for (let send = 1; send <= 30; send++) {
         await session.ensureCompleteHistory()
         const question = append('user','Sample question')
@@ -113,7 +124,7 @@ function heapProbe(fixture: string) {
         for (const child of node.children || []) visit(child, f.functionName)
       }
       visit(profile.head, '')
-      return {baseline,bytes,retained,peaks,sends:peaks.length,sites:sites.sort((a,b)=>b[0]-a[0]).slice(0,12)}
+      return {baseline,bytes,retained,closedAtOpen,peaks,sends:peaks.length,sites:sites.sort((a,b)=>b[0]-a[0]).slice(0,12)}
     } finally {
       if (sampling) await debug.sendCommand('HeapProfiler.stopSampling')
       if (!attached) debug.detach()
