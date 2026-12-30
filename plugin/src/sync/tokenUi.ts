@@ -2033,6 +2033,7 @@ export class TokenUi {
     return this.itemSets.queuePause(id, () => this.pauseUnlocked(id, paused, options))
   }
   private readonly pauseIntents = new Map<string, symbol>()
+  startupPauseChanged: (id: string) => void = () => {}
   recordPauseIntent(id: string, paused: boolean, options?: SyncPauseOptions, reconcile = false) {
     const intent = Symbol()
     const enrolled = !!this.registry.records().find((record) => record.id === id)?.secretReference
@@ -2044,6 +2045,7 @@ export class TokenUi {
     return () => {
       const done = (async () => {
         try {
+          this.startupPauseChanged(id)
           const runtime = this.pausableRuntime(id)
           await runtime?.pause(paused, options)
           if (!current()) return

@@ -435,13 +435,16 @@ describe('non-following native mobile fetch', () => {
         }),
       }
       const fetch = fetchViaCapacitorHttp(native)
-      await expect(
-        fetch('https://sync.example/redirect', {
-          method: 'POST',
-          headers: { authorization: 'Bearer sample' },
-          body: 'sample-password',
-        })
-      ).rejects.toThrow(/redirect/)
+      const request = fetch('https://sync.example/redirect', {
+        method: 'POST',
+        headers: { authorization: 'Bearer sample' },
+        body: 'sample-password',
+      })
+      await expect(request).rejects.toThrow(/redirect/)
+      await expect(request).rejects.toMatchObject({
+        code: 'io',
+        redirectRefused: true,
+      })
       expect(native.request).toHaveBeenCalledTimes(1)
     }
   )

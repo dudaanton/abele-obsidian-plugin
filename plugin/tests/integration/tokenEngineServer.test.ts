@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi, type MockInstance } from 'vitest'
 import { v2Server } from '@abele/sync-server/tests/helpers/v2Server.js'
 import { createUser } from '@abele/sync-server/src/access/tokens.js'
 import { AccessClient, MemoryStateStore, V2EngineClient, sha256 } from '@abele/sync-sdk/core'
@@ -30,9 +30,21 @@ import { GENERATION_KEY, readReconciliation } from '@abele/sync-sdk/core'
 import { JOURNAL_KEY } from '@/sync/writeJournal'
 import { holdTokenDownload } from '@/testing/holdTokenDownload'
 import { connectionLine } from '@/sync/connectionLine'
+import { fetchViaCapacitorHttp } from '@/sync/mobileTransport'
+import * as startupSafety from '@/sync/startupSafety'
 import { create, seed } from '@abele/sync-test-seed'
 
-it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
+it.each([
+  'offloaded file',
+  'write journal',
+  'gateway unavailable',
+  'after head',
+  'damaged metadata',
+  'portal HTML',
+  'refused redirect',
+  'stalled body',
+  'paused retry',
+] as const)(
   'restarts sync automatically after an offline startup (%s)',
   async (recovery) => {
     const server = await v2Server()
@@ -42,12 +54,68 @@ it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
     let fixture: Awaited<ReturnType<typeof nativeTokenFixture>> | undefined
     let restarted: TokenEngines | undefined
     let offline = false
-    const transport: typeof fetch = (input, init) => {
+    let restoredHead = false
+    let interrupted = false
+    let attempts = 0
+    let retryPresentation: { status: string; reason?: string } | undefined
+    let timers: MockInstance<Window['setTimeout']> | undefined
+    let cancellations: MockInstance<Window['clearTimeout']> | undefined
+    let safety: MockInstance<typeof startupSafety.startupSafetyReason> | undefined
+    const transport: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname
+      if (path === '/v2/connection') attempts++
+      if (
+        recovery === 'paused retry' &&
+        restarted &&
+        !offline &&
+        path === '/v2/connection' &&
+        fixture &&
+        !retryPresentation
+      ) {
+        retryPresentation = {
+          status: fixture.registry.records()[0].status,
+          reason: fixture.ui.activity.value[fixture.id]?.failure?.reason,
+        }
+      }
+      if (recovery === 'after head' && restoredHead && path.endsWith('/history') && !interrupted) {
+        interrupted = true
+        offline = true
+      }
+      if (offline && recovery === 'portal HTML')
+        return new Response('<html>Sample sign-in</html>', {
+          headers: { 'content-type': 'text/html' },
+        })
+      if (offline && recovery === 'refused redirect')
+        return fetchViaCapacitorHttp({
+          request: async (options) => {
+            expect(options.disableRedirects).toBe(true)
+            return {
+              status: 302,
+              url: options.url,
+              headers: { Location: 'https://portal.example' },
+              data: null,
+            }
+          },
+        })(input, init)
+      if (offline && recovery === 'stalled body') {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), {
+                once: true,
+              })
+            },
+          })
+        )
+      }
       if (offline)
         return recovery === 'gateway unavailable'
           ? Promise.resolve(new Response('Fixture gateway unavailable', { status: 503 }))
           : Promise.reject(new TypeError('Fixture network unavailable'))
-      return globalThis.fetch(input, init)
+      const response = await globalThis.fetch(input, init)
+      if (recovery === 'after head' && restarted && path === '/v2/changes' && response.ok)
+        restoredHead = true
+      return response
     }
     try {
       const { token } = await createUser(
@@ -62,13 +130,46 @@ it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
           status: 'complete',
         })
       await fixture.destroy()
+      const remote = new V2EngineClient(token, { fetch: globalThis.fetch })
+      if (recovery === 'after head' || recovery === 'damaged metadata') {
+        const state = await IndexedDbStateStore.open(
+          factory,
+          fixture.registry.records()[0].ledgerId
+        )
+        try {
+          if (recovery === 'after head') {
+            const entry = (await state.get('Sample.bin'))!
+            await state.setJournal({
+              batchId: 'sample interrupted batch',
+              idempotencyKey: crypto.randomUUID(),
+              startedAt: new Date().toISOString(),
+              ops: [{ op: 'delete', file_id: entry.fileId, base_version_id: entry.versionId }],
+            })
+            await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+          } else {
+            await state.setMeta(GENERATION_KEY, 'sample old generation')
+            await state.setMeta('pull-held-progress', '{')
+          }
+        } finally {
+          state.close()
+        }
+      }
       if (recovery !== 'offloaded file') {
         const temp = '.obsidian/plugins/abele/sync-staging/.abele-sync-abcd1234.tmp'
         await app.vault.adapter.mkdir('.obsidian/plugins/abele/sync-staging')
         await app.vault.adapter.write(temp, 'staged bytes')
         app.saveLocalStorage(JOURNAL_KEY, [{ owner: id, target: 'Sample.bin', temp }])
       }
-      offline = true
+      offline = recovery !== 'after head' && recovery !== 'damaged metadata'
+      attempts = 0
+      if (recovery === 'write journal')
+        safety = vi
+          .spyOn(startupSafety, 'startupSafetyReason')
+          .mockRejectedValue(new Error('Sample startup proof unavailable'))
+      if (recovery === 'paused retry') {
+        timers = vi.spyOn(window, 'setTimeout')
+        cancellations = vi.spyOn(window, 'clearTimeout')
+      }
       restarted = new TokenEngines(
         app as unknown as App,
         fixture.ui,
@@ -86,14 +187,45 @@ it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
         }
       )
       restarted.start()
+      if (recovery === 'damaged metadata') {
+        await vi.waitFor(
+          () => {
+            expect(fixture!.registry.records()[0].status).toBe('error')
+            expect(fixture!.ui.activity.value[id]?.failure?.reason).toMatch(/JSON/i)
+          },
+          { timeout: 10000 }
+        )
+        restarted.retryOfflineStartups()
+        expect(attempts).toBe(1)
+        return
+      }
       await vi.waitFor(
         () => {
           expect(fixture!.registry.records()[0].status).toBe('offline')
         },
-        { timeout: 10000 }
+        { timeout: recovery === 'stalled body' ? 20000 : 10000 }
       )
-      const remote = new V2EngineClient(token, { fetch: globalThis.fetch })
-      await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+      if (recovery === 'after head') expect(interrupted).toBe(true)
+      else await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+      if (timers && cancellations) {
+        const timer = await vi.waitFor(() => {
+          const index = timers!.mock.calls.findIndex(([, delay]) => delay === 5000)
+          expect(index).toBeGreaterThanOrEqual(0)
+          return timers!.mock.results[index].value
+        })
+        const reason = fixture.ui.activity.value[id]?.failure?.reason
+        await fixture.ui.pause(id, true, { waitForExchange: false })
+        expect(cancellations).toHaveBeenCalledWith(timer)
+        const scheduled = timers.mock.calls.length
+        offline = false
+        restarted.retryOfflineStartups()
+        expect(timers.mock.calls).toHaveLength(scheduled)
+        expect(await app.vault.adapter.exists('Recovered.md')).toBe(false)
+        await fixture.ui.pause(id, false, { waitForExchange: false })
+        await vi.waitFor(() => expect(retryPresentation).toEqual({ status: 'offline', reason }), {
+          timeout: 5000,
+        })
+      }
       offline = false
       await vi.waitFor(
         async () => {
@@ -103,8 +235,18 @@ it.each(['offloaded file', 'write journal', 'gateway unavailable'] as const)(
       )
       if (recovery === 'offloaded file')
         expect(await app.vault.adapter.exists('Sample.bin')).toBe(false)
+      if (safety) {
+        expect(safety).toHaveBeenCalledTimes(2)
+        const events = [...(fixture.ui.activity.value[id]?.events ?? [])]
+        expect(
+          events.filter((event) => event.text.includes('Sample startup proof unavailable'))
+        ).toHaveLength(1)
+      }
     } finally {
       await restarted?.close(false)
+      timers?.mockRestore()
+      cancellations?.mockRestore()
+      safety?.mockRestore()
       await fixture?.destroy()
       await server.close()
     }

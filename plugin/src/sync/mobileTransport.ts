@@ -71,7 +71,8 @@ export class NativeSyncFailure extends EngineError {
   readonly connectionLost: boolean
   constructor(
     readonly phase: string,
-    error: unknown
+    error: unknown,
+    readonly redirectRefused = false
   ) {
     const native = error as { code?: unknown; message?: unknown }
     const clean = (value: unknown) =>
@@ -358,7 +359,11 @@ function capacitorFetch(native: NativeHttp): typeof fetch {
       })
       phase = 'response'
       if (answer.status >= 300 && answer.status < 400 && answer.status !== 304)
-        throw new Error('sync transport refuses redirects before following')
+        throw new NativeSyncFailure(
+          phase,
+          new Error('sync transport refuses redirects before following'),
+          true
+        )
       if (answer.url !== url)
         throw new Error('Native sync transport unexpectedly followed a redirect')
       if (answer.status < 200 || answer.status > 599)

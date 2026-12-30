@@ -13,6 +13,7 @@ import { connectionAdapter, connectionInspectionApp, connectionJournalApp } from
 import { connectionPrivateRoot, withinRoot } from './connectionPaths'
 import { vaultDisk, releaseVaultPathGuard } from './vaultPathLinks'
 import { NativeReadTimeout } from './nativeReadDeadline'
+import { nativeSyncFailure } from './mobileTransport'
 import { directEntryDurability } from './directEntryDurability'
 import { Platform, type App, type EventRef } from 'obsidian'
 import { caseKey, ErrorCodeSchema } from '@abele/sync-sdk/protocol'
@@ -356,6 +357,7 @@ export class TokenEngines {
       // writers and recovery callers need the completed startup outcome.
       if (!assertCurrent) await this.engines.settled()
     }
+    ui.startupPauseChanged = (id) => this.wakeStartupRetries.get(id)?.()
     ui.discoveryReachabilityChanged = (ids, reachable) => {
       for (const id of ids) this.live.get(id)?.discoveryReachable(reachable)
       tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault)).changed()
@@ -938,6 +940,7 @@ export class TokenEngines {
     let draining: Promise<void> | undefined
     let startup = new AbortController()
     let connectivity = { retry: false }
+    let safetyDiagnostic: string | undefined
     let autoCheck: (() => void) | undefined
     let prefetchedConnection: Promise<Response> | undefined
     const cancel = () => {
@@ -1274,7 +1277,8 @@ export class TokenEngines {
           assertActive()
           const message = `Sync startup safety check cannot judge local files; continuing without a safety stop: ${error instanceof Error ? error.message : String(error)}`
           console.debug('[abele-sync]', message)
-          this.ui.recordEvent(record.id, message)
+          if (message !== safetyDiagnostic) this.ui.recordEvent(record.id, message)
+          safetyDiagnostic = message
         }
         assertActive()
         if (reason) {
@@ -1293,39 +1297,84 @@ export class TokenEngines {
       if ((await ordinary.needsRecoveryHandshake()) || (await state.getExternalState()) !== null)
         await stage('Checking server restore generation', async (signal) => {
           const transport = transportOf(this.deps)
+          let transportFailure: { error: unknown } | undefined
+          // SDK fetch treats unclassified callback exceptions as network failures.
+          const local = async <T>(work: () => T | Promise<T>): Promise<T> => {
+            try {
+              return await work()
+            } catch (error) {
+              if (error instanceof EngineError && error.code !== 'offline') throw error
+              throw new EngineError(
+                'io',
+                error instanceof Error ? error.message : String(error),
+                error
+              )
+            }
+          }
+          const network = async <T>(work: () => Promise<T>): Promise<T> => {
+            const timedOut = () => {
+              if (active && !startup.signal.aborted) attempt.retry = true
+            }
+            signal.throwIfAborted()
+            signal.addEventListener('abort', timedOut, { once: true })
+            try {
+              return await work()
+            } catch (error) {
+              if (!(error instanceof NativeReadTimeout)) transportFailure = { error }
+              throw error
+            } finally {
+              signal.removeEventListener('abort', timedOut)
+            }
+          }
           const client = new V2EngineClient(
             this.ui.itemSets.encoded(record, this.ui.deviceScopes.itemOf(record.id)),
             {
               item: this.ui.deviceScopes.itemOf(record.id)?.id,
               fetch: async (input, init) => {
-                assertActive()
-                const connection =
-                  new URL(
-                    typeof input === 'string'
-                      ? input
-                      : input instanceof URL
-                        ? input.href
-                        : input.url
-                  ).pathname === '/v2/connection'
-                const headers = new Headers(init?.headers)
-                const expected = await state.getMeta(GENERATION_KEY)
-                if (!connection && expected) headers.set(RESTORE_HEADER, expected)
-                signal.throwIfAborted()
-                assertActive()
-                const timedOut = () => {
-                  if (!startup.signal.aborted) attempt.retry = true
+                const { connection, expected, headers } = await local(async () => {
+                  assertActive()
+                  const connection =
+                    new URL(
+                      typeof input === 'string'
+                        ? input
+                        : input instanceof URL
+                          ? input.href
+                          : input.url
+                    ).pathname === '/v2/connection'
+                  const headers = new Headers(init?.headers)
+                  const expected = await state.getMeta(GENERATION_KEY)
+                  if (!connection && expected) headers.set(RESTORE_HEADER, expected)
+                  assertActive()
+                  return { connection, expected, headers }
+                })
+                const response = await network(async () => {
+                  try {
+                    return await transport(input, { ...init, headers, signal })
+                  } catch (error) {
+                    if (connection && nativeSyncFailure(error)?.redirectRefused)
+                      throw new EngineError(
+                        'offline',
+                        'Server connection refused a redirect',
+                        error
+                      )
+                    throw error
+                  }
+                })
+                if (
+                  connection &&
+                  response.status === 200 &&
+                  /^text\/html(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
+                ) {
+                  void response.body?.cancel().catch(() => {})
+                  const error = new EngineError('offline', 'Server connection returned HTML')
+                  transportFailure = { error }
+                  throw error
                 }
-                signal.addEventListener('abort', timedOut, { once: true })
-                let response: Response
-                try {
-                  response = await transport(input, { ...init, headers, signal })
-                } finally {
-                  signal.removeEventListener('abort', timedOut)
-                }
-                signal.throwIfAborted()
-                assertActive()
-                if (!connection) assertResponseGeneration(response, expected)
-                if (response.ok && connection) {
+                await local(async () => {
+                  signal.throwIfAborted()
+                  assertActive()
+                  if (!connection) assertResponseGeneration(response, expected)
+                  if (!response.ok || !connection) return
                   const generation = response.headers.get(RESTORE_HEADER)
                   await fenceHostGeneration(
                     state,
@@ -1341,29 +1390,41 @@ export class TokenEngines {
                     }
                   )
                   await reconcileGeneration(state, generation ?? undefined)
-                }
-                return response
+                })
+                // Recovery uses the SDK's text decoder and binary content reads.
+                return new Proxy(response, {
+                  get(target, key) {
+                    if (key === 'text') return () => network(() => target.text())
+                    if (key === 'arrayBuffer') return () => network(() => target.arrayBuffer())
+                    const value = Reflect.get(target, key, target)
+                    return typeof value === 'function' ? value.bind(target) : value
+                  },
+                })
               },
             }
           )
-          const head = await client.state().catch((error: unknown) => {
+          try {
+            const head = await client.state()
+            await fenceRestoredJournal(
+              state,
+              head.head_seq,
+              engineRemovalFileSystem(externalPlacement?.fileSystem(ordinary) ?? ordinary),
+              undefined,
+              client
+            )
+            await ordinary.fenceRecovery(state, head.head_seq)
+          } catch (error) {
             attempt.retry ||=
               error instanceof EngineError &&
               !(error instanceof NativeReadTimeout) &&
-              (error.code === 'offline' ||
+              ((error.code === 'offline' &&
+                transportFailure !== undefined &&
+                (error === transportFailure.error || error.cause === transportFailure.error)) ||
                 (error.code === 'protocol' &&
                   'status' in error &&
                   [502, 503, 504].includes(Number(error.status))))
             throw error
-          })
-          await fenceRestoredJournal(
-            state,
-            head.head_seq,
-            engineRemovalFileSystem(externalPlacement?.fileSystem(ordinary) ?? ordinary),
-            undefined,
-            client
-          )
-          await ordinary.fenceRecovery(state, head.head_seq)
+          }
         })
       await stage('Recovering local files', async () => {
         await ordinary.recover()
@@ -1993,6 +2054,7 @@ export class TokenEngines {
     const scheduleRetry = () => {
       if (retryTimer !== undefined || !eligible()) return
       this.wakeStartupRetries.set(record.id, wake)
+      if (this.ui.effectiveRuntimePause(record.id)) return
       retryTimer = window.setTimeout(wake, retryDelay)
       retryDelay = Math.min(60000, retryDelay * 2)
     }
@@ -2006,6 +2068,7 @@ export class TokenEngines {
         throw new Error('Server deletion is awaiting confirmation; this connection cannot restart.')
       clearRetry()
       autoCheck = check
+      const priorFailure = this.ui.activity.value[record.id]?.failure
       connectivity = { retry: false }
       this.drained.delete(record.id)
       active = true
@@ -2018,23 +2081,27 @@ export class TokenEngines {
       unbindStarting = undefined
       startup = new AbortController()
       this.startupCancels.set(record.id, cancel)
-      this.ui.registry.setStatus(record.id, 'joining')
-      this.ui.publish(record.id, {
-        inspection: { completed: 0, total: 0 },
-        error: undefined,
-        failure: undefined,
-      })
+      if (!check) {
+        this.ui.registry.setStatus(record.id, 'joining')
+        this.ui.publish(record.id, {
+          inspection: { completed: 0, total: 0 },
+          error: undefined,
+          failure: undefined,
+        })
+      }
       draining = start()
         .then(() => {
           autoCheck = undefined
           retryDelay = 5000
+          if (check && this.ui.activity.value[record.id]?.failure === priorFailure)
+            this.ui.publish(record.id, { error: undefined, failure: undefined })
         })
         .catch(async (error) => {
           const cancelled = startup.signal.aborted
           const failure = cancelled ? startup.signal.reason : error
           const offline = !cancelled && connectivity.retry
           const interrupted = retryInterrupted(failure)
-          if (!interrupted)
+          if (!interrupted && !(offline && check))
             this.failed(
               record.id,
               offline && !(failure instanceof EngineError && failure.code === 'offline')
@@ -2075,7 +2142,8 @@ export class TokenEngines {
       }
       if (this.ui.runtimes.has(record.id)) return
       this.ui.startupStage(record.id, 'Waiting to retry sync')
-      this.ui.publish(record.id, { error: undefined, failure: undefined })
+      if (assertCurrent !== assertRetry)
+        this.ui.publish(record.id, { error: undefined, failure: undefined })
       let barrierError: unknown
       try {
         await connectStage(
@@ -2610,6 +2678,7 @@ export class TokenEngines {
     this.app.vault.offref(this.renameEvent)
     this.app.vault.offref(this.deleteEvent)
     this.ui.connectionsChanged = async () => {}
+    this.ui.startupPauseChanged = () => {}
     this.ui.connectionForgotten = async () => {}
     // Reset cancels readers before draining; a fresh exchange could block the
     // cancellation it is waiting for. Ordinary unload retains its upload flush.

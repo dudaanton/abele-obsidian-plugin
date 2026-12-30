@@ -66,7 +66,15 @@ it('filled local vault uploads ordinary files and keeps their paths on an empty 
   expect(files).toMatchObject([{ path: 'Nested/sample.md', sha: await shaOf('local bytes') }])
   expect(await remote.trash()).toEqual([])
 })
-it('preserves intentional absence until the original server recovers after restart', async () => {
+async function withOfflineOriginal(
+  check: (
+    next: Awaited<ReturnType<typeof nativeTokenFixture>>,
+    app: ReturnType<typeof buildFakeVault>,
+    secondRemote: V2EngineClient,
+    restoreNetwork: () => void,
+    bytes: string
+  ) => Promise<void>
+) {
   const other = await v2Server(),
     factory = new IDBFactory(),
     bytes = 'sample binary bytes'
@@ -107,29 +115,61 @@ it('preserves intentional absence until the original server recovers after resta
     const next = await nativeTokenFixture(app, secondToken, transport, factory)
     hosts.push(next)
     expect(await app.vault.adapter.exists('Media/sample.bin')).toBe(false)
-    await expect(next.host.hydrate('Media/sample.bin')).rejects.toThrow(
-      'File content is unavailable until its connection recovers'
-    )
-    expect(await app.vault.adapter.exists('Media/sample.bin')).toBe(false)
-    expect(await remote.trash()).toEqual([])
-    expect(await secondRemote.trash()).toEqual([])
-    await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
-    offline = false
-    await vi.waitFor(
-      async () => {
-        expect(await app.vault.adapter.read('Recovered.md')).toBe('remote change')
+    await check(
+      next,
+      app,
+      secondRemote,
+      () => {
+        offline = false
       },
-      { timeout: 12000 }
+      bytes
     )
-    await next.host.hydrate('Media/sample.bin')
-    expect(await app.vault.adapter.read('Media/sample.bin')).toBe(bytes)
-    expect((await app.vault.adapter.stat('Media/sample.bin'))?.mtime).toBe(1000)
-    expect(await secondRemote.trash()).toEqual([])
-    expect(await remote.trash()).toEqual([])
   } finally {
     await other.close()
   }
-}, 60000)
+}
+
+it(
+  'preserves intentional absence until the original server recovers after restart',
+  () =>
+    withOfflineOriginal(async (next, app, secondRemote, restoreNetwork, bytes) => {
+      await expect(next.host.hydrate('Media/sample.bin')).rejects.toThrow(
+        'File content is unavailable until its connection recovers'
+      )
+      expect(await app.vault.adapter.exists('Media/sample.bin')).toBe(false)
+      expect(await remote.trash()).toEqual([])
+      expect(await secondRemote.trash()).toEqual([])
+      await seed(remote, [await create(remote, 'Recovered.md', 'remote change')])
+      restoreNetwork()
+      await vi.waitFor(
+        async () => {
+          expect(await app.vault.adapter.read('Recovered.md')).toBe('remote change')
+        },
+        { timeout: 12000 }
+      )
+      await next.host.hydrate('Media/sample.bin')
+      expect(await app.vault.adapter.read('Media/sample.bin')).toBe(bytes)
+      expect((await app.vault.adapter.stat('Media/sample.bin'))?.mtime).toBe(1000)
+      expect(await secondRemote.trash()).toEqual([])
+      expect(await remote.trash()).toEqual([])
+    }),
+  60000
+)
+
+// BUG: Cold-start hydration needs a safe handoff of the absent file's placement
+// authority when its original connection could not register a hydrator.
+it.fails(
+  'hydrates an offloaded file through the surviving server after restart',
+  () =>
+    withOfflineOriginal(async (next, app, secondRemote, _restoreNetwork, bytes) => {
+      await next.host.hydrate('Media/sample.bin')
+      expect(await app.vault.adapter.read('Media/sample.bin')).toBe(bytes)
+      expect((await app.vault.adapter.stat('Media/sample.bin'))?.mtime).toBe(1000)
+      expect(await remote.trash()).toEqual([])
+      expect(await secondRemote.trash()).toEqual([])
+    }),
+  60000
+)
 // Multiple real HTTP exchanges and durable placement can exceed 5 s on a loaded host.
 it('a user edit during hydration is never overwritten by the downloaded old version', async () => {
   await seed(remote, [await create(remote, 'sample.bin', 'old bytes', 1000)])

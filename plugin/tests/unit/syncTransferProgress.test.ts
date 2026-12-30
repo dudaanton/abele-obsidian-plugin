@@ -1,10 +1,29 @@
 import { expect, it, vi } from 'vitest'
 import { TransferProgress, type TransferSnapshot } from '@/sync/transferProgress'
-import { connectionLine } from '@/sync/connectionLine'
+import { connectionLine, connectionTone } from '@/sync/connectionLine'
 import { tokenUiFixture } from '@/testing/tokenUiFixture'
 import { tokenStatus } from '@/sync/tokenStatus'
 import { statusText } from '@/sync/status'
 import { connectionStatusText } from '@/sync/tokenUi'
+
+it.each([undefined, 'failed'] as const)(
+  'keeps offline status during startup with outcome %s',
+  (outcome) => {
+    const row = { status: 'offline' as const, paused: false }
+    const activity = {
+      startup: {
+        stage: 'Checking server restore generation',
+        completed: 0,
+        total: 0,
+        startedAt: 0,
+        progressAt: 0,
+        outcome,
+      },
+    }
+    expect(connectionLine(row, activity)).toBe('Server unavailable, retrying')
+    expect(connectionTone(row, activity)).toBe('orange')
+  }
+)
 
 it('reports transfer facts through the synchronous status snapshot formatter too', () => {
   expect(

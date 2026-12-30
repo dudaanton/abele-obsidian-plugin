@@ -49,8 +49,9 @@ export function connectionBusy(row: Row, activity?: ConnectionActivity): boolean
 export function connectionTone(row: Row, activity?: ConnectionActivity): ConnectionTone {
   if (safetyStopReason(activity)) return 'red'
   if (row.rootIssue) return 'red'
-  if (ATTENTION.includes(row.status) || activity?.startup?.outcome === 'failed') return 'red'
+  if (ATTENTION.includes(row.status)) return 'red'
   if (row.paused || row.status === 'offline') return 'orange'
+  if (activity?.startup?.outcome === 'failed') return 'red'
   if (connectionBusy(row, activity)) return 'accent'
   if (
     activity?.conflicts?.length ||
@@ -76,6 +77,7 @@ export function connectionLine(
   if (activity?.error === SCOPE_DELETED) return connectionStatusText(row, activity, text)
   if (row.rootIssue) return connectionStatusText(row, activity, text)
   if (row.paused) return text('Paused')
+  if (row.status === 'offline') return text('Server unavailable, retrying')
   if (activity?.indexWaiting) return t('sync.status.waitingForObsidian')
   const phase = activity?.startup ?? activity?.inspection
   const numbered = (stage: string, completed: number, total: number) =>
@@ -91,7 +93,6 @@ export function connectionLine(
       numbered(activity?.startup?.stage ?? 'Checking the vault', phase.completed, phase.total) +
       (activity?.startup?.outcome === 'failed' ? text(' · Needs attention') : '')
     )
-  if (row.status === 'offline') return text('Server unavailable, retrying')
   if (ATTENTION.includes(row.status) || row.status === 'scope_updating')
     return connectionStatusText(row, activity, text)
   if (activity?.transfer) return transferText(activity.transfer, text)
