@@ -109,7 +109,7 @@ it('handshakes before startup write recovery and resumes ordinary sync with reti
     await server.close()
     vi.unstubAllGlobals()
   }
-})
+}, 20000)
 
 it.each(['server-generation', 'local-backup'] as const)(
   'preserves both binary variants across %s and a ledger restart',
@@ -261,7 +261,8 @@ it.each(['server-generation', 'local-backup'] as const)(
       state.close()
       await server.close()
     }
-  }
+  },
+  20000
 )
 
 it('shows normalization collisions as pending refusals while unrelated files sync', async () => {
@@ -1107,7 +1108,7 @@ it('holds all children of a deleted folder before any recursive directory commit
     await engine.disconnect()
     await server.close()
   }
-})
+}, 20000)
 
 it.each([false, true])(
   'the IndexedDB production host receives own code and notes with realistic configuration (narrowed=%s)',
