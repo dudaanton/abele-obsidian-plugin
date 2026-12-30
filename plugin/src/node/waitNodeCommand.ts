@@ -1,6 +1,7 @@
 type Receipt = { session_id: string; run_id: string; state: string }
 type WaitOptions<T> = {
   read(receipt: T): Promise<T>
+  waitTerminal?(receipt: T, signal: AbortSignal): Promise<T>
   cancel(receipt: T): Promise<unknown>
   onProgress?(receipt: T): void
   guard(): void
@@ -23,6 +24,7 @@ export async function waitNodeCommand<T extends Receipt>(initial: T, options: Wa
   let cancelTimer: (() => void) | undefined
   let abort: (() => void) | undefined
   let expire!: () => void
+  const terminalWait = new AbortController()
   const interrupted = new Promise<never>((_, reject) => {
     expire = () => reject(new Error('command_wait_expired'))
     abort = () => reject(new Error('Command wait cancelled'))
@@ -43,7 +45,12 @@ export async function waitNodeCommand<T extends Receipt>(initial: T, options: Wa
       }
       if (Date.now() >= deadline) return expired()
       try {
-        current = await Promise.race([options.read(current), interrupted])
+        current = await Promise.race([
+          current.state === 'running' && options.waitTerminal
+            ? options.waitTerminal(current, terminalWait.signal)
+            : options.read(current),
+          interrupted,
+        ])
         options.guard()
         options.onProgress?.(current)
       } catch (error) {
@@ -87,6 +94,7 @@ export async function waitNodeCommand<T extends Receipt>(initial: T, options: Wa
     if (Date.now() >= deadline) return expired()
     throw error
   } finally {
+    terminalWait.abort()
     timer?.()
     pause?.()
     cancelTimer?.()

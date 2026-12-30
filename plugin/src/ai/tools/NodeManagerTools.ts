@@ -16,6 +16,7 @@ import { waitNodeCommand } from '@/node/waitNodeCommand'
 import { terminalText } from '../toolLine'
 import { createFolderRunOutput } from '@/node/folderRunOutput'
 import { followFolderRun } from '@/node/followFolderRun'
+import { supportsCapability } from './node/nodePath'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 
 import { backgroundPolicy } from './backgroundPolicy'
@@ -452,8 +453,40 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       }
       if (name === 'node_command_run') {
         const receipt = z
-          .looseObject({ session_id: id, run_id: id, state: z.string() })
+          .looseObject({ session_id: id, run_id: id, state: z.string(), context_id: id.optional() })
           .parse(value)
+        const commandContext = receipt.context_id
+        const eventWaiter =
+          commandContext &&
+          typeof connection.client.waitForCommand === 'function' &&
+          supportsCapability(description, 'repository_exact_file_v1')
+            ? async (run: typeof receipt, waitSignal: AbortSignal) => {
+                const pending = connection.client.waitForCommand(
+                  {
+                    context_id: commandContext,
+                    parent_chat_id: parentId,
+                    run_id: run.run_id,
+                  },
+                  { signal: waitSignal }
+                )
+                const progress = context?.onNodeCommandProgress
+                if (!progress || !connection.client.hostDescription) return pending
+                return followFolderRun(
+                  pending,
+                  connection.client.host,
+                  parentId,
+                  run.run_id,
+                  () => {
+                    waitSignal.throwIfAborted()
+                    guard()
+                  },
+                  (output, stop) => {
+                    orderedOutput = output
+                    progress(terminalText(output), stop)
+                  }
+                )
+              }
+            : undefined
         const readOrdered =
           connection.client.hostDescription && context?.onNodeCommandProgress
             ? createFolderRunOutput(receipt.run_id, (cursor) =>
@@ -481,6 +514,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           },
           signal,
           guard,
+          waitTerminal: eventWaiter,
           onProgress(run) {
             const output = terminalText(
               orderedOutput ??

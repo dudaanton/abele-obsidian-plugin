@@ -8,6 +8,27 @@ const schedule = (callback: () => void, milliseconds: number) => {
 }
 const receipt = { session_id: 'sample-context', run_id: 'sample-run', state: 'running' }
 
+it('uses the terminal waiter once a command has started and keeps approval on status reads', async () => {
+  const pending = { ...receipt, state: 'pending_approval' }
+  const final = { ...receipt, state: 'exited' }
+  const read = vi.fn().mockResolvedValue(receipt)
+  const waitTerminal = vi.fn().mockResolvedValue(final)
+  const result = await waitNodeCommand(pending, {
+    read,
+    waitTerminal,
+    cancel: vi.fn(),
+    guard: vi.fn(),
+    schedule(callback, ms) {
+      if (ms === 1000) queueMicrotask(callback)
+      return () => {}
+    },
+  })
+  expect(result).toEqual(final)
+  expect(read).toHaveBeenCalledExactlyOnceWith(pending)
+  expect(waitTerminal).toHaveBeenCalledTimes(1)
+  expect(waitTerminal).toHaveBeenCalledWith(receipt, expect.any(AbortSignal))
+})
+
 it('publishes the running receipt and progress while preserving the original run ID', async () => {
   const finished = { ...receipt, state: 'exited', stdout: 'sample output' }
   const onProgress = vi.fn()
