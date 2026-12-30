@@ -54,7 +54,11 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
         presenter.binding={value:{project_id:pairing.project,target:{kind:'worktree',worktree_id:target.worktree_id}}}
       }
       const openedFile=path=>app.workspace.getLeavesOfType('abele-node-file').find(leaf=>leaf.view.getState().target?.registrationId===pairing?.registration&&leaf.view.getState().path===path)
-      const follow=async(path,activate)=>{activate();const leaf=await until(()=>openedFile(path.replace(/:\\d+(?:-\\d+)?$/,'')));opened.push(path);leaf.detach();await app.workspace.revealLeaf(owned)}
+      const follow=async(path,activate)=>{activate();const leaf=await until(()=>openedFile(path.replace(/:\\d+(?:-\\d+)?$/,''))).catch(error=>{throw Error("Could not open "+path+": "+JSON.stringify({
+        error:String(error), leaves:app.workspace.getLeavesOfType("abele-node-file").map(one=>{
+          const state=one.view.getState();return {kind:state.kind,path:state.path,registrationId:state.target?.registrationId,hostFile:state.hostFile}
+        })
+      }))});opened.push(path);leaf.detach();await app.workspace.revealLeaf(owned)}
       const root=()=>owned.view.containerEl
       const links=()=>[...root().querySelectorAll('.abele-chat-tool-files [role="link"]')].filter(el=>el.getBoundingClientRect().width)
       const shot=async state=>{await wait(150);require('fs').writeFileSync(${JSON.stringify(shots + '/')}+(node?'node-':'chat-')+${JSON.stringify(phone ? 'phone-' : 'desktop-')}+state+'.png',(await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())}
