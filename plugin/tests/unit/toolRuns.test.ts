@@ -1,5 +1,6 @@
 import { indexChatNavigation } from '@/ai/chatNavigationIndex'
-import { attachHostRunControl } from '@/ai/tools/node/hostRunControls'
+import { attachHostRunControl, attachHostRunObservation } from '@/ai/tools/node/hostRunControls'
+import { computed } from 'vue'
 import { obsidianCallMessage } from '@/node/obsidianPresentation'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,6 +17,18 @@ import {
 } from '@/ai/toolRuns'
 import type { ChatMessage } from '@/ai/types'
 import { readableToolName } from '@/ai/toolLine'
+
+it('keeps folded headers cached while a live command prints more output', () => {
+  const rows = Array.from({ length: 5 }, () => call('host_command_run', { toolResult: 'accepted' }))
+  const control = { startedAt: 1, stop: async () => {} }
+  attachHostRunObservation(rows[0], { control, output: 'first' })
+  const headers = computed(() => foldedCalls(rows))
+  const first = headers.value
+  attachHostRunObservation(rows[0], { control, output: 'more' })
+  expect(headers.value).toBe(first)
+  attachHostRunObservation(rows[0], { output: 'done' })
+  expect(headers.value).not.toContain(rows[0])
+})
 
 it('describes uncertainty in a collapsed tool failure', () => {
   expect(

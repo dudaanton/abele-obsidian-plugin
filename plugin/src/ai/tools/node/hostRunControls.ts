@@ -19,6 +19,11 @@ interface HostRunObservation {
   offline?: boolean
 }
 const observations = shallowReactive(new WeakMap<ChatMessage, HostRunObservation>())
+const controls = shallowReactive(new WeakSet<ChatMessage>())
+
+export function hasHostRunControl(message: ChatMessage): boolean {
+  return controls.has(toRaw(message))
+}
 
 export function isNodeCommandDisplay(message: ChatMessage) {
   return /^(?:(?:node|host)_command_run|node_git_(?:commit|integrate))$/.test(
@@ -27,7 +32,10 @@ export function isNodeCommandDisplay(message: ChatMessage) {
 }
 
 export function attachHostRunObservation(message: ChatMessage, observation: HostRunObservation) {
-  observations.set(toRaw(message), observation)
+  const row = toRaw(message)
+  observations.set(row, observation)
+  if (observation.control) controls.add(row)
+  else controls.delete(row)
 }
 
 export function hostRunObservation(message: ChatMessage): HostRunObservation | undefined {
