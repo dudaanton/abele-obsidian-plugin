@@ -3024,6 +3024,21 @@ export class ChatSession
   ensureDelegationParentId(): Promise<string> {
     return this.replyEdits.ensureDelegationParentId()
   }
+  async ensureHostChatId(): Promise<string> {
+    const file = this.currentChatFile.value
+    const generation = this.generation
+    if (!file || this.kind === 'run') throw new UiError(uiMessage('streamBError.c93dfca065'))
+    const id = await this.replyEdits.ensureDelegationParentId()
+    if (
+      this.destroyed ||
+      this.generation !== generation ||
+      this.currentChatFile.value !== file ||
+      this.chatIdentity !== id
+    ) {
+      throw new UiError(uiMessage('streamBError.132388cd4d'))
+    }
+    return id
+  }
   highlightReply(
     id: string,
     quote: string,

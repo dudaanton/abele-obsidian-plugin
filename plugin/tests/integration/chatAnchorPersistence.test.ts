@@ -78,6 +78,14 @@ beforeEach(async () => {
 })
 afterEach(() => session.destroy())
 
+it('persists the chat identifier used for whole-computer requests', async () => {
+  const id = await session.ensureHostChatId()
+  expect(id).toBeTruthy()
+  expect((await disk()).metadata?.chatId).toBe(id)
+  await reopen()
+  expect(await session.ensureHostChatId()).toBe(id)
+})
+
 it('keeps delegation parent authority bound to the durable chat identity, not a transient tab ID', async () => {
   const id = await session.ensureDelegationParentId()
   expect(id).toBeTruthy()
