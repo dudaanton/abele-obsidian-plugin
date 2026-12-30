@@ -14,6 +14,7 @@ import { commandJustification } from '@/node/commandJustification'
 import { managerCapability } from '@/node/NodeManagerController'
 import { waitNodeCommand } from '@/node/waitNodeCommand'
 import { terminalText } from '../toolLine'
+import { createFolderRunOutput } from '@/node/folderRunOutput'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 
 import { backgroundPolicy } from './backgroundPolicy'
@@ -452,6 +453,17 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
         const receipt = z
           .looseObject({ session_id: id, run_id: id, state: z.string() })
           .parse(value)
+        const readOrdered =
+          connection.client.hostDescription && context?.onNodeCommandProgress
+            ? createFolderRunOutput(receipt.run_id, (cursor) =>
+                connection.client.host.call('host.v1.status', {
+                  chat_id: parentId,
+                  run_id: receipt.run_id,
+                  cursor,
+                })
+              )
+            : undefined
+        let orderedOutput: string | undefined
         const cancel = async (run: typeof receipt) => {
           await connection.connect()
           await connection.manager.mutate(
@@ -470,10 +482,11 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           guard,
           onProgress(run) {
             const output = terminalText(
-              [run.stdout, run.stderr]
-                .filter((part) => typeof part === 'string')
-                .join('\n')
-                .slice(-16_384)
+              orderedOutput ??
+                [run.stdout, run.stderr]
+                  .filter((part) => typeof part === 'string')
+                  .join('\n')
+                  .slice(-16_384)
             )
             context?.onNodeCommandProgress?.(
               output,
@@ -484,6 +497,16 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             await connection.connect()
             guard()
             const status = await connection.manager.status(parentId, run.session_id, run.run_id)
+            if (readOrdered && status.state !== 'pending_approval') {
+              try {
+                orderedOutput = await readOrdered()
+              } catch (error) {
+                const code =
+                  error && typeof error === 'object' && 'code' in error ? error.code : undefined
+                if (code !== 'not_found' && code !== 'unsupported_method') throw error
+              }
+              guard()
+            }
             await connection.refreshDelegations()
             return status
           },
