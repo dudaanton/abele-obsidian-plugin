@@ -2,7 +2,8 @@ import { diff } from '@codemirror/merge'
 
 export const SAMPLE_BYTES = 64 * 1024
 export const PREVIEW_BYTES = 2 * 1024 * 1024
-export const EDIT_BYTES = 1024 * 1024
+export const EDIT_BYTES = 32 * 1024 * 1024
+export const DECORATION_BYTES = 1024 * 1024
 
 type Encoding = 'utf8' | 'utf8bom' | 'utf16le' | 'utf16be'
 const boms: Record<Encoding, number[]> = {
@@ -54,7 +55,11 @@ export function encodeCode(text: string, encoding: Encoding): Uint8Array<ArrayBu
 }
 
 export function equalCodeBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i])
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
 }
 
 export function normalizeCodeLines(text: string): string {
@@ -65,6 +70,9 @@ export function normalizeCodeLines(text: string): string {
 export function restoreCodeLines(original: string, text: string): string {
   const separator = original.match(/\r\n|\r|\n/)?.[0] ?? '\n'
   if (separator === '\n' && !original.includes('\r')) return text
+  if (separator === '\r\n' && !/[\r\n]/.test(original.replaceAll(separator, '')))
+    return text.replaceAll('\n', separator)
+  if (separator === '\r' && !original.includes('\n')) return text.replaceAll('\n', separator)
   const base = normalizeCodeLines(original)
   if (text === base) return original
   const endings = new Map<number, string>()

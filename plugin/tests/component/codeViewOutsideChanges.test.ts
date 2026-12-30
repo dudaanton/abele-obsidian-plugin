@@ -49,6 +49,10 @@ vi.mock('obsidian', async (original) => {
     }
     onModify(_file: TFile): void {}
     async onRename(_file: TFile): Promise<void> {}
+    async onUnloadFile(_file: TFile): Promise<void> {}
+    async onClose(): Promise<void> {
+      if (this.file) await this.onUnloadFile(this.file)
+    }
   }
   class TextComponent {
     inputEl: HTMLInputElement
@@ -127,6 +131,54 @@ const type = (words: string) =>
     changes: { from: editor().state.doc.length, insert: words },
     userEvent: 'input.type',
   })
+
+it('saves a generated 5 MiB file exactly when the tab closes immediately', async () => {
+  const content = 'sample content!\n'.repeat(327680)
+  await open('', encodeCode(content, 'utf8'))
+  expect(editor().contentDOM.classList.contains('cm-lineWrapping')).toBe(false)
+  type('last line\n')
+  await view.onClose()
+  expect(raw?.length).toBe(content.length + 10)
+  expect(raw && decodeCode(raw, 'utf8')).toBe(content + 'last line\n')
+})
+
+it('keeps unsaved text when closing fails', async () => {
+  await open('initial\n')
+  type('unsaved\n')
+  write = async () => {
+    throw new Error('Sample disk full')
+  }
+  await expect(view.onClose()).rejects.toThrow('Sample disk full')
+  expect(shown()).toBe('initial\nunsaved\n')
+  expect(Notice.shown.at(-1)).toContain('Sample disk full')
+})
+
+it('saves before the host switches the file in the same tab', async () => {
+  await open('initial\n')
+  type('saved before switch\n')
+  await view.onUnloadFile(file)
+  expect(text).toBe('initial\nsaved before switch\n')
+  text = 'second file'
+  view.file = Object.assign(new TFile(), { path: 'sample.txt', extension: 'txt' })
+  await view.onLoadFile(view.file)
+  expect(shown()).toBe('second file')
+})
+
+it('maps the caret through a clean outside edit', async () => {
+  await open('first\nsecond\nthird\n')
+  const cm = editor()
+  cm.dispatch({ selection: { anchor: 8 } })
+  cm.scrollDOM.scrollTop = 42
+  const dispatch = vi.spyOn(cm, 'dispatch')
+  await arrives('inserted\nfirst\nsecond\nthird\n')
+  expect(editor()).toBe(cm)
+  expect(cm.state.selection.main.head).toBe(17)
+  expect(cm.scrollDOM.scrollTop).toBe(42)
+  expect(saveShown()).toBe(false)
+  expect(dispatch).toHaveBeenCalledWith(
+    expect.objectContaining({ annotations: isolateHistory.of('full') })
+  )
+})
 /** The file written by something other than this tab. */
 async function arrives(next: string) {
   text = next

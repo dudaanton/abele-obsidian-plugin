@@ -35,6 +35,7 @@ import {
   codeEncoding,
   decodeCode,
   EDIT_BYTES,
+  DECORATION_BYTES,
   encodeCode,
   equalCodeBytes,
   maybeBinary,
@@ -155,12 +156,7 @@ export class CodeView extends TextFileView {
 
   /** Save pressed in this tab, on the button or the keyboard. */
   private async savePressed(): Promise<void> {
-    try {
-      await this.queueSave(undefined, true)
-    } catch (error) {
-      console.error('[Abele] the file could not be saved', error)
-      new Notice(t('streamC.7e1efe342c6d71de', { v1: (error as Error).message }))
-    }
+    await this.queueSave(undefined, true).catch(() => {})
   }
 
   private queueSave(clear: boolean | undefined, pressed: boolean): Promise<void> {
@@ -174,7 +170,19 @@ export class CodeView extends TextFileView {
       .then(async () => {
         if (!file || this.openedFile !== file) return
         await this.write(file, recorded)
-        if (clear && this.openedFile === file) this.clear()
+        if (clear && this.openedFile === file) {
+          if (this.dirty) throw new Error(t('code.readFailed'))
+          this.clear()
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('[Abele] the file could not be saved', error)
+        new Notice(
+          t('streamC.7e1efe342c6d71de', {
+            v1: String(error instanceof Error ? error.message : error),
+          })
+        )
+        throw error
       })
     this.pendingSave = saving
     return saving
@@ -256,7 +264,11 @@ export class CodeView extends TextFileView {
       this.buildEditor(data)
     } else {
       this.editor.dispatch({
-        changes: { from: 0, to: this.editor.state.doc.length, insert: data },
+        changes: diff(this.getViewData(), data, { scanLimit: 500 }).map((change) => ({
+          from: change.fromA,
+          to: change.toA,
+          insert: data.slice(change.fromB, change.toB),
+        })),
         // A step of its own to undo, apart from whatever was typed a moment before it.
         annotations: isolateHistory.of('full') as unknown as Annotation<unknown>,
       })
@@ -392,6 +404,7 @@ export class CodeView extends TextFileView {
     this.unmountStatus?.()
     const el = this.contentEl.createDiv()
     this.contentEl.prepend(el)
+    const app = this.app as typeof this.app & { openWithDefaultApp?(path: string): Promise<void> }
     const status = mountKit(el, {
       render: () =>
         h(
@@ -414,16 +427,15 @@ export class CodeView extends TextFileView {
                     }),
                   ]
                 : []),
-              h(Button, {
-                text: t('code.openDefault'),
-                tooltip: t('code.openDefault'),
-                onClick: () => {
-                  const app = this.app as typeof this.app & {
-                    openWithDefaultApp?(path: string): Promise<void>
-                  }
-                  void app.openWithDefaultApp?.(file.path)
-                },
-              }),
+              ...(typeof app.openWithDefaultApp === 'function'
+                ? [
+                    h(Button, {
+                      text: t('code.openDefault'),
+                      tooltip: t('code.openDefault'),
+                      onClick: () => void app.openWithDefaultApp?.(file.path),
+                    }),
+                  ]
+                : []),
             ],
           }
         ),
@@ -435,14 +447,12 @@ export class CodeView extends TextFileView {
   }
 
   async onClose(): Promise<void> {
-    try {
-      await super.onClose()
-    } finally {
-      this.clear()
-      this.unmountChats?.()
-      this.unmountChats = null
-      this.chatsEl = null
-    }
+    if (this.openedFile) await this.onUnloadFile(this.openedFile)
+    await super.onClose()
+    this.clear()
+    this.unmountChats?.()
+    this.unmountChats = null
+    this.chatsEl = null
   }
 
   private showChats(file: TFile): void {
@@ -612,7 +622,9 @@ export class CodeView extends TextFileView {
           this.syntax.of(this.language()),
           EditorState.readOnly.of(this.readOnly),
           EditorView.editable.of(!this.readOnly),
-          ...(this.readOnly ? [] : [EditorView.lineWrapping]),
+          ...(this.readOnly || (this.bytes?.length ?? 0) > DECORATION_BYTES
+            ? []
+            : [EditorView.lineWrapping]),
           keymap.of([
             {
               key: 'Mod-s',
@@ -671,7 +683,7 @@ export class CodeView extends TextFileView {
   }
 
   private language(): Extension {
-    if (this.readOnly) return []
+    if (this.readOnly || (this.bytes?.length ?? 0) > DECORATION_BYTES) return []
     const file = this.openedFile ?? this.file
     const extension = file?.extension?.toLowerCase() ?? ''
     const factory = Object.hasOwn(langByExt, extension) ? langByExt[extension] : undefined

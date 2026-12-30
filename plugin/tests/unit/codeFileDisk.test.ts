@@ -39,11 +39,14 @@ it('reads at most 2 MiB for an approved binary preview', async () => {
   const result = await readCodeFile(vault, file, true)
   expect(result.binary).toBe(true)
   expect(result.bytes?.length).toBe(PREVIEW_BYTES)
-  expect(source.read).toHaveBeenCalledTimes(PREVIEW_BYTES / SAMPLE_BYTES)
+  expect(source.read).toHaveBeenCalledTimes(
+    1 + Math.ceil((PREVIEW_BYTES - SAMPLE_BYTES) / (256 * 1024))
+  )
   expect(source.close).toHaveBeenCalledOnce()
 })
 
 it('reads only a prefix of oversized text and closes the source on failure', async () => {
+  source.size = 33 * 1024 * 1024
   source.read.mockImplementation((_offset: number, length: number) =>
     new Uint8Array(length).fill(0x61)
   )

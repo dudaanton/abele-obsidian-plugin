@@ -3,9 +3,12 @@ import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { EDIT_BYTES, PREVIEW_BYTES, SAMPLE_BYTES, maybeBinary } from './codeFile'
 
-const readers = new WeakMap<Vault, BoundedVaultIo>()
+const editReaders = new WeakMap<Vault, BoundedVaultIo>()
+const previewReaders = new WeakMap<Vault, BoundedVaultIo>()
 
 export async function readCodeFile(vault: Vault, file: TFile, consent: boolean) {
+  const readers = consent ? previewReaders : editReaders
+  const wholeReadLimit = consent ? 4 * 1024 * 1024 : EDIT_BYTES
   let reader = readers.get(vault)
   if (!reader) {
     const guarded = vaultDisk(vault)
@@ -14,7 +17,7 @@ export async function readCodeFile(vault: Vault, file: TFile, consent: boolean) 
         if (key === 'readBinary') {
           return async (path: string) => {
             const stat = await guarded.stat(path)
-            if (!stat || stat.size > 4 * 1024 * 1024)
+            if (!stat || stat.size > wholeReadLimit)
               throw new Error('Large code previews require native range reads')
             return guarded.readBinary(path)
           }
@@ -37,8 +40,9 @@ export async function readCodeFile(vault: Vault, file: TFile, consent: boolean) 
     const length = Math.min(source.size, limit)
     const bytes = new Uint8Array(length)
     bytes.set(sample)
-    for (let at = sample.length; at < length; at += SAMPLE_BYTES) {
-      bytes.set(await source.read(at, Math.min(SAMPLE_BYTES, length - at)), at)
+    const chunk = 256 * 1024
+    for (let at = sample.length; at < length; at += chunk) {
+      bytes.set(await source.read(at, Math.min(chunk, length - at)), at)
     }
     await source.assertUnchanged()
     return { size: source.size, binary, bytes }
