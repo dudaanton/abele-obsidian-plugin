@@ -42,6 +42,10 @@ vi.mock('pele/lazy', () => ({
     }
   },
 }))
+vi.mock('@/mermaid/diagramExport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/mermaid/diagramExport')>()),
+  exportSvgPicture: async () => new Blob([], { type: 'image/png' }),
+}))
 const defaultRender = peleStub.render
 /** The width the note gives the diagram. */
 let noteWidth = 400
@@ -273,19 +277,20 @@ describe('the controls', () => {
     const wrapper = await open(chart(300, 100))
     const menu = { items: [] as { title: string; handler: (() => void) | null }[] }
     const { Menu } = await import('obsidian')
-    vi.spyOn(Menu.prototype, 'showAtMouseEvent').mockImplementation(function (this: typeof menu) {
+    vi.spyOn(Menu.prototype, 'showAtPosition').mockImplementation(function (this: typeof menu) {
       menu.items = this.items
       return this as never
     })
-    await wrapper
-      .find('[aria-label="Copy the diagram: its source, a picture, or SVG"]')
-      .trigger('click')
+    await wrapper.get('[aria-label="Drawing actions"]').trigger('click')
     expect(menu.items.map((item) => item.title)).toEqual([
-      'Copy source',
-      'Copy as picture',
+      'Copy as image',
+      'Save image…',
+      'Save to vault',
       'Copy as SVG',
+      'Save as SVG…',
+      'Copy source',
     ])
-    menu.items[0].handler?.()
+    menu.items.find((item) => item.title === 'Copy source')?.handler?.()
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith(chart(300, 100))
     expect(Notice.shown).toContain('Diagram source copied')

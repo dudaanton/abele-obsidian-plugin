@@ -43,6 +43,7 @@ it('leaves rotation inactive until explicitly enabled and resets on Escape', asy
     props: { spec },
     global: {
       stubs: {
+        Icon: true,
         Button: {
           props: ['text'],
           render() {

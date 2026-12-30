@@ -132,7 +132,7 @@ export function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
       canvas.toBlob((blob) => {
         win.clearTimeout(timer)
         if (blob?.size) resolve(blob)
-        else reject(new Error('Canvas PNG encoder returned an empty picture'))
+        else reject(new Error('Empty picture'))
       }, 'image/png')
     } catch (error) {
       win.clearTimeout(timer)
