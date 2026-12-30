@@ -36,15 +36,19 @@ async function inspectCommit(label: string) {
     const inspect = async (state: string, expected: string) => {
       const report = JSON.parse(
         await evalLong(`(async()=>{
-        for(let i=0;i<300;i++){
+        const deadline=performance.now()+75000; // Two preview attempts and renderer observation.
+        let last;
+        while(performance.now()<deadline){
           const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-tool-approval');
+          last=root?.textContent;
           if(root?.textContent.includes(${JSON.stringify(expected)})){
             root.scrollIntoView({block:'center'});
             return JSON.stringify({text:root.textContent,overflow:root.scrollWidth>root.clientWidth+1,files:root.querySelectorAll('[data-node-commit-diff]').length});
           }
+          if(root?.querySelector('[data-node-commit-refresh]'))throw Error('Commit preview unavailable: '+last);
           await new Promise(r=>setTimeout(r,50));
         }
-        throw Error('Commit preview did not settle: '+(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval')?.textContent);
+        throw Error('Commit preview did not settle for '+${JSON.stringify(state)}+': '+last);
       })()`)
       ) as { text: string; overflow: boolean; files: number }
       expect(report.overflow).toBe(false)
@@ -73,14 +77,17 @@ async function inspectCommit(label: string) {
     )
     expect((await inspect('binary-folded', 'sample.bin')).files).toBe(3)
     const binary = await evalLong(`(async()=>{
-      const row=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('[data-node-commit-diff]')].find(el=>el.textContent.includes('sample.bin'));
-      row.querySelector('.abele-disclosure__control').click();
-      for(let i=0;i<300;i++){
-        const content=row.querySelector('.abele-disclosure__content');
+      const root=()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-tool-approval');
+      const row=()=>[...(root()?.querySelectorAll('[data-node-commit-diff]')??[])].find(el=>el.textContent.includes('sample.bin'));
+      row().querySelector('.abele-disclosure__control').click();
+      const deadline=performance.now()+75000;
+      while(performance.now()<deadline){
+        if(root()?.querySelector('[data-node-commit-refresh]'))throw Error('Binary patch preview unavailable: '+root()?.textContent);
+        const content=row()?.querySelector('.abele-disclosure__content');
         if(content&&!content.querySelector('[data-node-commit-loading]'))return content.textContent.trim();
         await new Promise(r=>setTimeout(r,50));
       }
-      throw Error('Binary patch preview did not settle');
+      throw Error('Binary patch preview did not settle: '+root()?.textContent);
     })()`)
     expect(binary.length).toBeGreaterThan(0)
     await inspect('binary-diff', 'sample.bin')

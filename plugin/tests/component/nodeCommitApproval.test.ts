@@ -60,6 +60,40 @@ it('renders preview refusals in the current interface language on refresh', asyn
   }
 })
 
+it('keeps the staged file list and lets the owner refresh a timed-out patch', async () => {
+  useVault([])
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: { permissionMode: ref('confirm-all'), getToolMode: () => 'ask' },
+  } as never)
+  vi.mocked(nodeCommitPreview)
+    .mockResolvedValueOnce({ files: [{ path: 'sample.txt', patch: '', error: 'timed_out' }] })
+    .mockResolvedValueOnce({ files: [{ path: 'sample.txt', patch: 'sample patch' }] })
+  const wrapper = mount(AiToolApproval, {
+    props: {
+      message: {
+        id: 'sample-timeout',
+        role: 'tool-call',
+        toolName: 'node_git_commit',
+        toolStatus: 'pending',
+        toolParams: {},
+        content: '',
+        timestamp: 1,
+      } as ChatMessage,
+    },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.text()).toContain('sample.txt')
+    expect(wrapper.text()).toContain(t('node.error.operationTimeout'))
+    await wrapper.get('[data-node-commit-refresh]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-node-commit-refresh]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('sample.txt')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('reads fresh staged evidence for a refreshed or replaced request at the same head', async () => {
   useVault([])
   vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({

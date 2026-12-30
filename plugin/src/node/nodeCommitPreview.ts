@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import type { ChatSession } from '@/ai/ChatSession'
 import type { AgentTool } from '@/ai/client'
+import { withDeadline } from '@/helpers/http'
+
+// Bound the scoped read as a whole, including target lookup and all of its wire calls.
+const READ_ATTEMPT_MS = 30_000
 
 const Comparison = z.object({
   head: z.object({ kind: z.literal('working'), head: z.string().nullable() }),
@@ -31,16 +35,18 @@ export async function nodeCommitPreview(
       .filter((key) => params[key] !== undefined)
       .map((key) => [key, params[key]])
   )
-  const read = async (path?: string) => {
+  const readOnce = async (attempt: AbortSignal, path?: string) => {
     let next: Record<string, unknown> = { ...target, mode: 'staged', ...(path ? { path } : {}) }
     let text = ''
     for (let page = 0; page < 100; page++) {
-      const result = await tool.execute('owner-commit-preview', next, signal, {
+      attempt.throwIfAborted()
+      const result = await tool.execute('owner-commit-preview', next, attempt, {
         session,
         scope: session.scopeResolver,
         interactive: true,
         approved: false,
       })
+      attempt.throwIfAborted()
       text += result.content
         .map((part) => part.text)
         .join('')
@@ -56,6 +62,25 @@ export async function nodeCommitPreview(
       next = { cursor }
     }
     throw new Error('record_too_large')
+  }
+  const read = async (path?: string) => {
+    for (let retry = 0; ; retry++) {
+      signal?.throwIfAborted()
+      const timeout = new AbortController()
+      const attempt = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
+      try {
+        return await withDeadline(readOnce(attempt, path), READ_ATTEMPT_MS, () => timeout.abort())
+      } catch (error) {
+        signal?.throwIfAborted()
+        const timedOut =
+          timeout.signal.aborted ||
+          (error instanceof Error &&
+            /^(?:outcome_unknown|timed_out|connection_timeout)(?::|$)/.test(error.message))
+        if (!timedOut) throw error
+        if (retry) throw new Error('timed_out')
+        console.debug('[Abele node] repeating commit preview read', { patch: path !== undefined })
+      }
+    }
   }
   const comparison = await read()
   const files: NodeCommitFile[] = comparison.entries.map(({ path }) => ({

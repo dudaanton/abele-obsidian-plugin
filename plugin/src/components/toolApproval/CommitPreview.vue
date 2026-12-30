@@ -3,15 +3,17 @@
   <p v-if="commitPreviewError" role="status" :title="commitPreviewError">
     {{ nodeErrorWords(commitPreviewError) }}
   </p>
+  <p v-if="patchTimedOut" role="status">{{ nodeErrorWords('timed_out') }}</p>
   <Button
-    v-if="commitPreviewError"
+    v-if="commitPreviewError || patchTimedOut"
+    data-node-commit-refresh
     class="abele-tool-approval__refresh"
     :text="t('node.commit.refresh')"
     :disabled="disabled"
     @click="commitRefresh++"
   />
-  <p v-else-if="!commitPreview">{{ t('kit.loading') }}</p>
-  <template v-else>
+  <p v-if="!commitPreview && !commitPreviewError">{{ t('kit.loading') }}</p>
+  <template v-if="commitPreview && !commitPreviewError">
     <p>{{ t('node.files.fileCount', { count: commitPreview.files.length }) }}</p>
     <Disclosure
       v-for="file in commitPreview.files"
@@ -34,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { nodeErrorDetails, nodeErrorWords } from '@/node/errorWords'
 import Button from '../obsidian/Button.vue'
@@ -47,4 +50,7 @@ const props = defineProps<{
 }>()
 const originalOpen = defineModel<boolean>('originalOpen', { required: true })
 const { commitPreview, commitPreviewError, commitRefresh, commitDiffs } = props.preview
+const patchTimedOut = computed(() =>
+  commitPreview.value?.files.some((file) => file.error === 'timed_out')
+)
 </script>
