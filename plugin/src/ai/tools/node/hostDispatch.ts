@@ -212,6 +212,12 @@ export async function dispatchHostCommand(
     op_id,
   })
   connection.check()
+  if (params.background === true && context.onOutput) {
+    void drainHostCommand(connection, context.chatId, result, deadline, context.onOutput).catch(
+      (error: unknown) => console.debug('[Abele] Background host output stopped', error)
+    )
+    return result
+  }
   if (result.state === 'running' && !follow) return result
   return drainHostCommand(connection, context.chatId, result, deadline, follow || undefined)
 }

@@ -49,7 +49,16 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             grants,
             mixed,
             chatId,
-            resolve: (node: string) => resolveHostReadConnection(host, session, node, signal),
+            resolve: (node: string) => {
+              const connection = resolveHostReadConnection(host, session, node, signal)
+              return {
+                ...connection,
+                check() {
+                  if (session.destroyed) throw new Error('Chat closed before the node request')
+                  connection.check()
+                },
+              }
+            },
           }
           if (operation === 'ls' || operation === 'read' || operation === 'search')
             return answer(await dispatchHostRead(operation, request, context))

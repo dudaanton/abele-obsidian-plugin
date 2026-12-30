@@ -9,6 +9,59 @@ import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 
+it('returns the background receipt while continuing to follow its output', async () => {
+  const receipt = {
+    cwd: '/sample',
+    run_id: 'sample-operation',
+    state: 'running',
+    next: 0,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: '',
+    stderr: '',
+    chunks: [],
+  }
+  const stopped = { ...receipt, state: 'cancelled' }
+  let finish!: (value: typeof stopped) => void
+  const wait = new Promise<typeof stopped>((resolve) => {
+    finish = resolve
+  })
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(receipt)
+    .mockReturnValueOnce(wait)
+    .mockResolvedValue(stopped)
+  let reportTerminal!: () => void
+  const terminal = new Promise<void>((resolve) => {
+    reportTerminal = resolve
+  })
+  const onOutput = vi.fn((run) => {
+    if (run.state === 'cancelled') reportTerminal()
+  })
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample', background: true },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+        onOutput,
+      }
+    )
+  ).resolves.toEqual(receipt)
+  expect(onOutput).toHaveBeenCalledTimes(1)
+  expect(call.mock.calls[1][0]).toBe('host.v1.status')
+  finish(stopped)
+  await terminal
+  expect(onOutput).toHaveBeenCalledTimes(2)
+})
+
 it('publishes ordered running output before a foreground command completes', async () => {
   const first = {
     cwd: '/sample',

@@ -102,15 +102,15 @@
       <span class="abele-chat-msg__detail-label">{{ t('streamB.params.7ffdd4') }}</span>
       <pre data-find-part="params">{{ toolParamsText(message.toolParams) }}</pre>
     </div>
-    <div v-if="runControl && !message.toolResult" class="abele-chat-msg__detail-row">
+    <div v-if="runControl" class="abele-chat-msg__detail-row">
       <span>{{ runElapsed }}</span>
       <Button :text="t('streamB.stop.cae7d5')" :disabled="stoppingRun" @click="stopRun" />
       <div v-if="stopError" role="alert">{{ stopError }}</div>
     </div>
-    <pre v-if="!message.toolResult && message.hostCommandOutput" data-find-part="result">{{
+    <pre v-if="message.hostCommandOutput" data-find-part="result">{{
       message.hostCommandOutput
     }}</pre>
-    <div v-if="message.toolResult" class="abele-chat-msg__detail-row">
+    <div v-else-if="message.toolResult" class="abele-chat-msg__detail-row">
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
       <div v-if="chatList" class="abele-chat-list" data-find-part="result">
         <TreeItem
@@ -157,7 +157,7 @@ const props = withDefaults(
 const runControl = computed(() => hostRunControl(props.message))
 const now = ref(Date.now())
 watchEffect((cleanup) => {
-  if (!runControl.value || props.message.toolResult) return
+  if (!runControl.value) return
   const timer = window.setInterval(() => (now.value = Date.now()), 1000)
   cleanup(() => window.clearInterval(timer))
 })
