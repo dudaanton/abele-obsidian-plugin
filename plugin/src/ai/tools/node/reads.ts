@@ -97,6 +97,34 @@ export function nodeReader(call: NodeToolCall, place: NodePlace) {
   }
   const read = async (file: string) => {
     fileSchema.parse(file)
+    if (
+      git &&
+      !text(params, 'ref') &&
+      typeof repo.currentFile === 'function' &&
+      supportsCapability(await safe(() => client.describe()), 'repository_exact_file_v1')
+    ) {
+      const current = await readWithIgnoredFallback(
+        file,
+        (ignored) =>
+          safe(() => repo.currentFile({ worktree_id: id, path: file, include_ignored: ignored })),
+        params.include_ignored === true
+      )
+      if (current.base64 === null || !current.content_id || current.size > maxReadBytes)
+        throw new Error('File is missing, binary or too large for bounded UTF-8 tools')
+      const bytes = Uint8Array.from(atob(current.base64), (character) => character.charCodeAt(0))
+      if (
+        current.path !== file ||
+        bytes.length !== current.size ||
+        bytesToHex(sha256(bytes)) !== current.content_id
+      ) {
+        throw new Error('Node bytes do not match the exact file content identity')
+      }
+      if (bytes.includes(0)) throw new Error('File is binary')
+      return {
+        text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
+        content_id: current.content_id,
+      }
+    }
     const blob = git
       ? await readWithIgnoredFallback(
           file,
