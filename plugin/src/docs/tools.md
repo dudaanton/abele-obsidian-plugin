@@ -1132,7 +1132,11 @@ folder to search connected projects and branches; or use Give a chat access in t
 Save as agent default copies the chat's complete access and asking mode for new chats.
 
 The **Whole computer** switch grants access to the filesystem and shell available to that
-node's service account. It requires a node that supports host access. Whole-computer calls
+node's service account. It requires AbeleNode 0.5.0 or newer. Turn it on in the chat's
+**Access › Nodes**, then use **Save as agent default** to carry it into new chats.
+**Ask** shows the file diff or exact command and working folder for approval.
+**Without asking** starts the action automatically. The command card shows live output
+and elapsed time while it runs, with **Stop** to cancel it. Whole-computer calls
 use a stable node ID and can omit it when there is exactly one granted node and no
 registered-folder tools in the chat. In a mixed chat, use the `host_` aliases with an explicit
 node ID. Host reads take a path and optional working directory without a project or worktree.

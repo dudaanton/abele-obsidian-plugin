@@ -121,8 +121,13 @@ composer to jump back and follow the reply again. This also works in node chats.
 
 Open the chat's **Access › Nodes** and turn on **Whole computer** for the paired node.
 The switch grants access to the folders and commands available to the node's service
-account. An older node shows **Update the node**. Use **Save as agent default** to
+account. This requires AbeleNode 0.5.0 or newer. An older node shows **Update the node**.
+Use **Save as agent default** to
 carry the grant into new chats with that agent.
+
+In **Ask** mode, the chat shows a file diff or the exact command and working folder before
+the action runs. In **Without asking**, the chat starts the action automatically. A running
+command's card shows live output and elapsed time. Select **Stop** on the card to stop the run.
 
 ### Commands
 
