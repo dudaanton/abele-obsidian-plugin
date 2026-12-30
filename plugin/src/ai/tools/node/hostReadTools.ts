@@ -31,7 +31,31 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
   const version = session.conversationVersion.value
   if (!chatId || session.destroyed) return
   const storage = GlobalStore.getInstance().app
+  const rows = session.messages.value.filter(
+    (row) => row.toolCallId && row.hostOperation?.kind === 'run' && !row.hostOperation.terminal
+  )
   const checkpoints = loadHostRuns(storage, chatId)
+  for (const row of rows) {
+    const operation = row.hostOperation!
+    checkpoints.push({
+      call: row.toolCallId!,
+      node: operation.node,
+      principal: '',
+      startedAt: operation.startedAt ?? row.timestamp,
+      run: {
+        run_id: operation.id,
+        cwd: '~',
+        state: 'running',
+        next: 0,
+        exit_code: null,
+        signal: null,
+        stdout: '',
+        stderr: '',
+        chunks: [],
+        truncated: false,
+      },
+    })
+  }
   if (!checkpoints.length) return
   if ((await session.ensureHostChatId()) !== chatId) return
   const { nodeAgentHost } = await import('./owner')
@@ -49,20 +73,29 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
       message.role === 'tool-call' && message.toolCallId === entry.call
     const row = session.messages.value.find(matches)
     if (!row || hostRunControl(row) || observations.has(entry.run.run_id)) continue
-    if (host.connection(entry.node, session).principal() !== entry.principal) continue
+    if (entry.principal && host.connection(entry.node, session).principal() !== entry.principal)
+      continue
     const connection = resolveHostReadConnection(host, session, entry.node, undefined, active)
     observations.add(entry.run.run_id)
-    void observeHostRun(connection, chatId, entry.run, (run, stop) => {
-      if (!active()) return
-      session.updateChatMessage(matches, (message) =>
-        hostRunRow(message, run, entry.startedAt, stop)
-      )
-      saveHostRun(storage, chatId, { ...entry, run })
-      if (run.state !== 'running') {
-        const operation = findHostOperation(storage, chatId, entry.call, entry.node, 'run')
-        if (operation) confirmHostOperation(storage, chatId, entry.call, operation)
-      }
-    })
+    void observeHostRun(
+      connection,
+      chatId,
+      entry.run,
+      (run, stop) => {
+        if (!active()) return
+        session.updateChatMessage(matches, (message) =>
+          hostRunRow(message, run, entry.startedAt, stop)
+        )
+        if (run.state !== 'running') {
+          session.markDirty()
+          if (entry.principal) saveHostRun(storage, chatId, { ...entry, run })
+          const operation = findHostOperation(storage, chatId, entry.call, entry.node, 'run')
+          if (operation) confirmHostOperation(storage, chatId, entry.call, operation)
+        }
+      },
+      undefined,
+      true
+    )
       .catch((error: unknown) => console.debug('[Abele] Restored host output stopped', error))
       .finally(() => observations.delete(entry.run.run_id))
   }
@@ -82,12 +115,18 @@ function hostRunRow(
   )
   const row = { ...message, hostCommandOutput: output }
   if (run.state === 'running') attachHostRunControl(row, { startedAt, stop })
-  else
+  else {
+    if (row.hostOperation)
+      row.hostOperation = {
+        ...row.hostOperation,
+        terminal: { state: run.state, exitCode: run.exit_code },
+      }
     row.toolResult = JSON.stringify({
       state: run.state,
       exit_code: run.exit_code,
       signal: run.signal,
     })
+  }
   return row
 }
 
@@ -123,15 +162,12 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           ) {
             throw new Error('Chat scope changed before the node request')
           }
-          let runAuthority: { node: string; principal: string } | undefined
           const context = {
             grants,
             mixed,
             chatId,
             signal,
             resolve: (node: string) => {
-              if (operation === 'run')
-                runAuthority = { node, principal: host.connection(node, session).principal() }
               const connection = resolveHostReadConnection(
                 host,
                 session,
@@ -230,22 +266,11 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               ),
             onOutput(run: import('@abele/node-protocol').HostRun, stop: () => Promise<void>) {
               startedAt ??= Date.now()
-              if (runAuthority) {
-                try {
-                  saveHostRun(GlobalStore.getInstance().app, chatId, {
-                    ...runAuthority,
-                    call: id,
-                    startedAt,
-                    run,
-                  })
-                } catch (error) {
-                  console.debug('[Abele] Could not retain host command progress', error)
-                }
-              }
               session.updateChatMessage(
                 (message) => message.role === 'tool-call' && message.toolCallId === id,
                 (message) => hostRunRow(message, run, startedAt ?? Date.now(), stop)
               )
+              if (run.state !== 'running') session.markDirty()
             },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
@@ -291,7 +316,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                       node,
                       kind: operation,
                       ...(operation === 'run' && typeof request.command === 'string'
-                        ? { title: request.command }
+                        ? { title: request.command, startedAt: Date.now() }
                         : {}),
                     },
                   }

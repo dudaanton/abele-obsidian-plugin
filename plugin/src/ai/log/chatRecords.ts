@@ -72,7 +72,13 @@ export function serializeMetadata(metadata: ChatMetadata, previous?: ChatMetadat
 /** Optional selections, retained versions and decoration evidence stay on the winning msg.
  * Compaction copies that entire record; it must not rebuild only the conversation fields. */
 export const messageLine = (message: ChatMessage): string =>
-  JSON.stringify({ k: 'msg', ...message })
+  JSON.stringify({
+    k: 'msg',
+    ...message,
+    ...(message.hostOperation?.kind === 'run' && !message.hostOperation.terminal
+      ? { hostCommandOutput: undefined }
+      : {}),
+  })
 
 export const internalLine = (message: Message): string => JSON.stringify({ k: 'int', ...message })
 

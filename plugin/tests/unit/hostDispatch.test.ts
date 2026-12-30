@@ -10,6 +10,37 @@ import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 import * as hostDispatch from '@/ai/tools/node/hostDispatch'
 
+it('does not publish running controls for a reopened run the node has forgotten', async () => {
+  const saved = {
+    run_id: 'sample-forgotten',
+    cwd: '~',
+    next: 0,
+    state: 'running' as const,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: '',
+    stderr: '',
+    chunks: [],
+  }
+  const call = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('Missing run'), { code: 'not_found' }))
+  const publish = vi.fn()
+  await expect(
+    hostDispatch.observeHostRun(
+      { client: { call }, check: vi.fn() },
+      'sample-chat',
+      saved,
+      publish,
+      undefined,
+      true
+    )
+  ).resolves.toMatchObject({ state: 'outcome_unknown' })
+  expect(publish).toHaveBeenCalledOnce()
+  expect(publish.mock.calls[0][0]).toMatchObject({ state: 'outcome_unknown' })
+})
+
 it.each([false, true])(
   'observes a recovered launch receipt without replay (same call %s)',
   async (sameCall) => {

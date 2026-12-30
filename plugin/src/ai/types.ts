@@ -808,6 +808,8 @@ export interface ChatMessage {
     node: string
     kind: 'write' | 'edit' | 'run'
     title?: string
+    startedAt?: number
+    terminal?: { state: string; exitCode: number | null }
   }
   /** Node-side change journal entry for an explicitly restorable whole-computer edit. */
   hostFileChange?: { node: string; path: string; changeId: string }

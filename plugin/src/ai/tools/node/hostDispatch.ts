@@ -318,7 +318,8 @@ export async function observeHostRun(
   chatId: string,
   initial: HostResult<'host.v1.run'>,
   onOutput?: HostCommandContext['onOutput'],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  verifyFirst = false
 ) {
   const chunks = [...initial.chunks]
   let latest = initial
@@ -337,7 +338,7 @@ export async function observeHostRun(
           ...(method === 'host.v1.status'
             ? {
                 cursor: latest.next,
-                ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
+                ...(latest.state === 'running' && !verifyFirst ? { wait_ms: 25_000 } : {}),
               }
             : {}),
         })
@@ -384,7 +385,7 @@ export async function observeHostRun(
   signal?.addEventListener('abort', abort, { once: true })
   try {
     if (signal?.aborted) await stop()
-    onOutput?.(initial, stop)
+    if (!verifyFirst && initial.state === 'running') onOutput?.(initial, stop)
     for (;;) {
       const page = await request('host.v1.status')
       if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
@@ -407,7 +408,9 @@ export async function observeHostRun(
       }
       const changed = page.next !== latest.next || page.state !== latest.state
       latest = page
-      if (changed) onOutput?.(snapshot(), stop)
+      if (exhausted || (page.state === 'running' && (changed || verifyFirst)))
+        onOutput?.(snapshot(), stop)
+      verifyFirst = false
       if (exhausted) break
     }
     return snapshot()
