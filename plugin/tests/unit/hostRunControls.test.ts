@@ -169,6 +169,12 @@ it('restores a running command on another device even when another node is unava
     op_id: 'sample-operation',
   })
   expect(call.mock.calls.every(([method]) => method !== 'host.v1.run')).toBe(true)
+  // A new transcript snapshot has only the persisted launch. Its former terminal
+  // presentation belongs to the old message, so recover through the node again.
+  rows[1] = JSON.parse(messageLine(saved))
+  await restoreHostRuns(session)
+  await vi.waitFor(() => expect(receipts).toBe(4))
+  await vi.waitFor(() => expect(hostRunObservation(rows[1])?.result).toContain('cancelled'))
 })
 
 it('retains a terminal receipt even when the agent turn was already interrupted', () => {

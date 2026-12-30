@@ -828,3 +828,28 @@ it('recovers an applied edit after Stop without replaying it', async () => {
     op_id: 'sample-operation',
   })
 })
+
+it('returns the launch receipt for a background command without a progress subscriber', async () => {
+  const receipt = { run_id: 'sample-run', state: 'running', chunks: [], next: 0 }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(receipt)
+    .mockResolvedValue({ ...receipt, state: 'exited' })
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample', background: true },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        signal: new AbortController().signal,
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+      }
+    )
+  ).resolves.toEqual(receipt)
+  expect(call).toHaveBeenCalledTimes(1)
+})

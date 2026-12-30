@@ -282,14 +282,15 @@ export async function dispatchHostCommand(
   connection = context.observeConnection?.() ?? connection
   context.onLaunch?.(result)
   if (prior && result.state !== 'running' && !context.onOutput) return result
-  if (params.background === true && context.onOutput) {
-    void observeHostRun(
-      connection,
-      context.chatId,
-      result,
-      context.onOutput,
-      signal?.aborted ? signal : undefined
-    ).catch((error: unknown) => console.debug('[Abele] Background host output stopped', error))
+  if (params.background === true) {
+    if (context.onOutput || signal?.aborted)
+      void observeHostRun(
+        connection,
+        context.chatId,
+        result,
+        context.onOutput,
+        signal?.aborted ? signal : undefined
+      ).catch((error: unknown) => console.debug('[Abele] Background host output stopped', error))
     return result
   }
   if (result.state === 'running' && !follow && !signal) return result

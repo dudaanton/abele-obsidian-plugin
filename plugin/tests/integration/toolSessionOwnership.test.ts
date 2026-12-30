@@ -1,3 +1,4 @@
+import { followFolderRun } from '@/node/followFolderRun'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -125,4 +126,61 @@ it('keeps a delegation attached to its caller while a second tool is running', a
     gate.resolve()
     await concurrent
   }
+})
+
+it('keeps a minute of quiet folder command progress out of the transcript and save path', async () => {
+  useVault([])
+  AbeleConfig.getInstance().applySettings(undefined)
+  const session = new ChatSession(ChatService.getInstance())
+  sessions.push(session)
+  vi.spyOn(session, 'getToolMode').mockReturnValue('auto')
+  vi.spyOn(session, 'nodeScopeIdentity', 'get').mockReturnValue('sample-chat')
+  session.transcript.appendChatMessage({
+    id: 'sample-row',
+    role: 'tool-call',
+    toolName: 'node_command_run',
+    toolCallId: 'sample-call',
+    timestamp: 1,
+    content: '',
+  })
+  session.transcript.updateVisibleMessages()
+  const original = session.messages.value
+  const update = vi.spyOn(session.transcript, 'updateChatMessage')
+  const save = vi.spyOn(session, 'markDirty')
+  const [tool] = session.wrapToolsForSession([
+    {
+      name: 'node_command_run',
+      label: 'Sample command',
+      description: 'Sample command',
+      parameters: {},
+      async execute(_id, _params, _signal, context) {
+        const completed = deferred<void>()
+        let pages = 0
+        await followFolderRun(
+          completed.promise,
+          {
+            call: vi.fn(async () => {
+              if (++pages === 60) completed.resolve()
+              return {
+                run_id: 'sample-run',
+                next: 0,
+                chunks: [],
+                state: pages < 60 ? 'running' : 'exited',
+              }
+            }),
+          },
+          'sample-chat',
+          'sample-run',
+          () => {},
+          context!.onNodeCommandProgress!
+        )
+        expect(pages).toBe(61)
+        return { content: [{ type: 'text', text: 'done' }] }
+      },
+    },
+  ])
+  await tool.execute('sample-call', {})
+  expect(update).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+  expect(session.messages.value).toBe(original)
 })
