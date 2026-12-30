@@ -110,7 +110,10 @@
     <pre v-if="message.hostCommandOutput" data-find-part="result">{{
       message.hostCommandOutput
     }}</pre>
-    <div v-else-if="message.toolResult" class="abele-chat-msg__detail-row">
+    <div
+      v-if="message.toolResult && (!message.hostCommandOutput || !runControl)"
+      class="abele-chat-msg__detail-row"
+    >
       <span class="abele-chat-msg__detail-label">{{ t('streamB.result.6e7d50') }}</span>
       <div v-if="chatList" class="abele-chat-list" data-find-part="result">
         <TreeItem

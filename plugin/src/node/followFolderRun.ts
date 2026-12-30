@@ -12,6 +12,7 @@ export async function followFolderRun<T>(
 ): Promise<T> {
   let finished = false
   let state = 'running'
+  let advanced = false
   let timer: number | undefined
   let wake: (() => void) | undefined
   const stop = async () => {
@@ -23,20 +24,20 @@ export async function followFolderRun<T>(
       chat_id: chatId,
       run_id: runId,
       cursor,
-      wait_ms: 1000,
+      wait_ms: finished || state !== 'running' ? 0 : 1000,
     })
     state = page.state
+    advanced = page.next > cursor
     return page
   })
   const observe = async () => {
-    while (!finished) {
+    for (;;) {
       guard()
       try {
         const output = await read()
-        if (finished) return
         guard()
-        publish(output, state === 'running' ? stop : undefined)
-        if (state !== 'running') return
+        publish(output, !finished && state === 'running' ? stop : undefined)
+        if ((finished || state !== 'running') && !advanced) return
       } catch (error) {
         const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
         if (code !== 'not_found') throw error
@@ -48,7 +49,7 @@ export async function followFolderRun<T>(
       }
     }
   }
-  void observe().catch((error: unknown) =>
+  const observation = observe().catch((error: unknown) =>
     console.debug('[Abele node] Folder command output unavailable', error)
   )
   try {
@@ -57,5 +58,6 @@ export async function followFolderRun<T>(
     finished = true
     window.clearTimeout(timer)
     wake?.()
+    await observation
   }
 }
