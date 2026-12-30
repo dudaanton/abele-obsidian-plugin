@@ -33,7 +33,13 @@ async function connected(answer: (sent: Sent) => unknown) {
     {
       connect: async () => ({
         authority: { installation_id: 'sample-installation', profile: 'local-token-v1' },
-        welcome: { node_id: 'sample-node', instance_id: 'sample-instance', limits: LIMITS },
+        welcome: {
+          node_id: 'sample-node',
+          instance_id: 'sample-instance',
+          limits: LIMITS,
+          methods: [],
+          capabilities: {},
+        },
         transport: {
           receive: () => queue,
           send: async (bytes: Uint8Array) => {

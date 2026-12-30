@@ -558,6 +558,9 @@ describe('node mutation identity after admission', () => {
   it('retains Git write IDs through disconnect and does not re-read the file on retry', async () => {
     const fixture = await setup()
     const configure = async (client: NodeClient) => {
+      vi.spyOn(client, 'describe').mockResolvedValue({
+        capabilities: { capabilities: {} },
+      } as Awaited<ReturnType<NodeClient['describe']>>)
       vi.mocked(client.getProject).mockResolvedValue({
         ...(await client.getProject('sample-project')),
         repository_path: '/sample',

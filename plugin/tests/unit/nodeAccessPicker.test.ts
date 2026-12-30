@@ -1,5 +1,18 @@
 import { expect, it, vi } from 'vitest'
 import { nodeFolderChoices } from '@/components/nodeFolderPicker'
+
+it('skips registered-folder discovery for a node already granted whole-computer access', async () => {
+  const connection = vi.fn(() => ({ client: { connected: false } }))
+  const host = {
+    nodes: () => [
+      { id: 'sample-registration', node_id: 'sample-node', label: 'Sample node' },
+      { id: 'other-registration', node_id: 'other-node', label: 'Other node' },
+    ],
+    connection,
+  }
+  await nodeFolderChoices(host as never, [{ kind: 'host', node_id: 'sample-node', access: 'run' }])
+  expect(connection).toHaveBeenCalledExactlyOnceWith('other-registration')
+})
 it('lists every branch across pages, including a project with just one branch, at Read', async () => {
   const worktrees = vi.fn(
     async ({ project_id, cursor }: { project_id: string; cursor?: string }) => ({

@@ -224,6 +224,8 @@ it('recovers an SDK transport dropped mid-request and runs the next tool after a
             node_id: 'sample-node',
             instance_id: `sample-instance-${connectionsMade}`,
             limits: LIMITS,
+            methods: [],
+            capabilities: {},
           },
           transport: {
             receive: () => current,

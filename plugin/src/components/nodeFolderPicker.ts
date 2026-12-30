@@ -9,7 +9,7 @@ import type { NodeAgentHost } from '@/ai/tools/node/agent'
 import { folderLabels, shortBranch } from '@/ai/tools/node/scopeNames'
 
 export interface NodeFolderChoice {
-  entry: NodeScopeEntry
+  entry: Extract<NodeScopeEntry, { kind: 'project' | 'target' }>
   folder: string
   /** The branch, for one worktree; none for a project with all its branches. */
   branch?: string
@@ -26,9 +26,16 @@ const generatedWorktreeId = (name: string | null | undefined) =>
     .match(/(?:^|\/)abele[/-]([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:-[0-9a-f]+)?$/i)?.[1]
 
 /** What a chat may be given on the nodes connected now, projects first and their branches after. */
-export async function nodeFolderChoices(host: NodeAgentHost): Promise<NodeFolderChoice[]> {
+export async function nodeFolderChoices(
+  host: NodeAgentHost,
+  entries: readonly NodeScopeEntry[] = []
+): Promise<NodeFolderChoice[]> {
+  const wholeComputers = new Set(
+    entries.filter((entry) => entry.kind === 'host').map((entry) => entry.node_id)
+  )
   const out: NodeFolderChoice[] = []
   for (const node of host.nodes()) {
+    if (wholeComputers.has(node.node_id ?? node.id)) continue
     const client = host.connection(node.id).client
     if (!client.connected) continue
     let titles: Promise<Map<string, string>> | undefined
@@ -85,11 +92,7 @@ export async function nodeFolderChoices(host: NodeAgentHost): Promise<NodeFolder
           if (code !== 'stale_resource' && code !== 'repository_unavailable') throw error
           for (let index = out.length - 1; index >= 0; index--) {
             const entry = out[index]!.entry
-            if (
-              entry.kind !== 'node' &&
-              entry.node_id === node.id &&
-              entry.project_id === project.project_id
-            )
+            if (entry.node_id === node.id && entry.project_id === project.project_id)
               out.splice(index, 1)
           }
           break

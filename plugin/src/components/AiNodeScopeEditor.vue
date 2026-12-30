@@ -506,7 +506,7 @@ function give(entry: NodeScopeEntry) {
 /** Every folder of the connected nodes, searchable; one press gives the chat that place. */
 async function addFolder() {
   try {
-    const choices = await nodeFolderChoices(host.value ?? (await nodeAgentHost()))
+    const choices = await nodeFolderChoices(host.value ?? (await nodeAgentHost()), entries.value)
     new NodeFolderPicker(GlobalStore.getInstance().app, choices, (choice) =>
       give(choice.entry)
     ).open()

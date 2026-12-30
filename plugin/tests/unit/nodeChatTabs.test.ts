@@ -499,7 +499,13 @@ it('shows streamed words after a lost subscription reply on the same connection'
     {
       connect: async () => ({
         authority: { installation_id: 'sample-installation', profile: 'local-token-v1' },
-        welcome: { node_id: reference.nodeId, instance_id: 'sample-instance', limits: LIMITS },
+        welcome: {
+          node_id: reference.nodeId,
+          instance_id: 'sample-instance',
+          limits: LIMITS,
+          methods: [],
+          capabilities: {},
+        },
         transport: {
           receive: () => records,
           close: async () => records.end(),
