@@ -47,6 +47,7 @@ it.each([
   'paused retry',
   'local timeout',
   'persistent portal',
+  'manual portal recovery',
   'pause item queued',
   'pause whole queued',
   'pause global queued',
@@ -91,7 +92,12 @@ it.each([
         await enter()
       }
       if (offline && recovery === 'local timeout') throw new NativeReadTimeout('sample local read')
-      if (offline && portal && recovery === 'persistent portal' && attempts > 1)
+      if (
+        offline &&
+        portal &&
+        (recovery === 'persistent portal' || recovery === 'manual portal recovery') &&
+        attempts > 1
+      )
         return new Response('<html>Sample sign-in</html>', {
           headers: { 'content-type': 'text/html' },
         })
@@ -213,7 +219,12 @@ it.each([
         safety = vi
           .spyOn(startupSafety, 'startupSafetyReason')
           .mockRejectedValue(new Error('Sample startup proof unavailable'))
-      if (recovery === 'paused retry' || recovery === 'persistent portal' || scopedPause) {
+      if (
+        recovery === 'paused retry' ||
+        recovery === 'persistent portal' ||
+        recovery === 'manual portal recovery' ||
+        scopedPause
+      ) {
         timers = vi.spyOn(window, 'setTimeout')
         cancellations = vi.spyOn(window, 'clearTimeout')
       }
@@ -309,7 +320,7 @@ it.each([
         await changePause(false)
         expect(ui.effectiveRuntimePause(id)).toBe(false)
       }
-      if (recovery === 'persistent portal' && timers) {
+      if ((recovery === 'persistent portal' || recovery === 'manual portal recovery') && timers) {
         for (const [index, delay] of [5000, 10000, 20000, 60000].entries()) {
           await vi.waitFor(
             () =>
@@ -328,6 +339,12 @@ it.each([
               : 'Server unavailable, retrying'
           )
           if (index < 3) restarted.retryOfflineStartups()
+        }
+        if (recovery === 'manual portal recovery') {
+          offline = false
+          await fixture.ui.sync(id)
+          expect(fixture.ui.activity.value[id]?.unexpectedStartupResponse).toBeFalsy()
+          return
         }
         portal = false
         restarted.retryOfflineStartups()
@@ -361,7 +378,8 @@ it.each([
         })
       }
       offline = false
-      if (recovery === 'persistent portal') restarted.retryOfflineStartups()
+      if (recovery === 'persistent portal' || recovery === 'manual portal recovery')
+        restarted.retryOfflineStartups()
       await vi.waitFor(
         async () => {
           expect(await app.vault.adapter.read(recoveredPath)).toBe('remote change')

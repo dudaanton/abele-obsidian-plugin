@@ -198,6 +198,26 @@ export function exactNativeRequestBodies(native: NativeHttp): NativeHttp {
   }
 }
 /** Exact native bytes and explicit pre-follow refusal, measured through the real iOS bridge. */
+export interface StartupProbeInit extends RequestInit {
+  startupProbe?: string
+}
+
+// A stage deadline can reject the caller before Capacitor releases its native request.
+const nativeStartupProbes = new Map<string, Promise<NativeHttpResponse>>()
+
+function runNativeStartupProbe(
+  id: string | undefined,
+  send: () => Promise<NativeHttpResponse>
+): Promise<NativeHttpResponse> {
+  if (!id) return send()
+  const previous = nativeStartupProbes.get(id)
+  const current = previous ? previous.then(send, send) : send()
+  nativeStartupProbes.set(id, current)
+  return current.finally(() => {
+    if (nativeStartupProbes.get(id) === current) nativeStartupProbes.delete(id)
+  })
+}
+
 export function fetchViaCapacitorHttp(native: NativeHttp): typeof fetch {
   const send = capacitorFetch(native)
   return async (input, init) => {
@@ -314,6 +334,7 @@ function capacitorFetch(native: NativeHttp): typeof fetch {
       const deadlineMs = 30000 + Math.ceil((requestBytes + expectedBytes) / (32 * 1024)) * 1000
       let timer: number | undefined
       let sent = false
+      let expired = false
       const cancellation = () =>
         sent && method !== 'GET' && method !== 'HEAD'
           ? new NativeSyncUnknownOutcome()
@@ -322,36 +343,40 @@ function capacitorFetch(native: NativeHttp): typeof fetch {
       let rejectRequest: ((error: unknown) => void) | undefined
       const answer = await new Promise<NativeHttpResponse>((resolve, reject) => {
         rejectRequest = reject
-        timer = window.setTimeout(
-          () =>
-            reject(new Error(`Native request did not answer within ${deadlineMs / 1000} seconds`)),
-          deadlineMs
-        )
+        timer = window.setTimeout(() => {
+          expired = true
+          reject(new Error(`Native request did not answer within ${deadlineMs / 1000} seconds`))
+        }, deadlineMs)
         signal?.addEventListener('abort', aborted, { once: true })
         Promise.resolve()
-          .then(async () => {
-            if (signal?.aborted) throw abortError()
-            sent = true
-            // A bridge may retain its request envelope after acknowledgement.
-            // Keep bytes until native completion (including after JS abort), then
-            // release our encoded copy without changing the retry source body.
-            const encodedBytes = typeof options.data === 'string' ? options.data.length : 0
-            bodyMemory.activeEncodedBytes += encodedBytes
-            bodyMemory.peakEncodedBytes = Math.max(
-              bodyMemory.peakEncodedBytes,
-              bodyMemory.activeEncodedBytes
+          .then(() =>
+            runNativeStartupProbe(
+              (init as StartupProbeInit | undefined)?.startupProbe,
+              async () => {
+                if (signal?.aborted || expired) throw abortError()
+                sent = true
+                // A bridge may retain its request envelope after acknowledgement.
+                // Keep bytes until native completion (including after JS abort), then
+                // release our encoded copy without changing the retry source body.
+                const encodedBytes = typeof options.data === 'string' ? options.data.length : 0
+                bodyMemory.activeEncodedBytes += encodedBytes
+                bodyMemory.peakEncodedBytes = Math.max(
+                  bodyMemory.peakEncodedBytes,
+                  bodyMemory.activeEncodedBytes
+                )
+                bodyMemory.encodedBytes += encodedBytes
+                const acknowledged = submittedMobileAllocation(encodedBytes)
+                try {
+                  return await native.request(options)
+                } finally {
+                  options.data = undefined
+                  bodyMemory.activeEncodedBytes -= encodedBytes
+                  bodyMemory.completedRequests++
+                  acknowledged?.()
+                }
+              }
             )
-            bodyMemory.encodedBytes += encodedBytes
-            const acknowledged = submittedMobileAllocation(encodedBytes)
-            try {
-              return await native.request(options)
-            } finally {
-              options.data = undefined
-              bodyMemory.activeEncodedBytes -= encodedBytes
-              bodyMemory.completedRequests++
-              acknowledged?.()
-            }
-          })
+          )
           .then((value) => (signal?.aborted ? reject(cancellation()) : resolve(value)), reject)
       }).finally(() => {
         window.clearTimeout(timer)

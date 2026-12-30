@@ -440,6 +440,7 @@ export const withinServerRoot = (path: string, root: string) =>
 export class TokenUi {
   /** Explicit resume is consumed by this session's next start, never by a later restart. */
   readonly startupApprovals = new Set<string>()
+  hasStartupRetry: (id: string) => boolean = () => false
   /** Discovery can fail before any file engine issues a request. */
   discoveryReachabilityChanged: (ids: readonly string[], reachable: boolean) => void = () => {}
   connectFailure?: { reason: string; code?: string }
@@ -765,10 +766,13 @@ export class TokenUi {
         const set = this.itemSets.store.get(row.id)
         if (!set) return row
         const active = set.items.filter((item) => !item.detached)
-        const statuses = active.flatMap((item): TokenConnectionRecord['status'][] => {
-          const status = records.find((record) => record.id === item.recordId)?.status
-          return status ? [status] : []
-        })
+        const running = active.filter((item) => !this.itemSets.itemPaused(row.id, item))
+        const statuses = (running.length ? running : active).flatMap(
+          (item): TokenConnectionRecord['status'][] => {
+            const status = records.find((record) => record.id === item.recordId)?.status
+            return status ? [status] : []
+          }
+        )
         const rank: TokenConnectionRecord['status'][] = [
           'error',
           'needs-token',
@@ -1979,6 +1983,7 @@ export class TokenUi {
           for (const record of this.registry.records()) {
             if (!affected.has(record.id) || record.paused || record.status === 'needs-token')
               continue
+            if (!this.runtimes.has(record.id) && !this.hasStartupRetry(record.id)) continue
             this.registry.setStatus(record.id, 'offline')
             this.publish(record.id, { error: connectionError(error) })
           }

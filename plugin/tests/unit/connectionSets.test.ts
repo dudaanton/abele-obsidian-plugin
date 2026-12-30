@@ -76,6 +76,52 @@ function setup() {
 }
 
 describe('connection item sets', () => {
+  it.each([false, true])(
+    'preserves terminal startup errors and ignores paused children in parent status (%s)',
+    async (pause) => {
+      const { storage, data } = setup()
+      data.delete(TOKEN_REGISTRY_KEY)
+      const registry = TokenConnectionRegistry.open(storage)
+      const parent = registry.add()
+      const child = registry.add()
+      const key = 'a'.repeat(43)
+      const scope = { kind: 'folder' as const, id: 'root', path: '/' }
+      const secrets = { get: () => key, set: () => {}, remove: () => {} }
+      for (const id of [parent, child])
+        registry.attach(
+          id,
+          { v: 1, address: 'https://sync.example', key, scope },
+          { protocol: 2, token_id: id, space_id: 'space', scope, status: 'active' },
+          secrets
+        )
+      const ui = new TokenUi(registry, secrets, fetch)
+      ui.itemSets.store.create(
+        parent,
+        'Sample share',
+        [folder('first', 'First'), folder('second', 'Second')],
+        {
+          first: parent,
+          second: child,
+        }
+      )
+      registry.setStatus(parent, 'idle')
+      registry.setStatus(child, pause ? 'offline' : 'error')
+      if (pause) {
+        ui.itemSets.store.pause(parent, 'second', true)
+        ui.refresh()
+        expect(ui.rows.value.find((row) => row.id === parent)?.status).toBe('idle')
+      } else {
+        ui.publish(child, { error: 'Damaged metadata' })
+        vi.spyOn(ui.itemSets, 'refresh').mockRejectedValue(
+          Object.assign(new Error('No network'), { code: 'offline' })
+        )
+        await expect(ui.sync(parent)).rejects.toThrow('No network')
+        expect(registry.records().find((row) => row.id === child)?.status).toBe('error')
+        expect(ui.activity.value[child]?.error).toBe('Damaged metadata')
+      }
+    }
+  )
+
   it('forwards thousands of file events without cloning item documents per event', () => {
     const { storage, data } = setup()
     data.delete(TOKEN_REGISTRY_KEY)

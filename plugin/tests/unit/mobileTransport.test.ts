@@ -7,6 +7,34 @@ import {
 import { connectionError } from '@/sync/tokenUi'
 import { deferred } from '../helpers/deferred'
 
+it('waits for the native startup probe to finish after JavaScript aborts it', async () => {
+  const entered = deferred<void>()
+  const finish = deferred<void>()
+  const url = 'https://sync.example/v2/connection'
+  const request = vi.fn(async () => ({ status: 200, url, headers: {}, data: null }))
+  request.mockImplementationOnce(async () => {
+    entered.resolve()
+    await finish.promise
+    return { status: 200, url, headers: {}, data: null }
+  })
+  const fetch = fetchViaCapacitorHttp({ request })
+  const abort = new AbortController()
+  const init = { startupProbe: 'sample-connection', signal: abort.signal }
+  const first = fetch(url, init)
+  await entered.promise
+  abort.abort()
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  const second = fetch(url, { ...init, signal: new AbortController().signal })
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    finish.resolve()
+    await second
+  }
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
 it('marks an aborted native commit as unknown and retries its durable key without another effect', async () => {
   const entered = deferred<void>(),
     finish = deferred<void>()

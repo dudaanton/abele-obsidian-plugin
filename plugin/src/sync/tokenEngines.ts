@@ -13,7 +13,7 @@ import { connectionAdapter, connectionInspectionApp, connectionJournalApp } from
 import { connectionPrivateRoot, withinRoot } from './connectionPaths'
 import { vaultDisk, releaseVaultPathGuard } from './vaultPathLinks'
 import { NativeReadTimeout } from './nativeReadDeadline'
-import { nativeSyncFailure } from './mobileTransport'
+import { nativeSyncFailure, type StartupProbeInit } from './mobileTransport'
 import { DesktopSyncRedirectRefusal } from './desktopTransport'
 import { directEntryDurability } from './directEntryDurability'
 import { Platform, type App, type EventRef } from 'obsidian'
@@ -358,6 +358,7 @@ export class TokenEngines {
       // writers and recovery callers need the completed startup outcome.
       if (!assertCurrent) await this.engines.settled()
     }
+    ui.hasStartupRetry = (id) => this.wakeStartupRetries.has(id)
     ui.startupPauseChanged = (id) => this.wakeStartupRetries.get(id)?.()
     ui.discoveryReachabilityChanged = (ids, reachable) => {
       for (const id of ids) this.live.get(id)?.discoveryReachable(reachable)
@@ -1362,7 +1363,13 @@ export class TokenEngines {
                 })
                 const response = await network(async () => {
                   try {
-                    return await transport(input, { ...init, headers, signal })
+                    const request: StartupProbeInit = {
+                      ...init,
+                      headers,
+                      signal,
+                      startupProbe: record.id,
+                    }
+                    return await transport(input, request)
                   } catch (error) {
                     if (
                       connection &&
@@ -2126,6 +2133,7 @@ export class TokenEngines {
           inspection: { completed: 0, total: 0 },
           error: undefined,
           failure: undefined,
+          unexpectedStartupResponse: undefined,
         })
       }
       draining = start()
@@ -2141,6 +2149,8 @@ export class TokenEngines {
               failure: undefined,
               unexpectedStartupResponse: undefined,
             })
+          else if (this.ui.activity.value[record.id]?.unexpectedStartupResponse)
+            this.ui.publish(record.id, { unexpectedStartupResponse: undefined })
         })
         .catch(async (error) => {
           const cancelled = startup.signal.aborted
