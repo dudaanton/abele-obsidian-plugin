@@ -29,6 +29,9 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
   vi.useFakeTimers()
   const tap = vi.fn()
   const modal = {
+    get ownerDocument() {
+      return document
+    },
     style: { transform: 'translateY(20px)' },
     getAnimations: () => [],
     closest: () => null,
@@ -37,6 +40,10 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
     outerHTML: '<div class="modal"></div>',
   }
   const target = {
+    isConnected: true,
+    get ownerDocument() {
+      return document
+    },
     matches: () => false,
     closest: (selector: string) => (selector === '.modal' ? modal : null),
     scrollIntoView: vi.fn(),
@@ -47,9 +54,19 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
     setTimeout(() => {
       modal.style.transform = 'none'
     }, 1000)
-  const window = { __e2eHost: { tap }, innerHeight: 844, visualViewport: { height: 844 } }
+  const window = {
+    __e2eHost: { tap },
+    requestAnimationFrame: (callback: () => void) => setTimeout(callback, 16),
+    cancelAnimationFrame: clearTimeout,
+    innerHeight: 844,
+    innerWidth: 390,
+    visualViewport: { height: 844, width: 390, offsetTop: 0, offsetLeft: 0 },
+    getComputedStyle: () => ({ getPropertyValue: () => '0' }),
+  }
   const document = {
+    defaultView: window,
     body: {},
+    documentElement: {},
     elementFromPoint: () => target,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
