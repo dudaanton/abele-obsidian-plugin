@@ -175,6 +175,23 @@ it('keeps provider paths visible across single calls and a folded multi-file run
   }
 })
 
+it('keeps command baseline alignment off provider file rows', () => {
+  const file = call({ toolName: 'Read', toolPath: 'Sample/read.md' })
+  const command = call({ toolName: 'node_command_run' })
+  for (const [row, aligned] of [
+    [file, false],
+    [command, true],
+  ] as const) {
+    const view = mount(ChatToolRun, { props: { id: row.id, calls: [row], open: false } })
+    try {
+      expect(view.find('.abele-chat-run_command').exists()).toBe(aligned)
+      expect(view.find('.abele-chat-tool-files [role=link]').exists()).toBe(!aligned)
+    } finally {
+      view.unmount()
+    }
+  }
+})
+
 it('shows the latest three folded writes while retaining the call count', async () => {
   useVault([])
   const paths = ['Sample/alpha.md', 'Sample/beta.md', 'Other/alpha.md']

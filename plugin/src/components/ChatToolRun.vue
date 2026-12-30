@@ -8,6 +8,7 @@
       {
         'abele-chat-run': index === 0,
         'abele-chat-run_preview': row,
+        'abele-chat-run_command': row && isNodeCommandDisplay(row),
         'abele-chat-run_rename': kind === 'renameChat',
       },
     ]"
@@ -230,7 +231,7 @@ const forkLabel = computed(() =>
     margin-inline-start: auto;
   }
 }
-.abele-chat-run_preview > .tree-item-self .abele-tree-item__end {
+.abele-chat-run_command > .tree-item-self .abele-tree-item__end {
   align-items: baseline;
 }
 .abele-ai-chat__messages > .abele-chat-run-row + .abele-chat-run-row:not(.abele-chat-run) {
