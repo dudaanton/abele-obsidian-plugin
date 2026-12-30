@@ -5,6 +5,30 @@ interface HostRewindConnection {
   check(): void
 }
 
+export async function prepareHostRestore(
+  connection: HostRewindConnection,
+  chatId: string,
+  changeId: string
+) {
+  const preview = await previewHostRewind(connection, chatId, changeId)
+  let submitted: Promise<void> | undefined
+  return {
+    ...preview,
+    restore() {
+      if (!preview.canRestore) return Promise.reject(new Error('Node file cannot be restored'))
+      return (submitted ??= (async () => {
+        connection.check()
+        await connection.client.call('host.v1.restore', {
+          chat_id: chatId,
+          change_id: changeId,
+          op_id: crypto.randomUUID(),
+        })
+        connection.check()
+      })())
+    },
+  }
+}
+
 export async function previewHostRewind(
   connection: HostRewindConnection,
   chatId: string,

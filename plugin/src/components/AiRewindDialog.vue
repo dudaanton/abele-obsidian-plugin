@@ -108,6 +108,8 @@ import StatusDot from './obsidian/StatusDot.vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import Diff from './Diff.vue'
 import type { ChatRewind } from '@/ai/rewind/ChatRewind'
+import type { ChatSession } from '@/ai/ChatSession'
+import { planChatHostRewind } from '@/ai/rewind/hostRewindPlan'
 import type { ItemAction, RestoreItem, RestorePlan, RestoreResult } from '@/ai/rewind/types'
 
 /**
@@ -121,6 +123,7 @@ import type { ItemAction, RestoreItem, RestorePlan, RestoreResult } from '@/ai/r
  */
 const props = defineProps<{
   rewind: ChatRewind
+  session?: ChatSession
   mode: 'since' | 'turn'
   /** The user message: its id, and the time it was sent. */
   messageId: string
@@ -147,12 +150,16 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
 const plan = ref<RestorePlan | null>(null)
+const hostPlan = ref<Awaited<ReturnType<typeof planChatHostRewind>>>([])
 const open = ref<string | null>(null)
 // Files are put back only when asked for here: the switch starts off.
 const files = ref(false)
 const conversation = ref(true)
 
-const items = computed(() => plan.value?.items ?? [])
+const items = computed(() => [
+  ...(plan.value?.items ?? []),
+  ...hostPlan.value.map(({ item }) => item),
+])
 const restorable = computed(() =>
   items.value.some((i) => i.action !== 'unrestorable' && !i.conflict)
 )
@@ -268,6 +275,13 @@ onMounted(async () => {
       props.mode === 'since'
         ? await props.rewind.planSince(props.since)
         : await props.rewind.planTurn(props.messageId)
+    if (props.session) {
+      hostPlan.value = await planChatHostRewind(
+        props.session,
+        props.messageId,
+        props.mode === 'since'
+      )
+    }
     // Notes that will lose their links are named before the click, not behind a closed row.
     open.value = items.value.find((item) => item.brokenLinks)?.path ?? null
   } catch (err) {
@@ -296,6 +310,18 @@ async function finish(files: boolean, conversation: boolean): Promise<void> {
   try {
     if (files && plan.value && restorable.value) {
       const result = await props.rewind.apply(plan.value, {})
+      for (const { item, restore } of hostPlan.value) {
+        if (!restore) {
+          result.skipped.push(item.path)
+          continue
+        }
+        try {
+          await restore()
+          result.restored.push(item.path)
+        } catch (failure) {
+          result.failed.push({ path: item.path, error: presentUiError(failure) })
+        }
+      }
       report(result)
       if (result.failed.length && !conversation) {
         error.value = result.failed

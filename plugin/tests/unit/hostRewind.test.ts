@@ -1,5 +1,28 @@
 import { expect, it, vi } from 'vitest'
-import { previewHostRewind } from '@/ai/rewind/hostRewind'
+import { prepareHostRestore, previewHostRewind } from '@/ai/rewind/hostRewind'
+
+it('sends restore only when the prepared action is invoked', async () => {
+  const page = { path: '/sample/file', can_restore: true, offset: 1, text: 'sample' }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ change_id: 'sample-change', path: page.path })
+  const prepared = await prepareHostRestore(
+    { client: { call }, check: vi.fn() },
+    'sample-chat',
+    'sample-change'
+  )
+  expect(call).toHaveBeenCalledTimes(2)
+  await prepared.restore()
+  await prepared.restore()
+  expect(call).toHaveBeenCalledTimes(3)
+  expect(call).toHaveBeenLastCalledWith('host.v1.restore', {
+    chat_id: 'sample-chat',
+    change_id: 'sample-change',
+    op_id: expect.any(String),
+  })
+})
 
 it('reads every preview page and never restores a file while planning', async () => {
   const page = { path: '/sample/file', can_restore: true, offset: 1 }

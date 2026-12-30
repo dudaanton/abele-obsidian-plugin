@@ -535,6 +535,7 @@
     <AiRewindDialog
       v-if="rewinding && session"
       :rewind="session.rewind"
+      :session="session"
       :mode="rewinding.mode"
       :message-id="rewinding.messageId"
       :since="rewinding.since"
