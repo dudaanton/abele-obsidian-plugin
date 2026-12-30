@@ -388,7 +388,7 @@ export async function observeHostRun(
             : {}),
         })
       )
-      .catch((error: unknown) => {
+      .catch((error: unknown): HostResult<'host.v1.status'> => {
         if (hostErrorCode(error) !== 'not_found') throw error
         return { ...latest, chunks: [], state: 'outcome_unknown' as const }
       })
