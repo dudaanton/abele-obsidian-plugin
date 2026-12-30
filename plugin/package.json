@@ -1,6 +1,6 @@
 {
   "name": "abele-obsidian-plugin",
-  "version": "2.33.1",
+  "version": "2.34.0",
   "description": "This is Abele Obsidian plugin.",
   "main": "main.js",
   "scripts": {
