@@ -102,6 +102,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import Icon from '@/components/obsidian/Icon.vue'
 import { useDiagramMenu } from '@/mermaid/diagramMenu'
+import { embedMathFonts } from '@/mermaid/chtmlExport'
 import { appendDrawingText, drawingBackground, svgMarkup, svgToPng } from '@/mermaid/diagramExport'
 import Button from '@/components/obsidian/Button.vue'
 import EmptyState from '@/components/obsidian/EmptyState.vue'
@@ -136,8 +137,8 @@ const exportMenu = useDiagramMenu(
   () => {
     const frame = drawingFrame.value
     const svg = plot.value?.querySelector('svg')
-    let captured: string | undefined
-    const markup = () => {
+    let captured: Promise<string> | undefined
+    const markup = async () => {
       if (!frame || !svg) return ''
       const rect = frame.getBoundingClientRect()
       const toDrawing = new DOMMatrix()
@@ -162,19 +163,20 @@ const exportMenu = useDiagramMenu(
       )) {
         appendDrawingText(output, label, toDrawing)
       }
+      await embedMathFonts(output, frame.ownerDocument)
       return new XMLSerializer().serializeToString(output)
     }
     const image = async () => {
       if (!frame) throw new Error('No drawing to export')
-      captured = markup()
+      captured ??= markup()
       const size = { width: frame.offsetWidth, height: frame.offsetHeight }
-      return svgToPng(captured, size, drawingBackground(frame), frame.ownerDocument.win)
+      return svgToPng(await captured, size, drawingBackground(frame), frame.ownerDocument.win)
     }
     return {
       source,
       sourcePath,
       title: spec.title,
-      svg: svg && frame ? () => captured ?? markup() : undefined,
+      svg: svg && frame ? () => (captured ??= markup()) : undefined,
       image: svg && frame ? image : undefined,
     }
   }

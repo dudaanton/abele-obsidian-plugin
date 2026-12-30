@@ -193,12 +193,12 @@ function diagramStateCases(phoneLayout: boolean): void {
 }
 
 const EXPORT_CASES = [
-  ['flowchart', 'mermaid', 'flowchart LR\n A["Sample <b>label</b>"] --> B[Finish]'],
+  ['flowchart', 'mermaid', 'flowchart LR\n A["Sample <b>label</b> $x^2$"] --> B[Finish]'],
   ['xy', 'pele', 'xychart-beta\n title "Sample values"\n x-axis [First, Second]\n bar [3, 6]'],
   [
     'circuit',
     'pele',
-    'circuit\ntitle Sample circuit\nE: emf "E"\nR: R "R_1"\nnet high: E.b R.1\nnet low: E.a R.2',
+    'circuit\ntitle Sample circuit\nE: emf "E"\nR: R "$R_1$"\nnet high: E.b R.1\nnet low: E.a R.2',
   ],
   [
     'scene',
@@ -222,7 +222,7 @@ notes:
   [
     'physics',
     'abele-chart',
-    'title: Sample ramp\nx: { variable: t, min: 0, max: 1 }\nseries: [{ formula: "t^2" }]',
+    'title: Sample ramp\nx: { variable: t, min: 0, max: 1 }\nseries: [{ name: "$t^2$", formula: "t^2" }]',
   ],
 ] as const
 
@@ -292,7 +292,7 @@ function diagramExportCases() {
             if (!pane) return null
             if (kind === 'scene') return pane.querySelector('.abele-scene-view[data-webgl="snapshot"]')
             if (kind === 'physics') return pane.querySelector('.abele-chart-container:has(canvas, svg)')
-            if (kind === 'lecture') return pane.querySelector('.abele-lecture-frame:has(mjx-container svg)')
+            if (kind === 'lecture') return pane.querySelector('.abele-lecture-frame:has(mjx-container :is(svg, mjx-math))')
             return drawn(pane)?.closest('.abele-mermaid__frame')
           }
           const frame = await until(resolveFrame)
@@ -343,7 +343,7 @@ function diagramExportCases() {
           const height = plot ? parseFloat(plot.style.height) || svg.height.baseVal.value : frame.clientHeight
           const factor = Math.min(2, 4096 / width, 4096 / height)
           const expected = [Math.floor(width * factor), Math.floor(height * factor)]
-          const formulaNode = frame.querySelector('.abele-lecture-notes mjx-container svg')
+          const formulaNode = frame.querySelector('.abele-lecture-notes mjx-container :is(svg, mjx-math)')
           const inspect = async (blob) => {
             const url = URL.createObjectURL(blob)
             try {
@@ -368,7 +368,7 @@ function diagramExportCases() {
                 const h = Math.max(1, Math.floor(f.height * sample.height / bounds.height))
                 const ink = ctx.getImageData(left, top, w, h).data
                 for (let i = 0; i < ink.length; i += 4) {
-                  if (Math.abs(ink[i] - pixels[0]) > 50) { formulaInk = true; break }
+                  if (Math.abs(ink[i] - ink[0]) + Math.abs(ink[i + 1] - ink[1]) + Math.abs(ink[i + 2] - ink[2]) > 75) { formulaInk = true; break }
                 }
               }
               return { size: [sample.width, sample.height], colours: colours.size, formulaInk }

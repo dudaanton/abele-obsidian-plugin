@@ -7,7 +7,8 @@ export async function phoneTapTarget(
 ): Promise<{ x: number; y: number }> {
   const deadline = Date.now() + timeoutMs
   let previous = '',
-    stable = 0
+    stable = 0,
+    obstruction = ''
   resolve()?.scrollIntoView({ block: 'center', behavior: 'instant' })
   while (Date.now() < deadline) {
     const el = resolve()
@@ -35,10 +36,42 @@ export async function phoneTapTarget(
         right: Math.min(r.right, right - visibleInset),
         bottom: Math.min(r.bottom, bottom - visibleInset),
       }
-      const x = Math.round(visibleInset ? (usable.left + usable.right) / 2 : r.left + r.width / 2)
-      const y = Math.round(visibleInset ? (usable.top + usable.bottom) / 2 : r.top + r.height / 2)
-      const hit = doc.elementFromPoint(x, y)
+      let x = Math.round(visibleInset ? (usable.left + usable.right) / 2 : r.left + r.width / 2)
+      let y = Math.round(visibleInset ? (usable.top + usable.bottom) / 2 : r.top + r.height / 2)
+      let hit = doc.elementFromPoint(x, y)
+      const hitsDrawing = (node: Element | null) =>
+        (node === el || el.contains(node)) &&
+        (!visibleInset || !node?.closest('button, .clickable-icon'))
+      if (
+        visibleInset &&
+        usable.right > usable.left &&
+        usable.bottom > usable.top &&
+        !hitsDrawing(hit)
+      ) {
+        outer: for (const row of [0.25, 0.75, 0.5, 0.1, 0.9]) {
+          for (const column of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+            const px = Math.round(usable.left + (usable.right - usable.left) * column)
+            const py = Math.round(usable.top + (usable.bottom - usable.top) * row)
+            const candidate = doc.elementFromPoint(px, py)
+            if (!hitsDrawing(candidate)) continue
+            x = px
+            y = py
+            hit = candidate
+            break outer
+          }
+        }
+      }
+      obstruction = JSON.stringify({
+        x,
+        y,
+        hit: hit?.tagName,
+        classes: hit?.getAttribute?.('class'),
+        keyboard,
+        usable,
+      })
       const signature = JSON.stringify([
+        x,
+        y,
         r.left,
         r.top,
         r.width,
@@ -53,12 +86,12 @@ export async function phoneTapTarget(
         (visibleInset
           ? usable.right > usable.left && usable.bottom > usable.top
           : r.top >= top && r.bottom <= bottom) &&
-        (hit === el || el.contains(hit))
+        hitsDrawing(hit)
       stable = visible && signature === previous ? stable + 1 : 0
       previous = visible ? signature : ''
       if (stable >= 6) return { x, y }
     } else stable = 0
     await wait(100)
   }
-  throw new Error('Phone tap target did not settle above the keyboard')
+  throw new Error('Phone tap target did not settle above the keyboard: ' + obstruction)
 }

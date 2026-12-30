@@ -171,3 +171,82 @@ describe('svgMarkup', () => {
     expect(markup).not.toContain('var(--font-mermaid)')
   })
 })
+
+it('embeds only the math font faces used by the exported glyphs', async () => {
+  const { embedMathFonts } = await import('@/mermaid/chtmlExport')
+  const sheet = document.createElement('style')
+  sheet.textContent = [
+    '@font-face{font-family:MJXTEX-I;src:url("data:font/woff2;base64,dXNlZA==")}',
+    '@font-face{font-family:MJXTEX-B;src:url("data:font/woff2;base64,dW51c2Vk")}',
+  ].join('\n')
+  document.head.append(sheet)
+  const output = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const glyph = output.ownerDocument.createElementNS(output.namespaceURI, 'text')
+  glyph.setAttribute('data-abele-math-font', 'MJXTEX-I')
+  output.append(glyph)
+  try {
+    await embedMathFonts(output, document)
+    expect(output.querySelector('style')?.textContent).toContain('dXNlZA==')
+    expect(output.querySelector('style')?.textContent).not.toContain('dW51c2Vk')
+    expect(glyph.hasAttribute('data-abele-math-font')).toBe(false)
+  } finally {
+    sheet.remove()
+  }
+})
+
+it('exports CHTML fraction, superscript, and root glyphs with their rules', async () => {
+  const { appendChtmlMath } = await import('@/mermaid/chtmlExport')
+  const label = document.createElement('div')
+  const add = (parent: Element, tag: string) => {
+    const node = document.createElement(tag)
+    parent.append(node)
+    return node
+  }
+  const math = add(label, 'mjx-container')
+  math.setAttribute('jax', 'CHTML')
+  const fraction = add(math, 'mjx-frac')
+  const base = add(fraction, 'mjx-c')
+  const superscript = add(fraction, 'mjx-msup')
+  const root = add(fraction, 'mjx-sqrt')
+  const glyphs = [base, add(superscript, 'mjx-c'), add(root, 'mjx-c')]
+  const rules = [add(fraction, 'mjx-line'), add(root, 'mjx-box')]
+  for (const [i, glyph] of glyphs.entries())
+    glyph.getBoundingClientRect = () => new DOMRect(10 + i * 12, 20 - i * 2, 10, 12)
+  for (const rule of rules) rule.getBoundingClientRect = () => new DOMRect(10, 35, 40, 2)
+  const output = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const original = Object.getOwnPropertyDescriptor(document, 'win')
+  Object.defineProperty(document, 'win', { configurable: true, value: window })
+  const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (element, pseudo) =>
+      ({
+        content: pseudo
+          ? JSON.stringify(['x', '2', '√'][glyphs.indexOf(element as HTMLElement)])
+          : 'none',
+        fontFamily: 'MJXZERO, MJXTEX-I',
+        fontSize: '12px',
+        paddingBottom: '2px',
+        color: 'black',
+        getPropertyValue: (key: string) =>
+          rules.includes(element as HTMLElement) && key.startsWith('border-top')
+            ? key.endsWith('width')
+              ? '1px'
+              : 'solid'
+            : '',
+      }) as CSSStyleDeclaration
+  )
+  try {
+    appendChtmlMath(output, label, { c: 0, d: 1, transformPoint: (p: DOMPoint) => p } as DOMMatrix)
+    expect(Array.from(output.querySelectorAll('text'), (glyph) => glyph.textContent)).toEqual([
+      'x',
+      '2',
+      '√',
+    ])
+    expect(output.querySelectorAll('rect')).toHaveLength(2)
+    expect(output.querySelector('text')?.getAttribute('font-family')).toBe('MJXTEX-I')
+    expect(output.querySelectorAll('text')[1].getAttribute('y')).toBe('28')
+  } finally {
+    computed.mockRestore()
+    if (original) Object.defineProperty(document, 'win', original)
+    else Reflect.deleteProperty(document, 'win')
+  }
+})

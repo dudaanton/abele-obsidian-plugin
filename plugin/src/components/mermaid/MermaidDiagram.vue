@@ -141,7 +141,13 @@ import Modal from '@/components/obsidian/Modal.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { printStyleScope } from '@/markdown/printMode'
 import { renderDiagram, placeDiagram } from '@/mermaid/renderMermaid'
-import { exportSvgPicture, svgMarkup } from '@/mermaid/diagramExport'
+import {
+  drawingBackground,
+  exportSvgPicture,
+  portableDiagramSvg,
+  svgMarkup,
+  svgToPng,
+} from '@/mermaid/diagramExport'
 import { useDiagramMenu } from '@/mermaid/diagramMenu'
 import type { DiagramTheme } from '@/mermaid/mermaidSource'
 import {
@@ -496,12 +502,27 @@ const exportMenu = useDiagramMenu(
       svg
         ?.querySelector('title, .pele-title, .chart-title, .diagram-title, .titleText')
         ?.textContent?.trim() || /^\s*title:\s*["']?(.+?)["']?\s*$/m.exec(props.source)?.[1]
+    const hasChtml = svg?.querySelector('mjx-container[jax="CHTML"]')
+    let portable: Promise<string> | undefined
+    const exportMarkup = () =>
+      hasChtml && svg ? (portable ??= portableDiagramSvg(svg, natural, markup())) : markup()
     return {
       source: props.source,
       sourcePath: props.sourcePath,
       title,
-      svg: svg ? markup : undefined,
-      image: svg && element ? () => exportSvgPicture(svg, natural, element, markup()) : undefined,
+      svg: svg ? exportMarkup : undefined,
+      image:
+        svg && element
+          ? async () =>
+              hasChtml
+                ? svgToPng(
+                    await exportMarkup(),
+                    natural,
+                    drawingBackground(element),
+                    element.ownerDocument.win
+                  )
+                : exportSvgPicture(svg, natural, element, markup())
+          : undefined,
     }
   }
 )
@@ -609,7 +630,11 @@ defineExpose({ openCopyMenu })
   border: var(--border-width) solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   cursor: default;
-  pointer-events: auto;
+  pointer-events: none;
+
+  .clickable-icon {
+    pointer-events: auto;
+  }
   opacity: 0;
   transition: opacity var(--anim-duration-fast) ease-in-out;
 }
@@ -642,7 +667,6 @@ defineExpose({ openCopyMenu })
   justify-content: space-between;
   column-gap: var(--size-4-2);
   margin-top: var(--size-2-2);
-  pointer-events: auto;
 
   .abele-mermaid__controls {
     position: static;

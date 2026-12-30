@@ -6,6 +6,8 @@
  * into it here.
  */
 
+import { appendChtmlMath, embedMathFonts } from './chtmlExport'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 type SvgWindow = Window & {
   DOMParser: typeof DOMParser
@@ -150,6 +152,7 @@ export function drawingBackground(root: HTMLElement): string {
 export function appendDrawingText(target: SVGElement, label: Element, toDrawing: DOMMatrix) {
   const doc = label.ownerDocument
   const win = doc.win
+  appendChtmlMath(target, label, toDrawing)
   const inside = (element: Element | null, selector: string) => {
     const ancestor = element?.closest(selector)
     return !!ancestor && label.contains(ancestor)
@@ -238,6 +241,77 @@ export function appendDrawingText(target: SVGElement, label: Element, toDrawing:
   }
 }
 
+export async function portableDiagramSvg(
+  svg: SVGSVGElement,
+  size: { width: number; height: number },
+  markup: string
+): Promise<string> {
+  const win = svg.ownerDocument.win
+  const doc = new (win as SvgWindow).DOMParser().parseFromString(markup, 'image/svg+xml')
+  const copy = doc.documentElement
+  if (copy.localName !== 'svg' || doc.querySelector('parsererror'))
+    throw new Error('Could not parse the drawing SVG')
+  let inverse = svg.getScreenCTM()?.inverse()
+  if (!inverse || !Number.isFinite(inverse.a)) {
+    const rect = svg.getBoundingClientRect()
+    if (!rect.width || !rect.height) throw new Error('Drawing has no measurable screen bounds')
+    const box = svg.viewBox.baseVal
+    const width = box.width || size.width
+    const height = box.height || size.height
+    const aspect = svg.preserveAspectRatio.baseVal
+    let sx = rect.width / width
+    let sy = rect.height / height
+    let x = rect.left
+    let y = rect.top
+    // SVG align constants 2–10 represent the three horizontal and vertical positions.
+    if (aspect.align >= 2 && box.width && box.height) {
+      sx = sy = aspect.meetOrSlice === 2 ? Math.max(sx, sy) : Math.min(sx, sy)
+      const align = aspect.align - 2
+      x += ((rect.width - width * sx) * (align % 3)) / 2
+      y += ((rect.height - height * sy) * Math.floor(align / 3)) / 2
+    }
+    inverse = new (win as SvgWindow).DOMMatrix([
+      1 / sx,
+      0,
+      0,
+      1 / sy,
+      box.x - x / sx,
+      box.y - y / sy,
+    ])
+  }
+  const labels = svg.querySelectorAll<SVGForeignObjectElement>('foreignObject')
+  const copies = Array.from(copy.querySelectorAll('foreignObject'))
+  if (copies.length !== labels.length) throw new Error('Drawing labels changed during export')
+  const group = doc.createElementNS(SVG_NS, 'g')
+  for (const label of Array.from(labels)) appendDrawingText(group, label, inverse)
+  copies.forEach((label) => label.remove())
+  copy.append(group)
+  // Keep fragment references for markers, masks and MathJax glyphs. External
+  // resources have no dependable origin in an SVG loaded as an image.
+  for (const node of [copy, ...Array.from(copy.querySelectorAll('*'))]) {
+    if (node.namespaceURI !== SVG_NS || node.localName === 'style') {
+      node.remove()
+      continue
+    }
+    for (const attr of Array.from(node.attributes)) {
+      if (attr.localName === 'href' && !/^(?:#|data:image\/)/i.test(attr.value)) {
+        node.removeAttributeNode(attr)
+      } else if (attr.value.includes('url(')) {
+        attr.value = attr.value.replace(
+          /url\(\s*(['"]?)([^)'"]*)\1\s*\)/gi,
+          (url, _quote: string, value: string) => (value.startsWith('#') ? url : 'none')
+        )
+      }
+    }
+  }
+  if (!copy.hasAttribute('viewBox'))
+    copy.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`)
+  copy.setAttribute('width', String(size.width))
+  copy.setAttribute('height', String(size.height))
+  await embedMathFonts(copy, svg.ownerDocument)
+  return new (win as SvgWindow).XMLSerializer().serializeToString(copy)
+}
+
 export async function exportSvgPicture(
   svg: SVGSVGElement,
   size: { width: number; height: number },
@@ -249,74 +323,8 @@ export async function exportSvgPicture(
   const labels = svg.querySelectorAll<SVGForeignObjectElement>('foreignObject')
   if (!labels.length) return svgToPng(markup, size, background, win)
 
-  const plain = async () => {
-    const doc = new (win as SvgWindow).DOMParser().parseFromString(markup, 'image/svg+xml')
-    const copy = doc.documentElement
-    if (copy.localName !== 'svg' || doc.querySelector('parsererror'))
-      throw new Error('Could not parse the drawing SVG')
-    let inverse = svg.getScreenCTM()?.inverse()
-    if (!inverse || !Number.isFinite(inverse.a)) {
-      const rect = svg.getBoundingClientRect()
-      if (!rect.width || !rect.height) throw new Error('Drawing has no measurable screen bounds')
-      const box = svg.viewBox.baseVal
-      const width = box.width || size.width
-      const height = box.height || size.height
-      const aspect = svg.preserveAspectRatio.baseVal
-      let sx = rect.width / width
-      let sy = rect.height / height
-      let x = rect.left
-      let y = rect.top
-      // SVG align constants 2–10 represent the three horizontal and vertical positions.
-      if (aspect.align >= 2 && box.width && box.height) {
-        sx = sy = aspect.meetOrSlice === 2 ? Math.max(sx, sy) : Math.min(sx, sy)
-        const align = aspect.align - 2
-        x += ((rect.width - width * sx) * (align % 3)) / 2
-        y += ((rect.height - height * sy) * Math.floor(align / 3)) / 2
-      }
-      inverse = new (win as SvgWindow).DOMMatrix([
-        1 / sx,
-        0,
-        0,
-        1 / sy,
-        box.x - x / sx,
-        box.y - y / sy,
-      ])
-    }
-    const copies = Array.from(copy.querySelectorAll('foreignObject'))
-    if (copies.length !== labels.length) throw new Error('Drawing labels changed during export')
-    const group = doc.createElementNS(SVG_NS, 'g')
-    for (const label of Array.from(labels)) appendDrawingText(group, label, inverse)
-    copies.forEach((label) => label.remove())
-    copy.append(group)
-    // Keep fragment references for markers, masks and MathJax glyphs. External
-    // resources have no dependable origin in an SVG loaded as an image.
-    for (const node of [copy, ...Array.from(copy.querySelectorAll('*'))]) {
-      if (node.namespaceURI !== SVG_NS || node.localName === 'style') {
-        node.remove()
-        continue
-      }
-      for (const attr of Array.from(node.attributes)) {
-        if (attr.localName === 'href' && !/^(?:#|data:image\/)/i.test(attr.value)) {
-          node.removeAttributeNode(attr)
-        } else if (attr.value.includes('url(')) {
-          attr.value = attr.value.replace(
-            /url\(\s*(['"]?)([^)'"]*)\1\s*\)/gi,
-            (url, _quote: string, value: string) => (value.startsWith('#') ? url : 'none')
-          )
-        }
-      }
-    }
-    if (!copy.hasAttribute('viewBox'))
-      copy.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`)
-    copy.setAttribute('width', String(size.width))
-    copy.setAttribute('height', String(size.height))
-    return svgToPng(
-      new (win as SvgWindow).XMLSerializer().serializeToString(copy),
-      size,
-      background,
-      win
-    )
-  }
+  const plain = async () =>
+    svgToPng(await portableDiagramSvg(svg, size, markup), size, background, win)
 
   const webkit =
     /AppleWebKit/.test(win.navigator.userAgent) &&

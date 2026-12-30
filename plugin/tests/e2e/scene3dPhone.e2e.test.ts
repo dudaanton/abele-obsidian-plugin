@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { createChartDocsTool } from '../../src/ai/tools/ChartDocsTool'
 import { evalAsync } from './helpers/githubLive'
-import { screenshot } from './helpers/phone'
+import { screenshot, tap } from './helpers/phone'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { phoneTapTarget } from './helpers/phoneTapTarget'
 import { shotDir } from './helpers/shots'
@@ -115,14 +115,13 @@ function inspect(selector: string) {
 }
 
 function press(selector: string, action: string) {
-  run<boolean>(`
+  const point = run<{ x: number; y: number }>(`
     const control = () => [...block(${JSON.stringify(selector)})?.querySelectorAll('button') ?? []]
       .find(button => button.textContent.trim() === ${JSON.stringify(action)})
     await until('Missing control: ' + ${JSON.stringify(action)}, control)
-    const { x, y } = await (${phoneTapTarget})(control, wait)
-    await window.__e2eHost.tap(x, y, { receipt: 'click' })
-    return true
+    return (${phoneTapTarget})(control, wait)
   `)
+  tap(point.x, point.y)
 }
 
 it('keeps 3D scenes, a lecture drawing and an RL chart painted in iPhone reading view', async () => {

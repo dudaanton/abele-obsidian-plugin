@@ -12,7 +12,7 @@ interface DrawingExport {
   sourcePath: string
   title?: string
   image?: () => Promise<Blob>
-  svg?: () => string
+  svg?: () => string | Promise<string>
 }
 
 const saves = new WeakMap<object, Promise<unknown>>()
@@ -80,6 +80,13 @@ export function useDiagramMenu(
       console.debug('Abele: rendering a diagram for export failed', error)
     }
     if (!data || !element.isConnected) return
+    let svg: string | undefined
+    try {
+      svg = await data.svg?.()
+    } catch (error) {
+      console.debug('Abele: rendering a diagram for export failed', error)
+    }
+    if (!element.isConnected) return
     const failure = (error: unknown) => {
       console.debug('Abele: exporting a diagram failed', error)
       new Notice(t('streamC.diagramExport.failed'))
@@ -125,12 +132,12 @@ export function useDiagramMenu(
       copySvg: [
         'streamC.e9078c392aaa2c93',
         'file-code',
-        () => copyText(data.svg?.() ?? '', t('streamC.6a85f2ea3b2cfd32')),
+        () => copyText(svg ?? '', t('streamC.6a85f2ea3b2cfd32')),
       ],
       saveSvg: [
         'streamC.diagramExport.saveSvg',
         'download',
-        () => save(new Blob([data.svg?.() ?? ''], { type: 'image/svg+xml' }), 'svg'),
+        () => save(new Blob([svg ?? ''], { type: 'image/svg+xml' }), 'svg'),
       ],
       copySource: [
         'streamC.9ea1fed5d2c1a18d',
@@ -139,7 +146,7 @@ export function useDiagramMenu(
       ],
     } as const
     const menu = new Menu()
-    const groups = diagramMenuGroups(Boolean(png), Boolean(data.svg))
+    const groups = diagramMenuGroups(Boolean(png), Boolean(svg))
     groups.forEach((group, index) => {
       if (index) menu.addSeparator()
       for (const key of group) {
