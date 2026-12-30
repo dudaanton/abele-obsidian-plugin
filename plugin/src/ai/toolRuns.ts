@@ -6,6 +6,7 @@ import {
   toolPurpose,
 } from './toolLine'
 import type { ChatMessage } from './types'
+import { hostRunControl } from './tools/node/hostRunControls'
 /** What a tool does, in the words and glyph a run of the agent's work is told by. */
 export type ToolKind =
   | 'start'
@@ -143,6 +144,8 @@ export function runState(calls: readonly ChatMessage[]): RunState {
 /** Keep three calls visible, including an earlier call still in progress. */
 export function foldedCalls(calls: readonly ChatMessage[]): ChatMessage[] {
   const recent = calls.slice(-3)
+  const live = calls.slice(0, -3).filter((call) => hostRunControl(call))
+  if (live.length) return [...live, ...recent]
   for (let index = calls.length - 4; index >= 0; index--) {
     const call = calls[index]
     const state = callState(call)

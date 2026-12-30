@@ -1,3 +1,5 @@
+import { indexChatNavigation } from '@/ai/chatNavigationIndex'
+import { attachHostRunControl } from '@/ai/tools/node/hostRunControls'
 import { obsidianCallMessage } from '@/node/obsidianPresentation'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -5,6 +7,7 @@ import { initializeLocale } from '@/i18n'
 import {
   KIND_ICON,
   chatBlocks,
+  foldedCalls,
   ownLine,
   runKind,
   runState,
@@ -263,4 +266,26 @@ it.each([
   )!
   expect(KIND_ICON[runKind([message])]).toBe('pencil')
   expect(runSummary([message])).toContain(words)
+})
+
+it('keeps every live command visible in a folded group', () => {
+  const live = Array.from({ length: 4 }, () =>
+    call('host_command_run', { toolStatus: 'approved', toolResult: 'accepted' })
+  )
+  for (const row of live) attachHostRunControl(row, { startedAt: 1, stop: async () => {} })
+  const finished = Array.from({ length: 3 }, () => call('read', { toolResult: 'done' }))
+  expect(foldedCalls([...live, ...finished])).toEqual([...live, ...finished])
+})
+
+it('does not inspect host operations in a 3000-message ordinary transcript', () => {
+  let reads = 0
+  const ordinary = Array.from({ length: 3000 }, () => ({
+    ...call('read'),
+    get hostOperation() {
+      reads++
+      return undefined
+    },
+  }))
+  expect(indexChatNavigation(ordinary, ordinary).hasHostRuns).toBe(false)
+  expect(reads).toBe(0)
 })

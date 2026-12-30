@@ -92,10 +92,14 @@ it('restores a running command on another device even when another node is unava
   let admit!: (ready: boolean) => void
   const admission = new Promise<boolean>((resolve) => (admit = resolve))
   const requestConnect = vi.fn()
+  const unavailable = vi.fn()
   vi.mocked(nodeAgentHost).mockResolvedValue({
     ledger: { guardHost: () => () => {}, approvedEntries: () => [{ kind: 'host' }] },
     connection(node: string) {
-      if (node !== 'sample-node') throw Error('Node is offline')
+      if (node !== 'sample-node') {
+        unavailable()
+        throw Error('Node is offline')
+      }
       return {
         client,
         requestConnect,
@@ -128,6 +132,7 @@ it('restores a running command on another device even when another node is unava
   const live = hostRunControl(rows[1])
   const previous = rows.pop()!
   await restoreHostRuns(session)
+  await vi.waitFor(() => expect(unavailable).toHaveBeenCalledTimes(2))
   rows.push(JSON.parse(messageLine(previous)))
   await restoreHostRuns(session)
   expect(hostRunControl(rows[1])?.stop).toBe(live?.stop)

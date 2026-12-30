@@ -698,11 +698,10 @@ it.each([false, true])(
         retainOperation,
       }
     )
-    expect(approve).toHaveBeenCalledWith(
-      'sample-node',
-      preview,
-      { old: 'sample old text', new: 'sample new text' }
-    )
+    expect(approve).toHaveBeenCalledWith('sample-node', preview, {
+      old: 'sample old text',
+      new: 'sample new text',
+    })
     expect(retainOperation).toHaveBeenCalledTimes(1)
     expect(call).toHaveBeenCalledTimes(3)
     expect(call).toHaveBeenLastCalledWith('host.v1.edit', {
@@ -771,4 +770,61 @@ it('invalidates an in-flight host response when connection authorization changes
   ).rejects.toThrow('Node connection changed')
   expect(guardHost).toHaveBeenCalledWith(chat, 'sample-node', 'sample-principal')
   expect(scopeGuard).toHaveBeenCalledTimes(2)
+})
+
+it('does not launch a background command if Stop interrupts admission', async () => {
+  const turn = new AbortController()
+  const call = vi.fn().mockResolvedValue({ state: 'running' })
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample', background: true },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        signal: turn.signal,
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        approveCommand: vi.fn(),
+        retainOperation: async () => {
+          turn.abort()
+          return 'sample-operation'
+        },
+      }
+    )
+  ).rejects.toMatchObject({ name: 'AbortError' })
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('recovers an applied edit after Stop without replaying it', async () => {
+  const turn = new AbortController()
+  const changed = { path: '/sample.txt', change_id: 'sample-change' }
+  const call = vi.fn(async () => {
+    turn.abort()
+    throw Object.assign(new Error('Lost receipt'), { code: 'outcome_unknown' })
+  })
+  const receipt = vi.fn().mockResolvedValue({ state: 'done', value: changed })
+  await expect(
+    dispatchHostMutation(
+      'edit',
+      { path: '/sample.txt', old_text: 'a', new_text: 'b' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        mode: 'bypass',
+        signal: turn.signal,
+        resolve: () => ({ client: { call }, check: () => turn.signal.throwIfAborted() }),
+        receiptConnection: () => ({ client: { call: receipt }, check: vi.fn() }),
+        approve: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+      }
+    )
+  ).resolves.toEqual(changed)
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(receipt).toHaveBeenCalledExactlyOnceWith('host.v1.result', {
+    chat_id: 'sample-chat',
+    op_id: 'sample-operation',
+  })
 })

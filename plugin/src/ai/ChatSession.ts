@@ -881,16 +881,28 @@ export class ChatSession
           this.currentChatFile,
           () => JSON.stringify(this.effectiveNodeScope.filter((entry) => entry.kind === 'host')),
         ],
-        ([file, grants]) => {
+        ([file, grants], _, onCleanup) => {
           if (!file || grants === '[]') return
+          let current = true
+          const cleanups: (() => void)[] = []
+          onCleanup(() => {
+            current = false
+            cleanups.forEach((cleanup) => cleanup())
+          })
           void import('./tools/node/hostReadTools')
-            .then(({ connectHostChatNodes }) => connectHostChatNodes(this))
+            .then(({ connectHostChatNodes }) => {
+              if (!current) return
+              return connectHostChatNodes(this, (cleanup) => {
+                if (current) cleanups.push(cleanup)
+                else cleanup()
+              })
+            })
             .catch((error: unknown) => console.debug('[Abele] Could not connect chat nodes', error))
         },
         { immediate: true }
       )
-      watch([this.messages, this.chatIdentityRef], () => {
-        if (!this.messages.value.some((row) => row.hostOperation?.kind === 'run')) return
+      watch([this.transcript.navigationIndex, this.chatIdentityRef], ([index], [previous]) => {
+        if (!index?.hasHostRuns && !previous?.hasHostRuns) return
         void import('./tools/node/hostReadTools')
           .then(({ restoreHostRuns }) => restoreHostRuns(this))
           .catch((error: unknown) =>

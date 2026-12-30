@@ -11,6 +11,7 @@ import {
 import type { NodeAgentHost, NodeAgentConnection } from './agent'
 import type { NodeRegistry } from '@/node/NodeRegistry'
 import type { App } from 'obsidian'
+import { watch } from 'vue'
 
 export function nodeRegistrationPrincipal(
   registry: Pick<NodeRegistry, 'list' | 'authorizationId'>,
@@ -95,6 +96,10 @@ export async function nodeAgentHost(): Promise<NodeAgentHost> {
     return {
       client: connection.client,
       requestConnect: () => void connection.connect('host_chat').catch(() => {}),
+      onConnected: (callback) =>
+        watch(connection.state, (state) => {
+          if (state === 'connected') callback()
+        }),
       waitUntilConnected: (signal) => connection.waitUntilConnected(signal),
       childTitle: (parent, workspace) =>
         connection.delegationCards.value[parent]?.find((card) => card.workspaceId === workspace)

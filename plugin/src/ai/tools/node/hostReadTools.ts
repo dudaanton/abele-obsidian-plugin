@@ -4,7 +4,11 @@ import { registeredToolScopes } from '../../nodeScope'
 import { t } from '@/i18n'
 import { answer } from './call'
 import { terminalText } from '../../toolLine'
-import { attachHostRunObservation, interruptedHostResult } from './hostRunControls'
+import {
+  attachHostRunObservation,
+  hostRunObservation,
+  interruptedHostResult,
+} from './hostRunControls'
 import type { HostRun } from '@abele/node-protocol'
 import { hostCodeLink } from '@/node/hostCodeLink'
 import { attachHostApproval, HOST_APPROVAL_KEY, requestHostApproval } from './hostApproval'
@@ -27,7 +31,10 @@ function hostFollowers(session: ChatSession) {
 }
 const followerKey = (chat: string, operation: string) => JSON.stringify([chat, operation])
 
-export async function connectHostChatNodes(session: ChatSession): Promise<void> {
+export async function connectHostChatNodes(
+  session: ChatSession,
+  registerCleanup?: (cleanup: () => void) => void
+): Promise<void> {
   const { nodeAgentHost } = await import('./owner')
   const host = await nodeAgentHost()
   if (session.destroyed) return
@@ -40,8 +47,19 @@ export async function connectHostChatNodes(session: ChatSession): Promise<void> 
         host.ledger
           .approvedEntries(session, node, connection.principal())
           .some((entry) => entry.kind === 'host')
-      )
+      ) {
+        const unsubscribe = connection.onConnected?.(() => {
+          if (session.transcript.navigationIndex.value?.hasHostRuns)
+            void restoreHostRuns(session).catch((error: unknown) =>
+              console.debug('[Abele] Could not restore host command controls', error)
+            )
+        })
+        if (unsubscribe) {
+          if (registerCleanup) registerCleanup(unsubscribe)
+          else unsubscribe()
+        }
         connection.requestConnect?.()
+      }
     } catch (error) {
       console.debug('[Abele] Host node connection unavailable', error)
     }
@@ -51,12 +69,22 @@ export async function connectHostChatNodes(session: ChatSession): Promise<void> 
 export async function restoreHostRuns(session: ChatSession): Promise<void> {
   const chatId = session.chatIdentity
   const active = () => !session.destroyed && session.chatIdentity === chatId
-  if (!chatId || !active() || !activeHostRuns(session.messages.value).length) return
+  const observations = hostFollowers(session)
+  const retained = session.allMessages?.value
+  const keys =
+    retained && chatId
+      ? new Set(activeHostRuns(retained).map((row) => followerKey(chatId, row.hostOperation.id)))
+      : undefined
+  for (const key of observations.keys()) {
+    if (!chatId || (keys && !keys.has(key))) observations.delete(key)
+  }
+  const rows = activeHostRuns(session.messages.value)
+  if (!chatId || !active() || !rows.length) return
   const { nodeAgentHost } = await import('./owner')
   const host = await nodeAgentHost()
   if (!active()) return
-  const observations = hostFollowers(session)
-  for (const row of activeHostRuns(session.messages.value)) {
+  for (const row of rows) {
+    if (hostRunObservation(row)?.state) continue
     const { id, node, startedAt = row.timestamp } = row.hostOperation
     const key = followerKey(chatId, id)
     const existing = observations.get(key)
@@ -66,27 +94,34 @@ export async function restoreHostRuns(session: ChatSession): Promise<void> {
     }
     const follower: { observation?: RunObservation } = {}
     observations.set(key, follower)
+    const following = () => active() && observations.get(key) === follower
     const publish = (observation: RunObservation) => {
       follower.observation = observation
-      if (!active()) return
-      const current = session.messages.value.find((message) => message.hostOperation?.id === id)
+      if (!following()) return
+      const current = (session.allMessages?.value ?? session.messages.value).find(
+        (message) => message.hostOperation?.id === id
+      )
       if (current) attachHostRunObservation(current, observation)
     }
     if (!row.hostOperation.runId) publish({ result: t('streamB.runSummary.start.running') })
     void Promise.resolve()
       .then(() =>
         observeSavedHostRun(
-          resolveHostReadConnection(host, session, node, undefined, active, true),
+          resolveHostReadConnection(host, session, node, undefined, following, true),
           chatId,
           row.hostOperation,
           (run, stop, offline) => publish(hostRunView(run, startedAt, stop, offline))
         )
       )
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        if (!following()) return
         publish({
           result: error instanceof Error ? error.message : String(error),
         })
-      )
+      })
+      .finally(() => {
+        if (observations.get(key) === follower) observations.delete(key)
+      })
   }
 }
 
@@ -161,7 +196,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             chatId,
             signal,
             resolve: (node: string) => {
-              if (operation === 'run')
+              if (operation === 'run' || operation === 'write' || operation === 'edit')
                 startingNode = { id: node, principal: host.connection(node, session).principal() }
               const connection = resolveHostReadConnection(
                 host,
@@ -177,6 +212,18 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   connection.check()
                 },
               }
+            },
+            receiptConnection: (node: string) => {
+              if (host.connection(node, session).principal() !== startingNode?.principal)
+                throw new Error('Node connection changed identity')
+              return resolveHostReadConnection(
+                host,
+                session,
+                node,
+                undefined,
+                () => !session.destroyed && session.chatIdentity === chatId,
+                true
+              )
             },
           }
           const fileAnswer = <Value>(result: Value) => {
@@ -206,6 +253,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   ...(hostFileChange ? { hostFileChange } : {}),
                 })
               )
+              if (hostFileChange) session.markDirty()
               return answer({ ...result, link })
             }
             return answer(result)
@@ -317,7 +365,10 @@ export function createHostTools(session: ChatSession): AgentTool[] {
               )
               if (!row?.hostOperation) return
               const observation = hostRunView(run, startedAt, stop, offline)
-              hostFollowers(session).set(followerKey(chatId, row.hostOperation.id), { observation })
+              const followers = hostFollowers(session)
+              const key = followerKey(chatId, row.hostOperation.id)
+              if (run.state === 'running') followers.set(key, { observation })
+              else followers.delete(key)
               attachHostRunObservation(row, observation)
               if (
                 signal?.aborted &&

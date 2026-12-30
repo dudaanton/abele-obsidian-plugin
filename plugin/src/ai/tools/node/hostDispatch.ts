@@ -125,6 +125,8 @@ async function recoverHostOperation(
   return result.value
 }
 interface HostMutationContext extends HostOperationContext {
+  signal?: AbortSignal
+  receiptConnection?(node: string): ReturnType<HostReadContext['resolve']>
   approve(
     node: string,
     preview: Readonly<MutationPreview>,
@@ -195,6 +197,7 @@ export async function dispatchHostMutation(
   connection.check()
   const op_id = await context.retainOperation(selected)
   connection.check()
+  context.signal?.throwIfAborted()
   if (mode !== context.mode) throw new Error('Node permission mode changed')
   const request = {
     ...base,
@@ -202,20 +205,34 @@ export async function dispatchHostMutation(
     path: preview?.path ?? base.path,
     op_id,
   }
-  const result =
+  const submit = () =>
     'text' in params
-      ? await connection.client.call('host.v1.write', {
+      ? connection.client.call('host.v1.write', {
           ...request,
           text: params.text,
           if_version: params.if_version,
         })
-      : await connection.client.call('host.v1.edit', {
+      : connection.client.call('host.v1.edit', {
           ...request,
           old_text: params.old_text,
           new_text: params.new_text,
           if_version: preview?.version ?? undefined,
         })
-  connection.check()
+  const receiptConnection = () => context.receiptConnection?.(selected) ?? connection
+  const result = await submit().catch(async (error: unknown) => {
+    if (!transportLost(error) && !context.signal?.aborted) throw error
+    const transport = hostRunTransport(receiptConnection())
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      const receipt = await transport.read((client) =>
+        client.call('host.v1.result', { chat_id: context.chatId, op_id })
+      )
+      if (receipt.state === 'done') return receipt.value
+      if (receipt.state === 'failed') throw new Error(receipt.message)
+      if (Date.now() >= deadline) throw error
+      await wait(100)
+    }
+  })
   if (!('change_id' in result)) throw new Error('Node did not return a change receipt')
   return result
 }
@@ -255,7 +272,7 @@ export async function dispatchHostCommand(
   }
 
   const { node, cwd, justification, ...params } = hostToolSchemas.run.parse(raw)
-  const signal = params.background === true ? undefined : context.signal
+  const signal = context.signal
   signal?.throwIfAborted()
   const selected = selectHostNode(node, context)
   let connection = context.resolve(selected)
@@ -266,9 +283,13 @@ export async function dispatchHostCommand(
   context.onLaunch?.(result)
   if (prior && result.state !== 'running' && !context.onOutput) return result
   if (params.background === true && context.onOutput) {
-    void observeHostRun(connection, context.chatId, result, context.onOutput).catch(
-      (error: unknown) => console.debug('[Abele] Background host output stopped', error)
-    )
+    void observeHostRun(
+      connection,
+      context.chatId,
+      result,
+      context.onOutput,
+      signal?.aborted ? signal : undefined
+    ).catch((error: unknown) => console.debug('[Abele] Background host output stopped', error))
     return result
   }
   if (result.state === 'running' && !follow && !signal) return result
