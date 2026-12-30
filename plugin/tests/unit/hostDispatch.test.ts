@@ -9,6 +9,54 @@ import type { NodeAgentHost } from '@/ai/tools/node/call'
 import type { NodeScopeChat } from '@/ai/nodeScope'
 import { createHostTools } from '@/ai/tools/node/hostReadTools'
 
+it('drains terminal command pages in cursor order without rerunning the command', async () => {
+  const first = {
+    cwd: '/sample',
+    run_id: 'sample-operation',
+    state: 'exited',
+    exit_code: 0,
+    signal: null,
+    truncated: false,
+    next: 1,
+    chunks: [{ stream: 'stdout', text: 'first\n' }],
+    stdout: 'first\n',
+    stderr: '',
+  }
+  const second = {
+    ...first,
+    next: 2,
+    stdout: '',
+    stderr: 'second\n',
+    chunks: [{ stream: 'stderr', text: 'second\n' }],
+  }
+  const end = { ...second, chunks: [], stderr: '' }
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(end)
+  await expect(
+    dispatchHostCommand(
+      'run',
+      { command: 'echo sample' },
+      {
+        grants: [{ kind: 'host', node_id: 'sample-node', access: 'run' }],
+        mixed: false,
+        chatId: 'sample-chat',
+        resolve: () => ({ client: { call }, check: vi.fn() }),
+        mode: 'bypass',
+        approveCommand: vi.fn(),
+        retainOperation: async () => 'sample-operation',
+      }
+    )
+  ).resolves.toMatchObject({ next: 2, chunks: [...first.chunks, ...second.chunks] })
+  expect(call.mock.calls.map(([method, params]) => [method, params.cursor])).toEqual([
+    ['host.v1.run', undefined],
+    ['host.v1.status', 1],
+    ['host.v1.status', 2],
+  ])
+})
+
 it('looks up a retained command without asking again or replaying it', async () => {
   const receipt = { run_id: 'sample-operation', state: 'exited' }
   const call = vi.fn().mockResolvedValue({ state: 'done', value: receipt })
@@ -70,7 +118,7 @@ it('offers explicit host aliases only when registered tools share the chat', () 
 })
 
 it('approves the exact command before retaining it and allows immediate cancellation', async () => {
-  const call = vi.fn().mockResolvedValue({ run_id: 'sample-run' })
+  const call = vi.fn().mockResolvedValue({ run_id: 'sample-run', state: 'running' })
   const approveCommand = vi.fn().mockResolvedValue(true)
   const retainOperation = vi.fn().mockResolvedValue('sample-operation')
   const context = {

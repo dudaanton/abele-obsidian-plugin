@@ -208,5 +208,46 @@ export async function dispatchHostCommand(
     op_id,
   })
   connection.check()
-  return result
+  if (result.state === 'running') return result
+  return drainHostCommand(connection, context.chatId, result)
+}
+
+async function drainHostCommand(
+  connection: ReturnType<HostReadContext['resolve']>,
+  chatId: string,
+  initial: HostResult<'host.v1.run'>
+) {
+  const chunks = [...initial.chunks]
+  let latest = initial
+  let truncated = initial.truncated
+  // Keep the tool result bounded even if a node keeps advancing its terminal cursor.
+  const pageLimit = 64
+  for (let pageIndex = 0; pageIndex < pageLimit; pageIndex++) {
+    connection.check()
+    const page = await connection.client.call('host.v1.status', {
+      chat_id: chatId,
+      run_id: initial.run_id,
+      cursor: latest.next,
+    })
+    connection.check()
+    if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
+    truncated ||= page.truncated
+    if (page.next <= latest.next) break
+    chunks.push(...page.chunks)
+    latest = page
+    if (pageIndex === pageLimit - 1) truncated = true
+  }
+  return {
+    ...latest,
+    chunks,
+    stdout: chunks
+      .filter(({ stream }) => stream === 'stdout')
+      .map(({ text }) => text)
+      .join(''),
+    stderr: chunks
+      .filter(({ stream }) => stream === 'stderr')
+      .map(({ text }) => text)
+      .join(''),
+    truncated,
+  }
 }
