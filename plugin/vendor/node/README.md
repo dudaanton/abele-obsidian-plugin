@@ -1,6 +1,6 @@
 ## Host v1 browser payloads
 
-The browser packages use AbeleNode revision `97c6ed96670d8c80e2992e18075a1447fa4c90d2`. Apply `patches/host-v1-browser.patch` and `patches/execution-policy-admission.patch` to that revision, build the four browser packages, and pack them locally using the commands below. These patches carry the browser compatibility and pre-replay admission changes forward from the previous payloads. The upstream client already retains structured refusal details.
+The browser packages use AbeleNode revision `bbfb16aca65b84aa108e9bc86da8762fc7a90691`. Apply `patches/host-v1-browser.patch` and `patches/execution-policy-admission.patch` to that revision, build the four browser packages, and pack them locally using the commands below. These patches carry the browser compatibility and pre-replay admission changes forward from the previous payloads. The upstream client already retains structured refusal details.
 
 ## Delegation reason compatibility
 

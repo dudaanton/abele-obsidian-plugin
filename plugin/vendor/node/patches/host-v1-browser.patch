@@ -106,23 +106,23 @@
      percentage: z.number().nullable(),
 --- a/packages/node-protocol/src/schemas.ts
 +++ b/packages/node-protocol/src/schemas.ts
-@@ -1,4 +1,4 @@
+@@ -2,4 +2,4 @@
 -import { WireTimestampSchema } from '@abele/channel-protocol'
 +import { WireTimestampSchema, responseSchema } from '@abele/channel-protocol'
  import { z } from 'zod'
  import { NodeLogMethodSchemas } from './node-log.js'
  import { ChatMethodSchemas } from './chat.js'
-@@ -260,7 +260,9 @@
- /** Unknown optional events are retained; known permission/content semantics are validated. */
- export const NodeEventSchema = EventSchema.superRefine((event, ctx) => {
-   if (!Object.hasOwn(EventPayloads, event.type)) return
--  const result = EventPayloads[event.type as keyof typeof EventPayloads].safeParse(event.data)
-+  const result = responseSchema(EventPayloads[event.type as keyof typeof EventPayloads]).safeParse(
-+    event.data
-+  )
-   if (!result.success)
-     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid known event payload' })
- })
+@@ -262,7 +262,9 @@
+ export const NodeEventSchema = EventSchema.superRefine(
+   (event: JournalEvent, ctx: z.RefinementCtx) => {
+     if (!Object.hasOwn(EventPayloads, event.type)) return
+-    const result = EventPayloads[event.type as keyof typeof EventPayloads].safeParse(event.data)
++    const result = responseSchema(EventPayloads[event.type as keyof typeof EventPayloads]).safeParse(
++      event.data
++    )
+     if (!result.success)
+       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid known event payload' })
+   }
 --- a/packages/node-protocol/src/session-update-replay.ts
 +++ b/packages/node-protocol/src/session-update-replay.ts
 @@ -1,3 +1,4 @@

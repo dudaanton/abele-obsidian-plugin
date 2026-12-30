@@ -112,10 +112,10 @@
     "id": "@abele/node-protocol@0.0.0",
     "name": "@abele/node-protocol",
     "version": "0.0.0",
-    "size": 121401,
-    "unpackedSize": 896183,
-    "shasum": "c501391edf58d5f816ced671f0051deac6402a47",
-    "integrity": "sha512-hOvLFfCcJ++8Ikg5ODbnOLWSrWKcEceoTlI1iEv6yRtPRvuCMRqg66NoHrE17a4hiHoSbFPLqKit0W54rbjwTA==",
+    "size": 121403,
+    "unpackedSize": 896186,
+    "shasum": "054126bdfb9e3107a9383fd98ceedd16e50e34f4",
+    "integrity": "sha512-yQrwGxutfKBTLsHboyiHGZszWDAm3PkcdDgaol5496bYQbuj4l6S7tJx8K5+LV+Tl52jAAXcvJBVeKBCh6vNsQ==",
     "filename": "abele-node-protocol-0.0.0.tgz",
     "files": [
       {
@@ -505,7 +505,7 @@
       },
       {
         "path": "dist/schemas.js.map",
-        "size": 14948,
+        "size": 14951,
         "mode": 420
       },
       {
@@ -615,10 +615,10 @@
     "id": "@abele/node-client@0.0.0",
     "name": "@abele/node-client",
     "version": "0.0.0",
-    "size": 68904,
-    "unpackedSize": 375670,
-    "shasum": "2ec96b11e805e7d33fcf25645a12cf983086e7bc",
-    "integrity": "sha512-RDY5JHBqVJfkKmPRNIn9Cc3D51BXJdcB9qXMBIkTyEl7Vsr9mMmnTM8oQaA7KRsv7+rxajrcrISTvEELELHL1A==",
+    "size": 71586,
+    "unpackedSize": 385680,
+    "shasum": "281b2f24c6631247c549709aa44382a3da498b17",
+    "integrity": "sha512-NSWQh6trCBik5yw7XZebl2mbYgmjL3ajYz/GIQYY8ZzDSQQQxl+v/q2bRQoO5UZ58qQHR6X0+/4enllK+EF9Ag==",
     "filename": "abele-node-client-0.0.0.tgz",
     "files": [
       {
@@ -668,32 +668,32 @@
       },
       {
         "path": "dist/index.d.ts",
-        "size": 39124,
+        "size": 39183,
         "mode": 420
       },
       {
         "path": "dist/index.js",
-        "size": 49944,
+        "size": 50068,
         "mode": 420
       },
       {
         "path": "dist/index.js.map",
-        "size": 45231,
+        "size": 45342,
         "mode": 420
       },
       {
         "path": "dist/local-discovery.d.ts",
-        "size": 2645,
+        "size": 3019,
         "mode": 420
       },
       {
         "path": "dist/local-discovery.js",
-        "size": 8995,
+        "size": 11232,
         "mode": 420
       },
       {
         "path": "dist/local-discovery.js.map",
-        "size": 8761,
+        "size": 10815,
         "mode": 420
       },
       {
@@ -832,12 +832,27 @@
         "mode": 420
       },
       {
+        "path": "dist/windows-discovery.d.ts",
+        "size": 412,
+        "mode": 420
+      },
+      {
+        "path": "dist/windows-discovery.js",
+        "size": 3018,
+        "mode": 420
+      },
+      {
+        "path": "dist/windows-discovery.js.map",
+        "size": 1621,
+        "mode": 420
+      },
+      {
         "path": "package.json",
         "size": 392,
         "mode": 420
       }
     ],
-    "entryCount": 43,
+    "entryCount": 46,
     "bundled": []
   }
 ]
