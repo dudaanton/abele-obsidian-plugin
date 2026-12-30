@@ -227,7 +227,7 @@ export async function dispatchHostCommand(
               run_id: result.run_id,
             })
           })
-          .then(() => reject(signal.reason), reject)
+          .then(() => reject(new Error('Host command cancelled')), reject)
       }
       signal.addEventListener('abort', abort, { once: true })
       if (signal.aborted) abort()
