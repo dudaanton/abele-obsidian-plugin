@@ -2,6 +2,37 @@ import { effectScope, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { followReaderSettings } from '@/reader/followSettings'
+import { ReaderLayoutGeneration } from '@/reader/layoutGeneration'
+import { deferred } from '../helpers/deferred'
+
+it('keeps a published flow when the earlier font layout finishes last', async () => {
+  const config = AbeleConfig.getInstance()
+  config.reader = { flow: 'paginated' } as never
+  const layout = new ReaderLayoutGeneration()
+  const fonts = deferred<void>()
+  const staleMeasure = vi.fn()
+  const old = layout.finish(layout.begin('paginated'), fonts.promise, staleMeasure)
+  let current: Promise<void> | undefined
+  const stop = followReaderSettings(() => {
+    current = layout.finish(layout.begin(config.reader.flow), Promise.resolve(), () => {})
+  })
+  try {
+    config.editSettings(() => {
+      config.reader = { ...config.reader, flow: 'scrolled' }
+    })
+    config.version.value++
+    await nextTick()
+    expect(current).toBeDefined()
+    await current
+    fonts.resolve()
+    await old
+    expect(staleMeasure).not.toHaveBeenCalled()
+    expect(layout).toMatchObject({ requested: 2, completed: 2, key: 'scrolled', error: null })
+  } finally {
+    fonts.resolve()
+    stop()
+  }
+})
 
 it('retries an unapplied settings publication when the save notifies again', () => {
   const config = AbeleConfig.getInstance()

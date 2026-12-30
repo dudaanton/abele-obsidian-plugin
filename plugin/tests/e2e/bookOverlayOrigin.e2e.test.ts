@@ -199,10 +199,18 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         // A permanent scroll choice also supersedes a selection's temporary scroll.
         renderer.setFlow('scrolled',undefined,true)
         const beforeLayout=v.layout.requested
-        const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.editSettings(()=>{cfg.reader={...cfg.reader,flow:'scrolled'}});await cfg.saveSettings()
+        const cfg=window.__abeleTest.AbeleConfig.getInstance()
+        const flowState=()=>({current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),temporary:renderer.hasAttribute('data-keep'),scrolled:renderer.scrolled,currentRenderer:renderer===v.engine?.renderer,connected:renderer.isConnected,eink:window.__abeleTest.reader.eink.state().on,settingsVersion:cfg.version.value,requested:v.layout.requested})
+        const beforeEdit=flowState()
+        cfg.editSettings(()=>{cfg.reader={...cfg.reader,flow:'scrolled'}})
+        await cfg.saveSettings()
+        const afterSave=flowState()
         phase='waiting for scrolled reader layout'
-        await layoutReady(beforeLayout,'scrolled')
-        const flowState=()=>({current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),temporary:renderer.hasAttribute('data-keep'),scrolled:renderer.scrolled,currentRenderer:renderer===v.engine?.renderer,connected:renderer.isConnected,eink:window.__abeleTest.reader.eink.state().on})
+        try {
+          await layoutReady(beforeLayout,'scrolled')
+        } catch (error) {
+          throw Error(String(error)+'; flow publication '+JSON.stringify({beforeEdit,afterSave,latest:flowState()}))
+        }
         await waitFor(flowState,s=>s.current==='scrolled'&&s.currentRenderer&&s.connected&&!s.temporary&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('scrolled returned')
         return JSON.stringify({checks,fontsBefore,fontsAfter})
