@@ -19,8 +19,8 @@ import {
 import {
   confirmHostOperation,
   findHostOperation,
+  hostOperationId,
   loadHostRuns,
-  reserveHostOperation,
   saveHostRun,
 } from './hostOperationStore'
 
@@ -249,6 +249,14 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             },
             findOperation(node: string) {
               if (operation === 'status' || operation === 'cancel') return undefined
+              const retained = session.allMessages.value.find(
+                (message) => message.role === 'tool-call' && message.toolCallId === id
+              )?.hostOperation
+              if (retained) {
+                if (retained.node !== node || retained.kind !== operation)
+                  throw new Error('Node operation identity changed')
+                return retained.id
+              }
               return findHostOperation(GlobalStore.getInstance().app, chatId, id, node, operation)
             },
             confirmOperation(operationId: string) {
@@ -261,15 +269,40 @@ export function createHostTools(session: ChatSession): AgentTool[] {
             async retainOperation(node: string) {
               if (operation === 'status' || operation === 'cancel')
                 throw new Error('Unexpected operation')
-              const stored = reserveHostOperation(
-                GlobalStore.getInstance().app,
-                chatId,
-                id,
-                node,
-                operation
+              const operationId = await hostOperationId(chatId, id)
+              if (
+                session.destroyed ||
+                session.chatIdentity !== chatId ||
+                session.conversationVersion.value !== version ||
+                session.branchSelectionVersion !== branch
               )
-              if (stored.repeated) throw new Error('Node operation was already retained')
-              return stored.id
+                throw new Error('Chat scope changed before the node request')
+              if (operations.findOperation(node))
+                throw new Error('Node operation was already retained')
+              let retained = false
+              session.updateChatMessage(
+                (message) => message.role === 'tool-call' && message.toolCallId === id,
+                (message) => {
+                  retained = true
+                  return {
+                    ...message,
+                    hostOperation: {
+                      id: operationId,
+                      node,
+                      kind: operation,
+                      ...(operation === 'run' && typeof request.command === 'string'
+                        ? { title: request.command }
+                        : {}),
+                    },
+                  }
+                }
+              )
+              if (!retained) throw new Error('The node tool call is no longer in this chat')
+              session.markDirty()
+              await session.flush(false)
+              if (session.persistFailed)
+                throw new Error('Could not save the node operation in this chat')
+              return operationId
             },
           }
           return operation === 'write' || operation === 'edit'

@@ -555,7 +555,7 @@ export class ChatPersistence {
   }
 
   /** Writes anything outstanding now. Called wherever losing the last change would matter. */
-  async flush(): Promise<void> {
+  async flush(waitForStoppedTurn = true): Promise<void> {
     // A run has no file of its own; its coordinator owns one and does its own coalescing.
     if (this.host.kind === 'run') {
       this.host.onPersist?.()
@@ -569,7 +569,8 @@ export class ChatPersistence {
 
     // Stop publishes the final tool results and stop marker asynchronously. A caller that
     // flushes immediately to close or reopen the chat must save that completed checkpoint.
-    if (this.host.turn.stoppedLoopSettlement) await this.host.turn.stoppedLoopSettlement.promise
+    if (waitForStoppedTurn && this.host.turn.stoppedLoopSettlement)
+      await this.host.turn.stoppedLoopSettlement.promise
 
     // The owning flush handles failure and keeps the dirty state. Another waiter must
     // not leak that same rejection or start a concurrent write.

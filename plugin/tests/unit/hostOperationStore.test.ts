@@ -2,6 +2,14 @@ import { expect, it } from 'vitest'
 import * as operations from '@/ai/tools/node/hostOperationStore'
 const { reserveHostOperation, findHostOperation } = operations
 
+it('derives a protocol operation ID from shared chat and call identity alone', async () => {
+  const first = await operations.hostOperationId('sample-chat', 'sample-call')
+  expect(first).toMatch(/^host-[a-f0-9]{64}$/)
+  expect(await operations.hostOperationId('sample-chat', 'sample-call')).toBe(first)
+  expect(await operations.hostOperationId('other-chat', 'sample-call')).not.toBe(first)
+  expect(await operations.hostOperationId('sample-chat', 'other-call')).not.toBe(first)
+})
+
 it('retains the active run cursor across storage handles and clears it at completion', () => {
   const data = new Map<string, unknown>()
   const open = () => ({

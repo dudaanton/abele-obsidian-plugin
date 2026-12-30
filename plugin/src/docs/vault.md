@@ -2047,11 +2047,10 @@ An unconfirmed cancellation and the parent's Stop remain durable fences during
 follow-up receipt recovery. A fresh input never silently discards an outstanding Stop.
 
 Whole-computer grants travel in the chat's existing node scope and in agent defaults. The
-plugin retains a local operation ID before submitting a host write, edit, or command. A repeat
-of the same chat tool call checks that operation's receipt on the node. It keeps the operation
-ID and destination in device-local storage.
-Confirmed operations are retained for up to seven days, capped at the latest 256 confirmed
-records. The plugin prunes them as further operations are confirmed and keeps unresolved records.
+plugin derives the operation ID from the chat and tool call IDs and saves the ID and destination
+on the tool call before submitting a host write, edit, or command. A repeat of the same chat tool
+call checks that operation's receipt on the node. Older calls can also use their existing
+device-local records for receipt recovery.
 While a whole-computer command runs, the plugin checkpoints its run ID, output cursor and
 recent output in device-local storage. It removes the checkpoint when it observes completion.
 Successful host file operations also retain the node's change ID and canonical path on

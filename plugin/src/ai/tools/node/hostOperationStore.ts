@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { HostRunSchema } from '@abele/node-protocol'
 
+export async function hostOperationId(chat: string, call: string): Promise<string> {
+  const identity = new TextEncoder().encode(JSON.stringify([chat, call]))
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', identity))
+  return 'host-' + Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 const record = z.strictObject({
   id: z.uuid(),
   node: z.string(),

@@ -2925,8 +2925,8 @@ export class ChatSession
   markDirty(): void {
     return this.persistence.markDirty()
   }
-  flush(): Promise<void> {
-    return this.persistence.flush()
+  flush(waitForStoppedTurn = true): Promise<void> {
+    return this.persistence.flush(waitForStoppedTurn)
   }
   get canRenameChat(): boolean {
     return this.persistence.canRenameChat
