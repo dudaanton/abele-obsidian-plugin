@@ -2052,6 +2052,8 @@ of the same chat tool call checks that operation's receipt on the node. It keeps
 ID and destination in device-local storage.
 Confirmed operations are retained for up to seven days, capped at the latest 256 confirmed
 records. The plugin prunes them as further operations are confirmed and keeps unresolved records.
+While a whole-computer command runs, the plugin checkpoints its run ID, output cursor and
+recent output in device-local storage. It removes the checkpoint when it observes completion.
 Successful host file operations also retain the node's change ID and canonical path on
 the tool call in the chat transcript. The node keeps the file versions used by rewind.
 

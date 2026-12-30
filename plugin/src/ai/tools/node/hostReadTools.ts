@@ -14,7 +14,12 @@ import {
   dispatchHostRead,
   resolveHostReadConnection,
 } from './hostDispatch'
-import { confirmHostOperation, findHostOperation, reserveHostOperation } from './hostOperationStore'
+import {
+  confirmHostOperation,
+  findHostOperation,
+  reserveHostOperation,
+  saveHostRun,
+} from './hostOperationStore'
 
 export function createHostTools(session: ChatSession): AgentTool[] {
   const grants = session.effectiveNodeScope
@@ -48,12 +53,15 @@ export function createHostTools(session: ChatSession): AgentTool[] {
           ) {
             throw new Error('Chat scope changed before the node request')
           }
+          let runAuthority: { node: string; principal: string } | undefined
           const context = {
             grants,
             mixed,
             chatId,
             signal,
             resolve: (node: string) => {
+              if (operation === 'run')
+                runAuthority = { node, principal: host.connection(node, session).principal() }
               const connection = resolveHostReadConnection(
                 host,
                 session,
@@ -151,6 +159,19 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                   .join('\n')
               ),
             onOutput(run: import('@abele/node-protocol').HostRun, stop: () => Promise<void>) {
+              startedAt ??= Date.now()
+              if (runAuthority) {
+                try {
+                  saveHostRun(GlobalStore.getInstance().app, chatId, {
+                    ...runAuthority,
+                    call: id,
+                    startedAt,
+                    run,
+                  })
+                } catch (error) {
+                  console.debug('[Abele] Could not retain host command progress', error)
+                }
+              }
               const output = terminalText(
                 run.chunks
                   .map(({ text }) => text)
@@ -162,8 +183,7 @@ export function createHostTools(session: ChatSession): AgentTool[] {
                 (message) => {
                   const row = { ...message, hostCommandOutput: output }
                   if (run.state === 'running') {
-                    startedAt ??= Date.now()
-                    attachHostRunControl(row, { startedAt, stop })
+                    attachHostRunControl(row, { startedAt: startedAt ?? Date.now(), stop })
                   }
                   return row
                 }

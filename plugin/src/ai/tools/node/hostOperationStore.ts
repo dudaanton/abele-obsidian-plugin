@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HostRunSchema } from '@abele/node-protocol'
 
 const record = z.strictObject({
   id: z.uuid(),
@@ -15,6 +16,39 @@ const confirmedKey = 'abele.host-operation-confirmed'
 const confirmedEntry = z.object({ key: z.string(), id: z.uuid(), at: z.number() })
 const retentionMs = 7 * 86400000
 const confirmedLimit = 256
+const activeRun = z.strictObject({
+  call: z.string(),
+  node: z.string(),
+  principal: z.string(),
+  startedAt: z.number(),
+  run: HostRunSchema,
+})
+type ActiveHostRun = z.infer<typeof activeRun>
+const activeKey = (chat: string) => `abele.host-active-runs:${JSON.stringify(chat)}`
+
+export function loadHostRuns(storage: HostOperationStorage, chat: string): ActiveHostRun[] {
+  return activeRun.array().parse(storage.loadLocalStorage(activeKey(chat)) ?? [])
+}
+
+export function saveHostRun(
+  storage: HostOperationStorage,
+  chat: string,
+  entry: ActiveHostRun
+): void {
+  const entries = loadHostRuns(storage, chat)
+  const previous = entries.find((saved) => saved.call === entry.call)
+  if (
+    previous &&
+    (previous.run.run_id !== entry.run.run_id ||
+      previous.node !== entry.node ||
+      previous.principal !== entry.principal ||
+      previous.run.next > entry.run.next)
+  )
+    return
+  const next = entries.filter((saved) => saved.call !== entry.call)
+  if (entry.run.state === 'running') next.push(activeRun.parse(entry))
+  storage.saveLocalStorage(activeKey(chat), next.length ? next : null)
+}
 
 export function confirmHostOperation(
   storage: HostOperationStorage,

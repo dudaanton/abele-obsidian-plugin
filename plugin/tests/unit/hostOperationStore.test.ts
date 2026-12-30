@@ -2,6 +2,41 @@ import { expect, it } from 'vitest'
 import * as operations from '@/ai/tools/node/hostOperationStore'
 const { reserveHostOperation, findHostOperation } = operations
 
+it('retains the active run cursor across storage handles and clears it at completion', () => {
+  const data = new Map<string, unknown>()
+  const open = () => ({
+    loadLocalStorage: (key: string) => data.get(key),
+    saveLocalStorage: (key: string, value: unknown) => data.set(key, value),
+  })
+  const run = {
+    run_id: 'sample-run',
+    cwd: '/sample',
+    next: 17,
+    state: 'running' as const,
+    exit_code: null,
+    signal: null,
+    truncated: false,
+    stdout: 'sample',
+    stderr: '',
+    chunks: [{ stream: 'stdout' as const, text: 'sample' }],
+  }
+  const entry = {
+    call: 'sample-call',
+    node: 'sample-node',
+    principal: 'sample-principal',
+    startedAt: 1,
+    run,
+  }
+  operations.saveHostRun(open(), 'sample-chat', entry)
+  expect(operations.loadHostRuns(open(), 'sample-chat')).toEqual([entry])
+  expect(operations.loadHostRuns(open(), 'other-chat')).toEqual([])
+  operations.saveHostRun(open(), 'sample-chat', {
+    ...entry,
+    run: { ...run, state: 'exited', exit_code: 0 },
+  })
+  expect(operations.loadHostRuns(open(), 'sample-chat')).toEqual([])
+})
+
 it('retires old confirmed identities and preserves unresolved operations', () => {
   const data = new Map<string, unknown>()
   const storage = {
