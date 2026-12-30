@@ -259,42 +259,14 @@ export async function dispatchHostCommand(
     if (run.state !== 'running' && result.state === 'running') context.confirmOperation?.(op_id)
     context.onOutput?.(run, stop)
   }
-  if (result.state === 'running' && signal) {
-    let abort!: () => void
-    const cancellation = new Promise<never>((_, reject) => {
-      abort = () => {
-        Promise.resolve()
-          .then(() => {
-            connection.check()
-            return connection.client.call('host.v1.cancel', {
-              chat_id: context.chatId,
-              run_id: result.run_id,
-            })
-          })
-          .then(() => reject(new Error('Host command cancelled')), reject)
-      }
-      signal.addEventListener('abort', abort, { once: true })
-      if (signal.aborted) abort()
-    })
-    try {
-      if (signal.aborted) return await cancellation
-      return await Promise.race([
-        observeHostRun(connection, context.chatId, result, publish, signal),
-        cancellation,
-      ])
-    } finally {
-      signal.removeEventListener('abort', abort)
-    }
-  }
-  connection.check()
   if (params.background === true && context.onOutput) {
     void observeHostRun(connection, context.chatId, result, publish).catch((error: unknown) =>
       console.debug('[Abele] Background host output stopped', error)
     )
     return result
   }
-  if (result.state === 'running' && !follow) return result
-  return observeHostRun(connection, context.chatId, result, publish)
+  if (result.state === 'running' && !follow && !signal) return result
+  return observeHostRun(connection, context.chatId, result, publish, signal)
 
   async function launch() {
     const directory = cwd ?? connection.cwd ?? '~'
@@ -352,69 +324,96 @@ export async function observeHostRun(
   let latest = initial
   let truncated = initial.truncated
   let length = chunks.reduce((total, chunk) => total + chunk.text.length, 0)
+  let reconnecting: Promise<typeof connection> | undefined
+  const destination = { chat_id: chatId, run_id: initial.run_id }
+  const request = async (method: 'host.v1.status' | 'host.v1.cancel') => {
+    let backoff = 100
+    for (;;) {
+      const current = connection
+      try {
+        current.check()
+        const receipt = await current.client.call(method, {
+          ...destination,
+          ...(method === 'host.v1.status'
+            ? {
+                cursor: latest.next,
+                ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
+              }
+            : {}),
+        })
+        current.check()
+        return receipt
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+        if (code === 'not_found')
+          return { ...latest, chunks: [], state: 'outcome_unknown' as const }
+        if (
+          !current.reconnect ||
+          !(
+            ['disconnected', 'outcome_unknown', 'timeout'].includes(String(code)) ||
+            (error instanceof Error &&
+              ['Node connection changed', 'Node is offline'].includes(error.message))
+          )
+        )
+          throw error
+        if (current !== connection) continue
+        reconnecting ??= new Promise<void>((resolve) => setTimeout(resolve, backoff))
+          .then(() => current.reconnect!())
+          .then((fresh) => (connection = fresh))
+          .finally(() => {
+            reconnecting = undefined
+          })
+        await reconnecting
+        backoff = Math.min(backoff * 2, 5000)
+      }
+    }
+  }
   let stopping: Promise<void> | undefined
   const stop = () => {
-    stopping ??= (async () => {
-      connection.check()
-      await connection.client.call('host.v1.cancel', { chat_id: chatId, run_id: initial.run_id })
-    })().catch((error: unknown) => {
-      stopping = undefined
-      throw error
-    })
+    stopping ??= request('host.v1.cancel')
+      .then(() => {})
+      .catch((error: unknown) => {
+        stopping = undefined
+        throw error
+      })
     return stopping
   }
-  onOutput?.(initial, stop)
-  for (;;) {
-    let page: HostResult<'host.v1.status'>
-    try {
-      connection.check()
-      page = await connection.client.call('host.v1.status', {
-        chat_id: chatId,
-        run_id: initial.run_id,
-        cursor: latest.next,
-        ...(latest.state === 'running' ? { wait_ms: 25_000 } : {}),
-      })
-      if (signal?.aborted) return snapshot()
-      connection.check()
-    } catch (error) {
-      if (signal?.aborted) return snapshot()
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-      if (
-        !connection.reconnect ||
-        (code !== 'disconnected' &&
-          !(
-            error instanceof Error &&
-            ['Node connection changed', 'Node is offline'].includes(error.message)
-          ))
-      )
-        throw error
-      connection = await connection.reconnect(signal)
-      continue
-    }
-    if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
-    truncated ||= page.truncated
-    if (page.next < latest.next) throw new Error('Node command cursor moved backward')
-    const exhausted = latest.state !== 'running' && page.next === latest.next
-    if (page.next > latest.next) {
-      for (const chunk of page.chunks) {
-        chunks.push(chunk)
-        length += chunk.text.length
-      }
-      while (length > 65_536) {
-        const first = chunks[0]
-        const trim = Math.min(first.text.length, length - 65_536)
-        if (trim === first.text.length) chunks.shift()
-        else chunks[0] = { ...first, text: first.text.slice(trim) }
-        length -= trim
-        truncated = true
-      }
-    }
-    const changed = page.next !== latest.next || page.state !== latest.state
-    latest = page
-    if (changed) onOutput?.(snapshot(), stop)
-    if (exhausted) break
+  const abort = () => {
+    void stop().catch((error: unknown) => console.debug('[Abele] Host cancellation failed', error))
   }
-  return snapshot()
+  signal?.addEventListener('abort', abort, { once: true })
+  try {
+    if (signal?.aborted) await stop()
+    onOutput?.(initial, stop)
+    for (;;) {
+      const page = await request('host.v1.status')
+      if (page.run_id !== initial.run_id) throw new Error('Node returned a different command run')
+      truncated ||= page.truncated
+      if (page.next < latest.next) throw new Error('Node command cursor moved backward')
+      const exhausted = latest.state !== 'running' && page.next === latest.next
+      if (page.next > latest.next) {
+        for (const chunk of page.chunks) {
+          chunks.push(chunk)
+          length += chunk.text.length
+        }
+        while (length > 65_536) {
+          const first = chunks[0]
+          const trim = Math.min(first.text.length, length - 65_536)
+          if (trim === first.text.length) chunks.shift()
+          else chunks[0] = { ...first, text: first.text.slice(trim) }
+          length -= trim
+          truncated = true
+        }
+      }
+      const changed = page.next !== latest.next || page.state !== latest.state
+      latest = page
+      if (changed) onOutput?.(snapshot(), stop)
+      if (exhausted) break
+    }
+    return snapshot()
+  } finally {
+    signal?.removeEventListener('abort', abort)
+  }
 
   function snapshot() {
     return {
