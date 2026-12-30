@@ -66,6 +66,7 @@ export class ChatTranscript {
   // Reactive state for Vue components
   readonly messages = ref<ChatMessage[]>([])
   readonly allMessages = ref<ChatMessage[]>([])
+  readonly hostRunRevision = ref(0)
   readonly navigationIndex = shallowRef<ReturnType<typeof indexChatNavigation> | null>(null)
 
   constructor(private readonly host: TranscriptHost) {}
@@ -326,9 +327,12 @@ export class ChatTranscript {
     this.host.localRevision++
     const path = this.activeLeafId ? getPathToLeaf(this.allChatMessages, this.activeLeafId) : []
     const all = [...this.allChatMessages]
-    this.navigationIndex.value = indexChatNavigation(all, path)
+    const index = indexChatNavigation(all, path)
+    this.navigationIndex.value = index
     this.messages.value = path
     this.allMessages.value = all
+    // Host followers need a publication signal, independent of ownership of either array.
+    this.hostRunRevision.value = index.hasHostRuns ? this.hostRunRevision.value + 1 : 0
   }
 
   updateChatMessage(

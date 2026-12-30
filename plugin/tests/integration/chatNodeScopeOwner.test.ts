@@ -62,6 +62,32 @@ beforeEach(() => {
   registry.setDefault(agent.id)
 })
 
+it('keeps ordinary transcript replacements out of host-run reconciliation', async () => {
+  const session = new ChatSession(ChatService.getInstance())
+  const indexReads = vi.spyOn(session.transcript.navigationIndex, 'value', 'get')
+  try {
+    const rows = Array.from({ length: 3000 }, (_, index) => ({
+      id: 'sample-' + index,
+      role: 'user' as const,
+      content: 'Sample',
+      timestamp: index,
+    }))
+    session.allChatMessages = rows
+    session.updateVisibleMessages()
+    const before = session.allMessages.value
+    expect(session.transcript.hostRunRevision.value).toBe(0)
+    session.allChatMessages = rows.slice(1)
+    session.updateVisibleMessages()
+    await flushPromises()
+    expect(indexReads).not.toHaveBeenCalled()
+    expect(session.allMessages.value).not.toBe(before)
+    expect(session.transcript.hostRunRevision.value).toBe(0)
+  } finally {
+    indexReads.mockRestore()
+    session.destroy()
+  }
+})
+
 describe('owner node scope actions', () => {
   it('waits for the initial folder load only when the chat has a placement', async () => {
     const service = ChatService.getInstance()

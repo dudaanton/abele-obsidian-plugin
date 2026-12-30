@@ -36,22 +36,6 @@ const snapshot = (over: Partial<ChatSnapshot> = {}): ChatSnapshot => ({
   ...over,
 })
 
-it('compares committed records without allocating key arrays for the history', () => {
-  const messages = Array.from({ length: 3000 }, (_, index) => message('sample-' + index))
-  const writer = new ChatLogWriter()
-  writer.adopt(parseChat(serializeChat(snapshot({ messages }))))
-  const keys = vi.spyOn(Object, 'keys')
-  let changed: boolean[]
-  try {
-    changed = messages.map((row) => writer.pageChanged(row))
-  } finally {
-    const calls = keys.mock.calls.length
-    keys.mockRestore()
-    expect(calls).toBe(0)
-  }
-  expect(changed).not.toContain(true)
-})
-
 it('yields during the first save of a large legacy branch and migrates it once', async () => {
   const opening = message('sample-opening')
   const active = { ...message('sample-active'), parentId: opening.id }

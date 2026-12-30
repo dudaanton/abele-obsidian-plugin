@@ -57,7 +57,7 @@ it('restores a run when access arrives on an already-connected node', async () =
     chatIdentity: 'sample-chat',
     messages: { value: [row] },
     effectiveNodeScope: [grant],
-    transcript: { navigationIndex: { value: { hasHostRuns: true } } },
+    transcript: { hostRunRevision: { value: 1 } },
   } as unknown as ChatSession)
   await vi.waitFor(() => expect(hostRunLabel(row)).toBe('chat.stopped'))
   expect(requestConnect).toHaveBeenCalledOnce()

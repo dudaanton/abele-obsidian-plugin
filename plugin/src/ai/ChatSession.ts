@@ -916,8 +916,8 @@ export class ChatSession
         },
         { immediate: true }
       )
-      watch([this.transcript.navigationIndex, this.chatIdentityRef], ([index], [previous]) => {
-        if (!index?.hasHostRuns && !previous?.hasHostRuns) return
+      watch([this.transcript.hostRunRevision, this.chatIdentityRef], ([revision], [previous]) => {
+        if (!revision && !previous) return
         void import('./tools/node/hostReadTools')
           .then(({ restoreHostRuns }) => restoreHostRuns(this))
           .catch((error: unknown) =>
@@ -1857,6 +1857,7 @@ export class ChatSession
     this.messages.value = []
     this.allMessages.value = []
     this.transcript.navigationIndex.value = null
+    this.transcript.hostRunRevision.value = 0
     this.streamingContent.value = ''
     this.streamingThinking.value = ''
     this.pendingToolCalls.value = []
@@ -2876,6 +2877,7 @@ export class ChatSession
     this.messages.value = []
     this.allMessages.value = []
     this.transcript.navigationIndex.value = null
+    this.transcript.hostRunRevision.value = 0
     this.pendingToolCalls.value = []
     this.currentChatFile.value = null
     this.effects.stop()

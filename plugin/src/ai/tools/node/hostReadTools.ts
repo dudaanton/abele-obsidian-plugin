@@ -51,7 +51,7 @@ export async function connectHostChatNodes(
       ) {
         approved = true
         const unsubscribe = connection.onConnected?.(() => {
-          if (session.transcript.navigationIndex.value?.hasHostRuns)
+          if (session.transcript.hostRunRevision.value)
             void restoreHostRuns(session).catch((error: unknown) =>
               console.debug('[Abele] Could not restore host command controls', error)
             )
