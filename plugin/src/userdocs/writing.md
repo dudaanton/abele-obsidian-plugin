@@ -3,6 +3,20 @@
 Galleries, coloured highlights, sidenotes, links to lines, diagrams, charts and maps inside your
 notes, and tools for media and bulk edits.
 
+## Code and other vault files
+
+A vault file without an assigned viewer opens in an editor tab. This includes
+files such as `sample.ps1`, `sample.py`, `Dockerfile` and `LICENSE`. Enable
+Obsidian’s **Detect all file extensions** if the file is missing from the file
+explorer or quick switcher.
+
+The editor preserves UTF-8 and BOM-marked UTF-16, along with the BOM and line
+endings. A file that may be binary asks before showing its contents.
+**Open anyway** shows up to 2 MB in a read-only preview. **Open in the default
+app** uses the system’s file-opening action. Large files show a partial
+read-only preview. The editor also explains when it cannot guarantee a
+lossless save.
+
 ## Image galleries
 
 A line `::abele-gallery::` followed by image or video embeds, one per line, is drawn as a

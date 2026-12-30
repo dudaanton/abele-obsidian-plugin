@@ -12,6 +12,7 @@ import { SCRIPT_RUNS_VIEW_TYPE, ScriptRunsView } from '@/views/ScriptRunsView'
 import { USER_DOCS_VIEW_TYPE, UserDocsView } from '@/views/UserDocsView'
 import { SCRIPT_VIEW_TYPE, ScriptView } from '@/views/ScriptView'
 import { CODE_VIEW_TYPE, CodeView } from '@/views/CodeView'
+import { installCodeFallback } from '@/views/codeFallback'
 import { ScriptViewService } from '@/scripting/view/ScriptViewService'
 import { openChat, openSelectionLink } from '@/ai/openChat'
 import { keepChatFilesOutOfLeaves, routeChatAnchorLinks } from '@/ai/chatFileLeaves'
@@ -97,10 +98,7 @@ export function registerViews(plugin: Plugin) {
   plugin.registerView(CODE_VIEW_TYPE, (leaf) => new CodeView(leaf))
   // The documentation for people, opened by a command, from the settings and on first start.
   plugin.registerView(USER_DOCS_VIEW_TYPE, (leaf) => new UserDocsView(leaf))
-  plugin.registerExtensions(
-    ['json', 'css', 'js', 'ts', 'html', 'xml', 'yaml', 'yml', 'csv', 'txt', 'abchat', 'abcomment'],
-    CODE_VIEW_TYPE
-  )
+  plugin.register(installCodeFallback(plugin.app, CODE_VIEW_TYPE))
   // A chat file opened from anywhere — file explorer, quick switcher, a link, search — goes
   // to the chat panel instead of replacing the note in front.
   plugin.register(keepChatFilesOutOfLeaves(openChat, () => plugin.app.workspace))

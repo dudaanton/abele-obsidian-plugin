@@ -4,6 +4,16 @@ export const extra = {
   'streamC.diagramExport.saveVault': 'Im Tresor speichern',
   'streamC.diagramExport.saveSvg': 'Als SVG speichern…',
   'streamC.diagramExport.failed': 'Die Zeichnung konnte nicht exportiert werden',
+  'code.binaryQuestion': 'Diese Datei ist möglicherweise binär. Trotzdem öffnen?',
+  'code.binaryReadOnly': 'Möglicherweise eine Binärdatei. Schreibgeschützt.',
+  'code.binaryPartial': 'Möglicherweise eine Binärdatei. Die ersten 2 MB sind schreibgeschützt.',
+  'code.largePartial':
+    'Diese Datei ist zu groß zum Bearbeiten. Der Anfang wird schreibgeschützt angezeigt.',
+  'code.encodingReadOnly':
+    'Schreibgeschützt, da das Speichern die Kodierung oder Zeilenenden ändern könnte.',
+  'code.readFailed': 'Die Dateivorschau konnte nicht geladen werden.',
+  'code.openAnyway': 'Trotzdem öffnen',
+  'code.openDefault': 'In der Standard-App öffnen',
   'scene.drawing': 'Vorlesungszeichnung',
   'scene.activate': 'Szene drehen',
   'scene.reset': 'Ansicht zurücksetzen',

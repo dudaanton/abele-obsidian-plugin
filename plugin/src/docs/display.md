@@ -18,6 +18,13 @@ Links work as in a note: `[[Note]]` opens the note when pressed (Mod-click for a
 `[[Note#L12-L18]]` opens it with those lines selected. Name notes and pictures the way a note
 would link them — by name, or by vault path when the name is not unique.
 
+Vault links to files without an assigned viewer open a CodeView tab. This
+includes extensionless files that Obsidian shows. Obsidian’s **Detect all
+file extensions** setting controls whether otherwise hidden files are listed.
+Embeds use their existing renderers. CodeView preserves UTF-8 and BOM-marked
+UTF-16 on save. Potential binary files prompt before displaying a bounded,
+read-only preview. Large files open as partial read-only previews.
+
 ## Agent views
 
 Use an `abele-view` fenced block for a useful custom view in an answer, such as cards,

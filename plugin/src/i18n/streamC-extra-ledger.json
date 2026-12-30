@@ -24,6 +24,46 @@
     "context": "Drawing export menu and feedback",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "code.binaryQuestion": {
+    "englishHash": "9dfda0ffcf74e3af954e0e5ea4044486491f28f283c4280157dc72e31a9c3b1f",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.binaryReadOnly": {
+    "englishHash": "fe1e2469d88de2f58485e7219cceeef615bef2dafa3e50e7b80aeddc8c49d0bd",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.binaryPartial": {
+    "englishHash": "d5fb3aee070946128f3879003c35844c60706d53cab8b6aa44b05c124552be7e",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.largePartial": {
+    "englishHash": "24756a7529252d34720515216bd0b6b3afe23185c2bb8e8bfcec65eac4f157f5",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.encodingReadOnly": {
+    "englishHash": "c8ddd45e2ee76a2ae9a85f1cdaa9e999051b6685d785a20dbd2ffb3e3335f3f2",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.readFailed": {
+    "englishHash": "87c03ce5ab70ed34a13e2e98fca226de96257e7a6d9c748e4f4d0a12729e554e",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.openAnyway": {
+    "englishHash": "a05168ee8e65c8e0d062d464f2f688f65ba4052c4d4f85cd85728f09cc5c8ede",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "code.openDefault": {
+    "englishHash": "717a4ef15076d5af97787e11a6387bc435c4a2c9c6f10c27559626c394f07f2c",
+    "context": "Vault code file preview and editing",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "scene.drawing": {
     "englishHash": "c9f8e85a34eacfc2fe58caa0dedf35fdb614ebd8c2980d580fb16822cf56d048",
     "context": "Accessible name for an untitled lecture drawing",

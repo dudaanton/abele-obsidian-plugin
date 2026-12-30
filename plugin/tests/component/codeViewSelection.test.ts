@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { CodeView } from '@/views/CodeView'
 import { useVault } from '../helpers/testEnv'
 import { EditorView } from '@codemirror/view'
+import { Compartment } from '@codemirror/state'
 
 const actions = vi.hoisted(() => ({ note: vi.fn(), chat: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/views/codeSelectionHost', () => ({
@@ -34,6 +35,8 @@ it('starts selected-word find at the selected occurrence rather than skipping it
     contentEl: document.body.createDiv(),
     file: { path: 'sample.ts', extension: 'ts' },
     app: {},
+    syntax: new Compartment(),
+    readOnly: false,
   })
   view.setViewData('sample sample sample', true)
   const search = document.querySelector<HTMLElement>('.abele-code-search')!
@@ -71,6 +74,8 @@ it('routes local code word actions and tears down the bar when the editor is reb
     contentEl: document.body.createDiv(),
     file: { path: 'sample.ts', extension: 'ts' },
     app: {},
+    syntax: new Compartment(),
+    readOnly: false,
   })
   view.setViewData('const sample = 1', true)
   for (const action of ['ask', 'add', 'note']) {

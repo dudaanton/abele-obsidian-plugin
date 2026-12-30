@@ -4,6 +4,16 @@ export const extra = {
   'streamC.diagramExport.saveVault': 'Guardar en la bóveda',
   'streamC.diagramExport.saveSvg': 'Guardar como SVG…',
   'streamC.diagramExport.failed': 'No se pudo exportar el dibujo',
+  'code.binaryQuestion': 'Este archivo puede ser binario. ¿Abrirlo de todos modos?',
+  'code.binaryReadOnly': 'Posible archivo binario. Solo lectura.',
+  'code.binaryPartial': 'Posible archivo binario. Vista de solo lectura de los primeros 2 MB.',
+  'code.largePartial':
+    'El archivo es demasiado grande para editarlo. Se muestra el inicio en modo de solo lectura.',
+  'code.encodingReadOnly':
+    'Solo lectura porque guardar podría alterar la codificación o los finales de línea.',
+  'code.readFailed': 'No se pudo previsualizar el archivo.',
+  'code.openAnyway': 'Abrir de todos modos',
+  'code.openDefault': 'Abrir en la aplicación predeterminada',
   'scene.drawing': 'Dibujo de clase',
   'scene.activate': 'Girar escena',
   'scene.reset': 'Restablecer vista',

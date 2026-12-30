@@ -56,6 +56,7 @@ import {
 } from '../e2e/helpers/ownedPhoneFixtures'
 
 const files = [
+  'codeFallback',
   'relationUpdates',
   'githubPhone',
   'githubStickyHeader',
@@ -212,6 +213,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     BOOK: 'Sample books/sample.epub',
     SHOTS: 'sample-shots',
     shots: 'sample-shots',
+    target: 'phone',
     shot: 'sample-shots/sample.png',
     PHASE: 'after',
     comparisonCss: '',

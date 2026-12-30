@@ -4,6 +4,16 @@ export const extra = {
   'streamC.diagramExport.saveVault': 'Сохранить в хранилище',
   'streamC.diagramExport.saveSvg': 'Сохранить как SVG…',
   'streamC.diagramExport.failed': 'Не удалось экспортировать рисунок',
+  'code.binaryQuestion': 'Этот файл может быть двоичным. Всё равно открыть?',
+  'code.binaryReadOnly': 'Возможно, двоичный файл. Только чтение.',
+  'code.binaryPartial': 'Возможно, двоичный файл. Первые 2 МБ доступны только для чтения.',
+  'code.largePartial':
+    'Файл слишком большой для редактирования. Начало доступно только для чтения.',
+  'code.encodingReadOnly':
+    'Только чтение: сохранение может изменить кодировку или окончания строк.',
+  'code.readFailed': 'Не удалось показать содержимое файла.',
+  'code.openAnyway': 'Всё равно открыть',
+  'code.openDefault': 'Открыть в приложении по умолчанию',
   'scene.drawing': 'Чертёж к лекции',
   'scene.activate': 'Вращать сцену',
   'scene.reset': 'Сбросить вид',

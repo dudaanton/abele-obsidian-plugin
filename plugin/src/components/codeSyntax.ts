@@ -16,6 +16,9 @@ export function loadedPrism(): Promise<PrismEngine> {
   return (loading ??= loadPrism().then((value) => (prism.value = value)))
 }
 const languages: Record<string, string> = {
+  ps1: 'powershell',
+  psm1: 'powershell',
+  psd1: 'powershell',
   sh: 'bash',
   bash: 'bash',
   zsh: 'bash',
@@ -35,6 +38,11 @@ const languages: Record<string, string> = {
   c: 'c',
   h: 'c',
   cpp: 'cpp',
+  cc: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  kt: 'kotlin',
+  kts: 'kotlin',
   cs: 'csharp',
   yml: 'yaml',
   yaml: 'yaml',
@@ -58,11 +66,11 @@ export function prismLanguage(
 ): string | null {
   const name = path?.split('/').pop()?.toLowerCase() ?? ''
   const extension = name.split('.').pop() ?? ''
+  const grammar = (key: string) =>
+    Object.hasOwn(engine.languages, key) && typeof engine.languages[key] === 'object'
   let language =
-    languages[extension] ??
-    (!['md', 'markdown', 'txt', 'text'].includes(extension) && engine.languages[extension]
-      ? extension
-      : '')
+    (Object.hasOwn(languages, extension) ? languages[extension] : undefined) ??
+    (!['md', 'markdown', 'txt', 'text'].includes(extension) && grammar(extension) ? extension : '')
   if (!language && source.startsWith('#!')) {
     const first = source.split('\n', 1)[0]
     if (/\b(?:bash|sh|zsh)\b/.test(first)) language = 'bash'
@@ -70,7 +78,7 @@ export function prismLanguage(
     else if (/\bnode\b/.test(first)) language = 'javascript'
     else if (/\bruby\b/.test(first)) language = 'ruby'
   }
-  return language && engine.languages[language] ? language : null
+  return language && grammar(language) ? language : null
 }
 export interface LineToken {
   from: number

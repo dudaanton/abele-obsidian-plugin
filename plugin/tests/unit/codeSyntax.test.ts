@@ -325,6 +325,13 @@ describe('the language of a file', () => {
     expect(prismLanguage(fakePrism, 'src/sample.ts', '')).toBe('typescript')
     expect(prismLanguage(fakePrism, 'sample.mjs', '')).toBe('javascript')
     expect(prismLanguage(fakePrism, 'sample.yml', '')).toBe('yaml')
+    const engine = {
+      ...fakePrism,
+      languages: { ...fakePrism.languages, powershell: {}, kotlin: {}, docker: {} },
+    }
+    expect(prismLanguage(engine, 'sample.ps1', '')).toBe('powershell')
+    expect(prismLanguage(engine, 'sample.kt', '')).toBe('kotlin')
+    expect(prismLanguage(engine, 'Dockerfile', '')).toBe('docker')
     expect(prismLanguage(fakePrism, 'bin/deploy', '#!/usr/bin/env bash\nset -e')).toBe('bash')
     expect(prismLanguage(fakePrism, 'bin/tool', '#!/usr/bin/python3 -u\n')).toBe('python')
     expect(prismLanguage(fakePrism, 'bin/run', '#!/usr/bin/env -S node --flag\n')).toBe(
@@ -332,6 +339,7 @@ describe('the language of a file', () => {
     )
     expect(prismLanguage(fakePrism, 'notes/sample.md', '# Title')).toBeNull()
     expect(prismLanguage(fakePrism, 'sample.unknown', 'const a = 1')).toBeNull()
+    expect(prismLanguage(fakePrism, 'sample.constructor', 'const a = 1')).toBeNull()
     expect(prismLanguage(fakePrism, 'README', 'plain words')).toBeNull()
   })
 })
