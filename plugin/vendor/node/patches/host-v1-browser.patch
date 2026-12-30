@@ -76,7 +76,7 @@
 +}
 --- a/packages/channel-client/src/index.ts
 +++ b/packages/channel-client/src/index.ts
-@@ -336,14 +336,14 @@
+@@ -343,14 +343,14 @@
        const hostDeadline =
          method === 'host.v1.run' ? 125000 : method === 'host.v1.status' ? 30000 : undefined
        const ms =
@@ -387,7 +387,7 @@
  import {
    ChannelError,
    FrameCodec,
-@@ -423,7 +424,7 @@
+@@ -437,7 +438,7 @@
      const parsed: { event: JournalEvent; entry: (typeof batch)[number] }[] = []
      for (const entry of batch) {
        try {
@@ -396,7 +396,7 @@
        } catch (error) {
          entry.reject(error)
        }
-@@ -528,7 +529,7 @@
+@@ -632,7 +633,7 @@
    async listSessions(after_id?: string) {
      const result = await this.request('session.list', { ...(after_id ? { after_id } : {}) })
      if (!Array.isArray(result)) throw new ChannelError('invalid_result')
@@ -405,7 +405,7 @@
    }
    private async mutation(method: string, params: unknown, operation?: string) {
      if (!this.connected) throw new ChannelError('disconnected')
-@@ -545,7 +546,7 @@
+@@ -649,7 +650,7 @@
      provider: 'fake' | 'claude' | 'pi' = 'fake',
      settings?: SessionSettings
    ) {
@@ -414,7 +414,7 @@
        await this.mutation('session.create', {
          title,
          provider,
-@@ -556,7 +557,7 @@
+@@ -660,7 +661,7 @@
    }
    /** Model and permission mode switch the running process; effort and account restart it when idle. */
    async configureSession(session_id: string, settings: SessionSettings, operation?: string) {
@@ -423,7 +423,7 @@
        await this.mutation(
          'session.configure',
          MethodSchemas['session.configure'].parse({ session_id, settings }),
-@@ -570,7 +571,7 @@
+@@ -674,7 +675,7 @@
      options: { focus?: string; continue?: boolean } = {},
      operation?: string
    ) {
@@ -432,7 +432,7 @@
        await this.mutation(
          'session.compact',
          MethodSchemas['session.compact'].parse({ session_id, ...options }),
-@@ -584,13 +585,15 @@
+@@ -688,13 +689,15 @@
    }
    /** Fresh child-chat owner gesture only. Never expose through model/controller adapters. */
    async restartSessionByOwner(params: SessionOwnerRestartRequest, operation?: string) {
@@ -450,7 +450,7 @@
    }
    /** A command runs as an ordinary message, queued and delivered like any other. */
    runCommand(
-@@ -611,11 +614,13 @@
+@@ -715,11 +718,13 @@
      )
    }
    async sessionState(session_id: string) {
@@ -466,7 +466,7 @@
        await this.mutation(
          'session.rename',
          MethodSchemas['session.rename'].parse({ session_id, title }),
-@@ -625,7 +630,7 @@
+@@ -729,7 +734,7 @@
    }
    /** Delete only an idle chat. The node retains its audit journal and receipt. */
    async deleteSession(session_id: string, operation?: string) {
@@ -475,7 +475,7 @@
        await this.mutation(
          'session.delete',
          MethodSchemas['session.delete'].parse({ session_id }),
-@@ -638,19 +643,23 @@
+@@ -742,19 +747,23 @@
    }
    /** Human/owner approval surface only. Never register this method as a model tool. */
    async approveDelegationGrant(params: DelegationGrantRequest): Promise<DelegationGrant> {
@@ -503,7 +503,7 @@
    }
    async sendDelegation(
      delegation_id: string,
-@@ -659,7 +668,7 @@
+@@ -763,7 +772,7 @@
      expected_target?: ExpectedExecutionTarget,
      retainedOperationId?: string
    ): Promise<DelegationSendResult> {
@@ -512,7 +512,7 @@
        await this.mutation(
          'delegation.send',
          { delegation_id, text, observed_seq, ...(expected_target ? { expected_target } : {}) },
-@@ -671,14 +680,16 @@
+@@ -775,14 +784,16 @@
      return this.mutation('delegation.delete', { delegation_id })
    }
    async cancelDelegation(delegation_id: string): Promise<Delegation> {
@@ -531,7 +531,7 @@
    }
    interrupt(session_id: string, run_id: string) {
      return this.mutation('session.interrupt', { session_id, run_id })
-@@ -687,10 +698,12 @@
+@@ -791,10 +802,12 @@
      return this.mutation('input.cancel', { session_id, input_id })
    }
    async detachSession(session_id: string) {
@@ -546,7 +546,7 @@
        await this.mutation('project.register', {
          path,
          trust,
-@@ -699,22 +712,22 @@
+@@ -803,22 +816,22 @@
      )
    }
    async setProjectClaudePermissions(project_id: string, use_repository_permissions: boolean) {
@@ -573,7 +573,7 @@
        await this.request('workspace.files', {
          workspace_id,
          path,
-@@ -724,7 +737,9 @@
+@@ -828,7 +841,9 @@
      )
    }
    async statFile(workspace_id: string, path: string) {
@@ -584,7 +584,7 @@
    }
    /** Persist the exact version/body/operation before sending, even offline. Never allocate a second save on timeout. */
    async writeFile(params: FileWrite, retainedOperationId?: string) {
-@@ -738,25 +753,25 @@
+@@ -842,25 +857,25 @@
      return { operation_id }
    }
    async readRecovery(workspace_id: string, recovery_path: string, offset = 0, length = 131072) {
@@ -615,7 +615,7 @@
        await this.request('workspace.diff.capture', {
          workspace_id,
          mode,
-@@ -765,17 +780,17 @@
+@@ -869,17 +884,17 @@
      )
    }
    async getDiff(workspace_id: string, diff_id: string) {
@@ -636,7 +636,7 @@
        await this.request('workspace.show', { workspace_id, commit, path })
      )
    }
-@@ -809,24 +824,24 @@
+@@ -913,24 +928,24 @@
    async reviewResult(operation_id: string) {
      const receipt = await this.operationResult(operation_id)
      if (receipt?.error) throw new ChannelError(receipt.error, receipt.error, receipt.details)
@@ -665,7 +665,7 @@
    }
    async removeProject(project_id: string) {
      const result = await this.mutation('project.remove', { project_id })
-@@ -842,7 +857,7 @@
+@@ -946,7 +961,7 @@
      return { project_id, removed: true as const }
    }
    async createWorkspace(project_id: string, base_ref = 'HEAD', branch?: string) {
@@ -674,7 +674,7 @@
        await this.mutation('workspace.create', {
          project_id,
          base_ref,
-@@ -856,28 +871,28 @@
+@@ -960,28 +975,28 @@
        ...(after_id ? { after_id } : {}),
      })
      if (!Array.isArray(result)) throw new ChannelError('invalid_result')
@@ -710,7 +710,7 @@
    }
    async listJobs(project_id?: string, after_id?: string) {
      const result = await this.request('job.list', {
-@@ -885,7 +900,7 @@
+@@ -989,7 +1004,7 @@
        ...(after_id ? { after_id } : {}),
      })
      if (!Array.isArray(result)) throw new ChannelError('invalid_result')
@@ -719,7 +719,7 @@
    }
    async send(
      session_id: string,
-@@ -915,7 +930,7 @@
+@@ -1019,7 +1034,7 @@
    async sendResult(operation_id: string): Promise<TurnAdmissionResult | undefined> {
      const receipt = await this.operationResult(operation_id)
      if (receipt?.error) throw new ChannelError(receipt.error, receipt.error, receipt.details)
@@ -728,7 +728,7 @@
    }
    async prompts(session_id: string, after_id?: string, state?: Prompt['state']) {
      const result = await this.request('prompt.list', {
-@@ -924,7 +939,7 @@
+@@ -1028,7 +1043,7 @@
        ...(state ? { state } : {}),
      })
      if (!Array.isArray(result)) throw new ChannelError('invalid_result')
@@ -737,7 +737,7 @@
    }
    /** Reconnect scan for pending questionnaires across this vault's node sessions. */
    async pendingQuestionnaires(vault_id: string, after_id?: string) {
-@@ -934,7 +949,7 @@
+@@ -1038,7 +1053,7 @@
      })
      if (!Array.isArray(result)) throw new ChannelError('invalid_result')
      return result.map((raw) => {
@@ -746,7 +746,7 @@
        if (prompt.kind !== 'questionnaire') throw new ChannelError('invalid_result')
        return prompt
      })
-@@ -971,7 +986,7 @@
+@@ -1075,7 +1090,7 @@
      const receipt = await this.operationResult(id)
      if (!receipt) throw new ChannelError('outcome_unknown')
      if (receipt.error) throw new ChannelError(receipt.error, receipt.error, receipt.details)
@@ -755,7 +755,7 @@
    }
    private async enqueue(method: string, params: unknown, retainedOperationId?: string) {
      if (method.startsWith('debugger.v1.')) throw new ChannelError('debugger_online_only')
-@@ -1134,7 +1149,9 @@
+@@ -1238,7 +1253,9 @@
          ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code)
        )
          throw e
@@ -1084,7 +1084,7 @@
  import { ChannelError } from '@abele/channel-protocol'
  import {
    RepositoryMethodSchemas,
-@@ -51,7 +52,7 @@
+@@ -53,7 +54,7 @@
    /** Owner-only identity approval. Never expose this or saves directly as model tools. */
    async editing(params: RepositoryParams<'repository.v1.editing'>) {
      if (!this.durable) throw new Error('durable_client_required')
@@ -1093,7 +1093,7 @@
        await this.durable.mutation(
          'repository.v1.editing',
          RepositoryMethodSchemas['repository.v1.editing'].parse(params)
-@@ -59,7 +60,9 @@
+@@ -61,7 +62,9 @@
      )
    }
    async editingStatus(params: RepositoryParams<'repository.v1.editing.get'>) {
@@ -1104,7 +1104,7 @@
    }
    write(params: RepositoryParams<'repository.v1.write'>, retainedOperationId?: string) {
      if (!this.durable) throw new Error('durable_client_required')
-@@ -81,63 +84,63 @@
+@@ -83,10 +86,10 @@
      if (!this.durable) throw new Error('durable_client_required')
      const receipt = await this.durable.result(operation_id)
      if (receipt?.error) throw new ChannelError(receipt.error, receipt.error, receipt.details)
@@ -1116,6 +1116,9 @@
 +    return responseSchema(RepositoryContentChunkSchema).parse(
        await this.call('repository.v1.recovery.read', params)
      )
+   }
+@@ -97,55 +100,55 @@
+     return CurrentRepositoryFileSchema.parse(await this.call('repository.v1.current', params))
    }
    async worktrees(params: RepositoryParams<'repository.v1.worktrees'>) {
 -    return WorktreePageSchema.parse(await this.call('repository.v1.worktrees', params))

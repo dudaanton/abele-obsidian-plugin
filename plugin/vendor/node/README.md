@@ -1,6 +1,6 @@
 ## Host v1 browser payloads
 
-The browser packages use AbeleNode revision `6ecf308127cf5a761d558fcc08a520ea2fcf5c86`. Apply `patches/host-v1-browser.patch` to that revision, build the four browser packages, and pack them locally using the commands below. This patch carries the browser compatibility changes forward from the previous payloads. The upstream client already retains structured refusal details.
+The browser packages use AbeleNode revision `97c6ed96670d8c80e2992e18075a1447fa4c90d2`. Apply `patches/host-v1-browser.patch` to that revision, build the four browser packages, and pack them locally using the commands below. This patch carries the browser compatibility changes forward from the previous payloads. The upstream client already retains structured refusal details.
 
 ## Delegation reason compatibility
 
