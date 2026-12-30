@@ -218,6 +218,19 @@ describe('the contents panel', () => {
 })
 
 describe('the text and layout settings', () => {
+  it('keeps a flow edit when another open form saves before publication', async () => {
+    const first = mount(ReaderSettingsForm, { props: { kind: 'epub' } })
+    const second = mount(ReaderSettingsForm, { props: { kind: 'epub' } })
+    try {
+      await first.findAll('select')[0].setValue('scrolled')
+      await second.findAll('select')[2].setValue('150')
+      expect(AbeleConfig.getInstance().reader).toMatchObject({ flow: 'scrolled', fontSize: 150 })
+    } finally {
+      first.unmount()
+      second.unmount()
+    }
+  })
+
   it('save each choice at once, within range', async () => {
     const form = mount(ReaderSettingsForm, { props: { kind: 'epub' } })
     const selects = form.findAll('select')

@@ -495,8 +495,10 @@ const setFontsFolder = (value: string) => {
 onBeforeUnmount(() => fontsTimer && saveFontsFolder())
 
 const set = <K extends keyof ReaderSettings>(key: K, value: ReaderSettings[K] | string) => {
-  ;(settings as Record<string, unknown>)[key] = value
-  config.reader = readerSettingsFrom({ ...settings })
+  config.editSettings(() => {
+    config.reader = readerSettingsFrom({ ...config.reader, [key]: value })
+  })
+  Object.assign(settings, config.reader)
   void config.saveSettings()
 }
 </script>
