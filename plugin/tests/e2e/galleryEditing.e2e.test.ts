@@ -274,7 +274,7 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           const gallery = header.closest('.abele-gallery')
           const device = await find('.abele-gallery__pick-device', gallery)
           const input = await find('input[type=file]', gallery)
-          const actions = await find('.abele-gallery__empty-actions', gallery)
+          const actions = await find('.abele-gallery__add-actions', gallery)
           const emptyActions = actions.querySelectorAll('.abele-obsidian-button').length
           const actionsStyle = getComputedStyle(actions)
           const emptyCentered = actionsStyle.display === 'flex' && actionsStyle.justifyContent === 'center'

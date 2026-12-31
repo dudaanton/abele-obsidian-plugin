@@ -151,7 +151,7 @@ describe('an empty gallery', () => {
   it('says there are no pictures yet and offers to add some', () => {
     const w = mount(GalleryView, { props: { gallery: empty(false) } })
     expect(w.get('.abele-empty-state__title').text()).toBe('No pictures yet')
-    const actions = w.get('.abele-gallery__empty-actions')
+    const actions = w.get('.abele-gallery__add-actions')
     expect(actions.findAll('button').map((button) => button.text())).toEqual([
       'Add files',
       'From the vault',

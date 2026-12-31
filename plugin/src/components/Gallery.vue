@@ -64,7 +64,7 @@
       :text="t('screens.gallery.emptyText')"
     >
       <template v-if="!gallery.readonly" #action>
-        <div class="abele-gallery__empty-actions">
+        <div class="abele-gallery__add-actions">
           <Button
             data-abele-native-tap
             accent
@@ -907,7 +907,7 @@ async function handleDeleteMenu(event: string) {
 <style lang="scss" src="./gallery/gallery.scss"></style>
 
 <style scoped>
-.abele-gallery__empty-actions {
+.abele-gallery__add-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
