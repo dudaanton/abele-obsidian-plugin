@@ -182,7 +182,13 @@ const setup = `(async () => {
   const first = registry.list()[0]
   P.firstAgent = first.id
   P.firstWas = { interceptors: first.interceptors ? JSON.parse(JSON.stringify(first.interceptors)) : undefined, interceptorAgentId: first.interceptorAgentId, interceptorScript: first.interceptorScript, interceptorPattern: first.interceptorPattern, interceptorChecks: first.interceptorChecks, interceptorReplyOnly: first.interceptorReplyOnly, interceptorContextDepth: first.interceptorContextDepth }
-  T.AbeleConfig.getInstance().saveSettings = async () => {}
+  const config = T.AbeleConfig.getInstance()
+  const descriptor = Object.getOwnPropertyDescriptor(config, 'saveSettings')
+  P.restoreSaveSettings = () => {
+    if (descriptor) Object.defineProperty(config, 'saveSettings', descriptor)
+    else delete config.saveSettings
+  }
+  config.saveSettings = async () => {}
   return JSON.stringify({ indexed: indexed.length })
 })()`
 
@@ -398,6 +404,7 @@ const cleanup = `(async () => {
       if (d && d.children && !d.children.length) await app.vault.delete(d, true)
     }
   } catch (e) { errors.push(String((e && e.message) || e)) }
+  try { P.restoreSaveSettings?.() } catch (e) { errors.push(String((e && e.message) || e)) }
   try { if (P.fixture) await restoreScriptFixture(P.fixture) } catch (e) { errors.push(String((e && e.message) || e)) }
   delete window.__abeleChainProbe
   return errors.join('; ') || 'ok'
