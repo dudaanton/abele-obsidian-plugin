@@ -35,3 +35,9 @@ it('waits for the configured feed to finish reading before using its occurrences
   expect(observed).toBe(true)
   expect(events).toHaveLength(3)
 })
+
+it('waits for classified log marks and laid-out calendar panes before sampling', () => {
+  const source = readFileSync('tests/e2e/logsCalendar.e2e.test.ts', 'utf8')
+  expect(source).toContain('await until(() => readMarks().checked > 0')
+  expect(source).toContain('laid-out calendar panes')
+})

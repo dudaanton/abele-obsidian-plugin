@@ -121,13 +121,19 @@ const probe = (label: string) => String.raw`(async () => {
     const dailyPath = folder + '/' + todayKey + '.md'
     report.noRepeatedSource = !entryOf(dailyPath).querySelector('.abele-log__links')
     report.ordinarySource = !!entryOf(ordinary.path)?.querySelector('.abele-log__links')
-    report.marks = {
+    const readMarks = () => ({
       checked: calendar.querySelectorAll('.abele-calendar__day-log_done').length,
       open: calendar.querySelectorAll('.abele-calendar__day-log_open').length,
       all: calendar.querySelectorAll('.abele-calendar__day-log').length
-    }
-    const monthBox = calendar.querySelector('.abele-logs-calendar__month').getBoundingClientRect()
-    const detailBox = calendar.querySelector('.abele-logs-calendar__day').getBoundingClientRect()
+    })
+    await until(() => readMarks().checked > 0 && readMarks().open > 0, 'classified calendar marks')
+    const { monthBox, detailBox } = await until(() => {
+      const monthBox = calendar.querySelector('.abele-logs-calendar__month')?.getBoundingClientRect()
+      const detailBox = calendar.querySelector('.abele-logs-calendar__day')?.getBoundingClientRect()
+      if (monthBox?.width > 0 && monthBox.height > 0 && detailBox?.width > 0 && detailBox.height > 0)
+        return { monthBox, detailBox }
+    }, 'laid-out calendar panes')
+    report.marks = readMarks()
     report.stacked = detailBox.top >= monthBox.bottom
     report.overflow = [...calendar.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > Math.min(innerWidth,calendar.getBoundingClientRect().right) + 1).map(el => el.className)
     report.daySizes = [...calendar.querySelectorAll('.abele-calendar__day')].map(el => { const b=el.getBoundingClientRect(); return [b.width,b.height] })
