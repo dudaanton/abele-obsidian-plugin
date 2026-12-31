@@ -48,7 +48,7 @@ const KEYS: Record<string, { code: string; vk: number; key?: string; shifted?: s
 }
 
 /** One key, pressed with its modifiers held, as the keyboard sends it. */
-const press = async (mods: Mod[], name: keyof typeof KEYS) => {
+const press = async (mods: Mod[], name: keyof typeof KEYS, verifyCopyFocus = false) => {
   const spec = KEYS[name]
   const real = mods.map((m) => (m === 'Mod' ? (mac ? 'Meta' : 'Ctrl') : m))
   const bits = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 } as Record<string, number>
@@ -64,13 +64,38 @@ const press = async (mods: Mod[], name: keyof typeof KEYS) => {
   }
   await evalLong(
     nativeInputProbe(`(async () => {
-      const debuggerApi = require('@electron/remote').getCurrentWebContents().debugger
+      const remote = require('@electron/remote')
+      const contents = remote.getCurrentWebContents()
+      const debuggerApi = contents.debugger
+      const inputGesture = async run => run()
       const attached = debuggerApi.isAttached()
       const cdp = (method, params) => debuggerApi.sendCommand(method, params)
       if (!attached) debuggerApi.attach('1.3')
-      try {
+      const dispatch = async () => {
         await cdp('Input.dispatchKeyEvent', ${JSON.stringify({ type: 'rawKeyDown', ...props })})
         await cdp('Input.dispatchKeyEvent', ${JSON.stringify({ type: 'keyUp', ...props })})
+      }
+      try {
+        if (${verifyCopyFocus}) {
+          await inputGesture(async () => {
+            const current = remote.getCurrentWindow()
+            current.focus()
+            const composer = window.__abeleTest.composer()
+            composer?.focus()
+            const focus = {
+              windowId: current.id,
+              contentsId: contents.id,
+              windowFocused: current.isFocused(),
+              documentFocused: document.hasFocus(),
+              composerFocused: !!composer?.hasFocus(),
+              attached: debuggerApi.isAttached(),
+            }
+            if (current.webContents.id !== contents.id || !focus.windowFocused ||
+                !focus.documentFocused || !focus.composerFocused || !focus.attached)
+              throw Error('Native Copy does not own focus: ' + JSON.stringify(focus))
+            await dispatch()
+          })
+        } else await dispatch()
       } finally {
         if (!attached) debuggerApi.detach()
       }
@@ -352,18 +377,27 @@ describe.skipIf(!available)('the chat tab keys, pressed in the running app', () 
       await focusComposer()
       await press(['Ctrl'], 'c')
       expect(state().aborted).toBe(1)
-
-      // Cmd+C is copy on a Mac, never a stop.
-      if (mac) {
-        await working(true)
-        await focusComposer()
-        await press(['Mod'], 'c')
-        expect(state().aborted).toBe(1)
-      }
     } finally {
       await restoreAbort()
     }
   }, 60_000)
+
+  it.skipIf(!mac)(
+    'leaves a working agent running during native Command+C',
+    async () => {
+      await switchTo(CHATS[0])
+      await stubAbort()
+      try {
+        await working(true)
+        await focusComposer()
+        await press(['Mod'], 'c', true)
+        expect(state().aborted).toBe(0)
+      } finally {
+        await restoreAbort()
+      }
+    },
+    60_000
+  )
 
   it('copies rather than stops while text is selected in the composer', async () => {
     await switchTo(CHATS[0])
