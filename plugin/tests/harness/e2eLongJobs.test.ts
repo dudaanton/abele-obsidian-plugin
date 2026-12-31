@@ -29,7 +29,8 @@ function fixture(
     meta?: { nativeInputDeadline: number }
     context?: { signal: AbortSignal }
   },
-  pollMs = 5
+  pollMs = 5,
+  phone = false
 ) {
   const page = { starts: 0, queueReads: 0, __e2eJobs: {} }
   let launchLost = false,
@@ -82,6 +83,8 @@ function fixture(
     'restoreRendererError',
     'rendererReloadError',
     'TARGET_VAULT',
+    'onPhone',
+    'phoneLifecycle',
     compiled + '; return evalLong'
   )(
     (code: string) => nativeInputSource(code, lock, undefined, persistent),
@@ -93,7 +96,15 @@ function fixture(
     serializeRendererError,
     restoreRendererError,
     rendererReloadError,
-    'sample-vault'
+    'sample-vault',
+    () => phone,
+    (_win: unknown, action?: string) => ({
+      snapshot: () => ({
+        previous: { action: 'model timeout capture', actionAt: Date.now() - 150 },
+        current: { navigation: 'back_forward', action, actionAt: Date.now() },
+        storageAvailable: true,
+      }),
+    })
   ) as (code: string, timeoutMs?: number) => Promise<string>
   return { page, run }
 }
@@ -321,6 +332,7 @@ describe('long eval jobs with a lost CLI reply', () => {
       'evalJsonIdempotent',
       'pauseAsync',
       'serializeRendererError',
+      'onPhone',
       compiled + '; return evalLong'
     )(
       () => undefined,
@@ -328,7 +340,8 @@ describe('long eval jobs with a lost CLI reply', () => {
       () => 'Error: invalid sample script',
       () => null,
       async () => {},
-      serializeRendererError
+      serializeRendererError,
+      () => false
     ) as (code: string) => Promise<string>
     await expect(run('sample')).rejects.toThrow('invalid sample script')
   })
@@ -342,4 +355,14 @@ describe('long eval jobs with a lost CLI reply', () => {
       expect(Object.keys(f.page.__e2eJobs)).toHaveLength(0)
     })
   }
+})
+
+it('includes page lifecycle evidence when a direct phone long job disappears', async () => {
+  const { run } = fixture('launch', undefined, false, undefined, 5, true)
+  await expect(run('(window.__e2eJobs = {}, true)')).rejects.toMatchObject({
+    code: 'RENDERER_RELOADED',
+    message: expect.stringMatching(
+      /job was lost.*model timeout capture.*back_forward|job was lost.*back_forward.*model timeout capture/
+    ),
+  })
 })

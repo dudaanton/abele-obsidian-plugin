@@ -1,3 +1,4 @@
+import { phoneLifecycle } from './phoneLifecycle'
 /**
  * Thin wrapper around the `obsidian` CLI, which is what drives the app in the e2e tier.
  *
@@ -582,6 +583,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
   else if (task?.result?.startTime && task.timeout > 0)
     timeoutMs = Math.max(0, Math.min(timeoutMs, task.result.startTime + task.timeout - Date.now()))
   code = nativeInputSource(code)
+  const phone = onPhone()
   // Choose the ID before sending the launch. A lost reply can then retry the same job,
   // never the action it contains (a tap, a write, or an async generator's next step).
   const id = 'job' + Date.now() + Math.random().toString(36).slice(2)
@@ -617,6 +619,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       const id = ${JSON.stringify(id)}
       const jobs = (window.__e2eJobs = window.__e2eJobs || {})
       if (jobs[id]) return id
+      ${phone ? `;(${phoneLifecycle.toString()})(window, 'long job start');` : ''}
       const controller = new AbortController()
       const evalSignal = controller.signal
       // The polling clock bounds active work. Admission owns its FIFO wait budget;
@@ -660,7 +663,30 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         queuedMs?: number
       } | null>(`(window.__e2eJobs || {})[${JSON.stringify(id)}] ?? null`, 30_000)
       // Gone with the page: something in the script reloaded it.
-      if (!job) throw rendererReloadError('page reloaded during long script: the job was lost')
+      if (!job) {
+        let evidence = ''
+        if (phone) {
+          try {
+            evidence = JSON.stringify(
+              evalJsonIdempotent<unknown>(
+                `(() => {
+              const snapshot = (${phoneLifecycle.toString()})(window).snapshot()
+              const withAge = row => row && { ...row, actionAgeMs: Math.max(0, Date.now() - row.actionAt) }
+              return { storageAvailable: snapshot.storageAvailable,
+                previous: withAge(snapshot.previous), current: withAge(snapshot.current) }
+            })()`,
+                2_000
+              )
+            )
+          } catch {
+            evidence = 'unavailable'
+          }
+        }
+        throw rendererReloadError(
+          'page reloaded during long script: the job was lost' +
+            (phone ? '; phone lifecycle: ' + evidence : '')
+        )
+      }
       if (job.done) {
         // Acknowledge only after the worker has the answer. Cleanup is idempotent, and a
         // lost cleanup reply is not a failed probe; the page already has its result.
@@ -1649,6 +1675,7 @@ async function reloadPhone(): Promise<void> {
         request: () =>
           evalRaw(
             `(() => {
+      (${phoneLifecycle.toString()})(window, 'harness reload requested');
       sessionStorage.setItem('${key}', ${JSON.stringify(requestId)})
       setTimeout(() => location.reload(), 50)
       return ${JSON.stringify(requestId)}
