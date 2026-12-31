@@ -3,8 +3,7 @@
  * note's own `cover`. Anything else has none, and the card shows only its icon.
  *
  * A book or a PDF is read whole to find its picture, so each is found once per version of the
- * file and kept for the session; a failure is kept too, as no picture, rather than retried on
- * every redraw of the properties.
+ * file while cached. Failures are cached as no picture.
  */
 import { loadPdfJs, TFile, type App } from 'obsidian'
 import { EPUB } from '@/vendor/foliate-js/epub.js'
@@ -18,11 +17,33 @@ const MAX_BYTES = 150 * 1024 * 1024
 /** Wide enough for a card's thumbnail on a sharp screen, small enough to keep many of. */
 const PAGE_WIDTH = 160
 
-const found = new Map<string, Promise<string | null>>()
-const objectUrls = new Set<string>()
+const MAX_ENTRIES = 96
+interface Entry {
+  path: string
+  pending: Promise<string | null>
+  users: number
+  superseded: boolean
+  objectUrl?: string
+}
+const found = new Map<string, Entry>()
+
+function drop(key: string, entry: Entry): void {
+  found.delete(key)
+  if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl)
+}
+
+function prune(): void {
+  for (const [key, entry] of found) {
+    if (!entry.users && (entry.superseded || found.size > MAX_ENTRIES)) drop(key, entry)
+  }
+}
 
 /** A URL for the file's picture, or null when it has none. */
-export function thumbnailOf(app: App, file: TFile): Promise<string | null> {
+export function thumbnailOf(
+  app: App,
+  file: TFile,
+  registerRelease?: (release: () => void) => void
+): Promise<string | null> {
   const kind = fileKind(file.extension)
   if (kind === 'image') return Promise.resolve(vaultUrl(app, file))
   if (kind === 'note') {
@@ -33,19 +54,43 @@ export function thumbnailOf(app: App, file: TFile): Promise<string | null> {
   if (file.stat.size > MAX_BYTES) return Promise.resolve(null)
 
   const key = `${file.path}|${file.stat.mtime}|${file.stat.size}`
-  const known = found.get(key)
-  if (known !== undefined) return known
-  const pending = (kind === 'epub' ? epubCover(app, file) : pdfFirstPage(app, file)).catch(
-    (err: unknown): null => {
-      console.debug('[Abele] no picture for', file.path, err)
-      return null
+  let entry = found.get(key)
+  if (!entry) {
+    for (const old of found.values()) {
+      if (old.path === file.path) old.superseded = true
     }
-  )
-  found.set(key, pending)
-  return pending
+    const created: Entry = {
+      path: file.path,
+      users: 0,
+      superseded: false,
+      pending: (kind === 'epub' ? epubCover(app, file) : pdfFirstPage(app, file))
+        .then((picture) => {
+          if (found.get(key) !== created) return null
+          if (typeof picture === 'string' || picture === null) return picture
+          created.objectUrl = URL.createObjectURL(picture)
+          return created.objectUrl
+        })
+        .catch((err: unknown): null => {
+          console.debug('[Abele] no picture for', file.path, err)
+          return null
+        }),
+    }
+    found.set(key, created)
+    entry = created
+  }
+  if (registerRelease) {
+    const held = entry
+    held.users++
+    registerRelease(() => {
+      held.users--
+      prune()
+    })
+  }
+  prune()
+  return entry.pending
 }
 
-async function epubCover(app: App, file: TFile): Promise<string | null> {
+async function epubCover(app: App, file: TFile): Promise<Blob | null> {
   const data = new Uint8Array(await app.vault.readBinary(file))
   if (!isZip(data)) return null
   const zip = openZip(data)
@@ -58,9 +103,7 @@ async function epubCover(app: App, file: TFile): Promise<string | null> {
   const blob = await getCover?.call(book)
   // Only a picture: a cover declared as anything else is not put in an <img>.
   if (!blob || !/^image\//.test(blob.type)) return null
-  const url = URL.createObjectURL(blob)
-  objectUrls.add(url)
-  return url
+  return blob
 }
 
 interface PdfPage {
@@ -103,7 +146,5 @@ async function pdfFirstPage(app: App, file: TFile): Promise<string | null> {
 
 /** Lets go of every picture made from a book, when the plugin unloads. */
 export function forgetThumbnails(): void {
-  for (const url of objectUrls) URL.revokeObjectURL(url)
-  objectUrls.clear()
-  found.clear()
+  for (const [key, entry] of found) drop(key, entry)
 }

@@ -87,6 +87,44 @@ describe('file-card thumbnails', () => {
     expect(env.readBinary).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps an old cover while displayed and releases it after the card leaves', async () => {
+    const env = setup()
+    const file = env.file('Books/sample.epub')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const retain = vi.fn<(release: () => void) => void>()
+    const old = await thumbnailOf(env.app, file, retain)
+    for (let i = 0; i < 5; i++) {
+      file.stat.mtime++
+      await thumbnailOf(env.app, file)
+    }
+    expect(revoke).toHaveBeenCalledTimes(4)
+    expect(revoke).not.toHaveBeenCalledWith(old)
+    retain.mock.calls[0][0]()
+    expect(revoke).toHaveBeenCalledWith(old)
+  })
+
+  it('bounds distinct PDF entries', async () => {
+    const env = setup()
+    const file = env.file('Files/sample.pdf')
+    for (let i = 0; i < 100; i++) {
+      file.path = `Files/sample-${i}.pdf`
+      await thumbnailOf(env.app, file)
+    }
+    file.path = 'Files/sample-0.pdf'
+    await thumbnailOf(env.app, file)
+    expect(loadPdfJs).toHaveBeenCalledTimes(101)
+  })
+
+  it('drops a cover that finishes after unload', async () => {
+    const env = setup()
+    const file = env.file('Books/sample.epub')
+    const create = vi.spyOn(URL, 'createObjectURL')
+    const pending = thumbnailOf(env.app, file)
+    forgetThumbnails()
+    expect(await pending).toBeNull()
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('rejects huge files before IO and caches failures, absent covers and nonimages', async () => {
     const env = setup()
     const file = env.file('Books/sample.epub')

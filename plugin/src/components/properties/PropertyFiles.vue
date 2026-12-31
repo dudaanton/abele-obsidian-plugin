@@ -117,13 +117,19 @@ const thumbnails = reactive<Record<string, string | undefined>>({})
 
 watch(
   cards,
-  (list) => {
-    for (const entry of list) {
-      if (entry.url) thumbnails[entry.value] = entry.url
-      else if (entry.file) {
-        const value = entry.value
-        void thumbnailOf(app, entry.file).then((url) => {
-          thumbnails[value] = url ?? undefined
+  (list, _, onCleanup) => {
+    const releases: Array<() => void> = []
+    let current = true
+    onCleanup(() => {
+      current = false
+      for (const release of releases) release()
+    })
+    for (const value of Object.keys(thumbnails)) delete thumbnails[value]
+    for (const { value, url, file } of list) {
+      if (url) thumbnails[value] = url
+      else if (file) {
+        void thumbnailOf(app, file, (release) => releases.push(release)).then((picture) => {
+          if (current) thumbnails[value] = picture ?? undefined
         })
       }
     }
