@@ -76,7 +76,7 @@ import { ExternalFileActions } from './external/fileActions'
 import { externalActionsOf } from './external/actionHost'
 import { devicePins } from './external/devicePins'
 import { watchScopeRoot } from './scopeRoot'
-import { localPlacementOf } from './localFolderPlacement'
+import { localPlacementOf, physicalCopyPath } from './localFolderPlacement'
 import { inspectFolder } from './verifyFolderSet'
 import { localGroupCandidates } from './localGroupCandidates'
 import { removeDetachedCopies } from './removeDetachedCopies'
@@ -179,7 +179,7 @@ export class TokenEngines {
         if (this.closed) throw new Error('Connection host closed; recovery required')
         const pause = budget.metadataRow()
         if (pause !== undefined) await pause
-        if (await this.keptHere(this.localOnly.physical(record, path))) found.push(path)
+        if (await this.keptHere(physicalCopyPath(record, path))) found.push(path)
       }
       return found
     }
@@ -275,9 +275,7 @@ export class TokenEngines {
                 throw new Error('Connection changed')
             })
             try {
-              await retireLocalOnlyLedger(store, (path) =>
-                held(this.localOnly.physical(record, path))
-              )
+              await retireLocalOnlyLedger(store, (path) => held(physicalCopyPath(record, path)))
             } finally {
               store.close()
             }
@@ -1601,6 +1599,7 @@ export class TokenEngines {
         )
         let heldAtExchangeStart = (_path: string) => false
         let hadHeldCopies = false
+        let lastFenceRelease: unknown
         const { TokenEngineRuntime } = await import('./tokenEngineRuntime')
         assertActive()
         if (!this.ui.reviews) throw new Error('Device reviews are not available')
@@ -1831,6 +1830,11 @@ export class TokenEngines {
             // The release counter rewinds the pull at the next exchange. Until then,
             // a release must not expose old local bytes to the current push scan.
             const released = this.ui.registry.storage(record.id).loadLocalStorage(FENCES_RELEASED)
+            if (released !== lastFenceRelease) {
+              // Refresh from the same registry update as the rewind counter.
+              this.localOnly.refresh()
+              lastFenceRelease = released
+            }
             heldAtExchangeStart = this.localOnly.snapshot()
             hadHeldCopies = this.localOnly.any
             return {

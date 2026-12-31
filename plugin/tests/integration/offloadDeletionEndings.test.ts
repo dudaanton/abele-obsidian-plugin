@@ -1,5 +1,5 @@
 import { V2EngineClient } from '@abele/sync-sdk/core'
-import { LOCAL_ONLY_PENDING } from '@/sync/deletionFences'
+import { FENCES_RELEASED, LOCAL_ONLY_PENDING } from '@/sync/deletionFences'
 import { describe, expect, it, vi } from 'vitest'
 import { SERVER_DELETE, type ServerDeletion } from '@/sync/serverDeletion'
 import { OnlyOnServer } from '@/sync/external/onlyOnServer'
@@ -219,6 +219,7 @@ describe('files a deletion does not take', () => {
     const s = await offloadConnections(files)
     try {
       const vault = await s.add('vault', '/')
+      const unrelated = await s.add('unrelated', 'Shared')
       const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
       vault.server.intercept = lost
       await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
@@ -227,8 +228,11 @@ describe('files a deletion does not take', () => {
       await s.running(vault.id)
       await s.ui.sync(vault.id)
       expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('sample attachment bytes')
+      const unrelatedSync = vi.spyOn(s.ui.runtimes.get(unrelated.id)!, 'sync')
       s.ui.deletionArrivalLimitMs = 0
       await s.ui.settleLateDeletions()
+      expect(unrelatedSync).not.toHaveBeenCalled()
+      expect(s.registry.storage(unrelated.id).loadLocalStorage(FENCES_RELEASED)).toBeNull()
       await vi.waitFor(async () => {
         await s.ui.sync(vault.id)
         expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')

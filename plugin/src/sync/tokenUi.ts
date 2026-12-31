@@ -1644,7 +1644,7 @@ export class TokenUi {
       const attempt = one.state[SERVER_DELETE] as ServerDeletion | undefined
       return !!attempt && !attempt.itemDeletion && !known.has(attempt.key)
     })
-    let settled = false
+    const affected = new Set<string>()
     for (const record of this.registry.records()) {
       const { id, ledgerId, state } = record
       // What one connection keeps out of sync no other one syncs either, so one that does not
@@ -1656,16 +1656,15 @@ export class TokenUi {
         const lists = await this.listsFor(id)
         const now = this.registry.records().find((one) => one.id === id)
         if (now?.ledgerId !== ledgerId || now.state[SERVER_DELETE]) continue
-        for (const { listed, covers } of lists) this.fences.settle(id, listed, keep, covers)
+        for (const { listed, covers } of lists)
+          for (const peer of this.fences.settle(id, listed, keep, covers)) affected.add(peer)
         this.localOnlyChanged()
-        settled = true
       } catch (error) {
         console.debug('[Abele Sync] Fenced copies are settled later', id, error)
       }
     }
-    if (!settled) return
     for (const { id, paused, state } of this.registry.records()) {
-      if (paused || state[SERVER_DELETE]) continue
+      if (!affected.has(id) || paused || state[SERVER_DELETE]) continue
       try {
         await this.runtimes.get(id)?.sync()
       } catch (error) {

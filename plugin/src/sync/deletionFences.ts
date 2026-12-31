@@ -1,4 +1,6 @@
-import type { TokenConnectionRegistry } from './tokenConnectionRegistry'
+import { caseKey } from '@abele/sync-sdk/protocol'
+import { physicalCopyPath } from './localFolderPlacement'
+import type { TokenConnectionRecord, TokenConnectionRegistry } from './tokenConnectionRegistry'
 
 export const LOCAL_ONLY = 'abele-sync-token-state:local-only'
 export const LOCAL_ONLY_PENDING = 'abele-sync-token-state:local-only-pending'
@@ -20,6 +22,25 @@ type Fence = {
 }
 const slotValue = (value: unknown[]) => (value.length ? value : null)
 type Listed = readonly { file_id: string; path: string }[]
+
+/** Groups may discover members anywhere within their mapped folder. */
+function reaches(record: TokenConnectionRecord, paths: string[]): boolean {
+  const { scope } = record
+  if (!scope) return true
+  const root =
+    scope.kind === 'group'
+      ? (record.scopePlacement?.local ?? '/')
+      : physicalCopyPath(record, scope.path)
+  const key = caseKey(root)
+  return paths.some(
+    (path) =>
+      key === '/' ||
+      path === '/' ||
+      path === key ||
+      key.startsWith(path + '/') ||
+      (scope.kind !== 'file' && path.startsWith(key + '/'))
+  )
+}
 
 /**
  * Copies a server deletion must not reach. They are left out of sync from before the request
@@ -145,7 +166,7 @@ export class DeletionFences {
     listed: Listed,
     keep: (fence: { key: string; sent?: number }) => boolean,
     covers: (path: string) => boolean = () => true
-  ): void {
+  ): string[] {
     const fences = this.of(id)
     const paths = new Set(listed.map((one) => one.path)),
       ids = new Set(listed.map((one) => one.file_id))
@@ -158,7 +179,7 @@ export class DeletionFences {
       (path) => alive(path) && fences.some((one) => path in one.files && keep(one))
     )
     const held = (this.registry.storage(id).loadLocalStorage(LOCAL_ONLY) ?? []) as string[]
-    this.release(
+    return this.release(
       id,
       pending.filter((path) => alive(path) && !kept.includes(path)),
       {
@@ -170,17 +191,24 @@ export class DeletionFences {
       }
     )
   }
-  private release(id: string, paths: string[], state: Record<string, unknown>): void {
+  private release(id: string, paths: string[], state: Record<string, unknown>): string[] {
     const updates = new Map([[id, state]])
+    const affected: string[] = []
     if (paths.length) {
-      for (const { id: peer, state: prior } of this.registry.records()) {
-        const before = prior[FENCES_RELEASED]
-        updates.set(peer, {
-          ...updates.get(peer),
+      const records = this.registry.records()
+      const owner = records.find((record) => record.id === id)!
+      const physical = paths.map((path) => caseKey(physicalCopyPath(owner, path)))
+      for (const peer of records) {
+        if (!reaches(peer, physical)) continue
+        const before = peer.state[FENCES_RELEASED]
+        updates.set(peer.id, {
+          ...updates.get(peer.id),
           [FENCES_RELEASED]: (typeof before === 'number' ? before : 0) + 1,
         })
+        affected.push(peer.id)
       }
     }
     this.registry.updateConnectionStates(updates)
+    return affected
   }
 }

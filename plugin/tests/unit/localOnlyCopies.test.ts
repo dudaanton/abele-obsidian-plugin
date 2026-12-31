@@ -4,6 +4,7 @@ import {
   TOKEN_REGISTRY_KEY,
   type TokenConnectionRecord,
 } from '@/sync/tokenConnectionRegistry'
+import { physicalCopyPath } from '@/sync/localFolderPlacement'
 import { LocalOnlyCopies, LOCAL_ONLY_COPIES } from '@/sync/localOnlyCopies'
 
 it('keeps a selected copy fenced when a later exclusion write fails', async () => {
@@ -230,6 +231,6 @@ it.each(['file', 'group'] as const)('finds persisted %s fences in the mapped fol
   } as unknown as TokenConnectionRecord
   const registry = { records: () => [record], localStorage: { loadLocalStorage: () => null } }
   const copies = new LocalOnlyCopies(registry as unknown as TokenConnectionRegistry)
-  expect(copies.physical(record, 'Shared/Kept.md')).toBe('Mounted/Kept.md')
+  expect(physicalCopyPath(record, 'Shared/Kept.md')).toBe('Mounted/Kept.md')
   expect(copies.snapshot()('Mounted/Kept.md')).toBe(true)
 })

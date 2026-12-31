@@ -589,3 +589,19 @@ export function localPlacementOf(
   if (record.scope?.kind !== 'folder' || record.scope.path === '/') return undefined
   return new LocalFolderPlacement(record.scope.path, localRoot)
 }
+
+export function physicalCopyPath(record: TokenConnectionRecord, path: string): string {
+  if (record.scopePlacement) {
+    const { server } = record.scopePlacement
+    if (path === server || path.startsWith(server + '/'))
+      return localPlacementOf(record)!.toLocal(path)
+  }
+  const root = record.scope?.kind === 'folder' ? record.scope.path : undefined
+  if (root && root !== '/' && record.localRoot && (path === root || path.startsWith(root + '/'))) {
+    const suffix = path.slice(root.length).replace(/^\//, '')
+    return record.localRoot === '/'
+      ? suffix || '/'
+      : record.localRoot + (suffix ? '/' + suffix : '')
+  }
+  return path
+}

@@ -1,8 +1,7 @@
 import { caseKey } from '@abele/sync-sdk/protocol'
 import type { TokenConnectionRegistry } from './tokenConnectionRegistry'
 import { LOCAL_ONLY, LOCAL_ONLY_PENDING } from './deletionFences'
-
-import { localPlacementOf } from './localFolderPlacement'
+import { physicalCopyPath } from './localFolderPlacement'
 
 export const LOCAL_ONLY_COPIES = 'abele-sync-local-only-copies-v1'
 const slots = [LOCAL_ONLY, LOCAL_ONLY_PENDING]
@@ -19,26 +18,6 @@ export class LocalOnlyCopies {
   constructor(private registry: TokenConnectionRegistry) {
     this.refresh()
   }
-  physical(record: ReturnType<TokenConnectionRegistry['records']>[number], path: string) {
-    if (record.scopePlacement) {
-      const { server } = record.scopePlacement
-      if (path === server || path.startsWith(server + '/'))
-        return localPlacementOf(record)!.toLocal(path)
-    }
-    const root = record.scope?.kind === 'folder' ? record.scope.path : undefined
-    if (
-      root &&
-      root !== '/' &&
-      record.localRoot &&
-      (path === root || path.startsWith(root + '/'))
-    ) {
-      const suffix = path.slice(root.length).replace(/^\//, '')
-      return record.localRoot === '/'
-        ? suffix || '/'
-        : record.localRoot + (suffix ? '/' + suffix : '')
-    }
-    return path
-  }
   private copies(): Copy[] {
     return (
       this.unsaved ??
@@ -50,7 +29,7 @@ export class LocalOnlyCopies {
     for (const record of this.registry.records())
       for (const slot of slots)
         for (const path of (record.state[slot] ?? []) as string[])
-          this.paths.push(this.physical(record, path))
+          this.paths.push(physicalCopyPath(record, path))
   }
   get any(): boolean {
     return this.paths.length > 0
@@ -77,7 +56,7 @@ export class LocalOnlyCopies {
     for (const record of this.registry.records())
       for (const slot of slots) {
         const paths = (record.state[slot] ?? []) as string[]
-        const remaining = paths.filter((one) => !matches(this.physical(record, one)))
+        const remaining = paths.filter((one) => !matches(physicalCopyPath(record, one)))
         if (remaining.length !== paths.length) {
           this.pendingChanges = this.pendingChanges.filter(
             (one) => one.id !== record.id || one.slot !== slot
@@ -124,7 +103,7 @@ export class LocalOnlyCopies {
         const paths = (record.state[slot] ?? []) as string[]
         const remaining: string[] = []
         for (const path of paths) {
-          const physical = this.physical(record, path)
+          const physical = physicalCopyPath(record, path)
           if (matches(physical)) {
             const moved = to + physical.slice(from.length)
             if (!copies.some((one) => caseKey(one.path) === caseKey(moved)))
@@ -180,7 +159,7 @@ export class LocalOnlyCopies {
     if (this.unsaved || this.pendingChanges.length) this.persistRename(this.copies())
     const issuer = this.registry.records().find((one) => one.id === id)
     if (!issuer) throw new Error('Connection unavailable')
-    const roots = paths.map((path) => this.physical(issuer, path))
+    const roots = paths.map((path) => physicalCopyPath(issuer, path))
     const selected = (path: string) =>
       roots.some(
         (root) =>
@@ -202,7 +181,7 @@ export class LocalOnlyCopies {
     for (const record of this.registry.records())
       for (const slot of slots) {
         const paths = ((record.state[slot] ?? []) as string[]).filter(
-          (path) => !selected(this.physical(record, path))
+          (path) => !selected(physicalCopyPath(record, path))
         )
         this.registry.storage(record.id).saveLocalStorage(slot, paths)
       }
