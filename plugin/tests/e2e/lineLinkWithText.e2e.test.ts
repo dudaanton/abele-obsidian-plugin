@@ -113,7 +113,7 @@ describe.skipIf(!available)('copy a labeled line link from the editor menu', () 
                   await state.leaf.setViewState({type: 'markdown', active: true,
                     state: {file: target.path, mode, source: false}})
 
-                const expected = ${JSON.stringify(markdown ? 'Bold | [brackets] shown end' : 'Bold ¦ (brackets) shown end')}
+                const expected = ${JSON.stringify(markdown ? 'Bold | (brackets) shown end' : 'Bold ¦ (brackets) shown end')}
                 const hit = await until(() => {
                   const content = state.leaf.view.contentEl
                   if (mode === 'preview') return [...content.querySelectorAll('a.internal-link')]

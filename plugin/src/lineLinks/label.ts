@@ -148,27 +148,32 @@ export function selectionLabel(source: string): string {
   return label
 }
 
-const wikiPunctuation: Record<string, string> = {
+const linkPunctuation: Record<string, string> = {
   '[': '(',
   ']': ')',
-  '|': '¦',
   '\\': '＼',
   '\x60': '｀',
-  $: '＄',
   '<': '‹',
   '>': '›',
 }
 
+function literalLinkText(label: string): string {
+  return label
+    .replace(/[[\]\\\x60<>]/g, (char) => linkPunctuation[char])
+    .replace(/%{2,}/g, (run) => '％'.repeat(run.length))
+}
+
 /** A wikilink label has no reliable escape syntax. Use readable literal substitutes. */
 export function wikiLabel(label: string): string {
-  return label
-    .replace(/[[\]|\\\x60$<>]/g, (char) => wikiPunctuation[char])
-    .replace(/%{2,}|={2,}|~{2,}|&(?=[#\w]+;)/g, (run) =>
+  return literalLinkText(label)
+    .replace(/\|/g, '¦')
+    .replace(/\$/g, '＄')
+    .replace(/={2,}|~{2,}|&(?=[#\w]+;)/g, (run) =>
       Array.from(run, (char) => String.fromCharCode(char.charCodeAt(0) + 0xfee0)).join('')
     )
 }
 
-/** Backslash escapes are consumed by the Markdown renderer, leaving the label unchanged. */
+/** Live Preview can lose the closing label delimiter when the label contains escapes. */
 export function markdownLabel(label: string): string {
-  return label.replace(/[\\[\]\x60*_~=%$<>&!|^]/g, '\\$&')
+  return literalLinkText(label).replace(/^\^(?=\S*$)/, '＾')
 }

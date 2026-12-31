@@ -1,3 +1,4 @@
+import { parser } from '@lezer/markdown'
 import { describe, expect, it } from 'vitest'
 import { selectionLabel, wikiLabel, markdownLabel } from '@/lineLinks/label'
 import { internalLinkPartsInLine } from '@/lineLinks/parse'
@@ -31,11 +32,11 @@ describe('selection link labels', () => {
     expect(selectionLabel('👩‍💻'.repeat(220))).toBe('👩‍💻'.repeat(199) + '…')
   })
 
-  it('escapes Markdown punctuation without changing the displayed text', () => {
-    const raw = '[x] \\ * _ == %% $ <b> &amp; !'
-    const escaped = markdownLabel(raw)
-    expect(escaped.replace(/\\(.)/g, '$1')).toBe(raw)
-    expect(escaped).toContain('\\[x\\] \\\\ \\* \\_ \\=\\= \\%\\% \\$ \\<')
+  it('keeps Markdown labels free of escapes and preserves harmless punctuation', () => {
+    expect(markdownLabel('[x] | \\ \x60code\x60 <tag> %%')).toBe('(x) | ＼ ｀code｀ ‹tag› ％％')
+    expect(markdownLabel('* _ ~~ == $x^2$ &amp; !')).toBe('* _ ~~ == $x^2$ &amp; !')
+    expect(markdownLabel('^footnote')).toBe('＾footnote')
+    expect(markdownLabel('x^2')).toBe('x^2')
   })
 
   it('round-trips punctuation-heavy random selections through the line link parser', () => {
@@ -47,10 +48,18 @@ describe('selection link labels', () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
         return alphabet[seed % alphabet.length]
       }).join('')
-      const label = wikiLabel(selectionLabel('Sample ' + input))
+      const visible = selectionLabel('Sample ' + input)
+      const label = wikiLabel(visible)
       const link = '[[' + target + '|' + label + ']]'
       expect(link.match(/\[\[|\]\]|\|/g)).toEqual(['[[', '|', ']]'])
       expect(internalLinkPartsInLine(link, link.indexOf('|') + 1)).toEqual({ target, label })
+
+      const markdown = markdownLabel(visible)
+      expect(markdown.match(/\|/g)).toEqual(visible.match(/\|/g))
+      const inline = '[' + markdown + '](' + target + ')'
+      expect(markdown).not.toMatch(/[\\[\]]/)
+      expect(internalLinkPartsInLine(inline, 1)).toMatchObject({ target })
+      expect(parser.parse(inline).topNode.firstChild?.firstChild?.name).toBe('Link')
     }
   })
 })

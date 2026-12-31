@@ -332,7 +332,7 @@ describe('copying a link to lines', () => {
         `[${alias ?? 'Budget'}](Projects/Budget.md${subpath})`
     )
     expect(linkWithText(app, file, { from: 2, to: 3 }, 'Use [brackets] | **words**')).toBe(
-      '[Use \\[brackets\\] \\| words](Projects/Budget.md#L2-L3)'
+      '[Use (brackets) | words](Projects/Budget.md#L2-L3)'
     )
     expect(linkWithText(app, file, { from: 2, to: 3 }, '![]() %%hidden%%')).toBe(
       '[Budget](Projects/Budget.md#L2-L3)'
