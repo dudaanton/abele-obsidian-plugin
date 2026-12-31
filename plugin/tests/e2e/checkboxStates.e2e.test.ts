@@ -49,17 +49,35 @@ function mode(value: 'source' | 'preview') {
     const path = ${JSON.stringify(NOTE)};
     const leaf = app.workspace.getLeavesOfType('markdown').find(leaf => leaf.view.file?.path === path);
     if (!leaf) throw new Error('Checkbox fixture has no markdown leaf');
+    const editorBeforeSwitch = leaf.view.getMode() === 'source' ? leaf.view.editor.getValue() : null;
     await leaf.setViewState({type:'markdown', state:{file:path, mode:${JSON.stringify(value)}, source:false}, active:true});
     const selector = ${JSON.stringify(value === 'source' ? '.cm-content input[data-task="/"]' : '.markdown-preview-view li[data-task="/"] input')};
-    const observedSurface = () => ({
-      mode: leaf.view.getMode(), fileMatches: leaf.view.file?.path === path,
-      connected: leaf.view.contentEl.isConnected, active: app.workspace.getMostRecentLeaf() === leaf,
-      markers: [...leaf.view.contentEl.querySelectorAll('.task-list-item-checkbox')]
-        .map(input => input.dataset.task ?? input.parentElement?.dataset.task),
-      menus: (window.__e2eHost?.surfaces.menus() ?? document.querySelectorAll('.menu')).length
-    });
-    if (!await until(() => app.workspace.getMostRecentLeaf() === leaf && leaf.view.contentEl.querySelector(selector)?.isConnected))
+    if (!await until(() => app.workspace.getMostRecentLeaf() === leaf && leaf.view.contentEl.querySelector(selector)?.isConnected)) {
+      const view = leaf.view;
+      const fileMatches = view.file?.path === path;
+      const file = app.vault.getFileByPath(path);
+      const groups = fileMatches ? [...view.contentEl.querySelectorAll('.cm-content, .markdown-preview-view')].map(root => {
+        const inputs = [...root.querySelectorAll('.task-list-item-checkbox')];
+        return {
+          root: root.className,
+          markers: inputs.map(input => ({
+            input: input.getAttribute('data-task'),
+            parent: input.parentElement?.getAttribute('data-task')
+          })),
+          previewText: root.matches('.markdown-preview-view') ? root.textContent : undefined,
+          previewSource: root.matches('.markdown-preview-view') && inputs[0]
+            ? view.previewMode?.renderer?.getSectionInfo(inputs[0])?.text : undefined
+        };
+      }) : [];
+      const observedSurface = () => ({
+        mode: view.getMode(), fileMatches, connected: view.contentEl.isConnected,
+        active: app.workspace.getMostRecentLeaf() === leaf,
+        diskText: disk, editorBeforeSwitch, editorText: fileMatches ? view.editor?.getValue() : undefined,
+        groups, menus: (window.__e2eHost?.surfaces.menus() ?? document.querySelectorAll('.menu')).length
+      });
+      const disk = file ? await app.vault.read(file) : null;
       throw new Error('Checkbox surface did not render: ${value}; ' + JSON.stringify(observedSurface()));
+    }
     return true;
   `)
 }
