@@ -30,10 +30,7 @@
             :aria-selected="selected.has(file.path)"
             :aria-disabled="existing.has(file.path)"
             :title="file.path"
-            @click="
-              active = start + offset
-              toggle(file)
-            "
+            @click="toggle(file, start + offset)"
           >
             <template #leading>
               <FileThumb
@@ -111,7 +108,8 @@ watch(query, () => {
   if (list.value) list.value.scrollTop = 0
 })
 
-function toggle(file: Candidate) {
+function toggle(file: Candidate, index = active.value) {
+  active.value = index
   if (props.existing.has(file.path)) return
   if (!selected.value.delete(file.path)) selected.value.add(file.path)
 }
