@@ -52,3 +52,9 @@ it('appends independent binary chunks without reading back the prefix', async ()
   expect(await adapter.stat('.sample')).toMatchObject({ size: 4 })
   expect(new Uint8Array(await adapter.readBinary('.sample'))).toEqual(new Uint8Array([1, 2, 3, 2]))
 })
+
+it('preserves explicit timestamps on adapter text writes', async () => {
+  const { adapter } = buildFakeVault([]).vault
+  await adapter.write('sample.md', 'sample', { ctime: 200, mtime: 300 })
+  expect(await adapter.stat('sample.md')).toMatchObject({ ctime: 200, mtime: 300 })
+})

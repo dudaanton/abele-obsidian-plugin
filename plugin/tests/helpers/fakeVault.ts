@@ -94,7 +94,7 @@ export interface FakeFileCache {
 export interface FakeAdapter {
   exists(path: string, sensitive?: boolean): Promise<boolean>
   read(path: string): Promise<string>
-  write(path: string, data: string): Promise<void>
+  write(path: string, data: string, options?: { mtime?: number; ctime?: number }): Promise<void>
   stat(
     path: string
   ): Promise<{ type: 'file' | 'folder'; ctime: number; mtime: number; size: number } | null>
@@ -131,6 +131,7 @@ export interface FakeApp {
     /** Obsidian's configuration folder, hidden from the file index and open to the adapter. */
     configDir: string
     adapter: FakeAdapter
+    getAllLoadedFiles(): TAbstractFile[]
     getFiles(): TFile[]
     getMarkdownFiles(): TFile[]
     getAbstractFileByPath(path: string): TAbstractFile | null
@@ -155,7 +156,7 @@ export interface FakeApp {
     process(file: TFile, fn: (data: string) => string): Promise<string>
     append(file: TFile, data: string): Promise<void>
     rename(file: TAbstractFile, to: string): Promise<void>
-    delete(file: TAbstractFile): Promise<void>
+    delete(file: TAbstractFile, force?: boolean): Promise<void>
     trash(file: TAbstractFile): Promise<void>
     on(name: string, callback: (...args: unknown[]) => void): { id: string }
     offref(ref: { id: string }): void
@@ -905,8 +906,8 @@ export function buildFakeVault(
           return decoder.decode(await this.readBinary(path))
         },
 
-        async write(path: string, data: string) {
-          await this.writeBinary(path, new TextEncoder().encode(data).buffer)
+        async write(path: string, data: string, options?: { mtime?: number; ctime?: number }) {
+          await this.writeBinary(path, new TextEncoder().encode(data).buffer, options)
         },
 
         async readBinary(path: string) {
