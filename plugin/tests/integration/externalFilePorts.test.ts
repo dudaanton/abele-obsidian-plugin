@@ -387,6 +387,63 @@ describe('external-file host coordination and filesystem effects', () => {
     s.host.close()
   })
 
+  it('passes leaf state through a foreign wrapper even when observation throws', async () => {
+    const s = setup()
+    const proto = WorkspaceLeaf.prototype
+    const ours = proto.setViewState
+    const foreign = vi.fn(ours)
+    const observed = vi.spyOn(s.host.coordination, 'opened').mockImplementation(() => {
+      throw new Error('sample observation failure')
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    proto.setViewState = foreign
+    try {
+      const leaf = new WorkspaceLeaf()
+      const state = { type: 'image', state: { file: source } }
+      await leaf.setViewState(state)
+      await leaf.setViewState(state)
+      expect(leaf.getViewState()).toEqual(state)
+      expect(observed).toHaveBeenCalledTimes(2)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      proto.setViewState = ours
+      warn.mockRestore()
+      observed.mockRestore()
+      s.host.close()
+    }
+  })
+
+  it('reuses the observation wrapper underneath a foreign wrapper across host restarts', async () => {
+    const s = setup()
+    const proto = WorkspaceLeaf.prototype
+    const ours = proto.setViewState
+    const foreign = vi.fn(ours)
+    const observed = vi.spyOn(s.host.coordination, 'opened')
+    proto.setViewState = foreign
+    try {
+      const leaf = new WorkspaceLeaf()
+      const state = { type: 'image', state: { file: source } }
+      s.host.close()
+      await leaf.setViewState(state)
+      expect(observed).not.toHaveBeenCalled()
+      const next = new ExternalFileHost(s.fake as unknown as App, {
+        platform: 'mobile',
+        assertOwned: () => {},
+      })
+      try {
+        expect(proto.setViewState).toBe(foreign)
+        await leaf.setViewState(state)
+        expect(observed).toHaveBeenCalledOnce()
+      } finally {
+        next.close()
+      }
+    } finally {
+      proto.setViewState = ours
+      observed.mockRestore()
+      s.host.close()
+    }
+  })
+
   it('serializes use leases and operation start; lease release is idempotent', async () => {
     const s = setup(),
       lease = s.host.acquireUse(request.fileId)

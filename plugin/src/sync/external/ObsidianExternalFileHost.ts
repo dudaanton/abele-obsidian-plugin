@@ -30,10 +30,11 @@ import {
   type ExternalByteExpectation,
 } from './filesystem'
 
+let reportedLeafObserverFailure = false
 let leafObserver:
   | {
       listeners: Set<(path: string) => void>
-      restore(): void
+      restore(): boolean
     }
   | undefined
 
@@ -53,7 +54,17 @@ function observeLeafOpens(listener: (path: string) => void): () => void {
     const setViewState = proto.setViewState
     const listeners = new Set<(path: string) => void>()
     const opened = (path: unknown) => {
-      if (typeof path === 'string') for (const notify of listeners) notify(path)
+      if (typeof path !== 'string') return
+      for (const notify of listeners) {
+        try {
+          notify(path)
+        } catch (error) {
+          if (!reportedLeafObserverFailure) {
+            reportedLeafObserverFailure = true
+            console.warn('[Abele] External file opening observation failed', error)
+          }
+        }
+      }
     }
     const open: WorkspaceLeaf['openFile'] = function (file, state) {
       opened(file?.path)
@@ -68,8 +79,12 @@ function observeLeafOpens(listener: (path: string) => void): () => void {
     leafObserver = {
       listeners,
       restore() {
-        if (proto.openFile === open) proto.openFile = openFile
-        if (proto.setViewState === set) proto.setViewState = setViewState
+        // A later wrapper may still call ours. Keep the pair installed so the next
+        // host can subscribe to it again without inserting another layer.
+        if (proto.openFile !== open || proto.setViewState !== set) return false
+        proto.openFile = openFile
+        proto.setViewState = setViewState
+        return true
       },
     }
   }
@@ -78,8 +93,7 @@ function observeLeafOpens(listener: (path: string) => void): () => void {
   return () => {
     observation.listeners.delete(listener)
     if (leafObserver !== observation || observation.listeners.size) return
-    observation.restore()
-    leafObserver = undefined
+    if (observation.restore()) leafObserver = undefined
   }
 }
 
