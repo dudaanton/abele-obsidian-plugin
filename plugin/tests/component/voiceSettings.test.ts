@@ -31,7 +31,7 @@ import {
   editAsAgent,
   keyFor,
 } from '@/secrets/destinations'
-import { collectEntries } from '@/transfer/entries'
+import { applyEntries, collectEntries } from '@/transfer/entries'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
 
@@ -59,6 +59,19 @@ beforeEach(() => {
 })
 
 describe('the voice section', () => {
+  it('carries the on-device choice and language through settings transfer', () => {
+    const config = AbeleConfig.getInstance()
+    config.ai.voice = { ...voiceSettings(), kind: 'local', localLanguage: 'uk' }
+    const exported = { ai: config.ai } as ReturnType<typeof config.exportSettings>
+    const entries = collectEntries(exported).filter(({ section }) => section === 'ai-voice')
+    const restored = applyEntries(entries, {
+      ...exported,
+      ai: { ...exported.ai, voice: undefined },
+    })
+    expect(restored.ai?.voice).toMatchObject({ kind: 'local', localLanguage: 'uk' })
+    expect(transcriptionOptions()).toMatchObject({ kind: 'local', language: 'uk', apiKey: '' })
+  })
+
   it('is there once the agent is switched on', () => {
     expect(open().text()).toContain('Voice input')
   })
@@ -138,6 +151,7 @@ it('opens the speech server fields without borrowing the chat connection', async
   expect(picker?.props('options')).toEqual([
     { value: 'chat', display: 'Chat model' },
     { value: 'speech', display: 'Speech-to-text server' },
+    { value: 'local', display: 'On this device' },
   ])
   expect(wrapper.text()).toContain('Dictate into chat or notes.')
   expect(wrapper.text()).toContain('Audio is sent to a chat model')

@@ -194,7 +194,17 @@
             @update:model-value="chooseVoiceConnection"
           />
         </Setting>
-        <template v-if="voice.kind === 'speech'">
+        <template v-if="voice.kind === 'local'">
+          <Setting :name="t('settings.ai.GeneralSettings.language.a4fe6526')">
+            <Dropdown
+              :model-value="voice.localLanguage || ''"
+              :options="localVoiceLanguages"
+              @update:model-value="setVoice('localLanguage', $event)"
+            />
+          </Setting>
+          <LocalSpeechModel />
+        </template>
+        <template v-else-if="voice.kind === 'speech'">
           <Setting
             :name="t('settings.voice.baseUrl')"
             :desc="t('settings.voice.baseUrlHint')"
@@ -375,6 +385,8 @@ import ProvidersSection from './ProvidersSection.vue'
 import RetrySection from './RetrySection.vue'
 import SecretsSection from './SecretsSection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
+import { LOCAL_LANGUAGES } from '@/audio/local/models'
 import { DEFAULT_TRANSCRIPTION, speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import {
   DEFAULT_VOICE_SETTINGS,
@@ -641,12 +653,20 @@ const voiceKeyName = computed(() => voiceKeyId(voice.value))
 const voiceConnectionOptions = computed(() => [
   { value: 'chat', display: t('settings.voice.chat') },
   { value: 'speech', display: t('settings.voice.speech') },
+  { value: 'local', display: t('settings.voice.local') },
+])
+const localVoiceLanguages = computed(() => [
+  { value: '', display: t('settings.voice.localDefault') },
+  ...LOCAL_LANGUAGES.map((code) => ({
+    value: code,
+    display: new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code,
+  })),
 ])
 const speechAddressInvalid = computed(() =>
   Boolean(speechAddressInput.value.trim() && !speechEndpoint(speechAddressInput.value))
 )
 const chooseVoiceConnection = (value: string) => {
-  if (value === 'chat' || value === 'speech') setVoice('kind', value)
+  if (value === 'chat' || value === 'speech' || value === 'local') setVoice('kind', value)
 }
 
 const voiceModelOptions = [

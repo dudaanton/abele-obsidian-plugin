@@ -48,7 +48,7 @@ export const DEFAULT_TRANSCRIPTION = {
 }
 
 export interface TranscribeOptions {
-  kind?: 'chat' | 'speech'
+  kind?: 'chat' | 'speech' | 'local'
   signal?: AbortSignal
   clientName?: string
   apiKey: string
@@ -79,6 +79,11 @@ const unwrap = (text: string): string =>
     .trim()
 
 export async function transcribe(wav: Uint8Array, options: TranscribeOptions): Promise<string> {
+  if (options.kind === 'local') {
+    const { recognizeLocalSpeech, supportsLocalSpeech } = await import('@/audio/local/runtime')
+    if (!supportsLocalSpeech()) throw new UiError(uiMessage('settings.voice.localUnsupported'))
+    return recognizeLocalSpeech(wav, options.language ?? 'en', options.signal)
+  }
   if (options.kind === 'speech') return transcribeSpeech(wav, options)
 
   if (!options.apiKey) {

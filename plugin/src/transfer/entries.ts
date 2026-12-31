@@ -215,7 +215,7 @@ export const SECTIONS: Section[] = [
       },
     }
   ),
-  // Whole voice connection travels, including its optional clientName.
+  // Whole voice connection travels, including its optional clientName and localLanguage.
   aiBlock('ai-voice', 'Voice input', ['voice'], {
     secretsOf: (settings) =>
       [

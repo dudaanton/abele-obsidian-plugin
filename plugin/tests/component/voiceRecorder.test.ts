@@ -14,6 +14,8 @@ import { KeyAddressWaits } from '@/secrets/destinations'
 import VoiceRecorder from '@/components/VoiceRecorder.vue'
 import Button from '@/components/obsidian/Button.vue'
 import Waveform from '@/components/obsidian/Waveform.vue'
+import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
+import { MissingSpeechModel } from '@/audio/local/runtime'
 
 const { recorder, transcribe, toWav, options, allow } = vi.hoisted(() => {
   const state = { value: 'idle' as string }
@@ -69,6 +71,21 @@ const clickButton = async (wrapper: ReturnType<typeof mount>, text: string) => {
 }
 
 const open = (props: Record<string, unknown> = {}) => mount(VoiceRecorder, { props })
+
+it('offers the local model and keeps the recording available to retry', async () => {
+  const blob = new Blob(['sample'], { type: 'audio/wav' })
+  recorder.state.value = 'recorded'
+  recorder.recording.value = blob
+  transcribe.mockRejectedValueOnce(new MissingSpeechModel())
+  const wrapper = open()
+  await clickButton(wrapper, 'Insert')
+  expect(wrapper.findComponent(LocalSpeechModel).exists()).toBe(true)
+  expect(wrapper.emitted('text')).toBeUndefined()
+  await clickButton(wrapper, 'Insert')
+  expect(toWav.mock.calls.map(([recording]) => recording)).toEqual([blob, blob])
+  expect(wrapper.emitted('text')).toBeDefined()
+  wrapper.unmount()
+})
 
 beforeEach(() => {
   recorder.state.value = 'idle'

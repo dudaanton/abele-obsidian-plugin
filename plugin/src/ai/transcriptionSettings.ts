@@ -5,6 +5,8 @@
  * image generation can share it: a person with an OpenRouter account should not have to paste
  * the same key twice.
  */
+import { getLanguage } from 'obsidian'
+import { localSpeechLanguage } from '@/audio/local/models'
 import { keyFor } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_TRANSCRIPTION, speechEndpoint, type TranscribeOptions } from './transcription'
@@ -34,6 +36,15 @@ export const voiceKeyId = (settings: VoiceSettings = voiceSettings()): string =>
 
 export function transcriptionOptions(): TranscribeOptions {
   const settings = voiceSettings()
+
+  if (settings.kind === 'local') {
+    return {
+      kind: 'local',
+      apiKey: '',
+      modelId: '',
+      language: localSpeechLanguage(settings.localLanguage || settings.language, getLanguage()),
+    }
+  }
 
   if (settings.kind === 'speech') {
     const endpoint = speechEndpoint(settings.speechEndpoint) ?? ''

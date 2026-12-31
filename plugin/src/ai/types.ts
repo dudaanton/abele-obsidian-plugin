@@ -257,7 +257,8 @@ export interface InterceptorChatMessage {
 }
 
 export interface VoiceSettings {
-  kind?: 'chat' | 'speech'
+  kind?: 'chat' | 'speech' | 'local'
+  localLanguage?: string
   speechEndpoint?: string
   speechModelId?: string
   speechApiKeyId?: string

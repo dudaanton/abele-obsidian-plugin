@@ -29624,6 +29624,111 @@
   "commands.shrink-pictures": {
     "englishHash": "9a04139bde1cc9dbfb53566a0ab49462beb178a81045a45de67221cdf52b37a3",
     "context": "Command palette label for shrinking vault pictures",
-    "reviewedLocales": ["ru", "lv", "es", "de"]
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.voice.local": {
+    "englishHash": "05b6d62a14832cc7cd2676198d110aa39a252a2d9847b5466092e132fb61b24d",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localModel": {
+    "englishHash": "6a8937b4c4de7056da5630861cc805b01a25e8c2ab0287ce8cbfa7f1c9d82d4c",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localDelete": {
+    "englishHash": "6b55253d2569a34444caa28bec549d826146a962372195ac4c14e510f7c463dc",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localRetry": {
+    "englishHash": "043caa56fbe0f4a3bf7d4c513c37f853b5eb5cbbaf7b8ee5776e6dfa2d8b179f",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localDownload": {
+    "englishHash": "7f8ec0f320de3989cbfb8e739d902bdcb27d017c9176916cca4d3b3efcd41c37",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localUnsupported": {
+    "englishHash": "3e8c0e7a2046b88bfb59f80c6efe9f6b86b1dbb9574fb97e4fc49fe7a45b96dc",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localProgress": {
+    "englishHash": "8355fd066b686cbbc21ed28d3c5a677149ae8dd606ed7e67c0b2b9ba08f6c1de",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localReady": {
+    "englishHash": "719e198ddf6fd1cf5574da2bd3b9f770ce2e0184d7260e417e9adadebd82bbd9",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localMissing": {
+    "englishHash": "18c6db53373e09e904610ac85d9bcdfb269fc020b717fabd57961cf89dbde57b",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.localDefault": {
+    "englishHash": "ff877b20b8f6923818b745bc64478f480d78ae3b94f9d9942dd0654d6ca0b66f",
+    "context": "On-device voice input",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
   }
 }

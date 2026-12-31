@@ -167,7 +167,7 @@ to manage the recovery copies in the vault trash.
 
 ## Network use
 
-Nothing of yours leaves the device unless a feature you set up sends it. The first two below only download public files:
+Nothing of yours leaves the device unless a feature you set up sends it. Public-file downloads and configured services are listed below.
 
 - **Translations**: when Obsidian uses Russian, Latvian, Spanish or German, Abele downloads that translation file from its GitHub release, once per version. Nothing from your vault is sent.
 - **Exchange rates** are a public table fetched once a day, without a key and without saying which currencies you use. **Settings → Abele → Finance → Exchange rates** turns it off.
@@ -175,7 +175,7 @@ Nothing of yours leaves the device unless a feature you set up sends it. The fir
 - **Scripts** you write can make requests of their own; the Firefly III migration reads from the server you name.
 - **MCP servers** you connect are sent the tool calls an agent makes to them — the arguments, which may hold text from your notes — along with the token and headers you gave that server. Only servers reached over HTTP are supported; the plugin never starts a program on your computer.
 - **GitHub** tabs, when switched on, read from GitHub or your GitHub Enterprise server with your token.
-- **Voice input** sends the recording to the transcription model you chose.
+- **Voice input** sends the recording to the chosen chat model or speech server. **On this device** processes recordings locally. Pressing **Download model** fetches checksum-verified weights from a pinned TinyASR revision on `raw.githubusercontent.com`.
 - **Calendars** you add are read from their secret links or CalDAV servers, with the username and password you gave, when Obsidian starts and every half hour by default; the plugin only reads them and never writes to them.
 
 Keys, tokens, calendar links and passwords are kept in Obsidian's keychain, not in the settings file.
@@ -209,4 +209,4 @@ plugin live in [`docs/`](docs):
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE) · [Third-party notices](docs/Third-party%20notices.md)

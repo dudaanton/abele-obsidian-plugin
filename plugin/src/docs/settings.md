@@ -483,3 +483,12 @@ code. If the server requires a key, the person types it in **API key** in the sa
 a model provider. Blank means no key is sent. The key goes to the address in these settings on
 every device; an address put there by an agent, or by an imported file that did not bring the
 key, waits for the person first.
+
+### On-device dictation
+
+Choose **On this device** in Models → Voice input. Select English, Russian, or
+Ukrainian, or use the voice or app language. Press **Download model** to fetch
+the verified model weights from a pinned TinyASR revision on
+`raw.githubusercontent.com`. Once ready, recognition runs locally and can be
+used offline. If the voice card needs the model, download it there and retry
+the action with the existing recording.

@@ -111,6 +111,7 @@
       </div>
     </template>
 
+    <LocalSpeechModel v-if="missingLocalModel && !busy" compact />
     <span v-if="shownFailure" class="abele-voice__error" role="alert">{{ shownFailure }}</span>
     <div v-if="waiting && !busy" class="abele-voice__row">
       <Button
@@ -132,6 +133,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { Notice } from 'obsidian'
+import LocalSpeechModel from './LocalSpeechModel.vue'
+import { MissingSpeechModel } from '@/audio/local/runtime'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Waveform from './obsidian/Waveform.vue'
@@ -193,6 +196,7 @@ const progress = ref<number | undefined>(undefined)
 let audio: HTMLAudioElement | null = null
 let playbackUrl: string | null = null
 
+const missingLocalModel = ref(false)
 /** With a recording in hand, also why it ended when nobody pressed Finish. */
 const shownFailure = computed(
   () => failure.value || (recorder.state.value === 'recorded' ? recorder.error.value : '')
@@ -222,6 +226,7 @@ const finish = async () => {
 }
 
 const discard = () => {
+  missingLocalModel.value = false
   waiting.value = null
   stopPlaying()
   recorder.reset()
@@ -278,6 +283,7 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
   transcriptionRequest = request
   busy.value = true
   failure.value = ''
+  missingLocalModel.value = false
   waiting.value = null
   try {
     // Before the slow part: a key that waits is said while the recording is still on screen.
@@ -290,11 +296,12 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     return text
   } catch (error) {
     if (mine === attempt) {
-      failure.value = providerErrorWords(error)
+      if (error instanceof MissingSpeechModel) missingLocalModel.value = true
+      else failure.value = providerErrorWords(error)
       if (error instanceof KeyAddressWaits)
         waiting.value = { destination: error.destination, again }
       // The panel that would have shown it has gone.
-      if (takeOver) new Notice(failure.value)
+      if (takeOver && failure.value) new Notice(failure.value)
     }
     return null
   } finally {
