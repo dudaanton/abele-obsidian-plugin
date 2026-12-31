@@ -10,6 +10,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  waitForLiveWindow,
 } from './helpers/obsidianCli'
 import { boundedCapture } from './helpers/boundedCapture'
 import { shotDir } from './helpers/shots'
@@ -69,13 +70,34 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
           }
           throw Error('Expected dictation state did not render')
         }
-        const capture = async name => {
+        const capture = async (name, doc = document) => {
           await pause(200)
-          const target = require('@electron/remote').getCurrentWindow()
+          const remote = require('@electron/remote')
+          const target = doc === document ? remote.getCurrentWindow() :
+            await (${waitForLiveWindow.toString()})(() => remote.BrowserWindow.getAllWindows(), app.vault.getName(), 5000, pause)
           const image = await (${boundedCapture.toString()})(() => target.webContents.capturePage(), 15000)
           require('fs').writeFileSync(${prefix} + name + '.png', image.toPNG())
         }
         try {
+          config.editSettings(() => {
+            config.ai.enabled = true
+            config.ai.voice = { kind: 'local', localLanguage: 'ru', language: '', modelId: '', apiKeyId: '', endpoint: '' }
+          })
+          app.setting.open()
+          app.setting.openTabById('abele')
+          app.setting.activeTab.display()
+          const doc = await until(() => app.setting.activeTab?.containerEl?.ownerDocument)
+          await until(() => doc.querySelector('.abele-settings__nav, .abele-settings__back'))
+          if (!doc.querySelector('.abele-settings__nav')) doc.querySelector('.abele-settings__back').click()
+          const tab = (selector, label) => [...doc.querySelectorAll(selector)].find(el => el.textContent.trim() === label)
+          ;(await until(() => tab('.abele-settings__nav .abele-tabs__tab', 'AI Agent'))).click()
+          ;(await until(() => tab('.abele-ai-settings__tabs .abele-tabs__tab', 'Models'))).click()
+          const picker = await until(() => [...doc.querySelectorAll('.setting-item select')]
+            .find(el => el.options.length > 38))
+          picker.scrollIntoView({ block: 'center' })
+          await capture('languages', doc)
+          app.setting.close()
+          const loadStart = performance.now()
           const files = []
           for (const file of localSpeech.files) {
             files.push(await localSpeech.downloadFile(file, signal, () => {}, (_, init) => fetch(base + file.name, init)))
@@ -84,23 +106,7 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
           const response = await fetch(base + 'sample.wav')
           const recording = new Uint8Array(await response.arrayBuffer())
           const words = await transcribe(recording, { kind: 'local', apiKey: '', modelId: '', language: 'ru' })
-          config.editSettings(() => {
-            config.ai.enabled = true
-            config.ai.voice = { kind: 'local', localLanguage: 'ru', language: '', modelId: '', apiKeyId: '', endpoint: '' }
-          })
-          app.setting.open()
-          app.setting.openTabById('abele')
-          app.setting.activeTab.display()
-          await until(() => document.querySelector('.abele-settings__nav, .abele-settings__back'))
-          if (!document.querySelector('.abele-settings__nav')) document.querySelector('.abele-settings__back').click()
-          const tab = (selector, label) => [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === label)
-          ;(await until(() => tab('.abele-settings__nav .abele-tabs__tab', 'AI Agent'))).click()
-          ;(await until(() => tab('.abele-ai-settings__tabs .abele-tabs__tab', 'Models'))).click()
-          const picker = await until(() => [...document.querySelectorAll('.setting-item select')]
-            .find(el => el.options.length > 38))
-          picker.scrollIntoView({ block: 'center' })
-          await capture('languages')
-          app.setting.close()
+          console.info("Local model and reference pass", Math.round(performance.now()-loadStart), "ms", words)
           Object.defineProperty(devices, 'getUserMedia', { configurable: true, value: async () => {
             context = new AudioContext()
             const destination = context.createMediaStreamDestination()
@@ -113,11 +119,13 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
             player.start(context.currentTime + 0.6)
             return destination.stream
           } })
+          const liveStart = performance.now()
           dictate(app)
           const card = await until(() => document.querySelector('.modal .abele-voice'))
           const transcript = () => card.querySelector('.abele-voice-transcript')
           const icon = label => card.querySelector('[aria-label="' + label + '"]')
           await until(() => transcript()?.textContent.trim())
+          console.info('Local first words', Math.round(performance.now()-liveStart), 'ms', transcript().textContent)
           await capture('short')
           await until(() => transcript()?.scrollHeight > transcript()?.clientHeight)
           await capture('scroll')
@@ -125,9 +133,11 @@ it.skipIf(!weights || !isObsidianRunning() || !hasTestApi())(
           await until(() => icon('Carry on recording'))
           await capture('paused')
           icon('Carry on recording').click()
+          const finishStart = performance.now()
           icon('Finish recording').click()
           await until(() => [...card.querySelectorAll('button')].find(el => el.textContent.trim() === 'Insert'))
           if (!transcript()?.textContent.trim()) throw Error('Missing final transcript')
+          console.info('Local final pass', Math.round(performance.now()-finishStart), 'ms', transcript().textContent)
           await capture('final')
           return words
         } finally {

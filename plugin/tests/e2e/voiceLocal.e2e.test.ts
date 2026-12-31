@@ -8,6 +8,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  waitForLiveWindow,
 } from './helpers/obsidianCli'
 import { exposeToPhone, screenshot } from './helpers/phone'
 import { rebindFixtureListener } from './helpers/fixtureRebind'
@@ -31,7 +32,8 @@ const prelude = `
   }
   const button = (root, label) => [...root.querySelectorAll('button')]
     .find(node => node.textContent.trim() === label)
-  const row = label => [...document.querySelectorAll('.setting-item')]
+  const settingsDoc = () => app.setting.activeTab?.containerEl?.ownerDocument
+  const row = label => [...(settingsDoc()?.querySelectorAll('.setting-item') ?? [])]
     .find(node => node.querySelector('.setting-item-name')?.textContent.trim() === label)
 `
 
@@ -74,7 +76,9 @@ it.skipIf(!available)(
           element.scrollIntoView({ block: 'center' })
           await pause(250)
           if (!${phone}) {
-            const window = require('@electron/remote').getCurrentWindow()
+            const remote = require('@electron/remote')
+            const window = element.ownerDocument === document ? remote.getCurrentWindow() :
+              await (${waitForLiveWindow.toString()})(() => remote.BrowserWindow.getAllWindows(), app.vault.getName(), 5000, pause)
             const image = await (${boundedCapture.toString()})(() => window.webContents.capturePage(), 15000)
             require('fs').writeFileSync(${JSON.stringify(path)}, image.toPNG())
           }
@@ -102,17 +106,18 @@ it.skipIf(!available)(
           app.setting.open()
           app.setting.openTabById('abele')
           app.setting.activeTab.display()
-          const tab = (selector, label) => [...document.querySelectorAll(selector)]
+          const doc = await until(settingsDoc)
+          const tab = (selector, label) => [...doc.querySelectorAll(selector)]
             .find(node => node.textContent.trim() === label)
-          await until(() => document.querySelector('.abele-settings__nav, .abele-settings__back'))
-          if (!document.querySelector('.abele-settings__nav'))
-            document.querySelector('.abele-settings__back')?.click()
+          await until(() => doc.querySelector('.abele-settings__nav, .abele-settings__back'))
+          if (!doc.querySelector('.abele-settings__nav'))
+            doc.querySelector('.abele-settings__back')?.click()
           ;(await until(() => tab('.abele-settings__nav .abele-tabs__tab', 'AI Agent'))).click()
           ;(await until(() => tab('.abele-ai-settings__tabs .abele-tabs__tab', 'Models'))).click()
           window.__abeleLocalVoice.choose = async value => {
             const picker = await until(() => row('Connection kind')?.querySelector('select'))
             picker.value = value
-            picker.dispatchEvent(new Event('change', { bubbles: true }))
+            picker.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }))
           }
           await window.__abeleLocalVoice.choose('local')
           return 'opened'
