@@ -1,4 +1,5 @@
 import { stopLocalSpeech } from '@/audio/local/runtime'
+import { stopModelDownloads } from '@/audio/local/modelDownloads'
 
 import { DeviceIntentStore } from './services/DeviceIntentStore'
 import { t, initializeLocale, currentLocale } from '@/i18n'
@@ -964,6 +965,7 @@ export default class AbelePlugin extends Plugin {
   }
 
   onunload() {
+    stopModelDownloads()
     stopLocalSpeech()
     markLoad('unloadStart')
     try {

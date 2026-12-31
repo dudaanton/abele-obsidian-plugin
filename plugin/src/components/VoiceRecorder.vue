@@ -115,8 +115,7 @@
     </div>
 
     <LocalSpeechModel
-      v-if="missingLocalModel && !busy"
-      :key="preview.language.value"
+      :progress-only="!missingLocalModel || busy"
       :language="preview.language.value"
       compact
     />
