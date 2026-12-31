@@ -5,7 +5,7 @@ import {
   LOCAL_ONLY,
   LOCAL_ONLY_PENDING,
 } from '@/sync/deletionFences'
-import type { TokenConnectionRegistry } from '@/sync/tokenConnectionRegistry'
+import { TokenConnectionRegistry } from '@/sync/tokenConnectionRegistry'
 
 function sample() {
   const slots = new Map<string, Map<string, unknown>>([
@@ -14,7 +14,14 @@ function sample() {
   ])
   let left = Infinity
   const registry = {
-    records: () => [...slots.keys()].map((id) => ({ id })),
+    records: () =>
+      [...slots.keys()].map((id) => ({ id, state: Object.fromEntries(slots.get(id)!) })),
+    updateConnectionStates: (updates: ReadonlyMap<string, Record<string, unknown>>) => {
+      if (left-- <= 0) throw new Error('The app is gone')
+      for (const [id, state] of updates)
+        for (const [key, value] of Object.entries(state))
+          slots.get(id)!.set(key, structuredClone(value))
+    },
     storage: (id: string) => ({
       loadLocalStorage: (key: string) => slots.get(id)!.get(key) ?? null,
       saveLocalStorage: (key: string, value: unknown) => {
@@ -73,6 +80,40 @@ describe('copies fenced for a deletion', () => {
     )
     expect(read('one', LOCAL_ONLY)).toEqual(['gone.md'])
     expect(read('one', LOCAL_ONLY_PENDING)).toBeNull()
+  })
+
+  it.each(['settle', 'withdraw'] as const)('releases and rewinds atomically during %s', (end) => {
+    for (let writes = 0; writes <= 4; writes++) {
+      const values = new Map<string, unknown>()
+      let left = Infinity
+      const local = {
+        loadLocalStorage: (key: string) => structuredClone(values.get(key) ?? null),
+        saveLocalStorage: (key: string, value: unknown) => {
+          if (left-- <= 0) throw new Error('The app is gone')
+          values.set(key, structuredClone(value))
+        },
+      }
+      const registry = TokenConnectionRegistry.open(local)
+      const owner = registry.add(true)
+      const peer = registry.add()
+      const fences = new DeletionFences(registry)
+      fences.put(owner, 'first', { 'sample.md': 'sample' })
+      registry.storage(peer).saveLocalStorage(FENCES_RELEASED, 7)
+      left = writes
+      try {
+        if (end === 'settle')
+          fences.settle(owner, [{ file_id: 'sample', path: 'sample.md' }], never)
+        else fences.withdraw('first')
+      } catch (error) {
+        expect(error).toEqual(new Error('The app is gone'))
+      }
+      left = Infinity
+      const restarted = TokenConnectionRegistry.open(local)
+      const own = restarted.storage(owner)
+      const released = own.loadLocalStorage(LOCAL_ONLY_PENDING) === null
+      expect(own.loadLocalStorage(FENCES_RELEASED)).toBe(released ? 1 : null)
+      expect(restarted.storage(peer).loadLocalStorage(FENCES_RELEASED)).toBe(released ? 8 : 7)
+    }
   })
 
   it('say that a request was sent before it is', () => {

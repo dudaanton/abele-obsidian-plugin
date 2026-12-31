@@ -18,6 +18,7 @@ type Fence = {
   /** Those that nothing had kept before it. */
   added: string[]
 }
+const slotValue = (value: unknown[]) => (value.length ? value : null)
 type Listed = readonly { file_id: string; path: string }[]
 
 /**
@@ -35,7 +36,7 @@ export class DeletionFences {
   }
   private save(id: string, slot: string, value: unknown[]): void {
     const storage = this.registry.storage(id),
-      next = value.length ? value : null
+      next = slotValue(value)
     if (JSON.stringify(storage.loadLocalStorage(slot) ?? null) === JSON.stringify(next)) return
     storage.saveLocalStorage(slot, next)
     if (JSON.stringify(storage.loadLocalStorage(slot) ?? null) !== JSON.stringify(next))
@@ -118,13 +119,10 @@ export class DeletionFences {
           }
       const released = mine.added.filter((path) => !inherited.has(path))
       const pending = this.pending(id)
-      this.save(
-        id,
-        LOCAL_ONLY_PENDING,
-        pending.filter((path) => !released.includes(path))
-      )
-      this.released(released)
-      this.save(id, FENCES, rest)
+      this.release(id, released, {
+        [LOCAL_ONLY_PENDING]: slotValue(pending.filter((path) => !released.includes(path))),
+        [FENCES]: slotValue(rest),
+      })
     }
   }
   /** Copies whose deletion is over, or was never said, and which only wait for the server's list. */
@@ -160,21 +158,29 @@ export class DeletionFences {
       (path) => alive(path) && fences.some((one) => path in one.files && keep(one))
     )
     const held = (this.registry.storage(id).loadLocalStorage(LOCAL_ONLY) ?? []) as string[]
-    this.save(id, LOCAL_ONLY, [...new Set([...held, ...gone])])
-    this.save(id, LOCAL_ONLY_PENDING, [...waiting, ...kept])
-    this.released(pending.filter((path) => alive(path) && !kept.includes(path)))
-    this.save(
+    this.release(
       id,
-      FENCES,
-      fences.filter((one) => keep(one) || waiting.some((path) => path in one.files))
+      pending.filter((path) => alive(path) && !kept.includes(path)),
+      {
+        [LOCAL_ONLY]: slotValue([...new Set([...held, ...gone])]),
+        [LOCAL_ONLY_PENDING]: slotValue([...waiting, ...kept]),
+        [FENCES]: slotValue(
+          fences.filter((one) => keep(one) || waiting.some((path) => path in one.files))
+        ),
+      }
     )
   }
-  private released(paths: string[]): void {
-    if (!paths.length) return
-    for (const { id } of this.registry.records()) {
-      const storage = this.registry.storage(id)
-      const before = storage.loadLocalStorage(FENCES_RELEASED)
-      storage.saveLocalStorage(FENCES_RELEASED, (typeof before === 'number' ? before : 0) + 1)
+  private release(id: string, paths: string[], state: Record<string, unknown>): void {
+    const updates = new Map([[id, state]])
+    if (paths.length) {
+      for (const { id: peer, state: prior } of this.registry.records()) {
+        const before = prior[FENCES_RELEASED]
+        updates.set(peer, {
+          ...updates.get(peer),
+          [FENCES_RELEASED]: (typeof before === 'number' ? before : 0) + 1,
+        })
+      }
     }
+    this.registry.updateConnectionStates(updates)
   }
 }

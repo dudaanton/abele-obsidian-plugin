@@ -644,6 +644,15 @@ export class TokenConnectionRegistry {
     record.status = record.rootIssue ? 'scope_unavailable' : status
     this.write(TOKEN_REGISTRY_KEY, doc)
   }
+  /** Apply related connection state updates in one recoverable registry write. */
+  updateConnectionStates(updates: ReadonlyMap<string, Record<string, unknown>>): void {
+    const doc = this.document()
+    for (const [id, state] of updates) {
+      const record = this.record(doc, id)
+      Object.assign(record.state, clone(state))
+    }
+    this.write(TOKEN_REGISTRY_KEY, doc)
+  }
   /** New engine state is device-only and permanently bound to this local ID. */
   storage(localId: string): LocalStorage {
     this.record(this.validated(), localId)
