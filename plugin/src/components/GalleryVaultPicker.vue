@@ -8,7 +8,11 @@
         :placeholder="t('screens.picker.image')"
         :aria-label="t('screens.picker.image')"
       />
-      <EmptyState v-if="!matches.length" icon="image" :title="t('screens.picker.imageNone')" />
+      <EmptyState
+        v-if="!matches.length"
+        variant="no-matches"
+        :text="t('screens.picker.imageNone')"
+      />
       <div
         v-else
         ref="list"
@@ -65,7 +69,11 @@
       <Button
         accent
         :disabled="!selected.size"
-        :text="t('screens.gallery.addSelected', { count: selected.size })"
+        :text="
+          selected.size
+            ? t('screens.gallery.addSelected', { count: selected.size })
+            : t('screens.gallery.addAction')
+        "
         @click="add"
       />
     </template>
@@ -300,10 +308,29 @@ function onKey(event: KeyboardEvent) {
   height: 100%;
 }
 
-.abele-gallery-picker__cell.is-active .abele-gallery-picker__preview {
-  outline: 2px solid var(--interactive-accent);
-  outline-offset: -2px;
+.abele-gallery-picker__cell[aria-selected='true'] .abele-gallery-picker__preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--interactive-accent);
   border-radius: var(--radius-s);
+  pointer-events: none;
+}
+
+.abele-gallery-picker__list:focus-visible
+  .abele-gallery-picker__cell.is-active
+  .abele-gallery-picker__preview {
+  outline: 2px dashed var(--text-normal);
+  outline-offset: -5px;
+  border-radius: var(--radius-s);
+}
+
+.abele-gallery-picker__cell[aria-disabled='true'] :deep(.abele-file-thumb) {
+  opacity: 0.5;
+}
+
+.abele-gallery-picker__existing {
+  white-space: nowrap;
 }
 
 .abele-gallery-picker__order,
@@ -323,6 +350,7 @@ function onKey(event: KeyboardEvent) {
 .abele-gallery-picker__order {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
+  --icon-color: var(--text-on-accent);
 }
 
 .abele-gallery-picker__name {

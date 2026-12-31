@@ -369,8 +369,13 @@
     "context": "Batch import into a picture gallery",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.gallery.addAction": {
+    "englishHash": "b071c943d8da1500f4663ca45e70f5bca8855790bdf13be23264a06a39121176",
+    "context": "Disabled button in the gallery picker before selecting any pictures",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.gallery.alreadyAdded": {
-    "englishHash": "8ef91ce6230b37896499f479aca7abf7da09106570c990bba27a5028ed0a8704",
+    "englishHash": "b4c035ed83b25b808f72912506ef8c3bfb91948796d63c28c9fd8526da471959",
     "context": "Batch import into a picture gallery",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

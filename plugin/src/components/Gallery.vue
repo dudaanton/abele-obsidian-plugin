@@ -27,7 +27,7 @@
       />
       <ObsidianIcon
         class="abele-gallery__pick-vault"
-        icon="vault"
+        icon="folder-search"
         :tooltip="t('screens.gallery.fromVault')"
         :aria-label="t('screens.gallery.fromVault')"
         @click="openVaultPicker"
@@ -64,14 +64,20 @@
       :text="t('screens.gallery.emptyText')"
     >
       <template v-if="!gallery.readonly" #action>
-        <Button
-          data-abele-native-tap
-          accent
-          :disabled="busy"
-          :text="deviceLabel"
-          @click="addFromDisk"
-        />
-        <Button :disabled="busy" :text="t('screens.gallery.fromVault')" @click="openVaultPicker" />
+        <div class="abele-gallery__empty-actions">
+          <Button
+            data-abele-native-tap
+            accent
+            :disabled="busy"
+            :text="deviceLabel"
+            @click="addFromDisk"
+          />
+          <Button
+            :disabled="busy"
+            :text="t('screens.gallery.fromVault')"
+            @click="openVaultPicker"
+          />
+        </div>
       </template>
     </EmptyState>
 
@@ -901,6 +907,13 @@ async function handleDeleteMenu(event: string) {
 <style lang="scss" src="./gallery/gallery.scss"></style>
 
 <style scoped>
+.abele-gallery__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--size-4-2);
+}
+
 .abele-gallery__progress {
   color: var(--text-muted);
   font-size: var(--font-ui-small);

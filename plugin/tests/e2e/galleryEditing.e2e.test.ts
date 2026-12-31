@@ -228,6 +228,8 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           marked: boolean
           emptySearch: boolean
           emptyActions: number
+          emptyAdd: boolean
+          emptyCentered: boolean
           clipboardFirst: boolean
           order: string[]
         }>(
@@ -272,7 +274,11 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           const gallery = header.closest('.abele-gallery')
           const device = await find('.abele-gallery__pick-device', gallery)
           const input = await find('input[type=file]', gallery)
-          const emptyActions = gallery.querySelectorAll('.abele-obsidian-button').length
+          const actions = await find('.abele-gallery__empty-actions', gallery)
+          const emptyActions = actions.querySelectorAll('.abele-obsidian-button').length
+          const actionsStyle = getComputedStyle(actions)
+          const emptyCentered = actionsStyle.display === 'flex' && actionsStyle.justifyContent === 'center'
+            && actionsStyle.flexWrap === 'wrap' && parseFloat(actionsStyle.gap) > 0
           await shoot(${JSON.stringify(layout + '-empty')})
           let direct = false
           input.click = () => { direct = true }
@@ -289,6 +295,8 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           ;(await find('.cm-content .abele-gallery__pick-vault', root)).click()
           const picker = await find('.abele-gallery-picker')
           const search = await find('input', picker)
+          const addButton = await find('.abele-modal__footer button.mod-cta', picker.closest('.modal'))
+          const emptyAdd = addButton.disabled && addButton.textContent.trim() === 'Add'
           const type = async (value) => {
             search.value = value
             search.dispatchEvent(new Event('input', { bubbles: true }))
@@ -312,8 +320,12 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           const present = Array.from(picker.querySelectorAll('[aria-disabled=true]')).find(row => row.title.includes('disk-one'))
           present?.click()
           const marked = present?.getAttribute('aria-selected') === 'false'
+            && present.querySelector('.abele-gallery-picker__existing')?.textContent.trim() === 'Added'
+            && Number(getComputedStyle(present.querySelector('.abele-file-thumb')).opacity) < 1
           await type('sample-gallery-no-matches-xyz')
           const emptySearch = !picker.querySelector('[role=option]')
+            && picker.querySelector('.abele-empty-state__description')?.textContent.trim() === 'No picture or video has that in its name.'
+            && !picker.querySelector('.abele-empty-state__title')
           await shoot(${JSON.stringify(layout + '-picker-no-results')})
           await type(prefix)
           for (const index of [2, 0, 1]) {
@@ -332,7 +344,13 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           populatedGrid.scrollTop = populatedGrid.scrollHeight
           await wait(200)
           const chosen = Array.from(populatedGrid.querySelectorAll('[aria-selected=true]'))
-          if (chosen.length !== 3 || chosen.some(row => !row.querySelector('.abele-gallery-picker__order')))
+          if (chosen.length !== 3 || chosen.some(row => {
+            const badge = row.querySelector('.abele-gallery-picker__order')
+            const icon = badge?.querySelector('.abele-obsidian-icon')
+            const preview = row.querySelector('.abele-gallery-picker__preview')
+            return !icon || getComputedStyle(icon).color !== getComputedStyle(badge).color
+              || getComputedStyle(preview, '::after').borderTopStyle !== 'solid'
+          }))
             throw new Error('Missing numbered selections')
           await shoot(${JSON.stringify(layout + '-picker-three-selected')})
           ;(await find('button.mod-cta', picker.closest('.modal').querySelector('.abele-modal__footer'))).click()
@@ -344,7 +362,7 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           const clipboardFirst = /clipboard/i.test(firstMenuItem.textContent)
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
           const order = Array.from(editor.getValue().matchAll(/sample-gallery-batch-([a-z-]+)\\.png/g), m => m[1])
-          return { direct: directOnReturn, multiple: input.multiple, accept: input.accept, marked, emptySearch, emptyActions, clipboardFirst, order }
+          return { direct: directOnReturn, multiple: input.multiple, accept: input.accept, marked, emptySearch, emptyActions, emptyAdd, emptyCentered, clipboardFirst, order }
         } finally {
           editor.setValue(original)
           for (const f of app.vault.getFiles())
@@ -360,6 +378,8 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
           marked: true,
           emptySearch: true,
           emptyActions: 2,
+          emptyAdd: true,
+          emptyCentered: true,
           clipboardFirst: true,
           order: ['disk-two', 'disk-one', 'three', 'one', 'two'],
         })

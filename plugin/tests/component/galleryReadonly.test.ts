@@ -151,13 +151,18 @@ describe('an empty gallery', () => {
   it('says there are no pictures yet and offers to add some', () => {
     const w = mount(GalleryView, { props: { gallery: empty(false) } })
     expect(w.get('.abele-empty-state__title').text()).toBe('No pictures yet')
-    expect(w.findAll('button').some((b) => b.text() === 'Add pictures')).toBe(true)
+    const actions = w.get('.abele-gallery__empty-actions')
+    expect(actions.findAll('button').map((button) => button.text())).toEqual([
+      'Add files',
+      'From the vault',
+    ])
+    expect(actions.get('button.mod-cta').text()).toBe('Add files')
   })
 
   it('offers nothing to add where it cannot be changed', () => {
     const w = mount(GalleryView, { props: { gallery: empty(true) } })
     expect(w.get('.abele-empty-state__title').text()).toBe('No pictures yet')
-    expect(w.findAll('button').some((b) => b.text() === 'Add pictures')).toBe(false)
+    expect(w.find('.abele-empty-state__action').exists()).toBe(false)
   })
 })
 
