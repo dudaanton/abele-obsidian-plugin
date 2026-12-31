@@ -46,10 +46,10 @@ class FakeWorkspace {
   side: FakeLeaf[] = []
   activated: { leaf: FakeLeaf; focus: boolean }[] = []
   iterateRootLeaves(cb: (leaf: FakeLeaf) => void): void {
-    this.tabs.filter((l) => !l.detached).forEach(cb)
+    this.tabs.filter((l) => !l.detached).some(cb)
   }
   iterateAllLeaves(cb: (leaf: FakeLeaf) => void): void {
-    ;[...this.tabs, ...this.side].filter((l) => !l.detached).forEach(cb)
+    ;[...this.tabs, ...this.side].filter((l) => !l.detached).some(cb)
   }
   setActiveLeaf(leaf: FakeLeaf, params?: { focus?: boolean }): void {
     this.activated.push({ leaf, focus: !!params?.focus })

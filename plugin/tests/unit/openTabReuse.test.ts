@@ -47,7 +47,7 @@ function appWith(leaves: FakeLeaf[], files: string[] = []) {
   })
   const app = {
     workspace: {
-      iterateAllLeaves: (fn: (l: FakeLeaf) => void) => leaves.forEach(fn),
+      iterateAllLeaves: (fn: (l: FakeLeaf) => void) => leaves.some(fn),
       revealLeaf: vi.fn(async (l: FakeLeaf) => {
         calls.push(`reveal:${l.file}`)
       }),

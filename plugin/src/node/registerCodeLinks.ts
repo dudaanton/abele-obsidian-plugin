@@ -68,7 +68,9 @@ export function registerNodeCodeLinks(plugin: Plugin): void {
   }
   listen(document)
   if (typeof plugin.app.workspace.iterateAllLeaves === 'function')
-    plugin.app.workspace.iterateAllLeaves((leaf) => listen(leaf.view.containerEl.ownerDocument))
+    plugin.app.workspace.iterateAllLeaves((leaf) => {
+      listen(leaf.view.containerEl.ownerDocument)
+    })
   plugin.registerEvent(
     plugin.app.workspace.on('window-open', (_workspace, win) => listen(win.document))
   )

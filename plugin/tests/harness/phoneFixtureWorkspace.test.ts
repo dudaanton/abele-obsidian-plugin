@@ -88,7 +88,7 @@ it('skips a fixture already detached during pane cleanup but surfaces live detac
   const live = { parent }
   const removed = { parent }
   const workspace = {
-    iterateAllLeaves: (visit: (leaf: typeof gone) => void) => [gone, live].forEach(visit),
+    iterateAllLeaves: (visit: (leaf: typeof gone) => void) => [gone, live].some(visit),
   }
   const serialized = new Function(
     'return (' + hasFixtureLeaf.toString() + ')'

@@ -51,7 +51,7 @@ async function checkCleanup(existing: boolean) {
   document.body.append(modal)
   const app = {
     workspace: {
-      iterateAllLeaves: (visit: (leaf: unknown) => void) => [canvas, extra].forEach(visit),
+      iterateAllLeaves: (visit: (leaf: unknown) => void) => [canvas, extra].some(visit),
       revealLeaf: vi.fn(),
     },
   }

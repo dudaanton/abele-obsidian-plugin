@@ -7,7 +7,7 @@ it('restores the exact original active leaf without closing another retained pan
     leaves = [original, other]
   const ws = {
     activeLeaf: other,
-    iterateAllLeaves: (visit: (leaf: { id: string }) => void) => leaves.forEach(visit),
+    iterateAllLeaves: (visit: (leaf: { id: string }) => void) => leaves.some(visit),
     setActiveLeaf: vi.fn((leaf: { id: string }) => {
       ws.activeLeaf = leaf
     }),

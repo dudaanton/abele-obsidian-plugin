@@ -99,7 +99,7 @@ function setup(platform: 'mobile' | 'desktop' = 'mobile') {
   const workspace = fake.workspace as unknown as {
     iterateAllLeaves: (fn: (leaf: unknown) => void) => void
   }
-  workspace.iterateAllLeaves = (fn) => leaves.forEach((path) => fn({ view: { file: { path } } }))
+  workspace.iterateAllLeaves = (fn) => leaves.some((path) => fn({ view: { file: { path } } }))
   const app = fake as unknown as App
   const assertOwned = vi.fn()
   const host = new ExternalFileHost(app, { platform, assertOwned })

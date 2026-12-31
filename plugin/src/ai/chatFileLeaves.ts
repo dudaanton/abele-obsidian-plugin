@@ -112,7 +112,9 @@ function lastActive(ws: LeafWorkspace, blank: WorkspaceLeaf): InFront {
 /** The tab back in front of its group, and the focus back where it was. */
 function restore(ws: LeafWorkspace, { tab, focused }: InFront): void {
   const attached = new Set<WorkspaceLeaf>()
-  ws.iterateAllLeaves((leaf) => attached.add(leaf))
+  ws.iterateAllLeaves((leaf) => {
+    attached.add(leaf)
+  })
   const liveTab = tab && attached.has(tab) ? tab : null
   const liveFocus = focused && attached.has(focused) ? focused : null
   if (liveTab) ws.setActiveLeaf(liveTab, { focus: liveFocus === liveTab || !liveFocus })

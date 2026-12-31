@@ -46,7 +46,7 @@ const workspace = {
     return this.leaves.find((l) => l.getRoot() === this.rootSplit) ?? null
   },
   iterateAllLeaves(cb: (leaf: unknown) => void) {
-    this.leaves.forEach(cb)
+    this.leaves.some(cb)
   },
   on: () => ({}),
   offref: () => {},

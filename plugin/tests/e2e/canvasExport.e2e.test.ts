@@ -101,7 +101,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     saved = run(`
       if(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)}))throw Error('Synthetic folder already exists')
       window.__canvasExport={layout:app.workspace.getLayout(),folder:app.vault.getConfig('attachmentFolderPath'),preference:window.__abeleTest.AbeleConfig.getInstance().canvasViewer}
-      window.__canvasExport.leaves=[];app.workspace.iterateAllLeaves(leaf=>window.__canvasExport.leaves.push(leaf))
+      window.__canvasExport.leaves=[];app.workspace.iterateAllLeaves(leaf=>{window.__canvasExport.leaves.push(leaf)})
       window.__canvasExport.modals=[...document.querySelectorAll('.modal-container')]
       window.__canvasExportScriptRuns=0
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer=true

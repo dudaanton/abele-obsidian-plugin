@@ -45,7 +45,7 @@ it('closes every owned leaf before leaving an interrupted phone capture', async 
   const app = {
     workspace: {
       getLeavesOfType: () => leaves,
-      iterateRootLeaves: (visit: (leaf: (typeof leaves)[number]) => void) => leaves.forEach(visit),
+      iterateRootLeaves: (visit: (leaf: (typeof leaves)[number]) => void) => leaves.some(visit),
       requestSaveLayout: { run: save },
     },
     vault: {

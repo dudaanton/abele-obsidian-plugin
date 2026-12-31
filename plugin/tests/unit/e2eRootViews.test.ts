@@ -51,7 +51,7 @@ describe('per-file root view ownership', () => {
   it('allows the same pre-existing plugin view and new ordinary note tabs', () => {
     const leaves = [leaf('old-panel', 'abele-ai-sidebar-view')]
     vi.stubGlobal('app', {
-      workspace: { iterateRootLeaves: (visit: (l: unknown) => void) => leaves.forEach(visit) },
+      workspace: { iterateRootLeaves: (visit: (l: unknown) => void) => leaves.some(visit) },
     })
     const before = snapshotRootViews()
     leaves.push(leaf('new-note', 'markdown'))

@@ -61,7 +61,7 @@ function fixture(setup?: (make: any, workspace: any) => void) {
       events[name] = run
     },
     onLayoutReady: (run: () => void) => run(),
-    iterateAllLeaves: (run: (leaf: WorkspaceLeaf) => void) => leaves.forEach(run),
+    iterateAllLeaves: (run: (leaf: WorkspaceLeaf) => void) => leaves.some(run),
     getLeaf: () => makeLeaf('chat'),
     setActiveLeaf: (leaf: WorkspaceLeaf) => {
       workspace.activeLeaf = leaf

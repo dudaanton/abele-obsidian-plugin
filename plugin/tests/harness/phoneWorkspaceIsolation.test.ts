@@ -54,7 +54,7 @@ it.each([false, true])(
           this.collapsed = true
         },
       },
-      iterateAllLeaves: (visit: (leaf: unknown) => void) => [original, sidebar].forEach(visit),
+      iterateAllLeaves: (visit: (leaf: unknown) => void) => [original, sidebar].some(visit),
       getMostRecentLeaf: () => original,
       getLayout: () => ({ main }),
       changeLayout,

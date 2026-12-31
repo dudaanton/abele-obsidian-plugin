@@ -302,7 +302,7 @@ const probeScript = layoutFixtureScript(
   const trace = window.__abelePhoneLayoutTrace = { phase: syncOnly ? 'sync' : 'chat', states: [] }
   if (window.__abelePhoneLayoutBaseline?.id !== ${JSON.stringify(fixtureId)}) {
     const leaves = []
-    app.workspace.iterateRootLeaves(leaf => leaves.push(leaf.id))
+    app.workspace.iterateRootLeaves(leaf => { leaves.push(leaf.id) })
     window.__abelePhoneLayoutBaseline = { id: ${JSON.stringify(fixtureId)}, leaves }
   }
   let cleaning = false

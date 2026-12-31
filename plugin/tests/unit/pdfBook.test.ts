@@ -141,7 +141,7 @@ describe('PDFs opening in the reader', () => {
     const reader = leaf('abele-book', 'Books/b.pdf')
     const app = {
       workspace: {
-        iterateAllLeaves: (fn: (l: unknown) => void) => [pdf, note, empty, reader].forEach(fn),
+        iterateAllLeaves: (fn: (l: unknown) => void) => [pdf, note, empty, reader].some(fn),
       },
     }
     expect(await adoptPdfLeaves(app, 'abele-book')).toBe(1)
