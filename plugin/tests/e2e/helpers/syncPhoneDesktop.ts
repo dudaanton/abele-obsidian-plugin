@@ -84,7 +84,7 @@ export async function syncDesktopGateReplica(options: {
   })
   const openMs = Date.now() - started
   console.info('[phone gate desktop]', { state: 'opened', openMs })
-  const engine = replica.buildEngine({})
+  const engine = replica.buildEngine({ fallbackMs: 30_000, log: (line) => console.debug(line) })
   const abort = () => engine.pause()
   options.signal?.addEventListener('abort', abort, { once: true })
   try {

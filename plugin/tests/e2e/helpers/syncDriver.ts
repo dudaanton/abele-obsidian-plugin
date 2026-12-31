@@ -201,7 +201,10 @@ export class SyncDriver {
     if (!cleanup) this.assertActive()
     const key = '__abeleSyncJob' + Math.random().toString(36).slice(2)
     const cli = this.vault()
-    const evaluate = confidential ? cli.evalAwaitPrivate.bind(cli) : cli.evalAwait.bind(cli)
+    const evaluate = <Result>(script: string, limit: number) =>
+      confidential
+        ? cli.evalAwaitPrivate<Result>(script, limit)
+        : cli.evalAwait<Result>(script, limit)
     let answer: { ok: boolean; value?: T; error?: string } | null = null
     let nextEvidence = Date.now() + 30000
     const started = Date.now()
@@ -222,7 +225,7 @@ export class SyncDriver {
         : FIRST_ANSWER_MS
       // The job is started and waited for inside the same call: most
       // actions finish well within it and cost one round trip. A longer one is polled as before.
-      answer = evaluate(
+      answer = evaluate<typeof answer>(
         `(async()=>{window.__abelePhoneLifecycle?.mark(${JSON.stringify(confidential ? 'sync-action' : what)});window[${JSON.stringify(key)}]=null;const job=(async()=>{const jobKey=${JSON.stringify(key)};window.__abeleSyncActionTimeoutMs=${timeoutMs};window.__abeleSyncWaiting='starting action';${ASYNC_SYNC_PRELUDE}\n${body}})().then(value=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:true,value:value===undefined?null:value}),error=>(${finishSyncJob.toString()})(window,${JSON.stringify(key)},{ok:false,error:String(error?.message||error),waiting:window.__abeleSyncWaiting}));await Promise.race([job,new Promise(resolve=>setTimeout(resolve,${firstAnswerMs}))]);const result=window[${JSON.stringify(key)}];if(result)delete window[${JSON.stringify(key)}];return result||null})()`,
         launchAllowance
       )
