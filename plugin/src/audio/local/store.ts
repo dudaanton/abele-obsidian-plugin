@@ -40,7 +40,7 @@ export function indexedSpeechStore(storage: IDBFactory, language = 'en'): Speech
     const saved = await operation<ArrayBuffer[] | undefined>('readonly', (store) =>
       store.get(shared)
     )
-    if (saved) return saved
+    if (saved?.length === 2) return saved
     // Older entries carry their common files in the same record as the pack.
     const keys = await operation<IDBValidKey[]>('readonly', (store) => store.getAllKeys())
     for (const key of keys) {
@@ -85,15 +85,20 @@ export function indexedSpeechStore(storage: IDBFactory, language = 'en'): Speech
       db.close()
     }
   }
+  const read = async () => {
+    let common: IDBRequest<ArrayBuffer[] | undefined> | undefined
+    const pack = await operation<ArrayBuffer[] | undefined>('readonly', (store) => {
+      common = store.get(shared)
+      return store.get(id)
+    })
+    if (pack?.length === 3) return pack
+    const files = common?.result
+    return pack?.length === 1 && files?.length === 2 ? [...pack, ...files] : undefined
+  }
   return {
-    has: async () => Boolean(await operation('readonly', (store) => store.count(id))),
+    has: async () => Boolean(await read()),
     readShared,
-    read: async () => {
-      const pack = await operation<ArrayBuffer[] | undefined>('readonly', (store) => store.get(id))
-      if (pack?.length !== 1) return pack
-      const common = await readShared()
-      return common ? [...pack, ...common] : pack
-    },
+    read,
     write: async (files, signal) => {
       await operation(
         'readwrite',

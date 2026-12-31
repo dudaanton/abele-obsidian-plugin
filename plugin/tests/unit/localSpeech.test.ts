@@ -1,9 +1,14 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest'
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBDatabase, IDBFactory } from 'fake-indexeddb'
 import { downloadSpeechFile, localSpeechLanguage } from '@/audio/local/models'
 import { indexedSpeechStore } from '@/audio/local/store'
-import { LOCAL_LANGUAGES, SPEECH_PACKS, speechFiles } from '@/audio/local/models'
+import {
+  LOCAL_LANGUAGES,
+  localLanguageLabel,
+  SPEECH_PACKS,
+  speechFiles,
+} from '@/audio/local/models'
 
 it('publishes metadata for every pack and resolves every supported language', () => {
   expect(SPEECH_PACKS).toHaveLength(38)
@@ -19,16 +24,74 @@ it('uses the selected supported language, then the app language, then English', 
   expect(localSpeechLanguage('uz-Cyrl-UZ')).toBe('uz-Cyrl')
   expect(localSpeechLanguage('sr-Latn-RS')).toBe('sr_latn')
   expect(localSpeechLanguage('Russian')).toBe('ru')
+  for (const [name, code] of [
+    ['Chinese', 'zh-Hans'],
+    ['中文', 'zh-Hans'],
+    ['Uzbek', 'uz-Latn'],
+    ['o‘zbek', 'uz-Latn'],
+    ['Norwegian', 'no-Bokmål'],
+    ['norsk', 'no-Bokmål'],
+    ['Serbian', 'sr'],
+    ['српски', 'sr'],
+    ['Kurdish', 'ku-Kurmanji'],
+    ['kurdî', 'ku-Kurmanji'],
+    ['Central Kurdish', 'ku-Sorani'],
+    ['کوردیی ناوەندی', 'ku-Sorani'],
+  ])
+    expect(localSpeechLanguage(name)).toBe(code)
   for (const code of LOCAL_LANGUAGES) {
     expect(localSpeechLanguage(code)).toBe(code)
     expect(localSpeechLanguage(code + '-001')).toBe(code)
     expect(LOCAL_LANGUAGES).toContain(
       localSpeechLanguage(code.includes('-') ? code : code + '-Latn-001')
     )
+    expect(localSpeechLanguage(localLanguageLabel(code))).toBe(code)
+    const base = code.split(/[-_]/)[0]
+    for (const locale of ['en', base]) {
+      const name = new Intl.DisplayNames(locale, { type: 'language' }).of(base)
+      expect(localSpeechLanguage(name)).toBe(localSpeechLanguage(base))
+    }
   }
   expect(localSpeechLanguage('uk', 'ru')).toBe('uk')
   expect(localSpeechLanguage('', 'ru-RU')).toBe('ru')
   expect(localSpeechLanguage('unsupported', 'unsupported')).toBe('en')
+})
+
+it('treats a pack without its shared weights as missing', async () => {
+  const store = indexedSpeechStore(new IDBFactory(), 'ja')
+  await store.write([Uint8Array.of(1).buffer], new AbortController().signal)
+  expect(await store.has()).toBe(false)
+  expect(await store.read()).toBeUndefined()
+})
+
+it('does not reuse an incomplete shared entry on the next download', async () => {
+  const storage = new IDBFactory()
+  const store = indexedSpeechStore(storage, 'ja')
+  const bytes = Uint8Array.of(1).buffer
+  await store.write([bytes, bytes, bytes], new AbortController().signal)
+  const shared = speechFiles('ja')
+    .slice(1)
+    .map((file) => file.hash)
+    .join(':')
+  await new Promise<void>((resolve, reject) => {
+    const request = storage.open('abele-local-speech', 1)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('models', 'readwrite')
+      tx.objectStore('models').put([bytes], shared)
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onabort = () => {
+        db.close()
+        reject(tx.error)
+      }
+    }
+  })
+  expect(await store.read()).toBeUndefined()
+  expect(await store.readShared()).toBeUndefined()
 })
 
 it('stores common weights once and preserves them when another pack is deleted', async () => {
@@ -96,11 +159,15 @@ it('publishes atomically across windows and lets a reader finish after deletion'
   const storage = new IDBFactory()
   const first = indexedSpeechStore(storage)
   const second = indexedSpeechStore(storage)
-  const chunks = [new Uint8Array([5]).buffer]
+  const chunks = [5, 6, 7].map((value) => Uint8Array.of(value).buffer)
   const signal = new AbortController().signal
   expect(await first.has()).toBe(false)
   await Promise.all([first.write(chunks, signal), second.write(chunks, signal)])
-  const leased = await second.read()
+  const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction')
+  const read = second.read()
+  const leased = await read
+  expect(transactions).toHaveBeenCalledTimes(1)
+  transactions.mockRestore()
   await first.remove()
   expect(await second.read()).toBeUndefined()
   expect(leased).toEqual(chunks)
@@ -114,7 +181,7 @@ it('leaves storage retryable if a write fails with quota exhaustion', async () =
   })
   try {
     const signal = new AbortController().signal
-    const files = [new Uint8Array([1]).buffer]
+    const files = [1, 2, 3].map((value) => Uint8Array.of(value).buffer)
     await expect(store.write(files, signal)).rejects.toHaveProperty('name', 'QuotaExceededError')
     expect(await store.has()).toBe(false)
     await store.write(files, signal)

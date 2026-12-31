@@ -256,44 +256,81 @@ const packsByLanguage = new Map(
 )
 export const LOCAL_LANGUAGES = [...packsByLanguage.keys()].sort()
 
+const languageAliases: Readonly<Record<string, string>> = {
+  zh: 'zh-Hans',
+  uz: 'uz-Latn',
+  nb: 'no-Bokmål',
+  no: 'no-Bokmål',
+  nn: 'no-Nynorsk',
+  kmr: 'ku-Kurmanji',
+  ckb: 'ku-Sorani',
+  ku: 'ku-Kurmanji',
+}
+
+const normalizeLanguage = (value: string) =>
+  value.trim().toLowerCase().replaceAll('_', '-').replaceAll(/[’ʻʼ]/g, "'")
+
+export function localLanguageLabel(code: string): string {
+  if (code === 'ku-Kurmanji') return 'Kurmancî'
+  if (code === 'ku-Sorani') return 'سۆرانی'
+  return displayLanguage(code.replaceAll('_', '-'), code.replaceAll('_', '-')) ?? code
+}
+
+function displayLanguage(code: string, locale: string) {
+  try {
+    return new Intl.DisplayNames(locale, { type: 'language', fallback: 'none' }).of(code)
+  } catch {
+    return undefined
+  }
+}
+
+const names = new Map<string, string>()
+function languageByName(normalized: string) {
+  if (!names.size) {
+    for (const code of LOCAL_LANGUAGES) {
+      const tag = code.replaceAll('_', '-')
+      const base = tag.split('-')[0]
+      const plain = languageAliases[base] ?? base
+      for (const label of [displayLanguage(base, 'en'), displayLanguage(base, base)]) {
+        if (label) names.set(normalizeLanguage(label), plain)
+      }
+      for (const label of [displayLanguage(tag, 'en'), localLanguageLabel(code)]) {
+        if (!label || label === code) continue
+        const key = normalizeLanguage(label)
+        if (!names.has(key)) names.set(key, code)
+      }
+    }
+    for (const [code, selected] of Object.entries(languageAliases)) {
+      for (const locale of ['en', code]) {
+        const label = displayLanguage(code, locale)
+        if (label) names.set(normalizeLanguage(label), selected)
+      }
+    }
+    names.set("o'zbek", 'uz-Latn')
+    names.set('kurdî', 'ku-Kurmanji')
+    names.set('srpski', 'sr_latn')
+  }
+  return names.get(normalized)
+}
+
 export function localSpeechLanguage(selected?: string, locale?: string): string {
   for (const candidate of [selected, locale]) {
-    const normalized = candidate?.trim().toLowerCase().replaceAll('_', '-')
+    const normalized = normalizeLanguage(candidate ?? '')
     if (!normalized) continue
-    const codeOf = (code: string) => code.toLowerCase().replaceAll('_', '-')
-    const explicit = LOCAL_LANGUAGES.find((code) => codeOf(code) === normalized)
+    const explicit = LOCAL_LANGUAGES.find((code) => normalizeLanguage(code) === normalized)
     if (explicit) return explicit
     const scripted = LOCAL_LANGUAGES.find(
-      (code) => codeOf(code).includes('-') && normalized.startsWith(codeOf(code) + '-')
+      (code) =>
+        normalizeLanguage(code).includes('-') &&
+        normalized.startsWith(normalizeLanguage(code) + '-')
     )
     if (scripted) return scripted
     if (/^zh-(tw|hk|mo)(-|$)/.test(normalized)) return 'zh-Hant'
-    const names = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' })
-    const named = LOCAL_LANGUAGES.find((code) => {
-      try {
-        return names.of(code.replaceAll('_', '-'))?.toLowerCase() === normalized
-      } catch {
-        return false
-      }
-    })
+    const named = languageByName(normalized)
     if (named) return named
-    const base = normalized?.split('-')[0]
-    if (base && packsByLanguage.has(base)) return base
-    const alias =
-      base &&
-      (
-        {
-          zh: 'zh-Hans',
-          uz: 'uz-Latn',
-          nb: 'no-Bokmål',
-          no: 'no-Bokmål',
-          nn: 'no-Nynorsk',
-          kmr: 'ku-Kurmanji',
-          ckb: 'ku-Sorani',
-          ku: 'ku-Kurmanji',
-        } as Record<string, string>
-      )[base]
-    if (alias) return alias
+    const base = normalized.split('-')[0]
+    if (packsByLanguage.has(base)) return base
+    if (languageAliases[base]) return languageAliases[base]
   }
   return 'en'
 }

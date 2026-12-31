@@ -387,7 +387,7 @@ import SecretsSection from './SecretsSection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { getLanguage } from 'obsidian'
 import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
-import { LOCAL_LANGUAGES, localSpeechLanguage } from '@/audio/local/models'
+import { LOCAL_LANGUAGES, localLanguageLabel, localSpeechLanguage } from '@/audio/local/models'
 import { DEFAULT_TRANSCRIPTION, speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import {
   DEFAULT_VOICE_SETTINGS,
@@ -659,15 +659,6 @@ const voiceConnectionOptions = computed(() => [
 const localModelLanguage = computed(() =>
   localSpeechLanguage(voice.value.localLanguage || voice.value.language, getLanguage())
 )
-const localLanguageLabel = (code: string) => {
-  if (code === 'ku-Kurmanji') return 'Kurmancî'
-  if (code === 'ku-Sorani') return 'سۆرانی'
-  try {
-    return new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
 const localVoiceLanguages = computed(() => [
   { value: '', display: t('settings.voice.localDefault') },
   ...LOCAL_LANGUAGES.map((code) => ({

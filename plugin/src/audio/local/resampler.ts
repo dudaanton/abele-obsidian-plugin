@@ -6,9 +6,14 @@ export function createSpeechResampler(rate: number, emit: (sample: number) => vo
   const cutoff = Math.min(1, 16000 / rate) * 0.88
   const kernels = Array.from({ length: 64 }, (_, phase) => {
     const weights = Float32Array.from({ length: 63 }, (_, k) => {
-      const x = Math.PI * cutoff * (k - 31 + phase / 64)
+      const offset = k - 31 - phase / 64
+      const x = Math.PI * cutoff * offset
       const window =
-        0.42 - 0.5 * Math.cos((2 * Math.PI * k) / 62) + 0.08 * Math.cos((4 * Math.PI * k) / 62)
+        Math.abs(offset) <= 31
+          ? 0.42 +
+            0.5 * Math.cos((Math.PI * offset) / 31) +
+            0.08 * Math.cos((2 * Math.PI * offset) / 31)
+          : 0
       return cutoff * window * (x === 0 ? 1 : Math.sin(x) / x)
     })
     const sum = weights.reduce((total, weight) => total + weight, 0)

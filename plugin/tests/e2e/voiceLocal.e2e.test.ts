@@ -133,7 +133,7 @@ it.skipIf(!available)(
           await run(`
           await state.choose('chat')
           await pause(100)
-          await state.store.write([new ArrayBuffer(1)], new AbortController().signal)
+          await state.store.write(Array.from({ length: 3 }, () => new ArrayBuffer(1)), new AbortController().signal)
           await state.choose('local')
           return true
         `)
