@@ -107,3 +107,27 @@ export async function toWav(blob: Blob, win: Window & typeof window): Promise<Ui
     void context.close()
   }
 }
+
+/** Browser decoding returns an AudioBuffer. Keep conversion and transport bounded after it. */
+export async function toLocalSpeechPieces(
+  blob: Blob,
+  win: Window & typeof window
+): Promise<Iterable<ArrayBuffer>> {
+  const context = new win.AudioContext()
+  let decoded: AudioBuffer
+  try {
+    decoded = await context.decodeAudioData(await blob.arrayBuffer())
+  } finally {
+    void context.close()
+  }
+  return (function* () {
+    const frames = decoded.sampleRate * 30
+    for (let at = 0; at < decoded.length; at += frames) {
+      const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) =>
+        decoded.getChannelData(i).subarray(at, at + frames)
+      )
+      const samples = resample(downmixToMono(channels), decoded.sampleRate, TARGET_SAMPLE_RATE)
+      yield encodeWav(samples, TARGET_SAMPLE_RATE).slice(HEADER_BYTES).buffer
+    }
+  })()
+}

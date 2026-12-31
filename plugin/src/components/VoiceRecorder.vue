@@ -81,6 +81,14 @@
     </template>
 
     <VoiceTranscript v-if="preview.text.value" v-bind="preview.text.value" />
+    <small v-if="unfinished || preview.degraded.value" class="abele-voice__hint">
+      {{ t(unfinished ? 'settings.voice.unfinished' : 'settings.voice.afterFinish') }}
+    </small>
+    <Button
+      v-if="acceptPreview && !busy"
+      :text="t('settings.voice.useUnfinished')"
+      @click="acceptPreview()"
+    />
 
     <div v-if="recorder.state.value === 'recorded' && !busy" class="abele-voice__row">
       <Icon icon="trash-2" :tooltip="t('screens.voice.discard')" @click="discard" />
@@ -144,12 +152,12 @@ import { joinSpeechText } from '@/audio/local/speechText'
 import VoiceTranscript from './VoiceTranscript.vue'
 import { useVoicePreview } from '@/audio/local/useVoicePreview'
 import LocalSpeechModel from './LocalSpeechModel.vue'
-import { MissingSpeechModel } from '@/audio/local/runtime'
+import { MissingSpeechModel, speechStore } from '@/audio/local/runtime'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Waveform from './obsidian/Waveform.vue'
 import { useRecorder } from '@/audio/useRecorder'
-import { toWav } from '@/audio/wav'
+import { toWav, toLocalSpeechPieces } from '@/audio/wav'
 import { transcribe } from '@/ai/transcription'
 import { transcriptionOptions } from '@/ai/transcriptionSettings'
 import { t } from '@/i18n'
@@ -197,6 +205,8 @@ const win = () => root.value?.win ?? window
 
 const recorder = useRecorder(window)
 const preview = useVoicePreview()
+const unfinished = ref(false)
+const acceptPreview = shallowRef<() => Promise<void>>()
 const busy = ref(false)
 const failure = ref('')
 /** The key waits for this address; `again` is what was asked for when it was found waiting. */
@@ -230,6 +240,8 @@ const begin = async () => {
   failure.value = ''
   waiting.value = null
   preview.reset()
+  unfinished.value = false
+  acceptPreview.value = undefined
   await recorder.start(preview.tap, win())
 }
 
@@ -239,6 +251,8 @@ const finish = async () => {
 
 const discard = () => {
   preview.reset()
+  unfinished.value = false
+  acceptPreview.value = undefined
   missingLocalModel.value = false
   waiting.value = null
   stopPlaying()
@@ -308,12 +322,21 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     const options = language
       ? { kind: 'local' as const, language, apiKey: '', modelId: '' }
       : transcriptionOptions()
-    if (options.kind === 'local') preview.language.value = options.language ?? 'en'
-    const wav = await toWav(blob, win() as Window & typeof window)
+    if (options.kind === 'local') {
+      preview.language.value = options.language ?? 'en'
+      if (!(await speechStore(preview.language.value).has())) throw new MissingSpeechModel()
+    }
+    const owner = win() as Window & typeof window
+    const wav =
+      options.kind === 'local' ? () => toLocalSpeechPieces(blob, owner) : await toWav(blob, owner)
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
     if (mine !== attempt) return null
-    const result = options.kind === 'local' ? joinSpeechText([text]).trim() || previewWords() : text
+    const result = options.kind === 'local' ? joinSpeechText([text]).trim() : text
+    if (options.kind === 'local' && !result) throw new Error(t('settings.voice.emptyLocal'))
+    unfinished.value = false
+    acceptPreview.value = undefined
+    preview.degraded.value = false
     read = { blob, text: result }
     if (options.kind === 'local') preview.text.value = { settled: result, partial: '' }
     return result
@@ -321,9 +344,12 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     if (mine === attempt) {
       const fallback = previewWords()
       if (fallback) {
-        preview.text.value = { settled: fallback, partial: '' }
-        read = { blob, text: fallback }
-        return fallback
+        if (unfinished.value)
+          acceptPreview.value = async () => {
+            read = { blob, text: fallback }
+            await again()
+          }
+        unfinished.value = true
       }
       if (error instanceof MissingSpeechModel) missingLocalModel.value = true
       else failure.value = providerErrorWords(error)
@@ -443,17 +469,13 @@ const toNote = async (): Promise<void> => {
   emit('close')
 }
 
-let finalizing = false
 watch(
   () => recorder.state.value,
   async (state) => {
     if (state !== 'recorded' || !preview.language.value) return
-    finalizing = true
-    try {
-      await words(async () => {})
-    } finally {
-      finalizing = false
-    }
+    emit('transcribing')
+    const result = await words(async () => {})
+    if (result !== null) takenOver(result)
   }
 )
 onMounted(() => {
@@ -461,7 +483,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (busy.value && !finalizing) takeOver = props.heir?.() ?? null
+  if (busy.value) takeOver = props.heir?.() ?? null
   if (!takeOver) cancelWords()
   stopPlaying()
   recorder.dispose()

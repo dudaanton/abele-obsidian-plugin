@@ -496,4 +496,7 @@ the action with the existing recording.
 When a model is ready, the voice card shows the words as you speak on devices
 with live capture support. Pause leaves the text in place. Finish checks the
 whole recording and shows the final words above the actions. If that check
-fails, the card uses the live words available so far.
+fails, the card keeps the recording and marks the live words unfinished.
+Try an action again to retry recognition. If the retry fails, you can explicitly
+use the unfinished words. A slow or interrupted live preview can give way to a
+short status line while the recording continues.

@@ -15,9 +15,33 @@ it('publishes metadata for every pack and resolves every supported language', ()
 })
 
 it('uses the selected supported language, then the app language, then English', () => {
+  expect(localSpeechLanguage('zh-TW')).toBe('zh-Hant')
+  expect(localSpeechLanguage('uz-Cyrl-UZ')).toBe('uz-Cyrl')
+  expect(localSpeechLanguage('sr-Latn-RS')).toBe('sr_latn')
+  expect(localSpeechLanguage('Russian')).toBe('ru')
+  for (const code of LOCAL_LANGUAGES) {
+    expect(localSpeechLanguage(code)).toBe(code)
+    expect(localSpeechLanguage(code + '-001')).toBe(code)
+    expect(LOCAL_LANGUAGES).toContain(
+      localSpeechLanguage(code.includes('-') ? code : code + '-Latn-001')
+    )
+  }
   expect(localSpeechLanguage('uk', 'ru')).toBe('uk')
   expect(localSpeechLanguage('', 'ru-RU')).toBe('ru')
   expect(localSpeechLanguage('unsupported', 'unsupported')).toBe('en')
+})
+
+it('stores common weights once and preserves them when another pack is deleted', async () => {
+  const database = new IDBFactory()
+  const russian = indexedSpeechStore(database, 'ru')
+  const japanese = indexedSpeechStore(database, 'ja')
+  const bytes = (value: number) => Uint8Array.of(value).buffer
+  await russian.write([bytes(1), bytes(2), bytes(3)], new AbortController().signal)
+  const common = await japanese.readShared()
+  expect(common).toEqual([bytes(2), bytes(3)])
+  await japanese.write([bytes(4), ...(common ?? [])], new AbortController().signal)
+  await russian.remove()
+  expect(await japanese.read()).toEqual([bytes(4), bytes(2), bytes(3)])
 })
 
 const file = {

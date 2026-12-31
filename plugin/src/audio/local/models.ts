@@ -258,11 +258,25 @@ export const LOCAL_LANGUAGES = [...packsByLanguage.keys()].sort()
 
 export function localSpeechLanguage(selected?: string, locale?: string): string {
   for (const candidate of [selected, locale]) {
-    const normalized = candidate?.toLowerCase().replaceAll('_', '-')
-    const explicit = LOCAL_LANGUAGES.find(
-      (code) => code.toLowerCase().replaceAll('_', '-') === normalized
-    )
+    const normalized = candidate?.trim().toLowerCase().replaceAll('_', '-')
+    if (!normalized) continue
+    const codeOf = (code: string) => code.toLowerCase().replaceAll('_', '-')
+    const explicit = LOCAL_LANGUAGES.find((code) => codeOf(code) === normalized)
     if (explicit) return explicit
+    const scripted = LOCAL_LANGUAGES.find(
+      (code) => codeOf(code).includes('-') && normalized.startsWith(codeOf(code) + '-')
+    )
+    if (scripted) return scripted
+    if (/^zh-(tw|hk|mo)(-|$)/.test(normalized)) return 'zh-Hant'
+    const names = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' })
+    const named = LOCAL_LANGUAGES.find((code) => {
+      try {
+        return names.of(code.replaceAll('_', '-'))?.toLowerCase() === normalized
+      } catch {
+        return false
+      }
+    })
+    if (named) return named
     const base = normalized?.split('-')[0]
     if (base && packsByLanguage.has(base)) return base
     const alias =

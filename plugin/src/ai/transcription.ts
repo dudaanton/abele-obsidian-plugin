@@ -78,12 +78,16 @@ const unwrap = (text: string): string =>
     .replace(/^["«](.*)["»]$/s, '$1')
     .trim()
 
-export async function transcribe(wav: Uint8Array, options: TranscribeOptions): Promise<string> {
+export async function transcribe(
+  wav: Uint8Array | (() => Promise<Iterable<ArrayBuffer>>),
+  options: TranscribeOptions
+): Promise<string> {
   if (options.kind === 'local') {
     const { recognizeLocalSpeech, supportsLocalSpeech } = await import('@/audio/local/runtime')
     if (!supportsLocalSpeech()) throw new UiError(uiMessage('settings.voice.localUnsupported'))
     return recognizeLocalSpeech(wav, options.language ?? 'en', options.signal)
   }
+  if (typeof wav === 'function') throw new Error('Remote transcription requires WAV bytes')
   if (options.kind === 'speech') return transcribeSpeech(wav, options)
 
   if (!options.apiKey) {

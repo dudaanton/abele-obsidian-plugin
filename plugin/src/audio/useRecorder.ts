@@ -23,7 +23,7 @@ type Tap = (
   win: Window & typeof window,
   source: MediaStreamAudioSourceNode,
   state: Ref<RecorderState>
-) => undefined | (() => void)
+) => undefined | (() => void | Promise<void>)
 
 /** How often the loudness is sampled — 20 bars a second, which reads as movement, not flicker. */
 const LEVEL_MS = 50
@@ -78,7 +78,7 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
   let ended: Promise<Blob | null> = Promise.resolve(null)
   let stopAsked = false
   let releaseSession: (() => void) | null = null
-  let releaseTap: (() => void) | undefined
+  let releaseTap: (() => void | Promise<void>) | undefined
 
   const supportedType = (): string | undefined =>
     MIME_TYPES.find((type) => win.MediaRecorder?.isTypeSupported?.(type))
@@ -101,8 +101,6 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
 
   const startTicking = () => {
     stopTicking()
-    releaseTap?.()
-    releaseTap = undefined
     ticker = win.setInterval(sampleLevel, LEVEL_MS)
   }
 
@@ -114,39 +112,51 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
   const release = () => {
     generation++
     stopTicking()
+    const flushed = releaseTap?.()
+    releaseTap = undefined
     if (recorder && recorder.state !== 'inactive') recorder.stop()
     stream?.getTracks().forEach((track) => track.stop())
     stream = null
     recorder = null
     analyser = null
-    void context?.close()
+    const previousContext = context
     context = null
     releaseSession?.()
     releaseSession = null
+    const closeContext = () => {
+      void previousContext?.close().catch(() => {})
+    }
+    if (!flushed) return closeContext()
+    return flushed.catch(() => {}).then(closeContext)
   }
 
   /**
    * Every recording ends here: finished by hand, cut off by a call or a headset going away, or
    * failed. The browser says so with one `stop`, after it has handed over all of the audio.
    */
-  const settle = (type: string): Blob | null => {
+  const settle = (type: string): Blob | null | Promise<Blob | null> => {
     if (state.value === 'recording') accumulated += win.performance.now() - startedAt
     elapsed.value = accumulated
     const blob = new Blob(chunks, { type: type || 'audio/webm' })
-    if (blob.size) {
-      recording.value = blob
-      state.value = 'recorded'
-      if (!stopAsked) error.value = t('streamB.recordingEndedItself.0aba77')
-    } else {
-      error.value = t('streamB.nothingWasRecorded.92fdf9')
-      state.value = 'idle'
+    const next = generation + 1
+    const publish = () => {
+      if (generation !== next) return null
+      if (blob.size) {
+        recording.value = blob
+        state.value = 'recorded'
+        if (!stopAsked) error.value = t('streamB.recordingEndedItself.0aba77')
+      } else {
+        error.value = t('streamB.nothingWasRecorded.92fdf9')
+        state.value = 'idle'
+      }
+      return recording.value
     }
-    release()
-    return recording.value
+    const flushed = release()
+    return flushed ? flushed.then(publish) : publish()
   }
 
   const start = async (tap?: Tap, panelWindow = initialWindow): Promise<void> => {
-    release()
+    void release()
     win = panelWindow
     const request = generation
     error.value = ''
@@ -166,7 +176,7 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
     } catch (cause) {
       if (request !== generation) return
       console.warn('[Abele] the microphone could not be started', cause)
-      release()
+      void release()
       error.value = refusal(cause)
       state.value = 'idle'
     }
@@ -239,7 +249,7 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
   }
 
   const reset = () => {
-    release()
+    void release()
     chunks = []
     levels.value = []
     elapsed.value = 0
@@ -261,7 +271,7 @@ export function useRecorder(initialWindow: Window & typeof window): Recorder {
     stop,
     reset,
     dispose: () => {
-      release()
+      void release()
       state.value = 'idle'
     },
   }

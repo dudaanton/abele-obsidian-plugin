@@ -15,9 +15,23 @@ afterEach(async () => {
   await flushPromises()
 })
 
+it('refreshes readiness when its window regains focus', async () => {
+  runtime.has.mockResolvedValue(false)
+  const wrapper = mount(LocalSpeechModel)
+  await flushPromises()
+  expect(wrapper.get('button').text()).toBe('Download model')
+  runtime.has.mockResolvedValue(true)
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  expect(wrapper.get('button').text()).toBe('Delete model')
+  wrapper.unmount()
+})
+
 it('renders missing, downloading, failed and ready states and only downloads on a press', async () => {
   runtime.has.mockResolvedValue(false)
-  runtime.remove.mockResolvedValue(undefined)
+  runtime.remove.mockImplementation(async () => {
+    runtime.has.mockResolvedValue(false)
+  })
   let rejectDownload: (reason: Error) => void = () => {}
   runtime.download
     .mockImplementationOnce((_signal, progress) => {
@@ -26,7 +40,9 @@ it('renders missing, downloading, failed and ready states and only downloads on 
         rejectDownload = reject
       })
     })
-    .mockResolvedValueOnce(undefined)
+    .mockImplementationOnce(async () => {
+      runtime.has.mockResolvedValue(true)
+    })
   const wrapper = mount(LocalSpeechModel)
   await flushPromises()
   expect(wrapper.text()).toContain('raw.githubusercontent.com')

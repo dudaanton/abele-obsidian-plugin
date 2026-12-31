@@ -1,4 +1,5 @@
 import { gunzipSync } from 'fflate'
+import { FILE_SAMPLES } from './filePieces'
 import { joinSpeechText } from './speechText'
 import type { SpeechEvent } from './liveState'
 
@@ -112,22 +113,13 @@ export async function loadSpeechEngine(wasm: ArrayBuffer, files: ArrayBuffer[]) 
         close: () => api.tinyasr_session_free(session),
       }
     },
-    recognize(pcm: Float32Array, language: string): string {
+    openFile(language: string) {
       const code = put(new TextEncoder().encode(language + '\0'))
       const file = api.tinyasr_file_new(model, code[0], 0, error, capacity)
       api.tinyasr_dealloc(...code)
       if (!file) throw new Error(read(error) || 'Cannot start local recognition')
-      try {
-        if (pcm.length) {
-          const samples = put(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
-          try {
-            api.tinyasr_file_push(file, samples[0], pcm.length)
-          } finally {
-            api.tinyasr_dealloc(...samples)
-          }
-        }
-        api.tinyasr_file_finish(file)
-        const words: string[] = []
+      const words: string[] = []
+      const drain = () => {
         for (
           let result = api.tinyasr_file_next(file);
           result;
@@ -136,9 +128,35 @@ export async function loadSpeechEngine(wasm: ArrayBuffer, files: ArrayBuffer[]) 
           const segment = JSON.parse(read(result)) as { text: string }[]
           words.push(...segment.map((word) => word.text))
         }
-        return joinSpeechText(words).trim()
+      }
+      return {
+        push(pcm: Float32Array) {
+          for (let offset = 0; offset < pcm.length; offset += FILE_SAMPLES) {
+            const piece = pcm.subarray(offset, offset + FILE_SAMPLES)
+            const samples = put(new Uint8Array(piece.buffer, piece.byteOffset, piece.byteLength))
+            try {
+              api.tinyasr_file_push(file, samples[0], piece.length)
+              drain()
+            } finally {
+              api.tinyasr_dealloc(...samples)
+            }
+          }
+        },
+        finish() {
+          api.tinyasr_file_finish(file)
+          drain()
+          return joinSpeechText(words).trim()
+        },
+        close: () => api.tinyasr_file_free(file),
+      }
+    },
+    recognize(pcm: Float32Array, language: string): string {
+      const file = this.openFile(language)
+      try {
+        file.push(pcm)
+        return file.finish()
       } finally {
-        api.tinyasr_file_free(file)
+        file.close()
       }
     },
   }

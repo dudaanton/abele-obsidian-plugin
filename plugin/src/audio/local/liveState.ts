@@ -39,20 +39,23 @@ export class LiveSpeechQueue {
   private pending: Float32Array[] = []
   private available = false
   private paused = false
+  private ready = false
 
   constructor(
     private readonly send: (pcm: Float32Array) => void,
-    private readonly limit = 15
+    private readonly limit = 54,
+    private readonly startupLimit = limit === 54 ? 134 : limit
   ) {}
 
   push(pcm: Float32Array): boolean {
-    if (this.pending.length >= this.limit) return false
+    if (this.pending.length >= (this.ready ? this.limit : this.startupLimit)) return false
     this.pending.push(pcm)
     this.flush()
     return true
   }
 
   advance() {
+    this.ready = true
     this.available = true
     this.flush()
   }

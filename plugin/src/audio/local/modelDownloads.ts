@@ -9,6 +9,14 @@ interface ModelStatus {
   revision: number
 }
 
+export const MODEL_DOWNLOAD_CHANNEL = 'abele-local-models'
+function notifyWindows() {
+  if (typeof BroadcastChannel === 'undefined') return
+  const channel = new BroadcastChannel(MODEL_DOWNLOAD_CHANNEL)
+  channel.postMessage(null)
+  channel.close()
+}
+
 function createWindowDownloads() {
   const state = shallowReactive<{ active?: { controller: AbortController; percent: number } }>({})
   const models = new Map<string, ModelStatus>()
@@ -56,6 +64,7 @@ function createWindowDownloads() {
       if (!controller.signal.aborted) {
         status.revision++
         status.ready = true
+        notifyWindows()
       }
     } catch (error) {
       if (!controller.signal.aborted) status.error = error
@@ -71,6 +80,7 @@ function createWindowDownloads() {
       await speechStore(language).remove()
       status.revision++
       status.ready = false
+      notifyWindows()
       status.error = undefined
     } catch (error) {
       status.error = error

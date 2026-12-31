@@ -1,7 +1,8 @@
-import { speechModelId } from './models'
+import { LOCAL_LANGUAGES, SPEECH_PACKS, speechFiles, speechModelId } from './models'
 
 export interface SpeechStore {
   has(): Promise<boolean>
+  readShared(): Promise<ArrayBuffer[] | undefined>
   read(): Promise<ArrayBuffer[] | undefined>
   write(files: ArrayBuffer[], signal: AbortSignal): Promise<void>
   remove(): Promise<void>
@@ -10,6 +11,36 @@ export interface SpeechStore {
 /** One transaction publishes all verified files together. Interrupted downloads leave no entry. */
 export function indexedSpeechStore(storage: IDBFactory, language = 'en'): SpeechStore {
   const id = speechModelId(language)
+  const shared = speechFiles(language)
+    .slice(1)
+    .map((file) => file.hash)
+    .join(':')
+  const suffix = ':' + shared
+  const valid = new Set([
+    shared,
+    ...SPEECH_PACKS.map((pack) => pack.hash + suffix),
+    ...LOCAL_LANGUAGES.map(speechModelId),
+  ])
+  const prune = (store: IDBObjectStore) => {
+    const keys = store.getAllKeys()
+    keys.onsuccess = () => {
+      for (const key of keys.result)
+        if (typeof key === 'string' && !valid.has(key)) store.delete(key)
+    }
+  }
+  const readShared = async () => {
+    const saved = await operation<ArrayBuffer[] | undefined>('readonly', (store) =>
+      store.get(shared)
+    )
+    if (saved) return saved
+    // Older entries carry their common files in the same record as the pack.
+    const keys = await operation<IDBValidKey[]>('readonly', (store) => store.getAllKeys())
+    for (const key of keys) {
+      if (typeof key !== 'string' || !key.endsWith(suffix) || !valid.has(key)) continue
+      const pack = await operation<ArrayBuffer[] | undefined>('readonly', (store) => store.get(key))
+      if (pack?.length === 3) return pack.slice(1)
+    }
+  }
   async function operation<T>(
     mode: IDBTransactionMode,
     run: (store: IDBObjectStore) => IDBRequest<T>,
@@ -48,12 +79,32 @@ export function indexedSpeechStore(storage: IDBFactory, language = 'en'): Speech
   }
   return {
     has: async () => Boolean(await operation('readonly', (store) => store.count(id))),
-    read: () => operation('readonly', (store) => store.get(id)),
+    readShared,
+    read: async () => {
+      const pack = await operation<ArrayBuffer[] | undefined>('readonly', (store) => store.get(id))
+      if (pack?.length !== 1) return pack
+      const common = await readShared()
+      return common ? [...pack, ...common] : pack
+    },
     write: async (files, signal) => {
-      await operation('readwrite', (store) => store.put(files, id), signal)
+      await operation(
+        'readwrite',
+        (store) => {
+          prune(store)
+          if (files.length === 3) {
+            store.put(files.slice(1), shared)
+            return store.put(files.slice(0, 1), id)
+          }
+          return store.put(files, id)
+        },
+        signal
+      )
     },
     remove: async () => {
-      await operation('readwrite', (store) => store.delete(id))
+      await operation('readwrite', (store) => {
+        prune(store)
+        return store.delete(id)
+      })
     },
   }
 }

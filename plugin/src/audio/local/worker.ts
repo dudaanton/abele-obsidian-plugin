@@ -4,6 +4,7 @@ import { speechFiles, verifySpeechFile } from './models'
 export interface SpeechWorkerRequest {
   wasm?: ArrayBuffer
   files?: ArrayBuffer[]
+  file?: 'start' | 'push' | 'finish'
   wav?: ArrayBuffer
   language: string
   live?: 'start' | 'push'
@@ -11,6 +12,7 @@ export interface SpeechWorkerRequest {
 }
 
 let engine: Awaited<ReturnType<typeof loadSpeechEngine>> | undefined
+let file: ReturnType<NonNullable<typeof engine>['openFile']> | undefined
 let live: ReturnType<NonNullable<typeof engine>['live']> | undefined
 self.onmessage = async ({ data }: MessageEvent<SpeechWorkerRequest>) => {
   try {
@@ -32,12 +34,26 @@ self.onmessage = async ({ data }: MessageEvent<SpeechWorkerRequest>) => {
       self.postMessage({ events: live.push(data.pcm) })
       return
     }
-    if (!data.wav) throw new Error('Missing local speech audio')
-    // The recorder emits canonical 16-bit, 16 kHz, mono PCM with a 44-byte WAV header.
-    const wav = new DataView(data.wav)
-    const pcm = new Float32Array((wav.byteLength - 44) / 2)
-    for (let i = 0; i < pcm.length; i++) pcm[i] = wav.getInt16(44 + i * 2, true) / 32768
-    self.postMessage({ text: engine.recognize(pcm, data.language) })
+    if (data.file === 'start') {
+      file = engine.openFile(data.language)
+      self.postMessage({ next: true })
+      return
+    }
+    if (!file) throw new Error('Missing local speech audio')
+    if (data.file === 'push' && data.wav) {
+      const wav = new DataView(data.wav)
+      const pcm = new Float32Array(wav.byteLength / 2)
+      for (let i = 0; i < pcm.length; i++) pcm[i] = wav.getInt16(i * 2, true) / 32768
+      file.push(pcm)
+      self.postMessage({ next: true })
+      return
+    }
+    if (data.file === 'finish') {
+      const text = file.finish()
+      file.close()
+      file = undefined
+      self.postMessage({ text })
+    }
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) })
   }

@@ -10,6 +10,7 @@ import type { SpeechText } from './liveState'
 export function useVoicePreview() {
   const text = shallowRef<SpeechText | null>(null)
   const language = ref<string>()
+  const degraded = ref(false)
   const tap = (
     win: Window & typeof window,
     source: MediaStreamAudioSourceNode,
@@ -22,18 +23,19 @@ export function useVoicePreview() {
     if (!supportsLocalSpeech()) return
     let closed = false
     let closeSession: (() => void) | undefined
+    let closeCapture: (() => Promise<void>) | undefined
     void (async () => {
       if (!(await speechStore(selected).has()) || closed) return
-      let closeCapture: (() => void) | undefined
       let stopWatching: (() => void) | undefined
       const session = openLiveSpeech(
         selected,
         (value) => {
           text.value = value
         },
-        () => {
+        (failed) => {
+          if (failed) degraded.value = true
           stopWatching?.()
-          closeCapture?.()
+          void closeCapture?.()
         }
       )
       if (!session) return
@@ -42,16 +44,24 @@ export function useVoicePreview() {
         flush: 'sync',
         immediate: true,
       })
-      closeCapture = captureSpeechPcm(win, source, state, (pcm) => session.push(pcm), session.close)
+      closeCapture = captureSpeechPcm(
+        win,
+        source,
+        state,
+        (pcm) => session.push(pcm),
+        () => session.close(true)
+      )
     })().catch(() => closeSession?.())
-    return () => {
+    return async () => {
       closed = true
+      await closeCapture?.()
       closeSession?.()
     }
   }
   function reset() {
+    degraded.value = false
     text.value = null
     language.value = undefined
   }
-  return { text, language, tap, reset }
+  return { text, language, degraded, tap, reset }
 }

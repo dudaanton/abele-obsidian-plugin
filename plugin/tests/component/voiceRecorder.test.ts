@@ -46,8 +46,13 @@ const { recorder, transcribe, toWav, options, allow, settings, openLive, capture
 )
 
 vi.mock('@/audio/useRecorder', () => ({ useRecorder: () => recorder }))
-vi.mock('@/audio/wav', () => ({ toWav }))
-vi.mock('@/ai/transcription', () => ({ transcribe }))
+vi.mock('@/audio/wav', () => ({ toWav, toLocalSpeechPieces: toWav }))
+vi.mock('@/ai/transcription', () => ({
+  transcribe: async (wav: unknown, args: unknown) => {
+    if (typeof wav === 'function') await wav()
+    return transcribe(wav, args)
+  },
+}))
 vi.mock('@/ai/transcriptionSettings', () => ({
   transcriptionOptions: options,
   voiceSettings: settings,
@@ -108,6 +113,8 @@ beforeEach(() => {
   recorder.recording.value = null
   recorder.error.value = ''
   vi.clearAllMocks()
+  recorder.reset.mockReset()
+  recorder.dispose.mockReset()
   options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
   settings.mockReturnValue({ kind: 'chat' })
   allow.mockResolvedValue(undefined)
@@ -116,7 +123,7 @@ beforeEach(() => {
 })
 
 describe('on-device dictation', () => {
-  function start(kind: string) {
+  function start(kind: string, props: Record<string, unknown> = {}) {
     settings.mockReturnValue({ kind, localLanguage: 'ru' })
     const cleanup = vi.fn()
     if (kind === 'local') {
@@ -135,8 +142,40 @@ describe('on-device dictation', () => {
       recorder.recording.value = new Blob(['sample'])
       recorder.state.value = 'recorded'
     })
-    return { wrapper: open(), cleanup }
+    return { wrapper: open(props), cleanup }
   }
+
+  it('hands a pending automatic final result to the composer heir on close', async () => {
+    const heir = vi.fn()
+    const { wrapper } = start('local', { heir: () => heir })
+    let finish: (text: string) => void = () => {}
+    transcribe.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve
+        })
+    )
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(wrapper.emitted('transcribing')).toBeDefined()
+    wrapper.unmount()
+    finish('sample inherited')
+    await flushPromises()
+    expect(heir).toHaveBeenCalledWith('sample inherited')
+  })
+
+  it('keeps the saved recording when local recognition returns no words', async () => {
+    const { wrapper } = start('local')
+    openLive.mockReset().mockReturnValueOnce(undefined)
+    transcribe.mockResolvedValueOnce('').mockResolvedValueOnce('sample found on retry')
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(recorder.recording.value).toBeInstanceOf(Blob)
+    expect(wrapper.text()).toContain('No speech was recognized.')
+    await clickButton(wrapper, 'Insert')
+    expect(wrapper.emitted('text')).toEqual([['sample found on retry']])
+    wrapper.unmount()
+  })
 
   it('keeps the live words on pause and uses the final words without a second file pass', async () => {
     const { wrapper } = start('local')
@@ -154,14 +193,19 @@ describe('on-device dictation', () => {
     wrapper.unmount()
   })
 
-  it('uses the live words when the final file pass fails', async () => {
+  it('retries before offering the unfinished words after a failed final pass', async () => {
     const { wrapper } = start('local')
-    transcribe.mockRejectedValueOnce(new Error('Sample file error'))
+    transcribe
+      .mockRejectedValueOnce(new Error('Sample file error'))
+      .mockRejectedValueOnce(new Error('Sample retry error'))
     await clickIcon(wrapper, 'Start recording')
     await clickIcon(wrapper, 'Finish recording')
+    expect(wrapper.text()).toContain('Unfinished transcript')
     await clickButton(wrapper, 'Insert')
+    expect(wrapper.emitted('text')).toBeUndefined()
+    await clickButton(wrapper, 'Use unfinished text')
     expect(wrapper.emitted('text')).toEqual([['sample settled sample pending']])
-    expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(transcribe).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 

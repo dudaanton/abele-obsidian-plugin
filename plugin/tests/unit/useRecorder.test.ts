@@ -87,6 +87,18 @@ beforeEach(() => {
 })
 
 describe('starting', () => {
+  it('keeps the PCM tap over resume and releases it on stop', async () => {
+    const recorder = useRecorder(fakeWindow().win)
+    const release = vi.fn()
+    await recorder.start(() => release)
+    recorder.pause()
+    recorder.resume()
+    expect(release).not.toHaveBeenCalled()
+    await recorder.stop()
+    expect(release).toHaveBeenCalledOnce()
+    recorder.dispose()
+    expect(release).toHaveBeenCalledOnce()
+  })
   it('appends loudness readings without copying the previous waveform', async () => {
     const { win, fire } = fakeWindow()
     const recorder = useRecorder(win)

@@ -29740,5 +29740,45 @@
       "es",
       "lv"
     ]
+  },
+  "settings.voice.unfinished": {
+    "englishHash": "e8de1869fef1056d2400c557e13fffd518c5d945be1373b6614e7092600462da",
+    "context": "On-device dictation result and recovery",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.afterFinish": {
+    "englishHash": "4b648d5b4b3ebe41100f7b1c8fce89f01974866be486a2efdd437eb57fa64b48",
+    "context": "On-device dictation result and recovery",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.useUnfinished": {
+    "englishHash": "9b6cbcc508436fc127cbc31f301a5b416cdb7786f189dc48c37eae93ec9988e3",
+    "context": "On-device dictation result and recovery",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
+  },
+  "settings.voice.emptyLocal": {
+    "englishHash": "70f6fb87713a0a43b5ad99e15ed9a71f3bc3840a0f005e83a971243b03ed58d5",
+    "context": "On-device dictation result and recovery",
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
   }
 }

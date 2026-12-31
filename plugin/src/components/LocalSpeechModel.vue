@@ -20,11 +20,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onMounted, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { t } from '@/i18n'
 import { providerErrorWords } from '@/i18n/providerWords'
 import { MODEL_HOST, speechFiles } from '@/audio/local/models'
-import { modelDownloads } from '@/audio/local/modelDownloads'
+import { modelDownloads, MODEL_DOWNLOAD_CHANNEL } from '@/audio/local/modelDownloads'
 import { supportsLocalSpeech } from '@/audio/local/runtime'
 import Button from './obsidian/Button.vue'
 import Setting from './obsidian/Setting.vue'
@@ -53,14 +53,24 @@ const description = computed(() => {
     : t('settings.voice.localMissing', { size: size.value, host: MODEL_HOST })
 })
 
+let owner: Window | undefined
+let channel: BroadcastChannel | undefined
+const refresh = () => {
+  if (supported && !props.progressOnly) void downloads.value?.refresh(props.language)
+}
 onMounted(() => {
   const node = instance?.vnode.el as Node | null
-  downloads.value = modelDownloads(node?.ownerDocument?.defaultView ?? window)
-})
-watch(
-  () => [downloads.value, props.language, props.progressOnly],
-  () => {
-    if (supported && !props.progressOnly) void downloads.value?.refresh(props.language)
+  owner = node?.ownerDocument?.defaultView ?? window
+  downloads.value = modelDownloads(owner)
+  owner.addEventListener('focus', refresh)
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel(MODEL_DOWNLOAD_CHANNEL)
+    channel.onmessage = refresh
   }
-)
+})
+onBeforeUnmount(() => {
+  owner?.removeEventListener('focus', refresh)
+  channel?.close()
+})
+watch(() => [downloads.value, props.language, props.progressOnly], refresh)
 </script>
