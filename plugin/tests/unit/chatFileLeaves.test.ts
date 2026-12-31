@@ -112,6 +112,17 @@ describe('opening a chat file into a leaf', () => {
     ])
   })
 
+  it('restores a surviving sidebar when no main tab remains', async () => {
+    const note = new FakeLeaf('markdown', 300)
+    const panel = new FakeLeaf('abele-ai-sidebar-view', 500)
+    const blank = new FakeLeaf('empty', 600)
+    ws.tabs = [note, blank]
+    ws.side = [panel]
+    open.mockImplementationOnce(async () => note.detach())
+    await blank.openFile(file('Chats/Talk.abchat'))
+    expect(ws.activated).toEqual([{ leaf: panel, focus: true }])
+  })
+
   it('makes nothing active when the chat is turned away from a leaf holding a note', async () => {
     const note = new FakeLeaf('markdown', 300)
     ws.tabs = [new FakeLeaf('markdown', 100), note]
