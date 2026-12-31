@@ -129,7 +129,7 @@ export async function installBuild(pluginDir: string): Promise<string> {
         if (app.vault.getName() !== ${JSON.stringify(PHONE_VAULT)} || !window.__abeleTest || app.plugins?.loadingPluginId) return false
         const hashes = ${JSON.stringify(hashes)}
         const loaded = window.__e2eInstalledBuild
-        if (!loaded || loaded.api !== window.__abeleTest || loaded.generation !== (window.__e2ePageGeneration ??= performance.timeOrigin) ||
+        if (!loaded || loaded.apiRef?.deref() !== window.__abeleTest || loaded.generation !== (window.__e2ePageGeneration ??= performance.timeOrigin) ||
           JSON.stringify(loaded.hashes) !== JSON.stringify(hashes)) return false
         for (const [name, expected] of Object.entries(hashes)) {
           const bytes = await app.vault.adapter.readBinary(app.vault.configDir + '/plugins/abele/' + name)
@@ -139,7 +139,7 @@ export async function installBuild(pluginDir: string): Promise<string> {
         }
         // A timed-out worker may have left a live page job. Reload rather than let it
         // continue writing or driving the UI alongside the retry session.
-        return loaded.api === window.__abeleTest && loaded.generation === (window.__e2ePageGeneration ??= performance.timeOrigin) &&
+        return loaded.apiRef?.deref() === window.__abeleTest && loaded.generation === (window.__e2ePageGeneration ??= performance.timeOrigin) &&
           !window.__abeleRendererDirty && !Object.values(window.__e2eJobs || {}).some(job => !job.done)
       })()`,
           30_000
@@ -284,7 +284,7 @@ export async function installBuild(pluginDir: string): Promise<string> {
     `(() => {
     // Snapshot once: a quantized time-origin getter can differ on a later read.
     window.__e2eInstalledBuild = { hashes: ${JSON.stringify(hashes)},
-      generation: (window.__e2ePageGeneration ??= performance.timeOrigin), api: window.__abeleTest }
+      generation: (window.__e2ePageGeneration ??= performance.timeOrigin), apiRef: new WeakRef(window.__abeleTest) }
     sessionStorage.removeItem('${key}')
     return 'ready'
   })()`,

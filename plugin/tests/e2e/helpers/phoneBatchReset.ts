@@ -10,7 +10,7 @@ export async function resetPhoneBatchSyncState(
   if (!lease) throw new Error('Phone batch reset requires the phone lease')
   const identityRaw = await run(
     `(() => JSON.stringify({vault:app.vault.getName(),appId:app.appId,
-      apiMatch:!!window.__abeleTest && window.__e2eInstalledBuild?.api===window.__abeleTest,
+      apiMatch:!!window.__abeleTest && window.__e2eInstalledBuild?.apiRef?.deref()===window.__abeleTest,
       installedGeneration:window.__e2eInstalledBuild?.generation ?? null,
       pageGeneration:window.__e2ePageGeneration}))()`,
     30_000

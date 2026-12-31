@@ -29,7 +29,12 @@ const frame=()=>new Promise(r=>requestAnimationFrame(()=>r(performance.now())));
 let node: Awaited<ReturnType<typeof startPairedNode>> | undefined
 afterAll(async () => node?.close())
 
-it('opens a giant session at its end over a remote connection, pages back, types and streams smoothly with bounded memory', async () => {
+it('opens a giant session at its end over a remote connection, pages back, types and streams smoothly with bounded memory', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(async () => {
+    await evalLong(`(async()=>{window.__giantProbeCleanup?.();return true})()`)
+  })
   node = await startPairedNode({ latencyMs: LATENCY_MS })
   const { registration, traffic } = node
   const created = { session: await node.session('Sample long session'), node: node.node }
@@ -77,10 +82,17 @@ it('opens a giant session at its end over a remote connection, pages back, types
       const connection=nodes.connection(${JSON.stringify(registration)});
       await until(()=>connection.state.value==='connected','The reconnection');
       const heapBefore=heap();
-      const store=connection.client.store,tx=store.transaction.bind(store);
+      const store=connection.client.store,tx=store.transaction;
       window.__giantProbe={tx:0,txMs:0,longTasks:0,longMs:0};
-      store.transaction=async(work)=>{const t=performance.now();try{return await tx(work)}finally{window.__giantProbe.tx++;window.__giantProbe.txMs+=performance.now()-t}};
-      try{new PerformanceObserver(l=>{for(const e of l.getEntries()){window.__giantProbe.longTasks++;window.__giantProbe.longMs+=e.duration}}).observe({type:'longtask'})}catch{}
+      store.transaction=async(work)=>{const t=performance.now();try{return await tx.call(store,work)}finally{window.__giantProbe.tx++;window.__giantProbe.txMs+=performance.now()-t}};
+      let observer;
+      window.__giantProbeCleanup=()=>{
+        observer?.disconnect();
+        store.transaction=tx;
+        delete window.__giantProbe;
+        delete window.__giantProbeCleanup;
+      };
+      try{observer=new PerformanceObserver(l=>{for(const e of l.getEntries()){window.__giantProbe.longTasks++;window.__giantProbe.longMs+=e.duration}});observer.observe({type:'longtask'})}catch{}
       const t0=performance.now();
       await chats.openNodeSession({kind:'node-session',nodeId:${JSON.stringify(created.node)},registrationId:${JSON.stringify(registration)},sessionId:${JSON.stringify(created.session)},title:'Sample long session'});
       await chats.revealSidebar({focus:false});
@@ -145,8 +157,9 @@ it('opens a giant session at its end over a remote connection, pages back, types
       void presenter.send('stream 300 15');
       const frames=[];let last=performance.now(),done=false;
       (async()=>{while(!done){const now=await frame();frames.push(now-last);last=now}})();
-      const refreshOf=presenter.refresh.bind(presenter);window.__giantProbe.refresh=0;window.__giantProbe.refreshMs=0;
-      presenter.refresh=async()=>{const t=performance.now();try{return await refreshOf()}finally{window.__giantProbe.refresh++;window.__giantProbe.refreshMs+=performance.now()-t}};
+      const refreshOf=presenter.refresh;window.__giantProbe.refresh=0;window.__giantProbe.refreshMs=0;
+      presenter.refresh=async()=>{const t=performance.now();try{return await refreshOf.call(presenter)}finally{window.__giantProbe.refresh++;window.__giantProbe.refreshMs+=performance.now()-t}};
+      try {
       const seqBefore=await nodes.connection(${JSON.stringify(registration)}).client.cursor(${JSON.stringify(created.session)});
       const t0=performance.now();
       await until(()=>[...root.querySelectorAll('.abele-chat-msg')].some(m=>m.textContent.includes('word40 ')),'The streamed answer',60000);
@@ -161,7 +174,9 @@ it('opens a giant session at its end over a remote connection, pages back, types
       probe.refreshMs=Math.round(probe.refreshMs);
       probe.types=await client.store.transaction(st=>{const c={};for(const e of st.events[${JSON.stringify(created.session)}]??[])if(e.seq>seqBefore)c[e.type]=(c[e.type]??0)+1;return c});
       probe.store=await client.store.transaction(st=>{const size=v=>JSON.stringify(v??null).length;return{total:size(st),streams:Object.fromEntries(Object.entries(st.events).map(([k,v])=>[k.slice(0,12),{events:v.length,kB:Math.round(size(v)/1024)}])),resultsKB:Math.round(size(st.results)/1024),results:Object.keys(st.results).length,artifactKB:Math.round(size(st.artifactData)/1024),outbox:st.outbox.length}});
-      const heapLive=heap();await wait(8000);return JSON.stringify({typing,streamingTyping,firstMs,streamMs,frames:stats(frames),heapLive,heapSettled:heap(),probe})})()`,
+      const heapLive=heap();await wait(8000);return JSON.stringify({typing,streamingTyping,firstMs,streamMs,frames:stats(frames),heapLive,heapSettled:heap(),probe})
+      } finally { done = true; presenter.refresh = refreshOf }
+      })()`,
       240000
     )
   ) as {

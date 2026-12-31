@@ -117,7 +117,7 @@ async function installedProbe(change: string) {
   await installBuild(process.cwd())
   const code = phone.eval.mock.calls[0][0]
   const api = {}
-  const loaded = { hashes: { ...hashes }, api, generation: 10 }
+  const loaded = { hashes: { ...hashes }, apiRef: new WeakRef(api), generation: 10 }
   const page = {
     __abeleTest: api as object | null,
     __e2eInstalledBuild: loaded,

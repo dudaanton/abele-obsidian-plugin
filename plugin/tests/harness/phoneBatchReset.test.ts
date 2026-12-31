@@ -108,7 +108,11 @@ it('refuses a missing build generation even when both generation fields are abse
 
 it('uses one page generation snapshot when the host time origin changes rounding', async () => {
   let reads = 0
-  const page = { __e2eInstalledBuild: { generation: 42.6, api: {} }, __e2ePageGeneration: 42.6 }
+  const api = {}
+  const page = {
+    __e2eInstalledBuild: { generation: 42.6, apiRef: new WeakRef(api) },
+    __e2ePageGeneration: 42.6,
+  }
   const app = { vault: { getName: () => 'sample-vault' }, appId: 'sample-app' }
   const host = {
     get timeOrigin() {
@@ -118,7 +122,7 @@ it('uses one page generation snapshot when the host time origin changes rounding
   const run = vi.fn(async (code: string) => {
     if (code.includes('wipePhonePool')) return JSON.stringify({ paths: ['.abele-sync'] })
     return new Function('window', 'app', 'performance', 'return (' + code + ')')(
-      { ...page, __abeleTest: page.__e2eInstalledBuild.api },
+      { ...page, __abeleTest: api },
       app,
       host
     )
