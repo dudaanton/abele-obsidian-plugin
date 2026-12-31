@@ -4,6 +4,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { taskStateField, taskMetadataExtension } from '@/editor/TaskPlugin'
 import { galleryExtensions } from '@/editor/GalleryPlugin'
 import { galleryPostProcessor } from '@/editor/galleryPostProcessor'
+import { clearGalleryThumbnails } from '@/helpers/galleryThumbnails'
 import { recordSignatures, SIGNATURE_PROCESSOR_ORDER } from '@/components/obsidian/markdownParts'
 import { mermaidExtensions, refreshMermaidEditors } from '@/editor/MermaidPlugin'
 import { editorSyntaxExtension, refreshSyntaxEditors } from '@/editor/EditorSyntax'
@@ -31,6 +32,7 @@ import '@/markdown/print.css'
 
 /** Startup section; called at its original lifecycle position. */
 export function registerEditor(plugin: Plugin) {
+  plugin.register(clearGalleryThumbnails)
   plugin.registerMarkdownPostProcessor(
     (el, ctx) => settlePrintProcessor(el, printNoteChrome(el, ctx), 65_000),
     1000

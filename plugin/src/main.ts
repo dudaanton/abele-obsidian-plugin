@@ -1,4 +1,3 @@
-import { clearGalleryThumbnails } from '@/helpers/galleryThumbnails'
 
 import { DeviceIntentStore } from './services/DeviceIntentStore'
 import { t, initializeLocale, currentLocale } from '@/i18n'
@@ -305,7 +304,6 @@ export default class AbelePlugin extends Plugin {
   }
 
   async onload() {
-    this.register(clearGalleryThumbnails)
     markLoad('onloadStart')
     this.syncTimeline.mark('onload')
     try {
