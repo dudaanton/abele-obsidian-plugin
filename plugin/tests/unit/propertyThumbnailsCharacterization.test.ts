@@ -147,6 +147,42 @@ describe('file-card thumbnails', () => {
     expect(openZip).toHaveBeenCalledTimes(2)
   })
 
+  it.each([true, false])(
+    'releases the PDF canvas before destroying the document (success=%s)',
+    async (success) => {
+      const env = setup()
+      const canvases: HTMLCanvasElement[] = []
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+        this: HTMLCanvasElement
+      ) {
+        canvases.push(this)
+        return {} as never
+      })
+      const encode = vi
+        .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+        .mockImplementation(function (this: HTMLCanvasElement) {
+          expect(this.width).toBe(160)
+          return 'data:image/jpeg;sample'
+        })
+      const destroy = vi.fn(() =>
+        Promise.resolve(canvases.map((canvas) => [canvas.width, canvas.height]))
+      )
+      const render = () => ({
+        promise: success ? Promise.resolve() : Promise.reject(new Error('Sample render failed')),
+      })
+      const getPage = async () => ({ getViewport: () => ({ width: 160, height: 200 }), render })
+      const getDocument = () => ({ promise: Promise.resolve({ getPage, destroy }) })
+      vi.mocked(loadPdfJs).mockResolvedValue({ getDocument } as never)
+      expect(await thumbnailOf(env.app, env.file('Files/sample.pdf'))).toBe(
+        success ? 'data:image/jpeg;sample' : null
+      )
+      expect(encode).toHaveBeenCalledTimes(success ? 1 : 0)
+      expect(canvases.map((canvas) => [canvas.width, canvas.height])).toEqual([[0, 0]])
+      expect(destroy).toHaveBeenCalledOnce()
+      expect(await destroy.mock.results[0].value).toEqual([[0, 0]])
+    }
+  )
+
   it('returns no PDF picture without a library and renders the first page at card width with scripting disabled', async () => {
     const env = setup()
     const file = env.file('Files/sample.pdf')

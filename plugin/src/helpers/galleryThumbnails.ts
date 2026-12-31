@@ -201,6 +201,7 @@ async function resizeGalleryPhoto(
 ): Promise<string | null> {
   if (typeof createImageBitmap !== 'function') throw new Error('Image bitmap decoding unavailable')
   let bitmap: ImageBitmap | null = null
+  let canvas: HTMLCanvasElement | undefined
   try {
     const type = /\.png$/i.test(path)
       ? 'image/png'
@@ -219,7 +220,8 @@ async function resizeGalleryPhoto(
     } catch {
       bitmap = await createImageBitmap(source)
     }
-    const canvas = createEl('canvas')
+    canvas = createEl('canvas')
+    const output = canvas
     const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
@@ -231,10 +233,14 @@ async function resizeGalleryPhoto(
       : /\.(webp|avif)$/i.test(path)
         ? 'image/webp'
         : 'image/jpeg'
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, 0.82))
+    const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, format, 0.82))
     if (!blob) throw new Error('Preview encoding unavailable')
     return URL.createObjectURL(blob)
   } finally {
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
     bitmap?.close()
   }
 }

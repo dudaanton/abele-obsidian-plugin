@@ -167,6 +167,30 @@ describe('gallery thumbnails', () => {
     log.mockRestore()
   })
 
+  it.each([true, false])(
+    'releases the temporary canvas after encoding (success=%s)',
+    async (success) => {
+      const canvas = document.createElement('canvas')
+      vi.stubGlobal('createEl', () => canvas)
+      vi.stubGlobal('createImageBitmap', async () => ({ width: 320, height: 240, close: vi.fn() }))
+      vi.spyOn(canvas, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
+      vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => {
+        expect(canvas.width).toBeGreaterThan(0)
+        callback(success ? new Blob(['sample']) : null)
+      })
+      vi.spyOn(console, 'debug').mockImplementation(() => {})
+      try {
+        const file = { path: 'sample.jpg', stat: { mtime: 1, size: 600_000 } }
+        const result = await galleryThumbnail(file, async () => new ArrayBuffer(4))
+        expect(result === null).toBe(!success)
+        expect([canvas.width, canvas.height]).toEqual([0, 0])
+      } finally {
+        vi.unstubAllGlobals()
+        vi.restoreAllMocks()
+      }
+    }
+  )
+
   it('retries JPEG preview decoding without resize options', async () => {
     const bitmap = { width: 4032, height: 3024, close: vi.fn() }
     const decode = vi

@@ -134,12 +134,17 @@ async function pdfFirstPage(app: App, file: TFile): Promise<string | null> {
     const unit = page.getViewport({ scale: 1 })
     const viewport = page.getViewport({ scale: PAGE_WIDTH / unit.width })
     const canvas = activeWindow.createEl('canvas')
-    canvas.width = Math.ceil(viewport.width)
-    canvas.height = Math.ceil(viewport.height)
-    const context = canvas.getContext('2d')
-    if (!context) return null
-    await page.render({ canvasContext: context, viewport }).promise
-    return canvas.toDataURL('image/jpeg', 0.8)
+    try {
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      const context = canvas.getContext('2d')
+      if (!context) return null
+      await page.render({ canvasContext: context, viewport }).promise
+      return canvas.toDataURL('image/jpeg', 0.8)
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
+    }
   } finally {
     void pdf.destroy()
   }
