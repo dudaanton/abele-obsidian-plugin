@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { computed } from 'vue'
 import { Menu } from 'obsidian'
@@ -36,10 +36,9 @@ function client() {
 function menu(host: HTMLElement) {
   const show = vi.spyOn(Menu.prototype, 'showAtPosition')
   host.querySelector<HTMLButtonElement>('[data-lsp-analysis] button')!.click()
-  return show.mock.contexts
-    .at(-1)!
-    .items.map((item) => item.title)
-    .join('\n')
+  const shown = show.mock.contexts.at(-1)
+  assert(shown instanceof Menu)
+  return shown.items.map((item) => item.title).join('\n')
 }
 function tools(fake = client(), props = {}, connected = true) {
   const host = document.body.appendChild(document.createElement('div'))

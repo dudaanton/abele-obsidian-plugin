@@ -281,7 +281,7 @@ describe('node language diagnostics in the shared file viewer', () => {
           .mockRejectedValueOnce(new Error('Sample status failure'))
           .mockResolvedValue([]),
         open: vi.fn(async () => ({ servers: ['typescript'] })),
-        diagnostics: async () => [],
+        diagnostics: async (): Promise<never[]> => [],
         close: async () => {},
       },
     }
