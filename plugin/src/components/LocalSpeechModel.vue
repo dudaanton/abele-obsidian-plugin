@@ -14,25 +14,28 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { t } from '@/i18n'
 import { providerErrorWords } from '@/i18n/providerWords'
-import { MODEL_HOST, SPEECH_BYTES } from '@/audio/local/models'
+import { MODEL_HOST, speechFiles } from '@/audio/local/models'
 import { downloadLocalSpeech, speechStore, supportsLocalSpeech } from '@/audio/local/runtime'
 import Button from './obsidian/Button.vue'
 import Setting from './obsidian/Setting.vue'
 
-defineProps<{ compact?: boolean }>()
+const props = withDefaults(defineProps<{ compact?: boolean; language?: string }>(), {
+  language: 'en',
+})
 const supported = supportsLocalSpeech()
 const ready = ref(false)
 const loaded = ref(false)
 const failure = ref('')
 const bytes = ref(0)
 const download = shallowRef<AbortController>()
-const size = (SPEECH_BYTES / 1e6).toFixed(1)
+const total = speechFiles(props.language).reduce((sum, file) => sum + file.size, 0)
+const size = (total / 1e6).toFixed(1)
 
 const description = computed(() => {
   if (!supported) return t('settings.voice.localUnsupported')
   if (download.value) {
     return t('settings.voice.localProgress', {
-      percent: Math.floor((bytes.value / SPEECH_BYTES) * 100),
+      percent: Math.floor((bytes.value / total) * 100),
     })
   }
   if (!loaded.value) return ''
@@ -48,7 +51,7 @@ const showFailure = (error: unknown) => {
 onMounted(async () => {
   if (!supported) return
   try {
-    ready.value = await speechStore().has()
+    ready.value = await speechStore(props.language).has()
   } catch (error) {
     showFailure(error)
   } finally {
@@ -65,9 +68,13 @@ async function start() {
   failure.value = ''
   bytes.value = 0
   try {
-    await downloadLocalSpeech(controller.signal, (count) => {
-      bytes.value = count
-    })
+    await downloadLocalSpeech(
+      controller.signal,
+      (count) => {
+        bytes.value = count
+      },
+      props.language
+    )
     ready.value = true
   } catch (error) {
     if (!controller.signal.aborted) showFailure(error)
@@ -78,7 +85,7 @@ async function start() {
 
 async function remove() {
   try {
-    await speechStore().remove()
+    await speechStore(props.language).remove()
     ready.value = false
     failure.value = ''
   } catch (error) {

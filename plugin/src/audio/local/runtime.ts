@@ -1,6 +1,6 @@
 import SpeechWorker from './worker?worker&inline'
 import readWasm from './tinyasr.wasm?packed'
-import { downloadSpeechFile, SPEECH_FILES } from './models'
+import { downloadSpeechFile, speechFiles, speechModelId } from './models'
 import { indexedSpeechStore } from './store'
 
 export const supportsLocalSpeech = () =>
@@ -10,24 +10,36 @@ export const supportsLocalSpeech = () =>
   typeof crypto !== 'undefined' &&
   Boolean(crypto.subtle)
 
-export const speechStore = () => indexedSpeechStore(indexedDB)
+export const speechStore = (language = 'en') => indexedSpeechStore(indexedDB, language)
 
-export async function downloadLocalSpeech(signal: AbortSignal, progress: (bytes: number) => void) {
-  const download = () => fetchAndStore(signal, progress)
+export async function downloadLocalSpeech(
+  signal: AbortSignal,
+  progress: (bytes: number) => void,
+  language = 'en'
+) {
+  const download = () => fetchAndStore(signal, progress, language)
   if (navigator.locks) {
-    await navigator.locks.request('abele-local-speech-model', { signal }, download)
+    await navigator.locks.request(
+      'abele-local-speech-model-' + speechModelId(language),
+      { signal },
+      download
+    )
   } else {
     await download()
   }
 }
 
-async function fetchAndStore(signal: AbortSignal, progress: (bytes: number) => void) {
-  const store = speechStore()
+async function fetchAndStore(
+  signal: AbortSignal,
+  progress: (bytes: number) => void,
+  language: string
+) {
+  const store = speechStore(language)
   if (await store.has()) return
   const files: ArrayBuffer[] = []
   const request = window.fetch.bind(window)
   let total = 0
-  for (const file of SPEECH_FILES) {
+  for (const file of speechFiles(language)) {
     files.push(
       await downloadSpeechFile(
         file,
@@ -46,6 +58,7 @@ async function fetchAndStore(signal: AbortSignal, progress: (bytes: number) => v
 export class MissingSpeechModel extends Error {}
 
 let worker: Worker | undefined
+let workerModel: string | undefined
 let timer: number | undefined
 let active: AbortController | undefined
 
@@ -53,6 +66,7 @@ function releaseWorker() {
   window.clearTimeout(timer)
   worker?.terminate()
   worker = undefined
+  workerModel = undefined
 }
 
 export function stopLocalSpeech() {
@@ -73,9 +87,11 @@ export async function recognizeLocalSpeech(
   signal?.addEventListener('abort', abort, { once: true })
   window.clearTimeout(timer)
   try {
-    const store = speechStore()
+    const store = speechStore(language)
     if (!(await store.has())) throw new MissingSpeechModel()
     controller.signal.throwIfAborted()
+    const model = speechModelId(language)
+    if (workerModel !== model) releaseWorker()
     const files = worker ? undefined : await store.read()
     controller.signal.throwIfAborted()
     if (!worker && !files) throw new MissingSpeechModel()
@@ -83,6 +99,7 @@ export async function recognizeLocalSpeech(
     // Keep ownership of the recording with the caller so it can retry after cancellation.
     const recording = wav.slice().buffer
     const session = (worker ??= new SpeechWorker())
+    workerModel = model
     return await new Promise<string>((resolve, reject) => {
       controller.signal.addEventListener(
         'abort',

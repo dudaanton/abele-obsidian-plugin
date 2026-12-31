@@ -1,4 +1,4 @@
-import { SPEECH_MODEL_ID } from './models'
+import { speechModelId } from './models'
 
 export interface SpeechStore {
   has(): Promise<boolean>
@@ -8,7 +8,8 @@ export interface SpeechStore {
 }
 
 /** One transaction publishes all verified files together. Interrupted downloads leave no entry. */
-export function indexedSpeechStore(storage: IDBFactory): SpeechStore {
+export function indexedSpeechStore(storage: IDBFactory, language = 'en'): SpeechStore {
+  const id = speechModelId(language)
   async function operation<T>(
     mode: IDBTransactionMode,
     run: (store: IDBObjectStore) => IDBRequest<T>,
@@ -46,13 +47,13 @@ export function indexedSpeechStore(storage: IDBFactory): SpeechStore {
     }
   }
   return {
-    has: async () => Boolean(await operation('readonly', (store) => store.count(SPEECH_MODEL_ID))),
-    read: () => operation('readonly', (store) => store.get(SPEECH_MODEL_ID)),
+    has: async () => Boolean(await operation('readonly', (store) => store.count(id))),
+    read: () => operation('readonly', (store) => store.get(id)),
     write: async (files, signal) => {
-      await operation('readwrite', (store) => store.put(files, SPEECH_MODEL_ID), signal)
+      await operation('readwrite', (store) => store.put(files, id), signal)
     },
     remove: async () => {
-      await operation('readwrite', (store) => store.delete(SPEECH_MODEL_ID))
+      await operation('readwrite', (store) => store.delete(id))
     },
   }
 }

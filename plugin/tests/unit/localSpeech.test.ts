@@ -3,11 +3,21 @@ import { expect, it, vi } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { downloadSpeechFile, localSpeechLanguage } from '@/audio/local/models'
 import { indexedSpeechStore } from '@/audio/local/store'
+import { LOCAL_LANGUAGES, SPEECH_PACKS, speechFiles } from '@/audio/local/models'
+
+it('publishes metadata for every pack and resolves every supported language', () => {
+  expect(SPEECH_PACKS).toHaveLength(38)
+  for (const pack of SPEECH_PACKS) {
+    expect(pack.size).toBeGreaterThan(0)
+    expect(pack.hash).toMatch(/^[a-f0-9]{64}$/)
+  }
+  for (const language of LOCAL_LANGUAGES) expect(speechFiles(language)).toHaveLength(3)
+})
 
 it('uses the selected supported language, then the app language, then English', () => {
   expect(localSpeechLanguage('uk', 'ru')).toBe('uk')
   expect(localSpeechLanguage('', 'ru-RU')).toBe('ru')
-  expect(localSpeechLanguage('ja', 'de')).toBe('en')
+  expect(localSpeechLanguage('unsupported', 'unsupported')).toBe('en')
 })
 
 const file = {

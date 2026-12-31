@@ -1,5 +1,5 @@
 import { loadSpeechEngine } from './engine'
-import { SPEECH_FILES, verifySpeechFile } from './models'
+import { speechFiles, verifySpeechFile } from './models'
 
 export interface SpeechWorkerRequest {
   wasm?: ArrayBuffer
@@ -12,9 +12,9 @@ let engine: Awaited<ReturnType<typeof loadSpeechEngine>> | undefined
 self.onmessage = async ({ data }: MessageEvent<SpeechWorkerRequest>) => {
   try {
     if (data.wasm && data.files) {
-      if (data.files.length !== SPEECH_FILES.length)
-        throw new Error('Incomplete local speech model')
-      for (const [index, file] of SPEECH_FILES.entries()) {
+      const expected = speechFiles(data.language)
+      if (data.files.length !== expected.length) throw new Error('Incomplete local speech model')
+      for (const [index, file] of expected.entries()) {
         await verifySpeechFile(file, data.files[index])
       }
       engine = await loadSpeechEngine(data.wasm, data.files)

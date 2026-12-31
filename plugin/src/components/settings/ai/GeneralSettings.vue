@@ -202,7 +202,7 @@
               @update:model-value="setVoice('localLanguage', $event)"
             />
           </Setting>
-          <LocalSpeechModel />
+          <LocalSpeechModel :key="localModelLanguage" :language="localModelLanguage" />
         </template>
         <template v-else-if="voice.kind === 'speech'">
           <Setting
@@ -385,8 +385,9 @@ import ProvidersSection from './ProvidersSection.vue'
 import RetrySection from './RetrySection.vue'
 import SecretsSection from './SecretsSection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { getLanguage } from 'obsidian'
 import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
-import { LOCAL_LANGUAGES } from '@/audio/local/models'
+import { LOCAL_LANGUAGES, localSpeechLanguage } from '@/audio/local/models'
 import { DEFAULT_TRANSCRIPTION, speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import {
   DEFAULT_VOICE_SETTINGS,
@@ -655,11 +656,23 @@ const voiceConnectionOptions = computed(() => [
   { value: 'speech', display: t('settings.voice.speech') },
   { value: 'local', display: t('settings.voice.local') },
 ])
+const localModelLanguage = computed(() =>
+  localSpeechLanguage(voice.value.localLanguage || voice.value.language, getLanguage())
+)
+const localLanguageLabel = (code: string) => {
+  if (code === 'ku-Kurmanji') return 'Kurmancî'
+  if (code === 'ku-Sorani') return 'سۆرانی'
+  try {
+    return new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
 const localVoiceLanguages = computed(() => [
   { value: '', display: t('settings.voice.localDefault') },
   ...LOCAL_LANGUAGES.map((code) => ({
     value: code,
-    display: new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code,
+    display: localLanguageLabel(code),
   })),
 ])
 const speechAddressInvalid = computed(() =>
