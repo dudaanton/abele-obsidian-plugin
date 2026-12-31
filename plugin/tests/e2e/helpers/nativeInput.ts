@@ -510,7 +510,7 @@ export function inputCommandDeadline(
   })
 }
 
-/** Pair native downs and ups while leaving setup, idle waits and captures outside the lane. */
+/** Emit a best-effort trace writer for scoped gestures. */
 function gestureTraceSource(): string {
   const batch = scopedGestureConfig()?.batch
   return batch
@@ -518,6 +518,7 @@ function gestureTraceSource(): string {
     : 'undefined'
 }
 
+/** Pair native downs and ups while leaving setup, idle waits and captures outside the lane. */
 function createInputDispatch(
   send: SendInput,
   acquire: () => Promise<(() => void | Promise<void>) & { leaseId?: string }>,

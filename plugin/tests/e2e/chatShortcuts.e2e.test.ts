@@ -82,16 +82,22 @@ const press = async (mods: Mod[], name: keyof typeof KEYS, verifyCopyFocus = fal
             current.focus()
             const composer = window.__abeleTest.composer()
             composer?.focus()
-            const focus = {
+            const readFocus = () => ({
               windowId: current.id,
               contentsId: contents.id,
+              windowOwnsContents: current.webContents.id === contents.id,
               windowFocused: current.isFocused(),
               documentFocused: document.hasFocus(),
               composerFocused: !!composer?.hasFocus(),
               attached: debuggerApi.isAttached(),
-            }
-            if (current.webContents.id !== contents.id || !focus.windowFocused ||
-                !focus.documentFocused || !focus.composerFocused || !focus.attached)
+            })
+            const ownsFocus = focus => focus.windowOwnsContents && focus.windowFocused &&
+              focus.documentFocused && focus.composerFocused && focus.attached
+            const deadline = performance.now() + 2000
+            while (!ownsFocus(readFocus()) && performance.now() < deadline)
+              await new Promise(resolve => setTimeout(resolve, 25))
+            const focus = readFocus()
+            if (!ownsFocus(focus))
               throw Error('Native Copy does not own focus: ' + JSON.stringify(focus))
             await dispatch()
           })
