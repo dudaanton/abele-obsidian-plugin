@@ -10,11 +10,18 @@ const jobs: Array<() => void> = []
 let active = 0
 let generation = 0
 const HEADER_SCAN_LIMIT = 64 * 1024
-const failedPreviewPaths = new Set<string>()
+const failedPreviews = new Set<string>()
+// A newly created vault file can reuse the same path and stat as a deleted one.
+const fileIds = new WeakMap<PhotoFile, number>()
+let nextFileId = 0
 
-function logPreviewFailure(path: string, error: unknown): void {
-  if (failedPreviewPaths.has(path)) return
-  failedPreviewPaths.add(path)
+function logPreviewFailure(version: string, path: string, error: unknown): void {
+  if (failedPreviews.has(version)) return
+  failedPreviews.add(version)
+  if (failedPreviews.size > MAX_ENTRIES) {
+    const oldest = failedPreviews.values().next().value
+    if (oldest !== undefined) failedPreviews.delete(oldest)
+  }
   console.debug('Gallery preview unavailable; using original image', path, error)
 }
 
@@ -95,8 +102,17 @@ export function needsGalleryThumbnail(file: PhotoFile): boolean {
   return file.stat.size >= MIN_BYTES && /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.path)
 }
 
+function previewVersion(file: PhotoFile): string {
+  let id = fileIds.get(file)
+  if (id === undefined) {
+    id = ++nextFileId
+    fileIds.set(file, id)
+  }
+  return `${id}\0${file.path}\0${file.stat.mtime}\0${file.stat.size}`
+}
+
 export function galleryThumbnailKey(file: PhotoFile, edge = 768): string {
-  return `${file.path}\0${file.stat.mtime}\0${file.stat.size}\0${edge}`
+  return `${previewVersion(file)}\0${edge}`
 }
 
 export function clearGalleryThumbnails(): void {
@@ -108,7 +124,7 @@ export function clearGalleryThumbnails(): void {
     })
   }
   cache.clear()
-  failedPreviewPaths.clear()
+  failedPreviews.clear()
 }
 
 function prune(): void {
@@ -143,6 +159,8 @@ export function galleryThumbnail(
   retain = false,
   edge = 768
 ): Promise<string | null> {
+  const path = file.path
+  const version = previewVersion(file)
   const key = galleryThumbnailKey(file, edge)
   const hit = cache.get(key)
   if (hit !== undefined) {
@@ -156,13 +174,13 @@ export function galleryThumbnail(
     if (cancelled()) return null
     try {
       const bytes = await read()
-      if (cancelled() || isAnimatedGalleryImage(bytes, file.path)) return null
-      const url = await (resize ? resize(bytes) : resizeGalleryPhoto(bytes, file.path, edge))
+      if (cancelled() || isAnimatedGalleryImage(bytes, path)) return null
+      const url = await (resize ? resize(bytes) : resizeGalleryPhoto(bytes, path, edge))
       if (!cancelled()) return url
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
       return null
     } catch (error) {
-      if (!cancelled()) logPreviewFailure(file.path, error)
+      if (!cancelled()) logPreviewFailure(version, path, error)
       return null
     }
   }, controller.signal)

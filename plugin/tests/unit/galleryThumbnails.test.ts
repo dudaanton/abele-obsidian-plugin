@@ -124,7 +124,7 @@ describe('gallery thumbnails', () => {
     ).toBeNull()
   })
 
-  it('falls back after a decoder error and logs it once per photo', async () => {
+  it('falls back after a decoder error and logs it once per file version', async () => {
     const decode = vi.fn(async () => {
       throw new Error('decode failed')
     })
@@ -133,14 +133,37 @@ describe('gallery thumbnails', () => {
     const file = { path: 'Photos/sample.jpg', stat: { mtime: 1, size: 4_000_000 } }
     const read = async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer
     expect(await galleryThumbnail(file, read)).toBeNull()
-    file.stat.mtime++
     expect(await galleryThumbnail(file, read)).toBeNull()
     expect(log).toHaveBeenCalledTimes(1)
+    file.stat.mtime++
+    expect(await galleryThumbnail(file, read)).toBeNull()
+    file.stat.size++
+    expect(await galleryThumbnail(file, read)).toBeNull()
+    file.path = 'Photos/renamed.jpg'
+    expect(await galleryThumbnail(file, read)).toBeNull()
+    expect(await galleryThumbnail({ ...file }, read)).toBeNull()
+    expect(log).toHaveBeenCalledTimes(5)
     expect(decode).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'image/jpeg' }),
       expect.anything()
     )
     vi.unstubAllGlobals()
+    log.mockRestore()
+  })
+
+  it('forgets failure diagnostics once the bounded history fills', async () => {
+    const log = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const file = { path: 'sample-0.jpg', stat: { mtime: 1, size: 4_000_000 } }
+    const fail = async () => {
+      throw new Error('Sample read failure')
+    }
+    for (let index = 0; index < 97; index++) {
+      file.path = `sample-${index}.jpg`
+      await galleryThumbnail(file, fail)
+    }
+    file.path = 'sample-0.jpg'
+    await galleryThumbnail(file, fail)
+    expect(log).toHaveBeenCalledTimes(98)
     log.mockRestore()
   })
 
