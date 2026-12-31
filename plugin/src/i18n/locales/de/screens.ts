@@ -197,6 +197,7 @@ export const screens = {
   'screens.gallery.addSelected': '{count} hinzufügen',
   'screens.gallery.addAction': 'Hinzufügen',
   'screens.gallery.alreadyAdded': 'Hinzugefügt',
+  'screens.gallery.vaultEmpty': 'In diesem Vault gibt es noch keine Bilder oder Videos.',
   'screens.gallery.fromVault': 'Aus dem Vault',
   'screens.gallery.fromDisk': 'Vom Datenträger',
   'screens.gallery.fromClipboard': 'Aus der Zwischenablage',

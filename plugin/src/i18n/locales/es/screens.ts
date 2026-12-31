@@ -202,6 +202,7 @@ export const screens = {
   'screens.gallery.addSelected': 'Añadir {count}',
   'screens.gallery.addAction': 'Añadir',
   'screens.gallery.alreadyAdded': 'Añadido',
+  'screens.gallery.vaultEmpty': 'Todavía no hay imágenes ni vídeos en esta bóveda.',
   'screens.gallery.fromVault': 'De la bóveda',
   'screens.gallery.fromDisk': 'Del disco',
   'screens.gallery.fromClipboard': 'Del portapapeles',

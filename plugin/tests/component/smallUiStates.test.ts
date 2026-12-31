@@ -1,3 +1,4 @@
+import GalleryVaultPicker from '@/components/GalleryVaultPicker.vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import dayjs from 'dayjs'
@@ -47,4 +48,16 @@ describe('small UI states', () => {
       }
     }
   )
+  it.each([
+    ['', 'No pictures or videos in this vault yet.'],
+    ['missing', 'No picture or video has that in its name.'],
+  ])('describes the empty vault picker for search %j', async (query, expected) => {
+    const app = useVault([])
+    view = mount(GalleryVaultPicker, {
+      props: { app, existing: new Set<string>() },
+      global: { stubs: { Modal: { template: '<div><slot /><slot name="footer" /></div>' } } },
+    })
+    await view.get('input').setValue(query)
+    expect(view.get('.abele-empty-state__description').text()).toBe(expected)
+  })
 })

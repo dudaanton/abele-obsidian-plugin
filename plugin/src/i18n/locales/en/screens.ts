@@ -187,6 +187,7 @@ export const screens = {
   'screens.gallery.addSelected': 'Add {count}',
   'screens.gallery.addAction': 'Add',
   'screens.gallery.alreadyAdded': 'Added',
+  'screens.gallery.vaultEmpty': 'No pictures or videos in this vault yet.',
   'screens.gallery.fromVault': 'From the vault',
   'screens.gallery.fromDisk': 'From disk',
   'screens.gallery.fromClipboard': 'From clipboard',

@@ -11,7 +11,7 @@
       <EmptyState
         v-if="!matches.length"
         variant="no-matches"
-        :text="t('screens.picker.imageNone')"
+        :text="t(searching ? 'screens.picker.imageNone' : 'screens.gallery.vaultEmpty')"
       />
       <div
         v-else

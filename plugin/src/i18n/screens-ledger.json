@@ -379,6 +379,11 @@
     "context": "Batch import into a picture gallery",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.gallery.vaultEmpty": {
+    "englishHash": "1c4c02bda3921465bf673721e224c442f2ac7dcea4ab54ed4f71c2d3417e121a",
+    "context": "Gallery vault picker with no pictures or videos and no search query",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.gallery.fromVault": {
     "englishHash": "18da9aa32dd71813f2da7625dc2ff1165d0bad2db84ce9755ca10083b8824a38",
     "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",

@@ -198,6 +198,7 @@ export const screens = {
   'screens.gallery.addSelected': 'Pievienot {count}',
   'screens.gallery.addAction': 'Pievienot',
   'screens.gallery.alreadyAdded': 'Pievienots',
+  'screens.gallery.vaultEmpty': 'Šajā krātuvē vēl nav attēlu vai videoklipu.',
   'screens.gallery.fromVault': 'No krātuves',
   'screens.gallery.fromDisk': 'No diska',
   'screens.gallery.fromClipboard': 'No starpliktuves',

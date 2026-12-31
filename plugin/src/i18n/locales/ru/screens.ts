@@ -211,6 +211,7 @@ export const screens = {
   'screens.gallery.addSelected': 'Добавить {count}',
   'screens.gallery.addAction': 'Добавить',
   'screens.gallery.alreadyAdded': 'Добавлено',
+  'screens.gallery.vaultEmpty': 'В этом хранилище пока нет изображений или видео.',
   'screens.gallery.fromVault': 'Из хранилища',
   'screens.gallery.fromDisk': 'С диска',
   'screens.gallery.fromClipboard': 'Из буфера обмена',
