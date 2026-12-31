@@ -6,7 +6,7 @@ import { captureSpeechPcm } from './capture'
 import type { SpeechPieces } from './filePieces'
 import { localSpeechInput, RecordedPcm } from './recordedPcm'
 import { localSpeechLanguage } from './models'
-import { openLiveSpeech, speechStore, supportsLocalSpeech } from './runtime'
+import { localSpeechGeneration, openLiveSpeech } from './runtime'
 import type { SpeechText } from './liveState'
 
 export function useVoicePreview() {
@@ -14,55 +14,58 @@ export function useVoicePreview() {
   const language = ref<string>()
   const degraded = ref(false)
   let recording: RecordedPcm | undefined
+  let generation = localSpeechGeneration()
+  const isCurrent = () => generation === localSpeechGeneration()
   const tap = (
     win: Window & typeof window,
     source: MediaStreamAudioSourceNode,
     state: Ref<RecorderState>
   ) => {
     const settings = voiceSettings()
-    if (settings.kind !== 'local') return
+    if (settings.kind !== 'local' || !isCurrent()) return
     const selected = localSpeechLanguage(settings.localLanguage || settings.language, getLanguage())
     language.value = selected
     const pcm = (recording = new RecordedPcm(win.Blob))
     let closed = false
     let session: ReturnType<typeof openLiveSpeech>
     let stopWatching: (() => void) | undefined
-    const closeCapture = captureSpeechPcm(
-      win,
-      source,
-      state,
-      (samples) => {
-        pcm.push(samples)
-        session?.push(samples)
+    session = openLiveSpeech(
+      selected,
+      (value) => {
+        text.value = value
       },
-      () => {
-        pcm.interrupt()
-        session?.close(true)
-        degraded.value = true
-      },
-      () => pcm.interrupt()
+      (failed) => {
+        if (failed) degraded.value = true
+        stopWatching?.()
+        session = undefined
+      }
     )
-    if (supportsLocalSpeech()) {
-      void (async () => {
-        if (!(await speechStore(selected).has()) || closed) return
-        session = openLiveSpeech(
-          selected,
-          (value) => {
-            text.value = value
-          },
-          (failed) => {
-            if (failed) degraded.value = true
-            stopWatching?.()
-            session = undefined
-          }
-        )
-        if (session) {
-          stopWatching = watch(state, (value) => session?.pause(value !== 'recording'), {
-            flush: 'sync',
-            immediate: true,
-          })
-        }
-      })().catch(() => session?.close(true))
+    if (session) {
+      stopWatching = watch(state, (value) => session?.pause(value !== 'recording'), {
+        flush: 'sync',
+        immediate: true,
+      })
+    }
+    const failCapture = () => {
+      pcm.interrupt()
+      session?.close(true)
+      degraded.value = true
+    }
+    let closeCapture: (() => Promise<void>) | undefined
+    try {
+      closeCapture = captureSpeechPcm(
+        win,
+        source,
+        state,
+        (samples) => {
+          pcm.push(samples)
+          session?.push(samples)
+        },
+        failCapture,
+        () => pcm.interrupt()
+      )
+    } catch {
+      failCapture()
     }
     return async () => {
       if (closed) return
@@ -86,9 +89,10 @@ export function useVoicePreview() {
 
   function reset() {
     releaseAudio()
+    generation = localSpeechGeneration()
     degraded.value = false
     text.value = null
     language.value = undefined
   }
-  return { text, language, degraded, tap, reset, input, releaseAudio }
+  return { text, language, degraded, tap, reset, input, releaseAudio, isCurrent }
 }

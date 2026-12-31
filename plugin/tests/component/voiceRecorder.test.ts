@@ -15,10 +15,10 @@ import VoiceRecorder from '@/components/VoiceRecorder.vue'
 import Button from '@/components/obsidian/Button.vue'
 import Waveform from '@/components/obsidian/Waveform.vue'
 import LocalSpeechModel from '@/components/LocalSpeechModel.vue'
-import { MissingSpeechModel } from '@/audio/local/runtime'
+import { MissingSpeechModel, stopLocalSpeech } from '@/audio/local/runtime'
 
-const { recorder, transcribe, toWav, options, allow, settings, openLive, capture } = vi.hoisted(
-  () => {
+const { recorder, transcribe, toWav, options, allow, settings, openLive, capture, hasModel } =
+  vi.hoisted(() => {
     const state = { value: 'idle' as string }
     return {
       recorder: {
@@ -41,9 +41,9 @@ const { recorder, transcribe, toWav, options, allow, settings, openLive, capture
       settings: vi.fn(),
       openLive: vi.fn(),
       capture: vi.fn(),
+      hasModel: vi.fn(),
     }
-  }
-)
+  })
 
 vi.mock('@/audio/useRecorder', () => ({ useRecorder: () => recorder }))
 vi.mock('@/audio/wav', () => ({ toWav, toLocalSpeechPieces: toWav }))
@@ -61,7 +61,7 @@ vi.mock('@/audio/local/runtime', async (original) => ({
   ...(await original<typeof import('@/audio/local/runtime')>()),
   openLiveSpeech: openLive,
   supportsLocalSpeech: () => true,
-  speechStore: () => ({ has: async () => true }),
+  speechStore: () => ({ has: hasModel }),
 }))
 vi.mock('@/audio/local/capture', () => ({ captureSpeechPcm: capture }))
 vi.mock('@/secrets/manualConsent', () => ({
@@ -113,9 +113,14 @@ beforeEach(() => {
   recorder.recording.value = null
   recorder.error.value = ''
   vi.clearAllMocks()
+  capture.mockReset()
+  openLive.mockReset()
+  recorder.start.mockReset()
+  recorder.stop.mockReset()
   recorder.reset.mockReset()
   recorder.dispose.mockReset()
   options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
+  hasModel.mockResolvedValue(true)
   settings.mockReturnValue({ kind: 'chat' })
   allow.mockResolvedValue(undefined)
   toWav.mockResolvedValue(new Uint8Array([1, 2, 3]))
@@ -146,6 +151,111 @@ describe('on-device dictation', () => {
     })
     return { wrapper: open(props), cleanup }
   }
+
+  it('disarms an unfinished Send when an Insert retry is cancelled', async () => {
+    const { wrapper } = start('local', { canSend: true })
+    transcribe
+      .mockRejectedValueOnce(new Error('Fixture automatic failure'))
+      .mockRejectedValueOnce(new Error('Fixture send failure'))
+      .mockImplementationOnce(() => new Promise(() => {}))
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    await clickButton(wrapper, 'Send')
+    expect(wrapper.text()).toContain('Use unfinished text')
+    await clickButton(wrapper, 'Insert')
+    await clickButton(wrapper, 'Cancel')
+    expect(wrapper.text()).not.toContain('Use unfinished text')
+    expect(wrapper.emitted('send')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('keeps Finish ownership if the composer closes during the PCM flush', async () => {
+    const heir = vi.fn()
+    const { wrapper } = start('local', { heir: () => heir })
+    let publish = () => {}
+    recorder.stop.mockReset().mockImplementationOnce(
+      () =>
+        new Promise<Blob>((resolve) => {
+          publish = () => {
+            const blob = new Blob(['sample'])
+            recorder.recording.value = blob
+            recorder.state.value = 'recorded'
+            resolve(blob)
+          }
+        })
+    )
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    wrapper.unmount()
+    expect(recorder.dispose).not.toHaveBeenCalled()
+    publish()
+    await flushPromises()
+    expect(heir).toHaveBeenCalledWith('привет как дела')
+    expect(recorder.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('enters local recognition without waiting for a second availability check', async () => {
+    const { wrapper } = start('local')
+    hasModel.mockImplementation(() => new Promise(() => {}))
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(transcribe).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('does not start an inherited final pass if the plugin unloads during flushing', async () => {
+    const heir = vi.fn()
+    const { wrapper } = start('local', { heir: () => heir })
+    let publish = () => {}
+    recorder.stop.mockReset().mockImplementationOnce(
+      () =>
+        new Promise<Blob>((resolve) => {
+          publish = () => {
+            const blob = new Blob(['sample'])
+            recorder.recording.value = blob
+            recorder.state.value = 'recorded'
+            resolve(blob)
+          }
+        })
+    )
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    wrapper.unmount()
+    stopLocalSpeech()
+    publish()
+    await flushPromises()
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(heir).not.toHaveBeenCalled()
+    expect(recorder.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('queues the first PCM in live recognition while the model is still being read', async () => {
+    const { wrapper } = start('local')
+    hasModel.mockImplementation(() => new Promise(() => {}))
+    const push = vi.fn()
+    openLive.mockReset().mockReturnValueOnce({ push, pause: vi.fn(), close: vi.fn() })
+    const sample = new Float32Array([0.25])
+    capture.mockImplementationOnce((_win, _source, _state, append) => {
+      append(sample)
+      return async () => {}
+    })
+    await clickIcon(wrapper, 'Start recording')
+    expect(push).toHaveBeenCalledWith(sample)
+    wrapper.unmount()
+  })
+
+  it('cancels the queued live startup when the capture fails before the model is read', async () => {
+    const { wrapper } = start('local')
+    const close = vi.fn()
+    openLive.mockReset().mockReturnValueOnce({ push: vi.fn(), pause: vi.fn(), close })
+    capture.mockImplementationOnce((_win, _source, _state, _append, fail) => {
+      fail()
+      return async () => {}
+    })
+    await clickIcon(wrapper, 'Start recording')
+    expect(close).toHaveBeenCalledWith(true)
+    wrapper.unmount()
+  })
 
   it.each(['occupied', 'stopped'])(
     'keeps complete PCM over a pause when live text is %s',

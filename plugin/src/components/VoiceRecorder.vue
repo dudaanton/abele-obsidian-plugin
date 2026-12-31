@@ -59,10 +59,6 @@
       </div>
     </template>
 
-    <!--
-      Two rows once there is something to do with the recording: the panel is as narrow as the
-      chat sidebar, and three labelled actions beside the waveform leave the waveform a stub.
-    -->
     <template v-else>
       <div class="abele-voice__row">
         <Icon
@@ -156,7 +152,7 @@ import { joinSpeechText } from '@/audio/local/speechText'
 import VoiceTranscript from './VoiceTranscript.vue'
 import { useVoicePreview } from '@/audio/local/useVoicePreview'
 import LocalSpeechModel from './LocalSpeechModel.vue'
-import { MissingSpeechModel, speechStore } from '@/audio/local/runtime'
+import { MissingSpeechModel } from '@/audio/local/runtime'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Waveform from './obsidian/Waveform.vue'
@@ -213,16 +209,12 @@ const unfinished = ref(false)
 const acceptPreview = shallowRef<() => Promise<void>>()
 const busy = ref(false)
 const failure = ref('')
-/** The key waits for this address; `again` is what was asked for when it was found waiting. */
 const waiting = shallowRef<{ destination: Destination; again: () => Promise<void> } | null>(null)
 const playing = ref(false)
 const progress = ref<number | undefined>(undefined)
-
 let audio: HTMLAudioElement | null = null
 let playbackUrl: string | null = null
-
 const missingLocalModel = ref(false)
-/** With a recording in hand, also why it ended when nobody pressed Finish. */
 const shownFailure = computed(
   () => failure.value || (recorder.state.value === 'recorded' ? recorder.error.value : '')
 )
@@ -231,9 +223,7 @@ const listening = computed(
   () => recorder.state.value === 'recording' || recorder.state.value === 'paused'
 )
 
-/** While recording, only the last stretch is shown — a scrolling tail, as a phone does it. */
-const TAIL = 56
-const tail = computed(() => recorder.levels.value.slice(-TAIL))
+const tail = computed(() => recorder.levels.value.slice(-56))
 
 const clock = (ms: number) => {
   const total = Math.floor(ms / 1000)
@@ -249,8 +239,31 @@ const begin = async () => {
   await recorder.start(preview.tap, win())
 }
 
+let finishing = false
 const finish = async () => {
-  await recorder.stop()
+  if (finishing) return
+  if (!preview.language.value) {
+    await recorder.stop()
+    return
+  }
+  finishing = true
+  let mine = attempt
+  busy.value = true
+  emit('transcribing')
+  try {
+    await recorder.stop()
+    if (mine !== attempt || !preview.isCurrent()) return
+    const resultPending = words(async () => {}, true)
+    mine = attempt
+    const result = await resultPending
+    if (result !== null) takenOver(result)
+  } catch (error) {
+    if (mine === attempt) failure.value = providerErrorWords(error)
+  } finally {
+    finishing = false
+    if (mine === attempt) busy.value = false
+    if (takeOver) disposeRecording()
+  }
 }
 
 const discard = () => {
@@ -297,7 +310,8 @@ const previewWords = () => {
   const text = preview.text.value
   return text ? joinSpeechText([text.settled, text.partial]).trim() : ''
 }
-const words = async (again: () => Promise<void>): Promise<string | null> => {
+const words = async (again: () => Promise<void>, finishPass = false): Promise<string | null> => {
+  acceptPreview.value = undefined
   const blob = recorder.recording.value
   if (!blob) return null
   if (read?.blob === blob) {
@@ -313,7 +327,6 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
   missingLocalModel.value = false
   waiting.value = null
   try {
-    // Before the slow part: a key that waits is said while the recording is still on screen.
     const language = preview.language.value
     const options = language
       ? { kind: 'local' as const, language, apiKey: '', modelId: '' }
@@ -324,8 +337,8 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
         ? preview.input(recorder.elapsed.value, () => toLocalSpeechPieces(blob, owner))
         : await toWav(blob, owner)
     if (options.kind === 'local') {
+      if (!preview.isCurrent()) return null
       preview.language.value = options.language ?? 'en'
-      if (!(await speechStore(preview.language.value).has())) throw new MissingSpeechModel()
     }
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
@@ -353,23 +366,17 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
       else failure.value = providerErrorWords(error)
       if (error instanceof KeyAddressWaits)
         waiting.value = { destination: error.destination, again }
-      // The panel that would have shown it has gone.
       if (takeOver && failure.value) new Notice(failure.value)
     }
     return null
   } finally {
     if (mine === attempt) {
       transcriptionRequest = undefined
-      busy.value = false
+      if (!finishPass) busy.value = false
     }
   }
 }
 
-/**
- * Allows exactly the address named, then does what was asked with the same recording. The panel
- * is busy from the press on, so nothing else starts a second transcription, and a cancel or a
- * closed panel stops what would have followed.
- */
 const allowAndContinue = async () => {
   const held = waiting.value
   if (!held || busy.value) return
@@ -392,40 +399,33 @@ const allowAndContinue = async () => {
   await held.again()
 }
 
-/** Set once the panel has gone and somebody waits for its words: events reach no one then. */
 let takeOver: ((text: string) => void) | null = null
 const takenOver = (text: string): boolean => {
   takeOver?.(text)
   return !!takeOver
 }
 
-/**
- * Cancelled, the answer is let go when it comes and the recording is back as it was, to be
- * sent again or thrown away. Native HTTP may finish after the local request is cancelled.
- */
 let attempt = 0
 let transcriptionRequest: AbortController | undefined
 const cancelWords = () => {
+  acceptPreview.value = undefined
   attempt++
   transcriptionRequest?.abort()
   transcriptionRequest = undefined
   busy.value = false
 }
 
-/**
- * A press of one of the actions. Whose words they are is settled here and not in `words`: going
- * on after an address is allowed is still the same press, whichever chat is in front by then.
- */
 const ask = (what: () => Promise<void>): Promise<void> => {
+  if (busy.value) return Promise.resolve()
   if (recorder.recording.value) emit('transcribing')
   return what()
 }
 
 const clearRecording = () => {
+  read = null
   preview.releaseAudio()
   recorder.reset()
 }
-
 const toText = async (): Promise<void> => {
   const text = await words(toText)
   if (text === null || takenOver(text)) return
@@ -435,7 +435,6 @@ const toText = async (): Promise<void> => {
   emit('close')
 }
 
-/** The words to the clipboard: for somewhere this panel cannot reach on its own. */
 const toClipboard = async (): Promise<void> => {
   const text = await words(toClipboard)
   if (text === null || takenOver(text)) return
@@ -443,8 +442,6 @@ const toClipboard = async (): Promise<void> => {
   try {
     await win().navigator.clipboard.writeText(text)
   } catch (error) {
-    // The window is behind another one, or the tap is too long ago to count as one. The words
-    // are kept, and the next press writes them at once.
     console.warn('[Abele] the transcript could not be copied', error)
     failure.value = t('streamB.transcriptNotCopied.0c4a73')
     return
@@ -475,7 +472,7 @@ const toNote = async (): Promise<void> => {
 watch(
   () => recorder.state.value,
   async (state) => {
-    if (state !== 'recorded' || !preview.language.value) return
+    if (finishing || state !== 'recorded' || !preview.language.value || !preview.isCurrent()) return
     emit('transcribing')
     const result = await words(async () => {})
     if (result !== null) takenOver(result)
@@ -485,12 +482,15 @@ onMounted(() => {
   if (props.autoStart) void begin()
 })
 
+const disposeRecording = () => {
+  preview.releaseAudio()
+  recorder.dispose()
+}
 onBeforeUnmount(() => {
   if (busy.value) takeOver = props.heir?.() ?? null
   if (!takeOver) cancelWords()
   stopPlaying()
-  preview.releaseAudio()
-  recorder.dispose()
+  if (!takeOver || !finishing) disposeRecording()
 })
 </script>
 

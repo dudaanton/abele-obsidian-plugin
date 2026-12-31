@@ -1,3 +1,4 @@
+import { recognizeLocalSpeech, supportsLocalSpeech } from '@/audio/local/runtime'
 import { providerMessage } from '@/i18n/providerWords'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import type { SpeechPieces } from '@/audio/local/filePieces'
@@ -84,7 +85,6 @@ export async function transcribe(
   options: TranscribeOptions
 ): Promise<string> {
   if (options.kind === 'local') {
-    const { recognizeLocalSpeech, supportsLocalSpeech } = await import('@/audio/local/runtime')
     if (!supportsLocalSpeech()) throw new UiError(uiMessage('settings.voice.localUnsupported'))
     return recognizeLocalSpeech(wav, options.language ?? 'en', options.signal)
   }

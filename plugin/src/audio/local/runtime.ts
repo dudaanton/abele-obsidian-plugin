@@ -72,6 +72,8 @@ function releaseWorker() {
   workerModel = undefined
 }
 
+export const localSpeechGeneration = () => speechGeneration
+
 export function stopLocalSpeech() {
   speechGeneration++
   for (const ready of waiting) ready(true)
@@ -116,6 +118,7 @@ export function openLiveSpeech(
     session.onmessage = ({
       data,
     }: MessageEvent<{ events?: SpeechEvent[]; loadMs?: number; pushMs?: number }>) => {
+      if (closed) return
       if (!data.events) return close(true)
       measure?.({ loadMs: data.loadMs, pushMs: data.pushMs })
       if (data.events.length) {
@@ -182,13 +185,12 @@ export async function recognizeLocalSpeech(
     if (speechGeneration !== generation) controller.abort()
     controller.signal.throwIfAborted()
     const store = speechStore(language)
-    if (!(await store.has())) throw new MissingSpeechModel()
-    controller.signal.throwIfAborted()
     const model = speechModelId(language)
     if (workerModel !== model) releaseWorker()
     const files = worker ? undefined : await store.read()
     controller.signal.throwIfAborted()
-    if (!worker && !files) throw new MissingSpeechModel()
+    if (worker ? !(await store.has()) : !files) throw new MissingSpeechModel()
+    controller.signal.throwIfAborted()
     const wasm = files ? readWasm().slice().buffer : undefined
     // Keep ownership of the recording with the caller so it can retry after cancellation.
     const input = typeof wav === 'function' ? await wav() : wavPieces(wav)
@@ -211,7 +213,10 @@ export async function recognizeLocalSpeech(
         if (data.error !== undefined) reject(new Error(data.error))
         else if (data.next) {
           pendingRead = Promise.resolve()
-            .then(() => pieces.next())
+            .then(() => {
+              controller.signal.throwIfAborted()
+              return pieces.next()
+            })
             .then((piece) => {
               controller.signal.throwIfAborted()
               if (piece.done) session.postMessage({ file: 'finish', language })
