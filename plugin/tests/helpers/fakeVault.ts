@@ -94,6 +94,7 @@ export interface FakeFileCache {
 export interface FakeAdapter {
   exists(path: string, sensitive?: boolean): Promise<boolean>
   read(path: string): Promise<string>
+  write(path: string, data: string): Promise<void>
   stat(
     path: string
   ): Promise<{ type: 'file' | 'folder'; ctime: number; mtime: number; size: number } | null>
@@ -118,6 +119,8 @@ export interface FakeAdapter {
 export interface FakeApp {
   delays: OperationDelays<'frontmatter' | 'metadata'>
   fileManager: {
+    renameFile(file: TFile, to: string): Promise<void>
+    trashFile(file: TFile): Promise<void>
     processFrontMatter(
       file: TFile,
       fn: (frontmatter: Record<string, unknown>) => void
@@ -135,6 +138,25 @@ export interface FakeApp {
     getFileByPath(path: string): TFile | null
     read(file: TFile): Promise<string>
     cachedRead(file: TFile): Promise<string>
+    create(path: string, content: string): Promise<TFile>
+    createFolder(path: string): Promise<TFolder>
+    createBinary(
+      path: string,
+      data: ArrayBuffer,
+      options?: { mtime?: number; ctime?: number }
+    ): Promise<TFile>
+    readBinary(file: TFile): Promise<ArrayBuffer>
+    modifyBinary(
+      file: TFile,
+      data: ArrayBuffer,
+      options?: { mtime?: number; ctime?: number }
+    ): Promise<void>
+    modify(file: TFile, content: string): Promise<void>
+    process(file: TFile, fn: (data: string) => string): Promise<string>
+    append(file: TFile, data: string): Promise<void>
+    rename(file: TAbstractFile, to: string): Promise<void>
+    delete(file: TAbstractFile): Promise<void>
+    trash(file: TAbstractFile): Promise<void>
     on(name: string, callback: (...args: unknown[]) => void): { id: string }
     offref(ref: { id: string }): void
   }
