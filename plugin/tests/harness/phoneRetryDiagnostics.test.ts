@@ -20,3 +20,37 @@ it('checks fixture identity and reports the observed checkbox surface', () => {
   expect(script).toContain('view.file?.path ===')
   expect(script).toContain('observedSurface()')
 })
+
+it('reopens the checkbox fixture after desktop phone emulation reloads', async () => {
+  const script = source('checkboxStates')
+  const template = script.match(/await enterPhone\(390, 844\)\s+asyncEval\((`[\s\S]*?`)\)/)?.[1]
+  expect(template).toBeDefined()
+  const file = { path: 'sample.md' }
+  const events: string[] = []
+  const leaf = {
+    view: { file: null as typeof file | null },
+    getViewState: () => ({ state: { file: file.path } }),
+    loadIfDeferred: async () => {
+      events.push('load')
+    },
+    openFile: async (target: typeof file) => {
+      events.push('open')
+      leaf.view.file = target
+    },
+  }
+  const browserBody = new Function('NOTE', 'return ' + template)(file.path)
+  const run = new Function('app', 'return (async () => {' + browserBody + '})()')
+  await run({
+    vault: { getFileByPath: () => file },
+    workspace: {
+      onLayoutReady: (ready: () => void) =>
+        queueMicrotask(() => {
+          events.push('layout')
+          ready()
+        }),
+      getLeavesOfType: () => [leaf],
+    },
+  })
+  expect(events).toEqual(['layout', 'load', 'open'])
+  expect(leaf.view.file).toBe(file)
+})

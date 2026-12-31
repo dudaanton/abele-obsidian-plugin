@@ -226,10 +226,21 @@ it('keeps a normal reading-view click native', () => {
 
 it('fits the state menu and all icons at phone width after a hold', async () => {
   const shots = shotDir('checkboxes')
-  if (!onPhone()) {
-    await enterPhone(390, 844)
-  }
   try {
+    if (!onPhone()) {
+      await enterPhone(390, 844)
+      asyncEval(`
+        await new Promise(resolve => app.workspace.onLayoutReady(resolve));
+        const path = ${JSON.stringify(NOTE)};
+        const file = app.vault.getFileByPath(path);
+        if (!file) throw new Error('Checkbox fixture missing after phone emulation reload');
+        const leaf = app.workspace.getLeavesOfType('markdown')
+          .find(leaf => leaf.getViewState().state?.file === path) ?? app.workspace.getLeaf(false);
+        await leaf.loadIfDeferred?.();
+        if (leaf.view.file?.path !== path) await leaf.openFile(file, {active:true});
+        return true;
+      `)
+    }
     for (const surface of ['source', 'preview'] as const) {
       mode(surface)
       const result = asyncEval<{ labels: string[]; fits: boolean; masks: number }>(`
