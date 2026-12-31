@@ -256,7 +256,7 @@ const discard = () => {
   missingLocalModel.value = false
   waiting.value = null
   stopPlaying()
-  recorder.reset()
+  clearRecording()
   emit('close')
 }
 
@@ -289,12 +289,7 @@ const togglePlay = () => {
 }
 
 /**
- * The recording as words.
- *
- * Recorded as webm or mp4 depending on the engine, and sent as WAV, because that is the one
- * format every provider behind OpenRouter accepts — see `audio/wav.ts`.
- *
- * Read once: what is done with the words next, or tried again, does not pay for them twice.
+ * Keep successful recognition with its recording so later actions reuse it.
  */
 let read: { blob: Blob; text: string } | null = null
 const previewWords = () => {
@@ -322,13 +317,15 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     const options = language
       ? { kind: 'local' as const, language, apiKey: '', modelId: '' }
       : transcriptionOptions()
+    const owner = win() as Window & typeof window
+    const wav =
+      options.kind === 'local'
+        ? preview.input(recorder.elapsed.value, () => toLocalSpeechPieces(blob, owner))
+        : await toWav(blob, owner)
     if (options.kind === 'local') {
       preview.language.value = options.language ?? 'en'
       if (!(await speechStore(preview.language.value).has())) throw new MissingSpeechModel()
     }
-    const owner = win() as Window & typeof window
-    const wav =
-      options.kind === 'local' ? () => toLocalSpeechPieces(blob, owner) : await toWav(blob, owner)
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
     if (mine !== attempt) return null
@@ -423,12 +420,17 @@ const ask = (what: () => Promise<void>): Promise<void> => {
   return what()
 }
 
+const clearRecording = () => {
+  preview.releaseAudio()
+  recorder.reset()
+}
+
 const toText = async (): Promise<void> => {
   const text = await words(toText)
   if (text === null || takenOver(text)) return
 
   emit('text', text)
-  recorder.reset()
+  clearRecording()
   emit('close')
 }
 
@@ -447,7 +449,7 @@ const toClipboard = async (): Promise<void> => {
     return
   }
   new Notice(t('screens.voice.copied'))
-  recorder.reset()
+  clearRecording()
   emit('close')
 }
 
@@ -456,7 +458,7 @@ const toSend = async (): Promise<void> => {
   if (text === null || takenOver(text)) return
 
   emit('send', text)
-  recorder.reset()
+  clearRecording()
   emit('close')
 }
 
@@ -465,7 +467,7 @@ const toNote = async (): Promise<void> => {
   if (text === null || takenOver(text)) return
 
   emit('note', text)
-  recorder.reset()
+  clearRecording()
   emit('close')
 }
 
@@ -486,6 +488,7 @@ onBeforeUnmount(() => {
   if (busy.value) takeOver = props.heir?.() ?? null
   if (!takeOver) cancelWords()
   stopPlaying()
+  preview.releaseAudio()
   recorder.dispose()
 })
 </script>

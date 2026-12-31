@@ -2232,7 +2232,9 @@ both choices. Downloaded weights are kept in the device's IndexedDB, outside
 the vault, sync, settings transfer, and vault backups. A device can keep several
 model packs with one copy of their common weights. Writing or deleting a model
 pack removes stale entries from older model manifests. The voice card holds live
-and final text with the current recording.
+and final text with the current recording. For on-device recognition it also
+holds temporary PCM blobs while the recording is available to retry. These
+pieces are not saved to the vault or model storage.
 
 Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
 Completions. The speech server connection stores its address, model, optional language and

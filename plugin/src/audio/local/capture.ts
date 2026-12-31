@@ -10,7 +10,7 @@ class AbeleSpeechCapture extends AudioWorkletProcessor {
     super()
     this.chunk = new Float32Array(2400)
     this.offset = 0
-    this.generation = 0
+    this.missing = false
     this.running = false
     this.filter = Resampler(sampleRate, sample => {
       this.chunk[this.offset++] = sample
@@ -19,20 +19,25 @@ class AbeleSpeechCapture extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => {
       if (!data.running) this.flush()
       this.running = data.running
-      this.generation = data.generation
       if (data.finish) this.port.postMessage({ finished: true })
     }
   }
   flush() {
     if (!this.offset) return
     const pcm = this.chunk.subarray(0, this.offset)
-    this.port.postMessage({ generation: this.generation, pcm }, [pcm.buffer])
+    this.port.postMessage({ pcm }, [pcm.buffer])
     this.chunk = new Float32Array(2400)
     this.offset = 0
   }
   process(inputs) {
     const channels = inputs[0]
-    if (!this.running || !channels?.length) return true
+    if (!this.running) return true
+    if (!channels?.length) {
+      if (!this.missing) this.port.postMessage({ gap: true })
+      this.missing = true
+      return true
+    }
+    this.missing = false
     for (let i = 0; i < channels[0].length; i++) {
       let mono = 0
       for (const channel of channels) mono += channel[i]
@@ -52,17 +57,16 @@ export function captureSpeechPcm(
   source: MediaStreamAudioSourceNode,
   state: Ref<RecorderState>,
   push: (pcm: Float32Array) => void,
-  failure: () => void
+  failure: () => void,
+  interruption: () => void
 ): () => Promise<void> {
   const context = source.context as AudioContext
   let node: AudioWorkletNode | undefined
   let connected = false
   let closed = false
-  let generation = 0
   let flushed: (() => void) | undefined
   let resumeTimer: number | undefined
-  const configure = () =>
-    node?.port.postMessage({ generation: ++generation, running: state.value === 'recording' })
+  const configure = () => node?.port.postMessage({ running: state.value === 'recording' })
   const resume = () => {
     if (closed) return
     if (context.state === 'running') {
@@ -70,6 +74,7 @@ export function captureSpeechPcm(
       resumeTimer = undefined
       return
     }
+    if (state.value === 'recording') interruption()
     if (win.document.hidden || resumeTimer !== undefined) return
     resumeTimer = win.setTimeout(fail, 1500)
     void context.resume().then(() => {
@@ -115,19 +120,16 @@ export function captureSpeechPcm(
     }
     node.port.onmessage = ({
       data,
-    }: MessageEvent<{ generation: number; pcm?: Float32Array; finished?: boolean }>) => {
+    }: MessageEvent<{ pcm?: Float32Array; finished?: boolean; gap?: boolean }>) => {
+      if (data.gap) interruption()
+      if (data.pcm) push(data.pcm)
       if (data.finished) flushed?.()
-      if (
-        data.pcm &&
-        (data.generation === generation ||
-          (state.value === 'paused' && data.generation === generation - 1))
-      )
-        push(data.pcm)
     }
     source.connect(node)
     connected = true
     node.connect(context.destination)
     configure()
+    resume()
   })().catch(() => {
     if (!closed) {
       close()
@@ -137,12 +139,15 @@ export function captureSpeechPcm(
   return async () => {
     if (node && !closed) {
       await new Promise<void>((resolve) => {
-        const timer = win.setTimeout(resolve, 120)
+        const timer = win.setTimeout(() => {
+          interruption()
+          resolve()
+        }, 120)
         flushed = () => {
           win.clearTimeout(timer)
           resolve()
         }
-        node?.port.postMessage({ generation, running: false, finish: true })
+        node?.port.postMessage({ running: false, finish: true })
       })
     }
     close()

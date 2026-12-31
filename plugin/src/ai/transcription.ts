@@ -1,5 +1,6 @@
 import { providerMessage } from '@/i18n/providerWords'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
+import type { SpeechPieces } from '@/audio/local/filePieces'
 
 /**
  * Turning a recording into words.
@@ -79,7 +80,7 @@ const unwrap = (text: string): string =>
     .trim()
 
 export async function transcribe(
-  wav: Uint8Array | (() => Promise<Iterable<ArrayBuffer>>),
+  wav: Uint8Array | (() => Promise<SpeechPieces>),
   options: TranscribeOptions
 ): Promise<string> {
   if (options.kind === 'local') {

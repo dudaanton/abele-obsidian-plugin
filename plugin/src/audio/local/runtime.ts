@@ -1,4 +1,4 @@
-import { wavPieces } from './filePieces'
+import { wavPieces, type SpeechPieces } from './filePieces'
 import SpeechWorker from './worker?worker&inline'
 import readWasm from './tinyasr.wasm?packed'
 import { downloadSpeechFile, speechFiles, speechModelId } from './models'
@@ -161,7 +161,7 @@ function waitForSpeechTurn(signal?: AbortSignal): Promise<void> {
 }
 
 export async function recognizeLocalSpeech(
-  wav: Uint8Array | (() => Promise<Iterable<ArrayBuffer>>),
+  wav: Uint8Array | (() => Promise<SpeechPieces>),
   language: string,
   signal?: AbortSignal
 ) {
@@ -173,6 +173,7 @@ export async function recognizeLocalSpeech(
   if (signal?.aborted) abort()
   signal?.addEventListener('abort', abort, { once: true })
   window.clearTimeout(timer)
+  let pendingRead: Promise<void> | undefined
   try {
     if (speechGeneration !== generation) controller.abort()
     controller.signal.throwIfAborted()
@@ -186,7 +187,9 @@ export async function recognizeLocalSpeech(
     if (!worker && !files) throw new MissingSpeechModel()
     const wasm = files ? readWasm().slice().buffer : undefined
     // Keep ownership of the recording with the caller so it can retry after cancellation.
-    const pieces = (typeof wav === 'function' ? await wav() : wavPieces(wav))[Symbol.iterator]()
+    const input = typeof wav === 'function' ? await wav() : wavPieces(wav)
+    const pieces =
+      Symbol.asyncIterator in input ? input[Symbol.asyncIterator]() : input[Symbol.iterator]()
     controller.signal.throwIfAborted()
     const session = (worker ??= new SpeechWorker())
     workerModel = model
@@ -203,9 +206,14 @@ export async function recognizeLocalSpeech(
       }: MessageEvent<{ text?: string; error?: string; next?: boolean }>) => {
         if (data.error !== undefined) reject(new Error(data.error))
         else if (data.next) {
-          const piece = pieces.next()
-          if (piece.done) session.postMessage({ file: 'finish', language })
-          else session.postMessage({ file: 'push', wav: piece.value, language }, [piece.value])
+          pendingRead = Promise.resolve()
+            .then(() => pieces.next())
+            .then((piece) => {
+              controller.signal.throwIfAborted()
+              if (piece.done) session.postMessage({ file: 'finish', language })
+              else session.postMessage({ file: 'push', wav: piece.value, language }, [piece.value])
+            })
+            .catch(reject)
         } else resolve(data.text ?? '')
       }
       session.onerror = (error) => reject(new Error(error.message))
@@ -220,6 +228,7 @@ export async function recognizeLocalSpeech(
     throw error
   } finally {
     signal?.removeEventListener('abort', abort)
+    await pendingRead
     active = undefined
     if (worker) {
       worker.onmessage = null

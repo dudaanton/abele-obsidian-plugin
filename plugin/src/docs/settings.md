@@ -500,3 +500,7 @@ fails, the card keeps the recording and marks the live words unfinished.
 Try an action again to retry recognition. If the retry fails, you can explicitly
 use the unfinished words. A slow or interrupted live preview can give way to a
 short status line while the recording continues.
+
+On-device recording also collects compact audio pieces for the final pass and
+any retry. If capture covered the recording, recognition reads one piece at a
+time. If capture missed audio, recognition uses the original recording.

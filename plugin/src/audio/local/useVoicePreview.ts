@@ -3,6 +3,8 @@ import { getLanguage } from 'obsidian'
 import { voiceSettings } from '@/ai/transcriptionSettings'
 import type { RecorderState } from '../useRecorder'
 import { captureSpeechPcm } from './capture'
+import type { SpeechPieces } from './filePieces'
+import { localSpeechInput, RecordedPcm } from './recordedPcm'
 import { localSpeechLanguage } from './models'
 import { openLiveSpeech, speechStore, supportsLocalSpeech } from './runtime'
 import type { SpeechText } from './liveState'
@@ -11,6 +13,7 @@ export function useVoicePreview() {
   const text = shallowRef<SpeechText | null>(null)
   const language = ref<string>()
   const degraded = ref(false)
+  let recording: RecordedPcm | undefined
   const tap = (
     win: Window & typeof window,
     source: MediaStreamAudioSourceNode,
@@ -20,48 +23,72 @@ export function useVoicePreview() {
     if (settings.kind !== 'local') return
     const selected = localSpeechLanguage(settings.localLanguage || settings.language, getLanguage())
     language.value = selected
-    if (!supportsLocalSpeech()) return
+    const pcm = (recording = new RecordedPcm(win.Blob))
     let closed = false
-    let closeSession: (() => void) | undefined
-    let closeCapture: (() => Promise<void>) | undefined
-    void (async () => {
-      if (!(await speechStore(selected).has()) || closed) return
-      let stopWatching: (() => void) | undefined
-      const session = openLiveSpeech(
-        selected,
-        (value) => {
-          text.value = value
-        },
-        (failed) => {
-          if (failed) degraded.value = true
-          stopWatching?.()
-          void closeCapture?.()
+    let session: ReturnType<typeof openLiveSpeech>
+    let stopWatching: (() => void) | undefined
+    const closeCapture = captureSpeechPcm(
+      win,
+      source,
+      state,
+      (samples) => {
+        pcm.push(samples)
+        session?.push(samples)
+      },
+      () => {
+        pcm.interrupt()
+        session?.close(true)
+        degraded.value = true
+      },
+      () => pcm.interrupt()
+    )
+    if (supportsLocalSpeech()) {
+      void (async () => {
+        if (!(await speechStore(selected).has()) || closed) return
+        session = openLiveSpeech(
+          selected,
+          (value) => {
+            text.value = value
+          },
+          (failed) => {
+            if (failed) degraded.value = true
+            stopWatching?.()
+            session = undefined
+          }
+        )
+        if (session) {
+          stopWatching = watch(state, (value) => session?.pause(value !== 'recording'), {
+            flush: 'sync',
+            immediate: true,
+          })
         }
-      )
-      if (!session) return
-      closeSession = session.close
-      stopWatching = watch(state, (value) => session.pause(value !== 'recording'), {
-        flush: 'sync',
-        immediate: true,
-      })
-      closeCapture = captureSpeechPcm(
-        win,
-        source,
-        state,
-        (pcm) => session.push(pcm),
-        () => session.close(true)
-      )
-    })().catch(() => closeSession?.())
+      })().catch(() => session?.close(true))
+    }
     return async () => {
+      if (closed) return
       closed = true
-      await closeCapture?.()
-      closeSession?.()
+      try {
+        await closeCapture?.()
+        pcm.finish()
+      } catch {
+        pcm.interrupt()
+      } finally {
+        session?.close()
+      }
     }
   }
+  function releaseAudio() {
+    recording?.clear()
+    recording = undefined
+  }
+  const input = (elapsed: number, fallback: () => Promise<SpeechPieces>) =>
+    localSpeechInput(recording, elapsed, fallback)
+
   function reset() {
+    releaseAudio()
     degraded.value = false
     text.value = null
     language.value = undefined
   }
-  return { text, language, degraded, tap, reset }
+  return { text, language, degraded, tap, reset, input, releaseAudio }
 }

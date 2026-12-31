@@ -132,18 +132,54 @@ describe('on-device dictation', () => {
         return { push: vi.fn(), pause: vi.fn(), close: cleanup }
       })
     }
+    let release: (() => void | Promise<void>) | undefined
     recorder.start.mockImplementationOnce((tap, win) => {
       recorder.state.value = 'recording'
-      const release = tap(win, {}, recorder.state)
+      release = tap(win, {}, recorder.state)
       recorder.dispose.mockImplementationOnce(() => release?.())
       recorder.reset.mockImplementationOnce(() => release?.())
     })
-    recorder.stop.mockImplementationOnce(() => {
+    recorder.stop.mockImplementationOnce(async () => {
+      await release?.()
       recorder.recording.value = new Blob(['sample'])
       recorder.state.value = 'recorded'
     })
     return { wrapper: open(props), cleanup }
   }
+
+  it.each(['occupied', 'stopped'])(
+    'keeps complete PCM over a pause when live text is %s',
+    async (mode) => {
+      const { wrapper } = start('local')
+      let push: (samples: Float32Array) => void = () => {}
+      capture.mockImplementationOnce((_win, _source, _state, append) => {
+        push = append
+        return async () => {}
+      })
+      let stopLive: (failed: boolean) => void = () => {}
+      openLive.mockReset().mockImplementationOnce((_language, _update, ended) => {
+        stopLive = ended
+        if (mode === 'stopped') return { push: vi.fn(), pause: vi.fn(), close: vi.fn() }
+      })
+      transcribe
+        .mockRejectedValueOnce(new Error('Retry fixture'))
+        .mockResolvedValueOnce('sample PCM')
+      await clickIcon(wrapper, 'Start recording')
+      push(new Float32Array(8000))
+      if (mode === 'stopped') stopLive(true)
+      recorder.state.value = 'paused'
+      await flushPromises()
+      recorder.state.value = 'recording'
+      push(new Float32Array(8000))
+      recorder.elapsed.value = 1000
+      await clickIcon(wrapper, 'Finish recording')
+      await clickButton(wrapper, 'Insert')
+      expect(toWav).not.toHaveBeenCalled()
+      expect(transcribe).toHaveBeenCalledTimes(2)
+      expect(wrapper.emitted('text')).toEqual([['sample PCM']])
+      wrapper.unmount()
+    }
+  )
 
   it('hands a pending automatic final result to the composer heir on close', async () => {
     const heir = vi.fn()

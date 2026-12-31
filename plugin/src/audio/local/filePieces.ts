@@ -1,4 +1,5 @@
 export const FILE_SAMPLES = 30 * 16000
+export type SpeechPieces = Iterable<ArrayBuffer> | AsyncIterable<ArrayBuffer>
 
 /** Slice only after the worker acknowledges the prior piece. The input stays retryable. */
 export function* wavPieces(wav: Uint8Array): Generator<ArrayBuffer> {
