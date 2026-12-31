@@ -880,7 +880,7 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
       const controller = new AbortController()
       options?.onFixtureOpened?.(() => controller.abort())
       const doc = typeof activeDocument === 'undefined' ? document : activeDocument
-      const prior = new Set(doc.querySelectorAll('.modal.abele-modal'))
+      const prior = new Set(Array.from(doc.querySelectorAll('.modal.abele-modal')))
       const completion = approveScriptKeyRequest(
         {
           url: 'https://api.sample.example/data',
@@ -888,7 +888,7 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
         },
         controller.signal
       )
-      const modal = [...doc.querySelectorAll<HTMLElement>('.modal.abele-modal')].find(
+      const modal = Array.from(doc.querySelectorAll<HTMLElement>('.modal.abele-modal')).find(
         (element) => !prior.has(element)
       )
       if (modal) modal.dataset.abeleFixture = 'saved-key-request'
