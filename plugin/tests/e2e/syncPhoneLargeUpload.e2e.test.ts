@@ -111,7 +111,9 @@ for (const offload of [false, true])
             let committed = false
             if (commits > checkedCommits) {
               checkedCommits = commits
-              committed = (await s.items()).some((row) => row.path === path && row.size === size)
+              committed = (await s.items()).some(
+                (row) => row.kind !== 'directory' && row.path === path && row.size === size
+              )
             }
             return {
               parts: parts.size,

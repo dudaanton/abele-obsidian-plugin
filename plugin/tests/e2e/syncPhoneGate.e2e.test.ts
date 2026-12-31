@@ -324,7 +324,7 @@ liveCase(
               desktopFiles.push({
                 path: relative(join(desktopRoot, 'files'), path),
                 size: bytes.length,
-                sha: createHash('sha256').update(bytes).digest('hex'),
+                sha: createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),
               })
             }
           }
@@ -335,7 +335,8 @@ liveCase(
       await phase('verify server bytes', async (signal) => {
         const client = s.auditClient()
         const rows = (await s.items()).filter(
-          (row) => row.kind !== 'directory' && row.path.startsWith(s.root + '/')
+          (row): row is Exclude<typeof row, { kind: 'directory' }> =>
+            row.kind !== 'directory' && row.path.startsWith(s.root + '/')
         )
         const serverFiles = await auditPhoneGateFiles(rows, signal, async (row) => {
           const source = await client.openVersion(row.file_id, row.version_id!, {

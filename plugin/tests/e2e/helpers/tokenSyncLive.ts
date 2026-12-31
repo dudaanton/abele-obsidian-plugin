@@ -277,8 +277,12 @@ export class TokenSyncLive {
       server
     )
   }
-  async commit(ops: CommitOp[], server = this.server): Promise<void> {
-    const result = await this.client(server).commitRaw(ops, randomUUID())
+  async commit(
+    ops: (CommitOp | { op: 'mkdir'; path: string })[],
+    server = this.server
+  ): Promise<void> {
+    // The engine sends mkdir on this endpoint, but commitRaw still declares only file operations.
+    const result = await this.client(server).commitRaw(ops as CommitOp[], randomUUID())
     if (result.body.results.some((one) => one.status === 'rejected'))
       throw new Error('Remote fixture commit was rejected')
   }

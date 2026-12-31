@@ -205,7 +205,8 @@ liveCase(
       await b.syncNow()
       expect(b.read(path)).toBe(local)
       // Keep must publish this device's bytes before a later remote edit can be reviewed.
-      expect((await s.items()).find((one) => one.path === path)?.sha).toBe(
+      const published = (await s.items()).find((one) => one.path === path)
+      expect(published?.kind === 'directory' ? undefined : published?.sha).toBe(
         await sha256(new TextEncoder().encode(local))
       )
       await s.put(path, incoming)
