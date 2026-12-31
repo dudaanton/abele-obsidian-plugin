@@ -140,6 +140,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { Notice } from 'obsidian'
+import { joinSpeechText } from '@/audio/local/speechText'
 import VoiceTranscript from './VoiceTranscript.vue'
 import { useVoicePreview } from '@/audio/local/useVoicePreview'
 import LocalSpeechModel from './LocalSpeechModel.vue'
@@ -284,7 +285,7 @@ const togglePlay = () => {
 let read: { blob: Blob; text: string } | null = null
 const previewWords = () => {
   const text = preview.text.value
-  return text ? [text.settled, text.partial].filter(Boolean).join(' ') : ''
+  return text ? joinSpeechText([text.settled, text.partial]).trim() : ''
 }
 const words = async (again: () => Promise<void>): Promise<string | null> => {
   const blob = recorder.recording.value
@@ -312,7 +313,7 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
     if (mine !== attempt) return null
-    const result = text || previewWords()
+    const result = options.kind === 'local' ? joinSpeechText([text]).trim() || previewWords() : text
     read = { blob, text: result }
     if (options.kind === 'local') preview.text.value = { settled: result, partial: '' }
     return result

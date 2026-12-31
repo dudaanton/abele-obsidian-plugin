@@ -165,6 +165,45 @@ describe('on-device dictation', () => {
     wrapper.unmount()
   })
 
+  it('displays and copies paragraph breaks without padding', async () => {
+    const { wrapper } = start('local')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    transcribe.mockResolvedValueOnce('one \n two \n\n three')
+    await clickIcon(wrapper, 'Start recording')
+    await clickIcon(wrapper, 'Finish recording')
+    expect(wrapper.get('.abele-voice-transcript').element.textContent).toBe('one\ntwo\n\nthree')
+    await clickButton(wrapper, 'Copy')
+    expect(writeText).toHaveBeenCalledWith('one\ntwo\n\nthree')
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it.each([false, true])(
+    'retries the saved recording after an empty live pass (cut off: %s)',
+    async (cutOff) => {
+      const { wrapper } = start('local')
+      openLive.mockReset().mockReturnValueOnce(undefined)
+      transcribe
+        .mockRejectedValueOnce(new Error('Sample file error'))
+        .mockResolvedValueOnce('sample recovered')
+      await clickIcon(wrapper, 'Start recording')
+      if (cutOff) {
+        recorder.recording.value = new Blob(['sample'])
+        recorder.state.value = 'recorded'
+        await flushPromises()
+      } else await clickIcon(wrapper, 'Finish recording')
+      const saved = recorder.recording.value
+      expect(saved).toBeInstanceOf(Blob)
+      expect(wrapper.text()).toContain('Sample file error')
+      expect(recorder.reset).not.toHaveBeenCalled()
+      await clickButton(wrapper, 'Insert')
+      expect(toWav.mock.calls.map(([blob]) => blob)).toEqual([saved, saved])
+      expect(wrapper.emitted('text')).toEqual([['sample recovered']])
+      wrapper.unmount()
+    }
+  )
+
   it('releases the live session on discard', async () => {
     const { wrapper, cleanup } = start('local')
     await clickIcon(wrapper, 'Start recording')

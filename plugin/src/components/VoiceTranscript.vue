@@ -7,7 +7,7 @@
     @scroll="track"
   >
     <span>{{ settled }}</span
-    >{{ settled && partial ? ' ' : ''
+    >{{ settled && partial && !settled.endsWith('\n') && !partial.startsWith('\n') ? ' ' : ''
     }}<span class="abele-voice-transcript__partial">{{ partial }}</span>
   </div>
 </template>
@@ -39,6 +39,7 @@ watch(
   line-height: 1.5;
   overflow-y: auto;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   color: var(--text-normal);
 
   &__partial {

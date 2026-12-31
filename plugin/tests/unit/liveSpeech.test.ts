@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest'
 import { applySpeechEvents, LiveSpeechQueue } from '@/audio/local/liveState'
 
+it('preserves line breaks without padding across batches', () => {
+  const text = applySpeechEvents({ settled: 'one\n', partial: '' }, [
+    { type: 'commit', words: [{ text: 'two' }, { text: '\n\n' }, { text: 'three' }] },
+    { type: 'partial', open: [{ text: '\n' }], tail: [{ text: 'four' }] },
+  ])
+  expect(text).toEqual({ settled: 'one\ntwo\n\nthree', partial: '\nfour' })
+})
+
 it('applies the full event batch and lets a replacement clear the partial text', () => {
   const text = applySpeechEvents({ settled: '', partial: 'one' }, [
     { type: 'commit', words: [{ text: 'one' }] },

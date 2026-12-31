@@ -1,4 +1,5 @@
 import { gunzipSync } from 'fflate'
+import { joinSpeechText } from './speechText'
 import type { SpeechEvent } from './liveState'
 
 type Engine = WebAssembly.Exports & {
@@ -135,7 +136,7 @@ export async function loadSpeechEngine(wasm: ArrayBuffer, files: ArrayBuffer[]) 
           const segment = JSON.parse(read(result)) as { text: string }[]
           words.push(...segment.map((word) => word.text))
         }
-        return words.join(' ').trim()
+        return joinSpeechText(words).trim()
       } finally {
         api.tinyasr_file_free(file)
       }

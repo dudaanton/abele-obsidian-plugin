@@ -1,3 +1,5 @@
+import { joinSpeechText } from './speechText'
+
 export interface SpeechText {
   settled: string
   partial: string
@@ -13,11 +15,11 @@ export function applySpeechEvents(
   events: readonly SpeechEvent[]
 ): SpeechText {
   let { settled, partial } = previous
-  const words = (value: Word[]) => value.map((word) => word.text).join(' ')
+  const words = (value: Word[]) => joinSpeechText(value.map((word) => word.text))
   for (const event of events) {
     switch (event.type) {
       case 'commit':
-        settled = [settled, words(event.words)].filter(Boolean).join(' ')
+        settled = joinSpeechText([settled, words(event.words)])
         partial = ''
         break
       case 'replace':
