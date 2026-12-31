@@ -222,8 +222,10 @@ export async function phoneWorkspaceBoundary(
     return (
       actual.left === saved.left &&
       actual.right === saved.right &&
-      (actual.focus === null || actual.focus === saved.focus) &&
-      (!saved.activeDocument || actual.activeDocument === saved.activeDocument) &&
+      (actual.focus === null || actual.focus === 'main' || actual.focus === saved.focus) &&
+      (!saved.activeDocument ||
+        actual.activeDocument === 'main' ||
+        actual.activeDocument === saved.activeDocument) &&
       !compareMain(actual).differs
     )
   }

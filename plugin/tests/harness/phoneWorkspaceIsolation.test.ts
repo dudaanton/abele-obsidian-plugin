@@ -107,6 +107,17 @@ it.each([false, true])(
 
     Object.assign(session, { setTimeout: (callback: () => void) => callback() })
     changeLayout.mockImplementation(async () => {})
+    focused = 'main'
+    await expect(phoneWorkspaceBoundary(session, { ...saved, focus: null })).resolves.toMatchObject(
+      {
+        focus: 'main',
+      }
+    )
+    focused = 'none'
+    await expect(
+      phoneWorkspaceBoundary(session, { ...saved, activeDocument: 'right' })
+    ).resolves.toMatchObject({ activeDocument: 'main' })
+
     focused = 'right'
     reloaded.defaultView.focus = () => {}
     await expect(phoneWorkspaceBoundary(session, saved)).rejects.toThrow(
