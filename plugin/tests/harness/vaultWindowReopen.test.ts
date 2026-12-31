@@ -14,7 +14,9 @@ const declaration = source.statements.find(
 )!
 const code = ts.transpile(declaration.getText(source).replace('export ', ''))
 
-function reopenFixture(change: 'neighbor' | 'process' | 'old window' | 'last window') {
+function reopenFixture(
+  change: 'neighbor' | 'process' | 'old window' | 'last window' | 'late neighbor'
+) {
   const events: string[] = []
   const windowFor = (id: number) => ({
     id,
@@ -29,7 +31,9 @@ function reopenFixture(change: 'neighbor' | 'process' | 'old window' | 'last win
     },
   }
   let current = original as ReturnType<typeof windowFor>
-  let windows = change === 'last window' ? [current] : [current, windowFor(2)]
+  let windows = ['last window', 'late neighbor'].includes(change)
+    ? [current]
+    : [current, windowFor(2)]
   let mainPid = 100
   let generation = 1
   let clock = 0
@@ -77,6 +81,8 @@ function reopenFixture(change: 'neighbor' | 'process' | 'old window' | 'last win
     },
     pauseAsync: async (ms: number) => {
       clock += ms
+      if (change === 'late neighbor' && windows.length === 1 && clock < 1000)
+        windows.push(windowFor(2))
       const callback = scheduledClose
       scheduledClose = undefined
       callback?.()
@@ -127,4 +133,10 @@ it('refuses to close the last window', async () => {
   const { run, events } = reopenFixture('last window')
   await expect(run()).rejects.toThrow('last window')
   expect(events).toEqual(['lock', 'unlock'])
+})
+
+it('waits for a replacement neighboring window before closing the selected vault', async () => {
+  const { run, events } = reopenFixture('late neighbor')
+  await run()
+  expect(events).toEqual(['lock', 'close selected window', 'open selected vault', 'unlock'])
 })

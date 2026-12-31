@@ -1392,21 +1392,40 @@ export async function reopenVaultWindow(): Promise<void> {
   let openRequested = false
   try {
     closeStrayWindows()
-    const before = evalJsonIdempotent<{
-      vault: string
-      windowId: number
-      contentsId: number
-      generation: number
-      mainPid: number
-      hasOtherWindow: boolean
-    }>(`(() => {
+    const inspect = () =>
+      evalJsonIdempotent<{
+        vault: string
+        windowId: number
+        contentsId: number
+        generation: number
+        mainPid: number
+        hasOtherWindow: boolean
+      }>(`(() => {
       const remote = require('@electron/remote'), current = remote.getCurrentWindow()
       return { vault: app.vault.getName(), windowId: current.id, contentsId: current.webContents.id,
         generation: performance.timeOrigin, mainPid: remote.getGlobal('process').pid,
         hasOtherWindow: remote.BrowserWindow.getAllWindows().some(win => win.id !== current.id && !win.isDestroyed()) }
     })()`)
-    if (before.vault !== TARGET_VAULT || !before.hasOtherWindow)
-      throw new Error('Refusing to close an unselected vault or the application’s last window')
+
+    const before = inspect()
+    if (before.vault !== TARGET_VAULT)
+      throw new Error('Refusing to close an unselected vault: ' + JSON.stringify(before))
+    const neighborDeadline = Date.now() + 5000
+    let current = before
+    while (!current.hasOtherWindow && Date.now() < neighborDeadline) {
+      await pauseAsync(100)
+      current = inspect()
+      if (
+        current.vault !== TARGET_VAULT ||
+        current.windowId !== before.windowId ||
+        current.contentsId !== before.contentsId ||
+        current.generation !== before.generation ||
+        current.mainPid !== before.mainPid
+      )
+        throw new Error('Vault window changed while waiting for another window')
+    }
+    if (!current.hasOtherWindow)
+      throw new Error('Refusing to close the application’s last window: ' + JSON.stringify(current))
     evalRawIdempotent(
       '(async () => { await app.workspace.requestSaveLayout.run(); return true })()'
     )
@@ -1415,7 +1434,11 @@ export async function reopenVaultWindow(): Promise<void> {
       if (app.vault.getName() !== ${JSON.stringify(TARGET_VAULT)} || current.id !== ${before.windowId} ||
           current.webContents.id !== ${before.contentsId} || performance.timeOrigin !== ${before.generation} ||
           remote.getGlobal('process').pid !== ${before.mainPid}) throw new Error('Vault window changed before close')
-      setTimeout(() => current.close(), 50)
+      const hasNeighbor = () => remote.BrowserWindow.getAllWindows().some(win => win.id !== current.id && !win.isDestroyed())
+      if (!hasNeighbor()) throw new Error('Refusing to close the application’s last window')
+      setTimeout(() => {
+        if (!current.isDestroyed() && hasNeighbor()) current.close()
+      }, 50)
       return true
     })()`)
     closed = true
