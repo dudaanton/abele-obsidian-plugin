@@ -77,6 +77,9 @@ export async function settleScrollPosition<T extends { top: number; moved: numbe
   let sample = atReceipt
   let elapsedMs = Math.max(0, now() - receivedAt)
   let quietUntil = 250
+  // The wheel listener can see completed travel before CDP acknowledges dispatch.
+  if (elapsedMs < 750 && complete(atReceipt))
+    return { reason: 'distance', elapsedMs, sample } as const
   for (;;) {
     if (elapsedMs >= 750) return { reason: 'deadline', elapsedMs, sample } as const
     if (elapsedMs >= quietUntil) return { reason: 'quiet', elapsedMs, sample } as const
