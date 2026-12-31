@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { constants } from 'node:fs'
-import type { App } from 'obsidian'
+import { WorkspaceLeaf, type App } from 'obsidian'
 import { sha256 } from '@abele/sync-sdk/core'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { ExternalFileHost } from '@/sync/external/ObsidianExternalFileHost'
@@ -371,6 +371,19 @@ describe('external-file host coordination and filesystem effects', () => {
     hold.release()
     expect(await reason(result)).toBe('busy')
     expect(await s.fake.vault.adapter.exists(source)).toBe(true)
+    s.host.close()
+  })
+
+  it('preserves reserved bytes after a view opens and closes without workspace events', async () => {
+    const s = setup()
+    const result = await s.run(async (op) => {
+      const leaf = new WorkspaceLeaf()
+      await leaf.setViewState({ type: 'image', state: { file: source } })
+      leaf.detach()
+      return reason(op.deleteOriginal({ path: source, sha: await sha256(base), size: base.length }))
+    })
+    expect(result).toBe('busy')
+    expect(await s.host.read(source)).toEqual(base)
     s.host.close()
   })
 

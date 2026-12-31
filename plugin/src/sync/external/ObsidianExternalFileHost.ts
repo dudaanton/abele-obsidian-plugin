@@ -1,7 +1,7 @@
 import { mobileLargeFileGate, MOBILE_LARGE_SOURCE, isLargeMobileFile } from '../mobileLargeFileGate'
 import { vaultDisk, guardedVaultAdapter } from '../vaultPathLinks'
 import { connectionHost, connectionPrivateArea } from '../connectionPaths'
-import type { App, DataAdapter, EventRef } from 'obsidian'
+import { WorkspaceLeaf, type App, type DataAdapter, type EventRef } from 'obsidian'
 import { caseKey } from '@abele/sync-sdk/protocol'
 import { nativeOf } from '../nativeVaultFs'
 import { bytesOf } from '../vaultWrites'
@@ -29,6 +29,59 @@ import {
   type ExternalFilesystemPort,
   type ExternalByteExpectation,
 } from './filesystem'
+
+let leafObserver:
+  | {
+      listeners: Set<(path: string) => void>
+      restore(): void
+    }
+  | undefined
+
+function observeLeafOpens(listener: (path: string) => void): () => void {
+  if (!leafObserver) {
+    const proto: {
+      openFile: (
+        this: WorkspaceLeaf,
+        ...args: Parameters<WorkspaceLeaf['openFile']>
+      ) => Promise<void>
+      setViewState: (
+        this: WorkspaceLeaf,
+        ...args: Parameters<WorkspaceLeaf['setViewState']>
+      ) => Promise<void>
+    } = WorkspaceLeaf.prototype
+    const openFile = proto.openFile
+    const setViewState = proto.setViewState
+    const listeners = new Set<(path: string) => void>()
+    const opened = (path: unknown) => {
+      if (typeof path === 'string') for (const notify of listeners) notify(path)
+    }
+    const open: WorkspaceLeaf['openFile'] = function (file, state) {
+      opened(file?.path)
+      return openFile.call(this, file, state)
+    }
+    const set: WorkspaceLeaf['setViewState'] = function (state, options) {
+      opened(state.state?.file)
+      return setViewState.call(this, state, options)
+    }
+    proto.openFile = open
+    proto.setViewState = set
+    leafObserver = {
+      listeners,
+      restore() {
+        if (proto.openFile === open) proto.openFile = openFile
+        if (proto.setViewState === set) proto.setViewState = setViewState
+      },
+    }
+  }
+  const observation = leafObserver
+  observation.listeners.add(listener)
+  return () => {
+    observation.listeners.delete(listener)
+    if (leafObserver !== observation || observation.listeners.size) return
+    observation.restore()
+    leafObserver = undefined
+  }
+}
 
 const coordinators = new WeakMap<object, ExternalFileCoordination>()
 /** One reservation authority for personal/scoped/rebuilt filesystems in this vault runtime. */
@@ -67,6 +120,7 @@ export function externalArtifactPath(app: App, name: string): string {
 /** Thin Obsidian port. No automatic caller or UI: attachment API composition comes later. */
 export class ExternalFileHost {
   readonly coordination: ExternalFileCoordination
+  private readonly stopObservingLeafOpens: () => void
   private readonly refs: EventRef[] = []
   private readonly leases = new Set<{ release(): void }>()
   private closed = false
@@ -87,6 +141,8 @@ export class ExternalFileHost {
       vaultInstallationEpoch(app.vault),
       app.vault
     )
+    // A nonactive leaf can finish opening and detach before workspace events expose it.
+    this.stopObservingLeafOpens = observeLeafOpens((path) => this.coordination.opened([path]))
     const opened = (file?: { path?: string } | null) => {
       this.coordination.opened([...this.openPaths(), ...(file?.path ? [file.path] : [])])
     }
@@ -212,6 +268,7 @@ export class ExternalFileHost {
   }
   close(): void {
     this.closed = true
+    this.stopObservingLeafOpens()
     for (const lease of this.leases) lease.release()
     for (const ref of this.refs) this.app.workspace.offref(ref)
     this.refs.length = 0
