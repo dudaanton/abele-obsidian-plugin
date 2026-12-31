@@ -23,6 +23,12 @@ masonry, column and slider layouts and sets its height. Drop files onto a galler
 the arrows on a picture move it and the bin removes it. Click one to see it full size, and swipe
 through the rest.
 
+Use **Add photos** on a phone or **Add files** on a computer to open the device picker.
+Choose **From the vault** to search and select several pictures, then choose **Add** to insert
+them in selection order. The picker marks pictures already in the gallery. On desktop, use
+the arrows to move, Enter or Space to select, and Command+Enter or Ctrl+Enter to add.
+**From clipboard** is in the three-dot menu.
+
 ## Note columns
 
 **Insert columns** offers two equal columns, three equal columns, or text with a narrower

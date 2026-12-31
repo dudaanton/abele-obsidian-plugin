@@ -46,3 +46,27 @@ describe('files imported into a gallery that is no longer there', () => {
     expect(app.vault.getFiles().some((file) => file.path.endsWith('sample.png'))).toBe(true)
   })
 })
+
+it('writes good files once in selection order even when one fails', async () => {
+  useVault([{ path: 'example.md', content: '' }])
+  const files = ['first.png', 'broken.png', 'last.png'].map((name) => {
+    const file = new File(['sample'], name, { type: 'image/png' })
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async () => {
+        if (name === 'broken.png') throw new Error('Unreadable')
+        return new TextEncoder().encode('sample').buffer
+      },
+    })
+    return file
+  })
+  const addImages = vi.fn(() => true)
+  const gallery = { filePath: 'example.md', addImages } as unknown as Gallery
+  const imports = useGalleryImports({ gallery }, ref(null))
+  const event = { target: { files, value: 'sample' } } as unknown as Event
+  await Promise.all([imports.onFilesSelected(event), imports.onFilesSelected(event)])
+  expect(addImages).toHaveBeenCalledExactlyOnceWith([
+    'Attachments/first.png',
+    'Attachments/last.png',
+  ])
+  expect(Notice.shown.some((notice) => notice.includes('broken.png'))).toBe(true)
+})

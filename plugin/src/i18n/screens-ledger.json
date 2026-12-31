@@ -349,8 +349,33 @@
     "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.gallery.addPhotos": {
+    "englishHash": "cce1c5227c2ff166e5387d164618f2c08483c8663da203764987a2986e21227c",
+    "context": "Batch import into a picture gallery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addFiles": {
+    "englishHash": "a242d3a66d1215997b89d4e71af10f51b5b43d3f9abdffffb3d955a263fad865",
+    "context": "Batch import into a picture gallery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addProgress": {
+    "englishHash": "07c55e4a4dc4f7dee84e18a402670326c821c93c6a70bc4785905301cd5f3ba2",
+    "context": "Batch import into a picture gallery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.addSelected": {
+    "englishHash": "cdff05fb0b62e9275289c50a788aa400a67500d97e5baaac5d98f2bdfc69cef3",
+    "context": "Batch import into a picture gallery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gallery.alreadyAdded": {
+    "englishHash": "8ef91ce6230b37896499f479aca7abf7da09106570c990bba27a5028ed0a8704",
+    "context": "Batch import into a picture gallery",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.gallery.fromVault": {
-    "englishHash": "b3d7103a3eeac88e8c769f37cfc8dfb924ecceb848c155801dbeee3243187316",
+    "englishHash": "18da9aa32dd71813f2da7625dc2ff1165d0bad2db84ce9755ca10083b8824a38",
     "context": "Picture gallery in a note: its header menus, edit rows, removal question and notices",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },

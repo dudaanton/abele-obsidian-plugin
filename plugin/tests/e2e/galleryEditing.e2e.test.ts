@@ -11,7 +11,7 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
  * Pictures go to `/tmp/abele-gallery-editing/` — look at them.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { enterPhone, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 
@@ -216,4 +216,118 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
       expect(result.second).toContain('sample-gallery-drop')
     })
   }
+  it.each(['desktop', 'phone'])(
+    'imports gallery batches on %s',
+    async (layout) => {
+      try {
+        if (layout === 'phone') await enterPhone(390, 844)
+        const result = evalAsync<{
+          direct: boolean
+          multiple: boolean
+          accept: string
+          marked: boolean
+          emptySearch: boolean
+          emptyActions: number
+          clipboardFirst: boolean
+          order: string[]
+        }>(
+          `(async () => {
+        ${PRELUDE}
+        const prefix = 'sample-gallery-batch-'
+        const existing = new Set(app.vault.getFiles().map(f => f.path))
+        const paths = ['one', 'two', 'three'].map(name =>
+          ${JSON.stringify(DIR + '/Attachments/')} + prefix + name + '.png')
+        const bytes = await app.vault.readBinary(app.vault.getAbstractFileByPath(${JSON.stringify(IMG)}))
+        const opened = leaf() || (${createFixtureTab})(app.workspace)
+        await opened.setViewState({ type: 'markdown', state: { file: file.path, mode: 'source', source: false }, active: true })
+        const editor = opened.view.editor
+        const original = editor.getValue()
+        const find = async (selector, root = document) => {
+          const until = Date.now() + 5000
+          let node
+          while (!(node = root.querySelector(selector)) && Date.now() < until) await wait(50)
+          if (!node) throw new Error('Missing ' + selector)
+          return node
+        }
+        try {
+          for (const path of paths) await app.vault.createBinary(path, bytes)
+          editor.setValue('::abele-gallery::\\n\\nEnd.')
+          editor.setCursor({ line: 2, ch: 0 })
+          const root = opened.view.containerEl
+          const header = await find('.cm-content .abele-gallery__header', root)
+          const gallery = header.closest('.abele-gallery')
+          const device = await find('.abele-gallery__pick-device', gallery)
+          const input = await find('input[type=file]', gallery)
+          const emptyActions = gallery.querySelectorAll('.abele-obsidian-button').length
+          await shoot(${JSON.stringify(layout + '-empty')})
+          let direct = false
+          input.click = () => { direct = true }
+          device.click()
+          const directOnReturn = direct
+          const transfer = new DataTransfer()
+          for (const name of ['disk-two', 'disk-one'])
+            transfer.items.add(new File([bytes], prefix + name + '.png', { type: 'image/png' }))
+          input.files = transfer.files
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+          const until = Date.now() + 5000
+          while (!editor.getValue().includes('disk-one') && Date.now() < until) await wait(50)
+          await shoot(${JSON.stringify(layout + '-header')})
+          ;(await find('.cm-content .abele-gallery__pick-vault', root)).click()
+          const picker = await find('.abele-gallery-picker')
+          const search = await find('input', picker)
+          const type = async (value) => {
+            search.value = value
+            search.dispatchEvent(new Event('input', { bubbles: true }))
+            await wait(100)
+          }
+          await type(prefix)
+          await shoot(${JSON.stringify(layout + '-picker-empty-selection')})
+          const present = Array.from(picker.querySelectorAll('[aria-disabled=true]')).find(row => row.title.includes('disk-one'))
+          present?.click()
+          const marked = present?.getAttribute('aria-selected') === 'false'
+          await type('sample-gallery-no-matches-xyz')
+          const emptySearch = !picker.querySelector('[role=option]')
+          await shoot(${JSON.stringify(layout + '-picker-no-results')})
+          await type(prefix)
+          for (const index of [2, 0, 1]) {
+            const row = Array.from(picker.querySelectorAll('[role=option]')).find(row => row.title === paths[index])
+            if (!row) throw new Error('Missing fixture media')
+            row.click()
+          }
+          await wait(100)
+          await shoot(${JSON.stringify(layout + '-picker-three-selected')})
+          ;(await find('button.mod-cta', picker)).click()
+          const addedBy = Date.now() + 5000
+          while (!editor.getValue().includes(paths[1]) && Date.now() < addedBy) await wait(50)
+          const nextHeader = await find('.cm-content .abele-gallery__header', root)
+          nextHeader.lastElementChild.click()
+          const firstMenuItem = await find('.menu .menu-item .menu-item-title')
+          const clipboardFirst = /clipboard/i.test(firstMenuItem.textContent)
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+          const order = Array.from(editor.getValue().matchAll(/sample-gallery-batch-([a-z-]+)\\.png/g), m => m[1])
+          return { direct: directOnReturn, multiple: input.multiple, accept: input.accept, marked, emptySearch, emptyActions, clipboardFirst, order }
+        } finally {
+          editor.setValue(original)
+          for (const f of app.vault.getFiles())
+            if (!existing.has(f.path) && f.name.startsWith(prefix)) await app.vault.delete(f, true)
+        }
+      })()`,
+          60_000
+        )
+        expect(result).toEqual({
+          direct: true,
+          multiple: true,
+          accept: 'image/*,video/*',
+          marked: true,
+          emptySearch: true,
+          emptyActions: 2,
+          clipboardFirst: true,
+          order: ['disk-two', 'disk-one', 'three', 'one', 'two'],
+        })
+      } finally {
+        if (layout === 'phone') await reloadApp('app.emulateMobile(false)')
+      }
+    },
+    120_000
+  )
 })

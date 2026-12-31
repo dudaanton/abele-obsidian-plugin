@@ -18,10 +18,19 @@
     <!-- Add, edit and everything else, as a tab's header has them; removing is in the last. -->
     <div v-if="!gallery.readonly" class="abele-gallery__header">
       <ObsidianIcon
-        ref="addBtnRef"
+        data-abele-native-tap
+        class="abele-gallery__pick-device"
         icon="image-plus"
-        :tooltip="t('screens.gallery.addTip')"
-        @click="addMenu.open"
+        :tooltip="deviceLabel"
+        :aria-label="deviceLabel"
+        @click="addFromDisk"
+      />
+      <ObsidianIcon
+        class="abele-gallery__pick-vault"
+        icon="vault"
+        :tooltip="t('screens.gallery.fromVault')"
+        :aria-label="t('screens.gallery.fromVault')"
+        @click="openVaultPicker"
       />
       <ObsidianIcon
         :icon="editMode ? 'check' : 'pencil'"
@@ -37,6 +46,17 @@
       />
     </div>
 
+    <p v-if="progress" role="status" class="abele-gallery__progress">
+      {{ t('screens.gallery.addProgress', progress) }}
+    </p>
+    <GalleryVaultPicker
+      v-if="vaultPickerOpen"
+      :app="app"
+      :existing="existingPaths"
+      @close="vaultPickerOpen = false"
+      @add="importVaultSelection"
+    />
+
     <EmptyState
       v-if="gallery.images.length === 0"
       icon="images"
@@ -45,10 +65,13 @@
     >
       <template v-if="!gallery.readonly" #action>
         <Button
-          :text="t('screens.gallery.add')"
-          :tooltip="t('screens.gallery.addVaultTip')"
-          @click="addFromVault"
+          data-abele-native-tap
+          accent
+          :disabled="busy"
+          :text="deviceLabel"
+          @click="addFromDisk"
         />
+        <Button :disabled="busy" :text="t('screens.gallery.fromVault')" @click="openVaultPicker" />
       </template>
     </EmptyState>
 
@@ -318,7 +341,7 @@ const editModeFiles = new Set<string>()
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
-import { Notice, TFile } from 'obsidian'
+import { Notice, Platform, TFile } from 'obsidian'
 import { externalLinkPath, prepareExternalFile } from '@/sync/external/fileAccess'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { Gallery } from '@/entities/Gallery'
@@ -329,6 +352,7 @@ import EmptyState from './obsidian/EmptyState.vue'
 import Button from './obsidian/Button.vue'
 import EntryRow from './obsidian/EntryRow.vue'
 import FileThumb from './obsidian/FileThumb.vue'
+import GalleryVaultPicker from './GalleryVaultPicker.vue'
 import GalleryViewer, { type ViewerImage } from './GalleryViewer.vue'
 import { chooseCover } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
@@ -511,10 +535,38 @@ onBeforeUnmount(() => {
 const editMode = ref(editModeFiles.has(props.gallery.filePath))
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const gridEl = ref<HTMLElement | null>(null)
-const addBtnRef = ref<InstanceType<typeof ObsidianIcon> | null>(null)
+const { app } = GlobalStore.getInstance()
+const vaultPickerOpen = ref(false)
+const deviceLabel = computed(() =>
+  t(Platform.isMobile ? 'screens.gallery.addPhotos' : 'screens.gallery.addFiles')
+)
+const existingPaths = computed(
+  () =>
+    new Set(
+      props.gallery.images.flatMap((image) => {
+        if (image.type !== 'local') return []
+        return [
+          props.gallery.resolveImageFile(image)?.path ??
+            externalLinkPath(app, image.path, props.gallery.filePath) ??
+            image.path,
+        ]
+      })
+    )
+)
+
+function openVaultPicker() {
+  if (!busy.value && !props.gallery.readonly) vaultPickerOpen.value = true
+}
+
+function importVaultSelection(paths: string[]) {
+  vaultPickerOpen.value = false
+  void addFromVault(paths.filter((path) => !existingPaths.value.has(path)))
+}
 const layoutBtnRef = ref<InstanceType<typeof ObsidianIcon> | null>(null)
 const {
   draggingFiles,
+  busy,
+  progress,
   addFromVault,
   addFromDisk,
   addFromClipboard,
@@ -630,27 +682,11 @@ async function openViewer(index: number) {
   viewerOpen.value = true
 }
 
-// --- Add menu ---
-
-const addChoices = computed<Choice[]>(() => [
-  { title: t('screens.gallery.fromVault'), event: 'vault', icon: 'vault' },
-  { title: t('screens.gallery.fromDisk'), event: 'disk', icon: 'hard-drive' },
-  { title: t('screens.gallery.fromClipboard'), event: 'clipboard', icon: 'clipboard-paste' },
-])
-
-function handleAddMenu(event: string) {
-  if (event === 'vault') addFromVault()
-  else if (event === 'disk') addFromDisk()
-  else if (event === 'clipboard') addFromClipboard()
-}
-
-const addMenu = useMenu(addBtnRef, addChoices, handleAddMenu)
-
-// --- Settings menu (layout, height, bg) ---
-
 const settingsChoices = computed<Choice[]>(() => [
+  { title: t('screens.gallery.fromClipboard'), event: 'clipboard', icon: 'clipboard-paste' },
   {
     title: t('screens.gallery.layout'),
+    separator: true,
     icon: 'layout-grid',
     subMenu: [
       { title: t('screens.gallery.grid'), event: 'layout', value: 'grid', icon: 'layout-grid' },
@@ -697,7 +733,8 @@ const settingsChoices = computed<Choice[]>(() => [
 ])
 
 async function handleSettingsMenu(event: string, value: string) {
-  if (event === 'layout') props.gallery.setLayout(value)
+  if (event === 'clipboard') await addFromClipboard()
+  else if (event === 'layout') props.gallery.setLayout(value)
   else if (event === 'height') props.gallery.setHeight(parseInt(value))
   else if (event === 'bg') props.gallery.setBg(!props.gallery.bg)
   else if (event === 'reduce-size') await reduceAllImages()
@@ -761,7 +798,9 @@ async function reduceAllImages() {
   }
 }
 
-const layoutMenu = useMenu(layoutBtnRef, settingsChoices, handleSettingsMenu)
+const layoutMenu = useMenu(layoutBtnRef, settingsChoices, (event, value) => {
+  void handleSettingsMenu(event, value)
+})
 
 // --- Slider ---
 
@@ -860,3 +899,10 @@ async function handleDeleteMenu(event: string) {
 </script>
 
 <style lang="scss" src="./gallery/gallery.scss"></style>
+
+<style scoped>
+.abele-gallery__progress {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+</style>

@@ -4,7 +4,7 @@ import { releasesFocus, TAP_SLOP_PX } from './fieldFocus'
 // owns its pointer/click sequence, including native publication-review actions.
 // Cancelling touchend in either surface skips that sequence; leave it to the host.
 const NATIVE_TAP =
-  '.cm-editor, .abele-canvas-viewer, .abele-canvas-chrome, .abele-canvas-publication-review'
+  '[data-abele-native-tap], .cm-editor, .abele-canvas-viewer, .abele-canvas-chrome, .abele-canvas-publication-review'
 
 /** Complete a short stationary touch even when WebKit omits the compatibility click. */
 export function tapActivation<T>(

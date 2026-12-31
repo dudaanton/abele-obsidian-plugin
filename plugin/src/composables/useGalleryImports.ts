@@ -2,9 +2,14 @@ import { ref, type Ref } from 'vue'
 import { Notice } from 'obsidian'
 import type { Gallery } from '@/entities/Gallery'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { createImportedBinary, externalImageSize } from '@/media/importImageFile'
+import {
+  createImportedBinary,
+  externalImageSize,
+  imageFileForImport,
+} from '@/media/importImageFile'
 import { ensureAttachmentFolder } from '@/media/attachmentFolder'
-import { pickImageFile } from '@/helpers/suggesters/ImagePicker'
+import { prepareExternalFile } from '@/sync/external/fileAccess'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 import { isMediaPath } from '@/helpers/galleryUtils'
 import { t } from '@/i18n'
 
@@ -22,30 +27,73 @@ export function useGalleryImports(
     return false
   }
 
-  async function addFromVault() {
-    const { app } = GlobalStore.getInstance()
-    const file = await pickImageFile(app)
-    if (file) {
-      addToNote([file.path])
+  const busy = ref(false)
+  const progress = ref<{ current: number; total: number } | null>(null)
+
+  async function importBatch<T>(
+    items: T[],
+    name: (item: T) => string,
+    save: (item: T) => Promise<string>,
+    showProgress = items.length > 1
+  ) {
+    if (busy.value || props.gallery.readonly || !items.length) return
+    busy.value = true
+    try {
+      const paths: string[] = []
+      for (const [index, item] of items.entries()) {
+        if (showProgress) progress.value = { current: index + 1, total: items.length }
+        try {
+          paths.push(await save(item))
+        } catch (error) {
+          new Notice(
+            t('screens.chatAttach.importFailed', {
+              name: name(item),
+              reason: error instanceof Error ? error.message : String(error),
+            })
+          )
+        }
+      }
+      if (paths.length && addToNote(paths)) {
+        new Notice(t('screens.gallery.added', { count: paths.length }))
+      }
+    } finally {
+      progress.value = null
+      busy.value = false
     }
   }
 
+  async function addFromVault(paths: string[]) {
+    const { app } = GlobalStore.getInstance()
+    await importBatch(
+      paths,
+      (path) => path,
+      async (path) => {
+        const original = await prepareExternalFile(app, path)
+        const local = app.vault.getFileByPath(original)
+        if (!local) throw new Error(t('screens.picker.imageNone'))
+        return (await imageFileForImport(app, local)).path
+      }
+    )
+  }
+
   function addFromDisk() {
-    fileInputRef.value?.click()
+    if (!busy.value && !props.gallery.readonly) fileInputRef.value?.click()
   }
 
   async function addFromClipboard() {
+    if (busy.value || props.gallery.readonly) return
+    busy.value = true
     try {
       const items = await navigator.clipboard.read()
       const { app } = GlobalStore.getInstance()
       const attachmentFolder = await ensureAttachmentFolder(app, props.gallery.filePath)
 
       const paths: string[] = []
+      let failed = false
       for (const item of items) {
         const imageType = item.types.find((t) => t.startsWith('image/'))
         if (!imageType) continue
 
-        const blob = await item.getType(imageType)
         const ext = imageType.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg')
         const timestamp = Date.now()
         const baseName = `clipboard-${timestamp}`
@@ -53,26 +101,42 @@ export function useGalleryImports(
           ? `${attachmentFolder}/${baseName}.${ext}`
           : `${baseName}.${ext}`
 
-        let finalPath = basePath
-        let counter = 1
-        while (externalImageSize() === undefined && (await app.vault.adapter.exists(finalPath))) {
-          finalPath = attachmentFolder
-            ? `${attachmentFolder}/${baseName} ${counter}.${ext}`
-            : `${baseName} ${counter}.${ext}`
-          counter++
-        }
+        try {
+          const blob = await item.getType(imageType)
+          let finalPath = basePath
+          let counter = 1
+          while (
+            externalImageSize() === undefined &&
+            (await vaultDisk(app.vault).exists(finalPath))
+          ) {
+            finalPath = attachmentFolder
+              ? `${attachmentFolder}/${baseName} ${counter}.${ext}`
+              : `${baseName} ${counter}.${ext}`
+            counter++
+          }
 
-        const created = await createImportedBinary(app, finalPath, blob, undefined, true)
-        paths.push(created.path)
+          const created = await createImportedBinary(app, finalPath, blob, undefined, true)
+          paths.push(created.path)
+        } catch (error) {
+          failed = true
+          new Notice(
+            t('screens.chatAttach.importFailed', {
+              name: `${baseName}.${ext}`,
+              reason: error instanceof Error ? error.message : String(error),
+            })
+          )
+        }
       }
 
       if (paths.length > 0) {
         if (addToNote(paths)) new Notice(t('screens.gallery.pasted', { count: paths.length }))
-      } else {
+      } else if (!failed) {
         new Notice(t('screens.gallery.clipboardEmpty'))
       }
     } catch {
       new Notice(t('screens.gallery.clipboardFailed'))
+    } finally {
+      busy.value = false
     }
   }
 
@@ -116,50 +180,49 @@ export function useGalleryImports(
   async function onFilesSelected(e: Event) {
     const input = e.target as HTMLInputElement
     const files = Array.from(input.files ?? [])
-    if (files.length > 0) await addExternalFiles(files)
     input.value = ''
+    await addExternalFiles(files)
   }
 
   async function addExternalFiles(files: File[]) {
-    const media = files.filter((file) => isMediaPath(file.name))
-    const skipped = files.length - media.length
-    if (media.length === 0) {
-      if (skipped > 0) new Notice(t('screens.gallery.onlyMedia'))
-      return
-    }
-
+    if (!files.length || busy.value || props.gallery.readonly) return
     const { app } = GlobalStore.getInstance()
-    const attachmentFolder = await ensureAttachmentFolder(app, props.gallery.filePath)
-
-    const paths: string[] = []
-    for (const file of media) {
-      const basePath = attachmentFolder ? `${attachmentFolder}/${file.name}` : file.name
-      let finalPath = basePath
-      let counter = 1
-      while (externalImageSize() === undefined && (await app.vault.adapter.exists(finalPath))) {
-        const dot = file.name.lastIndexOf('.')
-        const base = dot > 0 ? file.name.slice(0, dot) : file.name
-        const ext = dot > 0 ? file.name.slice(dot) : ''
-        finalPath = attachmentFolder
-          ? `${attachmentFolder}/${base} ${counter}${ext}`
-          : `${base} ${counter}${ext}`
-        counter++
-      }
-      const created = await createImportedBinary(app, finalPath, file, undefined, true)
-      paths.push(created.path)
-    }
-
-    if (!addToNote(paths)) return
-    const count = paths.length
-    new Notice(
-      skipped > 0
-        ? t('screens.gallery.addedSkipped', { count, skipped })
-        : t('screens.gallery.added', { count })
+    let folder: Promise<string> | undefined
+    await importBatch(
+      files,
+      (file) => file.name,
+      async (file) => {
+        if (!isMediaPath(file.name)) throw new Error(t('screens.gallery.onlyMedia'))
+        const attachmentFolder = await (folder ??= ensureAttachmentFolder(
+          app,
+          props.gallery.filePath
+        ))
+        const basePath = attachmentFolder ? `${attachmentFolder}/${file.name}` : file.name
+        let finalPath = basePath
+        let counter = 1
+        while (
+          externalImageSize() === undefined &&
+          (await vaultDisk(app.vault).exists(finalPath))
+        ) {
+          const dot = file.name.lastIndexOf('.')
+          const base = dot > 0 ? file.name.slice(0, dot) : file.name
+          const ext = dot > 0 ? file.name.slice(dot) : ''
+          finalPath = attachmentFolder
+            ? `${attachmentFolder}/${base} ${counter}${ext}`
+            : `${base} ${counter}${ext}`
+          counter++
+        }
+        const created = await createImportedBinary(app, finalPath, file, undefined, true)
+        return created.path
+      },
+      files.length > 1 || files.some((file) => file.size >= 5 * 1024 * 1024)
     )
   }
 
   return {
     draggingFiles,
+    busy,
+    progress,
     addFromVault,
     addFromDisk,
     addFromClipboard,

@@ -156,6 +156,10 @@ person can page through and open full size:
 `masonry`, `column` or `slider` — and the height in pixels; `bg=false` drops the background. In a
 reply or a script view the gallery is for looking at; it is edited only in the note it is in.
 
+In an editable note gallery, the plus button opens the device file picker. **From the vault**
+opens a searchable picker for selecting several pictures in order. **From clipboard** is in the
+three-dot menu. A batch adds successful imports together and reports failed files by name.
+
 For a remote gallery embed, use `#video` or a video extension such as `#.mp4` to mark it as a
 video, or `#image` to mark it as a picture even when the path suggests otherwise. Combine a
 mark with a playback fragment as in `#video&t=10`.
