@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { appendFile, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { workerData } from 'node:worker_threads'
 import { MAX_ADMISSION_MS, schedulerAdmission } from './inputAdmissionBudget.mjs'
@@ -13,6 +13,19 @@ const leases = new Map()
 const pendingAdmissions = new Map()
 let session
 let turn = Promise.resolve()
+
+function record(event, id) {
+  try {
+    appendFile(
+      join(config.batch, 'gesture-events.jsonl'),
+      JSON.stringify({ at: Date.now(), source: 'broker', event, id, ownerPid, file: config.file }) +
+        '\n',
+      () => {}
+    )
+  } catch {
+    // The lease protocol owns its verdict independently of diagnostic writes.
+  }
+}
 
 function startSession() {
   const child = spawn(
@@ -148,6 +161,7 @@ async function acquireLease(signal, response, waiting) {
     }
     const id = randomUUID()
     leases.set(id, { session, unlock, response, watches: new Set(), acquiredAt: Date.now() })
+    record('admitted', id)
     return id
   } catch (error) {
     if (session?.dead) await session.exited
@@ -172,6 +186,7 @@ async function releaseLease(id, ownerGone = false) {
       } finally {
         // A cancelled helper may still hold the kernel lock until it exits.
         if (lease.session.dead) await lease.session.exited
+        record('released', id)
         leases.delete(id)
         lease.response?.end()
         for (const watch of lease.watches) watch.end()
