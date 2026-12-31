@@ -9,6 +9,7 @@ import {
   restoreRendererError,
   rendererReloadError,
 } from '../e2e/helpers/rendererError'
+import { phoneLifecycle } from '../e2e/helpers/phoneLifecycle'
 import { nativeInputSource } from '../e2e/helpers/nativeInput'
 
 it.each(['reader failure', 'deadline'])(
@@ -43,6 +44,8 @@ it.each(['reader failure', 'deadline'])(
       'restoreRendererError',
       'rendererReloadError',
       'TARGET_VAULT',
+      'onPhone',
+      'phoneLifecycle',
       compiled + '; return evalLong'
     )(
       nativeInputSource,
@@ -58,7 +61,9 @@ it.each(['reader failure', 'deadline'])(
       serializeRendererError,
       restoreRendererError,
       rendererReloadError,
-      'sample-vault'
+      'sample-vault',
+      () => false,
+      phoneLifecycle
     ) as (code: string, timeoutMs?: number) => Promise<string>
     await expect(run('waiting', failure === 'deadline' ? 0 : 1000)).rejects.toThrow(
       failure === 'deadline' ? 'did not finish' : 'sample reader abandoned'
