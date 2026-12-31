@@ -396,7 +396,7 @@ const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
 let rescueTimer: number | null = null
 const attempted = new Set<string>()
-const retainedThumbnails = new Set<string>()
+const retainedThumbnails = new Map<string, string>()
 const preparing = new Set<number>()
 const visibleSince = new Map<number, number>()
 const rescuedByTimer = new Set<number>()
@@ -442,27 +442,27 @@ async function prepareImage(index: number, retry = false) {
       imageVersion.value++
     }
     const file = app.vault.getFileByPath(path)
-    if (!file || !needsGalleryThumbnail(file)) {
-      imageStages.value[index] = file ? 'original' : 'missing'
-      return
-    }
-    const key = galleryThumbnailKey(file)
-    if (Object.hasOwn(thumbnailUrls.value, key) || retainedThumbnails.has(key)) return
-    for (const oldKey of retainedThumbnails) {
-      if (oldKey.startsWith(`${file.path}\0`) && oldKey !== key) {
+    const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
+    for (const [oldKey, oldPath] of retainedThumbnails) {
+      if (oldPath === path && oldKey !== key) {
         releaseGalleryThumbnail(oldKey)
         retainedThumbnails.delete(oldKey)
         delete thumbnailUrls.value[oldKey]
       }
     }
-    retainedThumbnails.add(key)
+    if (!file || !key) {
+      imageStages.value[index] = file ? 'original' : 'missing'
+      return
+    }
+    if (Object.hasOwn(thumbnailUrls.value, key) || retainedThumbnails.has(key)) return
+    retainedThumbnails.set(key, path)
     const url = await galleryThumbnail(
       file,
       () => vaultDisk(app.vault).readBinary(file.path),
       undefined,
       true
     )
-    if (disposed) return
+    if (disposed || !retainedThumbnails.has(key)) return
     thumbnailUrls.value[key] = url
     imageStages.value[index] = url ? 'preview' : 'original'
   } catch {
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
   disposed = true
   observer?.disconnect()
   if (rescueTimer !== null) uiTimers.clearInterval(rescueTimer)
-  for (const key of retainedThumbnails) releaseGalleryThumbnail(key)
+  for (const key of retainedThumbnails.keys()) releaseGalleryThumbnail(key)
 })
 const editMode = ref(editModeFiles.has(props.gallery.filePath))
 const fileInputRef = ref<HTMLInputElement | null>(null)

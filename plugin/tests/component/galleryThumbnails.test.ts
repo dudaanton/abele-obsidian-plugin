@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Menu } from 'obsidian'
 import GalleryView from '@/components/Gallery.vue'
 import ObsidianIcon from '@/components/obsidian/Icon.vue'
+import { GlobalStore } from '@/stores/GlobalStore'
+import type { FakeApp } from '../helpers/fakeVault'
 import { Gallery } from '@/entities/Gallery'
 import { parseImageLine } from '@/helpers/galleryUtils'
 import { galleryThumbnail, releaseGalleryThumbnail } from '@/helpers/galleryThumbnails'
@@ -115,6 +117,60 @@ describe('large gallery photos', () => {
     await flushPromises()
     expect(preview).toHaveBeenCalledTimes(1)
     wrapper.unmount()
+  })
+
+  it('releases the previous preview exactly once after a picture changes in place', async () => {
+    const real = await vi.importActual<typeof import('@/helpers/galleryThumbnails')>(
+      '@/helpers/galleryThumbnails'
+    )
+    real.clearGalleryThumbnails()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const release = vi.mocked(releaseGalleryThumbnail)
+    release.mockClear()
+    const gallery = fixture('grid')
+    const app = GlobalStore.getInstance().app as unknown as FakeApp
+    const file = app.vault.getFileByPath('Photos/sample-0.jpg')!
+    const oldKey = real.galleryThumbnailKey(file)
+    const read = async () => new ArrayBuffer(4)
+    const preview = vi.mocked(galleryThumbnail)
+    for (const url of ['blob:before-edit', 'blob:after-edit']) {
+      preview.mockImplementationOnce((photo, _, __, retain, edge) =>
+        real.galleryThumbnail(photo, read, async () => url, retain, edge)
+      )
+    }
+    const wrapper = mount(GalleryView, { props: { gallery } })
+    const show = async () => {
+      await flushPromises()
+      const observer = observers.at(-1)!
+      observer.emit(observer.observed[0])
+      await flushPromises()
+    }
+    const fillCache = async () => {
+      for (let i = 0; i < 97; i++) {
+        const sample = { path: `sample-${i}.jpg`, stat: { size: 600_000, mtime: 1 } }
+        await real.galleryThumbnail(sample, read, async () => null)
+      }
+    }
+    try {
+      await release.withImplementation(real.releaseGalleryThumbnail, async () => {
+        await show()
+        expect(wrapper.get('img.abele-gallery__image').attributes('src')).toBe('blob:before-edit')
+        file.stat.mtime++
+        file.stat.size++
+        app.emit('vault', 'modify', file)
+        await show()
+        expect(wrapper.get('img.abele-gallery__image').attributes('src')).toBe('blob:after-edit')
+        expect(release.mock.calls).toEqual([[oldKey]])
+        await fillCache()
+        expect(revoke.mock.calls).toEqual([['blob:before-edit']])
+        wrapper.unmount()
+        expect(release.mock.calls).toEqual([[oldKey], [real.galleryThumbnailKey(file)]])
+      })
+    } finally {
+      if (wrapper.exists()) wrapper.unmount()
+      real.clearGalleryThumbnails()
+      await flushPromises()
+    }
   })
 
   it('uses the original address when preview creation fails', async () => {
