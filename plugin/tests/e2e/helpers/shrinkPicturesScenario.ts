@@ -25,8 +25,30 @@ const helpers = `
   };
   const openDialog = async (command, selector) => {
     const hosts = new Set(document.querySelectorAll('[data-abele-dialog-host]'));
+    const pages = () => window.__e2eHost?.surfaces.pages() ?? [document];
+    const failed = doc => [...doc.querySelectorAll('.notice')].some(el => el.textContent.startsWith('Could not open dialog:'));
+    const inspect = () => ({
+      indexedFiles: app.vault.getFiles().length,
+      leaf: app.workspace.activeLeaf?.view?.getViewType(),
+      activeDocument: pages().indexOf(window.activeDocument ?? document),
+      pages: pages().map(doc => ({
+        main: doc === document, focused: doc.hasFocus(), visible: doc.visibilityState,
+        content: !!doc.querySelector(selector), modals: doc.querySelectorAll('.modal').length,
+        hosts: doc.querySelectorAll('[data-abele-dialog-host]').length,
+        dialogFailedNotice: failed(doc)
+      }))
+    });
+    const before = inspect();
     if (!app.commands.executeCommandById(command)) throw new Error('Command unavailable: ' + command);
-    const content = await until(() => document.querySelector(selector), command + ' content');
+    let content, dialogFailureSeen = false;
+    try {
+      content = await until(() => {
+        dialogFailureSeen ||= pages().some(failed);
+        return document.querySelector(selector);
+      }, command + ' content');
+    } catch (error) {
+      throw new Error(String(error) + ' with dialog evidence: ' + JSON.stringify({ before, after: inspect(), dialogFailureSeen }));
+    }
     const host = [...document.querySelectorAll('[data-abele-dialog-host]')].find(el => !hosts.has(el));
     window.__sampleShrink.dialog = { modal: content.closest('.modal'), host };
   };

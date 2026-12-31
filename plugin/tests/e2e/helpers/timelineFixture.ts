@@ -3,7 +3,7 @@ export const TIMELINE_FIXTURE_PROBE = `
   const createTask = async (path, text) => {
     const file = await app.vault.create(path, text)
     await until(() => app.metadataCache.getFileCache(file)?.frontmatter?.type === 'task' &&
-      window.__abeleTest.GlobalStore.getInstance().tasksList.value.tasks.get(path)?.dates.length,
+      window.__abeleTest.GlobalStore.getInstance().tasksList.value?.tasks.get(path)?.dates.length,
       'created task metadata ' + path)
     return file
   }

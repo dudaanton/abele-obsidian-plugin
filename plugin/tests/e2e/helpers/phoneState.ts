@@ -52,7 +52,10 @@ export const RESTORE_PHONE_SCRIPT = `(async () => {
     const documents = pages().map(doc => ({
       visibility: doc.visibilityState, focused: doc.hasFocus(), active: doc.activeElement?.tagName,
     }))
-    return { documents, leaf: leaf?.view.getViewType(), leafAttached: !!leaf?.parent,
+    return { documents, timeOrigin: window.performance?.timeOrigin,
+      navigation: window.performance?.getEntriesByType('navigation')[0]?.type,
+      heapBytes: window.performance?.memory?.usedJSHeapSize,
+      leaf: leaf?.view.getViewType(), leafAttached: !!leaf?.parent,
       width: innerWidth, height: innerHeight, keyboard: Math.max(native, visual),
       nativeKeyboard: native, visualKeyboard: visual, typing }
   }

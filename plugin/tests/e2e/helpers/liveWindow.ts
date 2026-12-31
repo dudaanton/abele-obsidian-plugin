@@ -51,7 +51,7 @@ const cleanPhone = async () => {
   dismissObstructingSystemAlert((args) => driver(args, 10_000))
   const raw = await evalLong(RESTORE_PHONE_SCRIPT, 30_000)
   if (raw.startsWith('Error:')) throw new Error(raw)
-  console.info('Phone boundary:', JSON.parse(raw))
+  console.info('Phone boundary:', raw)
 }
 
 const cleanLeakedPhoneSync = async () => {
