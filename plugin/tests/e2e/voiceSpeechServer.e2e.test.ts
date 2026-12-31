@@ -235,6 +235,10 @@ const heldPrelude = `
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const cards = () => window.__e2eHost?.surfaces.querySelectorAll('.modal .abele-voice')
     ?? [...document.querySelectorAll('.modal .abele-voice')]
+  const liveCard = () => {
+    const prior = window.__abeleVoiceHeld?.priorCards
+    return prior && cards().find(card => card.isConnected && !prior.has(card))
+  }
   const describeCards = () => cards().map(card => ({
     main: card.ownerDocument === document,
     text: card.textContent.trim(),
@@ -248,7 +252,7 @@ const heldPrelude = `
     }
     throw Error('Did not appear: ' + what + '; voice cards: ' + JSON.stringify(evidence()))
   }
-  const button = (root, text) => [...root.querySelectorAll('button')].find(one => one.textContent.trim() === text)
+  const button = (root, text) => [...(root?.querySelectorAll('button') ?? [])].find(one => one.textContent.trim() === text)
 `
 
 it.skipIf(!available)(
@@ -287,9 +291,8 @@ it.skipIf(!available)(
     `
     /** Records through the real card; only the microphone is made up. */
     const record = `
-      const before = new Set(cards())
+      window.__abeleVoiceHeld.priorCards = new Set(cards())
       window.__abeleVoiceHeld.words = api.dictate(app)
-      const liveCard = () => cards().find(card => card.isConnected && !before.has(card))
       const heldCard = await until(liveCard, 'voice card')
       const evidence = () => ({ heldConnected: heldCard.isConnected, cards: describeCards() })
       const finish = () => liveCard()?.querySelector('[aria-label="Finish recording"]')
@@ -371,9 +374,9 @@ it.skipIf(!available)(
           expect(seen).toEqual(['Bearer sample-synced-value'])
 
           const said = await run(`${arrive(true)} ${record}
-            const alert = await until(() => card.querySelector('[role="alert"]'), 'the reason')
-            await until(() => button(card, 'Allow and continue'), 'Allow and continue')
-            const box = button(card, 'Allow and continue').getBoundingClientRect()
+            const alert = await until(() => liveCard()?.querySelector('[role="alert"]'), 'the reason')
+            const allow = await until(() => button(liveCard(), 'Allow and continue'), 'Allow and continue')
+            const box = allow.getBoundingClientRect()
             if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) throw Error('The button is off the screen')
             ${picture('voice-held', `require('@electron/remote').getCurrentWindow()`)}
             return alert.textContent`)
@@ -383,7 +386,7 @@ it.skipIf(!available)(
 
           expect(
             await run(`
-              button(document.querySelector('.modal .abele-voice'), 'Allow and continue').click()
+              ;(await until(() => button(liveCard(), 'Allow and continue'), 'Allow and continue')).click()
               const words = await window.__abeleVoiceHeld.words
               ${allowed}
               return words`)
@@ -424,7 +427,7 @@ it.skipIf(!available)(
             const before = window.__abeleVoiceHeld
             if (!before) return 'nothing to restore'
             app.setting.close()
-            document.querySelector('.modal .abele-voice')?.closest('.modal-container')?.querySelector('.modal-close-button')?.click()
+            liveCard()?.closest('.modal-container')?.querySelector('.modal-close-button')?.click()
             window.MediaRecorder = before.Recorder
             if (before.media) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', before.media)
             else delete navigator.mediaDevices.getUserMedia

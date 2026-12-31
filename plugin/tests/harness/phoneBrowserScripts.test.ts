@@ -57,6 +57,7 @@ import {
 } from '../e2e/helpers/ownedPhoneFixtures'
 
 const files = [
+  'voiceSpeechServer',
   'codeFallback',
   'relationUpdates',
   'githubPhone',
@@ -104,6 +105,7 @@ const files = [
 
 const cases = files.flatMap((file) =>
   [
+    'voiceSpeechServer',
     'bookCommentMarkerPlacement',
     'stlViewer',
     'pdfExport',
@@ -122,6 +124,7 @@ const cases = files.flatMap((file) =>
 
 /** Files whose scripts are also held to naming nothing the page does not have. */
 const selfContained = new Set([
+  'voiceSpeechServer',
   'scriptReviewSwitch',
   'physicsPlots',
   'mermaidViewer',
@@ -129,7 +132,7 @@ const selfContained = new Set([
   'helpers/shrinkPicturesScenario',
 ])
 const pageGlobals =
-  'app window document require console setTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle'
+  'app window document require console setTimeout clearTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle AudioContext innerWidth innerHeight'
 
 const browserLinter = new Linter()
 const browserGlobals = Object.fromEntries(
@@ -264,6 +267,9 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     selector: '.sample',
     action: 'Rotate scene',
     boundedCapture,
+    realPhone: phone,
+    port: 12345,
+    wav: [],
     phoneTapTarget,
     waitForLiveWindow,
     script: () => '(async function* () {})()',
@@ -275,8 +281,25 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const emit = (expression: string) =>
     new Function('scope', `with(scope) { return (${expression}) }`)(values)
   let count = 0
+  let voiceWrapper: string | undefined
   const checked = new Set<string>()
   const visit = (node: ts.Node) => {
+    if (
+      file === 'voiceSpeechServer' &&
+      ts.isCallExpression(node) &&
+      ['run', 'evalLong'].includes(node.expression.getText(tree))
+    ) {
+      const first = node.arguments[0]
+      expect(ts.isTemplateExpression(first) || ts.isNoSubstitutionTemplateLiteral(first)).toBe(true)
+    }
+    if (file === 'voiceSpeechServer' && ts.isVariableDeclaration(node) && node.initializer) {
+      const name = node.name.getText(tree)
+      if (['heldPrelude', 'arrive', 'record', 'allowed', 'picture'].includes(name))
+        scope[name] = emit(`(() => {
+          ${ts.transpile(`const fragment = ${node.initializer.getText(tree)}`, { target: ts.ScriptTarget.ES2022 })}
+          return fragment
+        })()`)
+    }
     // Keep each file's real preludes; no e2e module is imported or executed.
     if (
       ts.isVariableDeclaration(node) &&
@@ -301,6 +324,15 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
       const raw =
         ts.isTaggedTemplateExpression(node.parent) && node.parent.tag.getText(tree) === 'String.raw'
       const text = node.getText(tree)
+      if (file === 'voiceSpeechServer' && text.includes('${heldPrelude} ${body}')) {
+        voiceWrapper = text
+        return
+      }
+      const voiceRunBody =
+        file === 'voiceSpeechServer' &&
+        ts.isCallExpression(node.parent) &&
+        node.parent.expression.getText(tree) === 'run' &&
+        node.parent.arguments[0] === node
       const canvasRunBody =
         ['canvasEmbedPhone', 'canvasRecovery', 'scene3dPhone'].includes(file) &&
         ts.isCallExpression(node.parent) &&
@@ -311,6 +343,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
           (ts.isVariableDeclaration(node.parent) && node.parent.name.getText(tree) === 'setup'))
       // Page-local programs, rather than URL/copy templates or host diagnostics.
       if (
+        voiceRunBody ||
         canvasRunBody ||
         shrinkBody ||
         /^(?:`\(async|`\(\(\) =>)/.test(text) ||
@@ -318,6 +351,11 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
       ) {
         const body = emit((raw ? 'String.raw' : '') + text) as string
         let script = shrinkBody ? `(async () => {${scope.helpers}${body}})()` : body
+        if (voiceRunBody) {
+          expect(voiceWrapper).toBeDefined()
+          scope.body = body
+          script = emit(voiceWrapper!) as string
+        }
         if (canvasRunBody && file === 'canvasRecovery') script = String(scope.PRELUDE) + body
         if (canvasRunBody && file === 'scene3dPhone') {
           script = `(async () => {${scope.PRELUDE}${body}})()`
