@@ -233,14 +233,20 @@ const heldPrelude = `
   const keyId = 'sample-synced-speech', value = 'sample-synced-value'
   const locals = ['abele-key-destinations-v1', 'abele-key-refused-v1']
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const until = async (fn, what) => {
+  const cards = () => window.__e2eHost?.surfaces.querySelectorAll('.modal .abele-voice')
+    ?? [...document.querySelectorAll('.modal .abele-voice')]
+  const describeCards = () => cards().map(card => ({
+    main: card.ownerDocument === document,
+    text: card.textContent.trim(),
+    buttons: [...card.querySelectorAll('button')].map(button => button.getAttribute('aria-label') ?? button.textContent.trim())
+  }))
+  const until = async (fn, what, evidence = describeCards) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       const found = fn()
       if (found) return found
       await wait(50)
     }
-    const card = document.querySelector('.modal .abele-voice')
-    throw Error('Did not appear: ' + what + (card ? '; the card says: ' + card.textContent.replace(/\\s+/g, ' ').trim() : ''))
+    throw Error('Did not appear: ' + what + '; voice cards: ' + JSON.stringify(evidence()))
   }
   const button = (root, text) => [...root.querySelectorAll('button')].find(one => one.textContent.trim() === text)
 `
@@ -281,13 +287,17 @@ it.skipIf(!available)(
     `
     /** Records through the real card; only the microphone is made up. */
     const record = `
+      const before = new Set(cards())
       window.__abeleVoiceHeld.words = api.dictate(app)
-      const card = await until(() => document.querySelector('.modal .abele-voice'), 'voice card')
-      const finish = await until(() => card.querySelector('[aria-label="Finish recording"]'),
-        'recording with ' + (navigator.mediaDevices?.getUserMedia === window.__abeleVoiceHeld.microphone ? 'the made up' : 'another') + ' microphone')
+      const liveCard = () => cards().find(card => card.isConnected && !before.has(card))
+      const heldCard = await until(liveCard, 'voice card')
+      const evidence = () => ({ heldConnected: heldCard.isConnected, cards: describeCards() })
+      const finish = () => liveCard()?.querySelector('[aria-label="Finish recording"]')
+      const recording = 'recording with ' + (navigator.mediaDevices?.getUserMedia === window.__abeleVoiceHeld.microphone ? 'the made up' : 'another') + ' microphone'
+      await until(finish, recording, evidence)
       await wait(300)
-      finish.click()
-      ;(await until(() => button(card, 'Insert'), 'Insert')).click()
+      ;(await until(finish, recording, evidence)).click()
+      ;(await until(() => { const card = liveCard(); return card && button(card, 'Insert') }, 'Insert', evidence)).click()
     `
     const allowed = `
       const saved = await plugin.loadData()
