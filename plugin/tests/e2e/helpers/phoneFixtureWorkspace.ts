@@ -120,6 +120,59 @@ export async function phoneWorkspaceBoundary(
   }
   if (!saved) return read()
 
+  type LayoutEntry = {
+    id?: string
+    type?: string
+    children?: LayoutEntry[]
+    state?: { type?: string; state?: { file?: string } }
+  }
+  const layoutLeaves = (node: LayoutEntry | undefined): LayoutEntry[] =>
+    !node ? [] : node.children ? node.children.flatMap(layoutLeaves) : [node]
+  const describeLeaf = (leaf: LayoutEntry) => ({
+    id: leaf.id,
+    type: leaf.state?.type ?? leaf.type ?? 'empty',
+    file: leaf.state?.state?.file || undefined,
+  })
+  const compareMain = (actual: ReturnType<typeof read>) => {
+    const expected = layoutLeaves(saved.main as LayoutEntry).map(describeLeaf)
+    const current = layoutLeaves(actual.main as LayoutEntry).map(describeLeaf)
+    const removed = expected.filter(
+      ({ file }) => file && host.app.vault?.getFileByPath?.(file) === null
+    )
+    const remaining = expected.filter((leaf) => !removed.includes(leaf))
+    // A deleted note can disappear or leave an empty tab in its original slot.
+    const visible = current.filter(
+      (leaf, index) =>
+        leaf.type !== 'empty' ||
+        !removed.some((old) => old.id === leaf.id || expected[index] === old)
+    )
+    const active = (entries: typeof expected, id: string | null) =>
+      entries.findIndex((leaf) => leaf.id === id)
+    const expectedActive = active(remaining, saved.mainLeaf)
+    const activeDiffers = expectedActive >= 0 && active(visible, actual.mainLeaf) !== expectedActive
+    const differences = Array.from({ length: Math.max(remaining.length, visible.length) }).flatMap(
+      (_, index) => {
+        const before = remaining[index]
+        const after = visible[index]
+        if (before?.type === after?.type && before?.file === after?.file) return []
+        const label = (leaf: typeof before | undefined) => leaf && { id: leaf.id, type: leaf.type }
+        return [
+          {
+            index,
+            expected: label(before),
+            actual: label(after),
+            fileChanged: before?.file !== after?.file,
+          },
+        ]
+      }
+    )
+    return {
+      differs: activeDiffers || differences.length > 0,
+      ...(differences.length ? { leaves: differences } : {}),
+      ...(activeDiffers ? { active: { expected: saved.mainLeaf, actual: actual.mainLeaf } } : {}),
+    }
+  }
+
   const sheets = () =>
     pages().flatMap((doc: Document) =>
       Array.from(doc.querySelectorAll<HTMLElement>('.modal')).filter(
@@ -139,8 +192,7 @@ export async function phoneWorkspaceBoundary(
   }
 
   try {
-    if (JSON.stringify(ws.getLayout().main) !== JSON.stringify(saved.main))
-      await ws.changeLayout({ ...ws.getLayout(), main: saved.main })
+    if (compareMain(read()).leaves) await ws.changeLayout({ ...ws.getLayout(), main: saved.main })
     // Only activate a genuine root tab. A drawer leaf can survive while the
     // mobile tab group that setActiveLeaf needs has already disappeared.
     const main = leaves().find(
@@ -170,9 +222,9 @@ export async function phoneWorkspaceBoundary(
     return (
       actual.left === saved.left &&
       actual.right === saved.right &&
-      (!saved.focus || actual.focus === saved.focus) &&
+      (actual.focus === null || actual.focus === saved.focus) &&
       (!saved.activeDocument || actual.activeDocument === saved.activeDocument) &&
-      JSON.stringify(actual.main) === JSON.stringify(saved.main)
+      !compareMain(actual).differs
     )
   }
   try {
@@ -180,10 +232,19 @@ export async function phoneWorkspaceBoundary(
     if (focus && !focus.hasFocus()) focus.defaultView?.focus()
     for (let i = 0; !matches() && i < 40; i++) await wait()
     if (!matches()) {
-      const { mainLeaf, focusedLeaf, left, right, focus, activeDocument } = read()
+      const actual = read()
+      const { mainLeaf, focusedLeaf, left, right, focus, activeDocument } = actual
       failures.push(
         'workspace did not settle: ' +
-          JSON.stringify({ mainLeaf, focusedLeaf, left, right, focus, activeDocument })
+          JSON.stringify({
+            mainLeaf,
+            focusedLeaf,
+            left,
+            right,
+            focus,
+            activeDocument,
+            main: compareMain(actual),
+          })
       )
     }
   } catch (error) {

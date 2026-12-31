@@ -15,7 +15,17 @@ it.each([false, true])(
   'restores a drawer, its document and the main tab after failure=%s',
   async (fail) => {
     let focused = 'main'
-    let main = { id: 'original' }
+    const layout = (id: string, type = 'markdown', file = 'Sample.md') => ({
+      type: 'tabs',
+      children: [
+        {
+          id,
+          type: 'leaf',
+          state: { type, state: { file, scroll: 0 }, title: 'Sample', icon: 'note' },
+        },
+      ],
+    })
+    let main = layout('original')
     const doc = (role: string) => ({
       hasFocus: () => focused === role,
       defaultView: {
@@ -30,6 +40,9 @@ it.each([false, true])(
     const rootSplit = {}
     const original = { id: 'original', parent: {}, getRoot: () => rootSplit }
     const sidebar = { id: 'sidebar', parent: {}, getRoot: () => ws.rightSplit }
+    const changeLayout = vi.fn(async (value: { main: typeof main }) => {
+      main = value.main
+    })
     const ws = {
       rootSplit,
       activeLeaf: original,
@@ -44,9 +57,7 @@ it.each([false, true])(
       iterateAllLeaves: (visit: (leaf: unknown) => void) => [original, sidebar].forEach(visit),
       getMostRecentLeaf: () => original,
       getLayout: () => ({ main }),
-      changeLayout: async (layout: { main: typeof main }) => {
-        main = layout.main
-      },
+      changeLayout,
       setActiveLeaf: vi.fn((leaf: typeof original) => {
         ws.activeLeaf = leaf
       }),
@@ -62,7 +73,7 @@ it.each([false, true])(
       try {
         ws.activeLeaf = sidebar
         ws.rightSplit.collapsed = false
-        main = { id: 'temporary' }
+        main = layout('temporary', 'canvas')
         focused = 'right'
         if (fail) throw Error('sample fixture failure')
       } finally {
@@ -73,5 +84,39 @@ it.each([false, true])(
     else await fixture()
     expect(await phoneWorkspaceBoundary(session)).toEqual(saved)
     expect(ws.setActiveLeaf).toHaveBeenCalledExactlyOnceWith(original, { focus: false })
+    changeLayout.mockClear()
+    focused = 'none'
+    primary.defaultView.focus = () => {}
+    const reloaded = doc('main')
+    Object.assign(session, { document: reloaded, activeDocument: reloaded })
+    Object.assign(session, {
+      __e2eHost: { surfaces: { pages: () => [drawer, reloaded], hideMenus: async () => {} } },
+    })
+    original.id = 'reloaded'
+    main = layout('reloaded')
+    Object.assign(main.children[0], { deferred: true })
+    Object.assign(main.children[0].state, { title: 'New title', icon: 'new-icon' })
+    Object.assign(main.children[0].state.state, { scroll: 21, cursor: { line: 4 } })
+    await phoneWorkspaceBoundary(session, { ...saved, activeDocument: 'main' })
+    expect(changeLayout).not.toHaveBeenCalled()
+
+    Object.assign(session.app, { vault: { getFileByPath: () => null } })
+    main = layout('reloaded', 'empty', '')
+    await phoneWorkspaceBoundary(session, { ...saved, activeDocument: 'main' })
+    expect(changeLayout).not.toHaveBeenCalled()
+
+    Object.assign(session, { setTimeout: (callback: () => void) => callback() })
+    changeLayout.mockImplementation(async () => {})
+    focused = 'right'
+    reloaded.defaultView.focus = () => {}
+    await expect(phoneWorkspaceBoundary(session, saved)).rejects.toThrow(
+      /"focus":"right".*"differs":false/
+    )
+    focused = 'none'
+    main = layout('reloaded', 'canvas', 'Private.canvas')
+    const error = await phoneWorkspaceBoundary(session, saved).catch(String)
+    expect(error).toContain('"differs":true')
+    expect(error).toContain('"type":"canvas"')
+    expect(error).not.toContain('Private.canvas')
   }
 )
