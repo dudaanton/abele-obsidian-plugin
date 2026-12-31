@@ -225,6 +225,20 @@ export function phoneSurfaces(
     )
   const menus = () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])]
   return {
+    assertUnobstructed: (target: Element) => {
+      const obstruction = all('.modal, .mod-native-sheet').find(
+        (el) =>
+          el.ownerDocument !== target.ownerDocument &&
+          el.isConnected &&
+          el.ownerDocument.visibilityState === 'visible' &&
+          el.getClientRects().length > 0
+      )
+      if (obstruction)
+        throw Error(
+          'Phone gesture obstructed by a modal in another document: ' +
+            (obstruction.getAttribute('data-abele-fixture') ?? obstruction.className)
+        )
+    },
     pages,
     querySelectorAll: all,
     querySelector: (selector: string) => all(selector)[0] ?? null,

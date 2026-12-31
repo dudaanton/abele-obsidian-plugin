@@ -366,13 +366,14 @@ describe.skipIf(!available)('presentation notes in the running app', () => {
       const result={width:window.innerWidth,fill:root.height/window.innerHeight,ratio:slide.width/slide.height,
         outside:slide.left<root.left-1 || slide.right>root.right+1 || slide.bottom>root.bottom+1,
         toolbarOutside:[...viewer.toolbar.querySelectorAll('button')].some(el=>{const b=el.getBoundingClientRect();return b.left<root.left || b.right>root.right || b.top<0 || b.bottom>root.bottom})}
+      window.__e2eHost?.surfaces.assertUnobstructed(viewer.viewport)
       result.shot=await picture('phone-title')
       const tap = async (x,y) => {
-        if(window.__e2eHost) await window.__e2eHost.tap(x,y)
+        if(window.__e2eHost) { window.__e2eHost.surfaces.assertUnobstructed(viewer.viewport); await window.__e2eHost.tap(x,y) }
         else { const cdp=require('@electron/remote').getCurrentWebContents().debugger; await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}) }
       }
       const swipe = async (x1,y1,x2,y2) => {
-        if(window.__e2eHost) await window.__e2eHost.swipe(x1,y1,x2,y2)
+        if(window.__e2eHost) { window.__e2eHost.surfaces.assertUnobstructed(viewer.viewport); await window.__e2eHost.swipe(x1,y1,x2,y2) }
         else { const cdp=require('@electron/remote').getCurrentWebContents().debugger;
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x1,y:y1,id:0}]});
           for(let i=1;i<=5;i++) { await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x1+(x2-x1)*i/5,y:y1+(y2-y1)*i/5,id:0}]});await wait(30) }
