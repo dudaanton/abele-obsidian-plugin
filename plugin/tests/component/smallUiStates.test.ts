@@ -27,7 +27,7 @@ describe('small UI states', () => {
     ])
   })
   it.each([false, true])(
-    'offers a named add-image action only when editable (readonly=%s)',
+    'offers both named gallery import actions only when editable (readonly=%s)',
     (readonly) => {
       useVault([])
       const gallery = new Gallery({
@@ -41,7 +41,10 @@ describe('small UI states', () => {
       })
       view = mount(GalleryView, { props: { gallery } })
       expect(view.findComponent(EmptyState).props('title')).toBe('No pictures yet')
-      expect(view.findAll('button').some((b) => b.text() === 'Add pictures')).toBe(!readonly)
+      const labels = view.findAll('button').map((button) => button.text())
+      for (const action of ['Add files', 'From the vault']) {
+        expect(labels.includes(action)).toBe(!readonly)
+      }
     }
   )
 })

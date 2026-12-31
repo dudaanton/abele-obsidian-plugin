@@ -91,7 +91,7 @@ import {
   releaseGalleryThumbnail,
 } from '@/helpers/galleryThumbnails'
 import { genid } from '@/helpers/vueUtils'
-import { viewWindow } from '@/helpers/viewDocument'
+import { isHtmlElement, viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { tokenOffloadsOf } from '@/sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '@/sync/pathCoordinator'
@@ -225,15 +225,12 @@ function add() {
 }
 
 function onKey(event: KeyboardEvent) {
+  const target = isHtmlElement(event.target) ? event.target : null
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
     add()
   } else if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest('input') &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-    )
+    if (target?.closest('input') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))
       return
     const delta =
       event.key === 'ArrowDown'
@@ -255,10 +252,9 @@ function onKey(event: KeyboardEvent) {
     }
   } else if (
     event.key === 'Enter' ||
-    (event.code === 'Space' &&
-      !(event.target instanceof HTMLElement && event.target.closest('input, button')))
+    (event.code === 'Space' && !target?.closest('input, button'))
   ) {
-    if (event.target instanceof HTMLElement && event.target.closest('button')) return
+    if (target?.closest('button')) return
     event.preventDefault()
     const file = matches.value[active.value]
     if (file) toggle(file)

@@ -33,7 +33,7 @@ export function useGalleryImports(
   async function importBatch<T>(
     items: T[],
     name: (item: T) => string,
-    save: (item: T) => Promise<string>,
+    save: (item: T) => Promise<string | { reason: string }>,
     showProgress = items.length > 1
   ) {
     if (busy.value || props.gallery.readonly || !items.length) return
@@ -42,14 +42,17 @@ export function useGalleryImports(
       const paths: string[] = []
       for (const [index, item] of items.entries()) {
         if (showProgress) progress.value = { current: index + 1, total: items.length }
+        let result: string | { reason: string }
         try {
-          paths.push(await save(item))
+          result = await save(item)
         } catch (error) {
+          result = { reason: error instanceof Error ? error.message : String(error) }
+        }
+        if (typeof result === 'string') {
+          paths.push(result)
+        } else {
           new Notice(
-            t('screens.chatAttach.importFailed', {
-              name: name(item),
-              reason: error instanceof Error ? error.message : String(error),
-            })
+            t('screens.chatAttach.importFailed', { name: name(item), reason: result.reason })
           )
         }
       }
@@ -70,7 +73,7 @@ export function useGalleryImports(
       async (path) => {
         const original = await prepareExternalFile(app, path)
         const local = app.vault.getFileByPath(original)
-        if (!local) throw new Error(t('screens.picker.imageNone'))
+        if (!local) return { reason: t('screens.gallery.fileUnavailable') }
         return (await imageFileForImport(app, local)).path
       }
     )
@@ -192,7 +195,7 @@ export function useGalleryImports(
       files,
       (file) => file.name,
       async (file) => {
-        if (!isMediaPath(file.name)) throw new Error(t('screens.gallery.onlyMedia'))
+        if (!isMediaPath(file.name)) return { reason: t('screens.gallery.onlyMedia') }
         const attachmentFolder = await (folder ??= ensureAttachmentFolder(
           app,
           props.gallery.filePath
