@@ -25,10 +25,15 @@ afterEach(() => {
   Object.assign(Platform, { isMobile: false, isPhone: false })
 })
 
+function capturedMenu(value: unknown): Menu {
+  assert(value instanceof Menu)
+  return value
+}
+
 function openAnalysisAction(title: string) {
   const show = vi.spyOn(Menu.prototype, 'showAtPosition')
   document.querySelector<HTMLButtonElement>('[data-lsp-analysis] button')!.click()
-  const menu = show.mock.contexts.at(-1)!
+  const menu = capturedMenu(show.mock.contexts.at(-1))
   const item = menu.items.find((item) => item.title === title)!
   expect(item).toBeDefined()
   item.handler?.()
@@ -302,7 +307,7 @@ describe('node language diagnostics in the shared file viewer', () => {
     expect(root.querySelector('[role="alert"], .abele-lsp-status')).toBeNull()
     const show = vi.spyOn(Menu.prototype, 'showAtPosition')
     glyph.querySelector<HTMLButtonElement>('button')!.click()
-    const items = show.mock.contexts.at(-1)!.items
+    const items = capturedMenu(show.mock.contexts.at(-1)).items
     expect(items.some((item) => item.title.includes('Sample status failure'))).toBe(true)
     // The reason is explanation beneath a hairline, not another analyser.
     expect(separator).toHaveBeenCalledTimes(2)
@@ -353,7 +358,7 @@ describe('node language diagnostics in the shared file viewer', () => {
     const view = mount(NodeLspFixture, { props: { state }, attachTo: document.body })
     await flushPromises()
     document.querySelector<HTMLButtonElement>('[data-lsp-analysis] button')!.click()
-    const items = show.mock.contexts.at(-1)!.items
+    const items = capturedMenu(show.mock.contexts.at(-1)).items
     expect(items.filter((item) => !item.disabled).map((item) => item.title)).toEqual(actions)
     const statuses = items.filter((item) => item.disabled)
     expect(statuses[0].icon).toBe(icon)
@@ -598,11 +603,11 @@ describe('node language diagnostics in the shared file viewer', () => {
     await flushPromises()
     const showOverflow = vi.spyOn(Menu.prototype, 'showAtMouseEvent')
     document.querySelector<HTMLButtonElement>('[data-lsp-overflow]')!.click()
-    const overflow = showOverflow.mock.contexts.at(-1)!
+    const overflow = capturedMenu(showOverflow.mock.contexts.at(-1))
     const analysis = overflow.items.find((item) => item.title === 'Code analysis')!
     expect(analysis.icon).toBe('scan-search')
     analysis.handler?.()
-    const menu = show.mock.contexts.at(-1)!
+    const menu = capturedMenu(show.mock.contexts.at(-1))
     expect(menu.items.map((item) => item.title)).toContain('ESLint — not set up in this project')
     expect(menu.items.find((item) => item.title === 'TypeScript — running')?.icon).toBe('check')
     expect(
@@ -621,7 +626,7 @@ describe('node language diagnostics in the shared file viewer', () => {
     expect(document.querySelector('[data-lsp-analysis]')?.getAttribute('data-state')).toBe('failed')
     expect(document.querySelector('.abele-status-dot_red')).not.toBeNull()
     document.querySelector<HTMLButtonElement>('[data-lsp-analysis] button')!.click()
-    const menu = show.mock.contexts.at(-1)!
+    const menu = capturedMenu(show.mock.contexts.at(-1))
     expect(menu.items.filter((item) => item.disabled).map((item) => item.title)).toContain(
       'TypeScript — stopped: Sample server stopped'
     )
@@ -658,7 +663,9 @@ describe('node language diagnostics in the shared file viewer', () => {
       await flushPromises()
       document.querySelector<HTMLButtonElement>('[data-lsp-analysis] button')!.click()
       expect(
-        show.mock.contexts.at(-1)!.items.some((item) => item.title === 'Trust this folder…')
+        capturedMenu(show.mock.contexts.at(-1)).items.some(
+          (item) => item.title === 'Trust this folder…'
+        )
       ).toBe(owner)
       view.unmount()
     }
