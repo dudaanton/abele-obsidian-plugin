@@ -85,7 +85,8 @@ const liveSessions = new Set<() => void>()
 export function openLiveSpeech(
   language: string,
   update: (text: SpeechText) => void,
-  ended: (failed: boolean) => void
+  ended: (failed: boolean) => void,
+  measure?: (timing: { loadMs?: number; pushMs?: number }) => void
 ) {
   if (!supportsLocalSpeech() || liveSessions.size || reserved) return
   releaseWorker()
@@ -112,8 +113,11 @@ export function openLiveSpeech(
     session = new SpeechWorker()
     session.onerror = () => close(true)
     session.onmessageerror = () => close(true)
-    session.onmessage = ({ data }: MessageEvent<{ events?: SpeechEvent[]; error?: string }>) => {
+    session.onmessage = ({
+      data,
+    }: MessageEvent<{ events?: SpeechEvent[]; loadMs?: number; pushMs?: number }>) => {
       if (!data.events) return close(true)
+      measure?.({ loadMs: data.loadMs, pushMs: data.pushMs })
       if (data.events.length) {
         text = applySpeechEvents(text, data.events)
         update(text)

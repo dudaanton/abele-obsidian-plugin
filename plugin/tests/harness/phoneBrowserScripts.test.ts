@@ -58,6 +58,7 @@ import {
 
 const files = [
   'voiceSpeechServer',
+  'voiceLocalReal',
   'codeFallback',
   'relationUpdates',
   'githubPhone',
@@ -107,6 +108,7 @@ const files = [
 const cases = files.flatMap((file) =>
   [
     'voiceSpeechServer',
+    'voiceLocalReal',
     'bookCommentMarkerPlacement',
     'stlViewer',
     'pdfExport',
@@ -127,6 +129,7 @@ const cases = files.flatMap((file) =>
 /** Files whose scripts are also held to naming nothing the page does not have. */
 const selfContained = new Set([
   'voiceSpeechServer',
+  'voiceLocalReal',
   'scriptReviewSwitch',
   'physicsPlots',
   'mermaidViewer',
@@ -135,7 +138,7 @@ const selfContained = new Set([
   'lineLinkWithText',
 ])
 const pageGlobals =
-  'app window document require console setTimeout clearTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle AudioContext innerWidth innerHeight requestAnimationFrame'
+  'app window document require console setTimeout clearTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle AudioContext innerWidth innerHeight requestAnimationFrame performance fetch AbortController ArrayBuffer Float32Array evalSignal'
 
 const browserLinter = new Linter()
 const browserGlobals = Object.fromEntries(
@@ -278,6 +281,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     wav: [],
     phoneTapTarget,
     waitForLiveWindow,
+    base: JSON.stringify('http://127.0.0.1:12345/'),
+    prefix: JSON.stringify('sample-shots/desktop-'),
     script: () => '(async function* () {})()',
   }
   const values = new Proxy(scope, {

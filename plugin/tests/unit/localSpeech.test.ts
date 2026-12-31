@@ -42,6 +42,8 @@ it('stores common weights once and preserves them when another pack is deleted',
   await japanese.write([bytes(4), ...(common ?? [])], new AbortController().signal)
   await russian.remove()
   expect(await japanese.read()).toEqual([bytes(4), bytes(2), bytes(3)])
+  await japanese.remove()
+  expect(await japanese.readShared()).toBeUndefined()
 })
 
 const file = {

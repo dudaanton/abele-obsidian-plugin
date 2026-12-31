@@ -21,11 +21,19 @@ export function indexedSpeechStore(storage: IDBFactory, language = 'en'): Speech
     ...SPEECH_PACKS.map((pack) => pack.hash + suffix),
     ...LOCAL_LANGUAGES.map(speechModelId),
   ])
-  const prune = (store: IDBObjectStore) => {
+  const prune = (store: IDBObjectStore, afterDelete = false) => {
     const keys = store.getAllKeys()
     keys.onsuccess = () => {
       for (const key of keys.result)
         if (typeof key === 'string' && !valid.has(key)) store.delete(key)
+      if (
+        afterDelete &&
+        !keys.result.some(
+          (key) => typeof key === 'string' && key.endsWith(suffix) && valid.has(key)
+        )
+      ) {
+        store.delete(shared)
+      }
     }
   }
   const readShared = async () => {
@@ -102,8 +110,9 @@ export function indexedSpeechStore(storage: IDBFactory, language = 'en'): Speech
     },
     remove: async () => {
       await operation('readwrite', (store) => {
-        prune(store)
-        return store.delete(id)
+        const deletion = store.delete(id)
+        prune(store, true)
+        return deletion
       })
     },
   }

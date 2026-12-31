@@ -112,7 +112,7 @@ import { desktopTransport, getDesktopNet } from '@/helpers/netTransport'
 import { request as networkRequest, setRequestTransport } from '@/helpers/http'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
 import { transcribe } from '@/ai/transcription'
-import { speechStore } from '@/audio/local/runtime'
+import { openLiveSpeech, speechStore, stopLocalSpeech } from '@/audio/local/runtime'
 import { downloadSpeechFile, SPEECH_FILES } from '@/audio/local/models'
 import { dictate } from '@/audio/voiceModal'
 import { buildScriptContext } from '@/scripting/ScriptContext'
@@ -437,6 +437,8 @@ interface AbeleTestApi {
     store: typeof speechStore
     files: typeof SPEECH_FILES
     downloadFile: typeof downloadSpeechFile
+    openLive: typeof openLiveSpeech
+    stop: typeof stopLocalSpeech
   }
   /** The voice card in its own dialog, as a note opens it. */
   dictate: typeof dictate
@@ -1139,7 +1141,13 @@ export function exposeTestApi(plugin: Plugin): void {
     createGithubTools,
     OpenAIClient,
     transcribe,
-    localSpeech: { store: speechStore, files: SPEECH_FILES, downloadFile: downloadSpeechFile },
+    localSpeech: {
+      store: speechStore,
+      files: SPEECH_FILES,
+      downloadFile: downloadSpeechFile,
+      openLive: openLiveSpeech,
+      stop: stopLocalSpeech,
+    },
     dictate,
     requestUrl,
     singleHopRequest,
