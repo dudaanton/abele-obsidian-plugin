@@ -1,3 +1,4 @@
+import { phoneWorkspaceBoundary } from './phoneFixtureWorkspace'
 import { noteColumnPhoneFailure } from './columnFlightEvidence'
 /**
  * Runs around every e2e file: the window is made to behave as if it were in front and focused, with its
@@ -44,6 +45,16 @@ const SKIPS = ['DesktopOnlyError', 'EmulationCoveredError']
 
 let rootViews: RootView[] | undefined
 let savedRootViews: SavedRootViews | undefined
+let phoneWorkspace: string | undefined
+const restorePhoneWorkspace = async () => {
+  if (!onPhone() || !phoneWorkspace) return
+  try {
+    await evalLong(`(${phoneWorkspaceBoundary.toString()})(window, ${phoneWorkspace})`, 30_000)
+  } catch (error) {
+    throw Error(`Phone workspace left by ${lastTest}: ${String(error)}`)
+  }
+}
+
 let lastTest = 'current e2e file'
 
 const cleanPhone = async () => {
@@ -110,6 +121,15 @@ beforeAll(async () => {
   assertWindowDrawn()
   rootViews = snapshotRootViews()
   savedRootViews = await snapshotSavedRootViews()
+  if (onPhone()) {
+    const raw = await evalLong(`(${phoneWorkspaceBoundary.toString()})(window)`, 30_000)
+    phoneWorkspace = JSON.stringify(JSON.parse(raw))
+    const { mainLeaf, focusedLeaf, focus, activeDocument } = JSON.parse(raw)
+    console.info(
+      'Phone workspace:',
+      JSON.stringify({ mainLeaf, focusedLeaf, focus, activeDocument })
+    )
+  }
 }, 150_000)
 
 // Stack hook ordering keeps this boundary outside every file's fixture teardown.
@@ -142,6 +162,11 @@ afterAll(async () => {
   }
   try {
     await cleanLeakedPhoneSync()
+  } catch (error) {
+    failures.push(error)
+  }
+  try {
+    await restorePhoneWorkspace()
   } catch (error) {
     failures.push(error)
   }

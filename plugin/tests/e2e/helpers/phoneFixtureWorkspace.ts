@@ -56,3 +56,139 @@ export function hasFixtureLeaf<Leaf extends { parent: unknown }>(
   })
   return attached
 }
+
+/** Serialized phone fixture boundary. The snapshot contains no live view or document references. */
+export async function phoneWorkspaceBoundary(
+  win: Window,
+  saved?: {
+    main: unknown
+    mainLeaf: string | null
+    focusedLeaf: string | null
+    focus: string | null
+    activeDocument?: string | null
+    left: boolean
+    right: boolean
+  }
+) {
+  const host = win as Window & { app: any; __e2eHost?: any; activeDocument?: Document }
+  const ws = host.app.workspace
+  const leaves = () => {
+    const result: any[] = []
+    ws.iterateAllLeaves((leaf: any) => {
+      if (leaf.parent) result.push(leaf)
+    })
+    return result
+  }
+  const splits = { left: ws.leftSplit, right: ws.rightSplit }
+  const splitDocument = (side: keyof typeof splits) =>
+    leaves().find(
+      (leaf) =>
+        leaf.getRoot() === splits[side] && leaf.view?.containerEl?.ownerDocument !== win.document
+    )?.view?.containerEl?.ownerDocument ?? splits[side].containerEl?.ownerDocument
+  const docs = () => ({
+    main: win.document,
+    left: splitDocument('left'),
+    right: splitDocument('right'),
+  })
+  const role = (doc?: Document) =>
+    Object.entries(docs()).find(([, candidate]) => doc && candidate === doc)?.[0] ??
+    (doc ? 'other' : null)
+  const pages = (): Document[] =>
+    host.__e2eHost?.surfaces.pages() ??
+    [
+      ...new Set([
+        win.document,
+        ...Object.values(docs()),
+        ...leaves().map((leaf) => leaf.view.containerEl.ownerDocument),
+      ]),
+    ].filter(Boolean)
+  const read = () => {
+    const main = leaves().filter((leaf) => leaf.getRoot() === ws.rootSplit)
+    const active = ws.activeLeaf
+    const focused = pages().find((doc: Document) => doc.hasFocus())
+    const recent = ws.getMostRecentLeaf(ws.rootSplit)
+    const mainLeaf = main.includes(active) ? active : main.includes(recent) ? recent : main[0]
+    return {
+      main: ws.getLayout().main,
+      mainLeaf: mainLeaf?.id ?? null,
+      focusedLeaf: active?.id ?? null,
+      focus: role(focused),
+      activeDocument: role(host.activeDocument),
+      left: !!splits.left.collapsed,
+      right: !!splits.right.collapsed,
+    }
+  }
+  if (!saved) return read()
+
+  const sheets = () =>
+    pages().flatMap((doc: Document) =>
+      [...doc.querySelectorAll<HTMLElement>('.modal')].filter(
+        (el) => el.isConnected && el.getClientRects().length
+      )
+    )
+  const wait = () => new Promise((resolve) => win.setTimeout(resolve, 50))
+  const failures: string[] = []
+  try {
+    await host.__e2eHost?.surfaces.hideMenus()
+    for (const sheet of sheets())
+      sheet.querySelector<HTMLElement>('.modal-close-button, .modal-header-button')?.click()
+    for (let i = 0; sheets().length && i < 40; i++) await wait()
+    if (sheets().length) failures.push('open sheets: ' + sheets().length)
+  } catch (error) {
+    failures.push('overlay cleanup: ' + String(error))
+  }
+
+  try {
+    if (JSON.stringify(ws.getLayout().main) !== JSON.stringify(saved.main))
+      await ws.changeLayout({ ...ws.getLayout(), main: saved.main })
+    // Only activate a genuine root tab. A drawer leaf can survive while the
+    // mobile tab group that setActiveLeaf needs has already disappeared.
+    const main = leaves().find(
+      (leaf) => leaf.id === saved.mainLeaf && leaf.getRoot() === ws.rootSplit
+    )
+    if (
+      main &&
+      main.parent !== ws.rootSplit &&
+      (ws.activeLeaf !== main ||
+        (saved.activeDocument === 'main' && host.activeDocument !== win.document))
+    )
+      ws.setActiveLeaf(main, { focus: saved.activeDocument === 'main' })
+  } catch (error) {
+    failures.push('main workspace: ' + String(error))
+  }
+
+  for (const side of ['left', 'right'] as const) {
+    try {
+      if (!!splits[side].collapsed !== saved[side])
+        await splits[side][saved[side] ? 'collapse' : 'expand']()
+    } catch (error) {
+      failures.push(side + ' drawer: ' + String(error))
+    }
+  }
+  const matches = () => {
+    const actual = read()
+    return (
+      actual.left === saved.left &&
+      actual.right === saved.right &&
+      (!saved.focus || actual.focus === saved.focus) &&
+      (!saved.activeDocument || actual.activeDocument === saved.activeDocument) &&
+      JSON.stringify(actual.main) === JSON.stringify(saved.main)
+    )
+  }
+  try {
+    const focus = docs()[saved.focus as keyof ReturnType<typeof docs>]
+    if (focus && !focus.hasFocus()) focus.defaultView?.focus()
+    for (let i = 0; !matches() && i < 40; i++) await wait()
+    if (!matches()) {
+      const { mainLeaf, focusedLeaf, left, right, focus, activeDocument } = read()
+      failures.push(
+        'workspace did not settle: ' +
+          JSON.stringify({ mainLeaf, focusedLeaf, left, right, focus, activeDocument })
+      )
+    }
+  } catch (error) {
+    failures.push('document focus: ' + String(error))
+  }
+  if (failures.length) throw Error(failures.join('; '))
+  return read()
+}
