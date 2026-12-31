@@ -23,7 +23,7 @@ it.each([false, true])(
           focused = role
         },
       },
-      querySelectorAll: () => [],
+      querySelectorAll: (): HTMLElement[] => [],
     })
     const primary = doc('main'),
       drawer = doc('right')
