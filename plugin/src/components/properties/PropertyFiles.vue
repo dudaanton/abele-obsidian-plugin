@@ -2,7 +2,7 @@
   <div class="abele-property-files" :class="{ 'abele-property-files_list': multiple }">
     <Card
       v-for="(entry, index) in cards"
-      :key="`${index}:${entry.value}`"
+      :key="entry.key"
       :title="entry.title"
       :icon="entry.icon"
       :thumbnail="thumbnails[entry.value]"
@@ -59,7 +59,7 @@ import { openExternal } from '@/helpers/openExternal'
  * where it has one. Pressing a card picks another file in its place; the arrow opens it, the cross
  * takes it out. Every change goes back as the property's value — a link, or a list of links.
  */
-import { computed, reactive, watch } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, watch } from 'vue'
 import { Menu, Platform, type TFile } from 'obsidian'
 import Card from '../obsidian/Card.vue'
 import Icon from '../obsidian/Icon.vue'
@@ -85,6 +85,7 @@ const emit = defineEmits<{
 const app = GlobalStore.getInstance().app
 
 interface Entry {
+  key: string
   value: string
   title: string
   icon: string
@@ -93,16 +94,21 @@ interface Entry {
   openable: boolean
 }
 
-const cards = computed<Entry[]>(() =>
-  props.entries.map((value) => {
+const cards = computed<Entry[]>(() => {
+  const occurrences = new Map<string, number>()
+  return props.entries.map((value) => {
+    const occurrence = occurrences.get(value) ?? 0
+    occurrences.set(value, occurrence + 1)
+    const key = `${occurrence}:${value}`
     const target = linkTarget(value) ?? value
     if (isExternalSource(target))
-      return { value, title: target, icon: 'link', file: null, url: target, openable: true }
+      return { key, value, title: target, icon: 'link', file: null, url: target, openable: true }
     const file = resolveVaultFile(target, props.sourcePath)
     if (!file)
-      return { value, title: target, icon: 'file-question', file, url: null, openable: false }
+      return { key, value, title: target, icon: 'file-question', file, url: null, openable: false }
     const kind = fileKind(file.extension)
     return {
+      key,
       value,
       title: kind === 'note' ? file.basename : file.name,
       icon: KIND_ICONS[kind],
@@ -111,31 +117,66 @@ const cards = computed<Entry[]>(() =>
       openable: true,
     }
   })
-)
+})
 
 const thumbnails = reactive<Record<string, string | undefined>>({})
 
+interface ThumbnailHold {
+  release?: () => void
+}
+
+interface CardThumbnail {
+  displayed?: ThumbnailHold
+  pending?: ThumbnailHold
+}
+
+const holds = new Map<string, CardThumbnail>()
+
 watch(
   cards,
-  (list, _, onCleanup) => {
-    const releases: Array<() => void> = []
-    let current = true
-    onCleanup(() => {
-      current = false
-      for (const release of releases) release()
-    })
-    for (const value of Object.keys(thumbnails)) delete thumbnails[value]
+  (list) => {
+    const remaining = new Set<string>()
     for (const { value, url, file } of list) {
-      if (url) thumbnails[value] = url
-      else if (file) {
-        void thumbnailOf(app, file, (release) => releases.push(release)).then((picture) => {
-          if (current) thumbnails[value] = picture ?? undefined
-        })
-      }
+      if (remaining.has(value)) continue
+      remaining.add(value)
+      const card = holds.get(value) ?? {}
+      holds.set(value, card)
+      const previous = card.pending
+      const pending: ThumbnailHold = {}
+      card.pending = pending
+      const picture = file
+        ? thumbnailOf(app, file, (release) => {
+            pending.release = release
+          })
+        : Promise.resolve(url)
+      previous?.release?.()
+      void picture.then((src) => {
+        if (holds.get(value) !== card || card.pending !== pending) return
+        const displayed = card.displayed
+        thumbnails[value] = src ?? undefined
+        card.displayed = pending
+        card.pending = undefined
+        if (displayed?.release) void nextTick(displayed.release)
+      })
+    }
+    for (const [value, card] of holds) {
+      if (remaining.has(value)) continue
+      holds.delete(value)
+      delete thumbnails[value]
+      card.pending?.release?.()
+      if (card.displayed?.release) void nextTick(card.displayed.release)
     }
   },
   { immediate: true }
 )
+
+onUnmounted(() => {
+  for (const card of holds.values()) {
+    card.pending?.release?.()
+    card.displayed?.release?.()
+  }
+  holds.clear()
+})
 
 const accepts = (file: TFile) => !props.imagesOnly || fileKind(file.extension) === 'image'
 

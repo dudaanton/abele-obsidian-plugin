@@ -13,6 +13,9 @@ import { useVault } from '../helpers/testEnv'
 const { pickAnyFile } = vi.hoisted(() => ({ pickAnyFile: vi.fn() }))
 vi.mock('@/helpers/suggesters/VaultFilePicker', () => ({ pickAnyFile }))
 
+const { cover } = vi.hoisted(() => ({ cover: vi.fn() }))
+vi.mock('@/properties/thumbnails', () => ({ thumbnailOf: cover }))
+
 let openFile: ReturnType<typeof vi.fn>
 let wrapper: VueWrapper | undefined
 
@@ -21,6 +24,7 @@ beforeEach(() => {
     { path: 'Samples/plan.md', content: 'A sample plan' },
     { path: 'Samples/other.md', content: 'Another sample' },
   ])
+  cover.mockReset().mockResolvedValue(null)
   openFile = vi.fn()
   Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
   Object.assign(app.metadataCache, { fileToLinktext: (file: TFile) => file.path })
@@ -53,6 +57,41 @@ async function tap(index: number) {
 }
 
 describe('file cards on a desktop', () => {
+  it('keeps the existing image and its hold across unrelated edits', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    let holds = 0
+    cover.mockImplementation((_app: unknown, file: TFile, hold: (release: () => void) => void) => {
+      if (file.path !== 'Samples/plan.md') return Promise.resolve(null)
+      holds++
+      hold(() => {
+        if (--holds === 0) URL.revokeObjectURL('blob:sample-cover')
+      })
+      return Promise.resolve('blob:sample-cover')
+    })
+    const view = draw()
+    await flushPromises()
+    expect(holds).toBe(1)
+    const image = cards()[0].get('img').element
+    const edit = view.setProps({ entries: ['Samples/plan.md', 'Samples/other.md'] })
+    const check = () => {
+      expect(cards()[0].get('img').element).toBe(image)
+      expect(image.getAttribute('src')).toBe('blob:sample-cover')
+      expect(revoke).not.toHaveBeenCalled()
+    }
+    check()
+    await edit
+    check()
+    await flushPromises()
+    check()
+    await view.setProps({ entries: ['Samples/other.md', 'Samples/plan.md'] })
+    expect(cards()[1].get('img').element).toBe(image)
+    expect(revoke).not.toHaveBeenCalled()
+    view.unmount()
+    wrapper = undefined
+    await flushPromises()
+    expect(revoke.mock.calls).toEqual([['blob:sample-cover']])
+  })
+
   it('keep their open and remove glyphs, and a press picks another file', async () => {
     const menu = vi.spyOn(Menu.prototype, 'showAtMouseEvent')
     draw()
