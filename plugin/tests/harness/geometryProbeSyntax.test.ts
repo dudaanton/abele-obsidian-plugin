@@ -15,7 +15,7 @@ import { layoutFixtureScript } from '../e2e/helpers/layoutFixtureScript'
 import { phoneLayoutDialogs } from '../e2e/helpers/phoneLayoutPhase'
 import { settledGeometry } from '../helpers/settledGeometry'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
-import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
+import { createFixtureTab, hasFixtureLeaf } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it.each([
   ['dialogRings', 'script'],
@@ -39,6 +39,7 @@ it.each([
   const scope = {
     modalDismiss,
     createFixtureTab,
+    hasFixtureLeaf,
     WAIT_PRELUDE,
     BOOK: 'Sample fixture/sample-book.epub',
     FAMILY: 'Sample Serif',

@@ -45,9 +45,23 @@ afterAll(() => {
 })
 
 function mode(value: 'source' | 'preview') {
-  asyncEval(
-    `const leaf = app.workspace.getMostRecentLeaf(); await leaf.setViewState({type:'markdown', state:{file:${JSON.stringify(NOTE)}, mode:${JSON.stringify(value)}, source:false}}); if (!await until(() => leaf.view.contentEl.querySelector(${JSON.stringify(value === 'source' ? '.cm-content input[data-task="/"]' : '.markdown-preview-view li[data-task="/"] input')}))) throw new Error('Checkbox surface did not render: ${value}'); return true;`
-  )
+  asyncEval(`
+    const path = ${JSON.stringify(NOTE)};
+    const leaf = app.workspace.getLeavesOfType('markdown').find(leaf => leaf.view.file?.path === path);
+    if (!leaf) throw new Error('Checkbox fixture has no markdown leaf');
+    await leaf.setViewState({type:'markdown', state:{file:path, mode:${JSON.stringify(value)}, source:false}, active:true});
+    const selector = ${JSON.stringify(value === 'source' ? '.cm-content input[data-task="/"]' : '.markdown-preview-view li[data-task="/"] input')};
+    const observedSurface = () => ({
+      mode: leaf.view.getMode(), fileMatches: leaf.view.file?.path === path,
+      connected: leaf.view.contentEl.isConnected, active: app.workspace.getMostRecentLeaf() === leaf,
+      markers: [...leaf.view.contentEl.querySelectorAll('.task-list-item-checkbox')]
+        .map(input => input.dataset.task ?? input.parentElement?.dataset.task),
+      menus: (window.__e2eHost?.surfaces.menus() ?? document.querySelectorAll('.menu')).length
+    });
+    if (!await until(() => app.workspace.getMostRecentLeaf() === leaf && leaf.view.contentEl.querySelector(selector)?.isConnected))
+      throw new Error('Checkbox surface did not render: ${value}; ' + JSON.stringify(observedSurface()));
+    return true;
+  `)
 }
 
 for (const surface of ['source', 'preview'] as const) {
@@ -183,6 +197,8 @@ it('fits the state menu and all icons at phone width after a hold', async () => 
         const masks = new Set([1,3,4,5,6,7].map(i => getComputedStyle(inputs[i], '::after').maskImage)).size;
         ${onPhone() ? '' : `require('fs').writeFileSync(${JSON.stringify(shots + '/' + surface + '.png')}, (await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG());`}
         Array.from(menu.querySelectorAll('.menu-item')).find(el => el.textContent.includes('In progress')).click();
+        if (!await until(() => !menu.isConnected && !surfaces?.menus().includes(menu)))
+          throw new Error('Measured checkbox menu did not close');
         return {labels, fits, masks};
       `)
       expect(result.labels).toEqual(STATE_TITLES)

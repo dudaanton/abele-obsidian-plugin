@@ -48,7 +48,12 @@ export const RESTORE_PHONE_SCRIPT = `(async () => {
       const active = doc.activeElement
       return !!active && (active.matches('input,textarea') || active.isContentEditable)
     })
-    return { width: innerWidth, height: innerHeight, keyboard: Math.max(native, visual),
+    const leaf = window.app?.workspace?.activeLeaf
+    const documents = pages().map(doc => ({
+      visibility: doc.visibilityState, focused: doc.hasFocus(), active: doc.activeElement?.tagName,
+    }))
+    return { documents, leaf: leaf?.view.getViewType(), leafAttached: !!leaf?.parent,
+      width: innerWidth, height: innerHeight, keyboard: Math.max(native, visual),
       nativeKeyboard: native, visualKeyboard: visual, typing }
   }
   const result = await (${restorePhoneState.toString()})(read,

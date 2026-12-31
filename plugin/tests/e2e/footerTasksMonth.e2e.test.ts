@@ -1,3 +1,8 @@
+import {
+  restoreRendererError,
+  serializeRendererError,
+  type RendererError,
+} from './helpers/rendererError'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
@@ -64,7 +69,7 @@ interface Report {
   listRows?: number
   lines?: number
   shots?: string[]
-  error?: string
+  error?: RendererError
 }
 
 const script = (label: string) => String.raw`(async function* () {
@@ -223,7 +228,7 @@ const script = (label: string) => String.raw`(async function* () {
     reveal(root)
     yield 'shoot:' + (await shoot('list') ?? '')
   } catch (e) {
-    report.error = String((e && e.stack) || e)
+    report.error = (${serializeRendererError.toString()})(e)
   } finally {
     app.saveLocalStorage('abele-footer-view', memory ?? {})
     config.rememberNotePlaces = remembered
@@ -247,7 +252,11 @@ async function runProbe(label: string): Promise<Report> {
       const raw = await evalLong('window.__tasksMonthProbe.next()', 120_000)
       if (raw.startsWith('Error:')) throw new Error(raw)
       const step = JSON.parse(raw) as { done: boolean; value: string }
-      if (step.done) return JSON.parse(step.value) as Report
+      if (step.done) {
+        const report = JSON.parse(step.value) as Report
+        if (report.error) throw restoreRendererError(report.error, 'footer month probe', '')
+        return report
+      }
       phase = step.value
       // On the phone the picture is taken by its driver, from here, while the probe waits.
       if (phase.startsWith('shoot:') && phase.length > 'shoot:'.length) screenshot(phase.slice(6))

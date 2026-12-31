@@ -1,3 +1,4 @@
+import { serializeRendererError } from '../e2e/helpers/rendererError'
 import {
   distinctEmbeddedPages,
   pdfImageBounds,
@@ -206,6 +207,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     measureAnimationWork,
     CALENDAR_TASK_INPUT,
     restoreGithubPhoneWorkspace,
+    serializeRendererError,
     observe: 'Promise.resolve({ items: [] })',
     isOwnedRecurrenceFixture,
     recurrenceFixtureMarker,
