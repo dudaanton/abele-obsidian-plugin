@@ -1,3 +1,4 @@
+import type { TokenConnectionRecord } from './tokenConnectionRegistry'
 import { PRIVATE_REMOVAL_FILES, privateRemovalFileSystem } from './privateRemovalFileSystem'
 import { pathAdmission } from '@abele/sync-sdk/core'
 import { caseKey, AbeleError } from '@abele/sync-sdk/protocol'
@@ -576,4 +577,15 @@ export class LocalFolderPlacement {
       },
     })
   }
+}
+
+/** Where a connection's server folder lives in this vault, for its live engine and its ledger. */
+export function localPlacementOf(
+  record: TokenConnectionRecord,
+  localRoot = record.localRoot ?? record.scope?.path
+): LocalFolderPlacement | undefined {
+  if (record.scopePlacement)
+    return new LocalFolderPlacement(record.scopePlacement.server, record.scopePlacement.local)
+  if (record.scope?.kind !== 'folder' || record.scope.path === '/') return undefined
+  return new LocalFolderPlacement(record.scope.path, localRoot)
 }

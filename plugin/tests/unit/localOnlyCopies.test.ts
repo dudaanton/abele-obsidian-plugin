@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { TokenConnectionRegistry, TOKEN_REGISTRY_KEY } from '@/sync/tokenConnectionRegistry'
+import {
+  TokenConnectionRegistry,
+  TOKEN_REGISTRY_KEY,
+  type TokenConnectionRecord,
+} from '@/sync/tokenConnectionRegistry'
 import { LocalOnlyCopies, LOCAL_ONLY_COPIES } from '@/sync/localOnlyCopies'
 
 it('keeps a selected copy fenced when a later exclusion write fails', async () => {
@@ -217,3 +221,15 @@ it.each(['throw', 'lost-write'])(
     ).resolves.toBeUndefined()
   }
 )
+
+it.each(['file', 'group'] as const)('finds persisted %s fences in the mapped folder', (kind) => {
+  const record = {
+    scope: { kind, id: 'sample', path: 'Shared/Selection.md' },
+    scopePlacement: { server: 'Shared', local: 'Mounted' },
+    state: { 'abele-sync-token-state:local-only-pending': ['Shared/Kept.md'] },
+  } as unknown as TokenConnectionRecord
+  const registry = { records: () => [record], localStorage: { loadLocalStorage: () => null } }
+  const copies = new LocalOnlyCopies(registry as unknown as TokenConnectionRegistry)
+  expect(copies.physical(record, 'Shared/Kept.md')).toBe('Mounted/Kept.md')
+  expect(copies.snapshot()('Mounted/Kept.md')).toBe(true)
+})

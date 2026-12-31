@@ -76,7 +76,7 @@ import { ExternalFileActions } from './external/fileActions'
 import { externalActionsOf } from './external/actionHost'
 import { devicePins } from './external/devicePins'
 import { watchScopeRoot } from './scopeRoot'
-import { LocalFolderPlacement } from './localFolderPlacement'
+import { localPlacementOf } from './localFolderPlacement'
 import { inspectFolder } from './verifyFolderSet'
 import { localGroupCandidates } from './localGroupCandidates'
 import { removeDetachedCopies } from './removeDetachedCopies'
@@ -87,17 +87,6 @@ import type { InspectionEntry } from './external/inspectionIdentity'
 import { inspectionCache } from './external/inspectionCache'
 import { SyncTaskBudget } from './syncTaskBudget'
 import { peerPublications } from './peerPublications'
-
-/** Where a connection's server folder lives in this vault, for its live engine and its ledger. */
-function localPlacementOf(
-  record: TokenConnectionRecord,
-  localRoot = record.localRoot ?? record.scope?.path
-): LocalFolderPlacement | undefined {
-  if (record.scopePlacement)
-    return new LocalFolderPlacement(record.scopePlacement.server, record.scopePlacement.local)
-  if (record.scope?.kind !== 'folder' || record.scope.path === '/') return undefined
-  return new LocalFolderPlacement(record.scope.path, localRoot)
-}
 
 const vaultPeerTurns = new WeakMap<object, Map<string, ReturnType<typeof peerEffectQueue>>>()
 

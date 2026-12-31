@@ -2,6 +2,8 @@ import { caseKey } from '@abele/sync-sdk/protocol'
 import type { TokenConnectionRegistry } from './tokenConnectionRegistry'
 import { LOCAL_ONLY, LOCAL_ONLY_PENDING } from './deletionFences'
 
+import { localPlacementOf } from './localFolderPlacement'
+
 export const LOCAL_ONLY_COPIES = 'abele-sync-local-only-copies-v1'
 const slots = [LOCAL_ONLY, LOCAL_ONLY_PENDING]
 interface Copy {
@@ -18,6 +20,11 @@ export class LocalOnlyCopies {
     this.refresh()
   }
   physical(record: ReturnType<TokenConnectionRegistry['records']>[number], path: string) {
+    if (record.scopePlacement) {
+      const { server } = record.scopePlacement
+      if (path === server || path.startsWith(server + '/'))
+        return localPlacementOf(record)!.toLocal(path)
+    }
     const root = record.scope?.kind === 'folder' ? record.scope.path : undefined
     if (
       root &&
