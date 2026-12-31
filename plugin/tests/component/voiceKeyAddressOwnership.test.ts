@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import AiChat from '@/components/AiChat.vue'
 import VoiceRecorder from '@/components/VoiceRecorder.vue'
+import type { RecorderState } from '@/audio/useRecorder'
 import { ChatService } from '@/ai/ChatService'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { KeyAddressWaits } from '@/secrets/destinations'
@@ -16,7 +17,7 @@ const { options, allow } = vi.hoisted(() => ({ options: vi.fn(), allow: vi.fn() 
 vi.mock('@/editor/embeddedEditor', () => import('../helpers/fakeNoteEditor'))
 vi.mock('@/audio/useRecorder', () => ({
   useRecorder: () => ({
-    state: { value: 'stopped' },
+    state: { value: 'recorded' satisfies RecorderState },
     levels: { value: [] },
     elapsed: { value: 0 },
     recording: { value: new Blob(['sample']) },
