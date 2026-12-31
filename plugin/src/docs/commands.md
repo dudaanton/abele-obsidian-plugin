@@ -17,6 +17,8 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
   In progress, Done, Cancelled, Forwarded, Scheduled, Question and Important. Not a task-note
   completion command; the checkbox's context menu offers the same states directly
 - Copy link to selected lines — copies a link to the selected line range in the current note
+- Copy link with text — available when text is selected in the editor. Copies a link to the same
+  line range in the vault's link format, using the visible selected text as its label.
 - Comment here — opens an AI comment chat for the selected passage
 - Add comment — opens a free-form text comment dialog for selected ordinary-note text, with
   colour or underline, rich Markdown editing and dated entries. Works with AI disabled and

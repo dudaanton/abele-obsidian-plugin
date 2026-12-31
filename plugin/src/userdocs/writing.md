@@ -106,9 +106,9 @@ footnote at the end of the note. A tap outside, the same number again or scrolli
 
 `[[Budget#L12-L18]]` links to lines 12 to 18 of a note. A click opens the note with those lines
 selected. **Copy link to selected lines** makes such a link from your selection; the editor's
-right-click menu has it as **Copy link to lines**. With text selected, choose **Copy link with
-text** to show the selected words as the label. You can also assign that command to a hotkey or
-add it to the mobile toolbar.
+right-click menu has it as **Copy link to lines**. With text selected, choose
+**Copy link with text** to show the selected words as the label. You can also assign that command
+to a hotkey or add it to the mobile toolbar.
 
 ## Where you left off
 
