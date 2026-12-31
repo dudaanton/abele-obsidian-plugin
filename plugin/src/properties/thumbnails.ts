@@ -66,7 +66,8 @@ export function thumbnailOf(
       pending: (kind === 'epub' ? epubCover(app, file) : pdfFirstPage(app, file))
         .then((picture) => {
           if (found.get(key) !== created) return null
-          if (typeof picture === 'string' || picture === null) return picture
+          if (picture === null) return null
+          if (typeof picture === 'string') return picture
           created.objectUrl = URL.createObjectURL(picture)
           return created.objectUrl
         })
