@@ -1167,6 +1167,7 @@ export const screens = {
   'screens.picker.noSuchNote': 'Keine solche Notiz',
   'screens.fileMenu.copyLine': 'Link zur Zeile kopieren',
   'screens.fileMenu.copyLines': 'Link zu den Zeilen kopieren',
+  'screens.fileMenu.copyLinkWithText': 'Link mit Text kopieren',
   'screens.fileMenu.lintWhich': 'Welchen Ordner prüfen?',
   'screens.fileMenu.lintFolder': 'Diesen Ordner prüfen',
   'screens.fileMenu.lintNote': 'Diese Notiz prüfen',

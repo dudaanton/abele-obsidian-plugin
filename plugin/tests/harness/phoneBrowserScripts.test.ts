@@ -101,6 +101,7 @@ const files = [
   'imageImportCompression',
   'helpers/shrinkPicturesScenario',
   'mediaBulkSafety',
+  'lineLinkWithText',
 ]
 
 const cases = files.flatMap((file) =>
@@ -114,6 +115,7 @@ const cases = files.flatMap((file) =>
     'galleryPdfPhone',
     'chatScrollDown',
     'helpers/listenerFixture',
+    'lineLinkWithText',
   ].includes(file)
     ? [
         { file, phone: false },
@@ -130,9 +132,10 @@ const selfContained = new Set([
   'mermaidViewer',
   'scene3dPhone',
   'helpers/shrinkPicturesScenario',
+  'lineLinkWithText',
 ])
 const pageGlobals =
-  'app window document require console setTimeout clearTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle AudioContext innerWidth innerHeight'
+  'app window document require console setTimeout clearTimeout Event KeyboardEvent indexedDB nativeInputCommand crypto TextEncoder TextDecoder Uint8Array DataView Image Blob URL navigator PointerEvent MouseEvent Math Error Set btoa String getComputedStyle AudioContext innerWidth innerHeight requestAnimationFrame'
 
 const browserLinter = new Linter()
 const browserGlobals = Object.fromEntries(
@@ -180,6 +183,9 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     JSON,
     body: '',
     phone,
+    ...(file === 'lineLinkWithText'
+      ? { markdown: phone, destination: 'sample-paste.md', selection: 'Sample selected text' }
+      : {}),
     include: false,
     Array,
     Uint8Array,

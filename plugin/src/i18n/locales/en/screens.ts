@@ -1118,6 +1118,7 @@ export const screens = {
   'screens.picker.noSuchNote': 'No such note',
   'screens.fileMenu.copyLine': 'Copy link to line',
   'screens.fileMenu.copyLines': 'Copy link to lines',
+  'screens.fileMenu.copyLinkWithText': 'Copy link with text',
   'screens.fileMenu.lintWhich': 'Lint which folder?',
   'screens.fileMenu.lintFolder': 'Lint this folder',
   'screens.fileMenu.lintNote': 'Lint this note',

@@ -147,6 +147,7 @@ A find-and-replace tool for note contents, which I built for vault migration. Mo
 ### Smaller things
 
 - Deep links (`abele://`) that open a note, run a command, or run a script with parameters
+- **Copy link to lines** in the editor menu links to a line range. **Copy link with text** uses the visible selected text as its label.
 - Footnote sidenotes, and colored highlights with `=={color} text==`
 - Fenced-code syntax highlighting in Source and Live Preview using Obsidian's Prism and theme, filling language gaps without overpainting native tokens
 - Comment chats anchored to a passage of a note, or of an agent's answer inside a chat

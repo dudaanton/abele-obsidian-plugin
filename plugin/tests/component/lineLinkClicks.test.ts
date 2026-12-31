@@ -14,6 +14,7 @@ import {
   lineLinkInterceptor,
   registerLineLinks,
   selectedLines,
+  linkWithText,
 } from '@/lineLinks/register'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { useVault } from '../helpers/testEnv'
@@ -259,8 +260,9 @@ describe('a link to lines in Live Preview', () => {
 })
 
 describe('copying a link to lines', () => {
-  const editorAt = (from: [number, number], to: [number, number]) =>
+  const editorAt = (from: [number, number], to: [number, number], selection = '') =>
     ({
+      getSelection: () => selection,
       getCursor: (which: 'from' | 'to') =>
         which === 'from' ? { line: from[0], ch: from[1] } : { line: to[0], ch: to[1] },
     }) as never
@@ -286,14 +288,16 @@ describe('copying a link to lines', () => {
       on: (name: string, cb: (...args: unknown[]) => void) => (handlers[name] = cb),
     }
     const generateMarkdownLink = vi.fn(
-      (file: TFile, _source: string, subpath: string) => `[[${file.basename}${subpath}]]`
+      (file: TFile, _source: string, subpath: string, alias?: string) =>
+        `[[${file.basename}${subpath}${alias && alias !== file.basename ? '|' + alias : ''}]]`
     )
     appRecord.fileManager = { generateMarkdownLink }
+    const addCommand = vi.fn()
     const plugin = {
       app,
       registerDomEvent: () => {},
       registerEvent: () => {},
-      addCommand: () => {},
+      addCommand,
     }
     registerLineLinks(plugin as never)
 
@@ -305,5 +309,33 @@ describe('copying a link to lines', () => {
     menu.items[0].handler!()
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('[[Budget#L10-L12]]'))
     expect(Notice.shown).toContain('Link copied')
+
+    const selection = editorAt([9, 0], [11, 3], '**Budget**')
+    const selected = new Menu()
+    handlers['editor-menu'](selected, selection, { file })
+    expect(selected.items.map((item) => item.title)).toEqual([
+      'Copy link to lines',
+      'Copy link with text',
+    ])
+    selected.items[1].handler!()
+    await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith('[[Budget#L10-L12|Budget]]'))
+    expect(generateMarkdownLink).toHaveBeenCalledWith(file, '', '#L10-L12', 'Budget')
+
+    const command = addCommand.mock.calls.find(([entry]) => entry.id === 'copy-link-with-text')?.[0]
+    expect(command.editorCheckCallback(true, editorAt([9, 0], [9, 0]), { file })).toBe(false)
+    expect(command.editorCheckCallback(true, selection, { file })).toBe(true)
+    expect(command.editorCheckCallback(false, selection, { file })).toBe(true)
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(3))
+
+    generateMarkdownLink.mockImplementation(
+      (_file, _source, subpath, alias?: string) =>
+        `[${alias ?? 'Budget'}](Projects/Budget.md${subpath})`
+    )
+    expect(linkWithText(app, file, { from: 2, to: 3 }, 'Use [brackets] | **words**')).toBe(
+      '[Use \\[brackets\\] \\| words](Projects/Budget.md#L2-L3)'
+    )
+    expect(linkWithText(app, file, { from: 2, to: 3 }, '![]() %%hidden%%')).toBe(
+      '[Budget](Projects/Budget.md#L2-L3)'
+    )
   })
 })

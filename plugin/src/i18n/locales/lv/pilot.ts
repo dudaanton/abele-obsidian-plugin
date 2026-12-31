@@ -467,6 +467,7 @@ export const lv = {
   'commands.show-github-notifications': 'Rādīt GitHub paziņojumus',
   'commands.open-github-link': 'Atvērt GitHub saiti vai vienumu',
   'commands.copy-link-to-lines': 'Kopēt saiti uz atlasītajām rindām',
+  'commands.copy-link-with-text': 'Kopēt saiti ar tekstu',
   'commands.linter-open': 'Atvērt piezīmju pārbaudi',
   'commands.linter-lint-note': 'Pārbaudīt pašreizējo piezīmi',
   'commands.linter-lint-folder': 'Pārbaudīt mapi…',

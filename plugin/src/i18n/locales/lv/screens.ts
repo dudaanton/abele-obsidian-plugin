@@ -1179,6 +1179,7 @@ export const screens = {
   'screens.picker.noSuchNote': 'Šādas piezīmes nav',
   'screens.fileMenu.copyLine': 'Kopēt saiti uz rindu',
   'screens.fileMenu.copyLines': 'Kopēt saiti uz rindām',
+  'screens.fileMenu.copyLinkWithText': 'Kopēt saiti ar tekstu',
   'screens.fileMenu.lintWhich': 'Kuru mapi pārbaudīt?',
   'screens.fileMenu.lintFolder': 'Pārbaudīt šo mapi',
   'screens.fileMenu.lintNote': 'Pārbaudīt šo piezīmi',

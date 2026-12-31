@@ -1193,6 +1193,7 @@ export const screens = {
   'screens.picker.noSuchNote': 'No existe esa nota',
   'screens.fileMenu.copyLine': 'Copiar enlace a la línea',
   'screens.fileMenu.copyLines': 'Copiar enlace a las líneas',
+  'screens.fileMenu.copyLinkWithText': 'Copiar enlace con texto',
   'screens.fileMenu.lintWhich': '¿Qué carpeta comprobar?',
   'screens.fileMenu.lintFolder': 'Comprobar esta carpeta',
   'screens.fileMenu.lintNote': 'Comprobar esta nota',

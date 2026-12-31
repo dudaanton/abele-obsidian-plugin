@@ -457,6 +457,7 @@ export const en = {
   'commands.show-github-notifications': 'Show GitHub notifications',
   'commands.open-github-link': 'Open GitHub link or item',
   'commands.copy-link-to-lines': 'Copy link to selected lines',
+  'commands.copy-link-with-text': 'Copy link with text',
   'commands.linter-open': 'Open linter',
   'commands.linter-lint-note': 'Lint current note',
   'commands.linter-lint-folder': 'Lint folder…',

@@ -477,6 +477,7 @@ export const ru = {
   'commands.show-github-notifications': 'Показать уведомления GitHub',
   'commands.open-github-link': 'Открыть ссылку или элемент GitHub',
   'commands.copy-link-to-lines': 'Скопировать ссылку на выбранные строки',
+  'commands.copy-link-with-text': 'Скопировать ссылку с текстом',
   'commands.linter-open': 'Открыть проверку заметок',
   'commands.linter-lint-note': 'Проверить текущую заметку',
   'commands.linter-lint-folder': 'Проверить папку…',

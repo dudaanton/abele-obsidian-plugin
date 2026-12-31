@@ -1559,6 +1559,16 @@
       "de"
     ]
   },
+  "commands.copy-link-with-text": {
+    "englishHash": "7fa261299f359f151786e06dda3fa67065593f883cf3fc5bff34848e7836e1e7",
+    "context": "Command palette name or ribbon tooltip; command IDs remain unchanged",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "commands.linter-open": {
     "englishHash": "1e35aa46800393047c091dcddc8b53560ad92687a557ac7c89039ff2bbab772b",
     "context": "Command palette name or ribbon tooltip; command IDs remain unchanged",

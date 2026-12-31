@@ -24,6 +24,7 @@ import { EditorView } from '@codemirror/view'
 import { openNoteAtLines, resolveLineLink } from './open'
 import { internalLinkInLine, lineSubpath, type LineRange } from './parse'
 import { inEveryWindow } from '@/helpers/windowDocuments'
+import { markdownLabel, selectionLabel, wikiLabel } from './label'
 
 /** Where a click is taken as a click on a note's link: notes, and the previews that hover over them. */
 const NOTE_SURFACES = '.workspace-leaf-content, .hover-popover, .markdown-rendered'
@@ -189,6 +190,32 @@ async function copyLinkToLines(app: App, editor: Editor, file: TFile): Promise<v
   new Notice(t('screens.panels.linkCopied'))
 }
 
+export function linkWithText(app: App, file: TFile, lines: LineRange, selection: string): string {
+  const label = selectionLabel(selection)
+  if (!label) return linkToLines(app, file, lines)
+
+  const generated = app.fileManager.generateMarkdownLink(file, '', lineSubpath(lines), label)
+  // Keep the host's target and link format, and write the label ourselves. The host can
+  // omit an alias equal to the basename, and its escaping is not a label-safety contract.
+  if (generated.startsWith('[[')) {
+    const split = generated.indexOf('|')
+    const target =
+      split < 0 ? linkToLines(app, file, lines).slice(2, -2) : generated.slice(2, split)
+    return `[[${target}|${wikiLabel(label)}]]`
+  }
+  const closingLabel = generated.startsWith(`[${label}](`)
+    ? label.length + 1
+    : generated.lastIndexOf('](')
+  return closingLabel < 0 ? generated : `[${markdownLabel(label)}${generated.slice(closingLabel)}`
+}
+
+async function copyLinkWithText(app: App, editor: Editor, file: TFile): Promise<void> {
+  const selection = editor.getSelection()
+  if (!selection) return
+  await navigator.clipboard.writeText(linkWithText(app, file, selectedLines(editor), selection))
+  new Notice(t('screens.panels.linkCopied'))
+}
+
 export function registerLineLinks(plugin: Plugin): void {
   const { app } = plugin
 
@@ -219,6 +246,14 @@ export function registerLineLinks(plugin: Plugin): void {
           .setSection('selection')
           .onClick(() => void copyLinkToLines(app, editor, file))
       )
+      if (editor.getSelection())
+        menu.addItem((item) =>
+          item
+            .setTitle(t('screens.fileMenu.copyLinkWithText'))
+            .setIcon('link')
+            .setSection('selection')
+            .onClick(() => void copyLinkWithText(app, editor, file))
+        )
     })
   )
 
@@ -230,6 +265,18 @@ export function registerLineLinks(plugin: Plugin): void {
       const file = ctx.file
       if (!file || file.extension !== 'md') return false
       if (!checking) void copyLinkToLines(app, editor, file)
+      return true
+    },
+  })
+
+  plugin.addCommand({
+    id: 'copy-link-with-text',
+    name: t('commands.copy-link-with-text'),
+    icon: 'link',
+    editorCheckCallback: (checking, editor, ctx) => {
+      const file = ctx.file
+      if (!file || file.extension !== 'md' || !editor.getSelection()) return false
+      if (!checking) void copyLinkWithText(app, editor, file)
       return true
     },
   })

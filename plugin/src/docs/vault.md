@@ -162,6 +162,8 @@ past the end of the note stops at its last line. Without the plugin the link sti
 note, only at the top.
 
 The person gets the same links from **Copy link to lines** on the editor's menu.
+With text selected, **Copy link with text** uses the visible selection as the link label.
+The command of the same name is also available for a hotkey or the mobile toolbar.
 
 ## Files in properties
 

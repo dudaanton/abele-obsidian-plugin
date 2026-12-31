@@ -1228,6 +1228,7 @@ export const screens = {
   'screens.picker.noSuchNote': 'Такой заметки нет',
   'screens.fileMenu.copyLine': 'Скопировать ссылку на строку',
   'screens.fileMenu.copyLines': 'Скопировать ссылку на строки',
+  'screens.fileMenu.copyLinkWithText': 'Скопировать ссылку с текстом',
   'screens.fileMenu.lintWhich': 'Какую папку проверить?',
   'screens.fileMenu.lintFolder': 'Проверить эту папку',
   'screens.fileMenu.lintNote': 'Проверить эту заметку',

@@ -473,6 +473,7 @@ export const de = {
   'commands.show-github-notifications': 'GitHub-Benachrichtigungen anzeigen',
   'commands.open-github-link': 'GitHub-Link oder -Element öffnen',
   'commands.copy-link-to-lines': 'Link zu ausgewählten Zeilen kopieren',
+  'commands.copy-link-with-text': 'Link mit Text kopieren',
   'commands.linter-open': 'Linter öffnen',
   'commands.linter-lint-note': 'Aktuelle Notiz mit Linter prüfen',
   'commands.linter-lint-folder': 'Ordner mit Linter prüfen…',

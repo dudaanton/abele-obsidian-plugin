@@ -4289,6 +4289,11 @@
     "context": "Actions in the menus of files, folders and lines",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "screens.fileMenu.copyLinkWithText": {
+    "englishHash": "02069717dcf403d5fa1d50e807d601a055a0381285466c81586ff270105d45bd",
+    "context": "Actions in the menus of files, folders and lines",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "screens.fileMenu.lintWhich": {
     "englishHash": "1c52a868949540a52b2b54fcee0ca335af38dfd123db15c52979b649a88ac7f6",
     "context": "Actions in the menus of files, folders and lines",

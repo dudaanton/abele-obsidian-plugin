@@ -29,7 +29,8 @@
     "open-github-link": "Open GitHub link or item"
   },
   "lineLinks/register.ts": {
-    "copy-link-to-lines": "Copy link to selected lines"
+    "copy-link-to-lines": "Copy link to selected lines",
+    "copy-link-with-text": "Copy link with text"
   },
   "linter/register.ts": {
     "linter-open": "Open linter",

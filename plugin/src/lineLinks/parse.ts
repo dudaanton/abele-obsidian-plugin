@@ -63,7 +63,7 @@ const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
 /** `[[target|alias]]` (not `![[…]]`), `[text](<target>)` and `[text](target)` (not `![…]`). */
 const INTERNAL_PATTERNS: RegExp[] = [
-  /(?<!!)\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
+  /(?<!!)\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g,
   /(?<!!)\[(?:[^\]\\]|\\.)*\]\(\s*<([^>]+)>[^)]*\)/g,
   /(?<!!)\[(?:[^\]\\]|\\.)*\]\(\s*([^\s)<]+)[^)]*\)/g,
 ]
@@ -75,6 +75,13 @@ const INTERNAL_PATTERNS: RegExp[] = [
  * address is read back out of the line under the pointer.
  */
 export function internalLinkInLine(text: string, offset: number): string | null {
+  return internalLinkPartsInLine(text, offset)?.target ?? null
+}
+
+export function internalLinkPartsInLine(
+  text: string,
+  offset: number
+): { target: string; label?: string } | null {
   for (const pattern of INTERNAL_PATTERNS) {
     pattern.lastIndex = 0
     let m: RegExpExecArray | null
@@ -83,7 +90,7 @@ export function internalLinkInLine(text: string, offset: number): string | null 
       const to = from + m[0].length
       if (offset < from || offset > to) continue
       const target = m[1].trim()
-      return HAS_SCHEME.test(target) ? null : target
+      return HAS_SCHEME.test(target) ? null : { target, label: m[2] }
     }
   }
   return null

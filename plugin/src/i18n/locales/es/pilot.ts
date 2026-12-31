@@ -484,6 +484,7 @@ export const es = {
   'commands.show-github-notifications': 'Mostrar notificaciones de GitHub',
   'commands.open-github-link': 'Abrir enlace o elemento de GitHub',
   'commands.copy-link-to-lines': 'Copiar enlace a las líneas seleccionadas',
+  'commands.copy-link-with-text': 'Copiar enlace con texto',
   'commands.linter-open': 'Abrir el revisor',
   'commands.linter-lint-note': 'Revisar la nota actual',
   'commands.linter-lint-folder': 'Revisar carpeta…',
