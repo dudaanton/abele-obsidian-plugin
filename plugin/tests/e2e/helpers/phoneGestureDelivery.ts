@@ -1,7 +1,7 @@
 /** Recompute for each gesture. A drawer can adopt its leaves after the host was installed. */
 export function phonePages(main: Document = document): Document[] {
   type Pane = { containerEl?: HTMLElement; collapsed?: boolean }
-  const win = main.defaultView
+  const win = main.defaultView as (Window & { app?: unknown }) | null
   const app = (win?.opener?.app ?? win?.app) as
     | {
         workspace?: {
@@ -247,7 +247,7 @@ export function phoneSurfaces(
     menus,
     nativeMenuLabels: (title: string) => {
       const menu = native().at(-1)?.menu.dom
-      const labels = [...(menu?.querySelectorAll('.menu-item-title') ?? [])].map((item) =>
+      const labels = Array.from(menu?.querySelectorAll('.menu-item-title') ?? []).map((item) =>
         (item.textContent ?? '').trim()
       )
       return labels.includes(title) ? labels : undefined

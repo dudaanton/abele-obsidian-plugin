@@ -64,7 +64,7 @@ export async function rendererEvalDeadline<T>(
     maxHeartbeatGapMs: Math.max(maxHeartbeatGapMs, Date.now() - lastHeartbeat),
     activeEvals: capture.users,
     waiting: host.__abeleSyncWaiting,
-    modals: [...document.querySelectorAll('.modal')].map((modal) => ({
+    modals: Array.from(document.querySelectorAll('.modal')).map((modal) => ({
       title: modal.querySelector('.modal-title')?.textContent?.slice(0, 100) ?? '',
       classes: modal.className,
     })),

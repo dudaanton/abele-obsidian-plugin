@@ -22,7 +22,7 @@ export async function syncPhaseMemory(
   let pickerResults = 0
   // A phone has one document; these attributes count the actual rendered source
   // without retaining a Vue component, its props, or a copy of its paths.
-  for (const picker of doc.querySelectorAll?.('.abele-share-picker') ?? []) {
+  for (const picker of Array.from(doc.querySelectorAll?.('.abele-share-picker') ?? [])) {
     pickerSources += Number((picker as HTMLElement).dataset.sourceCount) || 0
     pickerResults += picker.querySelectorAll('.suggestion-item').length
   }

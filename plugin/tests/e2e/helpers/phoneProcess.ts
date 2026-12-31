@@ -62,7 +62,7 @@ export function capturePhoneForegroundScene(run: typeof driver = driver): PhoneF
   )
     throw new Error('Invalid native screen dimensions')
   const frame = sceneFrame(run, () => deadline - Date.now())
-  if (!isFullScreen(frame, screen))
+  if (!isFullScreen(frame, [screen[0], screen[1]]))
     throw new Error(
       `Phone foreground scene was not full-screen before Home; screen=${JSON.stringify(screen)}, frame=${JSON.stringify(frame)}`
     )
