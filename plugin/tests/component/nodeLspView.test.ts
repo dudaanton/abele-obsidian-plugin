@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, assert, describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -424,9 +424,10 @@ describe('node language diagnostics in the shared file viewer', () => {
     const show = vi.spyOn(Menu.prototype, 'showAtPosition')
     const view = mount(NodeLspFixture, { props: { state: 'errors' }, attachTo: document.body })
     await flushPromises()
-    const button = [...document.querySelectorAll('.abele-file-view__tools button')].find(
-      (button) => button.getAttribute('aria-label') === 'Diagnostics: 2'
-    )!
+    const button = document.querySelector(
+      '.abele-file-view__tools button[aria-label="Diagnostics: 2"]'
+    )
+    assert(button instanceof HTMLButtonElement)
     button.click()
     await flushPromises()
     expect(show).toHaveBeenCalledWith(
