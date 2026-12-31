@@ -608,7 +608,7 @@ export function installPhoneHost(deadline?: number): void {
         },
         tap: (x, y, options = {}) => phoneGestureDelivery('tap', x, y,
           dy => call('tap', { x, y: y + dy }), phonePages(), undefined, options.receipt === 'click' ? 'click' : undefined,
-          () => call('alert-check', {})),
+          () => call('alert-check', {}), phonePages),
         swipe: (x1, y1, x2, y2, options = {}) => phoneGestureDelivery('swipe', x1, y1,
           dy => call('swipe', { x1, y1: y1 + dy, x2, y2: y2 + dy, velocity: options.velocity, hold: options.hold }),
           phonePages(), undefined, undefined, () => call('alert-check', {})),

@@ -162,7 +162,7 @@ it('accepts trusted input delivered inside a same-origin reader frame', async ()
     },
   })
   const send = vi.fn(async () => {
-    receive?.({ isTrusted: true } as Event)
+    receive?.({ isTrusted: true, type: 'touchstart' } as Event)
   })
   await phoneGestureDelivery('tap', 20, 30, send, document)
   expect(send).toHaveBeenCalledOnce()
@@ -465,3 +465,24 @@ it('checks the exact registered menu and every title before changing its present
   surfaces.showMenuForMeasurement(dom, ['Sample'])
   expect(menu.hide).toHaveBeenCalledOnce()
 })
+
+it.each(['none', 'other document', 'other target'] as const)(
+  'replays an acknowledged tap only with no document receipt (%s)',
+  async (delivery) => {
+    const front = page()
+    const back = page()
+    const pages = () => [front.document, back.document]
+    const send = vi.fn(async () => {
+      if (send.mock.calls.length === 2) front.dispatch('click', true)
+      else if (delivery === 'other document') back.dispatch('touchend', true)
+      else if (delivery === 'other target')
+        front.listeners.get('touchstart')?.({ isTrusted: true, type: 'touchstart' } as Event)
+    })
+    const result = () =>
+      phoneGestureDelivery('tap', 20, 30, send, pages(), async () => {}, 'click', undefined, pages)
+    if (delivery === 'none') await expect(result()).resolves.toBeUndefined()
+    else await expect(result()).rejects.toThrow(/not delivered/)
+    expect(send).toHaveBeenCalledTimes(delivery === 'none' ? 2 : 1)
+    expect(front.listeners.size + back.listeners.size).toBe(0)
+  }
+)

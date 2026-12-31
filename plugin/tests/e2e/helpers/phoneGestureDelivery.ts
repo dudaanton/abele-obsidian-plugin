@@ -39,21 +39,33 @@ export async function phoneGestureDelivery<T>(
   pages: Document | Document[] = document,
   pause: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
   requiredEvent?: 'click',
-  checkAlert?: () => Promise<unknown>
+  checkAlert?: () => Promise<unknown>,
+  currentPages?: () => Document[]
 ): Promise<T> {
   const documents = Array.isArray(pages) ? [...pages] : [pages]
   const visibleHit = (doc: Document) =>
     doc.visibilityState === 'visible' ? doc.elementFromPoint(x, y) : null
   let page = documents[0]
   const eligible = new Set<Document>()
-  const types = ['touchstart', 'pointerdown', 'mousedown', 'wheel', 'click']
+  const receiptTypes = ['touchstart', 'pointerdown', 'mousedown', 'wheel', 'click']
+  const types = [
+    ...receiptTypes,
+    'touchend',
+    'touchcancel',
+    'pointerup',
+    'pointercancel',
+    'mouseup',
+  ]
+  let observed = false
   let received = false
   let clicked = false
   let receipt: Document | undefined
   const listeners = new Map<Document, (event: Event) => void>()
   const listen = (doc: Document) => {
     const record = (event: Event) => {
-      if (!event.isTrusted || !eligible.has(doc)) return
+      if (!event.isTrusted) return
+      observed = true
+      if (!eligible.has(doc) || !receiptTypes.includes(event.type)) return
       if (doc === page && event.target !== hit && !hit?.contains?.(event.target as Node)) return
       if (receipt && receipt !== doc) return
       receipt = doc
@@ -64,7 +76,7 @@ export async function phoneGestureDelivery<T>(
     for (const type of types) doc.addEventListener(type, record, true)
   }
   // The host can acknowledge a touch while the page is still moving or covered.
-  // Resolve a stable hit before the one native action; a missing receipt must fail.
+  // Resolve a stable hit before native input.
   let hit: Element | null = null
   let stable = 0
   const geometry = () => {
@@ -118,11 +130,8 @@ export async function phoneGestureDelivery<T>(
   }
   for (const doc of documents) listen(doc)
   try {
-    if (
-      page.elementFromPoint(x, y) !== hit ||
-      page.visibilityState !== 'visible' ||
-      geometry() !== previousGeometry
-    )
+    const sameTarget = () => visibleHit(page) === hit && geometry() === previousGeometry
+    if (!sameTarget())
       throw new Error(`Phone ${gesture} hit target moved before native input at ${x},${y}`)
     // A native sheet owns a bottom-aligned WebView. Hit testing and receipt stay
     // in client coordinates. Only the physical gesture uses screen coordinates.
@@ -131,15 +140,31 @@ export async function phoneGestureDelivery<T>(
       win && page.body?.classList.contains('is-native-sheet')
         ? Math.max(0, win.screen.height - win.innerHeight)
         : 0
-    const answer = await send(offsetY)
-    // A native callback may precede WebKit's event dispatch by several frames.
-    if (!received || (requiredEvent === 'click' && !clicked)) await pause(150)
-    if (!received || (requiredEvent === 'click' && !clicked)) await pause(250)
-    if (received && (requiredEvent !== 'click' || clicked)) return answer
-    if (!received) await checkAlert?.()
+    const sameSurfaces = () => {
+      const current = currentPages?.()
+      return (
+        current?.length === documents.length &&
+        current.every(
+          (doc, i) => doc === documents[i] && !doc.querySelector?.('iframe, frame, foliate-view')
+        )
+      )
+    }
+    // Embedded content can receive input outside the watched document set.
+    const canReplay = gesture === 'tap' && eligible.size === 1 && sameSurfaces()
+    let attempts = 0
+    do {
+      attempts++
+      const answer = await send(offsetY)
+      // The native callback may precede WebKit event dispatch by several frames.
+      if (!received || (requiredEvent === 'click' && !clicked)) await pause(150)
+      if (!received || (requiredEvent === 'click' && !clicked)) await pause(250)
+      if (received && (requiredEvent !== 'click' || clicked)) return answer
+      if (!observed) await checkAlert?.()
+      if (received && (requiredEvent !== 'click' || clicked)) return answer
+    } while (attempts === 1 && canReplay && !observed && sameSurfaces() && sameTarget())
     page = receipt ?? page
     throw new Error(
-      `Phone ${gesture} ${requiredEvent === 'click' && received ? 'click not delivered' : 'not delivered to page'} after 1 acknowledged attempt: ${JSON.stringify(
+      `Phone ${gesture} ${requiredEvent === 'click' && received ? 'click not delivered' : 'not delivered to page'} after ${attempts} acknowledged attempt${attempts === 1 ? '' : 's'}: ${JSON.stringify(
         {
           x,
           y,
